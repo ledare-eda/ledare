@@ -2607,19 +2607,19 @@ rows or the drawn cell, as below.
   the nearest shape of its layer on each side that isn't `net`'s is `b`'s,
   nearer than room for another wire of the layer, and joins `b`'s tap rail or
   pin through metal and cuts, with no other net's column on a neighbouring metal
-  over the column or between (`techniques.unshielded_columns`). A `shield` names
-  one net, not its partner: state the partner's too. A shield column without an
-  image is listed under the symmetry statements; a partner's shield left
-  unstated, nothing reports.
+  over the column or between (`statements::unshielded_columns`). A `shield`
+  names one net, not its partner: state the partner's too. A shield column
+  without an image is listed under the symmetry statements; a partner's shield
+  left unstated, nothing reports.
 - **`clear(first, last)`.** `resolve`: the bands, and no other net's metal
   written within their rows' ends, which refuses a clock column written over a
   pair. The lowering: no statement of the IR today; the written orders between
   columns and the bands' ends keep other nets out. `finish`: no shape of another
   net on a conductor that cuts join (li on SKY130, and the metals) crosses the
   rows' span, from the first row's top to the last's bottom, over their
-  diffusion (`techniques.uncleared_rows`). Sign-off: the matching test's no
-  unrelated conductors holds a precise group's members to each one's own nets,
-  which is stricter.
+  diffusion (`techniques::stated_metal::uncleared_rows`). Sign-off: the matching
+  test's no unrelated conductors holds a precise group's members to each one's
+  own nets, which is stricter.
 - **`spacing(a, b, times = k)`.** `resolve`: the lists, `k`, a layer where both
   have metal, and no shield kept apart from its net. The lowering: the IR's
   `Spacing`; each order between an item of one list and one of the other keeps
@@ -2627,9 +2627,9 @@ rows or the drawn cell, as below.
   their shapes, and where it doesn't fit, the conflict names the statement.
   `finish`: on each metal from m2 up, every shape of one list is that far from
   every shape of the other, and both have metal there
-  (`techniques.unspaced_nets`). It keeps apart what it names, not partners: the
-  correspondences carry the distance across the axis, but `finish` checks only
-  what is stated.
+  (`techniques::stated_metal::unspaced_nets`). It keeps apart what it names, not
+  partners: the correspondences carry the distance across the axis, but `finish`
+  checks only what is stated.
 - **`width(nets, value, layers = [...])`.** `resolve`: the value and the layers,
   one width for a net, each net's metal from m2 up, and partners sized alike.
   The lowering: the IR's `Width`; it sizes the nets' segments, fills a via
@@ -2640,7 +2640,7 @@ rows or the drawn cell, as below.
   an `exact_gap` that can't hold the wider wires is a conflict. `finish`: on
   each metal that it sizes, every wire of each net is at least that wide, each
   net has metal there, and with `layers`, metal on each and a wire on one
-  (`techniques.narrow_wires`).
+  (`techniques::stated_metal::narrow_wires`).
 - **`same_metal(devices, coverage = c)`.** `resolve`: the devices are one
   matched group that asks for the same metal, in rows of transistors: the
   block's own layout's or any subcell's of its call tree, at any depth, where
@@ -2657,14 +2657,15 @@ rows or the drawn cell, as below.
   match within 1 % (`"equal"`); where no place holds, it refuses with the choice
   that can't. `finish`: no shape of any net on those conductors over a member's
   gate, or each conductor's shares within 1 %, and each member's fingers times
-  its multiplier in the cell (`techniques.covered_gates`): the gates that the
-  cell's own drawings draw, its own and its subcells', each recognised in the
-  drawing that drew it, or a placed block's, where the rows' records put them,
-  or, of a block that a test places by `Cell.place`, recognised in its own cell
-  (`finish/placed_gates.rs`), under every drawing's metal, the finished group's
-  coverage, so a subcell's or a placed block's own metal over a gate fails the
-  block's `"none"`. G13 widens no line over them. Sign-off: the matching test
-  measures the group by every rule that it asks for, whatever is stated.
+  its multiplier in the cell (`techniques::matched_gates::covered_gates`): the
+  gates that the cell's own drawings draw, its own and its subcells', each
+  recognised in the drawing that drew it, or a placed block's, where the rows'
+  records put them, or, of a block that a test places by `Cell.place`,
+  recognised in its own cell (`finish/placed_gates.rs`), under every drawing's
+  metal, the finished group's coverage, so a subcell's or a placed block's own
+  metal over a gate fails the block's `"none"`. G13 widens no line over them.
+  Sign-off: the matching test measures the group by every rule that it asks for,
+  whatever is stated.
 - **`allow_unrelated_conductors(devices, why = ...)`.** `resolve`: the devices
   are all of one group that asks for no unrelated conductors, the block's own,
   or, by their paths, a placed block's, as for `same_metal`. The lowering: it

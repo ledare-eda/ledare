@@ -7,7 +7,10 @@
 //! least area, broken sharing mark) reports its exact complete problem list
 //! when seeded, edge-touching m1 squares join while corner-only touching stays
 //! apart (`geometry::regions`), and unknown placed row or frame names are
-//! refused.
+//! refused. The butted taps' and guard rings' cases are the old
+//! techniques_test.py's: a butted end unstated, left unbutted or butted on
+//! another net, and, on gf180mcuD and sky130A, a PMOS ring above an NMOS
+//! ring closed, opened, its metal broken or its tap of the wrong type.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,9 +21,11 @@ use buffa_descriptor::generated::descriptor::{
 };
 use cell_rust_proto::ledare::{Rect, Shape};
 use circuit_rust_proto::ledare::{
-    Device, Module, Mosfet, Netlist, Package, Polarity, Port, device, module, port,
+    Device, Intent, MirrorParasitics, Module, Mosfet, Netlist, Package, Polarity, Port,
+    SymmetryPair, device, intent, module, port,
 };
 use draw_placed_rust_proto::ledare::draw::Placed;
+use placement_rust_proto::ledare::rows::{Declarations, Value, declared_row, value};
 
 const RINGED_DUMMY_DIAGRAM: &str = r#"layout(
     frames = [
@@ -337,6 +342,17 @@ fn framed_package() -> Package {
 }
 
 fn build_fixture(tag: &str, diagram_text: &str, package: Package) -> PlacedFixture {
+    build_fixture_on(tag, diagram_text, package, "gf180mcuD")
+}
+
+/// `build_fixture` on the PDK `pdk_name`, whose descriptor the env var of
+/// its name in capitals names.
+fn build_fixture_on(
+    tag: &str,
+    diagram_text: &str,
+    package: Package,
+    pdk_name: &str,
+) -> PlacedFixture {
     let dir = temp_dir(tag);
     let diagram = dir.join("case.stk");
     std::fs::write(&diagram, diagram_text).expect("write diagram");
@@ -351,7 +367,7 @@ fn build_fixture(tag: &str, diagram_text: &str, package: Package) -> PlacedFixtu
     std::fs::write(&circuit, package.encode_to_vec()).expect("write circuit");
     let images = dir.join("images.binpb");
     std::fs::write(&images, b"").expect("write images");
-    let pdk = runfile("GF180MCUD");
+    let pdk = runfile(&pdk_name.to_uppercase());
     let pdk_descriptors = runfile("PDK_DESCRIPTORS");
     let declarations = dir.join("declarations.binpb");
     let statements = dir.join("statements.binpb");
@@ -359,7 +375,7 @@ fn build_fixture(tag: &str, diagram_text: &str, package: Package) -> PlacedFixtu
     let placed_path = dir.join("placed.binpb");
 
     let variant_flag = format!(
-        "--variant={block_name}:gf180mcuD:{}:{}:{}:{}",
+        "--variant={block_name}:{pdk_name}:{}:{}:{}:{}",
         params_bin.display(),
         circuit.display(),
         images.display(),
@@ -381,7 +397,7 @@ fn build_fixture(tag: &str, diagram_text: &str, package: Package) -> PlacedFixtu
     run_ok(
         Command::new(runfile("PLACE_ROWS"))
             .arg("--block=//ledare/layout/draw:ringed")
-            .arg("--pdk=gf180mcuD")
+            .arg(format!("--pdk={pdk_name}"))
             .arg(format!("--diagram={}", diagram.display()))
             .arg(format!("--descriptors={}", descriptors.display()))
             .arg(format!("--parameters-text={}", params_text.display()))
@@ -398,7 +414,7 @@ fn build_fixture(tag: &str, diagram_text: &str, package: Package) -> PlacedFixtu
             .arg("draw")
             .arg("--block=//ledare/layout/draw:ringed")
             .arg("--variant=ringed")
-            .arg("--pdk=gf180mcuD")
+            .arg(format!("--pdk={pdk_name}"))
             .arg(format!("--diagram={}", diagram.display()))
             .arg(format!("--descriptors={}", descriptors.display()))
             .arg("--pdks=gf180mcuD,sky130A")
@@ -447,13 +463,24 @@ fn build_fixture(tag: &str, diagram_text: &str, package: Package) -> PlacedFixtu
 }
 
 fn check_problems(fixture: &PlacedFixture, placed: &Placed, name: &str) -> Vec<String> {
+    check_problems_declared(fixture, placed, &fixture.declarations, name)
+}
+
+/// The check's problems of `placed` against the declarations of the file
+/// `declarations`.
+fn check_problems_declared(
+    fixture: &PlacedFixture,
+    placed: &Placed,
+    declarations: &std::path::Path,
+    name: &str,
+) -> Vec<String> {
     let placed_path = fixture.dir.join(format!("{name}.binpb"));
     let out_path = fixture.dir.join(format!("{name}.problems"));
     std::fs::write(&placed_path, placed.encode_to_vec()).expect("write placed");
     run_ok(
         Command::new(runfile("CHECK_PLACED_ROWS"))
             .arg(format!("--placed={}", placed_path.display()))
-            .arg(format!("--declarations={}", fixture.declarations.display()))
+            .arg(format!("--declarations={}", declarations.display()))
             .arg(format!("--circuit={}", fixture.circuit.display()))
             .arg(format!("--pdk-descriptor={}", fixture.pdk.display()))
             .arg(format!("--output={}", out_path.display())),
@@ -805,4 +832,568 @@ fn clean_placement_has_no_problems_and_each_check_bites_when_seeded() {
                 .to_string(),
         ),
     );
+}
+
+/// `fixture`'s declarations, edited by `edit`, written to a file of `name`'s
+/// for the check to read.
+fn declarations_edited(
+    fixture: &PlacedFixture,
+    name: &str,
+    edit: impl FnOnce(&mut Declarations),
+) -> PathBuf {
+    let bytes = std::fs::read(&fixture.declarations).expect("read declarations");
+    let mut declarations = Declarations::decode_from_slice(&bytes).expect("decode declarations");
+    edit(&mut declarations);
+    let path = fixture.dir.join(format!("{name}_declarations.binpb"));
+    std::fs::write(&path, declarations.encode_to_vec()).expect("write declarations");
+    path
+}
+
+/// The placed row `k`'s active box, of `placed`'s rows from the top down.
+fn active(placed: &Placed, k: usize) -> Rect {
+    placed
+        .rows
+        .as_option()
+        .and_then(|r| r.placed_rows.get(k))
+        .and_then(|r| r.active.as_option())
+        .cloned()
+        .expect("a placed row's active box")
+}
+
+/// The rows of techniques_test.py's `ButtedTest`: MS alone, and the
+/// mirrored pair MA and MB, each butted, between taps on vss, turned up
+/// (`single` "up", `pair` "down") or down.
+fn butted_diagram(up: bool) -> String {
+    let (single, pair) = if up { ("up", "down") } else { ("down", "up") };
+    format!(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, single, middle, pair, bottom),
+                right_end(top, single, middle, pair, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                single := row("MS", sd = "{single}", butted = True),
+                middle := rail("vss"),
+                pair := row("MA | MB", sd = "{pair}", butted = True),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+)
+"#
+    )
+}
+
+/// techniques_test.py's `_butted_block` on `pdk`, but for MD, which its
+/// rows place nowhere: NMOS devices at the core's least length, MS of two
+/// fingers 1 um wide, from y to vss, its sources on its body, and a
+/// mirrored pair, MA and MB, of one finger each, their sources on vss.
+fn butted_package(pdk: &str) -> Package {
+    let (cell, length_nm) = match pdk {
+        "gf180mcuD" => ("nfet_03v3", 280),
+        _ => ("sky130_fd_pr__nfet_01v8", 150),
+    };
+    let device = |name: &str, d: &str, g: &str, fingers: i32| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: "vss".to_string(),
+            b: "vss".to_string(),
+            cell: cell.to_string(),
+            device_class: "core".to_string(),
+            polarity: EnumValue::from(Polarity::NMOS),
+            finger_width_nm: 1000,
+            length_nm,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let nets = ["y", "g", "a", "ga", "b", "gb", "vss"];
+    let ports = (nets.iter())
+        .map(|&name| Port {
+            name: name.to_string(),
+            direction: EnumValue::from(port::Direction::INOUT),
+            role: EnumValue::from(if name == "vss" {
+                port::Role::GROUND
+            } else {
+                port::Role::SIGNAL
+            }),
+            ..Default::default()
+        })
+        .collect();
+    let module = Module {
+        name: "butted".to_string(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports,
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.map(str::to_string).to_vec(),
+            devices: vec![
+                device("MS", "y", "g", 2),
+                device("MA", "a", "ga", 1),
+                device("MB", "b", "gb", 1),
+            ],
+            // `Symmetric(("MA", "MB"))` and `ParasiticSymmetry()`.
+            intents: vec![
+                Intent {
+                    kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "MA".to_string(),
+                        b: "MB".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Intent {
+                    kind: Some(intent::Kind::MirrorParasitics(Box::new(MirrorParasitics {
+                        capacitance: true,
+                        resistance: true,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Package {
+        top: "butted".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn each_outer_end_is_butted_on_the_bulk() {
+    // The check that techniques_test.py's
+    // `ButtedTest.test_each_outer_end_is_butted_on_the_bulk` made: on both PDKs, turned up or down, the butted rows draw no
+    // problem.
+    for pdk in PDKS {
+        for up in [true, false] {
+            let tag = format!("butted_{pdk}_{up}");
+            let fixture = build_fixture_on(&tag, &butted_diagram(up), butted_package(pdk), pdk);
+            let found = check_problems(&fixture, &fixture.placed, "clean");
+            assert_eq!(found, Vec::<String>::new(), "{pdk} up={up}");
+        }
+    }
+}
+
+#[test]
+fn the_butted_check_finds_a_stated_end_unbutted() {
+    // The old techniques_test.py's
+    // `ButtedTest.test_the_check_finds_a_stated_end_unbutted`, on gf180mcuD:
+    // the butted rows' shapes without their butted taps, against their
+    // declarations; the rows' declarations without `butted`, against the
+    // shapes with them; a butted tap moved from outside the left end
+    // region's outer edge to its inner edge, the outer one left without one;
+    // and a butted tap moved to another net.
+    let fixture = build_fixture("butted", &butted_diagram(true), butted_package("gf180mcuD"));
+    let rails = ["top", "middle", "bottom"].map(|name| active_of(&fixture.placed, name));
+    let shapes = &fixture.placed.cell.as_option().expect("the cell").shapes;
+    let rect = |s: &Shape| s.rect.as_option().cloned().expect("a rectangle");
+    let inside = |r: &Rect, extent: &Rect| {
+        extent.x0 <= r.x0 && r.x1 <= extent.x1 && extent.y0 <= r.y0 && r.y1 <= extent.y1
+    };
+    let butted: Vec<usize> = (0..shapes.len())
+        .filter(|&k| shapes[k].layer == "tap")
+        .filter(|&k| !rails.iter().any(|a| inside(&rect(&shapes[k]), a)))
+        .collect();
+    let mut without = fixture.placed.clone();
+    let cell = without.cell.get_or_insert_default();
+    cell.shapes = (cell.shapes.iter().enumerate())
+        .filter(|(k, _)| !butted.contains(k))
+        .map(|(_, s)| s.clone())
+        .collect();
+    let found = check_problems(&fixture, &without, "without");
+    assert_eq!(found.len(), 4, "{found:?}");
+    assert!(
+        found.iter().all(|f| f.contains("no tap butts its source")),
+        "{found:?}"
+    );
+
+    let unstated = declarations_edited(&fixture, "unstated", |declarations| {
+        for frame in &mut declarations.frames {
+            for row in &mut frame.rows {
+                if let Some(declared_row::Row::Transistors(t)) = &mut row.row {
+                    t.butted = MessageField::some(Value {
+                        value: Some(value::Value::Bool(false)),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    });
+    let found = check_problems_declared(&fixture, &fixture.placed, &unstated, "unstated");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found.iter().all(|f| f.contains("doesn't state butted")),
+        "{found:?}"
+    );
+
+    let row = active_of(&fixture.placed, "single");
+    let left = (shapes.iter())
+        .filter(|s| s.layer == "diff" && !s.net.is_empty() && inside(&rect(s), &row))
+        .map(rect)
+        .min_by_key(|r| r.x0)
+        .expect("the row's left end region");
+    let tap = *(butted.iter())
+        .find(|&&k| rect(&shapes[k]).x1 == left.x0 && rect(&shapes[k]).y0 == left.y0)
+        .expect("the butted tap at the left end");
+    let mut inward = fixture.placed.clone();
+    {
+        let shape = &mut inward.cell.get_or_insert_default().shapes[tap];
+        let r = rect(shape);
+        shape.rect = MessageField::some(Rect {
+            x0: left.x1,
+            x1: left.x1 + (r.x1 - r.x0),
+            ..r
+        });
+    }
+    let found = check_problems(&fixture, &inward, "inward");
+    assert!(
+        found
+            .iter()
+            .any(|f| f.contains("at its left end, no tap butts")),
+        "{found:?}"
+    );
+    assert!(
+        found.iter().any(|f| f.contains("where the rows butt none")),
+        "{found:?}"
+    );
+    let mut moved = fixture.placed.clone();
+    moved.cell.get_or_insert_default().shapes[butted[0]].net = "s".to_string();
+    let found = check_problems(&fixture, &moved, "moved");
+    assert!(
+        found.iter().any(|f| f.contains("a tap on s butts")),
+        "{found:?}"
+    );
+}
+
+/// The guard rings' check's problems among `found`.
+fn rings_problems(found: Vec<String>) -> Vec<String> {
+    found
+        .into_iter()
+        .filter(|f| f.starts_with("guard ring "))
+        .collect()
+}
+
+/// The tap shape of `placed` whose rectangle is `column`, by its place.
+fn column_tap(placed: &Placed, column: &Rect) -> usize {
+    placed
+        .cell
+        .as_option()
+        .expect("the cell")
+        .shapes
+        .iter()
+        .position(|s| s.layer == "tap" && s.rect.as_option() == Some(column))
+        .expect("the column's tap")
+}
+
+/// The rows of techniques_test.py's `RingsTest`: a ring of a well's taps,
+/// `top`, around a PMOS row, above a ring of the substrate's, `substrate`,
+/// around an NMOS row, turned up (`p` "up", `n` "down") or down.
+fn rings_diagram(up: bool) -> String {
+    let (p, n) = if up { ("up", "down") } else { ("down", "up") };
+    format!(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, p, well, substrate, n, bottom),
+                right_end(top, p, well, substrate, n, bottom),
+            ],
+            rows = [
+                top := rail("vdd"),
+                p := row("MP", sd = "{p}"),
+                well := rail("vdd", ring = top),
+                substrate := rail("vss"),
+                n := row("MN", sd = "{n}"),
+                bottom := rail("vss", ring = substrate),
+            ],
+        ),
+    ],
+)
+"#
+    )
+}
+
+/// techniques_test.py's `_ringed_devices` on `pdk`: an NMOS, MN, from y to
+/// vss, and a PMOS, MP, from y to vdd, each of two fingers 1 um wide at the
+/// core's least length, gated by a.
+fn ringed_package(pdk: &str) -> Package {
+    let (nfet, pfet, length_nm) = match pdk {
+        "gf180mcuD" => ("nfet_03v3", "pfet_03v3", 280),
+        _ => ("sky130_fd_pr__nfet_01v8", "sky130_fd_pr__pfet_01v8", 150),
+    };
+    let mosfet = |cell: &str, polarity: Polarity, rail: &str| Mosfet {
+        d: "y".to_string(),
+        g: "a".to_string(),
+        s: rail.to_string(),
+        b: rail.to_string(),
+        cell: cell.to_string(),
+        device_class: "core".to_string(),
+        polarity: EnumValue::from(polarity),
+        finger_width_nm: 1000,
+        length_nm,
+        fingers: 2,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let port_io = |name: &str, role: port::Role| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(port::Direction::INOUT),
+        role: EnumValue::from(role),
+        ..Default::default()
+    };
+    let device = |name: &str, mosfet: Mosfet| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(mosfet))),
+        ..Default::default()
+    };
+    let module = Module {
+        name: "ringed".to_string(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_io("y", port::Role::SIGNAL),
+            port_io("a", port::Role::SIGNAL),
+            port_io("vdd", port::Role::SUPPLY),
+            port_io("vss", port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["y", "a", "vdd", "vss"].map(str::to_string).to_vec(),
+            devices: vec![
+                device("MN", mosfet(nfet, Polarity::NMOS, "vss")),
+                device("MP", mosfet(pfet, Polarity::PMOS, "vdd")),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Package {
+        top: "ringed".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    }
+}
+
+const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
+
+/// The cut layers of both PDKs' up to m2, whose cuts under a taken m1 go
+/// with it (`Tech.is_cut`'s).
+const CUTS: [&str; 4] = ["contact", "mcon", "via1", "via2"];
+
+/// The placed row `name`'s active box.
+fn active_of(placed: &Placed, name: &str) -> Rect {
+    let rows = placed.rows.as_option().expect("the rows");
+    let k = (rows.rows.as_option().expect("the native rows").rows.iter())
+        .position(|r| r.name == name)
+        .unwrap_or_else(|| panic!("no row {name}"));
+    active(placed, k)
+}
+
+/// The left column of `placed`'s ring `name`.
+fn left_column(placed: &Placed, name: &str) -> Rect {
+    let rows = placed.rows.as_option().expect("the rows");
+    let ring = (rows.rings.iter())
+        .find(|r| r.name == name)
+        .unwrap_or_else(|| panic!("no ring {name}"));
+    ring.left.as_option().cloned().expect("its left column")
+}
+
+fn overlaps(a: &Rect, b: &Rect) -> bool {
+    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
+/// A ring's name, net, kind, top and bottom tap rows, and its rows.
+type RingRecord<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, Vec<&'a str>);
+
+#[test]
+fn each_guard_ring_is_closed_around_its_rows() {
+    // The check that techniques_test.py's
+    // `RingsTest.test_each_ring_is_closed_around_its_rows` made: on both
+    // PDKs, turned up or down, the two rings draw no problem, each its net,
+    // kind, tap rows and rows.
+    for pdk in PDKS {
+        for up in [true, false] {
+            let tag = format!("closed_{pdk}_{up}");
+            let fixture = build_fixture_on(&tag, &rings_diagram(up), ringed_package(pdk), pdk);
+            let rows = fixture.placed.rows.as_option().expect("the rows");
+            let rings: Vec<RingRecord> = (rows.rings.iter())
+                .map(|r| {
+                    let rows = r.rows.iter().map(String::as_str).collect();
+                    (&*r.name, &*r.net, &*r.kind, &*r.top, &*r.bottom, rows)
+                })
+                .collect();
+            assert_eq!(
+                rings,
+                [
+                    ("top", "vdd", "ntap", "top", "well", vec!["p"]),
+                    ("substrate", "vss", "ptap", "substrate", "bottom", vec!["n"]),
+                ],
+                "{pdk} up={up}"
+            );
+            let found = check_problems(&fixture, &fixture.placed, "clean");
+            assert_eq!(found, Vec::<String>::new(), "{pdk} up={up}");
+        }
+    }
+}
+
+#[test]
+fn a_guard_ring_opened_falls_short() {
+    // The old `RingsTest.test_a_ring_opened_falls_short`: on both PDKs, the
+    // substrate's ring's left column taken out, or stopped 5 nm short of
+    // its top tap row, a corner's gap, opens it around its row: the ring
+    // check's one problem (the rows' other checks, which leave out the
+    // columns that the ring's record names, find a column drawn short in the
+    // rows' bands).
+    for pdk in PDKS {
+        let fixture = build_fixture_on(
+            &format!("opened_{pdk}"),
+            &rings_diagram(true),
+            ringed_package(pdk),
+            pdk,
+        );
+        let left = left_column(&fixture.placed, "substrate");
+        let k = column_tap(&fixture.placed, &left);
+        let mut taken = fixture.placed.clone();
+        taken.cell.get_or_insert_default().shapes.remove(k);
+        let found = rings_problems(check_problems(&fixture, &taken, "taken"));
+        assert_eq!(found.len(), 1, "{pdk}: {found:?}");
+        assert!(
+            found[0].contains("guard ring 'substrate' on vss"),
+            "{pdk}: {found:?}"
+        );
+        assert!(
+            found[0].contains("isn't closed around row 'n'"),
+            "{pdk}: {found:?}"
+        );
+        let top = active_of(&fixture.placed, "substrate");
+        let mut short = fixture.placed.clone();
+        short.cell.get_or_insert_default().shapes[k].rect = MessageField::some(Rect {
+            y1: top.y0 - 5,
+            ..left.clone()
+        });
+        let found = rings_problems(check_problems(&fixture, &short, "short"));
+        assert_eq!(found.len(), 1, "{pdk}: {found:?}");
+        assert!(
+            found[0].contains("isn't closed around row 'n'"),
+            "{pdk}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_guard_ring_whose_metal_is_broken_falls_short() {
+    // The old `RingsTest.test_a_ring_whose_metal_is_broken_falls_short`: on both
+    // PDKs, the substrate's ring's left column's m1 beside its row taken
+    // out, or a gap cut in it from 0.3 to 0.1 um below the ring's top tap
+    // row, with the cuts under what is taken: its tap closed and its metal
+    // connected around the rest of the ring, its m1 alone falls short.
+    for pdk in PDKS {
+        let fixture = build_fixture_on(
+            &format!("broken_{pdk}"),
+            &rings_diagram(true),
+            ringed_package(pdk),
+            pdk,
+        );
+        let left = left_column(&fixture.placed, "substrate");
+        let row = active_of(&fixture.placed, "n");
+        let shapes = &fixture.placed.cell.as_option().expect("the cell").shapes;
+        let beside: Vec<usize> = (0..shapes.len())
+            .filter(|&k| shapes[k].layer == "m1")
+            .filter(|&k| {
+                let r = shapes[k].rect.as_option().expect("a rectangle");
+                r.x0 < left.x1 && left.x0 < r.x1 && r.y0 < row.y1 && row.y0 < r.y1
+            })
+            .collect();
+        assert_eq!(beside.len(), 1, "{pdk}: the column's m1 beside the row");
+        let beside = beside[0];
+        let rect = shapes[beside]
+            .rect
+            .as_option()
+            .cloned()
+            .expect("a rectangle");
+        let below_top = active_of(&fixture.placed, "substrate").y0;
+        let gap = Rect {
+            y0: below_top - 300,
+            y1: below_top - 100,
+            ..rect.clone()
+        };
+        for gone in [rect.clone(), gap] {
+            let mut broken = fixture.placed.clone();
+            let cell = broken.cell.get_or_insert_default();
+            let mut kept = Vec::new();
+            for (k, shape) in cell.shapes.iter().enumerate() {
+                let r = shape.rect.as_option().expect("a rectangle");
+                if k == beside {
+                    if gone != rect {
+                        for (y0, y1) in [(r.y0, gone.y0), (gone.y1, r.y1)] {
+                            let mut piece = shape.clone();
+                            piece.rect = MessageField::some(Rect {
+                                y0,
+                                y1,
+                                ..r.clone()
+                            });
+                            kept.push(piece);
+                        }
+                    }
+                } else if !(CUTS.contains(&shape.layer.as_str()) && overlaps(r, &gone)) {
+                    kept.push(shape.clone());
+                }
+            }
+            cell.shapes = kept;
+            let found = rings_problems(check_problems(&fixture, &broken, "broken"));
+            assert_eq!(found.len(), 1, "{pdk} {gone:?}: {found:?}");
+            assert!(
+                found[0].contains("its m1 isn't closed around row 'n'"),
+                "{pdk} {gone:?}: {found:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_guard_ring_of_the_wrong_type_falls_short() {
+    // The old `RingsTest.test_a_ring_of_the_wrong_type_falls_short`: on both PDKs,
+    // the other implant over a ring's left column, or an n-well over the
+    // substrate's ring's, 0.1 um past it on each side and 0.2 um tall at its
+    // middle, between the tap rows that it joins at its corners, makes its
+    // tap of another type, which leaves the ring open of the right one. The
+    // middle is on the 5 nm grid, which the check of the grid reads.
+    for pdk in PDKS {
+        let fixture = build_fixture_on(
+            &format!("wrong_{pdk}"),
+            &rings_diagram(true),
+            ringed_package(pdk),
+            pdk,
+        );
+        for (ring, layer) in [
+            ("substrate", "nplus"),
+            ("top", "pplus"),
+            ("substrate", "nwell"),
+        ] {
+            let column = left_column(&fixture.placed, ring);
+            let middle = (column.y0 + column.y1) / 2;
+            let middle = middle - middle.rem_euclid(5);
+            let mut over = fixture.placed.clone();
+            add_shape(
+                &mut over,
+                layer,
+                (column.x0 - 100, middle - 100, column.x1 + 100, middle + 100),
+                "",
+            );
+            let found = check_problems(&fixture, &over, &format!("over_{ring}_{layer}"));
+            assert_eq!(found.len(), 2, "{pdk} {layer}: {found:?}");
+            assert!(found[0].contains("1 of its"), "{pdk} {layer}: {found:?}");
+            assert!(
+                found[1].contains("isn't closed around row"),
+                "{pdk} {layer}: {found:?}"
+            );
+        }
+    }
 }

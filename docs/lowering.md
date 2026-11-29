@@ -424,12 +424,12 @@ metal, and `coverage = "none"` is how it holds: no shape that the lowering
 draws, on a conductor that the matching test's same metal reads (`li`, the
 metals and a MIM capacitor's top plate), of any net, stands over a member's
 gate, each of its fingers' channels among the shapes drawn before the lowering
-(`techniques.gates`). A shape that the differences keep off a gate already needs
-nothing. For another, the lowering adds a choice, which the metric solve makes
-as it chooses coordinates: a column that the differences hold across a row of
-the members' gates stands beside them or between two where it fits; a track that
-they hold along it, below or above them; any other shape on one side of each
-gate. A choice is a disjunction of options, each differences
+(`statements::gates`). A shape that the differences keep off a gate already
+needs nothing. For another, the lowering adds a choice, which the metric solve
+makes as it chooses coordinates: a column that the differences hold across a row
+of the members' gates stands beside them or between two where it fits; a track
+that they hold along it, below or above them; any other shape on one side of
+each gate. A choice is a disjunction of options, each differences
 (`Constraints::one_of`): a binary for each option relaxes its rows where it is
 0, and their sum is at least one. The binaries break no tie; the coordinates,
 each minimised in the graph's order, decide them. Once solved, each choice is
@@ -449,7 +449,8 @@ Lowering refuses a statement whose name is empty, starts with `$` or names
 another one too, members that the schematic doesn't group so, or a member with
 other than its fingers drawn before it. It keeps the statement for `finish`,
 which checks the drawn cell, the rows' own metal, what is drawn after the
-routing and placed blocks' metal included (`techniques.covered_gates`).
+routing and placed blocks' metal included
+(`techniques::matched_gates::covered_gates`).
 
 With `coverage = "equal"`, `same_metal(["MB3", "M0"], coverage = "equal")`, the
 lowering places what crosses the members' gates for each member's share of its
@@ -475,7 +476,7 @@ names their rows, each whole, its binaries as terms. The solve counts each
 shape's area alone, so after it the lowering measures the union over each gate
 and raises a `LayoutError` where shapes that overlap, or a fill drawn after the
 solve, leave the shares apart; `finish` checks the drawn cell's shares
-(`techniques.unequal_metal`).
+(`techniques::matched_gates::unequal_metal`).
 
 Directions are `left_to_right`, `bottom_to_top` and `top_to_bottom`. Missing
 separations raise `Unproven`, an `UnspecifiedGeometry`, whose message names the
@@ -755,35 +756,36 @@ or the graph's `Width`, named:
 
 It is a stated choice, which the lowering draws and never makes: every segment
 of a named net on `m2` or above, or on the metals that `layers=` names, is `nm`
-wide, exactly, and `finish` checks the drawn cell (`techniques.narrow_wires`) as
-it checks a spacing. Segments on `m1`, a contact's escapes and straps in its
-lane, keep their least, and so do a net's segments on a metal that `layers=`
-leaves out. Where segments of a stated width meet at a via, each cut of the via
-between two layers whose segments there all have stated widths, or whose only
-metal is the via's own pad on a layer that the width sizes, is the largest array
-of cuts whose pads fit in the square of the narrowest of them (`primitives.via`
-with `regions`), less the enclosures; a rail that the via lands on, a tap row's
-or a cell's rail pin, holds it within its metal both ways, across it and along
-it, as a short pin needs, and the track that a landing stands on bounds it
-across. An array as long both ways as a cut's `array_cuts` keeps its cuts the
-cut's `array_space_nm` apart (GF180MCU's V\*.2b, 0.36 um in a 4 x 4 array or
-more). Where the cuts of several vias, together, would be such an array under
-its space, as the PDK's decks read cuts within a reach of each other
-(`array_reach_nm`, 0.40 um on gf180mcuD) as one, from an extent
-(`array_extent_nm`), as two landings' arrays on neighbouring rails or four small
-landings in a square, the lowering keeps them apart, the vias that can make one
-selected in the lowering's discovery problem, and so it keeps a via apart from
-the cuts drawn before the routing, a child's or an earlier lowering's, that it
-could make one with; a field or a stagger of single cuts is outside the rule,
-and the lowering refuses any drawn array under its space that the rule didn't
-hold, naming its vias (decisions/routing.md, "Where the lowering's cuts make a
-cluster that the PDK's decks would read as an array ..."). A via that a segment
-of its layer's least width meets there, such as a contact's escape, has no array
-at that layer: the rows' metal sets it, as many cuts as fit within it and the
-segment that the via joins (see [The graph's things](#the-graphs-things)). Nor
-has a cut to a metal that `layers=` leaves out, the via's own pad there one
-cut's, as the net stays narrow there. A via that no segment of a stated width
-meets has no array, as before widths, so a width changes no other via.
+wide, exactly, and `finish` checks the drawn cell
+(`techniques::stated_metal::narrow_wires`) as it checks a spacing. Segments on
+`m1`, a contact's escapes and straps in its lane, keep their least, and so do a
+net's segments on a metal that `layers=` leaves out. Where segments of a stated
+width meet at a via, each cut of the via between two layers whose segments there
+all have stated widths, or whose only metal is the via's own pad on a layer that
+the width sizes, is the largest array of cuts whose pads fit in the square of
+the narrowest of them (`primitives.via` with `regions`), less the enclosures; a
+rail that the via lands on, a tap row's or a cell's rail pin, holds it within
+its metal both ways, across it and along it, as a short pin needs, and the track
+that a landing stands on bounds it across. An array as long both ways as a cut's
+`array_cuts` keeps its cuts the cut's `array_space_nm` apart (GF180MCU's V\*.2b,
+0.36 um in a 4 x 4 array or more). Where the cuts of several vias, together,
+would be such an array under its space, as the PDK's decks read cuts within a
+reach of each other (`array_reach_nm`, 0.40 um on gf180mcuD) as one, from an
+extent (`array_extent_nm`), as two landings' arrays on neighbouring rails or
+four small landings in a square, the lowering keeps them apart, the vias that
+can make one selected in the lowering's discovery problem, and so it keeps a via
+apart from the cuts drawn before the routing, a child's or an earlier
+lowering's, that it could make one with; a field or a stagger of single cuts is
+outside the rule, and the lowering refuses any drawn array under its space that
+the rule didn't hold, naming its vias (decisions/routing.md, "Where the
+lowering's cuts make a cluster that the PDK's decks would read as an array
+..."). A via that a segment of its layer's least width meets there, such as a
+contact's escape, has no array at that layer: the rows' metal sets it, as many
+cuts as fit within it and the segment that the via joins (see
+[The graph's things](#the-graphs-things)). Nor has a cut to a metal that
+`layers=` leaves out, the via's own pad there one cut's, as the net stays narrow
+there. A via that no segment of a stated width meets has no array, as before
+widths, so a width changes no other via.
 
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any other.

@@ -18,7 +18,7 @@
 //! own sign-off holds. A device is held where its source is on its body's
 //! net, by the circuit, and it is at a row's outer end; it falls short
 //! where no tap on that net abuts the row's diffusion there. The rows' own
-//! check (`techniques.unbutted`, in `Layout.finish`) holds a row that states
+//! check (`techniques::unbutted`, in `finish`) holds a row that states
 //! its taps butted to drawing them, so a stated device never falls short
 //! here.
 //!

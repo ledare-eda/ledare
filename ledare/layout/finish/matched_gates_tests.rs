@@ -1639,3 +1639,73 @@ pub(super) fn cases() -> Vec<Case> {
         },
     ]
 }
+
+#[test]
+fn a_gate_area_past_128_bits_is_summed_exactly() {
+    // The old techniques_test.py's case: a placed gate over the whole range of
+    // coordinates, whose area passes 128 bits: no metal over it no problem,
+    // and a strap its share, as Python's ints divide.
+    let gate = Rect::new(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    let statements = [Stated {
+        members: vec!["X1/M1".to_owned()],
+        coverage: "none".to_owned(),
+    }];
+    let placed: Vec<Placed> = vec![("X1/M1".to_owned(), (vec![gate], 1))];
+    let words = r#"same_metal("X1/M1", coverage="none")"#;
+    let found = |strap: &[Given]| {
+        covered_gates(
+            &[],
+            &metal(strap),
+            &statements,
+            &[],
+            &placed,
+            &mut |_| Ok(()),
+            &mut |_| Ok::<_, Infallible>(words.to_owned()),
+        )
+        .expect("no refusal")
+    };
+    assert_eq!(found(&[]), Vec::<String>::new());
+    assert_eq!(
+        found(&[("m1", (0, 0, 10, 10), "a")]),
+        vec![format!(
+            "{words}: m1 of a over 2.94e-35 % of X1/M1's gate area"
+        )]
+    );
+}
+
+#[test]
+fn a_placed_members_path_and_a_nets_name_are_looked_up_and_written_as_given() {
+    // The old techniques_test.py's
+    // `GatesBoundaryTest.test_a_name_compared_alone_is_any_str`, its paths
+    // that are valid text: a placed gate half under a strap, its member's
+    // path past ASCII, and with a NUL after it, and the strap's net past
+    // ASCII, each looked up and written as given. Its lone surrogate is the
+    // Python boundary's alone. The statement's words name the member's whole
+    // path, its NUL too, as `SameMetal.__str__` wrote `f'"{m}"'` of it.
+    let gate = Rect::new(0, 0, 10, 10);
+    for path in ["X1/M\u{d7ff}", "X1/M\u{d7ff}\0"] {
+        let words = format!(r#"same_metal("{path}", coverage="none")"#);
+        let statements = [Stated {
+            members: vec![path.to_owned()],
+            coverage: "none".to_owned(),
+        }];
+        let placed: Vec<Placed> = vec![(path.to_owned(), (vec![gate], 1))];
+        let found = covered_gates(
+            &[],
+            &metal(&[("m1", (0, 0, 10, 5), "a\u{d7ff}")]),
+            &statements,
+            &[],
+            &placed,
+            &mut |_| Ok(()),
+            &mut |_| Ok::<_, Infallible>(words.clone()),
+        )
+        .expect("no refusal");
+        assert_eq!(
+            found,
+            vec![format!(
+                "{words}: m1 of a\u{d7ff} over 50 % of {path}'s gate area"
+            )],
+            "{path:?}"
+        );
+    }
+}

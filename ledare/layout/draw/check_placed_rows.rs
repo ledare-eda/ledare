@@ -251,7 +251,7 @@ fn check(
         .collect();
 
     // Strip guard ring columns' shapes before checking row bands, matching
-    // `techniques.without_columns(cell.shapes, native)`.
+    // `finish`'s (`techniques::rings::without_columns`).
     let mut columns: Vec<(String, Rect)> = Vec::new();
     for ring in &rows_placed.rings {
         for &k in &ring.shapes {

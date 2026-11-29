@@ -198,10 +198,11 @@ class StrongArmClockTest(unittest.TestCase):
     def test_keeps_the_clock_from_the_outputs_as_stated(self) -> None:
         # The clock's metal twice each layer's least spacing from the
         # outputs', stated on the diagram, holds in the drawn cell on both
-        # PDKs, which `finish` checks (`techniques.unspaced_nets`); and the
-        # lowering widens the rows for it, as its gaps derive: the jog's
-        # channel, where the clock's jog stands below the outputs' drain
-        # tracks, as the picture's did.
+        # PDKs, which `finish` checks
+        # (`techniques::stated_metal::unspaced_nets`); and the lowering widens
+        # the rows for it, as its gaps derive: the jog's channel, where the
+        # clock's jog stands below the outputs' drain tracks, as the
+        # picture's did.
         spaced = _changed(_STATEMENTS, _STATEMENTS + _CLOCK_FROM_OUTPUTS)
         widened = {"gf180mcuD": None, "sky130A": None}
         for pdk in strongarm_parameters.PROCESSES:

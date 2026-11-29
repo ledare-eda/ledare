@@ -1111,7 +1111,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     Native::Resistors(_) => RowKind::Resistors,
                     Native::Capacitors(_) | Native::CapacitorUnits(_) => RowKind::Capacitors,
                     Native::Diodes(_) => RowKind::Diodes,
-                    // Of any other, a row of taps, as techniques.py's
+                    // Of any other, a row of taps, as stated_metal.rs's
                     // `row_kind` reads it: a row of cells among them, and
                     // an item of no declaration, which no word declares.
                     Native::Cell(CellRow::Taps(_)) | Native::Instances(_) | Native::Other(_) => {

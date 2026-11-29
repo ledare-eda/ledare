@@ -1,7 +1,7 @@
 //! Checks of the techniques that a cell's rows state, made from the drawn
-//! cell, which techniques.py calls through ledare.layout._core for
-//! `Layout.finish` (proposals/done/layout_in_rust.md, step 3; techniques.py's
-//! docstring says what each checks and why): the dummy fingers at the
+//! cell, which `finish` runs on every cell that has rows
+//! (proposals/done/layout_in_rust.md, step 3; techniques.py's docstring at
+//! 1f13ff108 says what each checks and why): the dummy fingers at the
 //! native rows' ends (`undummied`), the taps butted against them
 //! (`unbutted`), and the marks between neighbours that share their
 //! diffusion or don't (`unmarked_sharing`), each found among the rows'
@@ -289,7 +289,7 @@ fn joined_or(names: &[&str], none: &str) -> String {
 
 /// How the dummy fingers that native rows `cells` (from the top down)
 /// drew, within `rows`, their extent, differ from what their declarations
-/// state, from the cell's `shapes` (`undummied`; see techniques.py).
+/// state, from the cell's `shapes` (`undummied`; see techniques.py at 1f13ff108).
 pub fn undummied<E>(
     shapes: &[Shape<'_>],
     rows: &Rect,
@@ -437,7 +437,7 @@ fn end_finger(
 /// How the taps butted against the diffusion of native rows `cells` (from
 /// the top down), within `rows`, their extent, differ from what their
 /// declarations state, from the cell's `shapes` (`unbutted`; see
-/// techniques.py).
+/// techniques.py at 1f13ff108).
 pub fn unbutted<E>(
     shapes: &[Shape<'_>],
     rows: &Rect,
@@ -559,7 +559,7 @@ const BREAK: &str = "/";
 /// How the diffusion between neighbouring places of native rows `cells`
 /// (from the top down), within `rows`, their extent, differs from what
 /// their marks state, from the cell's `shapes` (`unmarked_sharing`; see
-/// techniques.py). `figures` gives a diffusion end's length past its gate
+/// techniques.py at 1f13ff108). `figures` gives a diffusion end's length past its gate
 /// and poly's space to diffusion, read where the Python read them, once
 /// the rows' bands are found, and what they refuse is refused.
 pub fn unmarked_sharing<E>(

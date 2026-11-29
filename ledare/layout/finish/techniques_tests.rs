@@ -2,7 +2,7 @@
 //! (scratch's techniques_diff.py, which held the Python and the Rust to
 //! each other on 20,000), each answer the old Python's on the same rows,
 //! with gf180mcuD's figures; and the corners that no scenario reaches.
-//! techniques_test.py and `finish` test the calls from Python.
+//! check_placed_rows_test and draw_techniques_test test them on placed rows.
 
 use super::*;
 use std::convert::Infallible;
