@@ -198,6 +198,25 @@ pub struct Program {
     pub options: fn(&str) -> Vec<Option_>,
 }
 
+impl Program {
+    /// This program's table, as `parse_table` reads it.
+    pub fn table(&self) -> Table<'_> {
+        Table {
+            commands: self.commands,
+            options: &self.options,
+        }
+    }
+}
+
+/// A program's subcommands and each one's option table, as `Program`'s,
+/// the table made of what the program knows only as it runs (the options
+/// that a pool program's `Takes` gives it).
+#[derive(Clone, Copy)]
+pub struct Table<'a> {
+    pub commands: &'a [&'a str],
+    pub options: &'a dyn Fn(&str) -> Vec<Option_>,
+}
+
 /// What `-h` and `--help` do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Help {
@@ -364,7 +383,7 @@ fn sub_usage(prog: &str, command: &str, options: &[Option_]) -> String {
 /// The help that a program offers of `command`, or of every one where
 /// `command` is none: each one's usage, a line each, as argparse lined up
 /// a parser's usages.
-fn helped(prog: &str, program: Program, command: Option<&str>) -> String {
+fn helped(prog: &str, program: Table<'_>, command: Option<&str>) -> String {
     let commands: Vec<&str> = match command {
         Some(command) => vec![command],
         None if program.commands.is_empty() => vec![""],
@@ -406,6 +425,17 @@ pub fn parse<A: AsRef<OsStr>>(
 pub fn parse_with<A: AsRef<OsStr>>(
     prog: &str,
     program: Program,
+    style: Style,
+    arguments: &[A],
+) -> Result<Arguments, Refused> {
+    parse_table(prog, program.table(), style, arguments)
+}
+
+/// Parses `arguments` for `prog` of the table `program` in `style`, as
+/// `parse_with` parses a `Program`'s.
+pub fn parse_table<A: AsRef<OsStr>>(
+    prog: &str,
+    program: Table<'_>,
     style: Style,
     arguments: &[A],
 ) -> Result<Arguments, Refused> {
@@ -561,7 +591,7 @@ fn unrelated(
 /// gives in bytes that aren't UTF-8, which `lexopt` reads lossily, matches
 /// none; and `-h` declared only where the style has help. Panics where
 /// they don't, as a program's tables are its code.
-fn declared(program: Program, style: Style, options: &[Option_]) {
+fn declared(program: Table<'_>, style: Style, options: &[Option_]) {
     for command in program.commands {
         assert!(
             command.is_ascii() && !command.is_empty(),
@@ -586,7 +616,7 @@ fn declared(program: Program, style: Style, options: &[Option_]) {
 /// the command line is refused, of the main parser's usage.
 fn command(
     prog: &str,
-    program: Program,
+    program: Table<'_>,
     style: Style,
     parser: &mut lexopt::Parser,
 ) -> Result<String, Refused> {
@@ -642,7 +672,7 @@ fn command(
 /// or the help that the program offers.
 fn help(
     prog: &str,
-    program: Program,
+    program: Table<'_>,
     style: Style,
     command: Option<&str>,
     usage: String,
@@ -667,6 +697,18 @@ pub fn refused(prog: &str, program: Program, words: String) -> Refused {
 pub fn refusal(
     prog: &str,
     program: Program,
+    style: Style,
+    command: &str,
+    words: String,
+) -> Refused {
+    refusal_table(prog, program.table(), style, command, words)
+}
+
+/// A refusal of `words` under the usage of `command` of the table
+/// `program`, as `refusal` gives a `Program`'s.
+pub fn refusal_table(
+    prog: &str,
+    program: Table<'_>,
     style: Style,
     command: &str,
     words: String,

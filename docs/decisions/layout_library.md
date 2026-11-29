@@ -880,6 +880,21 @@ checks (unending churn for behavior no block build depends on).
   each option once, its paths as `OsStr` and the PDK's name UTF-8 and not empty,
   given one of `--pdk` and `--descriptor`
   (`(--pdk=PDK | --descriptor=DESCRIPTOR)`).
+- **The pool programs' command lines** (`voltages_report`, `diode_bias_report`,
+  `electromigration_report`, `high_voltage_wells_report`, `hot_carriers_report`,
+  `poly_currents_report`, `narrow_poly_report`, `resistor_currents_report` and
+  `preferred_resistor_currents_report`, through
+  `ledare/signoff/pool_program.rs`'s `arguments`; step 19e): read by the
+  sign-off programs' parser of a table that each program's `Takes` gives
+  (`parse_table`): `report`, then each stored option once, the fills' options
+  (`--unrecorded`, `--unrecorded-error`) appended, as a sweep's run gives
+  several, and `--in-process` a flag that may be given again; its paths as
+  `OsStr`, `--block` and `--pdk` UTF-8 and not empty, no help; `--pool-part` and
+  `--channels-part` `given` or `deferred`, a fill's number (`--unrecorded`,
+  `--unrecorded-error`'s `<fill>:<path>`) ASCII digits, each value checked, and,
+  refused after the parse in the same two lines, `--pool` with
+  `--pool-part=deferred`, `--channels` with `--channels-part=deferred`, and an
+  `--unrecorded-error` of a fill that no `--unrecorded` names.
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

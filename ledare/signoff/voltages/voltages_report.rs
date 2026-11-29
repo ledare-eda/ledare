@@ -45,9 +45,9 @@ const TAKES: Takes = Takes {
 
 fn main() {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let given = match arguments(&argv, TAKES) {
+    let given = match arguments("voltages_report", &argv, TAKES) {
         Ok(given) => given,
-        Err(usage) => refuse("voltages_report", TAKES, &usage),
+        Err(usage) => refuse(&usage),
     };
     if let Err(raised) = report(&given) {
         fail(&raised);

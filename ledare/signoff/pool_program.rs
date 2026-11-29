@@ -33,6 +33,7 @@ use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::repr;
 use readings_rust_proto::ledare::PoolReadings;
+use signoff_command::{Help, Option_, Refused, Stored, Style, Table, parse_table, refusal_table};
 use signoff_readings::{Class, PoolPart, Raised};
 
 /// The `report` command's arguments, of the check's action: the target, as
@@ -113,213 +114,156 @@ pub struct Takes {
     pub limits: bool,
 }
 
-/// Why a command line isn't the `report` command's, in words.
+/// Why a command line isn't the `report` command's: the sign-off
+/// programs' parser's refusal (`signoff_command`), its two lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Usage(pub String);
+pub struct Usage(pub Refused);
 
 impl fmt::Display for Usage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.0.printed())
     }
 }
 
-/// The arguments of `argv`, the program's own after its name, as the
-/// system gives them: `report`, then each option as `--name=value` or
-/// `--name value`, each of the action's required, as pool.py's `report`
-/// command requires them, and `--signoff` where `signoff` (the diode
-/// bias's). A path is any bytes, as argparse took them; the target, the
-/// PDK and `--pool-part` are words, and a command line that gives them of
-/// bytes that aren't UTF-8 is refused, which argparse took (a departure:
-/// no action gives one).
-pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
-    let mut given = argv.iter();
-    match given.next().map(|a| a.to_str()) {
-        Some(Some("report")) => {}
-        Some(other) => {
-            return Err(Usage(format!(
-                "no command {}; the command is report",
-                repr(other.unwrap_or("\u{fffd}"))
-            )));
-        }
-        None => return Err(Usage("the command is report".to_string())),
-    }
-    let mut found = Arguments::default();
-    let mut seen: Vec<&'static str> = Vec::new();
-    while let Some(argument) = given.next() {
-        let bytes = argument.as_bytes();
-        if bytes == b"--in-process" {
-            found.in_process = true;
-            continue;
-        }
-        let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
-            Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
-            None => {
-                let value = given.next().ok_or_else(|| {
-                    Usage(format!("{} takes a value", String::from_utf8_lossy(bytes)))
-                })?;
-                (bytes, value.clone())
-            }
-        };
-        let words = |option: &str| -> Result<String, Usage> {
-            value
-                .to_str()
-                .map(str::to_string)
-                .ok_or_else(|| Usage(format!("argument {option}: not UTF-8")))
-        };
-        let field: &'static str = match name {
-            b"--block" => {
-                found.block = words("--block")?;
-                "--block"
-            }
-            b"--circuit" => {
-                found.circuit = PathBuf::from(value);
-                "--circuit"
-            }
-            b"--pdk" => {
-                found.pdk = words("--pdk")?;
-                "--pdk"
-            }
-            b"--readings" => {
-                found.readings = PathBuf::from(value);
-                "--readings"
-            }
-            b"--pool-answers" if !takes.limits => {
-                found.pool_answers = PathBuf::from(value);
-                "--pool-answers"
-            }
-            b"--answers" if takes.answers => {
-                found.answers = PathBuf::from(value);
-                "--answers"
-            }
-            b"--cells" if takes.cells => {
-                found.cells = PathBuf::from(value);
-                "--cells"
-            }
-            b"--report" => {
-                found.report = PathBuf::from(value);
-                "--report"
-            }
-            b"--descriptor" => {
-                found.descriptor = PathBuf::from(value);
-                "--descriptor"
-            }
-            b"--signoff" if takes.signoff => {
-                found.signoff = Some(PathBuf::from(value));
-                "--signoff"
-            }
-            b"--pool-error" => {
-                found.pool_error = Some(PathBuf::from(value));
-                "--pool-error"
-            }
-            b"--channels-part" if takes.channels => {
-                found.channels_deferred = match words("--channels-part")?.as_str() {
-                    "given" => false,
-                    "deferred" => true,
-                    other => {
-                        return Err(Usage(format!(
-                            "argument --channels-part: invalid choice: {} (choose from 'given', \
-                             'deferred')",
-                            repr(other)
-                        )));
-                    }
-                };
-                "--channels-part"
-            }
-            b"--channels" if takes.channels => {
-                found.channels = Some(PathBuf::from(value));
-                "--channels"
-            }
-            b"--channels-error" if takes.channels => {
-                found.channels_error = Some(PathBuf::from(value));
-                "--channels-error"
-            }
-            b"--unrecorded" if takes.records => {
-                let words = words("--unrecorded")?;
-                found.unrecorded.push(words.parse().map_err(|_| {
-                    Usage(format!(
-                        "argument --unrecorded: invalid int value: {}",
-                        repr(&words)
-                    ))
-                })?);
-                "--unrecorded"
-            }
-            b"--unrecorded-error" if takes.records => {
-                // `<k>:<path>`: the fill, of digits, then its file, any
-                // bytes.
-                let bytes = value.as_bytes();
-                let at = bytes.iter().position(|&b| b == b':');
-                let k = at
-                    .and_then(|at| std::str::from_utf8(&bytes[..at]).ok())
-                    .and_then(|k| k.parse::<usize>().ok());
-                let (Some(at), Some(k)) = (at, k) else {
-                    return Err(Usage(format!(
-                        "argument --unrecorded-error: not <fill>:<path>: {}",
-                        String::from_utf8_lossy(bytes)
-                    )));
-                };
-                found.unrecorded_error.push((
-                    k,
-                    PathBuf::from(OsString::from_vec(bytes[at + 1..].to_vec())),
-                ));
-                "--unrecorded-error"
-            }
-            b"--pool" => {
-                found.pool = Some(PathBuf::from(value));
-                "--pool"
-            }
-            b"--pool-part" => {
-                found.deferred = match words("--pool-part")?.as_str() {
-                    "given" => false,
-                    "deferred" => true,
-                    other => {
-                        return Err(Usage(format!(
-                            "argument --pool-part: invalid choice: {} (choose from 'given', \
-                             'deferred')",
-                            repr(other)
-                        )));
-                    }
-                };
-                "--pool-part"
-            }
-            other => {
-                return Err(Usage(format!(
-                    "unrecognized argument: {}",
-                    String::from_utf8_lossy(other)
-                )));
-            }
-        };
-        seen.push(field);
-    }
-    let mut required = vec!["--block"];
+/// No help; each stored option once (the fills' options append, and the
+/// flag may be given again).
+const STYLE: Style = Style {
+    help: Help::None,
+    stored: Stored::Once,
+};
+
+/// The `report` command's options of a program of `takes`: every one's,
+/// and those that `takes` adds (`Takes`); the target, the PDK and the
+/// parts' choices texts, the target and the PDK not empty, the rest paths.
+pub fn options(takes: Takes) -> Vec<Option_> {
+    let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
+    let mut found = vec![Option_::stored("--block", true).nonempty()];
     if takes.cells {
-        required.push("--cells");
+        found.push(path("--cells", true));
     }
-    required.extend(["--circuit", "--pdk", "--descriptor"]);
+    found.extend([
+        path("--circuit", true),
+        Option_::stored("--pdk", true).nonempty(),
+        path("--descriptor", true),
+    ]);
     if takes.signoff {
-        required.push("--signoff");
+        found.push(path("--signoff", true));
     }
-    required.push("--readings");
+    found.push(path("--readings", true));
     if !takes.limits {
-        required.push("--pool-answers");
+        found.push(path("--pool-answers", true));
     }
     if takes.answers {
-        required.push("--answers");
+        found.push(path("--answers", true));
     }
-    required.push("--report");
-    let missing: Vec<&str> = required
-        .iter()
-        .copied()
-        .filter(|name| !seen.contains(name))
-        .collect();
-    if !missing.is_empty() {
-        return Err(Usage(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        )));
+    found.extend([
+        path("--report", true),
+        Option_::stored("--pool-part", false).metavar("{given,deferred}"),
+        path("--pool", false),
+        path("--pool-error", false),
+    ]);
+    if takes.channels {
+        found.extend([
+            Option_::stored("--channels-part", false).metavar("{given,deferred}"),
+            path("--channels", false),
+            path("--channels-error", false),
+        ]);
+    }
+    if takes.records {
+        found.extend([
+            Option_::appended("--unrecorded").metavar("<fill>"),
+            Option_::appended("--unrecorded-error")
+                .path()
+                .metavar("<fill>:<path>"),
+        ]);
+    }
+    found.push(Option_::flag("--in-process"));
+    found
+}
+
+/// Whether `text` is a fill's number as an action writes it: ASCII
+/// digits, of a `usize`.
+fn fill(text: &[u8]) -> Option<usize> {
+    if text.is_empty() || !text.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(text).ok()?.parse().ok()
+}
+
+/// The arguments of `argv`, the program's own after its name, of the
+/// program `program`, as the sign-off programs' parser reads them
+/// (`signoff_command`): `report`, then each option exactly
+/// `--option=value`, a stored one once and the fills' ones appended, of
+/// `takes`' table (`options`), a path as the system gives it; a part's choice `given` or `deferred`; a fill's number
+/// ASCII digits, each; `--pool` not with `--pool-part=deferred`, nor
+/// `--channels` with `--channels-part=deferred`, and each
+/// `--unrecorded-error`'s fill an `--unrecorded`'s. Why not, the parser's
+/// two lines.
+pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
+    let options = move |_: &str| options(takes);
+    let table = Table {
+        commands: &["report"],
+        options: &options,
+    };
+    let given = parse_table(program, table, STYLE, argv).map_err(Usage)?;
+    let refuse = |words: String| Usage(refusal_table(program, table, STYLE, "report", words));
+    let path = |name: &str| given.path(name).map(PathBuf::from);
+    let part = |name: &str| match given.path(name).map(|v| v.as_bytes()) {
+        None | Some(b"given") => Ok(false),
+        Some(b"deferred") => Ok(true),
+        Some(other) => Err(refuse(format!(
+            "{name}={:?} is neither given nor deferred",
+            String::from_utf8_lossy(other)
+        ))),
+    };
+    let mut found = Arguments {
+        block: given.one("--block").to_string(),
+        circuit: path("--circuit").unwrap_or_default(),
+        pdk: given.one("--pdk").to_string(),
+        readings: path("--readings").unwrap_or_default(),
+        pool_answers: path("--pool-answers").unwrap_or_default(),
+        answers: path("--answers").unwrap_or_default(),
+        cells: path("--cells").unwrap_or_default(),
+        report: path("--report").unwrap_or_default(),
+        descriptor: path("--descriptor").unwrap_or_default(),
+        signoff: path("--signoff"),
+        deferred: part("--pool-part")?,
+        pool_error: path("--pool-error"),
+        pool: path("--pool"),
+        channels_deferred: part("--channels-part")?,
+        channels: path("--channels"),
+        channels_error: path("--channels-error"),
+        unrecorded: Vec::new(),
+        unrecorded_error: Vec::new(),
+        in_process: given.given("--in-process"),
+    };
+    for value in given.all("--unrecorded") {
+        let k = fill(value.as_bytes())
+            .ok_or_else(|| refuse(format!("--unrecorded={value:?} isn't a fill's number")))?;
+        found.unrecorded.push(k);
+    }
+    for value in given.paths("--unrecorded-error") {
+        let bytes = value.as_bytes();
+        let at = bytes.iter().position(|&b| b == b':');
+        let (Some(at), Some(k)) = (at, at.and_then(|at| fill(&bytes[..at]))) else {
+            return Err(refuse(format!(
+                "--unrecorded-error={:?} isn't <fill>:<path>",
+                value.to_string_lossy()
+            )));
+        };
+        found.unrecorded_error.push((
+            k,
+            PathBuf::from(OsString::from_vec(bytes[at + 1..].to_vec())),
+        ));
     }
     if found.deferred && found.pool.is_some() {
-        return Err(Usage(
-            "argument --pool: not allowed with argument --pool-part=deferred".to_string(),
+        return Err(refuse(
+            "--pool isn't given with --pool-part=deferred".to_string(),
+        ));
+    }
+    if found.channels_deferred && found.channels.is_some() {
+        return Err(refuse(
+            "--channels isn't given with --channels-part=deferred".to_string(),
         ));
     }
     if let Some((k, _)) = found
@@ -327,14 +271,9 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
         .iter()
         .find(|(k, _)| !found.unrecorded.contains(k))
     {
-        return Err(Usage(format!(
-            "argument --unrecorded-error: not allowed without argument --unrecorded={k}"
+        return Err(refuse(format!(
+            "--unrecorded-error={k}:... needs --unrecorded={k}"
         )));
-    }
-    if found.channels_deferred && found.channels.is_some() {
-        return Err(Usage(
-            "argument --channels: not allowed with argument --channels-part=deferred".to_string(),
-        ));
     }
     Ok(found)
 }
@@ -730,44 +669,10 @@ pub fn failed(raised: &Raised) -> String {
     format!("{}: {words}", raised.class.traceback())
 }
 
-/// A command line that isn't the `report` command's: printed, as argparse
-/// prints it, of a program that takes what `takes` says, and the program
-/// exits 2.
-pub fn refuse(program: &str, takes: Takes, usage: &Usage) -> ! {
-    let cells = if takes.cells { " --cells CELLS" } else { "" };
-    let signoff = if takes.signoff {
-        " --signoff SIGNOFF"
-    } else {
-        ""
-    };
-    let answers = if takes.answers {
-        " --answers ANSWERS"
-    } else {
-        ""
-    };
-    let channels = if takes.channels {
-        " [--channels-part {given,deferred}] [--channels CHANNELS] [--channels-error \
-         CHANNELS_ERROR]"
-    } else {
-        ""
-    };
-    let records = if takes.records {
-        " [--unrecorded UNRECORDED] [--unrecorded-error UNRECORDED_ERROR]"
-    } else {
-        ""
-    };
-    let pool_answers = if takes.limits {
-        ""
-    } else {
-        " --pool-answers POOL_ANSWERS"
-    };
-    eprintln!(
-        "usage: {program} report --block BLOCK{cells} --circuit CIRCUIT --pdk PDK \
-         --descriptor DESCRIPTOR{signoff} --readings READINGS{pool_answers}{answers} --report \
-         REPORT [--pool-part {{given,deferred}}] [--pool POOL] \
-         [--pool-error POOL_ERROR]{channels}{records} [--in-process]"
-    );
-    eprintln!("{program}: error: {usage}");
+/// Ends the program of a command line that it can't read (`Usage`): its
+/// two lines on stderr, status 2.
+pub fn refuse(usage: &Usage) -> ! {
+    eprint!("{usage}");
     std::process::exit(2);
 }
 

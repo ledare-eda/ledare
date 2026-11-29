@@ -309,7 +309,8 @@ class RunTest(unittest.TestCase):
     def test_a_command_line_that_it_cant_read(self) -> None:
         with self.assertRaisesRegex(
             programs.ProgramError,
-            "exited with 2:\n(?s:.*)the following arguments are required: --circuit",
+            "exited with 2:\nusage: voltages_report report [^\n]*\n"
+            "voltages_report report: error: missing --circuit, ",
         ) as raised:
             self._run(["report", "--block=//t:b"])
         self.assertEqual(raised.exception.status, 2)

@@ -22,128 +22,214 @@ const DIODE_BIAS: Takes = Takes {
     limits: false,
 };
 
+/// hot_carriers_report's, which takes the records and the channels apart,
+/// and no cells.
+const HOT_CARRIERS: Takes = Takes {
+    answers: true,
+    signoff: false,
+    cells: false,
+    channels: true,
+    records: true,
+    limits: false,
+};
+
 fn argv(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
 
+/// Why `found` is refused: its refusal's last line's words, after
+/// `tool report: error: `.
+fn why(found: Result<Arguments, Usage>) -> String {
+    let printed = found.unwrap_err().to_string();
+    let last = printed.lines().last().unwrap_or_default();
+    last.strip_prefix("tool report: error: ")
+        .unwrap_or(last)
+        .to_string()
+}
+
+/// What `arguments` refuses of `words`, the program `tool`'s, its two
+/// lines.
+fn refused(words: &[OsString], takes: Takes) -> String {
+    arguments("tool", words, takes).unwrap_err().to_string()
+}
+
+/// The voltage check's every option, given.
+const GIVEN: [&str; 9] = [
+    "report",
+    "--block=//b:b",
+    "--circuit=c",
+    "--pdk=p",
+    "--descriptor=d",
+    "--readings=r",
+    "--pool-answers=p",
+    "--answers=a",
+    "--report=o",
+];
+
+const VOLTAGES_USAGE: &str = "usage: tool report --block=BLOCK --circuit=CIRCUIT --pdk=PDK \
+                              --descriptor=DESCRIPTOR --readings=READINGS \
+                              --pool-answers=POOL_ANSWERS --answers=ANSWERS --report=REPORT \
+                              [--pool-part={given,deferred}] [--pool=POOL] \
+                              [--pool-error=POOL_ERROR] [--in-process]\n";
+
 #[test]
 fn the_report_command() {
-    let found = arguments(
-        &argv(&[
-            "report",
-            "--block=//b:b",
-            "--circuit",
-            "c.binpb",
-            "--pdk=gf180mcuD",
-            "--descriptor=d.binpb",
-            "--readings=r.binpb",
-            "--pool-answers=p.binpb",
-            "--answers=a.binpb",
-            "--report=out.binpb",
-        ]),
-        VOLTAGES,
-    )
-    .unwrap();
-    assert_eq!(found.circuit, PathBuf::from("c.binpb"));
-    assert_eq!(found.descriptor, PathBuf::from("d.binpb"));
+    let mut words = GIVEN.to_vec();
+    words.push("--in-process");
+    let found = arguments("tool", &argv(&words), VOLTAGES).unwrap();
+    assert_eq!(found.circuit, PathBuf::from("c"));
+    assert_eq!(found.descriptor, PathBuf::from("d"));
+    assert_eq!((found.block.as_str(), found.pdk.as_str()), ("//b:b", "p"));
     assert_eq!(found.signoff, None);
-    assert!(!found.deferred);
+    assert!(!found.deferred && found.in_process);
     let with = |part: &str| {
-        let mut words = vec![
-            "report",
-            "--block=//b:b",
-            "--circuit=c",
-            "--pdk=p",
-            "--descriptor=d",
-            "--readings=r",
-            "--pool-answers=p",
-            "--answers=a",
-            "--report=o",
-        ];
+        let mut words = GIVEN.to_vec();
         words.push(part);
-        arguments(&argv(&words), VOLTAGES)
+        arguments("tool", &argv(&words), VOLTAGES)
     };
     assert!(with("--pool-part=deferred").unwrap().deferred);
     assert!(!with("--pool-part=given").unwrap().deferred);
     // The part read in process, apart, never beside a deferred one.
     assert_eq!(with("--pool=q").unwrap().pool, Some(PathBuf::from("q")));
     assert_eq!(with("--pool-part=given").unwrap().pool, None);
-    let mut both = vec![
-        "report",
-        "--block=//b:b",
-        "--circuit=c",
-        "--pdk=p",
-        "--descriptor=d",
-        "--readings=r",
-        "--pool-answers=p",
-        "--answers=a",
-        "--report=o",
-        "--pool-part=deferred",
+    let mut both = GIVEN.to_vec();
+    both.extend(["--pool-part=deferred", "--pool=q"]);
+    let cases: [(Vec<&str>, &str); 9] = [
+        (both, "--pool isn't given with --pool-part=deferred"),
+        (
+            [&GIVEN[..], &["--pool-part=later"]].concat(),
+            "--pool-part=\"later\" is neither given nor deferred",
+        ),
+        (
+            vec!["report", "--block=//b:b"],
+            "missing --circuit, --pdk, --descriptor, --readings, --pool-answers, --answers, \
+             --report",
+        ),
+        (
+            [&GIVEN[..], &["--cells=x"]].concat(),
+            "unexpected option \"--cells\"",
+        ),
+        (
+            [&GIVEN[..], &["--block=//c:c"]].concat(),
+            "--block given twice",
+        ),
+        (
+            [&["report", "--circuit", "c"][..], &GIVEN[2..]].concat(),
+            "--circuit requires --circuit=<value>",
+        ),
+        (
+            [&["report", "--block="][..], &GIVEN[2..]].concat(),
+            "--block is empty: give --block=<value>",
+        ),
+        (
+            [&GIVEN[..], &["--in-process=1"]].concat(),
+            "--in-process takes no value",
+        ),
+        ([&GIVEN[..], &["-h"]].concat(), "unexpected option \"-h\""),
     ];
-    both.push("--pool=q");
+    for (words, why) in cases {
+        assert_eq!(
+            refused(&argv(&words), VOLTAGES),
+            format!("{VOLTAGES_USAGE}tool report: error: {why}\n"),
+            "{words:?}"
+        );
+    }
     assert_eq!(
-        arguments(&argv(&both), VOLTAGES).unwrap_err().0,
-        "argument --pool: not allowed with argument --pool-part=deferred"
-    );
-    assert_eq!(
-        with("--pool-part=later").unwrap_err().0,
-        "argument --pool-part: invalid choice: 'later' (choose from 'given', 'deferred')"
-    );
-    assert_eq!(
-        arguments(&argv(&["report", "--block=//b:b"]), VOLTAGES)
-            .unwrap_err()
-            .0,
-        "the following arguments are required: --circuit, --pdk, --descriptor, --readings, \
-         --pool-answers, --answers, --report"
-    );
-    assert_eq!(
-        arguments(&argv(&["measure"]), VOLTAGES).unwrap_err().0,
-        "no command 'measure'; the command is report"
-    );
-    assert_eq!(
-        arguments(&argv(&["report", "--cells=x"]), VOLTAGES)
-            .unwrap_err()
-            .0,
-        "unrecognized argument: --cells"
+        refused(&argv(&["measure"]), VOLTAGES),
+        "usage: tool {report} ...\ntool: error: unknown command \"measure\": expected report\n"
     );
 }
 
 #[test]
 fn the_diode_bias_requires_its_sign_off_file_and_a_path_is_any_bytes() {
     use std::os::unix::ffi::OsStringExt;
-    let mut words = argv(&[
-        "report",
-        "--block=//b:b",
-        "--circuit=c",
-        "--pdk=p",
-        "--descriptor=d",
-        "--readings=r",
-        "--pool-answers=p",
-        "--answers=a",
-        "--report=o",
-    ]);
-    assert_eq!(
-        arguments(&words, DIODE_BIAS).unwrap_err().0,
-        "the following arguments are required: --signoff"
-    );
+    let mut words = argv(&GIVEN);
+    assert!(refused(&words, DIODE_BIAS).ends_with("tool report: error: missing --signoff\n"));
     // Not the voltage check's, which reads no sign-off file.
     words.push(OsString::from("--signoff=s"));
-    assert_eq!(
-        arguments(&words, VOLTAGES).unwrap_err().0,
-        "unrecognized argument: --signoff"
+    assert!(
+        refused(&words, VOLTAGES)
+            .ends_with("tool report: error: unexpected option \"--signoff\"\n")
     );
     assert_eq!(
-        arguments(&words, DIODE_BIAS).unwrap().signoff,
+        arguments("tool", &words, DIODE_BIAS).unwrap().signoff,
         Some(PathBuf::from("s"))
     );
-    words.push(OsString::from_vec(b"--readings=r\xff".to_vec()));
-    let found = arguments(&words, DIODE_BIAS).unwrap();
+    let mut bytes = argv(&GIVEN[..5]);
+    bytes.push(OsString::from_vec(b"--readings=r\xff".to_vec()));
+    bytes.extend(argv(&GIVEN[6..]));
+    bytes.push(OsString::from("--signoff=s"));
+    let found = arguments("tool", &bytes, DIODE_BIAS).unwrap();
     assert_eq!(found.readings.as_os_str().as_bytes(), b"r\xff");
-    words.push(OsString::from_vec(b"--pdk=p\xff".to_vec()));
-    assert_eq!(
-        arguments(&words, DIODE_BIAS).unwrap_err().0,
-        "argument --pdk: not UTF-8"
+    let mut text = argv(&GIVEN[..3]);
+    text.push(OsString::from_vec(b"--pdk=p\xff".to_vec()));
+    text.extend(argv(&GIVEN[4..]));
+    assert!(
+        refused(&text, DIODE_BIAS)
+            .ends_with("tool report: error: --pdk=\"p\u{fffd}\" isn't UTF-8\n")
     );
+}
+
+#[test]
+fn the_records_and_the_channels_of_a_check_that_takes_them() {
+    use std::os::unix::ffi::OsStringExt;
+    let with = |more: &[&[u8]]| {
+        let mut words = argv(&GIVEN);
+        words.extend(more.iter().map(|m| OsString::from_vec(m.to_vec())));
+        arguments("tool", &words, HOT_CARRIERS)
+    };
+    let found = with(&[
+        b"--unrecorded=3",
+        b"--unrecorded=12",
+        b"--unrecorded-error=3:e\xff",
+        b"--channels-part=deferred",
+    ])
+    .unwrap();
+    assert_eq!(found.unrecorded, [3, 12]);
+    assert_eq!(found.unrecorded_error.len(), 1);
+    assert_eq!(found.unrecorded_error[0].0, 3);
+    assert_eq!(found.unrecorded_error[0].1.as_os_str().as_bytes(), b"e\xff");
+    assert!(found.channels_deferred);
+    // The flag, of no value, may be given again, as the fills' options
+    // append; a stored option is given once.
+    assert!(
+        with(&[b"--in-process", b"--in-process"])
+            .unwrap()
+            .in_process
+    );
+    for (more, why) in [
+        (
+            &[&b"--unrecorded=+3"[..]][..],
+            "--unrecorded=\"+3\" isn't a fill's number",
+        ),
+        (
+            &[&b"--unrecorded=3"[..], b"--unrecorded=\xd9\xa3"][..],
+            "--unrecorded=\"\u{663}\" isn't a fill's number",
+        ),
+        (
+            &[&b"--unrecorded=3"[..], b"--unrecorded=\xff"][..],
+            "--unrecorded=\"\u{fffd}\" isn't UTF-8",
+        ),
+        (
+            &[&b"--unrecorded-error=x:p"[..]][..],
+            "--unrecorded-error=\"x:p\" isn't <fill>:<path>",
+        ),
+        (
+            &[&b"--unrecorded-error=4:p"[..]][..],
+            "--unrecorded-error=4:... needs --unrecorded=4",
+        ),
+        (
+            &[&b"--channels-part=deferred"[..], b"--channels=c"][..],
+            "--channels isn't given with --channels-part=deferred",
+        ),
+    ] {
+        let found = with(more).unwrap_err().to_string();
+        assert!(
+            found.ends_with(&format!("tool report: error: {why}\n")),
+            "{more:?}: {found}"
+        );
+        assert_eq!(found.lines().count(), 2, "{found}");
+    }
 }
 
 fn declining(temperatures: &[f64]) -> Limits {
@@ -260,14 +346,6 @@ fn a_bare_stop_iteration_is_its_class_alone() {
 
 #[test]
 fn the_channels_apart_of_a_check_that_reads_them() {
-    const HOT_CARRIERS: Takes = Takes {
-        answers: true,
-        signoff: false,
-        cells: false,
-        channels: true,
-        records: true,
-        limits: false,
-    };
     let mut words = argv(&[
         "report",
         "--block=//b:b",
@@ -279,32 +357,32 @@ fn the_channels_apart_of_a_check_that_reads_them() {
         "--answers=a",
         "--report=o",
     ]);
-    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let found = arguments("tool", &words, HOT_CARRIERS).unwrap();
     assert_eq!(channels(&found).unwrap(), Part::InFile);
     // Not a check's that reads no channels of its own.
     words.push(OsString::from("--channels=c"));
     assert_eq!(
-        arguments(&words, VOLTAGES).unwrap_err().0,
-        "unrecognized argument: --channels"
+        why(arguments("tool", &words, VOLTAGES)),
+        "unexpected option \"--channels\""
     );
-    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let found = arguments("tool", &words, HOT_CARRIERS).unwrap();
     assert_eq!(channels(&found).unwrap(), Part::Given(PathBuf::from("c")));
     words.push(OsString::from("--channels-part=deferred"));
     assert_eq!(
-        arguments(&words, HOT_CARRIERS).unwrap_err().0,
-        "argument --channels: not allowed with argument --channels-part=deferred"
+        why(arguments("tool", &words, HOT_CARRIERS)),
+        "--channels isn't given with --channels-part=deferred"
     );
     words.pop();
     words.push(OsString::from("--channels-part=later"));
     assert_eq!(
-        arguments(&words, HOT_CARRIERS).unwrap_err().0,
-        "argument --channels-part: invalid choice: 'later' (choose from 'given', 'deferred')"
+        why(arguments("tool", &words, HOT_CARRIERS)),
+        "--channels-part=\"later\" is neither given nor deferred"
     );
     // The words of what reading them raised, read where the check reads
     // them: a file that isn't there, its OSError then.
     words.pop();
     words.push(OsString::from("--channels-error=/nonexistent/words"));
-    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let found = arguments("tool", &words, HOT_CARRIERS).unwrap();
     let refused = channels(&found).unwrap_err();
     assert_eq!(
         refused,
@@ -317,14 +395,6 @@ fn the_channels_apart_of_a_check_that_reads_them() {
 
 #[test]
 fn a_sweeps_run_and_its_unmade_records() {
-    const HOT_CARRIERS: Takes = Takes {
-        answers: true,
-        signoff: false,
-        cells: false,
-        channels: true,
-        records: true,
-        limits: false,
-    };
     let mut words = argv(&[
         "report",
         "--block=//b:b",
@@ -337,21 +407,21 @@ fn a_sweeps_run_and_its_unmade_records() {
         "--report=o",
     ]);
     // A flag, of every program: it takes no value.
-    let found = arguments(&words, VOLTAGES).unwrap();
+    let found = arguments("tool", &words, VOLTAGES).unwrap();
     assert!(!found.in_process);
     words.push(OsString::from("--in-process"));
-    let found = arguments(&words, VOLTAGES).unwrap();
+    let found = arguments("tool", &words, VOLTAGES).unwrap();
     assert!(found.in_process);
     // The records made, all of them, or all but those named.
-    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let found = arguments("tool", &words, HOT_CARRIERS).unwrap();
     assert_eq!(unrecorded(&found, 7).unwrap(), None);
     words.push(OsString::from("--unrecorded=2"));
     assert_eq!(
-        arguments(&words, VOLTAGES).unwrap_err().0,
-        "unrecognized argument: --unrecorded"
+        why(arguments("tool", &words, VOLTAGES)),
+        "unexpected option \"--unrecorded\""
     );
     words.push(OsString::from("--unrecorded=5"));
-    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let found = arguments("tool", &words, HOT_CARRIERS).unwrap();
     assert_eq!(found.unrecorded, vec![2, 5]);
     // A fill past an unmade one made, as a check that skips a fill asks
     // for a later one.
@@ -367,26 +437,26 @@ fn a_sweeps_run_and_its_unmade_records() {
         "--unrecorded-error=5:{}",
         path.display()
     )));
-    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let found = arguments("tool", &words, HOT_CARRIERS).unwrap();
     assert_eq!(found.unrecorded_error, vec![(5, path.clone())]);
     assert_eq!(unrecorded(&found, 5).unwrap(), Some(String::new()));
     // Its words without its fill named unmade, or without a fill: refused.
     words.retain(|w| w != "--unrecorded=5");
     assert_eq!(
-        arguments(&words, HOT_CARRIERS).unwrap_err().0,
-        "argument --unrecorded-error: not allowed without argument --unrecorded=5"
+        why(arguments("tool", &words, HOT_CARRIERS)),
+        "--unrecorded-error=5:... needs --unrecorded=5"
     );
     words.pop();
     words.push(OsString::from("--unrecorded-error=x"));
     assert_eq!(
-        arguments(&words, HOT_CARRIERS).unwrap_err().0,
-        "argument --unrecorded-error: not <fill>:<path>: x"
+        why(arguments("tool", &words, HOT_CARRIERS)),
+        "--unrecorded-error=\"x\" isn\'t <fill>:<path>"
     );
     words.pop();
     words.push(OsString::from("--unrecorded=two"));
     assert_eq!(
-        arguments(&words, HOT_CARRIERS).unwrap_err().0,
-        "argument --unrecorded: invalid int value: 'two'"
+        why(arguments("tool", &words, HOT_CARRIERS)),
+        "--unrecorded=\"two\" isn\'t a fill\'s number"
     );
     assert_eq!(unrecorded_line(4), "unrecorded fill 4");
 }

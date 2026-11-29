@@ -3440,9 +3440,18 @@ Each MR's hand-in bar, for its review's findings:
         that rerun every layout's actions too, as it reruns every block's LVS.
         Gate: the LVS and netgen reports of six sampled blocks, with their
         variants, on both PDKs the same bytes at base and head.
-      - **19e-S3a and S3b,** after 19d-4: the pool programs' `arguments`, then
-        `matching_report` and `symmetry_report`, S3b's gate the LedareSimulate
-        keys unchanged, as the symmetry planners carry `symmetry_report`.
+      - **19e-S3a, done, the pool programs:** the nine pool report programs'
+        `arguments` on the sign-off programs' parser, of a table that each
+        program's `Takes` gives (`signoff_command::parse_table`, which
+        `parse_with` delegates to, so that the other programs' tables and words
+        are unchanged): each stored option once, the fills' options appended,
+        and `--in-process` a flag that may be given again; `--block` and `--pdk`
+        not empty, a part's choice `given` or `deferred`, a fill's number ASCII
+        digits. Gate: the nine pool reports of six sampled blocks, with their
+        variants, on both PDKs the same bytes at base and head.
+      - **19e-S3b,** `matching_report` and `symmetry_report`, its gate the
+        LedareSimulate keys unchanged, as the symmetry planners carry
+        `symmetry_report`.
 
 ### Follow-ups
 
