@@ -5425,27 +5425,28 @@ action writes them (signoff/pool_readings.py, `in_process`), the hot carrier
 check's channels simulated in process, as a variant has no pool of them
 (signoff/pool.py's `Given`), so that the sweep builds no command line;
 ledare.bzl alone writes the action's. `Given`'s fields have no defaults, which
-is what makes both the command line and the sweep give every field, as ty
-refuses a call that leaves one out (signoff/pool_test.py). The variant simulates
-its DC states and activities once, as a block's pool action does, and the
-electromigration check and each check read that plan and its results, so that no
-check simulates again and each measures as the block's test's action does; a
-pool that fails to simulate is each check's error, which none simulates again.
-ledare.bzl gives the sweep each check of `_POOL_CHECKS` but the one that plans
-the pool (`--pool-check`), whose report's shortfalls the tests' program counts
-by the check's key (`reading counts`, signoff/reading_tests/counts.rs, run as a
-process); the sweep's record has a field of each report, named by the check's
-key, with the report's cell, process, error and why it had nothing to measure,
-which the sweep refuses to start without; so a check that joins `_POOL_CHECKS`
-and the mode joins `volts` with no change to the sweep's code (verification.md,
-"The checks that read the electromigration check's pool, ..."). Each column
-counts as `em` does: a hazard's item for `signoff`, which the answers program's
-mode counts (`answers_reading counts`, signoff/answers_tests/counts.rs), as the
-tests' program's mode counts `symmetry`'s measured rules and `matching`'s rules,
-so that the sweep imports no sign-off check's judge (its spec summaries still
-read the spec test's ledare/spec/reading.py); for `volts` a resistor, a net, and
-the voltages by the node and the cause that put items over their figures, as a
-block lists them (verification.md, "A switching block lists each node that its
+is what makes each caller (the sweep, `electromigration/check.py` and the tests)
+give every field, as ty refuses a call that leaves one out
+(signoff/pool_test.py). The variant simulates its DC states and activities once,
+as a block's pool action does, and the electromigration check and each check
+read that plan and its results, so that no check simulates again and each
+measures as the block's test's action does; a pool that fails to simulate is
+each check's error, which none simulates again. ledare.bzl gives the sweep each
+check of `_POOL_CHECKS` but the one that plans the pool (`--pool-check`), whose
+report's shortfalls the tests' program counts by the check's key
+(`reading counts`, signoff/reading_tests/counts.rs, run as a process); the
+sweep's record has a field of each report, named by the check's key, with the
+report's cell, process, error and why it had nothing to measure, which the sweep
+refuses to start without; so a check that joins `_POOL_CHECKS` and the mode
+joins `volts` with no change to the sweep's code (verification.md, "The checks
+that read the electromigration check's pool, ..."). Each column counts as `em`
+does: a hazard's item for `signoff`, which the answers program's mode counts
+(`answers_reading counts`, signoff/answers_tests/counts.rs), as the tests'
+program's mode counts `symmetry`'s measured rules and `matching`'s rules, so
+that the sweep imports no sign-off check's judge (its spec summaries still read
+the spec test's ledare/spec/reading.py); for `volts` a resistor, a net, and the
+voltages by the node and the cause that put items over their figures, as a block
+lists them (verification.md, "A switching block lists each node that its
 activities kick past a rail, ..."), a small set that covers them, as
 signoff/voltages/voltages_words.rs's `cover` chooses it, and by its item an item
 that no node puts there. `volts` holds the voltages to the block's own figure
@@ -5550,18 +5551,17 @@ load).
 
 ## Area, power and delay
 
-**A spec bounds the area of the layout that the block's layout generator
-draws.** A sweep or a search ranks the variants that a block's intent allows by
-its spec alone, so the spec states what a variant may cost as well as what it
-must do: without a limit on area, the biggest variants tend to win
-([sweeps.md](../sweeps.md)). A block without a layout has no area to bound until
-it has one (below). A spec test reads the layout's size, `layout().area` and
-`layout().width`: the area and width of the cell that the block's layout
-generator draws from the spec's parameters, its bounding box over every shape,
-pin and placed block, which is what a parent places and what a sweep's table
-gives as its size. They are quantities, the width in m and the area in m^2,
-which the block under test carries (dut/block.py's `layout_size`), and which a
-spec limits like any other figure:
+**A spec bounds the area drawn from the block's layout.** A sweep or a search
+ranks the variants that a block's intent allows by its spec alone, so the spec
+states what a variant may cost as well as what it must do: without a limit on
+area, the biggest variants tend to win ([sweeps.md](../sweeps.md)). A block
+without a layout has no area to bound until it has one (below). A spec test
+reads the layout's size, `layout().area` and `layout().width`: the area and
+width of the cell that the block's layout draws from the spec's parameters, its
+bounding box over every shape, pin and placed block, which is what a parent
+places and what a sweep's table gives as its size. They are quantities, the
+width in m and the area in m^2, which the block under test carries
+(dut/block.py's `layout_size`), and which a spec limits like any other figure:
 `at_most(layout().area, r().max_area, label = "area")` (see "A measurement gives
 its figures as quantities, ..."). The margin is then in the report, the sweep's
 table and the datasheet, where a search sees it as it sees the others. A spec
@@ -5573,38 +5573,39 @@ test asks, once, for its size or its fingers' places (see "A block under test
 carries the places of its fingers, ..."); it parses the cells when it starts, to
 check that they are the block's schematic's module, but tests that don't measure
 the layout don't wait for the cell to be built from them. A sweep's variants
-have no layout actions, so a sweep draws each variant's layout in its process,
-with the layout generator that it names, after checking that it lays out the
-block's schematic. The tests before and after layout both measure it, as their
-layout is the same cell, so a block whose layout outgrows its limit fails its
-spec test without waiting for DRC, LVS and extraction, and a sweep with
-`schematic_only` screens area too. The cost is that every spec check of a block
-with a layout depends on its layout action, the check before layout and its
-planning too, whether or not a test measures the layout: a layout that can't be
-drawn (a `LayoutError`) fails its layout action, and with it every check that
-reads it, the golden, matching and spec checks and their planning, which fail to
-build, the action's error saying whose layout it is; in a sweep, a picture that
-doesn't fit a variant's sizes fails the tests that measure it. The gain is in
-the good case, which is the usual one: a layout is drawn once, in its action,
-not again in every check and planning action that measures it, each of which
-took half a minute for the folded cascode, whose picture derived its gaps in 40
-lowerings then (19 since !205). `ledare/tests/layout_size_test` checks that
-`ledare_block` gives the layout's cells to both tests. The datasheet and the
-sweep's table raise a prefix to the power of its unit's first symbol, which the
-prefix belongs to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100
-µA/V^2. *Rejected:* the runner drawing the layout in the test's process, with
-the layout generator that `ledare_block` names, as it did, so that a layout that
-can't be drawn fails only the tests that measure it, and a spec without a test
-that measures the layout doesn't wait for it (each check and planning action
-that measured it drew it again, half a minute each for the folded cascode, after
-its layout action had drawn it: compute spent in every run in which the layout
-draws, the usual case, to keep the other tests of a layout that doesn't, which
-its layout action reports anyway, running); the checks after layout reading the
-cells, and the check before layout and its planning drawing in process (the same
-draws again, if fewer: the folded cascode's first planning round took 27 s,
-though the 9 of the 17 blocks' specs that have no gradient test planned without
-drawing); measuring area only after layout, from the drawn cell (a layout that
-outgrows its limit would be found only after DRC, LVS and extraction, and a
+have no layout actions. The sweep resolves the drawer (`DiagramLayout` or
+`ScriptLayout`) through `ledare/layout/references.py` and checks its schematic.
+The drawer runs the Rust layout steps and `draw` as subprocesses. The tests
+before and after layout both measure it, as their layout is the same cell, so a
+block whose layout outgrows its limit fails its spec test without waiting for
+DRC, LVS and extraction, and a sweep with `schematic_only` screens area too. The
+cost is that every spec check of a block with a layout depends on its layout
+action, the check before layout and its planning too, whether or not a test
+measures the layout: a layout that can't be drawn (a `LayoutError`) fails its
+layout action, and with it every check that reads it, the golden, matching and
+spec checks and their planning, which fail to build, the action's error saying
+whose layout it is; in a sweep, a layout that doesn't fit a variant's sizes
+fails the tests that measure it. The gain is in the good case, which is the
+usual one: a layout is drawn once, in its action, not again in every check and
+planning action that measures it, each of which took half a minute for the
+folded cascode, whose picture derived its gaps in 40 lowerings then (19 since
+!205). `ledare/tests/layout_size_test` checks that `ledare_block` gives the
+layout's cells to both tests. The datasheet and the sweep's table raise a prefix
+to the power of its unit's first symbol, which the prefix belongs to, so that
+4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2. *Rejected:* the
+runner drawing the layout in the test's process, with the layout generator that
+`ledare_block` names, as it did, so that a layout that can't be drawn fails only
+the tests that measure it, and a spec without a test that measures the layout
+doesn't wait for it (each check and planning action that measured it drew it
+again, half a minute each for the folded cascode, after its layout action had
+drawn it: compute spent in every run in which the layout draws, the usual case,
+to keep the other tests of a layout that doesn't, which its layout action
+reports anyway, running); the checks after layout reading the cells, and the
+check before layout and its planning drawing in process (the same draws again,
+if fewer: the folded cascode's first planning round took 27 s, though the 9 of
+the 17 blocks' specs that have no gradient test planned without drawing);
+measuring area only after layout, from the drawn cell (a layout that outgrows
+its limit would be found only after DRC, LVS and extraction, and a
 `schematic_only` sweep couldn't screen area); reading the cell's size from the
 GDS (the action writes the same cells as data, which a check reads without a GDS
 reader, with the fingers that the places need); a limit declared as data on the

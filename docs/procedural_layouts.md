@@ -213,34 +213,34 @@ calls. `least_spaces` of `"poly"` or `"diff"`, which the rows draw by, comes
 before it.
 
 **Frames stand side by side** where `place_rows` is given frames in place of
-rows, as a diagram's frames stand ([stick_format.md](stick_format.md)) and
-Python's `Layout.place_frames` places them: `frame(name, rows, gaps = [...])`
-declares a frame, its rows from the top down with the gaps between them, which
-states nothing until `place_rows` takes it, and `place_rows` takes two frames or
-more, left to right, each placed about an axis of its own, the gaps between
-neighbouring frames in its `gaps`, each named by the two frames' names, and
-`align`, where they stand level: `"top"`, `"bottom"`, or a tuple of rows' names,
-one of each frame, left to right, whose rails stand at one height. The host
-writes declarations.proto's frames, each named, with the frames' `gaps` and
-`align`, each stated gap with its source, the script's file and the line of its
-word's call, as Stick's front end writes a diagram's, and each frame's name and
-place, so that a report of the lowering places a frame's offset,
-`$frame.<name>`, at its `frame`'s call and the calls of the script's functions
-that made it (`drawing/frames_conflict.stk.star`); a diagram's index of its
-frames' tracks and columns is its own, as a script has none. A row's name is the
-rows' own across the frames, a frame's the frames' own, so a frame may be named
-as one of its rows, as a diagram's front end names a frame without a label by
-its top labelled band. One frame, rows and frames in one list, a row in two
-frames or in a frame and the list, `align` left out of frames or given of rows,
-a frame that no `place_rows` takes, and `top_to_bottom` of frames, which a
-diagram's `mirror_y` states of one frame alone, are refused, at their calls or
-once the script has run; a frame's name and its rows the rows' crate checks, as
-Python's `frame` does. **A matched group's centroids** are held as Stick's
-expansion holds a diagram's, by the one check that both make, once the script
-has run: a group that asks for a common centroid or equal second moments, whose
-members stand on the two sides of a gap that the lowering derives, between rows
-or between frames, in unequal shares, is refused at its first member's row, as
-the gap could move their centroids apart, but where the gaps that `alike` holds
+rows, as a diagram's frames stand ([stick_format.md](stick_format.md)), placed
+by `place_rows`: `frame(name, rows, gaps = [...])` declares a frame, its rows
+from the top down with the gaps between them, which states nothing until
+`place_rows` takes it, and `place_rows` takes two frames or more, left to right,
+each placed about an axis of its own, the gaps between neighbouring frames in
+its `gaps`, each named by the two frames' names, and `align`, where they stand
+level: `"top"`, `"bottom"`, or a tuple of rows' names, one of each frame, left
+to right, whose rails stand at one height. The host writes declarations.proto's
+frames, each named, with the frames' `gaps` and `align`, each stated gap with
+its source, the script's file and the line of its word's call, as Stick's front
+end writes a diagram's, and each frame's name and place, so that a report of the
+lowering places a frame's offset, `$frame.<name>`, at its `frame`'s call and the
+calls of the script's functions that made it
+(`drawing/frames_conflict.stk.star`); a diagram's index of its frames' tracks
+and columns is its own, as a script has none. A row's name is the rows' own
+across the frames, a frame's the frames' own, so a frame may be named as one of
+its rows, as a diagram's front end names a frame without a label by its top
+labelled band. One frame, rows and frames in one list, a row in two frames or in
+a frame and the list, `align` left out of frames or given of rows, a frame that
+no `place_rows` takes, and `top_to_bottom` of frames, which a diagram's
+`mirror_y` states of one frame alone, are refused, at their calls or once the
+script has run; a frame's name and its rows the rows' crate checks, as Python's
+`frame` does. **A matched group's centroids** are held as Stick's expansion
+holds a diagram's, by the one check that both make, once the script has run: a
+group that asks for a common centroid or equal second moments, whose members
+stand on the two sides of a gap that the lowering derives, between rows or
+between frames, in unequal shares, is refused at its first member's row, as the
+gap could move their centroids apart, but where the gaps that `alike` holds
 equal move them back together (Holds). The host's fixture `frames.stk.star`
 places two:
 
@@ -350,7 +350,7 @@ rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
   saying what to write; `b` is a half where its row has an axis,
   `contact_set(left("arrays"), "topp")`; the two sets are of one net, and a set
   meets one other.
-- **`exclude_fill(row, ..., why = ...)`** is `Layout.exclude_fill` of the rows'
+- **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the rows'
   cells, and of a passive row's devices, each capacitor once, for the reason
   `why`: their areas merged over the gaps between them, where the rows'
   placement keeps no fill marker's space, nor a fill exclusion's between two
@@ -592,7 +592,7 @@ def layout():
   is refused at its statement, and one that leaves out a member that its rows
   draw after its run. A subcell's run doesn't see the block's own layout's
   statements, which the plan stops at its rows, so that the block's own layout
-  states such a group whole at `"none"` is its `Layout.finish`'s check, from the
+  states such a group whole at `"none"` is its `finish` check, from the
   subcell's cell's record of its statement and of the groups that it may mean,
   as the call tree's checks find them (`Geometry.partial_same_metal`), of which
   the block states any one whole
@@ -743,20 +743,21 @@ subcells' pins, and whose symmetry test compares them as any wire
 each drawn by a call of `unit` with its index, which a call of `slice` with the
 same index places, three calls at each level, the middle slice mirrored; and
 `sliced_row`, the same slices side by side in one row, the middle one mirrored,
-beside X3, an instance of `drawn`. A tool or a test draws them in its process
-alike, each level's the deepest first and then the block, at the depth that the
-block's reference gives, `ScriptLayout(..., subcell_depth = 2)` (below), and
-each fixture's `_goldens_alike_test` holds its drawing there to its build's;
-`subcells_test` draws `drawn_cut` and `drawn_nested` at `drawn`'s schematic and
-holds the refusal of a depth too small. The host's fixtures `subcells_*` hold
-each plan and each refusal (`//ledare/layout/procedural:fixtures_test`),
-`subcells_nested_calls` a call's part with its arguments, the refusals of a call
-those of `subcells_call_*`, `subcells_row` three calls in one row, and
-`subcells_row_*` the refusals of a row's list, of a subcell with an axis and of
-one that draws a pair's member among other cells; and
-`//ledare/layout/stick:procedural_comparisons_test` holds a script's subcell,
-`subcells_tail`, to a diagram's: the same parts, byte for byte, though each
-reads the cut by its own rule, and the subcell's rows declared and placed alike.
+beside X3, an instance of `drawn`. A tool or a test runs the Rust steps as
+subprocesses through `ScriptLayout(..., subcell_depth = 2)` (below), drawing
+each level's subcells the deepest first and then the block, at the depth that
+the block's reference gives, and each fixture's `_goldens_alike_test` holds its
+drawing there to its build's; `subcells_test` draws `drawn_cut` and
+`drawn_nested` at `drawn`'s schematic and holds the refusal of a depth too
+small. The host's fixtures `subcells_*` hold each plan and each refusal
+(`//ledare/layout/procedural:fixtures_test`), `subcells_nested_calls` a call's
+part with its arguments, the refusals of a call those of `subcells_call_*`,
+`subcells_row` three calls in one row, and `subcells_row_*` the refusals of a
+row's list, of a subcell with an axis and of one that draws a pair's member
+among other cells; and `//ledare/layout/stick:procedural_comparisons_test` holds
+a script's subcell, `subcells_tail`, to a diagram's: the same parts, byte for
+byte, though each reads the cut by its own rule, and the subcell's rows declared
+and placed alike.
 
 A block's parameters' single cuts of nets whole are stated in every drawing, the
 block's own and each subcell's, as each holds its own cuts of those nets. One
@@ -1037,8 +1038,8 @@ what its diagram, `over_precise`, draws.
 ## Statements
 
 A script states the layout's other statements with Stick's words, each checked
-at its call as `Layout.state` checks it: `spacing`, `width`, `same_metal`,
-`least_spaces`, `no_end_pads` (below), `clear`, `shield`,
+at its call by the statements' check (`statements::stating`): `spacing`,
+`width`, `same_metal`, `least_spaces`, `no_end_pads` (below), `clear`, `shield`,
 `allow_unrelated_conductors`, `abut`, `pins_at` (`pins_at(p().pins)`, the
 parameters' `ledare.EdgePin`s), `leave_open` (below) and `cut_choices`; and the
 values of choices that the lowering leaves open,
@@ -1078,30 +1079,30 @@ cell joined by `/` and ending in the device (`"X1/M1"`, `"X1/X3/M1"` inside a
 block that X1 places), which the host writes unchanged, as Stick's expansion
 writes a diagram's. Each names one group whole, of the layout's own devices or
 of one placed block, never both, and a same metal names MOSFETs alone, as the
-check that `Layout.state` and the lowering make refuses at the call. A path
-names a block that a row of cells that `place_rows` takes places: the call is
-refused where the rows are placed, and a waiver stated before them, which a
-statement of the same metal, a technique stated after the rows, can't be, is
-refused at its call once the script has run. A statement's `why` is a Starlark
-string, taken as written: where a diagram's `"""` block is prose, whose lines
-its front end joins, a script's triple-quoted string keeps its newlines and
-indent, so a long reason is written as strings joined by `+`.
+statements' check and the lowering refuse at the call. A path names a block that
+a row of cells that `place_rows` takes places: the call is refused where the
+rows are placed, and a waiver stated before them, which a statement of the same
+metal, a technique stated after the rows, can't be, is refused at its call once
+the script has run. A statement's `why` is a Starlark string, taken as written:
+where a diagram's `"""` block is prose, whose lines its front end joins, a
+script's triple-quoted string keeps its newlines and indent, so a long reason is
+written as strings joined by `+`.
 
 **A parent routes over a block only on the layers that the block leaves open,**
 as a block carries its own fill on every layer that its PDK fills, m3 and m4
 among them on sky130A. A script leaves them open with Stick's word,
 `leave_open(layer, ..., why = ...)`, a layer or more that the PDK draws, each
-left open once over the script's calls, and the reason, which the drawing states
-as `Layout.leave_open`: the block's own fill draws no squares and no mark over
-its box on them, and a parent's `finish` refuses its shapes over the block on
-any other layer that the block fills. The fixture's script leaves m3 and m4 open
-on both PDKs, where its parent's stick diagram lays its tracks on m4 over the
-cell and lands them on its pins by vias: on sky130A the cell would carry its own
-fill there; on gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box
-clear, a cell that small has no dummy squares, but the fill marks its box closed
-on each layer that it doesn't leave open with that layer's blockage,
-`Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes off, so that
-a parent's fill reaches over it:
+left open once over the script's calls, and the reason, which the drawing
+records on the cell (`leave_open`): the block's own fill draws no squares and no
+mark over its box on them, and a parent's `finish` refuses its shapes over the
+block on any other layer that the block fills. The fixture's script leaves m3
+and m4 open on both PDKs, where its parent's stick diagram lays its tracks on m4
+over the cell and lands them on its pins by vias: on sky130A the cell would
+carry its own fill there; on gf180mcuD, whose fill keeps a ring 6 um wide inside
+a block's box clear, a cell that small has no dummy squares, but the fill marks
+its box closed on each layer that it doesn't leave open with that layer's
+blockage, `Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes
+off, so that a parent's fill reaches over it:
 
 ```python
 leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")
@@ -1120,10 +1121,10 @@ states itself,** as it states its images:
   fill is mirrored across its middle row too. Stated twice is refused.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
-  `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (`Layout.state`'s
-  `Alike`), as Stick's expansion holds the gaps that a diagram's symmetry
+  `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`
+  statement), as Stick's expansion holds the gaps that a diagram's symmetry
   statements keep each other's images, and the `Expanded` holds it after the
-  vias' cuts, as Stick's does. Checked at its call as `Layout.state` checks it,
+  vias' cuts, as Stick's does. Checked at its call by the statements' check,
   once the rows are placed: two gaps or more, each of two neighbouring rows,
   each once, and a reason. As Stick's expansion refuses them, so is a set whose
   pinned gaps the rows place at different widths, or that holds one wider than a
@@ -1190,18 +1191,19 @@ the plan finds none
 
 `bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
 or a parent's tool that draws the block at parameters that no target declares
-runs the same two steps in its process (ledare/layout/drawers/ script_drawer.py,
-`ScriptLayout`), given the block's reference, `script:`, and a parent's
-children's cells, drawn first (ledare/layout/child_cells.py), as a diagram's
-are, after the host's plan, which finds a script's subcells, each drawn first,
-level by level, as [Subcells](#subcells) says (`drawn_by_program`); a test draws
-a script of its own so too, as drawers/'s script_drawer_test.py does. A test or
-a tool that reads what the host writes takes it from `ScriptLayout`: `written`,
-the host's run alone, its declarations, statements, rows and `Expanded` read, of
-a script without subcells, whose block's run places no cells that their drawings
-draw, and `drawn`, the drawing with the `Expanded` and what the lowering drew of
-each thing, as the double tail's layout test and inspection read them. To try a
-piece of a script outside its block, run the host as the block's action does:
+runs the same two Rust steps as subprocesses through `ScriptLayout`
+(`ledare/layout/drawers/script_drawer.py`), given the block's reference,
+`script:`, and a parent's children's cells, drawn first
+(ledare/layout/child_cells.py), as a diagram's are, after the host's plan, which
+finds a script's subcells, each drawn first, level by level, as
+[Subcells](#subcells) says (`drawn_by_program`); a test draws a script of its
+own so too, as drawers/'s script_drawer_test.py does. A test or a tool that
+reads what the host writes takes it from `ScriptLayout`: `written`, the host's
+run alone, its declarations, statements, rows and `Expanded` read, of a script
+without subcells, whose block's run places no cells that their drawings draw,
+and `drawn`, the drawing with the `Expanded` and what the lowering drew of each
+thing, as the double tail's layout test and inspection read them. To try a piece
+of a script outside its block, run the host as the block's action does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
 prints its command line, which takes a script in `scratch/` in place of the
 block's.

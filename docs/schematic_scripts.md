@@ -390,20 +390,17 @@ module: edit the script. The block's `name_generated_module_test` holds the
 circuit that the module builds from the block's parameters to the one that its
 actions wrote, byte for byte, on each PDK.
 
-A name that a layout or a bench needs from the schematic, as a capacitor array's
-bottom plates, is read from the circuit, its ports or devices, not stated again
-beside the script. A layout has its block's circuit as `layout.schematic`, whose
-`module` holds the ports in their order (`module.ports`), the devices sorted by
-name (`module.netlist.devices`) and the nets sorted (`module.netlist.nets`); a
-test builds it with the generator, `voltage_divider(p, pdk).module`. A function
-that a test calls without a layout takes the names that it needs as an argument,
-as the divider's `techniques(p, pdk, chain)` takes its chain's nets. A parent's
-layout reads a child's from the child's block,
-`layout.schematic.instance("XP")`; a bench from the block under test,
-`self.dut.pins`, which it gives a measurement as an argument, a tuple, as the
-reader's `self` reads nothing of the bench. A parent whose ports follow from
-such names is a script, which reads them from `child("dac").ports`, as
-blocks/dac_comparator's does.
+A name that a test, a tool or a bench needs from the schematic, as a capacitor
+array's bottom plates, is read from the circuit, its ports or devices, not
+stated again beside the script. A block (`Block`, built by its generator such as
+`voltage_divider(p, pdk)`) holds its circuit in `Block.module`, with the ports
+in their order (`module.ports`), the devices sorted by name
+(`module.netlist.devices`) and the nets sorted (`module.netlist.nets`), and a
+child's block through `Block.instance("XP")`. A bench reads them from the block
+under test, `self.dut.pins`, which it gives a measurement as an argument, a
+tuple, as the reader's `self` reads nothing of the bench. A parent whose ports
+follow from such names is a script, which reads them from `child("dac").ports`,
+as blocks/dac_comparator's does.
 
 ## Changing a script without changing its circuit
 

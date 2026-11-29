@@ -107,11 +107,12 @@ pins passed through: its LVS matches, as netgen compares the child's cell on its
 own, and Magic reads the flat extraction with the capacitor 8 um wide and 5 um
 long, its width along the parent's x, which the extraction swaps back to its own
 5 by 8, as the placements compose its turn (`capped_turn_test`; see
-[Checks](#checks)). A tool that draws such a diagram in its process, as a sweep
-does, draws its children first, by the layouts of the children that its target
-declares, and gives their cells to the parent's drawing (`DiagramLayout`'s
-`children`, as `child_cells.drawn` draws them), which refuses a parent drawn
-without them; `parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden` and
+[Checks](#checks)). A tool such as a sweep draws such a diagram by running the
+Rust steps as subprocesses through `DiagramLayout`, drawing its children first
+by the layouts of the children that its target declares, and giving their cells
+to the parent's drawing (`DiagramLayout`'s `children`, as `child_cells.drawn`
+draws them), which refuses a parent drawn without them;
+`parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden` and
 `placing_drawn_golden` hold such drawings to the cells that the build drew.
 Ledare's tests that need a parent of blocks share `ledare/tests/chain_fixture`'s
 `chain`, a diagram that places two stages, each a diagram of two NMOS joined by
@@ -137,24 +138,26 @@ its own for each of its subcells ([Subcells](#subcells))
    and checks the diagram in the variant (stick_format.md, "Each variant
    checks"), and writes its rows' declarations and the statements that the rows
    draw by;
-2. **rows**: the rows placed from them, as `Layout.place_declarations` places
-   them, a parent's rows of cells given its children's cells;
+2. **rows**: the rows placed from them by `place_rows`
+   (`//ledare/layout/rows:place_rows`), a parent's rows of cells given its
+   children's cells;
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
    graph, its statements, the cell's abutting edges and its pins' places; and of
    its rows of cells, the cells' pins that a `pass_through` passes, each
    `meet`'s two sets of pins and each `exclude_fill`'s instances
    (`Expanded.passed`, `meets`, `fill_exclusions`);
-4. **draw**: the rows placed again in the layout, a row of cells' cells as
-   instances of its cell, and then, on a copy of the layout that the layout
-   takes once all of it succeeds, so that a drawing that fails leaves the layout
-   as it was given (`Layout.transaction`): the expansion's statements stated,
-   the graph lowered once, the cell marked as its own image top to bottom where
-   the expansion says so, for its fill; then, where the rows stand once lowered,
-   a copy of each passed pin's metal drawn and pinned as its port, each meet's
-   pins checked touching on the drawn cell, refused at the meet's line where
-   they don't, and each fill exclusion stated as `Layout.exclude_fill`; the
-   layout finished, and the files written that every layout action writes, which
-   the block's checks, golden, tables and parents read.
+4. **draw**: the drawing program (`//ledare/layout/draw:draw`) places the rows
+   again, placing a row of cells' cells as instances of its cell, checks them
+   against step 2's rows, states the expansion's abutting edges, pin positions
+   and statements, lowers the graph once, applies what the lowering drew and
+   marks the cell as its own image top to bottom where the expansion says so,
+   for its fill; then, where the rows stand once lowered, draws and pins a copy
+   of each passed pin's metal as its port, checks each meet's pins touching on
+   the drawn cell (refused at the meet's line where they don't), records each
+   fill exclusion, and runs `finish`. `draw` writes the finished cell and its
+   GDS (and the other layout files that the block's checks, golden, tables and
+   parents read) after `finish` succeeds. On refusal, a caller can request
+   diagnostic records.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -164,7 +167,8 @@ declared variant, which a parent places as data, never drawing it again
 ([decisions/layout_library.md](decisions/layout_library.md#hierarchy-and-pins),
 "A placed block's cell is the one that its own layout drew, ..."). A sweep, a
 standalone golden test or a parent's tool that draws the block at parameters
-that no target declares runs the same steps in its process, a parent given the
+that no target declares runs the same Rust steps as subprocesses through
+`DiagramLayout` (or `ScriptLayout` for a procedural layout), a parent given the
 cells of its children, which the tool draws first.
 
 **What the lowering chose** of what the diagram leaves open, each drawing writes
@@ -355,21 +359,21 @@ naming the ring that its sign-off reads. `cut_paired_nested` places
 `cut_paired`'s subcells, mirrored, in `both`, each of `load`'s and `both`'s
 boxes asymmetric about its axis, so that `cut_paired_nested_test` holds that
 each placer stands its callee by its axis, composed level by level up to the
-block's, about which the fill is mirrored. A tool that draws the block in its
-process, as a sweep or a standalone golden test does, draws it alike, each
-level's subcells first, the deepest first, and then the block, at the depth that
-the block's reference gives (`DiagramLayout`), which each fixture's
-`_drawn_golden` and `_goldens_alike_test` hold to the cells that its build's
-actions drew. A block's `name` with a `subcell_depth` below 1 fails, saying so
-(`no_levels_test`), and a call deeper than the block's depth fails its front
-end, naming the depth that the block needs, in the build and in a tool's process
-alike. A procedural layout draws subcells too, each a function of its script's
-top level that a row of cells places, its cut read from its declarations, and
-the build draws them by the same templates, at the block's `subcell_depth`: the
-host's plan in step 1's place, which writes the parts, and each level's chains
-of the host's run and the drawing in place of the rows, the expansion and the
-drawing, under `<block>_<pdk>_layout_script_level_<k>_*`, as a tool draws them
-in its process alike
+block's, about which the fill is mirrored. A tool such as a sweep or standalone
+golden test runs the Rust steps as subprocesses through `DiagramLayout`, drawing
+each level's subcells first, the deepest first, and then the block, at the depth
+that the block's reference gives, which each fixture's `_drawn_golden` and
+`_goldens_alike_test` hold to the cells that its build's actions drew. A block's
+`name` with a `subcell_depth` below 1 fails, saying so (`no_levels_test`), and a
+call deeper than the block's depth fails its front end, naming the depth that
+the block needs, in the build and through `DiagramLayout` alike. A procedural
+layout draws subcells too, each a function of its script's top level that a row
+of cells places, its cut read from its declarations, and the build draws them by
+the same templates, at the block's `subcell_depth`: the host's plan in step 1's
+place, which writes the parts, and each level's chains of the host's run and the
+drawing in place of the rows, the expansion and the drawing, under
+`<block>_<pdk>_layout_script_level_<k>_*`, as a tool draws them alike through
+`ScriptLayout`
 ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 
 ## Rows
@@ -457,12 +461,14 @@ placed = place_rows([
   row needs a PMOS row in its well. A well joins the bulks of the rows in it, so
   PMOS rows on different bulk nets need a row outside wells between them; NMOS
   rows are all on the substrate, one net. A tap row spans the rows. Its optional
-  `rail_width=nm` requests the height of its M1 rail, taken from the block's
-  PDK-specific parameters for a rail that carries current. Omitted, the PDK's
-  rules determine it; via-pad, matching and grid requirements still apply (see
-  [Tap rails](#tap-rails)). Its optional `contact_rows=n` draws n rows of
-  contacts along the tap instead of one, for a region whose channels need more
-  tap contacts than one row holds (GF180MCU's LU.7, see [Checks](#checks)).
+  `width` (`rail(..., width = nm)` in a stick diagram or procedural layout;
+  `tap(..., rail_width=nm)` in Python rows tests) requests the height of its M1
+  rail, taken from the block's PDK-specific parameters for a rail that carries
+  current. Omitted, the PDK's rules determine it; via-pad, matching and grid
+  requirements still apply (see [Tap rails](#tap-rails)). Its optional
+  `contact_rows=n` draws n rows of contacts along the tap instead of one, for a
+  region whose channels need more tap contacts than one row holds (GF180MCU's
+  LU.7, see [Checks](#checks)).
   - The tap is as tall as holds the rows, at the contacts' space and its
     enclosure of them. Where the PDK gives contacts a larger space in an array
     (GF180MCU's CO.2b, 0.28 um in one of 4 x 4 or more), its rows and columns
@@ -474,9 +480,9 @@ placed = place_rows([
     least as tall as the rows, 0.70 um for two; `li` on sky130A, whose `m1` rail
     stays at its least until the mcons between `li` and `m1` are two rows, at
     three rows of contacts.
-  - `rail_width` states the rail's height as before, but at least the metal over
-    the rows, or it is an error. A matched net's rail grows from that least as
-    from one row's.
+  - `width` (`rail_width` in Python rows tests) states the rail's height as
+    before, but at least the metal over the rows, or it is an error. A matched
+    net's rail grows from that least as from one row's.
   - On a PDK with an array rule, the rows beside a tap of more than one row,
     long enough for an array as the PDK's deck reads one (1.5 um on gf180mcuD,
     three contacts and three array spaces), keep their contacts the array's
@@ -514,29 +520,34 @@ placed = place_rows([
   the others (see [Resistors and capacitors](#resistors-and-capacitors),
   [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
   and [Rows of capacitor units](#rows-of-capacitor-units)).
-- A row string holds nothing else: a comment is Python's, after the call; each
-  row is a `row(...)` of its own; and a row of taps is `tap(...)`. A string that
-  isn't a row (a second `|`, sides of different lengths, no names, several
-  lines, `"tap vss"`) is an error at once, after its line:
+- A row string holds nothing else: `#` starts a comment outside the string; each
+  row is a `row(...)` of its own; and a row of taps is `rail(...)` (`tap(...)`
+  in Python rows tests). A string that isn't a row (a second `|`, sides of
+  different lengths, no names, several lines, `"tap vss"`) is an error at once,
+  after its line:
   `<file>:<line>: row("tap vss", sd="up"): a row string names devices; write a tap row as tap("vss")`.
-- Rows are Python values, so a block can compute them: a helper returns rows as
-  a tuple, which `*` puts among the others, and a parameter can choose between
-  rows. Messages name a row by the line of code that declared it, and its
-  declaration: `ota_layout.py:31: row("M1 | M2", sd="up", name="pair"): ...`.
+- In a procedural layout, rows are Starlark values, so a script can compute them
+  with helper functions and parameters; in a stick diagram, `when` chooses
+  between rows by variant. Messages name a row by the file and line that
+  declared it, and its declaration:
+  `ota.stk:31: pair := row("M1 | M2", sd = "up"): ...`.
 
 `place_rows` checks the rows before it draws them, and refuses rows that break
 the rules above, listing each problem after its row, then the rows as it took
-them. It returns what it placed (`NativeRows`): each row's contacts, rails and
-terminals, which a diagram's joins name and its routing joins, its bounds and
-its envelope, the fingers it drew and the dummies. Gaps between rows are as near
-as the rules allow (`auto`), which the lowering widens as far as the routing
-needs, unless the block states them ([Gaps between rows](#gaps-between-rows)).
-`place_frames` places frames of such rows side by side, each about an axis of
-its own ([Frames side by side](#frames-side-by-side)).
+them. Placement produces the placed rows (`Rows` in `rows/placed.proto`,
+`NativeRows` in Python rows tests, and `placed.pins` in a procedural layout):
+each row's contacts, rails and terminals, which a diagram's joins name and its
+routing joins, its bounds and its envelope, the fingers it drew and the dummies.
+Gaps between rows are as near as the rules allow (`auto`), which the lowering
+widens as far as the routing needs, unless the block states them
+([Gaps between rows](#gaps-between-rows)). `place_rows` also places frames of
+such rows side by side, each about an axis of its own
+([Frames side by side](#frames-side-by-side)).
 
-`layout.describe()` describes the rows as placed, from the top, with where each
-row's diffusion is and the gaps between the rows, and the errors that `finish`
-raises end with the description.
+`DrawnLayout.describe()` (and `Drawing.description` in the drawing output)
+describes the rows as placed, from the top, with where each row's diffusion is
+and the gaps between the rows, and the errors that `finish` raises end with the
+description.
 
 Blocks declare rows in a stick diagram or a procedural layout (`row`, `rail`,
 `resistors`, `capacitors`, `capacitor_units`, `cells`, `frame`;
@@ -556,7 +567,8 @@ Limits, for now:
   a substrate tie (above). PMOS rows next to each other (or to well tap rows)
   are in one well, so they share its bulk net, and all NMOS transistors share
   the substrate's.
-- `place_rows` and `place_frames` draw one set of rows per cell.
+- `place_rows` draws one set of rows per cell (one frame, or frames side by
+  side).
 
 ### Dummies
 
@@ -597,10 +609,10 @@ that the row ends on the drain. Dummies at a row's ends don't reach fingers
 whose diffusion ends inside the row: at an axis where the halves' nets differ,
 or beside a neighbour of another width. The cell reports the dummies that it
 draws (`Cell.dummies`, each a MOSFET of its nets and size, named `dummy1`,
-`dummy2`, ... by the layout; `layout.dummies` before `finish`), as the schematic
-doesn't have them: LVS compares the layout with the schematic's netlist and
-these devices added to it, and the checks that compare its devices with the
-schematic's take them as dummies (see [Checks](#checks)).
+`dummy2`, ... by the drawing program), as the schematic doesn't have them: LVS
+compares the layout with the schematic's netlist and these devices added to it,
+and the checks that compare its devices with the schematic's take them as
+dummies (see [Checks](#checks)).
 
 ### Butted taps
 
@@ -631,8 +643,8 @@ butting edge at least DF.11's 0.3 um.
   further in, and the tap rows span the butted taps, so a diagram's columns may
   stand elsewhere: a butted inverter's NMOS row, its PMOS row not, put its
   drain's contact off the PMOS's column.
-- `Layout.finish` checks the drawn cell against the statements
-  (`techniques.unbutted`): a tap at each outer end on the bulk of a row stated
+- `finish` checks the drawn cell against the statements
+  (`techniques::unbutted`): a tap at each outer end on the bulk of a row stated
   butted, none touching a row that isn't, and none touching a region on another
   net.
 - A row that doesn't state it draws what it drew before.
@@ -701,9 +713,12 @@ placed = place_rows([
   Its columns stand beside the first ring's, the n-well's edge between them.
   Where the PDK gives a second ring's width (2 um on gf180mcuD, IO.2 and IO.4),
   its taps are drawn at least that wide, with as many rows of contacts as fit;
-  `tap(..., width=nm)` draws any tap so. On a PDK whose deck allows no hole in
-  an n-well but over a deep n-well (sky130A's nwell.6), an n-well's ring around
-  the substrate's is refused.
+  in Python rows tests, `tap(..., width=nm)` draws any tap so (neither stick
+  diagrams nor procedural layouts expose tap diffusion width directly; a second
+  ring gets the PDK's width automatically, and `rail(..., contact_rows = n)`
+  adds rows of contacts). On a PDK whose deck allows no hole in an n-well but
+  over a deep n-well (sky130A's nwell.6), an n-well's ring around the
+  substrate's is refused.
 
 - A junction that the block states forward-biased (`ForwardBiased`, see
   [intents.md](intents.md#forward-biased-junctions)) has its run of diffusion
@@ -721,8 +736,9 @@ placed = place_rows([
   The well bias holds an n-well's second ring on a supply port's net, and the
   substrate's on a ground port's.
 
-- `Layout.finish` checks the drawn cell (`techniques.unringed`): each ring's tap
-  on its net is closed around its rows' diffusion, and of their region's type.
+- `finish` checks the drawn cell (`techniques::rings::unringed`): each ring's
+  tap on its net is closed around its rows' diffusion, and of their region's
+  type.
 
 - On gf180mcuD the guard rings' sign-off check holds each stated ring to 14.3.4
   items 4 and 5, guidelines: each side holds as many contacts as fit, its metal
@@ -730,8 +746,10 @@ placed = place_rows([
   least width fitting beside a side's metal, and no side has room beside it for
   another row of contacts. A ring as the rows draw it falls short of its metal's
   width wherever the stacking leaves its rails room; the block widens them
-  (`tap(..., rail_width=nm)`) or declines the side in its exceptions file
-  (`guideline_decline` under `guard_rings`), `"pair_ring: top width"`.
+  (`rail(..., width = nm)` in a stick diagram or procedural layout;
+  `tap(..., rail_width=nm)` in Python rows tests) or declines the side in its
+  exceptions file (`guideline_decline` under `guard_rings`),
+  `"pair_ring: top width"`.
 
 - Each column widened the low-offset OTA by 0.89 um on gf180mcuD and 0.78 um on
   sky130A, where it states its rings around its quads.
@@ -803,8 +821,8 @@ placed = place_rows([
   for the rows' rules about wells and taps too: a PMOS row either side of it
   needs a well tap row on its own side, in its well, within the latch-up
   distance.
-- It moves with the rows when a lowering places them again, wider
-  (`native_rows`). `NativeRows.strips` gives each resistor's strips, which
+- It moves with the rows when a lowering places them again, wider.
+  `NativeRows.strips` (and `Placed.strips`) gives each resistor's strips, which
   `finish` counts.
 
 A row of a capacitor (`capacitors` in a stick diagram or procedural layout;
@@ -902,9 +920,9 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
 - A capacitor may stand at many places, in several rows of units of one frame,
   its units together as many as its multiplier, and in no row of its own
   (`capacitors`): the placement refuses the rows otherwise, naming the
-  capacitor, its count and the rows, and `place_frames` refuses a capacitor's
-  units in two frames, as it refuses any passive device drawn in two.
-  `NativeRows.plates` gives each one's units, which `finish` counts.
+  capacitor, its count and the rows, and placing frames side by side refuses a
+  capacitor's units in two frames, as it refuses any passive device drawn in
+  two. `NativeRows.plates` gives each one's units, which `finish` counts.
 - Each unit has a leg of the bottom plate's metal, on the row's `legs` side,
   "down" or "up", towards the channel that its net's track stands in: centred
   under the unit, as wide as a via's pad of one cut between the bottom plate's
@@ -983,12 +1001,11 @@ mirrored row, `instances("XP | XN", name="arrays", mirrored=("XP",))`, has
 halves that are mirror images about the axis: each two cells at mirrored places
 one cell, one of them in `mirrored`, the left one turned the other way
 (`turned={"XP": 270}` where XN turns by 90), each pair as near the axis as the
-rules between a cell and its image allow. A stick diagram's `meet` moves a row,
-or a mirrored row's half with its image, across so that its pins on a net stand
-at a neighbouring row's, which the rows' placement refuses where it can't
-(`Declarations.meets`; Python has no meet of its own, and
-`Layout.place_declarations` sends a diagram's meets to the placement with its
-rows, as `place_rows` does). The row stacks among the others by the rules
+rules between a cell and its image allow. A stick diagram's or procedural
+layout's `meet` moves a row, or a mirrored row's half with its image, across so
+that its pins on a net stand at a neighbouring row's, which the rows' placement
+refuses where it can't (`Declarations.meets`, sent to `place_rows` and to the
+drawing program with the rows). The row stacks among the others by the rules
 between its cells' shapes and theirs where they face, a meet's pins' metal
 keeping no space, and edge to edge with a row of cells below it across a gap
 pinned at 0 (`exact_gap`) where every two of their cells that face, within the
@@ -1062,47 +1079,52 @@ placed
 ([decisions/routing.md, Native rows and frames](decisions/routing.md#native-rows-and-frames),
 "A row of cells places the schematic's instances ..." and the entries after it).
 
-`Layout.place_rows` places each cell of a row of cells as an instance of the
-layout's cell, as `Cell.place` places one, at its placement
-(`layout.cell.instances`, each `transform` the row's), refusing an instance
-placed before it; `place_frames` refuses a row of cells, as the rows' placement
-doesn't place one in a frame beside others yet. It finds each cell among the
-cells that the layout is given (`Layout.children`) by its module's name, the
-Library's `top`, not by the generator and the parameters that made its block as
-`ChildCells.cell` does. The build's draw step gives a diagram parent's children
-by their module alone (`ChildCell.of_library`); a tool that draws the parent in
-its process gives them with the generator and the parameters that drew them
-(`child_cells.drawn`), and the row finds them by their Library's `top` all the
-same. Only the modules that the rows place are looked up and checked: where none
-is given of one, two different ones are, or they are another PDK's, the layout
-refuses the row before placing it, after the row's source, naming the instance
-and the module; Libraries of other modules are never read
+The drawing program (`ledare/layout/draw/`) places each cell of a row of cells
+as a placement of the cell (`Geometry.placements`, each `transform` the row's),
+refusing an instance placed before it; placing frames side by side refuses a row
+of cells, as the rows' placement doesn't place one in a frame beside others yet.
+It finds each cell among the children's cells that the drawing program is given
+(`--child-cells`, `child_cells::Children`) by its module's name, the Library's
+`top`, not by the generator and the parameters that made its block as
+`ChildCells.cell` does. The build's draw step gives a parent's children by their
+module alone (`ChildCell.of_library` / `--child-cells`); a tool that draws the
+parent outside a build action draws them first (`child_cells.drawn`) and passes
+their Libraries to `draw` via `DiagramLayout` or `ScriptLayout`, and the row
+finds them by their Library's `top` all the same. Only the modules that the rows
+place are looked up and checked: where none is given of one, two different ones
+are, or they are another PDK's, the drawing program refuses the row before
+placing it, after the row's source, naming the instance and the module. The
+drawing program reads and decodes each supplied library up front, and builds its
+cell tree only when a row first places it
 ([decisions/layout_library.md, Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins),
 "A placed block's cell is the one that its own layout drew, ..."). A lowering
-that widens the gaps moves the cells with their row, in the layout and in its
-snapshot, whose shapes are theirs where they then stand; as with every row,
-nothing else may be drawn before the routing that widens a gap. `finish` checks
-them as it checks the cells that `Cell.place` placed: each instance placed, a
-pin on its net's own metal (a cell's pin is the instance's, so a parent draws
-its own metal to pin a port there), and a parent's shapes kept off the layers
-that a cell fills.
+that widens the gaps moves the cells with their row, in the drawing and in its
+lowering snapshot, whose shapes are theirs where they then stand; as with every
+row, nothing else may be drawn before the routing that widens a gap. `finish`
+checks them as it checks any placed cell: each instance placed, a pin on its
+net's own metal (a cell's pin is the instance's, so a parent draws its own metal
+to pin a port there), and a parent's shapes kept off the layers that a cell
+fills.
 
 ### Tap rails
 
 A tap row's `m1` rail is the least that holds a via's pad either way, unless
-`tap("vdd", name="mid", rail_width=nm)` states its requested height, from the
-block's parameters for this PDK, for a rail that carries current, such as a
-supply's that the rows' sources strap to: at least that least, and an even
-number of grid steps, as a wire that continues the rail is centred on its
-middle. Placement keeps the rows the space that the rail's `m1` needs from
-theirs, wide metal's beyond the layer's wide width, and the lowering takes the
-rail as it is drawn: a landing's pads within it, an array of cuts across its
-height, and a wire that continues it as tall (a segment's `continues`). Where
-the lowering widens the gaps, the rows placed again keep their rails' widths. A
-matched net's enclosure rules may increase the requested height to keep its rows
-of via cuts. Omit the width to use the PDK's derived minimum. The older
-`place_rows(..., rail_widths={"mid": nm})` remains accepted for taps without
-their own `rail_width`; giving both is an error.
+`rail(..., width = nm)` (in a stick diagram or procedural layout;
+`tap("vdd", name="mid", rail_width=nm)` in Python rows tests) states its
+requested height, from the block's parameters for this PDK, for a rail that
+carries current, such as a supply's that the rows' sources strap to: at least
+that least, and an even number of grid steps, as a wire that continues the rail
+is centred on its middle. Placement keeps the rows the space that the rail's
+`m1` needs from theirs, wide metal's beyond the layer's wide width, and the
+lowering takes the rail as it is drawn: a landing's pads within it, an array of
+cuts across its height, and a wire that continues it as tall (a segment's
+`continues`). Where the lowering widens the gaps, the rows placed again keep
+their rails' widths. A matched net's enclosure rules may increase the requested
+height to keep its rows of via cuts. Omit the width to use the PDK's derived
+minimum. The older `rail_widths` mapping (`PlaceRequest.rail_widths` in
+`rows/placement.proto`, and `rail_widths={"mid": nm}` in Python rows tests)
+remains accepted for taps without their own `rail_width`; giving both is an
+error.
 
 ### Gaps between rows
 
@@ -1143,23 +1165,21 @@ pass draws once, every choice as decided, on the rows placed again there, every
 row's order and x kept, the routing's pins and objects of a row moved with it,
 and proves what it draws, as the decide pass does where it draws, nothing being
 open. Those two passes are two requests: where the decide pass moves the rows,
-the first returns its decision, `lower` places the rows again on its snapshot,
-not in the layout (`Snapshot.widened`), as the rows' placement is the caller's,
-and the drawing request draws on them. Applying its result places them so in the
-layout. So a layout with derived gaps draws what the same gaps, stated, draw. A
-lowering or a `draw` that fails leaves the layout as it was given: a lowering
-draws into it only once it succeeds, and a `draw` draws on a copy of it, which
-the layout takes only once the whole drawing succeeds; its error describes the
-rows as given, each gap's "placed" and the obstacles' coordinates. The rows are
-placed again, with their implants and wells, so read them from
-`layout.native_rows` or `DrawnGraph.native` after the routing, and draw nothing
-before it, which the layout refuses to leave behind; the lowering refuses pins
-and objects of the rows as they stood before. Where no gaps fit, or only gaps
-that the layout pins, the error says what can't hold whatever the gaps, or which
+the first returns its decision, the drawing program (`draw/lowering.rs`) places
+the rows again on its snapshot (`Snapshot`), and the drawing request draws on
+them. Applying its result places them so in the cell. So a layout with derived
+gaps draws what the same gaps, stated, draw. `draw` writes the finished cell and
+its GDS after `finish` succeeds. On refusal, a caller can request diagnostic
+records; the error describes the rows as given, each gap's "placed" and the
+obstacles' coordinates. The rows are placed again, with their implants and
+wells, so tools read the final rows from `DrawnLayout.lowered_rows`, filled from
+`--lowered-rows`, or use `DrawnLayout.rows` for the converted records, and
+nothing else is drawn before the routing. Where no gaps fit, or only gaps that
+the layout pins, the error says what can't hold whatever the gaps, or which
 pinned gap needs more room, the least gaps at which the constraints would hold,
-a diagnostic that places nothing (`lower(..., widen=False)` leads with the
-conflict where the rows stand instead); on pinned gaps, edit the routing or the
-gap, which the error gives where more room would do (see
+a diagnostic that places nothing (a request with `Request.widen = false` leads
+with the conflict where the rows stand instead); on pinned gaps, edit the
+routing or the gap, which the error gives where more room would do (see
 [lowering.md, When constraints contradict](lowering.md#when-constraints-contradict)).
 
 ### Frames side by side
@@ -1232,11 +1252,11 @@ placed = place_rows([first, second, compensation], align = "top")
   and down, at the heights that it gives the frames; a gap between frames at
   least its stated least and at least the required gap that those rules give
   there, and a pinned one the larger of the stated gap and the required gap, as
-  `place_frames` places it. The frames' span, their height and then their width,
-  is the objective's rows' span. `lower` then places every frame again on its
-  snapshot where the solve put it, every row's x within its frame kept, a frame
-  moving across as a whole, and the drawing request draws on them, the routing's
-  pins and objects of its rows moved with them.
+  row placement places frames. The frames' span, their height and then their
+  width, is the objective's rows' span. The drawing program then places every
+  frame again on its snapshot where the solve put it, every row's x within its
+  frame kept, a frame moving across as a whole, and the drawing request draws on
+  them, the routing's pins and objects of its rows moved with them.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
@@ -1247,13 +1267,12 @@ placed = place_rows([first, second, compensation], align = "top")
 `place_rows` takes one flat list of rows, top to bottom. Each row and tap needs
 a unique name (letters, digits and underscores); transistor rows must state
 `sd`. The `|` axis of a mirrored row, diffusion sharing, finger splitting and
-`dummies` work as layout.md's [Rows](layout.md#rows) says. The returned result
-resolves a row through its original Python declaration, not an equal copy.
-Contacts have stable names, real M1 landing windows, supporting rectangles and
-escape directions; `.sources` selects bundle bindings in physical left-to-right
-order. Tap rails are also named contacts. These bindings in `native.pins` are
-**not exported module pins**. The author must connect and export every required
-net.
+`dummies` work as layout.md's [Rows](layout.md#rows) says. `NativeRows.row`
+resolves a row by its name. Contacts have stable names, real M1 landing windows,
+supporting rectangles and escape directions; `.sources` selects bundle bindings
+in physical left-to-right order. Tap rails are also named contacts. These
+bindings in `native.pins` are **not exported module pins**. The author must
+connect and export every required net.
 
 `native.objects` contains `row.<name>` active-region bounds,
 `native.<contact-name>` supporting rectangles (including rails), and
@@ -1263,25 +1282,25 @@ bound the row's own layers, those that its shapes conduct on or join (its
 diffusion, poly, contacts and metal, not its wells and implants), a row of
 cells' those that a cell of it doesn't leave open, and a cell's shape on a layer
 that it leaves open that layer (see [Rows of cells](#rows-of-cells)); the other
-objects stand for every layer. `objects_of(native)` gives them as the records
-that `lower` takes (`Object`), each with its layers and spaces of its own, its
-row, its role there (its bound, rail, box of one net's metal or contact's
-support) and its net, which the lowering's tie-breaks read in place of the
-names. A bounding box can contain empty space; native shapes in the Layout
-remain the physical clearance obstacles. The result also exposes the native
+objects stand for every layer. `draw/lowering_request.rs`'s `objects_of` builds
+the `Object` records that the lowering takes, each with its layers and spaces of
+its own, its row, its role there (its bound, rail, box of one net's metal or
+contact's support) and its net, which the lowering's tie-breaks read in place of
+the names. A bounding box can contain empty space; native shapes in the drawn
+cell remain the physical clearance obstacles. The result also exposes the native
 shapes, actual row envelopes and finger/dummy accounting.
 
 Placement checks devices, body topology and mirrored pairs (the rows' own rules,
 `rows/checking.rs`, and the schematic's pairs, `rows/inputs.rs`) before any
-shapes are added. Layout registers real and dummy fingers, keeps the rows'
-description for errors, and checks promised dummy placement, port exports,
-device counts and connectivity in `finish`. One cell gets one set of rows.
-Statements of techniques on the native rows — `shield(net, by=...)`,
+shapes are added. The drawing program registers real and dummy fingers, keeps
+the rows' description for errors, and checks promised dummy placement, port
+exports, device counts and connectivity in `finish`. One cell gets one set of
+rows. Statements of techniques on the native rows — `shield(net, by=...)`,
 `clear(*rows)`, `spacing(a, b, times=k)`, `width(nets, nm)` and
 `same_metal(*members, coverage=...)` (`ledare.layout.statements`) — are checked
 by `finish` from the drawn cell; a diagram and a script state their own so (see
-[stick_format.md](stick_format.md#other-statements)). It refuses them, and
-states none, on rows that aren't placed, after `finish`, for a shield that isn't
+[stick_format.md](stick_format.md#other-statements)). The statements' check
+refuses them on rows that aren't placed, after `finish`, for a shield that isn't
 a supply or ground port, a net shielded by two, a spacing of a net that isn't
 the schematic's, or of a net from its own shield, and the same metal over
 devices that aren't one of the schematic's matched groups that asks for it.
@@ -1328,10 +1347,10 @@ two joins ([stick_format.md](stick_format.md#edges-and-pins)). A pin beyond the
 places that its wire joins is only pin, which a parent joins at one height: the
 rest of it adds capacitance, and couples to the wires beside it.
 
-`finish` checks the intent from the drawn cell (`ledare/layout/pinning.py`):
-that each port with an edge has a pin that reaches that edge of the cell,
-whoever drew it (a diagram, a script or `pin`), naming the port, the edge and
-how far its pins reach instead.
+`finish` checks the intent from the drawn cell
+(`ledare/layout/finish/pinning.rs`): that each port with an edge has a pin that
+reaches that edge of the cell, whoever drew it (a diagram or a script), naming
+the port, the edge and how far its pins reach instead.
 
 ### Stated pin positions
 
@@ -1339,8 +1358,8 @@ Where a pin stands along its edge is part of the block's layout, fixed before
 any parent exists: a parent never changes it, and places the block so that its
 pins meet a neighbour's. A block that a parent needs to meet at a given place
 states it in its parameters, in a repeated field of the framework's
-`ledare.EdgePin` (`parameters.proto`), named `pins`, and passes it to
-`layout.pins_at`:
+`ledare.EdgePin` (`parameters.proto`), named `pins`, and passes it to `pins_at`
+(`pins_at(p().pins)` in a stick diagram or procedural layout):
 
 ```text
 pins { port: "inp" at { nm: -560 } }
@@ -1350,20 +1369,20 @@ pins { port: "inn" at { nm: 560 } }
 Each place is along the edge where the schematic says a parent joins the port,
 in the cell's own frame: x for the top and bottom edges, from the axis (x = 0)
 for rows; y for the left and right, from the bottom of the lowest row's
-diffusion (y = 0) for rows; for frames of rows side by side (`place_frames`),
-the first frame's axis and its lowest row's. `pins_at` refuses a port without an
-edge, where a place along one means nothing. The lowering puts the boundary that
-ends each stated port's exported wire at its edge there, as a constraint of the
-block's own solve ([lowering.md](lowering.md#the-graphs-things)), and `finish`
-checks from the drawn cell that a pin of each stated port at its edge is centred
-there. A block has one such field, at the top level of its parameters message:
-the framework finds it by its type and refuses a message with two (one in a
-nested message, such as a child block's parameters, is the child's, which
-drawing the child checks). A layout drawn from parameters that set it must pass
-them to `pins_at`, or drawing it fails, so that a layout of the block that can't
-place them refuses them rather than ignoring them. A block's parameter files
-state the places that the parent it is drawn for needs, as the StrongARM's do
-for the SAR ADC's DAC under it
+diffusion (y = 0) for rows; for frames of rows side by side, the first frame's
+axis and its lowest row's. `pins_at` refuses a port without an edge, where a
+place along one means nothing. The lowering puts the boundary that ends each
+stated port's exported wire at its edge there, as a constraint of the block's
+own solve ([lowering.md](lowering.md#the-graphs-things)), and `finish` checks
+from the drawn cell that a pin of each stated port at its edge is centred there.
+A block has one such field, at the top level of its parameters message: the
+framework finds it by its type and refuses a message with two (one in a nested
+message, such as a child block's parameters, is the child's, which drawing the
+child checks). A layout drawn from parameters that set it must pass them to
+`pins_at`, or drawing it fails, so that a layout of the block that can't place
+them refuses them rather than ignoring them. A block's parameter files state the
+places that the parent it is drawn for needs, as the StrongARM's do for the SAR
+ADC's DAC under it
 ([blocks/strongarm](../blocks/strongarm/README.md#standing-on-the-dac)); an
 arrangement for another consumer is a variant of the block (decisions.md, "A
 block at other sizes, or for another use, is a variant of it"), which may state
@@ -1386,15 +1405,17 @@ place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
 - The layout draws no child and imports no child's layout module: it is given
   its children's cells as data. The build gives a parent's layout action the
   cells that its children's own layout actions drew, from the targets that it
-  names in `children`; a tool or a test that draws a parent in its process, at
-  sizes that no target declares, draws the children first with their own layouts
-  and gives their cells to it, as `child_cells.draw(buffer, p, pdk, [inverter])`
-  does, `buffer` and `inverter` their diagrams' layouts (`DiagramLayout`), as a
-  script parent is given them too (`ScriptLayout`); a sweep and a golden test
-  that draws in its process draw them so with the layouts of the children that
-  the block's target declares, and theirs (`--child-layout`). The matching check
-  draws none: it reads the cells that the children's layout actions drew. An
-  instance whose cells aren't given fails, naming the instance and the fix.
+  names in `children`; a tool or a test that draws a parent outside a build
+  action, at sizes that no target declares, runs the Rust steps as subprocesses
+  through `DiagramLayout` or `ScriptLayout`, drawing the children first with
+  their own layouts and giving their cells to it, as
+  `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer` and `inverter`
+  their diagrams' layouts (`DiagramLayout`), as a script parent is given them
+  too (`ScriptLayout`); a sweep and a standalone golden test draw them so with
+  the layouts of the children that the block's target declares, and theirs
+  (`--child-layout`). The matching check draws none: it reads the cells that the
+  children's layout actions drew. An instance whose cells aren't given fails,
+  naming the instance and the fix.
 
 `finish` checks that each instance of the schematic is placed once, by a row of
 cells or by `Cell.place`, naming those that aren't. A cell placed in another is
@@ -1534,22 +1555,23 @@ resistors on a row of them by a script instead (see
 
 Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
-row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as the
-device library draws them, centred on the axis and stacked among the other rows
-by the rules between their shapes and the drawing's clearance, which a lowering
-places again with them; a stick diagram names their terminals by net
-(`contacts(chain, "out")`, see [stick_format.md](stick_format.md#passive-rows),
-and
+row of `place_rows` instead, `resistors("loads", "R1 | R2")` in a procedural
+layout (or `loads := resistors("R1 | R2", body := rail("vss"))` in a stick
+diagram), drawn as the device library draws them, centred on the axis and
+stacked among the other rows by the rules between their shapes and the drawing's
+clearance, which a lowering places again with them; a stick diagram names their
+terminals by net (`contacts(chain, "out")`, see
+[stick_format.md](stick_format.md#passive-rows), and
 [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
 for the row). So is such a capacitor, a row of its own,
-`capacitors("CC", name="cc", contacts="left")`, drawn as the device library
-draws it, its top plates centred on the axis; the lowering keeps other metal of
-its bottom plate's layer the plate's space (1.2 µm) from unrelated metal, and
-keeps its top plates from straddling the restricted layers. A diagram lands on
-its terminals, by net, from the metal above the plate. Passive rows that stand
+`capacitors("cc", "CC", contacts = "left")`, drawn as the device library draws
+it, its top plates centred on the axis; the lowering keeps other metal of its
+bottom plate's layer the plate's space (1.2 µm) from unrelated metal, and keeps
+its top plates from straddling the restricted layers. A diagram lands on its
+terminals, by net, from the metal above the plate. Passive rows that stand
 beside the rows rather than among them, as a Miller compensation does beside its
-stages, are a frame of their own, which `place_frames` places beside the rows'
-frames ([Frames side by side](#frames-side-by-side)).
+stages, are a frame of their own, placed beside the rows' frames
+([Frames side by side](#frames-side-by-side)).
 
 ## Diodes
 
@@ -1711,8 +1733,9 @@ fill's; on SKY130 its seven waffle drops, which no rule of SkyWater's asks for,
 so that drawing them is Ledare's reading, which the sign-off names. The block's
 own fill keeps out of them. `finish` then checks the cell: NDMY covers every MIM
 capacitor's bottom plate and each stated area, the others each stated area, and
-none anything else, so a marker drawn with `add` fails. Nothing is stated by
-default: GF180MCU asks for the exclusions "only if necessary" (DE.1).
+none anything else, so a marker placed outside a bottom plate or stated area
+fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
+necessary" (DE.1).
 
 A block that a parent places states its own areas. A parent names blocks in a
 statement where the PDK asks areas nearer each other than its exclusion's space
@@ -1850,8 +1873,8 @@ one net that would leave a notch between them are filled together. A fill joins
 only metal that its layer already joins: a notch beside metal that only other
 layers join to the pad's, at a corner, or over a run narrower than a line, keeps
 the pad out. A mirrored pair's fill is its own mirror image, and a matched
-group's pads are filled alike, or not at all. A cut drawn with `add` is the
-block's own.
+group's pads are filled alike, or not at all. The pass pads only cuts marked
+`GENERATED` (`Shape.source` in `cell.proto`).
 
 The pass also pads a placed block's end where the cell's metal lands on the
 block's cut or its own via lands on the block's line, and the block had no room;
@@ -2158,15 +2181,14 @@ no_matched_enclosures {
 ```
 
 It names matched groups whole (`devices`), or every matched device where it
-names none, and the generator states it before it draws (`no_matched_enclosures`
-in Python, for a layout that states it itself, before anything is drawn). The
-rows and the resistors then draw those devices' cuts as any other device's, the
-check states them, and the sign-off table's line is Not followed, "Accepts
-no_matched_enclosures (n cuts of m devices): <why>", a sentence a statement. A
-cut that another matched group's metal joins too, as a shared rail's via, stays
-that group's. A statement that waives no cut fails the sign-off test, each on
-its own (decisions/verification.md, "The matched cuts hold each matched device's
-contacts ...").
+names none, and the framework states it from the block's parameters before the
+rows are placed. The rows and the resistors then draw those devices' cuts as any
+other device's, the check states them, and the sign-off table's line is Not
+followed, "Accepts no_matched_enclosures (n cuts of m devices): <why>", a
+sentence a statement. A cut that another matched group's metal joins too, as a
+shared rail's via, stays that group's. A statement that waives no cut fails the
+sign-off test, each on its own (decisions/verification.md, "The matched cuts
+hold each matched device's contacts ...").
 
 The MOS capacitors read the circuit and the cells' dummies: the gate area of the
 block's MOSFETs wired as capacitors, each with its drain and source on one net
@@ -2491,16 +2513,16 @@ a `LayoutError` with its traceback.
   (`it holds X1's pin of p, ...`), the block's port reaches none of its devices,
   so connect the parent's net to a terminal, or delete the pin and what it is on
   in the block. Coordinates are in um, in the cell's frame (rows are centred on
-  x = 0). After the problems comes the rows' description, as `describe()` prints
-  it, to tell which row is where. A layout that `finish` rejects has no GDS, so
-  it can't be rendered either.
+  x = 0). After the problems comes the rows' description, as
+  `DrawnLayout.describe()` prints it, to tell which row is where. A layout that
+  `finish` rejects has no GDS, so it can't be rendered either.
 
-`layout.describe()` also gives each transistor row's furthest diffusion point
-from its holding taps, its distance and PDK limit, and the holding tap rows'
-names. These are the checked measurements of the current placement, including
-widened gaps. For frames they are each frame's own tap checks, with points
-translated into the layout's coordinates. Printing them starts no new
-tap-distance solve.
+`DrawnLayout.describe()` (and `Drawing.description` in the drawing output) also
+gives each transistor row's furthest diffusion point from its holding taps, its
+distance and PDK limit, and the holding tap rows' names. These are the checked
+measurements of the current placement, including widened gaps. For frames they
+are each frame's own tap checks, with points translated into the layout's
+coordinates. Printing them starts no new tap-distance solve.
 
 Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The DRC
 test prints the violations by deck and rule, and its outputs
@@ -2603,8 +2625,8 @@ one meant to draw something else shows which layouts it changes:
   `bazel test //framework_tests/...` too.
 
 The layout package's tests' layouts aren't pinned: those of
-`rows_check_test.py`, `layout_test.py`, `hierarchy_test.py` and `check_test.py`,
-and the resistors, capacitors and via stacks of `passives_test.py`,
+`rows_check_test.py`, `hierarchy_test.py` and `check_test.py`, and the
+resistors, capacitors and via stacks of `passives_test.py`,
 `passives_check_test.py` and `primitives_test.py`. A change meant to draw the
 same compares what those draw before and after it, as well as running the golden
 tests ([decisions/layout_library.md](decisions/layout_library.md), "Pinning the
@@ -2624,16 +2646,17 @@ what drew them, which only the checks read; what was drawn of each device and
 the bounding box; rows drawn on their own are one cell, with the dummies that
 they report), with supplementary hashes of its pins, shapes and other data, so a
 change can say which differs, and its numbers of shapes, pins and cells and its
-bounding box beside it, and the SHA-256 of the rows' description (`describe()`);
-or, if it can't be drawn, the error, word for word but for its places in source
-files, a Python file's line and a schematic file's line, column and carets,
-which an edit above them would move (a block's own layout that can't be drawn
-fails its layout action instead, and its golden test fails to build). A size
-variant's error leaves out the listing of the rows that ends a placement's error
-(`Rows:` or `Rows of frame(...):`, to the end), which every refused variant
-repeats: what can't hold is pinned. A block's cells are named after the hash of
-its schematic's circuit, and the names are part of what is drawn, so a change to
-a block's schematic changes its entries even if it draws the same shapes. The
+bounding box beside it, and the SHA-256 of the rows' description
+(`Drawing.description` / `DrawnLayout.describe()`); or, if it can't be drawn,
+the error, word for word but for its places in source files, a Python file's
+line and a schematic file's line, column and carets, which an edit above them
+would move (a block's own layout that can't be drawn fails its layout action
+instead, and its golden test fails to build). A size variant's error leaves out
+the listing of the rows that ends a placement's error (`Rows:` or
+`Rows of frame(...):`, to the end), which every refused variant repeats: what
+can't hold is pinned. A block's cells are named after the hash of its
+schematic's circuit, and the names are part of what is drawn, so a change to a
+block's schematic changes its entries even if it draws the same shapes. The
 tests take seconds. One that fails names each entry that changed and how: which
 of those facts changed, or that the drawing or only the description differs, or
 how the error changed. Its summary names the entries that drew before and now
@@ -2672,8 +2695,8 @@ the array's spec fails a cell narrower than that, so a change that makes the
 array narrower changes `column_width` too, and with it their room. A change that
 rewords the description and draws the same changes only the entries'
 `description_sha256`, so its diff shows that nothing drawn changed (but for an
-entry that `Layout.finish` fails, whose error ends with the description; none
-does yet):
+entry that `finish` fails, whose error ends with the description; none does
+yet):
 
 ```sh
 bazel run //ledare/layout:golden_update
@@ -2784,18 +2807,20 @@ diff -r scratch/before scratch/after
    `HEAVY` in `ledare/signoff/heavy.bzl`, and `_VERIFICATION_ALLOWED` and
    `_NOT_VERIFICATION` in `ledare/layout/BUILD.bazel`; each block's
    `name_check_imports_test` finds its tree by `REPOSITORIES`.
-3. Add the PDK to the layout tests, which list the PDKs they run on: the four
+3. Add the PDK to the layout tests, which list the PDKs they run on: the
    `for pdk in [...]` loops in `ledare/layout/BUILD.bazel` (`check_test_<pdk>`,
-   `rows_check_test_<pdk>`, `passives_check_test_<pdk>` and
-   `foundry_lvs_test_<pdk>`, with the fixtures of its devices and its KLayout
-   LVS deck in `<pdk>_foundry_lvs.txtpb`), the PDK tuples of `tech_test`,
-   `primitives_test`, `passives_test`, `layout_test` and `source_drain_test`,
-   with its descriptor in their `deps`, and the rows' tests' `PDKS` in
+   `rows_check_test_<pdk>`, `extraction_devices_test_<pdk>`,
+   `corner_check_test_<pdk>`, `fill_extraction_test_<pdk>`,
+   `turned_passives_test_<pdk>`), `passives_check_test_<pdk>` in
+   `ledare/tests/passives_fixture/BUILD.bazel`, and `foundry_lvs_test_<pdk>` in
+   `ledare/signoff/lvs/BUILD.bazel` (with the fixtures of its devices and its
+   KLayout LVS deck in `<pdk>_foundry_lvs.txtpb`), the PDK tuples of
+   `tech_test`, `primitives_test`, `passives_test` and `source_drain_test`, with
+   its descriptor in their `deps`, and the rows' tests' `PDKS` in
    `ledare/layout/rows/testing.py`, with its descriptor in the `deps` of the
-   `testing` target there, and the PDK to `extraction_devices_test`'s loop. If
-   its rules index names rules for its extraction, or it publishes figures that
-   the extraction can be held to, give them fixtures' data,
-   `ledare/layout/extraction_rules/<pdk>.txtpb`, and their sources in its
+   `testing` target there. If its rules index names rules for its extraction, or
+   it publishes figures that the extraction can be held to, give them fixtures'
+   data, `ledare/layout/extraction_rules/<pdk>.txtpb`, and their sources in its
    documentation in `_EXTRACTION_RULE_SOURCES` there (decisions/verification.md,
    "Ledare's extraction is tested against a PDK's extraction rules, ..."). Where
    its Magic tech file contradicts them, a patch of the extraction's copy

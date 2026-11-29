@@ -117,8 +117,8 @@ edited code.
 
 ## When a layout fails
 
-Fix the shorts and opens that `Layout.finish` names before running DRC and LVS;
-see [When a layout fails](docs/layout.md#when-a-layout-fails).
+Fix the shorts and opens that `finish` names before running DRC and LVS; see
+[When a layout fails](docs/layout.md#when-a-layout-fails).
 
 ## Looking at a layout
 
