@@ -177,19 +177,8 @@ _PDK_FILL_FILES = {
 ]
 
 # The foundry's fill kept out of a cell's MIM capacitors' bottom plates and
-# of the areas that its block states, and out of nothing else: the crate
-# `fill_exclusion` (finish/fill_exclusion.rs) through ledare.layout._core.
-py_library(
-    name = "fill_exclusion",
-    srcs = ["fill_exclusion.py"],
-    deps = [
-        "//ledare/layout:cells",
-        "//ledare/layout:core_extension",
-        "//ledare/layout:passive_shapes",
-        "//ledare/pdk:pdk_py_pb2",
-    ],
-)
-
+# of the areas that its block states, and out of nothing else, as `finish`
+# draws and holds it (the crate `fill_exclusion`, finish/fill_exclusion.rs).
 py_test(
     name = "fill_exclusion_test",
     size = "small",
@@ -202,13 +191,13 @@ py_test(
         "//ledare/layout/stick/cases:cases_descriptors",
     ],
     deps = [
-        ":fill_exclusion",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
+        "//ledare/layout:passive_shapes",
         "//ledare/layout:placed_rows_testing",
         "//ledare/layout/devices",
         "//ledare/layout/draw:draw_placed_py_pb2",

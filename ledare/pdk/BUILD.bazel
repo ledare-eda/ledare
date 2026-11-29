@@ -90,7 +90,7 @@ py_library(
             # The files that the PDK's rows cite (`refs { file: ... }`).
             "gf180mcuD": [
                 "//ledare/signoff/lvs:foundry_lvs_test.py",
-                "//ledare/layout:intervening_rows.py",
+                "//ledare/layout/rows:intervening_rows.rs",
                 "//ledare/layout/devices:passives.py",
             ],
             "sky130A": [

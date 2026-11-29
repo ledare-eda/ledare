@@ -7657,20 +7657,24 @@ figures; a marked run in an n-well is a PMOS's, outside one an NMOS's.
   contacts, and a row of wide fingers needs a tap on both sides, which
   `finish`'s message says: latchup_test's PMOS of a finger 2 um wide beside its
   second ring, whose top tap was its only one, stood 3.36 um from it, and passed
-  with a tap row above it too. The buck stage is the first block to meet it: its
-  MP stands above the marked MN beyond the 15 um, MN's drains' track between
-  them (blocks.md, "Buck stage"). latchup_test holds the rows' second ring at
-  gf180mcuD's figures, and each figure that it falls short of, a ring in no
-  second ring, a device split across two rings of which one stands in a second
-  ring, the PMOS beside it, and, through `finish`, a marked child beside an
-  inverter child and a parent's marked row beside one, each child passing alone;
-  ring_cases' double rings pass `finish`, DRC and LVS. *Rejected:* the nearest
-  point, as the deck codes DF.13 (it grows a tap by the distance and passes a
-  diffusion that touches the grown tap anywhere, which a "Max ... distance"
-  doesn't bound for a wide diffusion, as for LU.3 and LU.4, above); a sign-off
-  check of its own (its findings could be listed and accepted, where the rules
-  ask the rings and a block meets them by its statements); the width from the
-  rows' statement (a ring drawn over or broken by hand would pass).
+  with a tap row above it too (finish/latchup_tests.rs's recordings of it,
+  `near_one_side` and `near_both_sides`). The buck stage is the first block to
+  meet it: its MP stands above the marked MN beyond the 15 um, MN's drains'
+  track between them (blocks.md, "Buck stage"). latchup_test holds the rows'
+  second ring at gf180mcuD's width, and, through `finish`, a marked child beside
+  an inverter child and a parent's marked row beside one, each child passing
+  alone; the crate's recordings of its placements (finish/latchup_tests.rs) hold
+  the ring at gf180mcuD's figures (`second_drawn`), each figure that it falls
+  short of (`second_short`), a ring in no second ring (`second_none`), a device
+  split across two rings of which one stands in a second ring (`second_split`)
+  and the PMOS beside it; ring_cases' double rings pass `finish`, DRC and LVS.
+  *Rejected:* the nearest point, as the deck codes DF.13 (it grows a tap by the
+  distance and passes a diffusion that touches the grown tap anywhere, which a
+  "Max ... distance" doesn't bound for a wide diffusion, as for LU.3 and LU.4,
+  above); a sign-off check of its own (its findings could be listed and
+  accepted, where the rules ask the rings and a block meets them by its
+  statements); the width from the rows' statement (a ring drawn over or broken
+  by hand would pass).
 - **A run of diffusion on both sides of an n-well's edge is held as both
   polarities, each side's rectangles to its own region's taps (decided in 19a's
   review, 2026-11-28, pending the user's audit).** `near_taps` took a run's

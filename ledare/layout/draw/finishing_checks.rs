@@ -22,7 +22,7 @@ pub struct Exclusion {
 }
 
 impl std::fmt::Display for Exclusion {
-    /// As fill_exclusion.py's `FillExclusion.__str__` writes it.
+    /// As fill_exclusion.py's `FillExclusion.__str__` wrote it.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let names: Vec<String> = self.members.iter().map(|m| format!("\"{m}\"")).collect();
         write!(
@@ -208,7 +208,7 @@ pub(crate) fn raised_in(name: &str, class: &str, words: &str) -> Stop {
     ))))
 }
 
-/// A latch-up check's refusal of the layout `name` as latchup.py raised it:
+/// A latch-up check's refusal of the layout `name` as latchup.py once raised it:
 /// of no rectangles to bound, or of one emptied, the extension's
 /// ValueError.
 pub(crate) fn latchup_stop(name: &str, refusal: latchup::Refusal) -> Stop {
@@ -429,7 +429,7 @@ impl Finishing<'_, '_> {
         Ok(Some(latchup::Native { rows, rings }))
     }
 
-    /// A latch-up check's refusal as latchup.py raised it (`latchup_stop`).
+    /// A latch-up check's refusal as latchup.py once raised it (`latchup_stop`).
     fn latchup_refused(&self, refusal: latchup::Refusal) -> Stop {
         latchup_stop(&self.name, refusal)
     }
@@ -603,7 +603,7 @@ impl Finishing<'_, '_> {
     }
 
     /// The areas that the block placed as the made cell `at` of `tree` at
-    /// `transform` states fill-sensitive (`fill_exclusion.stated_areas`):
+    /// `transform` states fill-sensitive (as fill_exclusion.py's `stated_areas` read them):
     /// its shapes, at any depth, of the PDK's first layer that covers only
     /// stated areas, where they stand.
     fn stated_areas(
@@ -640,7 +640,7 @@ impl Finishing<'_, '_> {
     }
 
     /// What breaks the fill exclusion's space in the finished cell
-    /// (`fill_exclusion.crowded`), on `Cell.flat`'s shapes.
+    /// (`fill_exclusion::crowded`), on `Cell.flat`'s shapes.
     fn crowded(&self) -> Result<Vec<String>, Stop> {
         let rules = self.rules();
         let layer = rules.fill_exclusion.clone();
@@ -705,7 +705,7 @@ impl Finishing<'_, '_> {
     }
 
     /// What is wrong with the fill exclusions of the cell's own shapes
-    /// (`fill_exclusion.unexcluded`): each MIM capacitor's bottom plate
+    /// (`fill_exclusion::unexcluded`): each MIM capacitor's bottom plate
     /// that encloses its top plate among them, of the PDK's capacitor
     /// layouts.
     fn unexcluded(&self) -> Result<Vec<String>, Stop> {
@@ -944,7 +944,7 @@ impl Finishing<'_, '_> {
     }
 
     /// `fill_exclusion::over_reserved` over the cell assembled with its
-    /// subcells, matching `fill_exclusion.over_reserved(layout._assembled(), rings)`.
+    /// subcells, as fill_exclusion.py's `over_reserved` of `layout._assembled()` was.
     pub(crate) fn over_reserved(&self) -> Result<Vec<String>, Stop> {
         let rings = self.fill_rings();
         let rings: Vec<(&str, i64)> = rings.iter().map(|(l, n)| (l.as_str(), *n)).collect();

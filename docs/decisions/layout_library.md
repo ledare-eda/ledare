@@ -1840,7 +1840,7 @@ their areas where the PDK asks areas nearer each other than its exclusion's
 space to merge (DE.4's 20 µm), as the DAC comparator's arrays on gf180mcuD: the
 statement draws the bounding box of each cluster of their areas, an area or a
 cluster joining another where its box stands nearer the other's than the space,
-transitively (`fill_exclusion.bridges`), as two boxes, or a box and an area, so
+transitively (`fill_exclusion::bridges`), as two boxes, or a box and an area, so
 near would break the rule between them, over the gaps between them and the
 strips between their areas and their edges, no wider than their fill's least
 ring, where their own fill doesn't stand, and nothing where no two are that
@@ -1857,7 +1857,7 @@ the deck measures it, Euclidean, notches within one piece included: two shapes
 facing across a gap under the space that the layer doesn't cover
 (`connectivity.facing_gap`) and corners under it (`connectivity.cornered`),
 `finish`'s own notch checks of a net, read on the layer
-(`fill_exclusion.crowded`), naming the statement whose box is one of the two or
+(`fill_exclusion::crowded`), naming the statement whose box is one of the two or
 the instance whose marker it is. It doesn't read a block drawn elsewhere, an
 external GDS, whose shapes `Cell.flat` doesn't give: its markers are left to the
 block's DRC at sign-off, which runs DE.4 on the written GDS, the external cell's

@@ -6,7 +6,7 @@ with every name's order reversed (ledare/layout/routing/renaming.py); and,
 on a PDK that asks for a substrate tie between a large fill exclusion and
 a channel near it, the guarded case's schematic on rows with their tap row
 below the input, not between it and its large capacitor, refused by
-`finish`, as the PDK's DRC finds them (intervening_rows.py), and `finish`
+`finish`, as the PDK's DRC finds them (rows/intervening_rows.rs), and `finish`
 agreeing with the DRC of each of four ties beside it: rows-only stick
 diagrams placed through `place_rows` and checked through `draw_for_tests`.
 As the pictures' capacitors_check_test.py holds their pictures.

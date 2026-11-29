@@ -1,6 +1,6 @@
 //! The junctions that a block states its circuit may forward-bias, as its
-//! layout draws them, of latchup.py, which calls them through
-//! ledare.layout._core for `Layout.finish` (proposals/done/layout_in_rust.md,
+//! layout draws them, which the drawing program's `finish` runs
+//! (draw/finishing_checks.rs; proposals/done/layout_in_rust.md,
 //! step 3): GF180MCU's 14.3 asks that "those diffusions must be marked by
 //! the "Latchup_MK" layer with zero overlap to that diffusion and follow
 //! the I/O latchup rules", whose IO.1 (a1) and IO.3 (a1) surround the
@@ -15,7 +15,7 @@
 //! to them (`second_rings`), and the tap distance of the other polarity's
 //! diffusion near a marked one, on the assembled cell (`near_taps`).
 //!
-//! The words are latchup.py's: sets of rectangles are ordered
+//! The words are those latchup.py wrote: sets of rectangles are ordered
 //! deterministically by `(y0, x0, y1, x1)` (lower left corner first, then
 //! upper right).
 
@@ -58,7 +58,7 @@ pub struct Native {
     pub rings: Vec<Ring>,
 }
 
-/// Why a check stopped, as latchup.py raised it.
+/// Why a check stopped, as latchup.py once raised it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// A ring's tap row that no row names: the Python's `KeyError` of its
@@ -85,8 +85,8 @@ fn sorted_set(rects: impl IntoIterator<Item = Rect>) -> Vec<Rect> {
     found
 }
 
-/// Whether `a` and `b` overlap or touch along an edge (latchup.py's
-/// `_meets`).
+/// Whether `a` and `b` overlap or touch along an edge (as latchup.py's
+/// `_meets` did).
 fn meets(a: &Rect, b: &Rect) -> bool {
     a.x0 <= b.x1
         && b.x0 <= a.x1
@@ -110,12 +110,12 @@ fn finger_view(m: &Mosfet) -> Mosfet {
     }
 }
 
-/// `nm` in um, as latchup.py's `_um` writes an int of them.
+/// `nm` in um, as latchup.py's `_um` wrote an int of them.
 fn um(nm: i64) -> String {
     format_g(true_divide(nm, 1000))
 }
 
-/// `nm` in um, as latchup.py's `_um` writes an int of them, of 128 bits.
+/// `nm` in um, as latchup.py's `_um` wrote an int of them, of 128 bits.
 fn um_wide(nm: i128) -> String {
     format_g(true_divide_wide(nm, 1000))
 }
@@ -203,7 +203,7 @@ fn percent(contacts: i128, area: i128) -> Option<f64> {
     })
 }
 
-/// `nm` in um, as latchup.py's `_um` writes a float of them.
+/// `nm` in um, as latchup.py's `_um` wrote a float of them.
 fn um_float(nm: f64) -> String {
     format_g(nm / 1000.0)
 }
@@ -212,7 +212,7 @@ fn um_float(nm: f64) -> String {
 /// that hold the channels of the `stated` devices of `mosfets`: each
 /// diffusion shape that joins such a run, so that the markers' union is
 /// the run's, at zero overlap, ordered by `(y0, x0, y1, x1)`
-/// (latchup.py's `marks`).
+/// (as latchup.py's `marks` did).
 pub fn marks(
     shapes: &[Shape],
     mosfets: &[(String, Mosfet)],
@@ -281,7 +281,7 @@ fn sorted_names(stated: &[String]) -> Vec<&str> {
 /// its region's taps, as GF180MCU's IO.1 (a1) and IO.3 (a1) ask of a
 /// diffusion that a circuit may forward-bias: a row that holds it, each of
 /// them where its fingers span several, stands in no ring, or no row of
-/// the rows draws it (latchup.py's `unringed`).
+/// the rows draws it (as latchup.py's `unringed` did).
 pub fn unringed(native: Option<&Native>, stated: &[String]) -> Vec<String> {
     let mut problems = Vec::new();
     let ringed: HashSet<&str> = native.map_or(HashSet::new(), |n| {
@@ -335,7 +335,7 @@ fn whole(pieces: &[Rect], strip: &Rect) -> Result<bool, Refusal> {
 
 /// How wide the tap `drawn` is on each side of a ring whose bound is
 /// `bound`, left, right, bottom and top: the widest strip along that edge
-/// of the bound that it covers whole (latchup.py's `_sides`).
+/// of the bound that it covers whole (as latchup.py's `_sides` did).
 fn sides(drawn: &[Rect], bound: &Rect) -> Result<(i128, i128, i128, i128), Refusal> {
     let xs: BTreeSet<i64> = drawn.iter().flat_map(|r| [r.x0, r.x1]).collect();
     let ys: BTreeSet<i64> = drawn.iter().flat_map(|r| [r.y0, r.y1]).collect();
@@ -364,8 +364,8 @@ fn sides(drawn: &[Rect], bound: &Rect) -> Result<(i128, i128, i128, i128), Refus
 }
 
 /// What a second ring, `ring`, its tap `drawn` with `sides` wide, falls
-/// short of `figures`' width and contacts (latchup.py's
-/// `_width_and_contacts`), its lengths and areas of 128 bits.
+/// short of `figures`' width and contacts (as latchup.py's
+/// `_width_and_contacts` did), its lengths and areas of 128 bits.
 fn width_and_contacts(
     shapes: &[Shape],
     ring: &Ring,
@@ -417,7 +417,7 @@ fn width_and_contacts(
 /// whose contacts are more than `contact_ratio` of its tap's area, each
 /// measured once however many rows it surrounds; and the device's marked
 /// runs in the row are at most `space_nm` from that second ring on each
-/// side (latchup.py's `second_rings`).
+/// side (as latchup.py's `second_rings` did).
 pub fn second_rings(
     shapes: &[Shape],
     native: Option<&Native>,
@@ -516,7 +516,7 @@ pub fn second_rings(
 }
 
 /// `regions` of diffusion joined into runs, each of the shapes that meet,
-/// from the bottom left, as latchup.py's `_runs` joined them.
+/// from the bottom left, as latchup.py's `_runs` once joined them.
 fn runs(regions: &[Rect]) -> Vec<Vec<Rect>> {
     let mut left = sorted_set(regions.iter().copied());
     let mut found = Vec::new();
@@ -551,7 +551,7 @@ fn distance(a: &Rect, b: &Rect) -> f64 {
 /// one, each run of the other polarity's diffusion within the near
 /// figure's reach of it, at its furthest point within its distance of its
 /// region's taps' contacts, as the tap distance measures (taps::Distances),
-/// around n-wells (latchup.py's `near_taps`). A run whose rectangles'
+/// around n-wells (as latchup.py's `near_taps` did). A run whose rectangles'
 /// midpoints fall on both sides of an n-well edge is checked as both
 /// polarities, each side's rectangles against its own region's taps, so
 /// its verdict does not depend on rectangle order (GF180MCU's DF.4c

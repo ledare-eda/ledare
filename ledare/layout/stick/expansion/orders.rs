@@ -1284,7 +1284,7 @@ impl<'a> Expander<'a> {
     /// row's bound: above it or below it, on the wire's layer where the
     /// bound stands for it, a layer that a cell of the row fills, so that
     /// the lowering keeps the run off metal that a child reserves, which
-    /// `finish` refuses the parent's metal over (fill_exclusion.py's
+    /// `finish` refuses the parent's metal over (the crate `fill_exclusion`'s
     /// `over_reserved`); on a layer that every cell leaves open, none, as
     /// the run passes over the row there. A run that lands on a pin of the
     /// row's on its own layer takes none: the pin, the child's own metal,

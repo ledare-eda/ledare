@@ -206,16 +206,11 @@ fn input_row(mirrored: bool, down: bool) -> DeclaredRow {
     }
 }
 
-/// Places `rows` on `near_package(sides)` through `rows_placing::placement` ->
-/// `draw_rows::placed`, attaches `fill_exclusions`, runs
-/// `draw_finishing::checked`, and returns the `intervening` check's problems
-/// (asserting they match the `(DCF.11b)` lines in `checked.refusal`).
-fn intervening_refusals(
-    tag: &str,
-    sides: &[(i64, i64)],
-    rows: Vec<DeclaredRow>,
-    fill_exclusions: Vec<(Vec<String>, String)>,
-) -> Vec<String> {
+/// The cell that the drawing program draws of `near_package`'s circuit on
+/// gf180mcuD, `rows` placed through `rows_placing::placement` ->
+/// `draw_rows::placed`, before any fill exclusion is attached and before
+/// `finish`: the drawing and its inputs.
+fn drawn(tag: &str, sides: &[(i64, i64)], rows: Vec<DeclaredRow>) -> (Drawing, Inputs) {
     let tech = gf180_tech();
     let package = near_package(&tech, sides);
     let declarations = Declarations {
@@ -262,9 +257,19 @@ fn intervening_refusals(
         tag,
     ));
     std::fs::write(&rows_file, rows_msg.encode_to_vec()).expect("write placed rows");
-    let mut drawing: Drawing = draw_rows::placed(tag, rows_file.as_os_str(), &mut inputs)
+    let drawing: Drawing = draw_rows::placed(tag, rows_file.as_os_str(), &mut inputs)
         .expect("build Drawing from real placed rows");
     let _ = std::fs::remove_file(&rows_file);
+    (drawing, inputs)
+}
+
+fn intervening_refusals(
+    tag: &str,
+    sides: &[(i64, i64)],
+    rows: Vec<DeclaredRow>,
+    fill_exclusions: Vec<(Vec<String>, String)>,
+) -> Vec<String> {
+    let (mut drawing, mut inputs) = drawn(tag, sides, rows);
     drawing.fill_exclusions = fill_exclusions;
 
     let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
@@ -500,4 +505,42 @@ fn a_stated_fill_excluded_area() {
         Vec::new(),
     );
     assert_eq!(two_plain, Vec::<String>::new());
+}
+
+#[test]
+fn a_fill_exclusion_past_32_bits_is_refused_as_klayout_refuses_its_box() {
+    // fill_exclusion_test.py's case of `crowded`: an NDMY rectangle whose
+    // right edge, 2^31 nm, is past the 32 bits that KLayout's `Box` takes,
+    // where the fill exclusion's space is read as the decks read it:
+    // refused in KLayout's words.
+    let (mut drawing, mut inputs) = drawn(
+        "wide_ndmy",
+        &[(77, 85)],
+        vec![
+            cap_row("cc", "CC1"),
+            input_row(false, false),
+            tap_row("ground", ""),
+        ],
+    );
+    drawing.cell.shapes.push(cell_rust_proto::ledare::Shape {
+        layer: "ndmy".into(),
+        rect: MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: 0,
+            y0: 0,
+            x1: 1 << 31,
+            y1: 1,
+            ..Default::default()
+        }),
+        source: cell_rust_proto::ledare::shape::Source::BLOCK.into(),
+        ..Default::default()
+    });
+    let (_, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    let said = format!("{failure:?}");
+    assert!(
+        said.contains(
+            "Value out of range: 2147483648, max value is 2147483647 for argument #3 \
+             ('right') in Box.__init__"
+        ),
+        "{said}"
+    );
 }

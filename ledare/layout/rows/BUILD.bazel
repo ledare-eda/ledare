@@ -39,6 +39,12 @@ exports_files(
     visibility = ["//ledare/layout/rows/taps:__pkg__"],
 )
 
+# The check that gf180mcuD's rules index cites (gf180mcuD_rules.txtpb).
+exports_files(
+    ["intervening_rows.rs"],
+    visibility = ["//ledare/pdk:__pkg__"],
+)
+
 # The rows' placement (native.py, which places them through the rows' crate,
 # rows/native.rs): the rows' declarations (declarations.py), checked by the
 # crate, those of a Declarations message as Python's API makes them
@@ -69,7 +75,7 @@ py_library(
 # rules, and the rows' pairs checked against the schematic's symmetry
 # (decisions/rows.md, "The rows' placement is a package of its own, ...").
 # Apart from :placement, so that the placement's other users (sign-off's
-# source_taps, latchup.py, techniques) don't carry the statements, which
+# source_taps, techniques) don't carry the statements, which
 # only the request reads.
 py_library(
     name = "inputs",
@@ -941,8 +947,8 @@ py_test(
 )
 
 # The row of diffusion that a PDK asks for between a large fill-excluding
-# marker and a transistor's channel, of intervening_rows.py, which
-# `Layout.finish` runs on every cell (decisions/rows.md, "A channel near a
+# marker and a transistor's channel, which the drawing program's
+# `finish` runs on every cell (decisions/rows.md, "A channel near a
 # large fill-excluding marker needs a substrate tie row between them, ...").
 rust_library(
     name = "intervening_rows_rust",
@@ -969,7 +975,8 @@ rust_library(
 )
 
 # Each step against what intervening_rows.py gave on the same shapes: the
-# regions, the boundaries, the separations, the corridors and the words.
+# regions, the boundaries, the separations, the corridors and the words;
+# and intervening_rows_test.py's cases, ported.
 rust_test(
     name = "intervening_rows_rust_test",
     size = "small",

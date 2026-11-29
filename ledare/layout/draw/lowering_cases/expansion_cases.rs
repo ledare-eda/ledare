@@ -1406,7 +1406,7 @@ impl LoweredFixture {
 
     /// Production `draw_finishing::over_reserved` over `self.drawing` assembled
     /// with its placed child blocks and subcells, matching
-    /// `fill_exclusion.over_reserved(layout._assembled(), rings)`.
+    /// fill_exclusion.py's `over_reserved` of `layout._assembled()`.
     pub fn over_reserved(&mut self) -> Vec<String> {
         draw_finishing::over_reserved(&mut self.drawing, &mut self.inputs)
             .unwrap_or_else(|f| panic!("draw_finishing::over_reserved: {}", f.said()))

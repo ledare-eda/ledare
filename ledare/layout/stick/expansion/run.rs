@@ -1468,7 +1468,7 @@ impl<'a> Expander<'a> {
     /// on a layer that a cell of the pin's row fills, toward a side, up or
     /// down, where the column goes on from the pin, the pin doesn't reach
     /// the row's edge, as over a cell a parent's metal on such a layer
-    /// stands within the cell's own metal alone (fill_exclusion.py's
+    /// stands within the cell's own metal alone (the crate `fill_exclusion`'s
     /// `over_reserved`), which the pin is, and the lowering holds the
     /// column within the pin across, its end on the pin. A side where the
     /// column's next node is another station of it on the same pin needs

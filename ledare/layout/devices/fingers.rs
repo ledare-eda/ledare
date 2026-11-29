@@ -7,10 +7,10 @@
 //! candidates of two polarities apart by the implant over the channel
 //! (`polarity`); and the channels among a cell's own shapes that are each
 //! a finger of one device (`channels`), which a statement of the same metal
-//! reads (the crate `statements`' `gates`), and latchup.py and
+//! reads (the crate `statements`' `gates`), and the latch-up checks and
 //! techniques.py too. Canonical Rust, which the crate `statements` links
-//! and fingers.py, latchup.py and techniques.py call through `_core`.
-//! intervening_rows.py's `channels`, another function, is none of these.
+//! and fingers.py and techniques.py call through `_core`. The intervening
+//! rows' `channels`, another function, is none of these.
 //!
 //! Each gives its answers in a stated order: a channel's devices by name,
 //! its nets sorted, and the channels from the bottom left.

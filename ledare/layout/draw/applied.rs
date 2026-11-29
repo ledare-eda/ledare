@@ -1137,7 +1137,7 @@ pub fn span(x0: i64, x1: i64) -> i128 {
     i128::from(x1) - i128::from(x0)
 }
 
-/// `exclude_fill(members, why=why)` as fill_exclusion.py's `__str__` writes
+/// `exclude_fill(members, why=why)` as fill_exclusion.py's `__str__` wrote
 /// it.
 fn exclusion_words(members: &[String], why: &str) -> String {
     let names: Vec<String> = members.iter().map(|m| format!("\"{m}\"")).collect();

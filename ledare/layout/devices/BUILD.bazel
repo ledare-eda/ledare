@@ -151,8 +151,8 @@ rust_test(
 # The fingers that a cell's channels are (proposals/done/
 # lowering_in_rust.md, "Helpers outside the package"): the crate `fingers`,
 # canonical: `channels`, `finger` and `beside`, which the statements' checks
-# read and fingers.py calls through `_core` for its own recognition,
-# latchup.py and techniques.py.
+# read and fingers.py calls through `_core` for its own recognition and
+# techniques.py's, and the latch-up checks read.
 rust_library(
     name = "fingers_rust",
     srcs = [
