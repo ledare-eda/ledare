@@ -456,19 +456,19 @@ the PDK's descriptor, the schematic's module and the graph as their messages,
 and decodes the rest into records of its own, refusing what they can't hold (the
 crate `messages`), so that its code reads typed values, not the wire's form; the
 Python that reads the messages, the drawers', the tools' and the tests', keeps
-frozen dataclasses (request.py, results.py), as a message's class isn't hashable
-and the code tells the IR's kinds apart by their types; an order that the
-solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
-repeated field. The program on the messages (`lower`, lower.rs) is the
-lowering's interface for every caller, the drawing program among them, which
-runs it as a process of its own on each request, the request on its stdin and
-the result on its stdout (draw/lowering.rs's `run`): a drawing runs the very
-program that users run, no extension carries the lowering, so that a change to
-it reruns only what lowers, and an abort of the solver's is the caller's error
-rather than the end of its process (proposals/done/lowering_in_rust.md, Decided
-13). It reads any of the four requests and writes the entry's result or failure,
-which the caller says in its words and records of the class that the lowering
-raised (`failed`, draw_failure.proto's `lowering`), and a drawer raises as
+frozen dataclasses (results.py), as a message's class isn't hashable and the
+code tells the IR's kinds apart by their types; an order that the solve's
+tie-breaks read, the graph's or the netlist's, a message keeps in a repeated
+field. The program on the messages (`lower`, lower.rs) is the lowering's
+interface for every caller, the drawing program among them, which runs it as a
+process of its own on each request, the request on its stdin and the result on
+its stdout (draw/lowering.rs's `run`): a drawing runs the very program that
+users run, no extension carries the lowering, so that a change to it reruns only
+what lowers, and an abort of the solver's is the caller's error rather than the
+end of its process (proposals/done/lowering_in_rust.md, Decided 13). It reads
+any of the four requests and writes the entry's result or failure, which the
+caller says in its words and records of the class that the lowering raised
+(`failed`, draw_failure.proto's `lowering`), and a drawer raises as
 `DrawingRefused`, the failure rebuilt of that class in its `lowering`
 (`messages.error_of_message`); a request that the messages can't carry is
 malformed, which the caller refuses in the conversion's words; and a bug's panic
@@ -549,20 +549,6 @@ decision met: a transient `x >= 10` gave x = 10 before it and x = 0 after); and
 the decision carrying the decide pass's constraints (tens of thousands of rows a
 layout, where the point and the choices say the same).
 
-**Reuse a first request's encoding only within its unhooked caller's
-transaction.** `lower_with`, which kept a copy of what the first request
-encoded, went with routing/lowered.py at step 17, and the drawing program reuses
-no Python encoding: it sends its first request's message again in its drawing
-request (draw/lowering.rs's `drawing_request`). `drawing_with_first`
-(routing/lowering/messages.py) still takes an already validated first message,
-and validates and encodes the drawing's every new field, its decision, rows,
-shapes and extent, so any caller of it keeps that message within the transaction
-that validated it; the public conversions and `message_of` still encode the
-first freshly. *Rejected:* reuse between lowerings (patched statements are new
-inputs); cache fields in the plain-value records; bypassing the public entries
-(tests intercept them); a broad domain fingerprint to accommodate hooks (its
-traversal consumes most of the small encoding saving).
-
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their
 order, and its conversion (graph_messages.py) refuses on the way back what the
@@ -626,83 +612,84 @@ package of the code that owns it); the relaxations as one message with a kind
 failure, are messages (lowering.proto, in the lowering's package), each record
 field for field, a mapping its entries in its order and a set its members
 sorted; they carry the statements', the graph's and the rows' own messages and
-copies of the PDK's descriptor and the schematic's module, and their conversion
-(messages.py) refuses on the way back what the records can't hold.** `Request`,
-`Drawing` and `Decision`, with what a decision holds (`Clusters`, `CutChoice`,
-`Crossing`, `Discovery`), are each a message of the same fields; so are the
-room's request (`RoomRequest`), a conflict with its rows (`Conflict`,
-`ConflictRow`), a room (`Room`), what a request drew (`Drawn`), with its
-objective's levels (`Objective`), as a decision too the CP-SAT work of its
-passes (`Work`, by pass and by the native solver's call), and each open choice's
-value that it took (`Choices`: each room of the vias' cuts by its choice's name,
-each order as `order` states it, each side that the solve chose of a via's pads
-on a layer of an item's shape by the via, the layer, the item and, of several
-shapes drawn before the routing, the shape's place, as `side` states it, each
-gap between rows and between frames by their names, each with its statement),
-and a failure that a request raised (`Failure`), each failure by the fields that
-the lowering holds of it ("A lowering's failure holds as records ..."), raised
-again of the class that the lowering raised; a `ConstraintError`'s room and what
-names its routing objects are its caller's, which no message holds. A drawing
-gives the way of each via's cuts and the orders that it took in its choices'
-values alone, which every reader reads (`Choices.ways`, the rooms' ways by via,
-and `Choices.orders`): no other field holds them, and `Drawn`'s fields 12 and
-13, which did, are reserved, their names too, so that no reader takes them for
-another field's. A mapping is a repeated field of keyed entries, as the rows'
-are: the solve reads no mapping's order, but the lowering's errors name the
-first stale pin or bad object by it. A drawing's rooms are keyed by their
-choices' names, which a decision's choices hold apart, and its sides by their
-via, layer, item and shape's place, which a statement of a side names once; its
-gaps' names and its orders key nothing, as a room's gaps' don't, since the rows'
-names and the statements may come twice in a request that decodes. A room holds
-the vias that its choice drew, a via that two of a drawing request's choices
-name in the later's, which the drawing draws it by, so that each via's room is
-stated back as it was drawn. A room says whether the first request's statements
-give it, naming each of its vias (`two_cuts`, `single_cuts`' `at`;
-`RoomTaken.stated`), apart from its mode, which counts its options: a drawing
-request's decision may offer a choice one option with no statement, which a
-client that pins the report pins as any other. A set is sorted by a key that
-lowering.proto states, so that a message is the same bytes from run to run. None
-is a message or an optional field left unset, told apart from an empty one: a
-request's objects, None or none, a pass's selection or candidates, None or
-empty, and a room's gaps, None or none. A port's edge is circuit.proto's
-`Port.Edge`; a way of a via's cuts is an enum whose `ONE_CUT` is None; each
-shape carries its source, which its equality leaves out. A conflict's row holds
-the axis and the edge of each term's variable (`Row.axes`, `Row.edges`), which
-the record makes from its terms where they are read, so that a reader, as the
-room, reads them rather than the variables' names. A conflict's factors are
-integers in decimal, as trace.proto's are, as a certificate's can pass 64 bits.
-A decision gives the offsets of the rows and of the frames whose offsets its
-solve decides in two fields, the rows' by the row's name (`row_offsets`) and the
-frames' across by the frame's (`frame_offsets`), so that it names the client's
-rows and frames, not the lowering's variables (`$row.<row>`, `$frame.<frame>`),
-and a row and a frame of one name each keep their own. The way back refuses,
-naming the field, a message that a record requires left unset, an enum
-UNSPECIFIED or unknown, a key or a member that comes twice, a rectangle unset or
-empty and a shape's source that cell.proto doesn't know; and, after the field
-that holds it, what the statements', the graph's and the rows' conversions
-refuse; and what the lowering would read wrongly or fail on, which the records
-could hold: a chosen option outside its choice's every way or a way that its
-options leave out, a choice with no option or none chosen, a pair of the arrays'
-rule without its layer's gaps, native rows whose names or gaps' lists don't hold
-together, a drawing request's rows that aren't its first request's or whose
-decision gives an offset of a row or a frame that they don't hold, a conflict's
-factors that aren't one for each row or a factor that isn't an integer in
-decimal, a row's axes or edges that its terms don't give, a drawing's kept
-statement or order of another kind, a failure of no kind, a conflict's failure
-of neither its kind nor a conflict, a conflict whose text can't be written where
-a failure's or a room's text describes it (its factors' excess past a float's
-range in um, or a choice's binary that it numbers without its option's number),
-and an unanchored point that its name doesn't give. Each refusal comes where the
-lowering's reading would fail, and no sooner, but for two: a choice's binary's
-option is read as the lowering writes it (`$choice.<name>.<n>`), ASCII digits
-alone, so a sign, a space, an underscore or another script's digit that `int()`
-would read is refused, which lets a decoder in another language read it as the
-Python does; and a drawing request's decision's offset of a row or a frame that
-its rows don't hold, which the drawing, reading each of its rows' and frames'
-offsets by its name, would pass over without a word, though it is no decision of
-those rows', is refused where the drawing request is decoded, as the decision
-alone names no rows to hold it to. And the lowering's reading refuses a segment
-that continues a rail more than 2^63 − 1 nm across (the crate `proofs`'
+copies of the PDK's descriptor and the schematic's module, and their conversions
+(the crate `messages`, and messages.py of the results) refuse on the way back
+what the records can't hold.** `Request`, `Drawing` and `Decision`, with what a
+decision holds (`Clusters`, `CutChoice`, `Crossing`, `Discovery`), are each a
+message of the same fields; so are the room's request (`RoomRequest`), a
+conflict with its rows (`Conflict`, `ConflictRow`), a room (`Room`), what a
+request drew (`Drawn`), with its objective's levels (`Objective`), as a decision
+too the CP-SAT work of its passes (`Work`, by pass and by the native solver's
+call), and each open choice's value that it took (`Choices`: each room of the
+vias' cuts by its choice's name, each order as `order` states it, each side that
+the solve chose of a via's pads on a layer of an item's shape by the via, the
+layer, the item and, of several shapes drawn before the routing, the shape's
+place, as `side` states it, each gap between rows and between frames by their
+names, each with its statement), and a failure that a request raised
+(`Failure`), each failure by the fields that the lowering holds of it ("A
+lowering's failure holds as records ..."), raised again of the class that the
+lowering raised; a `ConstraintError`'s room and what names its routing objects
+are its caller's, which no message holds. A drawing gives the way of each via's
+cuts and the orders that it took in its choices' values alone, which every
+reader reads (`Choices.ways`, the rooms' ways by via, and `Choices.orders`): no
+other field holds them, and `Drawn`'s fields 12 and 13, which did, are reserved,
+their names too, so that no reader takes them for another field's. A mapping is
+a repeated field of keyed entries, as the rows' are: the solve reads no
+mapping's order, but the lowering's errors name the first stale pin or bad
+object by it. A drawing's rooms are keyed by their choices' names, which a
+decision's choices hold apart, and its sides by their via, layer, item and
+shape's place, which a statement of a side names once; its gaps' names and its
+orders key nothing, as a room's gaps' don't, since the rows' names and the
+statements may come twice in a request that decodes. A room holds the vias that
+its choice drew, a via that two of a drawing request's choices name in the
+later's, which the drawing draws it by, so that each via's room is stated back
+as it was drawn. A room says whether the first request's statements give it,
+naming each of its vias (`two_cuts`, `single_cuts`' `at`; `RoomTaken.stated`),
+apart from its mode, which counts its options: a drawing request's decision may
+offer a choice one option with no statement, which a client that pins the report
+pins as any other. A set is sorted by a key that lowering.proto states, so that
+a message is the same bytes from run to run. None is a message or an optional
+field left unset, told apart from an empty one: a request's objects, None or
+none, a pass's selection or candidates, None or empty, and a room's gaps, None
+or none. A port's edge is circuit.proto's `Port.Edge`; a way of a via's cuts is
+an enum whose `ONE_CUT` is None; each shape carries its source, which its
+equality leaves out. A conflict's row holds the axis and the edge of each term's
+variable (`Row.axes`, `Row.edges`), which the record makes from its terms where
+they are read, so that a reader, as the room, reads them rather than the
+variables' names. A conflict's factors are integers in decimal, as trace.proto's
+are, as a certificate's can pass 64 bits. A decision gives the offsets of the
+rows and of the frames whose offsets its solve decides in two fields, the rows'
+by the row's name (`row_offsets`) and the frames' across by the frame's
+(`frame_offsets`), so that it names the client's rows and frames, not the
+lowering's variables (`$row.<row>`, `$frame.<frame>`), and a row and a frame of
+one name each keep their own. The way back refuses, naming the field, a message
+that a record requires left unset, an enum UNSPECIFIED or unknown, a key or a
+member that comes twice, a rectangle unset or empty and a shape's source that
+cell.proto doesn't know; and, after the field that holds it, what the
+statements', the graph's and the rows' conversions refuse; and what the lowering
+would read wrongly or fail on, which the records could hold: a chosen option
+outside its choice's every way or a way that its options leave out, a choice
+with no option or none chosen, a pair of the arrays' rule without its layer's
+gaps, native rows whose names or gaps' lists don't hold together, a drawing
+request's rows that aren't its first request's or whose decision gives an offset
+of a row or a frame that they don't hold, a conflict's factors that aren't one
+for each row or a factor that isn't an integer in decimal, a row's axes or edges
+that its terms don't give, a drawing's kept statement or order of another kind,
+a failure of no kind, a conflict's failure of neither its kind nor a conflict, a
+conflict whose text can't be written where a failure's or a room's text
+describes it (its factors' excess past a float's range in um, or a choice's
+binary that it numbers without its option's number), and an unanchored point
+that its name doesn't give. Each refusal comes where the lowering's reading
+would fail, and no sooner, but for two: a choice's binary's option is read as
+the lowering writes it (`$choice.<name>.<n>`), ASCII digits alone, so a sign, a
+space, an underscore or another script's digit that `int()` would read is
+refused, which lets a decoder in another language read it as the Python does;
+and a drawing request's decision's offset of a row or a frame that its rows
+don't hold, which the drawing, reading each of its rows' and frames' offsets by
+its name, would pass over without a word, though it is no decision of those
+rows', is refused where the drawing request is decoded, as the decision alone
+names no rows to hold it to. And the lowering's reading refuses a segment that
+continues a rail more than 2^63 − 1 nm across (the crate `proofs`'
 `continuing`), whose size across the Python's int took as the segment's width:
 no wire's width, nor any message, carries a length past 64 bits. Likewise a
 value derived from the request that passes a 64-bit type where that type takes
@@ -864,16 +851,23 @@ rows placed again in other frames than the first request's would, whose gap no
 statement of the layout's gives. So a program in another language, Rust through
 buffa, reads and writes the requests and the results with no value that only one
 side holds; the conversions' tests take a hand-written drawing request to the
-same bytes in both languages, every Stick case's first request, and every
-block's while layouts of Python's lowered
-(framework_tests/lowering_messages_test.py, which went with the last picture,
-proposals/done/stick_blocks.md, step 7); and the drawings of some picture
-fixtures, a failed lowering's room's request and its room, and rooms, conflicts
-and failures of every kind (results_messages_test). *Rejected:* proto maps
-(their order isn't defined, and the errors read it); a set in the order that
-Python iterates it (a hash's order, so bytes that differ from run to run); an
-empty message read as None (none of the objects, or an empty selection, would
-come back as None); an edge enum of the lowering's own (the port's edge is the
+same bytes in both languages while Python's encoded the requests, every Stick
+case's first request while Python's decoded them, and every block's while
+layouts of Python's lowered (framework_tests/lowering_messages_test.py, which
+went with the last picture, proposals/done/stick_blocks.md, step 7); now the
+hand-written requests through the crate `messages` (values/messages_tests.rs),
+every Stick case's statements (stick/cases' messages_test), and drawings of
+every field, a failed lowering's room, and rooms, conflicts and failures of
+every kind (results_messages_test). The restrictions above that a request's
+encoding makes, of a whole number past 64 bits, a str that doesn't encode to
+UTF-8, a word or a Python type that contradicts its field's annotation and a
+shape's source that cell.proto doesn't know, were the Python caller's side's,
+whose encoding of the requests (messages.py's) is gone: the drawing program
+encodes them in Rust (draw/lowering_request.rs). *Rejected:* proto maps (their
+order isn't defined, and the errors read it); a set in the order that Python
+iterates it (a hash's order, so bytes that differ from run to run); an empty
+message read as None (none of the objects, or an empty selection, would come
+back as None); an edge enum of the lowering's own (the port's edge is the
 schematic's, which circuit.proto holds); the offsets by the lowering's
 variables, which the drawing request read back by building each row's and
 frame's key (a message of the lowering's names, which a reader in another

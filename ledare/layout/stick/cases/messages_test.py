@@ -3,11 +3,11 @@
 fixture" of five tests held the pictures' fixtures (stick_blocks.md, 7f):
 each case's graph as the drawing step lowers it (routing/graph_messages.py),
 its rows as the placement gives them to the lowering (rows_messages.py),
-its first request as the drawing
-program asks it and the statements that it holds (lowering/messages.py,
-statements_messages.py), each stopped where it would solve via
-`lower_stand_in`; and what the requests of a few cases drew (`Drawn`),
-captured from the drawing program via `lower_stand_in.proxy`.
+and the statements that its first request holds as the drawing program asks
+it (statements_messages.py), each stopped where it would solve via
+`lower_stand_in`; and what the requests of a few cases drew (`Drawn`,
+lowering/messages.py), captured from the drawing program via
+`lower_stand_in.proxy`.
 
 None of the fixtures draw through Python `Layout`, `case_drawing`, or
 `diagram.place`/`draw`.
@@ -38,7 +38,6 @@ from ledare.layout.routing.lowering import (
     messages,
     rows_messages,
 )
-from ledare.layout.routing.lowering.request import Request
 from ledare.layout.rows import from_message, placed_pb2
 from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.rows.declarations_pb2 import Declarations
@@ -83,7 +82,6 @@ class Asked:
     native: NativeRows
     placed_rows: placed_pb2.Rows
     raw_request: lowering_pb2.Request
-    request: Request
 
 
 def _asked(family: str, name: str, pdk_name: str) -> Asked:
@@ -174,13 +172,7 @@ def _asked(family: str, name: str, pdk_name: str) -> Asked:
         assert recorded.WhichOneof("request") == "first", recorded.WhichOneof("request")
         raw_request = lowering_pb2.Request()
         raw_request.CopyFrom(recorded.first)
-    return Asked(
-        graph,
-        native,
-        placed.rows,
-        raw_request,
-        messages.request_of_message(raw_request),
-    )
+    return Asked(graph, native, placed.rows, raw_request)
 
 
 def _drawings(family: str, name: str, pdk_name: str) -> list[lowering_pb2.Drawn]:
@@ -258,31 +250,17 @@ class MessagesTest(unittest.TestCase):
                     ours, theirs = getattr(back, field), getattr(rows, field)
                     self.assertEqual(list(ours.items()), list(theirs.items()), field)
 
-    def test_every_cases_first_request_goes_both_ways(self) -> None:
-        # Each case's first request as the drawing program asks it goes from
-        # its message to a Request and back to the same message and an equal
-        # Request, holding each shape's source; some of them hold rows and
-        # objects.
-        rows = objects = False
-        for (name, pdk), asked in self.asked.items():
-            with self.subTest(case=name, pdk=pdk):
-                message = messages.message_of(asked.request)
-                self.assertEqual(message, asked.raw_request)
-                back = messages.request_of_message(message)
-                self.assertEqual(back, asked.request)
-                self.assertEqual(messages.message_of(back), message)
-            rows |= asked.request.placed.native_rows is not None
-            objects |= bool(asked.request.objects)
-        self.assertTrue(rows)
-        self.assertTrue(objects)
-
     def test_every_cases_statements_go_both_ways(self) -> None:
-        # Each case's statements as its lowering's request holds them go to
-        # their messages and back to equal statements of their classes.
+        # Each case's statements as its first request holds them, as the
+        # drawing program wrote them, read as statements and written again
+        # to the same messages, and back to equal statements of their
+        # classes.
         for (name, pdk), asked in self.asked.items():
-            for statement in asked.request.stated:
+            for written in asked.raw_request.stated:
+                statement = statements_messages.statement_of_message(written)
                 with self.subTest(case=name, pdk=pdk, statement=str(statement)):
                     message = statements_messages.message_of(statement)
+                    self.assertEqual(message, written)
                     back = statements_messages.statement_of_message(message)
                     self.assertEqual(back, statement)
                     self.assertIs(type(back), type(statement))

@@ -40,7 +40,7 @@ use statements::{Ordered as Order, Relation, SameMetal, Spaced, Widened};
 use work::{Pass, Spent};
 
 /// The way of a via's cuts that a choice's option takes: two along x or
-/// along y, or one cut, which results.py's records hold as None.
+/// along y, or one cut, which results.py's records held as None.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Way {
     X,

@@ -1,33 +1,18 @@
-"""The lowering's requests and its results as messages (lowering.proto),
-both ways: `message_of` a first request (`Request`), a drawing request
-(`Drawing`), a decision (`Decision`), the room's request (`RoomRequest`), a
-conflict (`Conflict`), a room (`Room`), what a drawing drew (`Drawn`) or the
-limits that a result names (`Limits`), and `request_of_message`,
-`drawing_of_message`, `decision_of_message`, `room_request_of_message`,
+"""The lowering's results as messages (lowering.proto), both ways:
+`message_of` a conflict (`Conflict`), a room (`Room`), what a drawing drew
+(`Drawn`) or the limits that a result names (`Limits`), and
 `conflict_of_message`, `room_of_message`, `drawn_of_message` and
-`limits_of_message`, each `message_of`'s inverse, with `result_limits`, a
-program's result's limits; and `failure_of` a failure that a request raised
-(`Failure`), whose inverse is `error_of_message`
-(docs/proposals/done/lowering.md, "The messages and the program"). A
-message holds every value of its record: the PDK's descriptor and the
-schematic's module as copies of their messages; the statements, the graph,
-its orders and the native rows as their own messages
-(statements_messages.py, graph_messages.py, rows_messages.py); each shape
-with its source; a mapping as its entries in its order; a set as its
-members sorted, by what lowering.proto says; and None as a message or an
-optional field left unset.
-
-The way there refuses what a record holds that its message can't, before
-the message is set: a word that its enum doesn't hold
-(`graph_messages.Unheld`), and a whole number past the 64 bits in which its
-message holds it, and a str that doesn't encode to UTF-8, of each value of
-the caller's that a request's message sets, a first request's, a drawing
-request's and a room's (`graph_messages.held`), each a LayoutError that
-names the field.
-
-The caller's unhooked two-stage transaction may supply its private,
-already validated first message to `drawing_with_first`; every new field
-still takes this conversion. `message_of` always converts freshly.
+`limits_of_message`, each `message_of`'s inverse; and `failure_of` a
+failure that a request raised (`Failure`), whose inverse is
+`error_of_message` (docs/proposals/done/lowering.md, "The messages and the
+program"). The requests' conversions are the Rust's: the drawing program
+encodes them (draw/lowering_request.rs) and the lowering decodes them
+(values/messages.rs). A message holds every value of its record: the
+statements, the orders and the accesses' bounds, and the rows' gaps and
+shapes as their own messages (statements_messages.py, graph_messages.py,
+rows_messages.py); each shape with its source; a mapping as its entries in
+its order; a set as its members sorted, by what lowering.proto says; and
+None as a message or an optional field left unset.
 
 The way back refuses, with a ValueError that names the field, what the
 records can't hold: a message that a record requires left unset; an enum
@@ -36,32 +21,22 @@ or a member of a set, that comes twice; a rectangle unset or empty; a
 shape's source that cell.proto doesn't know; and, after the field that
 holds it, what the statements', the graph's and the rows' own conversions
 refuse. It refuses too what the lowering would read wrongly or fail on: a
-choice of cuts with no option, or an option with no cut or with other cuts
-than the first's; a chosen option that is none of its choice's every way,
-or a way that its options leave out, or a choice with none chosen; a layer
-that the arrays' rule reads without its gaps; native rows whose names of
-rows and frames, or whose gaps' lists, don't hold together (`_rows_of`); a
-drawing request whose first request places no native rows, or whose rows
-and frames aren't its first request's, in their order, or whose decision
-gives an offset of a row or a frame that they don't hold
-(`_check_offsets`); a conflict's factors that aren't one for each row, or a
-factor that isn't an integer in decimal, as `str` writes it; a row whose
-axes or edges aren't what its terms give (`metric.Row.axes`, `Row.edges`,
-cached properties that the message holds for its readers); a drawing's kept
-statement that is no spacing, width or statement of the same metal, or an
-order found that is no order; a relation of a pair ruled out whose order or
-conflict is unset; a failure whose kind, or an unproven's lacking, or a work
-limit's limit, is unset; a work limit whose
-`out_of_budget` gainsays its limit, which picks its class, or whose pass's
-open choices name a kind of item that is none, or a group of two kinds
-twice; a conflict's
-failure that holds neither its kind nor a conflict, which its text would
-read; a program's result that names no limits; a conflict whose text can't
+conflict's factors that aren't one for each row, or a factor that isn't an
+integer in decimal, as `str` writes it; a row whose axes or edges aren't
+what its terms give (`metric.Row.axes`, `Row.edges`, cached properties that
+the message holds for its readers); a drawing's kept statement that is no
+spacing, width or statement of the same metal, or an order found that is
+no order; a relation of a pair ruled out whose order or conflict is unset;
+a failure whose kind, or an unproven's lacking, or a work limit's limit, is
+unset; a work limit whose `out_of_budget` gainsays its limit, which picks
+its class, or whose pass's open choices name a kind of item that is none,
+or a group of two kinds twice; a conflict's failure that holds neither its
+kind nor a conflict, which its text would read; a conflict whose text can't
 be written, a failure's that its text describes, each of an unproven's pair
-ruled out, or a room's that a text
-describes (`_check_text`): its factors' excess past a float's range in um,
-or a choice's binary that it numbers without its option's number; and an
-unanchored's points that aren't what its names give (`metric.point_of`).
+ruled out, or a room's that a text describes (`_check_text`): its factors'
+excess past a float's range in um, or a choice's binary that it numbers
+without its option's number; and an unanchored's points that aren't what
+its names give (`metric.point_of`).
 
 A failure holds the fields of those that the lowering holds as records
 (decisions/routing.md, "A lowering's failure holds as records
@@ -75,16 +50,14 @@ lowering renders it."""
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable
 from typing import overload
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, statements_messages, statements_pb2
 from ledare.layout.cell import CellError, Edge, NamedCut, Shape
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
 from ledare.layout.routing import graph_messages, graph_pb2
-from ledare.layout.routing.graph_messages import held
 from ledare.layout.routing.lowering import lowering_pb2, rows_messages
 from ledare.layout.routing.lowering.failures import (
     KINDS,
@@ -111,7 +84,6 @@ from ledare.layout.routing.lowering.message_parts import (
     nested,
     number_of,
     present,
-    rect_of,
     required,
     shape_of,
     unique,
@@ -137,14 +109,6 @@ from ledare.layout.routing.lowering.metric import (
     point_of,
 )
 from ledare.layout.routing.lowering.metric import Edge as RowEdge
-from ledare.layout.routing.lowering.request import (
-    Circuit,
-    Drawing,
-    Placed,
-    Request,
-    RoomRequest,
-    Rule,
-)
 from ledare.layout.routing.lowering.results import (
     Band,
     Before,
@@ -152,17 +116,13 @@ from ledare.layout.routing.lowering.results import (
     Choices,
     Clusters,
     Crossing,
-    CutChoice,
-    DecidedBounds,
     DecidedLevels,
-    Decision,
     Discovery,
     Drawn,
     Found,
     FrameGapTaken,
     GapTaken,
     Lack,
-    LandingBound,
     Limits,
     Objective,
     OrderTaken,
@@ -172,38 +132,22 @@ from ledare.layout.routing.lowering.results import (
     RoomVia,
     Ruled,
     RuledOut,
-    SideDecided,
     SideTaken,
     Unproven,
     Work,
     band_unheld,
-    every_way,
     in_64_bits,
-    way,
 )
-from ledare.layout.routing.lowering.rows import Object, Rows
 from ledare.layout.routing.orders import SpatialOrder
-from ledare.layout.rows import placed_pb2
 from ledare.layout.rows.placed import Gap
 from ledare.layout.statements import Ordered, SameMetal, Spaced, Stated, Widened
 from ledare.layout.tech import TechError
-from ledare.pdk import pdk_pb2
 
-_COMPLETIONS: dict[Rule, lowering_pb2.Request.Completion] = {
-    "rule": lowering_pb2.Request.RULE,
-    "reversed": lowering_pb2.Request.REVERSED,
-}
 _EDGES: dict[Edge, circuit_pb2.Port.Edge] = {
     "top": circuit_pb2.Port.TOP,
     "bottom": circuit_pb2.Port.BOTTOM,
     "left": circuit_pb2.Port.LEFT,
     "right": circuit_pb2.Port.RIGHT,
-}
-# A way of a via's cuts: two along x or y, or one cut (None).
-_WAYS: dict[str | None, lowering_pb2.CutChoice.Way] = {
-    "x": lowering_pb2.CutChoice.X,
-    "y": lowering_pb2.CutChoice.Y,
-    None: lowering_pb2.CutChoice.ONE_CUT,
 }
 # An integer as `str` writes it in decimal, which a conflict's factors are
 # (lowering.proto's `Factors`).
@@ -314,22 +258,6 @@ _FAILURES: frozenset[type[Exception]] = frozenset(
 
 
 @overload
-def message_of(value: Request) -> lowering_pb2.Request: ...
-
-
-@overload
-def message_of(value: Drawing) -> lowering_pb2.Drawing: ...
-
-
-@overload
-def message_of(value: Decision) -> lowering_pb2.Decision: ...
-
-
-@overload
-def message_of(value: RoomRequest) -> lowering_pb2.RoomRequest: ...
-
-
-@overload
 def message_of(value: Conflict) -> lowering_pb2.Conflict: ...
 
 
@@ -346,76 +274,30 @@ def message_of(value: Limits) -> lowering_pb2.Limits: ...
 
 
 def message_of(
-    value: Request
-    | Drawing
-    | Decision
-    | RoomRequest
-    | Conflict
-    | Room
-    | Drawn
-    | Limits,
+    value: Conflict | Room | Drawn | Limits,
 ) -> (
-    lowering_pb2.Request
-    | lowering_pb2.Drawing
-    | lowering_pb2.Decision
-    | lowering_pb2.RoomRequest
-    | lowering_pb2.Conflict
-    | lowering_pb2.Room
-    | lowering_pb2.Drawn
-    | lowering_pb2.Limits
+    lowering_pb2.Conflict | lowering_pb2.Room | lowering_pb2.Drawn | lowering_pb2.Limits
 ):
     """``value`` as its message, every field, its mappings' entries in
     their order and its sets' members sorted. A word that its enum doesn't
-    hold (a completion's rule, an edge, a way of cuts, an axis) is a
-    ValueError."""
-    if isinstance(value, Request):
-        return _request_message(value)
-    if isinstance(value, Drawing):
-        return _drawing_message(value)
-    if isinstance(value, RoomRequest):
-        return _room_request_message(value)
+    hold is a ValueError."""
     if isinstance(value, Conflict):
         return _conflict_message(value)
     if isinstance(value, Room):
         return _room_message(value)
     if isinstance(value, Drawn):
         return _drawn_message(value)
-    if isinstance(value, Limits):
-        if not (1 <= value.workers < 2**31):
-            raise ValueError(
-                f"limits.workers: {value.workers} is not a whole number from 1 to "
-                f"{2**31 - 1}"
-            )
-        return lowering_pb2.Limits(
-            work=value.work,
-            conflicts=value.conflicts,
-            budget=value.budget,
-            workers=value.workers if value.workers > 1 else 0,
+    if not (1 <= value.workers < 2**31):
+        raise ValueError(
+            f"limits.workers: {value.workers} is not a whole number from 1 to "
+            f"{2**31 - 1}"
         )
-    return _decision_message(value)
-
-
-def request_of_message(message: lowering_pb2.Request) -> Request:
-    """The first request that ``message`` holds, refused as the module
-    says."""
-    return _request_of(message, "request")
-
-
-def drawing_of_message(message: lowering_pb2.Drawing) -> Drawing:
-    """The drawing request that ``message`` holds, refused as the module
-    says."""
-    return _drawing_of(message, "drawing")
-
-
-def decision_of_message(message: lowering_pb2.Decision) -> Decision:
-    """The decision that ``message`` holds, refused as the module says."""
-    return _decision_of(message, "decision")
-
-
-def room_request_of_message(message: lowering_pb2.RoomRequest) -> RoomRequest:
-    """The room's request that ``message`` holds, refused as the module
-    says."""
-    return _room_request_of(message, "room")
+    return lowering_pb2.Limits(
+        work=value.work,
+        conflicts=value.conflicts,
+        budget=value.budget,
+        workers=value.workers if value.workers > 1 else 0,
+    )
 
 
 def conflict_of_message(message: lowering_pb2.Conflict) -> Conflict:
@@ -445,13 +327,6 @@ def limits_of_message(message: lowering_pb2.Limits) -> Limits:
         message.budget,
         message.workers if message.workers > 0 else 1,
     )
-
-
-def result_limits(result: lowering_pb2.Result) -> Limits:
-    """The limits that the program's ``result`` names, which it names on
-    every result; refused where it names none."""
-    required(result, "limits", "result")
-    return limits_of_message(result.limits)
 
 
 def failure_of(error: Exception) -> lowering_pb2.Failure:
@@ -518,427 +393,6 @@ def error_of_message(message: lowering_pb2.Failure) -> ValueError:
     return _error_of(message, "failure")
 
 
-# The record's fields that a message holds as wide as they are, in decimal.
-_FACTORS = frozenset({(Conflict, "factors")})
-
-
-def _request_message(request: Request) -> lowering_pb2.Request:
-    # What the message holds of the caller's values, each str and whole
-    # number checked before the message is set (`graph_messages.held`):
-    # the graph's in its own conversion; the statements are held to what
-    # their messages take as they are stated (statements_messages.py); the
-    # rules and the schematic's module are messages already.
-    held(request.pins, "pins")
-    held(request.objects, "objects")
-    held(request.placed, "placed")
-    held(request.circuit.name, "circuit.name")
-    held(request.circuit.edges, "circuit.edges")
-    message = lowering_pb2.Request(
-        stated=[statements_messages.message_of(s) for s in request.stated],
-        pins=[
-            placed_pb2.Pin(name=n, shape=rows_messages.shape_message(s))
-            for n, s in request.pins.items()
-        ],
-        widen=request.widen,
-        completion=number_of(_COMPLETIONS, request.completion, "completion"),
-    )
-    present(message.rules, request.rules)
-    present(message.circuit, _circuit_message(request.circuit))
-    present(message.placed, _placed_message(request.placed))
-    present(message.graph, graph_messages.message_of(request.graph))
-    if request.objects is not None:
-        present(message.objects, _objects_message(request.objects))
-    return message
-
-
-def _request_of(message: lowering_pb2.Request, field: str) -> Request:
-    for name in ("rules", "circuit", "placed", "graph"):
-        required(message, name, field)
-    rules = pdk_pb2.Pdk()
-    rules.CopyFrom(message.rules)
-    objects = None
-    if message.HasField("objects"):
-        objects = unique(
-            f"{field}.objects",
-            (
-                (o.name, _object_of(o, f"{field}.objects.objects[{i}]"))
-                for i, o in enumerate(message.objects.objects)
-            ),
-        )
-    return Request(
-        rules=rules,
-        circuit=_circuit_of(message.circuit, f"{field}.circuit"),
-        stated=tuple(
-            nested(f"{field}.stated[{i}]", statements_messages.statement_of_message, s)
-            for i, s in enumerate(message.stated)
-        ),
-        placed=_placed_of(message.placed, f"{field}.placed"),
-        graph=nested(f"{field}.graph", graph_messages.graph_of_message, message.graph),
-        pins=unique(
-            f"{field}.pins",
-            (
-                (p.name, _pin_shape(p, f"{field}.pins[{i}]"))
-                for i, p in enumerate(message.pins)
-            ),
-        ),
-        objects=objects,
-        widen=message.widen,
-        completion=value_of(_COMPLETIONS, message.completion, f"{field}.completion"),
-    )
-
-
-def _circuit_message(circuit: Circuit) -> lowering_pb2.Circuit:
-    message = lowering_pb2.Circuit(
-        name=circuit.name,
-        cut=circuit.cut,
-        edges=[
-            lowering_pb2.PortEdge(
-                port=p, edge=number_of(_EDGES, e, f"port {p!r}'s edge")
-            )
-            for p, e in circuit.edges.items()
-        ],
-    )
-    present(message.module, circuit.module)
-    return message
-
-
-def _circuit_of(message: lowering_pb2.Circuit, field: str) -> Circuit:
-    required(message, "module", field)
-    module = circuit_pb2.Module()
-    module.CopyFrom(message.module)
-    edges = unique(
-        f"{field}.edges",
-        (
-            (e.port, value_of(_EDGES, e.edge, f"{field}.edges[{i}].edge"))
-            for i, e in enumerate(message.edges)
-        ),
-    )
-    return Circuit(message.name, module, edges, message.cut)
-
-
-def _placed_message(placed: Placed) -> lowering_pb2.Placed:
-    message = lowering_pb2.Placed(
-        shapes=[rows_messages.shape_message(s) for s in placed.shapes],
-        abutting=sorted(number_of(_EDGES, e, "abutting edge") for e in placed.abutting),
-        pin_positions=[
-            lowering_pb2.PinPosition(port=p, at=at)
-            for p, at in placed.pin_positions.items()
-        ],
-        matched_terminals=[
-            rows_messages.shape_message(s)
-            for s in sorted(placed.matched_terminals, key=_shape_key)
-        ],
-        frozen=placed.frozen,
-    )
-    if placed.extent is not None:
-        present(message.extent, placed.extent.proto())
-    if placed.native_rows is not None:
-        present(message.native_rows, rows_messages.message_of(placed.native_rows))
-    return message
-
-
-def _placed_of(message: lowering_pb2.Placed, field: str) -> Placed:
-    native_rows = None
-    if message.HasField("native_rows"):
-        native_rows = _rows_of(message.native_rows, f"{field}.native_rows")
-    return Placed(
-        shapes=_shapes_of(message.shapes, f"{field}.shapes"),
-        extent=_extent_of(message, field),
-        abutting=members(
-            f"{field}.abutting",
-            (
-                value_of(_EDGES, e, f"{field}.abutting[{i}]")
-                for i, e in enumerate(message.abutting)
-            ),
-        ),
-        pin_positions=unique(
-            f"{field}.pin_positions", ((p.port, p.at) for p in message.pin_positions)
-        ),
-        matched_terminals=members(
-            f"{field}.matched_terminals",
-            _shapes_of(message.matched_terminals, f"{field}.matched_terminals"),
-        ),
-        frozen=message.frozen,
-        native_rows=native_rows,
-    )
-
-
-def _objects_message(objects: Mapping[str, Object]) -> lowering_pb2.Objects:
-    return lowering_pb2.Objects(
-        objects=[rows_messages.object_message(n, o) for n, o in objects.items()]
-    )
-
-
-def _object_of(message: placed_pb2.Object, field: str) -> Object:
-    required(message, "rect", field)
-    rect_of(message.rect, f"{field}.rect")
-    return nested(field, rows_messages.object_of_message, message)
-
-
-def drawing_with_first(
-    drawing: Drawing, first: lowering_pb2.Request
-) -> lowering_pb2.Drawing:
-    """Encode every new drawing field, using its already validated first
-    message. Only the caller's private, unhooked two-stage transaction
-    supplies this: public conversions still encode the first freshly."""
-    return _drawing_message(drawing, first)
-
-
-def _drawing_message(
-    drawing: Drawing, first: lowering_pb2.Request | None = None
-) -> lowering_pb2.Drawing:
-    # Its first request's values are checked as the first request's.
-    held(drawing.decision, "drawing.decision")
-    held(drawing.native_rows, "drawing.native_rows")
-    held(drawing.shapes, "drawing.shapes")
-    held(drawing.extent, "drawing.extent")
-    message = lowering_pb2.Drawing(
-        shapes=[rows_messages.shape_message(s) for s in drawing.shapes]
-    )
-    present(message.first, _request_message(drawing.first) if first is None else first)
-    present(message.decision, _decision_message(drawing.decision))
-    present(message.native_rows, rows_messages.message_of(drawing.native_rows))
-    if drawing.extent is not None:
-        present(message.extent, drawing.extent.proto())
-    return message
-
-
-def _drawing_of(message: lowering_pb2.Drawing, field: str) -> Drawing:
-    for name in ("first", "decision", "native_rows"):
-        required(message, name, field)
-    first = _request_of(message.first, f"{field}.first")
-    given = first.placed.native_rows
-    # passes.rs's `drawing` expects the first request's native rows.
-    if given is None:
-        raise ValueError(
-            f"{field}.first.placed.native_rows: unset, where a drawing request's "
-            "first request places native rows"
-        )
-    native_rows = _rows_of(message.native_rows, f"{field}.native_rows")
-    # row_places.rs's `moved`: zip(placed.frames, moved.frames, strict=True) and
-    # the rows alike, which pairs the drawing's with the first request's by
-    # their order and moves what stands on each by the other's offset.
-    for what, again, before in (
-        ("rows", native_rows.rows, given.rows),
-        ("frames", native_rows.frames, given.frames),
-    ):
-        if [r.name for r in again] != [r.name for r in before]:
-            raise ValueError(
-                f"{field}.native_rows.{what}: {[r.name for r in again]}, where the "
-                f"first request's are {[r.name for r in before]}, in their order"
-            )
-    decision = _decision_of(message.decision, f"{field}.decision")
-    _check_offsets(decision, given, f"{field}.decision")
-    return Drawing(
-        first=first,
-        decision=decision,
-        native_rows=native_rows,
-        shapes=_shapes_of(message.shapes, f"{field}.shapes"),
-        extent=_extent_of(message, field),
-    )
-
-
-def _check_offsets(decision: Decision, rows: Rows, field: str) -> None:
-    """Refuse an offset of ``decision``'s of a row or a frame that
-    ``rows``, the first request's, don't hold: the decision names the
-    client's rows and frames, and the drawing reads each of its own rows'
-    and frames' offsets by its name (row_places.rs's `strays`), so that it
-    would pass over such an offset without a word."""
-    for what, offsets, word, names in (
-        ("row_offsets", decision.row_offsets, "row", {r.name for r in rows.rows}),
-        (
-            "frame_offsets",
-            decision.frame_offsets,
-            "frame",
-            {f.name for f in rows.frames},
-        ),
-    ):
-        for i, name in enumerate(offsets):
-            if name not in names:
-                raise ValueError(
-                    f"{field}.{what}[{i}].{word}: {name!r} names no {word}"
-                )
-
-
-def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
-    """The native rows that ``message`` holds, refused as rows_messages.py
-    refuses them, and where the lowering would read them wrongly or fail
-    on them, each check no stricter than the read that its comment names:
-    a row's frame, a frame's first and last rows, an anchor's, an owner's,
-    a reach's, a step's and, where frames stand, the alignment's rows,
-    each naming none; and ``least``, ``stated`` unless empty, and, where
-    frames stand, ``frame_gaps``, each of another length than the gaps
-    that it lists. What the lowering doesn't read so is taken: an object's
-    row and a step's row, a frame's other rows, an edge's rows, and the
-    alignment and the frames' gaps where no frames stand; the rows'
-    frames where none stand, which only the solve's span and a room's solve
-    read, refusing rows of two where they move them (row_places.rs's
-    `span_held`, least_gaps.rs's `lowest_room`); and a frame's rows that
-    don't stand together, and a frame's first and last rows that aren't
-    its top and bottom ones by the rows' frames, which the lowering refuses
-    where its solve moves them, the latter where it can move the two apart
-    (row_places.rs's `free_rows`, graph_rows.rs's `listed_end`); each as a
-    drawing of rows that it doesn't move draws them."""
-    rows = nested(field, rows_messages.rows_of_message, message)
-    names = {r.name for r in rows.rows}
-    frames = {f.name for f in rows.frames}
-    for i, r in enumerate(rows.rows):
-        # row_places.rs's `frame_of`: "$frame." + r.frame, where frames stand.
-        if frames and r.frame not in frames:
-            raise ValueError(f"{field}.rows[{i}].frame: {r.frame!r} names no frame")
-    named = [
-        # graph_rows.rs's `frames_edge`: "$row." + f.rows[0] and f.rows[-1], a
-        # frame's top and bottom rows; it reads no other. An empty list is
-        # taken, which it refuses where it runs: most requests never read
-        # it.
-        *(
-            (f"frames[{i}].rows", n)
-            for i, f in enumerate(message.frames)
-            for n in ((f.rows[0], f.rows[-1]) if f.rows else ())
-        ),
-        # row_places.rs's `row_of`: placed.anchors[name], which `moved` reads as
-        # by[row].
-        *((f"anchors[{i}].row", a.row) for i, a in enumerate(message.anchors)),
-        # reading.rs: "$row." + r of each owner; row_places.rs's `shape_frames`:
-        # frame_of[r].
-        *((f"owners[{i}].row", o.row) for i, o in enumerate(message.owners)),
-        # least_gaps.rs: "$row." + reach.upper and reach.lower.
-        *(
-            (f"reaches[{i}]", n)
-            for i, r in enumerate(message.reaches)
-            for n in (r.lower, r.upper)
-        ),
-        # row_places.rs's `stepped_limits`: _reached(step.reach) and
-        # "$row." + a.lower, a.upper of each step's apart.
-        *(
-            (f"stepped[{i}].steps[{j}]", n)
-            for i, s in enumerate(message.stepped)
-            for j, step in enumerate(s.steps)
-            for n in (
-                step.reach.lower,
-                step.reach.upper,
-                *(x for a in step.apart for x in (a.lower, a.upper)),
-            )
-        ),
-        # rows/placed.rs:185, `aligned` (Rows.aligned, through _core), which
-        # least_gaps.rs's `framing` and row_places.rs's `frame_rows` read where
-        # frames stand alone: the first entry per frame, each a row of its
-        # frame; it reads none past them.
-        *(
-            (f"align.rows[{k}]", n)
-            for k, n in enumerate(
-                rows.align[: len(rows.frames)]
-                if frames and isinstance(rows.align, tuple)
-                else ()
-            )
-        ),
-    ]
-    for where, name in named:
-        if name not in names:
-            raise ValueError(f"{field}.{where}: {name!r} names no row")
-    for what, listed, gaps, read in (
-        # row_places.rs: zip(placed.adjacent, placed.least, strict=True).
-        ("least", rows.least, len(rows.adjacent), True),
-        # row_places.rs's `stated_gaps`: placed.free or (False,) * len(adjacent),
-        # zipped strictly with adjacent: none reads as every gap pinned.
-        ("stated", rows.stated, len(rows.adjacent), bool(rows.stated)),
-        # row_places.rs: zip(pairwise(frames), placed.frame_gaps, ...,
-        # strict=True), where frames stand.
-        ("frame_gaps", rows.frame_gaps, max(len(rows.frames) - 1, 0), bool(frames)),
-    ):
-        if read and len(listed) != gaps:
-            raise ValueError(
-                f"{field}.{what}: holds {len(listed)}, where the rows have {gaps} gaps"
-            )
-    return rows
-
-
-def _decision_message(decision: Decision) -> lowering_pb2.Decision:
-    message = lowering_pb2.Decision(
-        chosen=[
-            lowering_pb2.Chosen(choice=c, option=o) for c, o in decision.chosen.items()
-        ],
-        row_offsets=[
-            lowering_pb2.RowOffset(row=r, offset=x)
-            for r, x in decision.row_offsets.items()
-        ],
-        frame_offsets=[
-            lowering_pb2.FrameOffset(frame=f, offset=x)
-            for f, x in decision.frame_offsets.items()
-        ],
-        gaps=decision.gaps,
-        orders=[graph_messages.order_message(o) for o in decision.orders],
-        apart=decision.apart,
-        crossings=_crossings_message(decision.crossings),
-        choices=[_choice_message(c) for c in decision.choices],
-        targets=[
-            lowering_pb2.Target(via=v, cuts=sorted(cuts))
-            for v, cuts in decision.targets.items()
-        ],
-        stated=sorted(decision.stated),
-        sides=[
-            lowering_pb2.SideDecided(side=_side_message(d.side), open=d.open)
-            for d in decision.sides
-        ],
-        point=[
-            lowering_pb2.Coordinate(variable=v, value=x)
-            for v, x in decision.point.items()
-        ],
-    )
-    present(message.clusters, _clusters_message(decision.clusters))
-    present(message.discovery, _discovery_message(decision.discovery))
-    present(message.work, _work_message(decision.work))
-    present(message.levels, _levels_message(decision.levels))
-    present(message.bounds, _bounds_message(decision.bounds))
-    return message
-
-
-def _decision_of(message: lowering_pb2.Decision, field: str) -> Decision:
-    for name in ("clusters", "discovery", "work", "levels", "bounds"):
-        required(message, name, field)
-    choices = tuple(
-        _choice_of(c, f"{field}.choices[{i}]") for i, c in enumerate(message.choices)
-    )
-    chosen = unique(f"{field}.chosen", ((c.choice, c.option) for c in message.chosen))
-    _check_chosen(choices, chosen, field)
-    return Decision(
-        chosen=chosen,
-        row_offsets=unique(
-            f"{field}.row_offsets", ((o.row, o.offset) for o in message.row_offsets)
-        ),
-        frame_offsets=unique(
-            f"{field}.frame_offsets",
-            ((o.frame, o.offset) for o in message.frame_offsets),
-        ),
-        gaps=tuple(message.gaps),
-        orders=_orders_of(message.orders, f"{field}.orders"),
-        apart=tuple(message.apart),
-        clusters=_clusters_of(message.clusters, f"{field}.clusters"),
-        crossings=members(
-            f"{field}.crossings",
-            (
-                _crossing_of(c, f"{field}.crossings[{i}]")
-                for i, c in enumerate(message.crossings)
-            ),
-        ),
-        choices=choices,
-        targets=unique(
-            f"{field}.targets",
-            (
-                (t.via, members(f"{field}.targets[{i}].cuts", t.cuts))
-                for i, t in enumerate(message.targets)
-            ),
-        ),
-        stated=members(f"{field}.stated", message.stated),
-        discovery=_discovery_of(message.discovery, f"{field}.discovery"),
-        work=_work_of(message.work, f"{field}.work"),
-        levels=_levels_of(message.levels),
-        bounds=_bounds_of(message.bounds, f"{field}.bounds"),
-        sides=_sides_decided_of(message.sides, f"{field}.sides"),
-        point=unique(f"{field}.point", ((c.variable, c.value) for c in message.point)),
-    )
-
-
 def _side_message(side: SideTaken) -> lowering_pb2.SideTaken:
     """A side as a drawing reports it and a decision carries it, its
     relation as an order's statement numbers it."""
@@ -959,67 +413,6 @@ def _side_of(t: lowering_pb2.SideTaken, at: str) -> tuple[_SideKey, SideTaken]:
     return (t.via, t.layer, t.other, shape), SideTaken(
         t.via, t.layer, t.other, relation, shape
     )
-
-
-def _sides_decided_of(
-    message: Iterable[lowering_pb2.SideDecided], field: str
-) -> tuple[SideDecided, ...]:
-    """The sides that a decision's decide pass took (messages.rs's
-    `sides_decided_of`), each read in its fields' order: refused where its
-    side is unset, as a drawing's side is read, or its key comes twice."""
-
-    def decided(d: lowering_pb2.SideDecided, at: str) -> tuple[_SideKey, SideDecided]:
-        required(d, "side", at)
-        key, side = _side_of(d.side, f"{at}.side")
-        return key, SideDecided(side, d.open)
-
-    found = unique(field, (decided(d, f"{field}[{i}]") for i, d in enumerate(message)))
-    return tuple(found.values())
-
-
-def _bounds_message(bounds: DecidedBounds) -> lowering_pb2.DecidedBounds:
-    return lowering_pb2.DecidedBounds(
-        landings=[
-            lowering_pb2.LandingBound(
-                bound=graph_messages.access_bound_message(b.bound),
-                row=b.row,
-                row_offset=b.row_offset,
-                frame=b.frame,
-                frame_offset=b.frame_offset,
-            )
-            for b in bounds.landings
-        ],
-        rooms=[
-            lowering_pb2.Owned(owner=o, shape=rows_messages.shape_message(s))
-            for o, s in bounds.rooms
-        ],
-    )
-
-
-def _bounds_of(message: lowering_pb2.DecidedBounds, field: str) -> DecidedBounds:
-    """The bounds that a decide pass read (messages.rs's `bounds_of`): each
-    landing's bound as a drawing's is read, its variables as they are, which
-    the drawing request checks against what it draws, and each room's
-    shape."""
-    landings = []
-    for i, b in enumerate(message.landings):
-        at = f"{field}.landings[{i}]"
-        required(b, "bound", at)
-        landings.append(
-            LandingBound(
-                nested(f"{at}.bound", graph_messages.access_bound_of_message, b.bound),
-                b.row,
-                b.row_offset,
-                b.frame,
-                b.frame_offset,
-            )
-        )
-    rooms = []
-    for i, o in enumerate(message.rooms):
-        at = f"{field}.rooms[{i}]"
-        required(o, "shape", at)
-        rooms.append((o.owner, shape_of(o.shape, f"{at}.shape")))
-    return DecidedBounds(tuple(landings), tuple(rooms))
 
 
 def _levels_message(levels: DecidedLevels) -> lowering_pb2.DecidedLevels:
@@ -1211,45 +604,6 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
     )
 
 
-def _check_chosen(
-    choices: Sequence[CutChoice], chosen: Mapping[str, int], field: str
-) -> None:
-    """Refuse ``chosen`` unless it takes, for each of ``choices`` and no
-    other, an option of its every way (`every_way`), as the draw pass reads
-    it, that the choice doesn't leave out, as the decide pass takes none."""
-    by_name: dict[str, CutChoice] = {}
-    for i, c in enumerate(choices):
-        # via_rows.rs: st.out[c.name] and the binaries
-        # "$binary.cuts.<name>.<k>", keyed by the choice's name.
-        if c.name in by_name:
-            raise ValueError(f"{field}.choices[{i}].name: {c.name!r} comes twice")
-        by_name[c.name] = c
-    for name, option in chosen.items():
-        choice = by_name.get(name)
-        if choice is None:
-            continue  # read by no choice
-        every = every_way(choice)
-        # passes.rs's `draw_pass`: c.options[chosen[c.name]] of every_way(c): an
-        # index past them fails, and one below 0 takes another option.
-        if not 0 <= option < len(every.options):
-            raise ValueError(
-                f"{field}.chosen: {name!r}'s option {option}, where its every way "
-                f"has {len(every.options)}"
-            )
-        taken = way(every.options[option])
-        # via_rows.rs: an option whose way its choice leaves out gives no
-        # room (`keep`), and the draw pass's choice of that one alone none.
-        if taken in every.left_out:
-            raise ValueError(
-                f"{field}.chosen: {name!r}'s option {option}, {taken or 'one cut'}, "
-                "a way that its options leave out"
-            )
-    for name in by_name:
-        # passes.rs's `draw_pass`: chosen[c.name] for each choice.
-        if name not in chosen:
-            raise ValueError(f"{field}.chosen: none for choice {name!r}")
-
-
 def _crossings_message(crossings: Iterable[Crossing]) -> list[lowering_pb2.Crossing]:
     """``crossings``' messages, sorted (`_crossing_key`)."""
     return [
@@ -1368,83 +722,6 @@ def _pair_text(pair: tuple[str, frozenset[str]]) -> str:
     return repr((layer, sorted(vias)))
 
 
-def _choice_message(choice: CutChoice) -> lowering_pb2.CutChoice:
-    what = f"choice {choice.name!r}'s way"
-    message = lowering_pb2.CutChoice(
-        name=choice.name,
-        members=[
-            lowering_pb2.Member(via=via, cuts=sorted(cuts))
-            for via, cuts in choice.members
-        ],
-        options=[
-            lowering_pb2.CutOption(
-                ways=[
-                    lowering_pb2.CutWay(cut=cut, way=number_of(_WAYS, way, what))
-                    for cut, way in option
-                ]
-            )
-            for option in choice.options
-        ],
-        left_out=sorted(number_of(_WAYS, way, what) for way in choice.left_out),
-        free=choice.free,
-    )
-    if choice.axis is not None:
-        message.axis = choice.axis
-    if choice.line is not None:
-        message.line = choice.line
-    return message
-
-
-def _choice_of(message: lowering_pb2.CutChoice, field: str) -> CutChoice:
-    """The choice that ``message`` holds: refused also where it has no
-    option, or an option has no cut or other cuts than the first's, which
-    the decide pass reads as every option's, each option's way its first
-    cut's (`every_way`, `way`). Its options' cuts in another order, or ways
-    that differ at an option's cuts, are taken: `every_way` reads them so."""
-    # `every_way`: choice.options[0].
-    if not message.options:
-        raise ValueError(f"{field}.options: none, where a choice has one or more")
-    cuts = [w.cut for w in message.options[0].ways]
-    # `way`: option[0][1], of every option, which have the first's
-    # cuts.
-    if not cuts:
-        raise ValueError(f"{field}.options[0].ways: none, where an option has one")
-    for i, o in enumerate(message.options):
-        # Stricter than the drawing, which reads the first option's cuts
-        # and each option's way alone (`every_way`): options that disagree
-        # on their cuts are no decision that the lowering makes, and to
-        # read them so would ignore part of what was sent.
-        if sorted(w.cut for w in o.ways) != sorted(cuts):
-            raise ValueError(
-                f"{field}.options[{i}]: its cuts {[w.cut for w in o.ways]}, where "
-                f"the first option's are {cuts}"
-            )
-    return CutChoice(
-        message.name,
-        tuple(
-            (m.via, members(f"{field}.members[{i}].cuts", m.cuts))
-            for i, m in enumerate(message.members)
-        ),
-        tuple(
-            tuple(
-                (w.cut, value_of(_WAYS, w.way, f"{field}.options[{i}].ways[{j}].way"))
-                for j, w in enumerate(o.ways)
-            )
-            for i, o in enumerate(message.options)
-        ),
-        message.axis if message.HasField("axis") else None,
-        message.line if message.HasField("line") else None,
-        members(
-            f"{field}.left_out",
-            (
-                value_of(_WAYS, w, f"{field}.left_out[{i}]")
-                for i, w in enumerate(message.left_out)
-            ),
-        ),
-        message.free,
-    )
-
-
 def _discovery_message(discovery: Discovery) -> lowering_pb2.Discovery:
     message = lowering_pb2.Discovery(
         groups=[lowering_pb2.Group(vias=g) for g in discovery.groups]
@@ -1550,61 +827,10 @@ def _orders_of(
     )
 
 
-def _shapes_of(messages: Iterable[cell_pb2.Shape], field: str) -> tuple[Shape, ...]:
-    return tuple(shape_of(s, f"{field}[{i}]") for i, s in enumerate(messages))
-
-
-def _pin_shape(message: placed_pb2.Pin, field: str) -> Shape:
-    required(message, "shape", field)
-    return shape_of(message.shape, f"{field}.shape")
-
-
-def _shape_key(s: Shape) -> tuple[str, str, int, int, int, int, int, bool]:
-    """The order of a set's shapes: by layer, net, rectangle, source and
-    strip."""
-    r = s.rect
-    return (s.layer, s.net, r.x0, r.y0, r.x1, r.y1, s.source, s.relaxed_strip)
-
-
 def _crossing_key(c: Crossing) -> tuple[str, str, str, str, int, int, str]:
     """The order of a decision's crossings: by owner, layer and band."""
     b = c.band
     return (c.owner, c.layer, b.statement, b.row, b.y0, b.y1, b.frame)
-
-
-def _extent_of(
-    message: lowering_pb2.Placed | lowering_pb2.Drawing, field: str
-) -> Rect | None:
-    """``message``'s extent, None where it is unset."""
-    if not message.HasField("extent"):
-        return None
-    return rect_of(message.extent, f"{field}.extent")
-
-
-def _room_request_message(room: RoomRequest) -> lowering_pb2.RoomRequest:
-    # Its request's values are checked as a first request's; a conflict's
-    # factors are decimal, as wide as they are (`_factor_text`).
-    held(room.conflict, "room.conflict", unbounded=_FACTORS)
-    held(room.orders, "room.orders")
-    held(room.crossings, "room.crossings")
-    message = lowering_pb2.RoomRequest(
-        orders=[graph_messages.order_message(o) for o in room.orders],
-        crossings=_crossings_message(room.crossings),
-    )
-    present(message.request, _request_message(room.request))
-    present(message.conflict, _conflict_message(room.conflict))
-    return message
-
-
-def _room_request_of(message: lowering_pb2.RoomRequest, field: str) -> RoomRequest:
-    required(message, "request", field)
-    required(message, "conflict", field)
-    return RoomRequest(
-        _request_of(message.request, f"{field}.request"),
-        _conflict_of(message.conflict, f"{field}.conflict"),
-        _orders_of(message.orders, f"{field}.orders"),
-        _crossings_of(message.crossings, f"{field}.crossings"),
-    )
 
 
 def _conflict_message(conflict: Conflict) -> lowering_pb2.Conflict:

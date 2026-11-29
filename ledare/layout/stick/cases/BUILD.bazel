@@ -1238,7 +1238,7 @@ py_test(
 )
 
 # What every case hands the lowering, to its message and back
-# (messages_test.py): its graph, its rows, its first request and its
+# (messages_test.py): its graph, its rows and its first request's
 # statements, stopped where it would solve, a family a class; and what a few
 # cases' requests drew, as the five tests' leg "on every fixture" held the
 # pictures'. Medium, in 11 shards: its longest shard, the drawings', took

@@ -3,7 +3,7 @@
 #
 # The room's request of that failure, as the drawing asks it (draw_lowering's
 # `room_request_of`): the first request, its conflict, orders and crossings.
-# results_messages_test.py's `ResultsMessagesTest` takes it both ways.
+# results_fixtures_test holds it to the request that the drawing asks now.
 #
 # Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the
 # Rust lowering's results; run it again where the lowering's results move.

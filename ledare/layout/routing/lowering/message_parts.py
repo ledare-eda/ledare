@@ -1,7 +1,6 @@
 """The parts that the conversions of the lowering's messages share
-(messages.py, and those of the room's request and the failures): a shape and
-a rectangle read back, an enum's number and its value, a mapping and a set
-read back, and a message's field of a message set, required or read through
+(messages.py's, of the results and the failures): a shape read back, an
+enum's number and its value, a mapping and a set read back, and a message's field of a message set, required or read through
 another module's conversion. Each refusal is a ValueError that names the
 field, as lowering.proto's conversions refuse what the records can't hold."""
 
@@ -14,7 +13,6 @@ from google.protobuf.message import Message
 
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
-from ledare.layout.geometry import Rect
 from ledare.layout.routing.graph_messages import Unheld
 from ledare.layout.routing.lowering import rows_messages
 
@@ -25,15 +23,6 @@ def shape_of(message: cell_pb2.Shape, field: str) -> Shape:
     doesn't know."""
     required(message, "rect", field)
     return rows_messages.shape_of_message(message, field)
-
-
-def rect_of(message: cell_pb2.Rect, field: str) -> Rect:
-    """The rectangle that ``message``, ``field``, holds: refused where it is
-    empty."""
-    try:
-        return Rect.of(message)
-    except ValueError as error:
-        raise ValueError(f"{field}: {error}") from None
 
 
 def present(field: Message, value: Message) -> None:

@@ -4,7 +4,7 @@
 //! `drawing_of_message`, `decision_of_message`, `room_request_of_message`,
 //! `conflict_of_message`, `room_of_message`, `drawn_of_message` and
 //! `error_of_message`, as messages.py's functions of those names decode
-//! them, with the parts that the conversions share (message_parts.py), the
+//! them, or did, with the parts that the conversions share (message_parts.py), the
 //! native rows', a shape's and an object's decoding (the module
 //! `rows_messages`, rows_messages.py's) and the graph's refusals (the
 //! module `graph_messages`, graph_messages.py's). Each refusal is the words
@@ -78,25 +78,25 @@ use statements::Stated;
 use work::{Call, Limit, Limited, Pass, Spent};
 
 /// The first request that `message` holds, or the words of the ValueError
-/// that messages.py's `request_of_message` refuses it with.
+/// that messages.py's `request_of_message` refused it with.
 pub fn request_of_message(message: &lowering::Request) -> Result<Request, String> {
     request_of(message, "request")
 }
 
 /// The drawing request that `message` holds, or the words of the
-/// ValueError that messages.py's `drawing_of_message` refuses it with.
+/// ValueError that messages.py's `drawing_of_message` refused it with.
 pub fn drawing_of_message(message: &lowering::Drawing) -> Result<Drawing, String> {
     drawing_of(message, "drawing")
 }
 
 /// The decision that `message` holds, or the words of the ValueError that
-/// messages.py's `decision_of_message` refuses it with.
+/// messages.py's `decision_of_message` refused it with.
 pub fn decision_of_message(message: &lowering::Decision) -> Result<Decision, String> {
     decision_of(message, "decision")
 }
 
 /// The room's request that `message` holds, or the words of the ValueError
-/// that messages.py's `room_request_of_message` refuses it with.
+/// that messages.py's `room_request_of_message` refused it with.
 pub fn room_request_of_message(message: &lowering::RoomRequest) -> Result<RoomRequest, String> {
     room_request_of(message, "room")
 }

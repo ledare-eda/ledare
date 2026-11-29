@@ -1,17 +1,15 @@
-"""Tests the room's request and the lowering's results as messages
-(lowering.proto, messages.py) both ways (what some cases' requests drew,
-`Drawn`, is the cases' messages_test's, ledare/layout/stick/cases): a
-drawing with every field, a failed lowering's room's request and its room,
-as the Rust lowering gave them (`_fixture`), a room with no gaps and its
-conflict, the rooms that
+"""Tests the lowering's results as messages (lowering.proto, messages.py)
+both ways (what some cases' requests drew, `Drawn`, is the cases'
+messages_test's, ledare/layout/stick/cases): a drawing with every field, a
+failed lowering's room, as the Rust lowering gave it (`_fixture`), a room
+with no gaps and its conflict, the rooms that
 couldn't be determined, and a conflict with and without its factors, too;
 and a conflict with every field away from its default, and one whose
-certificate's factors pass 64 bits, which the solve gives; the limits that
-a result names, which a result that names none is refused for; and the way
-back refuses, naming the field, a conflict's factors that aren't one for
-each row or a factor that isn't an integer in decimal, a row's axes or
-edges that aren't what its terms give, a room's request without its
-conflict, and a drawing's kept statement or order of another kind.
+certificate's factors pass 64 bits, which the solve gives; the limits; and
+the way back refuses, naming the field, a conflict's factors that aren't
+one for each row or a factor that isn't an integer in decimal, a row's axes
+or edges that aren't what its terms give, and a drawing's kept statement
+or order of another kind.
 
 And the failures (`Failure`): a failed lowering's conflict and a refusal of
 its request, as the Rust lowering gave them (`_fixture`), and each kind of
@@ -21,8 +19,8 @@ them, go to their message and are raised again of the same class with the
 same text, and the same message, through their bytes; a work limit is of
 its limit's class; `failure_of` refuses what isn't the lowering's failure,
 and the way back what a failure can't hold. And message_edits.py's edits of the
-written room's request, room and drawing's result: the way back refuses
-each in its words, or takes it."""
+written room, drawing's result and failure: the way back refuses each in its
+words, or takes it."""
 
 from __future__ import annotations
 
@@ -76,7 +74,6 @@ from ledare.layout.routing.lowering.metric import (
     UnspecifiedGeometry,
     WorkLimit,
 )
-from ledare.layout.routing.lowering.request import RoomRequest
 from ledare.layout.routing.lowering.results import (
     Band,
     Candidates,
@@ -332,17 +329,10 @@ class ResultsMessagesTest(unittest.TestCase):
             [1, 2],
         )
 
-    def test_a_failed_lowerings_room_request_and_room_go_both_ways(self) -> None:
-        # The room's request of a failed lowering as the drawing asks it, its
-        # conflict and crossings among it, and the room that the lowering
-        # found of it: each read back to its record, which is the message
-        # whole again, and both ways.
-        written = _fixture("failed_room_request.txtpb", lowering_pb2.RoomRequest)
-        room = messages.room_request_of_message(written)
-        assert isinstance(room, RoomRequest)
-        assert room.conflict is not None and room.crossings is not None
-        self.assertEqual(messages.message_of(room), written)
-        self.assert_both_ways(room, messages.room_request_of_message)
+    def test_a_failed_lowerings_room_goes_both_ways(self) -> None:
+        # The room that the lowering found of a failed lowering's room's
+        # request, as the drawing asks it: read back to its record, which is
+        # the message whole again, and both ways.
         written_room = _fixture("failed_room.txtpb", lowering_pb2.Room)
         found = messages.room_of_message(written_room)
         assert found is not None and found.gaps is not None
@@ -497,10 +487,6 @@ class ResultsMessagesTest(unittest.TestCase):
             with self.subTest(refused=refused):
                 with self.assertRaisesRegex(ValueError, refused):
                     messages.conflict_of_message(message)
-        with self.assertRaisesRegex(ValueError, r"^room\.conflict: unset$"):
-            messages.room_request_of_message(
-                lowering_pb2.RoomRequest(request=lowering_pb2.Request())
-            )
         spaced, order = Spaced(("x",), ("y",), 2), Ordered("p", "q", "below")
         drawn = Drawn((), (), 0, kept=(spaced,), orders_found=(order,))
         message = messages.message_of(drawn)
@@ -523,12 +509,10 @@ class ResultsMessagesTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, refused):
                     messages.drawn_of_message(wrong)
 
-    def test_the_limits_go_both_ways_and_a_result_names_them(self) -> None:
+    def test_the_limits_go_both_ways(self) -> None:
         # Each of the values in its own field, each value its own, so that
         # two written or read in each other's fields show; one worker left
-        # unset (0), more than one written, and negative workers refused;
-        # a result's, which every result of the program's names, and one
-        # that names none, refused, naming the field.
+        # unset (0), more than one written, and negative workers refused.
         limits = Limits(20.0, 200_000, 220.0)
         message = messages.message_of(limits)
         self.assertEqual(
@@ -551,29 +535,17 @@ class ResultsMessagesTest(unittest.TestCase):
                 ValueError, r"^limits\.workers: .* is not a whole number from 1 to"
             ):
                 messages.message_of(Limits(10.0, 100_000, 110.0, workers=bad))
-        named = lowering_pb2.Result(no_room=True, limits=parallel_message)
-        self.assertEqual(messages.result_limits(named), parallel)
-        with self.assertRaisesRegex(ValueError, r"^result\.limits: unset$"):
-            messages.result_limits(lowering_pb2.Result(no_room=True))
 
 
 class MessageEditsTest(unittest.TestCase):
-    """The way back refuses message_edits.py's edits of the written room's
-    request, room, drawing's result and failure,
-    testdata/room_request.txtpb, room.txtpb, drawn.txtpb and failure.txtpb,
-    in its words, and takes the others; and the texts that describe a room
-    that it takes, its own and an error's led by its conflict, are
-    written."""
+    """The way back refuses message_edits.py's edits of the written room,
+    drawing's result and failure, testdata/room.txtpb, drawn.txtpb and
+    failure.txtpb, in its words, and takes the others; and the texts that
+    describe a room that it takes, its own and an error's led by its
+    conflict, are written."""
 
     def test_the_way_back_refuses_and_takes_the_tables_edits(self) -> None:
         for name, kind, decode, refused, taken in (
-            (
-                "room_request.txtpb",
-                lowering_pb2.RoomRequest,
-                messages.room_request_of_message,
-                message_edits.room_request_refused(),
-                message_edits.room_request_taken(),
-            ),
             (
                 "room.txtpb",
                 lowering_pb2.Room,

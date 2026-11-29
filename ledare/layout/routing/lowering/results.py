@@ -1,24 +1,20 @@
 """The lowering's results as records: the separations that its proof lacks
-(`Lack`, `Unproven`), what a request drew as plain values (`Drawn`) and the
-first request's decision (`Decision`), and the data that they carry: a
-choice of vias' cuts (`CutChoice`) and its ways (`way`, `every_way`), the
-arrays' rule's selection (`Clusters`), the shapes that cross a matched band
-(`Crossing`, `Band`) and what its discovery problem found (`Discovery`,
-`Found`, each by the pass that found it, `Candidates`), the pairs whose every
-relation the differences rule out among them (`RuledOut`, `Ruled`); a
-drawing's objective's levels (`Objective`) and its decide pass's two at
-that pass's point (`DecidedLevels`), the bounds that a decide pass read
-and the sides that it took, which its decision carries (`DecidedBounds`,
-`LandingBound`, `SideDecided`), the CP-SAT work of a
-request's passes (`Work`, `PassWork`, of failures.py's `Pass` and `Spent`)
-and each open choice's value as a request drew it (`Choices`, `RoomTaken`,
-`RoomVia`, `OrderTaken`, `SideTaken`, `GapTaken`, `FrameGapTaken`, which
+(`Lack`, `Unproven`), what a request drew as plain values (`Drawn`), and the
+data that they carry: the arrays' rule's selection (`Clusters`), the shapes
+that cross a matched band (`Crossing`, `Band`) and what its discovery
+problem found (`Discovery`, `Found`, each by the pass that found it,
+`Candidates`), the pairs whose every relation the differences rule out
+among them (`RuledOut`, `Ruled`); a drawing's objective's levels
+(`Objective`) and its decide pass's two at that pass's point
+(`DecidedLevels`), the CP-SAT work of a request's passes (`Work`,
+`PassWork`, of failures.py's `Pass` and `Spent`) and each open choice's
+value as a request drew it (`Choices`, `RoomTaken`, `RoomVia`,
+`OrderTaken`, `SideTaken`, `GapTaken`, `FrameGapTaken`, which
 layout/choices.py holds apart from the lowering, as layout.py names them);
 the limits that a request was solved at, which every result names
 (`Limits`); and the 64 bits in which a message holds a whole number
 (`in_64_bits`). The lowering is the Rust program `lower` (results.rs holds
-these in Rust), which ``routing.lowered`` runs; what a lowering drew in its
-caller's types (`DrawnGraph`) is the caller's."""
+these in Rust), which the drawing program runs (draw/lowering.rs)."""
 
 from __future__ import annotations
 
@@ -134,42 +130,6 @@ class DecidedLevels:
 
     wire_length: int = 0
     bounded_edges: int = 0
-
-
-@dataclass(frozen=True)
-class LandingBound:
-    """A bound of an access's landing by native metal in its lane as a
-    decide pass read it: the bound (``bound``), where the decide pass read
-    it, on the rows as its request placed them; the variable that its
-    obstacle moves with in y, a row's offset (``row``), and in x, a frame's
-    offset (``frame``), each ``$zero`` where none, as a band's are
-    (`Band`); and their values where it read it (``row_offset``,
-    ``frame_offset``), 0 of ``$zero``, so that the draw pass holds it moved
-    by as much as those offsets move on the rows as placed again."""
-
-    bound: AccessBound
-    row: str = "$zero"
-    row_offset: int = 0
-    frame: str = "$zero"
-    frame_offset: int = 0
-
-
-@dataclass(frozen=True)
-class DecidedBounds:
-    """The bounds that a decide pass read before its solve, at the options
-    that it took, which the draw pass holds as the decide pass read them,
-    rather than reading them again on the rows as placed, where its proofs
-    and its choices' one option would read them otherwise
-    (docs/proposals/done/lowering_objective.md, "One derivation"): each bound of
-    an access's landing by native metal in its lane (``landings``), in the
-    order read, and each via's rooms of its end pads about its point, by the
-    via's name (``rooms``), in the graph's order, each read with the routing
-    that the via's wires lead to at every option of its cuts
-    (decisions/routing.md, "The lowering keeps the room of the end pad
-    ...")."""
-
-    landings: tuple[LandingBound, ...] = ()
-    rooms: tuple[tuple[str, Shape], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -452,62 +412,6 @@ class Drawn:
 
 
 @dataclass(frozen=True)
-class CutChoice:
-    """Vias whose cuts the solve chooses together, an open choice of its
-    (decisions/routing.md, "The lowering makes room for a second
-    cut at every via ..."), named after its first via: mirror images, or a
-    crossing's coupled vias, each with the cuts of its stack that a
-    connection has alone at it; the options, each a way of those cuts, by
-    cut, two along "x" or "y" or one cut (None), alike at each cut, in the
-    order in which the graph's order takes the first that the objective
-    allows; the axis that the vias' wires all run along, which the
-    objective prefers, None where they run along both or none; and the
-    axis of the line that their cuts stand on where the PDK asks for end
-    pads at them, which the pads' line ends count rooms across, each the
-    IR's, whether a statement gives the room or not, of a via that a
-    statement of single cuts names its group's wires' axis
-    (via_choices.rs's `line_axis`, via_rows.rs's `choose_cuts`); the ways
-    that the solve never takes, which the decide pass holds for what it
-    reads before the solve (`every_way`); and the group that its vias form
-    without statements, by which that reads them (``free``, via_rows.rs's
-    `free_groups`), its own name where none splits it."""
-
-    name: str
-    members: tuple[tuple[str, frozenset[str]], ...]
-    options: tuple[tuple[tuple[str, str | None], ...], ...]
-    axis: str | None = None
-    line: str | None = None
-    left_out: frozenset[str | None] = frozenset()
-    free: str = ""
-
-
-def way(option: Sequence[tuple[str, str | None]]) -> str | None:
-    """An option of a choice of cuts as the kind's way that it takes: one
-    cut (None), or two along "x" or "y", alike at each cut."""
-    return option[0][1]
-
-
-def every_way(choice: CutChoice) -> CutChoice:
-    """``choice`` as the decide pass takes it: its options every way of its
-    cuts, two along x, two along y and one, and those that its own don't
-    hold, which a statement or the kind's mode leaves out, left out of the
-    solve; so that what the lowering reads before the solve, the pads'
-    footprints and sides, the runs' least lengths and the proofs of the
-    orders, is the same whether a statement gives the choice's value or
-    not, read by the groups that the vias form without statements where
-    `single_cuts` splits one (via_rows.rs's `free_groups`;
-    decisions/routing.md, "The lowering's input, the IR and the
-    statements, ...")."""
-    cuts = [cut for cut, _ in choice.options[0]]
-    ways = {way(o) for o in choice.options}
-    return replace(
-        choice,
-        options=tuple(tuple((cut, way) for cut in cuts) for way in ("x", "y", None)),
-        left_out=frozenset(w for w in ("x", "y", None) if w not in ways),
-    )
-
-
-@dataclass(frozen=True)
 class Band:
     """A band of the gates of a statement of matching, the gates of one
     statement, of one extent in y and of one row and frame, as the keep-off
@@ -564,73 +468,3 @@ def band_unheld(crossings: Iterable[Crossing]) -> str:
                 "holds it"
             )
     return ""
-
-
-@dataclass(frozen=True)
-class SideDecided:
-    """A side that the decide pass's solve took of the pads that a via's
-    room brings near a shape (results.rs's `SideDecided`), keyed and stated
-    as a drawing reports one (``side``), which the drawing request holds as
-    it holds a statement of the side, so that the side is chosen once, and
-    the draw pass chooses none; and whether the solve chose it among two
-    sides or more (``open``), which the drawing reports, rather than the
-    differences leaving it one."""
-
-    side: SideTaken
-    open: bool
-
-
-@dataclass(frozen=True)
-class Decision:
-    """What a lowering's first request decided where its solve put the
-    native rows elsewhere than they stand (passes.rs's `first`), as values:
-    what the drawing request draws by (passes.rs's `drawing`), on the rows
-    that its caller places at ``gaps`` and ``apart`` (``Snapshot.widened``),
-    so that nothing is solved twice. The decide pass's, as assembly.rs's
-    `Decided` holds them: the option that the solve chose of each choice of
-    vias' cuts, by name; the offset of each row whose offset it decides, by
-    the row's name, and across, of each such frame side by side, by the
-    frame's name; the gaps between the rows there, top to bottom; the orders
-    that it took of those that a picture leaves open; the gaps between
-    frames side by side, left to right; the vias that the arrays' rule
-    holds apart; and the shapes that cross a matched band under equal
-    coverage. The single-cut pass's
-    (passes.rs's `choices_of`): the choices of vias' cuts (``choices``); the
-    vias whose cut a connection has alone, with those cuts (``targets``);
-    and those that statements of single cuts name (``stated``), which the
-    drawing's connections by one cut are held to. And what the two passes'
-    discovery problems found, which the drawing reports (``discovery``),
-    and their CP-SAT work, which the drawing reports before its own
-    (``work``), of the solve, not of what it decided, so that two decisions
-    alike compare equal whatever their work. And the decide pass's levels
-    of the objective at its point, which the drawing reports beside its own
-    (``levels``, `Drawn.decided`), the bounds that it read before its
-    solve, which the drawing holds as it read them (``bounds``), and the
-    sides that its solve took, each key once, in the graph's order, which
-    the drawing holds, choosing none (``sides``, `SideDecided`); and its
-    point, the value of each coordinate of its solve in nm by its
-    variable's name, sorted, but the rows' and the frames' offsets and the
-    rows' span's, which the offsets and the gaps give, and the binaries and
-    the solve's own variables, which the coordinates determine (``point``),
-    which the drawing request draws, checking it against every row of its
-    model, solving nothing (docs/proposals/done/lowering_objective.md, "The
-    drawing request draws the decided point"). Its mappings are read-only
-    copies, its sequences tuples."""
-
-    chosen: Mapping[str, int]
-    row_offsets: Mapping[str, int]
-    frame_offsets: Mapping[str, int]
-    gaps: tuple[int, ...]
-    orders: tuple[SpatialOrder, ...]
-    apart: tuple[int, ...]
-    clusters: Clusters
-    crossings: frozenset[Crossing]
-    choices: tuple[CutChoice, ...]
-    targets: Mapping[str, frozenset[str]]
-    stated: frozenset[str]
-    discovery: Discovery = field(default_factory=Discovery)
-    work: Work = field(default_factory=Work, compare=False)
-    levels: DecidedLevels = field(default_factory=DecidedLevels)
-    bounds: DecidedBounds = field(default_factory=DecidedBounds)
-    sides: tuple[SideDecided, ...] = ()
-    point: Mapping[str, int] = field(default_factory=dict)

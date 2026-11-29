@@ -206,9 +206,9 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-# The lowering's decision as values: results.py's `Decision`, `Clusters`,
-# `CutChoice`, `Crossing` and `Discovery`, with a choice's ways (`way`,
-# `every_way`), the crate `results`.
+# The lowering's decision as values (`Decision`, `Clusters`, `CutChoice`,
+# `Crossing` and `Discovery`, with a choice's ways, `CutChoice::every_way`),
+# the crate `results`.
 rust_library(
     name = "results_rust",
     srcs = [
@@ -245,8 +245,8 @@ rust_test(
     crate = ":results_rust",
 )
 
-# The lowering's first request and its drawing request as values:
-# request.py's `Circuit`, `Placed`, `Request` and `Drawing`, the crate
+# The lowering's first request and its drawing request as values
+# (`Circuit`, `Placed`, `Request` and `Drawing`), the crate
 # `request`.
 rust_library(
     name = "request_rust",
@@ -266,8 +266,8 @@ rust_library(
     ],
 )
 
-# The lowering's requests and results from their messages, as messages.py
-# decodes them (`request_of_message`, `drawing_of_message`,
+# The lowering's requests and results from their messages
+# (`request_of_message`, `drawing_of_message`,
 # `decision_of_message` and the rest), with the native rows' decoding and
 # the graph's refusals, each refusal naming its field; and the results to
 # their messages (the module `encoding`), which messages.py decodes; the

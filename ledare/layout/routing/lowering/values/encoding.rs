@@ -71,7 +71,7 @@ fn side_message(side: &SideTaken) -> lowering::SideTaken {
     }
 }
 
-/// `decision` as its message (`_decision_message`).
+/// `decision` as its message, as messages.py's `_decision_message` wrote it.
 pub fn decision_message(decision: &Decision) -> lowering::Decision {
     lowering::Decision {
         chosen: decision
