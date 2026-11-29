@@ -24,8 +24,8 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.layout import extracted_marks, extraction_check, gds, magic_testing, names
 from ledare.layout.cell import Cell
+from ledare.layout.drawers import script_drawer
 from ledare.layout.geometry import Rect
-from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
@@ -114,7 +114,7 @@ class PassivesCheckTest(unittest.TestCase):
         """Draws `gen` with `script_name` through `script_layout` +
         `draw_for_tests`, checks DRC and LVS on the drawn cell, and returns
         `(block, cell, gds_path)`."""
-        layout = script_layout.ScriptLayout(
+        layout = script_drawer.ScriptLayout(
             gen,
             diagram.Diagram(
                 _Files.scripts[script_name],

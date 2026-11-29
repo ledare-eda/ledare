@@ -67,6 +67,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from framework_tests import stick_layouts
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.messages import failure_of
 from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
@@ -182,9 +183,9 @@ def failure_kind(error: BaseException | None) -> pb.FailureKind:
     class that the Python's step raised it as (`_REFUSAL_CLASSES`); the
     drawing stopped at the tool's deadline, DEADLINE; anything else,
     unspecified."""
-    if isinstance(error, diagram_lib.DrawingStopped):
+    if isinstance(error, diagram_drawer.DrawingStopped):
         return pb.DEADLINE
-    if isinstance(error, diagram_lib.DrawingRefused) and error.lowering is None:
+    if isinstance(error, diagram_drawer.DrawingRefused) and error.lowering is None:
         return _REFUSAL_CLASSES.get(error.refusal_class, pb.FAILURE_KIND_UNSPECIFIED)
     if not isinstance(error, Exception):
         return pb.FAILURE_KIND_UNSPECIFIED

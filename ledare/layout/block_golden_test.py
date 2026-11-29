@@ -27,11 +27,11 @@ from ledare.layout import block_golden, golden_pb2
 from ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildLayout, Drawer
+from ledare.layout.drawers.diagram_drawer import DiagramLayout
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.golden import drawn_entries_pb2, golden
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.stick.diagram import DiagramLayout
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural.testing import schematic_script

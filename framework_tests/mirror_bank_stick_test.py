@@ -2,8 +2,9 @@
 bank (blocks/mirror_bank), which draws from its own diagram,
 mirror_bank.stk: the counterparts on Stick of what its picture's test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), from the diagram or from a copy changed in memory:
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram
+or from a copy changed in memory:
 
 - its rows, a dummy at each end of each, placed natively, which draw none
   of the routing's layers;
@@ -50,6 +51,7 @@ from python.runfiles import runfiles
 from blocks.mirror_bank import mirror_bank_parameters
 from blocks.mirror_bank.mirror_bank import mirror_bank
 from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -90,7 +92,7 @@ def _changed(old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -98,7 +100,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "mirror_bank.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         mirror_bank,
         diagram.Diagram(
             path, _Files.descriptors, tuple(mirror_bank_parameters.PROCESSES), _BLOCK
@@ -108,12 +110,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str) -> diagram.DrawnLayout:
+def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
     return _layout().draw(params(name), pdks.load(name))
 
 
-def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
+def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
     """The gaps between `layout`'s rows, from the top, in nm."""
     native = layout.rows
     assert native is not None

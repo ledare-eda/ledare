@@ -48,7 +48,7 @@ class InheritedCoverageTest(unittest.TestCase):
         # the block's own layout as its derived source prints it, without
         # the file's notes, as every diagnostic of the drawing gives it. The
         # drawing program's refusal, in the Python's words, which a drawer in
-        # a tool's process raises as its own (`diagram.DrawingRefused`).
+        # a tool's process raises as its own (`diagram_drawer.DrawingRefused`).
         for words in (
             "DrawingRefused: contradictory geometry constraints: this one can't hold",
             'same_metal(["X1/M1", "X1/M2"], coverage = "none", when = kept) '

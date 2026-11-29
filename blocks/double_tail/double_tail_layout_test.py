@@ -29,6 +29,7 @@ from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -49,7 +50,7 @@ class _Files:
     action wrote them, and what draws the diagram in the test's process."""
 
     cells: dict[str, Path] = {}
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def params(name: str) -> DoubleTailParameters:
@@ -143,7 +144,7 @@ def main(argv: list[str]) -> None:
     for item in args.cells:
         pdk, _, rlocation = item.partition("=")
         _Files.cells[pdk] = _runfile(rlocation)
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         double_tail,
         diagram.Diagram(
             _runfile(args.diagram),

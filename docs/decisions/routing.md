@@ -3411,9 +3411,9 @@ takes limits. One route gives them: the drawing program takes the four as flags
 of its own (draw/draw_arguments.rs's `LIMITS`), which it passes on to each
 request's run, the room's among them, as draw_test holds, for a drawer in a
 tool's or a test's process (`DiagramLayout.drawn`'s and the test edits'
-`limits`, stick/diagram.py's `limit_words`) and for the stick harness, which
-draws by the program (framework_tests' stick_layouts.py), so that a tool that
-draws a block draws it at its limits; it refuses a value that the lowering
+`limits`, drawers/diagram_drawer.py's `limit_words`) and for the stick harness,
+which draws by the program (framework_tests' stick_layouts.py), so that a tool
+that draws a block draws it at its limits; it refuses a value that the lowering
 wouldn't take and a flag given twice, in its own words, before it reads a file,
 and its failure's record names the limits that the request that failed was
 solved at (draw_failure.proto's `limits`). No build gives them: no line that
@@ -9850,7 +9850,7 @@ build's rows step itself, the crate that place_rows runs too (`placed_rows`,
 from its parts as the Python's `place` raised it, each of its kind, never from
 its words: a DiagramError at the stage `placement` of the rows themselves, a
 LayoutError, or a ValueError's own class; held to place_rows' byte for byte
-(stick/rows_parity.py) and to the rows that the build wrote (the fixtures'
+(drawers/rows_parity.py) and to the rows that the build wrote (the fixtures'
 drawer_rows_build_test) (`drawn_by_program`; `drawer_lines` holds a fixture's
 lines and cells to the build's), so that what it draws is the program's, as the
 build's is: the cell that it gives (`DiagramLayout.__call__`) and the drawing
@@ -9890,15 +9890,15 @@ a call deeper than that depth at the call, naming the depth that the block
 needs, as the build's does, and a tree that isn't whole, a callee that the level
 below lacks, is refused before anything is drawn, a fault of Ledare's, as the
 build's template refuses it; for a script, `ScriptLayout`
-(ledare/layout/procedural/script_layout.py), which writes them alike and runs
-the two steps, the host and the drawing program as processes ("A block's
-procedural layout is drawn by two build actions, ..."), its subcells' first, the
-host's plan at the depth that the reference gives and then each level's host
-runs and drawings, as the build's do. A child that is a diagram or a script is
-drawn so too (`--child-layout`), and a diagram or a script that places blocks is
-given their cells, drawn first so (`child_cells.drawn`), which the drawing
-program is given (`--child-cells`) and its rows of cells find by their modules,
-as the build's draw step is given those that its children's layout actions drew
+(ledare/layout/drawers/script_drawer.py), which writes them alike and runs the
+two steps, the host and the drawing program as processes ("A block's procedural
+layout is drawn by two build actions, ..."), its subcells' first, the host's
+plan at the depth that the reference gives and then each level's host runs and
+drawings, as the build's do. A child that is a diagram or a script is drawn so
+too (`--child-layout`), and a diagram or a script that places blocks is given
+their cells, drawn first so (`child_cells.drawn`), which the drawing program is
+given (`--child-cells`) and its rows of cells find by their modules, as the
+build's draw step is given those that its children's layout actions drew
 (`--child-cells`), so that the two draw one cell, and a script's host is given
 them too (`--cells`); `DiagramLayout` and `ScriptLayout` refuse a parent without
 them, naming `children`, on every call, their caches keyed by them too. A
@@ -9952,8 +9952,8 @@ drawing program's data between the drawers' steps, by a testonly library, never
 by an input of the program's.** The tests that pinned a layout's derived gaps in
 the Python drawing's placement, and stated its lowering's choices on its
 `Layout`, pin the gaps in the rows' declarations before the rows are placed and
-put the choices before the `Expanded`'s statements (stick/edited_steps.py and
-procedural/edited_steps.py, `TestEdits`, `drawn_with_test_edits`, which run a
+put the choices before the `Expanded`'s statements (drawers/diagram_edits.py and
+drawers/script_edits.py, `TestEdits`, `drawn_with_test_edits`, which run a
 drawer's steps for a layout without subcells, a script's rows placed again from
 the host's declarations), and read what the lowering drew and chose from
 `--drawn`; derived_gaps_test's 41 layouts drew their four drawings each the
@@ -10717,7 +10717,7 @@ of 2026-11-23); the guide is
   diagram's subcells are drawn by chains of their own, ..."); a tool draws them
   in its process alike, `ScriptLayout(..., subcell_depth = ...)`, the depth that
   the `script:` reference gives, as `DiagramLayout` draws a diagram's
-  (script_layout.py, `drawn_by_program`).
+  (script_drawer.py, `drawn_by_program`).
 
 *Rejected:* the cut read from the metal, as Stick reads a diagram's (above); the
 ports from the devices' and instances' nets alone (as for a diagram: a subcell's

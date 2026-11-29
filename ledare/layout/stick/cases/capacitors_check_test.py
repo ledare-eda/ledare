@@ -34,6 +34,7 @@ from ledare import units
 from ledare.layout import cell_pb2, dummies, gds
 from ledare.layout.cell import Cell
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
@@ -102,7 +103,7 @@ def _place_and_finish(
         declared_path = work / "declarations.binpb"
         statements_path = work / "statements.binpb"
         diagram.declarations(programs, stick, variant, declared_path, statements_path)
-        parameters_text = diagram.parameters_text(
+        parameters_text = diagram_drawer.parameters_text(
             variant, parameters, work / "parameters.txtpb"
         )
         rows_path = work / "rows.binpb"
@@ -135,11 +136,11 @@ def _place_and_finish(
         diagram.expand(programs, stick, variant, rows_path, expanded_path)
         drawn_dir = work / "drawn"
         drawn_dir.mkdir()
-        variant_words = diagram.drawing_variant(
+        variant_words = diagram_drawer.drawing_variant(
             stick, variant, parameters_text, programs
         )
         try:
-            diagram.run_drawing(
+            diagram_drawer.run_drawing(
                 programs.draw,
                 [
                     "draw",
@@ -149,10 +150,10 @@ def _place_and_finish(
                     f"--statements={statements_path}",
                     f"--rows={rows_path}",
                     f"--expanded={expanded_path}",
-                    *diagram.block_outputs(drawn_dir),
+                    *diagram_drawer.block_outputs(drawn_dir),
                 ],
             )
-        except diagram.DrawingRefused as refused:
+        except diagram_drawer.DrawingRefused as refused:
             if refused.stage != DrawFailure.FINISH:
                 raise AssertionError(
                     f"{name} on {pdk.name}: refused at "

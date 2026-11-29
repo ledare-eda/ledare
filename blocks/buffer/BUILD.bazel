@@ -265,6 +265,7 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
         "//ledare/layout:errors",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

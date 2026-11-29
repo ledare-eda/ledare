@@ -135,6 +135,8 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",

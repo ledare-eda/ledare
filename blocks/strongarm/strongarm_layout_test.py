@@ -36,6 +36,7 @@ from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -57,7 +58,7 @@ class _Files:
     test's process."""
 
     cells: dict[tuple[str, str], Path] = {}
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def _cell(pdk: str, variant: str) -> Cell:
@@ -161,7 +162,7 @@ def main(argv: list[str]) -> None:
     for given in args.cells:
         pdk, variant, rlocation = given.split(":", 2)
         _Files.cells[pdk, variant] = _runfile(rlocation)
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         strongarm,
         diagram.Diagram(
             _runfile(args.diagram),

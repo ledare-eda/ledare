@@ -2,7 +2,7 @@
 switch (blocks/power_switch), which draws from its own diagram,
 power_switch.stk: the counterparts on Stick of what its picture's test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
+test's process as a tool draws the block (ledare/layout/drawers/diagram_drawer.py,
 `DiagramLayout`), from the diagram or from a copy changed in memory:
 
 - the parameters' widths, the diagram's `width(["vdd", "vvdd"], ...)`, a
@@ -46,6 +46,7 @@ from blocks.power_switch import power_switch_parameters
 from blocks.power_switch.power_switch import power_switch
 from blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
 from ledare.layout.cell import Cell
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.stick import diagram
@@ -99,7 +100,7 @@ def _diagram(path: Path | None = None) -> diagram.Diagram:
     )
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = None
@@ -107,7 +108,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "power_switch.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(power_switch, _diagram(path), _Files.programs)
+    return diagram_drawer.DiagramLayout(power_switch, _diagram(path), _Files.programs)
 
 
 @functools.cache
@@ -137,7 +138,9 @@ def _graphs(name: str) -> tuple[Graph, Graph]:
         declared, statements = work / "declarations.binpb", work / "statements.binpb"
         diagram.declarations(_Files.programs, _diagram(), variant, declared, statements)
         rows = work / "rows.binpb"
-        diagram.placed_rows(_diagram(), variant, declared, statements, rows, None)
+        diagram_drawer.placed_rows(
+            _diagram(), variant, declared, statements, rows, None
+        )
         for k, p in enumerate((stated, least)):
             files = work / str(k)
             files.mkdir()

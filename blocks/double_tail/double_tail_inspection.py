@@ -23,7 +23,7 @@ from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import parameters
 from ledare.layout import gds
-from ledare.layout.procedural import script_layout
+from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.routing.inspection import Frame, describe, inspect
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
@@ -94,9 +94,9 @@ def main() -> None:
         )
     pdk = pdks.load(args.pdk)
     draw = _runfile(args.draw)
-    drawn: diagram.DrawnLayout
+    drawn: diagram_drawer.DrawnLayout
     if args.layout == "diagram":
-        drawn = diagram.DiagramLayout(
+        drawn = diagram_drawer.DiagramLayout(
             double_tail,
             diagram.Diagram(
                 _runfile(args.diagram),
@@ -112,7 +112,7 @@ def main() -> None:
             ),
         ).drawn(p, pdk)
     else:
-        drawn = script_layout.ScriptLayout(
+        drawn = script_drawer.ScriptLayout(
             double_tail,
             diagram.Diagram(
                 _runfile(args.script),

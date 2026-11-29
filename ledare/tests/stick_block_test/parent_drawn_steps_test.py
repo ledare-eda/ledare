@@ -7,12 +7,12 @@ them.
 What the drawing step makes of it before its graph is lowered: its front
 end's declarations, and its rows placed by `place_rows` with its child's
 cells, as its rows' action places them, then placed again by
-`diagram.placed_rows` (`rows_step`) and assembled by `draw --placed` with
-its child's cells. The placements are byte for byte alike; the child stands
-as an instance of the parent's assembled cell geometry, of its own module's
-cell, where the rows put it, with its transformed pins, mapped shapes, and
-channels matching exactly; and without the child's cells both `placed_rows`
-and `draw --placed` refuse the row at the diagram's line.
+`diagram_drawer.placed_rows` (`rows_step`) and assembled by `draw --placed`
+with its child's cells. The placements are byte for byte alike; the child
+stands as an instance of the parent's assembled cell geometry, of its own
+module's cell, where the rows put it, with its transformed pins, mapped
+shapes, and channels matching exactly; and without the child's cells both
+`placed_rows` and `draw --placed` refuse the row at the diagram's line.
 
 And a row of cells' statement, `pass_through` or `exclude_fill`, written
 in a copy of the diagram, built by the build's steps one after another as
@@ -45,6 +45,7 @@ from ledare.layout.cell import from_library
 from ledare.layout.cell_pb2 import Library, Rect
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import placed_pb2 as draw_placed_pb2
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect as Box
 from ledare.layout.geometry import Transform
 from ledare.layout.rows import placement_pb2
@@ -151,8 +152,9 @@ class PlacedTest(unittest.TestCase):
         cls._work.cleanup()
 
     def _placed(self, *children: str) -> tuple[bytes, placement_pb2.Placed]:
-        """The rows placed again through `diagram.placed_rows` (`rows_step`),
-        given `children`, each "<target>|<path>" as `--child-cells` gives it."""
+        """The rows placed again through `diagram_drawer.placed_rows`
+        (`rows_step`), given `children`, each "<target>|<path>" as
+        `--child-cells` gives it."""
         given = ChildCells(
             ChildCell.of_library(
                 Library.FromString(Path(path).read_bytes()), f"{target}'s layout"
@@ -161,7 +163,7 @@ class PlacedTest(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "rows.binpb"
-            placed = diagram.placed_rows(
+            placed = diagram_drawer.placed_rows(
                 _diagram(),
                 _variant(),
                 self.declared_path,

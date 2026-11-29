@@ -33,6 +33,8 @@ import sys
 import unittest
 from collections.abc import Callable, Sequence
 
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.routing.derived_gaps import (
     Drawing,
     Gaps,
@@ -47,9 +49,7 @@ from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.routing.pins import Pins
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import Ordered, SingleCuts, Stated, TwoCuts
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.edited_steps import TestEdits
 from tools.python import sharded_unittest
 
 # Each case: a fixture's family and name, a PDK, whether its solve gives a
@@ -95,7 +95,7 @@ CASES = (
 )
 
 
-def _rows_of(drawn: diagram.DrawnLayout) -> Rows:
+def _rows_of(drawn: diagram_drawer.DrawnLayout) -> Rows:
     """The rows that the drawing program drew `drawn` on, in the lowering's
     own types (`DrawnLayout.rows`), of a case that places rows."""
     rows = drawn.rows
@@ -114,7 +114,7 @@ class ChoicesAloneTest(unittest.TestCase):
     kinds: frozenset[str]
     counts: tuple[int, int, int]
     fixture: fixture_goldens.Fixture
-    derived: diagram.DrawnLayout
+    derived: diagram_drawer.DrawnLayout
     pins: Pins
     gaps: Gaps
     ways: dict[str, str]
@@ -137,7 +137,7 @@ class ChoicesAloneTest(unittest.TestCase):
         what: str,
         statements: Sequence[Stated] = (),
         only: int | None = None,
-    ) -> diagram.DrawnLayout:
+    ) -> diagram_drawer.DrawnLayout:
         """The fixture drawn with ``statements``, a room's or an order's, or
         the gap at place ``only`` pinned in its rows' declarations
         (`pinned_declarations`), alone (`Fixture.edited`), its cell the one
@@ -165,7 +165,7 @@ class ChoicesAloneTest(unittest.TestCase):
     def assert_requested(
         self,
         what: str,
-        alone: diagram.DrawnLayout,
+        alone: diagram_drawer.DrawnLayout,
         statements: Sequence[Stated],
         only: int | None,
     ) -> None:

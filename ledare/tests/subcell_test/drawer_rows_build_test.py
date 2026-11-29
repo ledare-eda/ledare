@@ -1,10 +1,10 @@
-"""The rows that `cut`'s drawer places in a test's process (diagram.py's
-`placed_rows`, the rows' extension), drawn through the block's own reference
-at each variant's parameters, its child drawn first, are the build's own:
-each scope's byte for byte the rows that the build's rows step wrote of it
-(`cut_<pdk>_stick`), its subcell's of level 1 (`<def>/rows.binpb` of
-`cut_<pdk>_stick_level_1_work`) and the block's own
-(`cut_<pdk>_stick_rows.binpb`), on both PDKs (stick/rows_parity.py,
+"""The rows that `cut`'s drawer places in a test's process
+(diagram_drawer.py's `placed_rows`, the rows' extension), drawn through the
+block's own reference at each variant's parameters, its child drawn first,
+are the build's own: each scope's byte for byte the rows that the build's
+rows step wrote of it (`cut_<pdk>_stick`), its subcell's of level 1
+(`<def>/rows.binpb` of `cut_<pdk>_stick_level_1_work`) and the block's own
+(`cut_<pdk>_stick_rows.binpb`), on both PDKs (drawers/rows_parity.py,
 `held_to_build`). stick_block_test's drawer_rows_build_test holds a block of
 no subcells so.
 
@@ -22,7 +22,7 @@ from python.runfiles import runfiles
 
 from ledare import parameters
 from ledare.layout import child_cells, references
-from ledare.layout.stick import diagram, rows_parity
+from ledare.layout.drawers import diagram_drawer, rows_parity
 from ledare.pdk import pdk as pdk_lib
 
 _ARGUMENTS: list[str] = []
@@ -49,7 +49,7 @@ class DrawerRowsBuildTest(unittest.TestCase):
         lines = _runfile(_ARGUMENTS[0]).read_text().splitlines()
         (reference,) = [a.removeprefix("--layout=") for a in lines if "--layout=" in a]
         layout = references.resolve(reference, _runfile)
-        assert isinstance(layout, diagram.DiagramLayout), layout
+        assert isinstance(layout, diagram_drawer.DiagramLayout), layout
         declared = child_cells.child_layouts(
             [
                 a.removeprefix("--child-layout=")

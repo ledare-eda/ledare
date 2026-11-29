@@ -40,10 +40,10 @@ from python.runfiles import runfiles
 
 from ledare import parameters
 from ledare.layout import references
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import unlike
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.messages import choices_message
-from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.choices_testing import (
     ChoicesChecks,
@@ -95,7 +95,7 @@ class ChoicesTest(ChoicesChecks):
         lines = _runfile(_ARGUMENTS[0]).read_text().splitlines()
         (reference,) = [a.removeprefix("--layout=") for a in lines if "--layout=" in a]
         layout = references.resolve(reference, _runfile)
-        assert isinstance(layout, diagram.DiagramLayout), layout
+        assert isinstance(layout, diagram_drawer.DiagramLayout), layout
         text = layout.diagram.path.read_text()
         given_files: dict[str, list[str]] = {}
         for argument in _ARGUMENTS[1:]:
@@ -142,7 +142,7 @@ class ChoicesTest(ChoicesChecks):
 
     def _check(
         self,
-        layout: diagram.DiagramLayout,
+        layout: diagram_drawer.DiagramLayout,
         text: str,
         params: Message,
         pdk: pdk_lib.Pdk,

@@ -33,6 +33,7 @@ from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.fingers import Finger, fingers
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
@@ -63,7 +64,7 @@ class _Files:
 
     cells: dict[str, Path] = {}
     circuits: dict[str, Path] = {}
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def _params(name: str) -> CurrentDacParameters:
@@ -377,7 +378,7 @@ def main(argv: list[str]) -> None:
         for item in given:
             pdk, _, rlocation = item.partition("=")
             into[pdk] = _runfile(rlocation)
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         current_dac,
         diagram.Diagram(
             _runfile(args.diagram),

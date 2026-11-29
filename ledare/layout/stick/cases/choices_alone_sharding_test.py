@@ -21,9 +21,9 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from unittest import mock
 
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.pins import Pins
 from ledare.layout.statements import Ordered, SingleCuts, Stated, TwoCuts
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import choices_alone_test as cases
 from ledare.layout.stick.cases import fixture_goldens
 from tools.python import sharded_unittest
@@ -82,14 +82,14 @@ def _recorded(
         what: str,
         statements: Sequence[Stated] = (),
         only: int | None = None,
-    ) -> diagram.DrawnLayout:
+    ) -> diagram_drawer.DrawnLayout:
         if not (
             (len(statements) == 1 and only is None)
             or (not statements and only is not None)
         ):
             raise AssertionError(f"{what}: expected exactly one statement or gap")
         drawn.append((type(self).__name__, tuple(map(str, statements)), only))
-        return mock.Mock(spec=diagram.DrawnLayout)
+        return mock.Mock(spec=diagram_drawer.DrawnLayout)
 
     with contextlib.ExitStack() as patches:
         for cls in classes:
@@ -105,7 +105,7 @@ def _recorded(
                 "setUpClass": classmethod(setup),
                 "assert_drawn_alike": draw,
                 "pins": pins,
-                "derived": mock.Mock(spec=diagram.DrawnLayout, rows=native),
+                "derived": mock.Mock(spec=diagram_drawer.DrawnLayout, rows=native),
                 "counts": (groups, order_count, gaps),
             }.items():
                 patches.enter_context(mock.patch.object(cls, name, value, create=True))

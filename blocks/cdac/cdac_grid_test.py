@@ -26,7 +26,7 @@ from python.runfiles import runfiles
 
 from blocks.cdac.cdac import cdac
 from blocks.cdac.cdac_pb2 import CdacParameters
-from ledare.layout.procedural import script_layout
+from ledare.layout.drawers import script_drawer
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
@@ -98,7 +98,7 @@ def _written(bits: int) -> Grid:
         unit_length={"nm": 3000},
         channel_base={"nm": 3025},
     )
-    layout = script_layout.ScriptLayout(
+    layout = script_drawer.ScriptLayout(
         cdac,
         diagram.Diagram(
             _Files.script, _Files.descriptors, ("sky130A",), _BLOCK, script=True

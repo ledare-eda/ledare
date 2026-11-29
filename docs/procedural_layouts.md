@@ -1190,19 +1190,18 @@ the plan finds none
 
 `bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
 or a parent's tool that draws the block at parameters that no target declares
-runs the same two steps in its process (ledare/layout/procedural/
-script_layout.py, `ScriptLayout`), given the block's reference, `script:`, and a
-parent's children's cells, drawn first (ledare/layout/child_cells.py), as a
-diagram's are, after the host's plan, which finds a script's subcells, each
-drawn first, level by level, as [Subcells](#subcells) says (`drawn_by_program`);
-a test draws a script of its own so too, as script_test.py in that package does.
-A test or a tool that reads what the host writes takes it from `ScriptLayout`:
-`written`, the host's run alone, its declarations, statements, rows and
-`Expanded` read, of a script without subcells, whose block's run places no cells
-that their drawings draw, and `drawn`, the drawing with the `Expanded` and what
-the lowering drew of each thing, as the double tail's layout test and inspection
-read them. To try a piece of a script outside its block, run the host as the
-block's action does:
+runs the same two steps in its process (ledare/layout/drawers/ script_drawer.py,
+`ScriptLayout`), given the block's reference, `script:`, and a parent's
+children's cells, drawn first (ledare/layout/child_cells.py), as a diagram's
+are, after the host's plan, which finds a script's subcells, each drawn first,
+level by level, as [Subcells](#subcells) says (`drawn_by_program`); a test draws
+a script of its own so too, as drawers/'s script_drawer_test.py does. A test or
+a tool that reads what the host writes takes it from `ScriptLayout`: `written`,
+the host's run alone, its declarations, statements, rows and `Expanded` read, of
+a script without subcells, whose block's run places no cells that their drawings
+draw, and `drawn`, the drawing with the `Expanded` and what the lowering drew of
+each thing, as the double tail's layout test and inspection read them. To try a
+piece of a script outside its block, run the host as the block's action does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
 prints its command line, which takes a script in `scratch/` in place of the
 block's.

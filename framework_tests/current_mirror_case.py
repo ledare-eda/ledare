@@ -7,7 +7,7 @@ that the block doesn't draw: its output collected on m3 rather than m2,
 the diagram changed in memory, over the block's schematic and placement,
 at the block's parameters (`params`), from its parameters library. Each is
 drawn in the test's process as a tool draws the block
-(ledare/layout/stick/diagram.py, `DiagramLayout`), from the files that the
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the files that the
 test's arguments give (`Files.parse`).
 """
 
@@ -27,6 +27,7 @@ from blocks.current_mirror.current_mirror import current_mirror
 from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ledare.layout import golden_pb2
 from ledare.layout.cell import Cell
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.stick import diagram
 from ledare.pdk.pdk import Pdk
@@ -137,7 +138,7 @@ def build(
     if layer == "m3":
         path = Path(tempfile.mkdtemp()) / "current_mirror.stk"
         path.write_text(text(files, layer))
-    drawn = diagram.DiagramLayout(
+    drawn = diagram_drawer.DiagramLayout(
         current_mirror,
         diagram.Diagram(path, files.descriptors, tuple(PROCESSES), BLOCK),
         files.programs,

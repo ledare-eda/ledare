@@ -2,10 +2,10 @@
 StrongARM (blocks/strongarm), which draws from its own diagram,
 strongarm.stk: the counterparts on Stick of what its pictures' test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), from the diagram or from a copy changed in memory, its
-three levels' crossing the block's, and its four tracks' the variant
-strongarm_four_tracks's:
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram
+or from a copy changed in memory, its three levels' crossing the block's,
+and its four tracks' the variant strongarm_four_tracks's:
 
 - its rows, the PMOS row, the NMOS latch, the pair and the tail between
   three tap rows, placed natively, which draw none of the routing's
@@ -56,6 +56,7 @@ from python.runfiles import runfiles
 from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
@@ -102,7 +103,7 @@ def _changed(old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -110,7 +111,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "strongarm.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         strongarm,
         diagram.Diagram(
             path, _Files.descriptors, tuple(strongarm_parameters.PROCESSES), _BLOCK
@@ -120,12 +121,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(variant: str, pdk: str) -> diagram.DrawnLayout:
+def _drawn(variant: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """`variant` drawn from the block's diagram on `pdk`."""
     return _layout().draw(params(variant, pdk), pdks.load(pdk))
 
 
-def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
+def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
     native = layout.rows
     assert native is not None
@@ -247,7 +248,7 @@ class StrongArmGapsTest(unittest.TestCase):
                 pinned = text.replace(_STATEMENTS, _STATEMENTS + gaps)
                 # The drawing program's refusal, whose record holds the
                 # room that its words say (draw_failure.proto).
-                with self.assertRaises(diagram.DrawingRefused) as caught:
+                with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
                     _layout(pinned).drawn(params("strongarm", pdk), pdks.load(pdk))
                 self.assertIsInstance(caught.exception.lowering, ConstraintError)
                 room = caught.exception.room

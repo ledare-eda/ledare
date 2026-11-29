@@ -27,7 +27,7 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
-from ledare.layout.procedural import script_layout
+from ledare.layout.drawers import script_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.tests.capacitor_units_test.turned import turned
@@ -82,7 +82,7 @@ class TurnedUnitsRecordTest(unittest.TestCase):
     ) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                layout = script_layout.ScriptLayout(
+                layout = script_drawer.ScriptLayout(
                     turned,
                     diagram.Diagram(
                         _Files.script, _Files.descriptors, (pdk,), _BLOCK, script=True

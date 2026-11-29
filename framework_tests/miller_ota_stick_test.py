@@ -2,8 +2,9 @@
 OTA (blocks/miller_ota), which draws from its own diagram, miller_ota.stk:
 the counterparts on Stick of what its pictures' test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), from the diagram or from a copy changed in memory:
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram
+or from a copy changed in memory:
 
 - its frames per PDK, three on gf180mcuD and two on sky130A, by the
   frames' `when`, the compensation's capacitor and resistor rows among
@@ -44,6 +45,7 @@ from python.runfiles import runfiles
 from blocks.miller_ota import miller_ota_parameters
 from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -85,7 +87,7 @@ def _changed(old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -93,7 +95,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "miller_ota.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         miller_ota,
         diagram.Diagram(path, _Files.descriptors, tuple(_PDKS), _BLOCK),
         _Files.programs,
@@ -101,7 +103,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str) -> diagram.DrawnLayout:
+def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
     return _layout().draw(params(name), pdks.load(name))
 

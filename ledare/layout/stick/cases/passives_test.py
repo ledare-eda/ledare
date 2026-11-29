@@ -24,6 +24,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout.cell import Shape
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
@@ -55,7 +56,7 @@ def _placed(family: str, name: str, pdk_name: str) -> placed_pb2.Rows:
         declared_path = work / "declarations.binpb"
         statements_path = work / "statements.binpb"
         diagram.declarations(programs, stick, variant, declared_path, statements_path)
-        parameters_text = diagram.parameters_text(
+        parameters_text = diagram_drawer.parameters_text(
             variant, parameters, work / "parameters.txtpb"
         )
         rows_path = work / "rows.binpb"
@@ -92,7 +93,7 @@ def _apart(a: Rect, b: Rect) -> int:
     return max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1)
 
 
-def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
+def _points(drawing: diagram_drawer.DrawnLayout) -> dict[str, tuple[int, int]]:
     """Where the lowering put each of the graph's points, by name."""
     return {name: (x, y) for name, x, y in drawing.lowered.points}
 
@@ -109,7 +110,7 @@ def _terminal_rect(row: placed_pb2.Row, device: str, terminal: str) -> Rect:
     return Rect(r.x0, r.y0, r.x1, r.y1)
 
 
-def _plate(drawing: diagram.DrawnLayout) -> Shape:
+def _plate(drawing: diagram_drawer.DrawnLayout) -> Shape:
     """The capacitor's bottom plate among the drawing's shapes: on its
     layer, under the top plate."""
     (rules,) = drawing.tech.rules.capacitors

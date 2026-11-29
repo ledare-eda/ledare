@@ -37,10 +37,11 @@ package_group(
 )
 
 # A block's layout drawn from its stick diagram (proposals/done/stick_blocks.md,
-# step 3): the four steps of the build's actions, and `DiagramLayout`, which
-# runs them in a tool's or a test's process (decisions/routing.md,
-# "A block's stick diagram is drawn by a chain of build actions, ...").
-# Stick's programs are given to it by their paths, never found by it.
+# step 3): the four steps of the build's actions, which `DiagramLayout`
+# (//ledare/layout/drawers:diagram_drawer) runs in a tool's or a test's
+# process (decisions/routing.md, "A block's stick diagram is drawn by a chain
+# of build actions, ..."). Stick's programs are given to them by their paths,
+# never found.
 py_library(
     name = "diagram",
     srcs = ["diagram.py"],
@@ -165,27 +166,9 @@ filegroup(
     name = "fixtures",
     testonly = True,
     srcs = glob(["fixtures/*.stk"]),
-    visibility = ["//ledare/layout/draw:__pkg__"],
-)
-
-# A drawer's rows step held to the build's, place_rows, on the same inputs
-# (rows_parity.py), for the tests that draw: draw/'s drawers_test and
-# stick/cases' rows_parity_test.
-py_library(
-    name = "rows_parity",
-    testonly = True,
-    srcs = ["rows_parity.py"],
     visibility = [
         "//ledare/layout/draw:__pkg__",
-        "//ledare/layout/stick/cases:__pkg__",
-        "//ledare/tests/stick_block_test:__pkg__",
-        "//ledare/tests/subcell_test:__pkg__",
-    ],
-    deps = [
-        ":diagram",
-        "//ledare/layout:child_cells",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/drawers:__pkg__",
     ],
 )
 
@@ -441,30 +424,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_failures_rust",
-)
-
-# A diagram's layout drawn by the build's steps in a test's process with the
-# test's edits of the program's data between them, the rows' declarations
-# and the statements before the `Expanded`'s (edited_steps.py), for the tests
-# that patched the Python drawing's own placement (proposals/layout_in_rust.md,
-# "The tests of the Python drawing's own state"). Testonly, so that no
-# block's build can depend on it.
-py_library(
-    name = "edited_steps",
-    testonly = True,
-    srcs = ["edited_steps.py"],
-    deps = [
-        ":diagram",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:errors",
-        "//ledare/layout:statements",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-    ],
 )
 
 # A stick diagram's declarations and expansion steps on stick_layout's

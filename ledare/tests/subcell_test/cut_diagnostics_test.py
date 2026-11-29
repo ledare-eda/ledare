@@ -44,6 +44,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk_pb2
@@ -354,7 +355,7 @@ class DiagnosticsTest(unittest.TestCase):
             source = work / "subcells" / "level_1" / "ringed" / "source.stk"
             words = message.split("\n", 1)[1].rstrip("\n")
             in_process = _in_process(work, edited)
-            self.assertIsInstance(in_process, diagram.DrawingRefused)
+            self.assertIsInstance(in_process, diagram_drawer.DrawingRefused)
             self.assertEqual(str(in_process), words)
             for said in (message, words):
                 self.assertIn("Where the diagram writes them:\nringed:", said)
@@ -589,7 +590,7 @@ def _child_cells(block: Block) -> ChildCells:
 
 def _in_process(work: Path, edited: Path, depth: int = 1) -> BaseException | None:
     """What `edited`, cut.stk changed, raises drawn in the test's process
-    as a tool draws it (`diagram.drawn_by_program`), each subcell level by
+    as a tool draws it (`diagram_drawer.drawn_by_program`), each subcell level by
     level, then the block, by the drawing program, of the variant's built
     files, its child X1's
     cells those that its own layout action drew, as the build's drawing of
@@ -612,7 +613,7 @@ def _in_process(work: Path, edited: Path, depth: int = 1) -> BaseException | Non
         circuit_pb2.Package.FromString(variant.circuit.read_bytes())
     )
     try:
-        diagram.drawn_by_program(
+        diagram_drawer.drawn_by_program(
             diagram.Programs(
                 _located(ARGUMENTS.stick_declarations),
                 _located(ARGUMENTS.stick_expand),

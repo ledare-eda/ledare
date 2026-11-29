@@ -1,6 +1,6 @@
 """A drawer's command lines in a tool's process held to the build's: a
-layout drawn by its drawer (stick/diagram.py's `DiagramLayout`,
-procedural/script_layout.py's `ScriptLayout`), its drawing program a
+layout drawn by its drawer (drawers/diagram_drawer.py's `DiagramLayout`,
+drawers/script_drawer.py's `ScriptLayout`), its drawing program a
 stand-in that records each line that it is given and runs the program on
 it, at the parameters, on the PDK and with the children's cells that the
 build's own line gives, each line then held to the build's drawing's of
@@ -13,13 +13,14 @@ build's cells. So the line that a drawer writes in Python can't drift from
 layout.bzl's (proposals/layout_in_rust.md, step 7c-1). And no line of the
 build's, the block's own drawing's or a subcell's of any level, gives the
 drawing program its flags of the lowering's limits, which a tool or a test
-gives it (stick/diagram.py's `limit_words`), so that a build's lowering is
-at a build's limits (decisions/routing.md, "Budget the metric solve's work
-in CP-SAT's deterministic time and its conflicts, ..."), nor its failure's
-record (`--failure`), which a caller in a tool's or a test's process asks
-for, so that a build writes nothing of a refused layout, where `finish`
-refuses it, that the record's caller has written, nor the request that
-placed its rows again (`--placed-again`), which such a caller places again.
+gives it (drawers/diagram_drawer.py's `limit_words`), so that a build's
+lowering is at a build's limits (decisions/routing.md, "Budget the metric
+solve's work in CP-SAT's deterministic time and its conflicts, ..."), nor
+its failure's record (`--failure`), which a caller in a tool's or a test's
+process asks for, so that a build writes nothing of a refused layout, where
+`finish` refuses it, that the record's caller has written, nor the request
+that placed its rows again (`--placed-again`), which such a caller places
+again.
 
     drawer_lines <the layout's drawing_lines manifest> \\
         <its layout_reference> <its cells>
@@ -39,9 +40,9 @@ from python.runfiles import runfiles
 from ledare.layout import cell_pb2, references
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import drawing_lines
-from ledare.layout.procedural.script_layout import ScriptLayout
+from ledare.layout.drawers.diagram_drawer import DiagramLayout, limit_words
+from ledare.layout.drawers.script_drawer import ScriptLayout
 from ledare.layout.routing.lowering.results import Limits
-from ledare.layout.stick.diagram import DiagramLayout, limit_words
 from ledare.pdk import pdk as pdk_lib
 
 # The test's arguments: the layout's drawing lines' manifest, its reference's

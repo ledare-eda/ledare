@@ -34,6 +34,7 @@ from blocks.power_switch.power_switch import power_switch
 from blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick import diagram
@@ -82,7 +83,9 @@ def _placed(name: str, p: PowerSwitchParameters) -> tuple[Declarations, Rows]:
         diagram.declarations(
             _Files.programs, _Files.diagram, variant, declared, statements
         )
-        parameters_text = diagram.parameters_text(variant, p, work / "parameters.txtpb")
+        parameters_text = diagram_drawer.parameters_text(
+            variant, p, work / "parameters.txtpb"
+        )
         rows_out = work / "rows.binpb"
         ran = subprocess.run(
             [

@@ -263,9 +263,9 @@ def _generator(reference: str) -> Generator[Message]:
 
 class Drawing(Protocol):
     """What a `Drawer` draws afresh (`Drawer.draw`), the drawing program's
-    drawing read back from what it wrote (ledare/layout/stick/diagram.py,
-    `DrawnLayout`): the layout's cell, its schematic's block and the
-    golden's Drawing of it."""
+    drawing read back from what it wrote
+    (ledare/layout/drawers/diagram_drawer.py, `DrawnLayout`): the layout's
+    cell, its schematic's block and the golden's Drawing of it."""
 
     @property
     def cell(self) -> Cell: ...
@@ -280,8 +280,8 @@ class Drawing(Protocol):
 class Drawer(Protocol):
     """What draws a block's layout in a tool's or a test's process: a
     block's stick diagram drawn by the framework's chain of programs
-    (ledare/layout/stick/diagram.py, `DiagramLayout`), or a block's
-    procedural layout drawn so (ledare/layout/procedural/script_layout.py,
+    (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), or a block's
+    procedural layout drawn so (ledare/layout/drawers/script_drawer.py,
     `ScriptLayout`). `name` names it in errors, and `schematic` is the
     schematic generator that it lays out."""
 

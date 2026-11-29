@@ -46,7 +46,7 @@
 //! what the lowering drew is applied; nothing where none did. The drawer
 //! places it again through the rows' placement and holds the rows that the
 //! program drew on (`--lowered-rows`) to what it places, whole
-//! (ledare/layout/stick/diagram.py, `read_drawn`).
+//! (ledare/layout/drawers/diagram_drawer.py, `read_drawn`).
 //!
 //! A failure is printed as `stick_layout` printed it, exit status 1: a
 //! `SystemExit`'s words alone; a ValueError or a LayoutError after the

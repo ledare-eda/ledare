@@ -3,7 +3,7 @@ low-offset OTA (blocks/ota), which draws from its own diagram,
 ota_low_offset.stk: the counterparts on Stick of what its pictures' test
 held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in
 the test's process as a tool draws the block
-(ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or from
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram or from
 a copy changed in memory, at the block's parameters on both PDKs:
 
 - its rows, the load's and the pair's quads, each with a tap row between
@@ -51,6 +51,7 @@ from python.runfiles import runfiles
 from blocks.ota import ota_low_offset_parameters
 from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
@@ -95,7 +96,7 @@ def _changed(old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -103,7 +104,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "ota_low_offset.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         ota,
         diagram.Diagram(path, _Files.descriptors, tuple(PDKS), _BLOCK),
         _Files.programs,
@@ -111,14 +112,14 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawing(pdk: str) -> tuple[diagram.DrawnLayout, expansion_pb2.Expanded]:
+def _drawing(pdk: str) -> tuple[diagram_drawer.DrawnLayout, expansion_pb2.Expanded]:
     """The block drawn from its diagram on `pdk`, and the expansion that it
     was drawn from, which the drawing program is given (`--expanded`)."""
     layout = _layout().draw(params(pdk), pdks.load(pdk))
     return layout, layout.expanded
 
 
-def _drawn(pdk: str) -> diagram.DrawnLayout:
+def _drawn(pdk: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `pdk`."""
     return _drawing(pdk)[0]
 

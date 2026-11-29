@@ -1,5 +1,5 @@
 """The turned fixture's twin, drawn in the test's process as a tool draws a
-script (script_layout.py, `ScriptLayout`): `turned`'s rows, CA and CB over
+script (script_drawer.py, `ScriptLayout`): `turned`'s rows, CA and CB over
 CB and CA, units 5 um wide and 8 um long, the upper row's turned 90 and the
 lower row's upright. The rows' placement refuses it at `place_rows`, naming
 the capacitor and the two rows, as LVS compares one width and one length
@@ -21,8 +21,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import units
+from ledare.layout.drawers import script_drawer
 from ledare.layout.errors import LayoutError
-from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.tests.capacitor_units_test.turned import turned
@@ -52,7 +52,7 @@ class TurnedTwinTest(unittest.TestCase):
     def test_units_of_a_capacitor_turned_unalike_are_refused(self) -> None:
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
-                layout = script_layout.ScriptLayout(
+                layout = script_drawer.ScriptLayout(
                     turned,
                     diagram.Diagram(
                         _Files.script, _Files.descriptors, (pdk,), _BLOCK, script=True

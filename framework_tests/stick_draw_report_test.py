@@ -31,6 +31,7 @@ from google.protobuf import text_format
 from framework_tests import stick_draw_report as report
 from framework_tests import stick_layouts
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.routing.lowering.failures import Limit
 from ledare.layout.routing.lowering.metric import (
@@ -103,7 +104,7 @@ class FailureKindTest(unittest.TestCase):
             ("Unwritable", pb.FAILURE_KIND_UNSPECIFIED),
         ):
             with self.subTest(refusal_class=refusal_class):
-                refused = diagram.DrawingRefused(
+                refused = diagram_drawer.DrawingRefused(
                     "refused", stage=DrawFailure.SAID, refusal_class=refusal_class
                 )
                 self.assertEqual(
@@ -111,7 +112,8 @@ class FailureKindTest(unittest.TestCase):
                     pb.FailureKind.Name(kind),
                 )
         self.assertEqual(
-            report.failure_kind(diagram.DrawingStopped(report.DEADLINE)), pb.DEADLINE
+            report.failure_kind(diagram_drawer.DrawingStopped(report.DEADLINE)),
+            pb.DEADLINE,
         )
         # The tool's draws stopped at its deadline, which it hands the
         # harness.
@@ -391,7 +393,9 @@ class SolvedAtTest(unittest.TestCase):
                 points=(),
             ),
         )
-        outcome = _outcome("finish", diagram.DrawingRefused("refused"), lowered=drawn)
+        outcome = _outcome(
+            "finish", diagram_drawer.DrawingRefused("refused"), lowered=drawn
+        )
         outcome.choices = choices_pb2.DiagramChoices()
         found = report.report(outcome, "text")
         self.assertEqual(found.outcome.stage, pb.FINISH)

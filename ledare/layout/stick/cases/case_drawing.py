@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ledare.layout.abutment import SIDES
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
@@ -110,7 +111,7 @@ def prepared(
     return layout, native, graph_of_message(expanded.graph)
 
 
-def layout(schematic: Generator[Any], name: str) -> diagram.DiagramLayout:
+def layout(schematic: Generator[Any], name: str) -> diagram_drawer.DiagramLayout:
     """`schematic`'s layout drawn from the diagram `name`, one of the test's
     arguments (`fixture_goldens.configured`), in the test's process as a
     tool draws a block's diagram: a drawer of children's cells
@@ -120,12 +121,12 @@ def layout(schematic: Generator[Any], name: str) -> diagram.DiagramLayout:
     arguments give (`stick_args`' `descriptors`), which holds their
     message."""
     label = f"{fixture_goldens.PACKAGE}:{name.removesuffix('.stk')}"
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         schematic, fixture_goldens.stick(name, label), fixture_goldens.programs()
     )
 
 
-def reference(drawer: diagram.DiagramLayout, generator: str) -> str:
+def reference(drawer: diagram_drawer.DiagramLayout, generator: str) -> str:
     """`drawer`'s reference, as the build writes a block's
     (`DiagramLayout.of`), its schematic generator `generator`,
     "module:function": for a test of what reads the build's arguments, which
@@ -149,7 +150,7 @@ def reference(drawer: diagram.DiagramLayout, generator: str) -> str:
         "draw": programs.draw,
         "subcell_depth": drawer.subcell_depth,
     }
-    return diagram.PREFIX + ";".join(f"{k}={v}" for k, v in fields.items())
+    return diagram_drawer.PREFIX + ";".join(f"{k}={v}" for k, v in fields.items())
 
 
 def picture(

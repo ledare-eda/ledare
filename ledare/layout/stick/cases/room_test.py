@@ -36,6 +36,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits, drawn_with_test_edits
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import derived_gaps
 from ledare.layout.routing.lowering import (
@@ -57,7 +59,6 @@ from ledare.layout.statements_messages import message_of
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
-from ledare.layout.stick.edited_steps import TestEdits, drawn_with_test_edits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
@@ -185,7 +186,7 @@ def _program(
     on: pdks.Pdk | None = None,
     fixture: fixture_goldens.Fixture | None = None,
     limits: Limits | None = None,
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """The case ``name`` of ``family``, or ``fixture``, drawn on ``pdk`` by
     the drawing program, with what ``change`` changes of its expansion and
     ``placing`` of its rows' declarations (`_edits`), on ``on`` where given,
@@ -197,7 +198,7 @@ def _program(
 
 def _drawer_with_stand_in(
     fixture: fixture_goldens.Fixture, files: Path, wrapper: Path
-) -> diagram.DiagramLayout:
+) -> diagram_drawer.DiagramLayout:
     """`fixture`'s drawer with its drawing program wrapped to resolve `lower`
     from the stand-in runfiles directory `files`."""
     programs = fixture_goldens.programs()
@@ -213,7 +214,7 @@ def _track(
     gaps: Sequence[int | None],
     on: pdks.Pdk | None = None,
     limits: Limits | None = None,
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """The track case drawn on ``pdk`` at ``gaps`` by the drawing program,
     its end pads' rooms released (`_QUIET`), on ``on`` and at ``limits``
     where given."""
@@ -233,10 +234,10 @@ def _refused(
     pdk: str,
     gaps: Sequence[int | None],
     on: pdks.Pdk | None = None,
-) -> diagram.DrawingRefused:
+) -> diagram_drawer.DrawingRefused:
     """The drawing program's refusal of the track case at ``gaps``, a
     conflict of the lowering's, whose record holds it (`_track`)."""
-    with test.assertRaises(diagram.DrawingRefused) as caught:
+    with test.assertRaises(diagram_drawer.DrawingRefused) as caught:
         _track(pdk, gaps, on)
     test.assertIsInstance(caught.exception.lowering, ConstraintError)
     return caught.exception
@@ -336,7 +337,7 @@ class RoomTest(unittest.TestCase):
         error = _refused(self, "gf180mcuD", (0, 0))
         self.assertEqual(error.limits, Limits(10.0, 100_000, 110.0))
         given = Limits(20.0, 200_000, 220.0)
-        with self.assertRaises(diagram.DrawingRefused) as caught:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             _track("gf180mcuD", (0, 0), limits=given)
         self.assertIsInstance(caught.exception.lowering, ConstraintError)
         self.assertEqual(caught.exception.limits, given)
@@ -427,7 +428,7 @@ class RoomTest(unittest.TestCase):
 
         # Without the work limit, the conflict names nothing placed in the
         # diagram.
-        with self.assertRaises(diagram.DrawingRefused) as bare_caught:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as bare_caught:
             _program(
                 "landings",
                 "track",
@@ -456,7 +457,7 @@ class RoomTest(unittest.TestCase):
                 [sys.executable, script, _real_lower(), record_dir, room_path],
             )
             drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
-            with self.assertRaises(diagram.DrawingRefused) as caught:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
                 drawn_with_test_edits(
                     drawer,
                     fixture.on(pdk),
@@ -544,7 +545,7 @@ def _drawn_between_taps(
     fixture: fixture_goldens.Fixture = _TALL,
     on: pdks.Pdk | None = None,
     orders: Sequence[Ordered] = (),
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """`_BETWEEN` drawn of ``fixture``'s block at ``gaps`` by the drawing
     program, the tail kept at single cuts, with ``orders`` stated, on ``on``
     where given. tail keeps single cuts, as the subject is the reach of two
@@ -644,7 +645,9 @@ class TwoTapRowsTest(unittest.TestCase):
                             drawer = _drawer_with_stand_in(
                                 _TALL, files, work / "draw.sh"
                             )
-                            with self.assertRaises(diagram.DrawingRefused) as caught:
+                            with self.assertRaises(
+                                diagram_drawer.DrawingRefused
+                            ) as caught:
                                 drawn_with_test_edits(
                                     drawer,
                                     _TALL.on(name),
@@ -678,7 +681,7 @@ class TwoTapRowsTest(unittest.TestCase):
                         )
 
 
-def _rows_of(drawn: diagram.DrawnLayout) -> LoweredRows:
+def _rows_of(drawn: diagram_drawer.DrawnLayout) -> LoweredRows:
     """The rows that the drawing program drew `drawn` on, in the lowering's
     own types (`DrawnLayout.rows`), of a case that places rows."""
     rows = drawn.rows
@@ -686,7 +689,7 @@ def _rows_of(drawn: diagram.DrawnLayout) -> LoweredRows:
     return rows
 
 
-def _active(drawn: diagram.DrawnLayout, name: str) -> Rect:
+def _active(drawn: diagram_drawer.DrawnLayout, name: str) -> Rect:
     """Row ``name``'s active box, its transistors' diffusion, as the drawing
     program drew it: the box of the drawn cell's diffusion within the row's
     envelope, where the program drew its rows (`DrawnLayout.rows`)."""
@@ -884,7 +887,7 @@ class StepTest(unittest.TestCase):
         ):
             with (
                 self.subTest(why=why),
-                self.assertRaisesRegex(diagram.DrawingRefused, why) as caught,
+                self.assertRaisesRegex(diagram_drawer.DrawingRefused, why) as caught,
             ):
                 self.drawn(pdk, pinned)
             self.assertIsInstance(caught.exception.lowering, ConstraintError)

@@ -1,12 +1,12 @@
 // The drawing program's failure, as it hands it to a caller in a tool's or
-// a test's process (`draw --failure=<path>`; ledare/layout/stick/
-// diagram.py, `run_drawing`): what the Python's drawing step raised of it,
-// each part apart, so that the caller raises the same again from its parts
-// and reads no words. The program prints its words for people as before;
-// this is what a program reads. In the package's root, as the program that
-// writes it, draw/'s, and the drawers that read it, stick/'s and
-// procedural/'s until step 8 moves them, both depend on it
-// (proposals/layout_in_rust.md, step 7c-1; Sol's review of !1379).
+// a test's process (`draw --failure=<path>`; ledare/layout/drawers/
+// diagram_drawer.py, `run_drawing`): what the Python's drawing step raised
+// of it, each part apart, so that the caller raises the same again from its
+// parts and reads no words. The program prints its words for people as
+// before; this is what a program reads. In the package's root, as the
+// program that writes it, draw/'s, and the drawers that read it, drawers/'s,
+// both depend on it (proposals/layout_in_rust.md, step 7c-1; Sol's review of
+// !1379).
 
 syntax = "proto3";
 

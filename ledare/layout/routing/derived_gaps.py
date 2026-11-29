@@ -8,7 +8,7 @@ group's whole, each open order that none gave, `order`, each side that the
 solve chose, `side`, and the gaps where the last lowering stood the rows
 (`pinned_gaps`); the rows' declarations with those gaps pinned
 (`pinned_declarations`), which a test gives the drawing program's steps
-with the statements before its `Expanded`'s (stick/edited_steps.py,
+with the statements before its `Expanded`'s (drawers/diagram_edits.py,
 `TestEdits`), each whole choice together or alone: a group's room, an
 order or a gap (``only``); what the two drawings differ in (`compared`),
 and the ways and the orders that each took (`ways_taken`,
@@ -248,7 +248,7 @@ def pinned_declarations(
 ) -> Declarations:
     """``declared``, the rows' declarations as the front end or the host
     wrote them, with the gaps ``pinned``, each a number of nm, for a test
-    that edits the drawing program's data (stick/edited_steps.py,
+    that edits the drawing program's data (drawers/diagram_edits.py,
     `TestEdits`): each frame's gaps between its rows, and the gaps between
     the frames, where it places frames; with ``only``, the gap at that place
     alone, every other as declared, ``auto`` where none is; with ``least``,
@@ -316,7 +316,7 @@ class Compared:
 
 class ProgramDrawing(Protocol):
     """What `Drawing.of_program` reads of a drawer's `DrawnLayout`
-    (stick/diagram.py), which this package's layer may not name."""
+    (drawers/diagram_drawer.py), which this package's layer may not name."""
 
     @property
     def library(self) -> cell_pb2.Library: ...

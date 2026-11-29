@@ -3063,12 +3063,12 @@ def _drawer_reference(info, path, draws = True):
     descriptor set's paths, the drawing program's, as `path` gives each,
     which the tool finds, and its `subcell_depth`, the levels of its
     subcells, which the tool draws
-    (ledare/layout/references.py; ledare/layout/stick/diagram.py,
+    (ledare/layout/references.py; ledare/layout/drawers/diagram_drawer.py,
     `DiagramLayout.of`). A block's procedural layout is `script:` and its
     pairs alike: its schematic generator, its label, its script's and its
     descriptor set's paths, its PDKs, the host's and the drawing
     program's paths and its `subcell_depth`, the levels of its script's subcells
-    (ledare/layout/procedural/script_layout.py, `ScriptLayout.of`).
+    (ledare/layout/drawers/script_drawer.py, `ScriptLayout.of`).
 
     Args:
       info: The block's LedareBlockInfo, or a child's: its `layout`,
@@ -3107,8 +3107,8 @@ def _drawer_reference(info, path, draws = True):
 
     # A fixture whose layout its own program edits (`layout_edit`), which
     # only its layout action runs: a drawer in a tool's process refuses it,
-    # as it would draw another layout (ledare/layout/stick/diagram.py,
-    # `DiagramLayout.edited`).
+    # as it would draw another layout
+    # (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout.edited`).
     edited = ["edited=true"] if info.layout_edit else []
     return struct(
         reference = "stick:" + ";".join([

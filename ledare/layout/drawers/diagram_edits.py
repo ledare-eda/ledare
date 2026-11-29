@@ -1,5 +1,5 @@
 """A stick diagram's layout drawn by the build's steps in a test's process,
-as `DiagramLayout.drawn` draws it (diagram.py, `drawn_by_program`), with a
+as `DiagramLayout.drawn` draws it (diagram_drawer.py, `drawn_by_program`), with a
 test's edits of the files that one step hands the next (`TestEdits`): the
 rows' declarations before the rows are placed, and statements added to the
 `Expanded` that the drawing program states. For the tests that patched the
@@ -23,6 +23,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare.layout.child_cells import ChildCells
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.rows.declarations_pb2 import Declarations
@@ -90,13 +91,13 @@ def no_subcells(levels: Sequence[Sequence[Path]], block: str) -> None:
 
 
 def drawn_with_test_edits(
-    drawer: diagram.DiagramLayout,
+    drawer: diagram_drawer.DiagramLayout,
     parameters: Message,
     pdk: Pdk,
     edits: TestEdits,
     children: ChildCells | None = None,
     limits: Limits | None = None,
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """`drawer`'s layout at `parameters` on `pdk`, given `children`, drawn
     as `DiagramLayout.drawn` draws one without subcells, by the build's
     steps, the drawing program's drawing among them, and read back from what
@@ -104,16 +105,16 @@ def drawn_with_test_edits(
     front end wrote them, before the rows are placed in the process and
     the drawing program is given them, and the statements before the
     `Expanded`'s; its lowering at `limits`, a build's where None
-    (`diagram.limit_words`). A LayoutError, as `drawn`'s, of a fixture's
-    edited layout, of children missing and of a drawer with no drawing
-    program, and of subcells (`no_subcells`)."""
+    (`diagram_drawer.limit_words`). A LayoutError, as `drawn`'s, of a
+    fixture's edited layout, of children missing and of a drawer with no
+    drawing program, and of subcells (`no_subcells`)."""
     programs, stick = drawer.programs, drawer.diagram
     if drawer.edited:
-        raise LayoutError(diagram.edited_refusal(stick.block, pdk.name))
+        raise LayoutError(diagram_drawer.edited_refusal(stick.block, pdk.name))
     if programs.draw is None:
         raise LayoutError(f"{stick.block}: a test's edits need the drawing program")
     block = drawer.schematic(parameters, pdk)
-    missing = diagram.missing_children(block, children)
+    missing = diagram_drawer.missing_children(block, children)
     if missing:
         raise LayoutError(
             f"{stick.block}: {block.name} places {', '.join(missing)}, whose cells "
@@ -137,13 +138,15 @@ def drawn_with_test_edits(
         )
         no_subcells(diagram.levels(given.directory, drawer.subcell_depth), stick.block)
         declarations_edited(declared, edits)
-        variant_words = diagram.drawing_variant(
+        variant_words = diagram_drawer.drawing_variant(
             stick,
             variant,
-            diagram.parameters_text(variant, parameters, work / "parameters.txtpb"),
+            diagram_drawer.parameters_text(
+                variant, parameters, work / "parameters.txtpb"
+            ),
             programs,
         )
-        child_words = diagram.children_given(children, work)
+        child_words = diagram_drawer.children_given(children, work)
         level_one = work / "level_1_cells"
         level_one.mkdir()
         own = diagram.Diagram(
@@ -153,7 +156,7 @@ def drawn_with_test_edits(
             stick.block,
         )
         rows = work / "rows.binpb"
-        placed = diagram.placed_rows(
+        placed = diagram_drawer.placed_rows(
             stick,
             variant,
             declared,
@@ -167,7 +170,7 @@ def drawn_with_test_edits(
         expanded_edited(expanded, edits)
         drawn = work / "drawn"
         drawn.mkdir()
-        diagram.run_drawing(
+        diagram_drawer.run_drawing(
             programs.draw,
             [
                 "draw",
@@ -179,15 +182,15 @@ def drawn_with_test_edits(
                 f"--subcell-cells={level_one}",
                 f"--rows={rows}",
                 f"--expanded={expanded}",
-                *diagram.block_outputs(drawn),
+                *diagram_drawer.block_outputs(drawn),
                 *child_words,
-                *diagram.limit_words(limits),
+                *diagram_drawer.limit_words(limits),
             ],
         )
-        return diagram.read_drawn(
+        return diagram_drawer.read_drawn(
             drawn,
             block,
-            diagram.drawn_tech(pdk, statements),
+            diagram_drawer.drawn_tech(pdk, statements),
             rows,
             placed,
             expanded,

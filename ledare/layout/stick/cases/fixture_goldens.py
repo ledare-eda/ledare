@@ -1,6 +1,6 @@
 """Ledare's cases on Stick: each of the pictures' fixture families as stick
 diagrams, drawn in a test's process as a tool draws a block's diagram
-(ledare/layout/stick/diagram.py, `DiagramLayout`), through the same golden
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), through the same golden
 format (proposals/done/stick_blocks.md, "The fixtures that replace the
 pictures'").
 
@@ -36,6 +36,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits, drawn_with_test_edits
 from ledare.layout.golden import golden
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.renaming import fingerprints as reversed_fingerprints
@@ -57,7 +59,6 @@ from ledare.layout.stick.cases import (
     widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
-from ledare.layout.stick.edited_steps import TestEdits, drawn_with_test_edits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -328,25 +329,27 @@ class Fixture:
             )
         return diagram.Diagram(found, _FILES.descriptors, self.pdks, self.label())
 
-    def layout(self) -> diagram.DiagramLayout:
+    def layout(self) -> diagram_drawer.DiagramLayout:
         """The case's layout, drawn on a PDK as a tool draws a block's
         diagram."""
         assert _FILES.programs is not None, "fixture_goldens.configured first"
-        return diagram.DiagramLayout(self.schematic, self.stick(), _FILES.programs)
+        return diagram_drawer.DiagramLayout(
+            self.schematic, self.stick(), _FILES.programs
+        )
 
     def entry(self, pdk_name: str) -> golden.Entry:
         """The case's golden entry on ``pdk_name``: the Drawing that the
         drawing program wrote of it (`DrawnLayout.drawing`)."""
         return golden.drawn(f"{pdk_name} {self.name}", self.drawn(pdk_name).drawing)
 
-    def drawn(self, pdk_name: str) -> diagram.DrawnLayout:
+    def drawn(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
         """The case drawn on ``pdk_name`` by the build's steps, the drawing
         program's drawing among them, and read back from what it wrote
         (`DiagramLayout.drawn`): the cell, the rows that it drew on, and
         what its lowering drew and chose (`DrawnLayout.lowered`). A test
         that draws it again with its rows' gaps pinned or its choices
         stated edits the program's data between the steps
-        (stick/edited_steps.py, `drawn_with_test_edits`, on `layout()`)."""
+        (drawers/diagram_edits.py, `drawn_with_test_edits`, on `layout()`)."""
         pdk = self.pdk(pdk_name)
         return self.layout().drawn(self.on(pdk_name), pdk)
 
@@ -356,11 +359,11 @@ class Fixture:
         edits: TestEdits,
         on: pdk_lib.Pdk | None = None,
         limits: Limits | None = None,
-    ) -> diagram.DrawnLayout:
+    ) -> diagram_drawer.DrawnLayout:
         """The case drawn on ``pdk_name`` as `drawn` draws it, with ``edits``
         of the program's data between the steps: its rows' gaps pinned in
         their declarations, or statements before its `Expanded`'s
-        (stick/edited_steps.py); on ``on``, a PDK of that name with a rule
+        (drawers/diagram_edits.py); on ``on``, a PDK of that name with a rule
         changed, where given, and its lowering at ``limits``, a tool's,
         where given."""
         pdk = on or self.pdk(pdk_name)
@@ -375,7 +378,7 @@ class Fixture:
         on: pdk_lib.Pdk | None = None,
     ) -> placement_pb2.Placed:
         """The case's rows on ``pdk_name`` as the build's rows step first
-        places them (`diagram.placed_rows`), with ``placing`` applied to their
+        places them (`diagram_drawer.placed_rows`), with ``placing`` applied to their
         declarations where given, on ``on`` where given."""
         pdk = on or self.pdk(pdk_name)
         programs = _FILES.programs
@@ -397,14 +400,14 @@ class Fixture:
                 found = Declarations.FromString(declared.read_bytes())
                 placing(found)
                 declared.write_bytes(found.SerializeToString())
-            return diagram.placed_rows(
+            return diagram_drawer.placed_rows(
                 stick, variant, declared, statements, work / "rows.binpb", None
             )
 
     def steps(self, pdk_name: str) -> Steps:
         """The case's first three steps on ``pdk_name``, as the drawing
         step is given them: its declarations, its rows placed by the build's
-        rows step (`diagram.placed_rows`), and its expansion on them."""
+        rows step (`diagram_drawer.placed_rows`), and its expansion on them."""
         pdk = self.pdk(pdk_name)
         programs = _FILES.programs
         assert programs is not None, "fixture_goldens.configured first"
@@ -427,7 +430,7 @@ class Fixture:
                 expansion_pb2.Expanded(),
             )
             rows = work / "rows.binpb"
-            diagram.placed_rows(stick, variant, declared, statements, rows, None)
+            diagram_drawer.placed_rows(stick, variant, declared, statements, rows, None)
             output = work / "expanded.binpb"
             diagram.expand(programs, stick, variant, rows, output)
             expanded = expansion_pb2.Expanded.FromString(output.read_bytes())

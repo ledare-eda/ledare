@@ -28,7 +28,7 @@ which are those of the Python that it replaced.
 process by the build's rows step itself, of the same inputs as bytes (the
 crate `rows_step`, which place_rows runs, through `_placement.placed_rows`),
 or gives why they can't be placed, each part apart, of its kind
-(`RowsRefusal`), which the drawer raises (stick/diagram.py, `placed_rows`);
+(`RowsRefusal`), which the drawer raises (drawers/diagram_drawer.py, `placed_rows`);
 and `placed_again` places again the request by which the drawing program
 placed its rows again, which a drawer holds the rows that it drew on to.
 
@@ -190,7 +190,7 @@ def placed_again(request: bytes) -> placed_pb2.Rows:
 def least_rows_of_message(statements: bytes) -> set[str]:
     """`least_rows` of the statements of a `Statements` message's bytes,
     `statements`, as a step writes them, which a drawer reads the rows'
-    figures that its rows were placed by from (stick/diagram.py,
+    figures that its rows were placed by from (drawers/diagram_drawer.py,
     `drawn_tech`)."""
     return set(_placement.least_rows(statements))
 

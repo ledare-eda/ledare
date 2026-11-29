@@ -75,12 +75,13 @@ from ledare.layout import (
 from ledare.layout.cell import Shape
 from ledare.layout.child_cells import Drawer
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawingRefused
+from ledare.layout.drawers.script_drawer import ScriptLayout
 from ledare.layout.geometry import Rect
-from ledare.layout.procedural.script_layout import ScriptLayout
 from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2
 from ledare.layout.routing.lowering.array_conformance import read_arrays
 from ledare.layout.statements import LeastSpaces
-from ledare.layout.stick.diagram import DiagramError, DiagramLayout, DrawingRefused
+from ledare.layout.stick.diagram import DiagramError
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from tools.python.shard import Shard

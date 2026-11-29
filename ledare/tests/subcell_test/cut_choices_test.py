@@ -41,6 +41,7 @@ from python.runfiles import runfiles
 
 from ledare import parameters
 from ledare.layout import child_cells, references
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram, diagram_choices
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.choices_testing import ChoicesChecks, definition, places
@@ -130,7 +131,7 @@ class ChoicesTest(ChoicesChecks):
             if a.startswith(f"--parameters-file={_PDK}=")
         ]
         layout = references.resolve(reference, _located)
-        assert isinstance(layout, diagram.DiagramLayout), layout
+        assert isinstance(layout, diagram_drawer.DiagramLayout), layout
         pdk = pdk_lib.load(_PDK)
         params = parameters.read_binary(
             _located(given), layout.schematic.parameters_type, given

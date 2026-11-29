@@ -1,9 +1,9 @@
 """A procedural layout drawn by the build's steps in a test's process, as
-`ScriptLayout.drawn` draws it (script_layout.py, `drawn_by_program`), with
+`ScriptLayout.drawn` draws it (script_drawer.py, `drawn_by_program`), with
 a test's edits of the files that one step hands the next
-(stick/edited_steps.py's `TestEdits`): the rows' declarations that the host
+(drawers/diagram_edits.py's `TestEdits`): the rows' declarations that the host
 wrote, edited, and the rows placed again from them in the process, as
-the drawing program places them again (diagram.py's `placed_rows`, the
+the drawing program places them again (diagram_drawer.py's `placed_rows`, the
 rows' Rust, no Python `Layout`), since the host placed them at the gaps that the
 script gave; and statements added to the `Expanded` that the drawing
 program states. The host's `Expanded` stays as it wrote it, of the rows at
@@ -23,30 +23,31 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ledare.layout.child_cells import ChildCells
-from ledare.layout.errors import LayoutError
-from ledare.layout.procedural import script_layout
-from ledare.layout.stick import diagram
-from ledare.layout.stick.edited_steps import (
+from ledare.layout.drawers import diagram_drawer, script_drawer
+from ledare.layout.drawers.diagram_edits import (
     TestEdits,
     declarations_edited,
     expanded_edited,
     no_subcells,
 )
+from ledare.layout.errors import LayoutError
+from ledare.layout.procedural import script_layout
+from ledare.layout.stick import diagram
 from ledare.pdk.pdk import Pdk
 
 
 def drawn_with_test_edits(
-    drawer: script_layout.ScriptLayout,
+    drawer: script_drawer.ScriptLayout,
     parameters: Message,
     pdk: Pdk,
     edits: TestEdits,
     children: ChildCells | None = None,
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """`drawer`'s layout at `parameters` on `pdk`, given `children`, drawn
     as `ScriptLayout.drawn` draws one without subcells, by the build's
     steps, the drawing program's drawing among them, and read back from what
     it wrote, with `edits` (`TestEdits`): the host's declarations edited,
-    the rows placed again from them in the process (`diagram.placed_rows`) and the
+    the rows placed again from them in the process (`diagram_drawer.placed_rows`) and the
     drawing program given both, and the statements before the `Expanded`'s.
     A LayoutError, as `drawn`'s, of a drawer with no drawing program, and of
     subcells (`no_subcells`)."""
@@ -54,7 +55,7 @@ def drawn_with_test_edits(
     if drawer.draw_program is None:
         raise LayoutError(f"{script.block}: a test's edits need the drawing program")
     block = drawer.schematic(parameters, pdk)
-    missing = diagram.missing_children(block, children)
+    missing = diagram_drawer.missing_children(block, children)
     if missing:
         raise LayoutError(
             f"{script.block}: {block.name} places {', '.join(missing)}, whose cells "
@@ -71,14 +72,14 @@ def drawn_with_test_edits(
             drawer.host, script, variant, work, plan, drawer.subcell_depth, parts
         )
         no_subcells(diagram.levels(plan, drawer.subcell_depth), script.block)
-        variant_words = diagram.drawing_variant(
+        variant_words = diagram_drawer.drawing_variant(
             script,
             variant,
-            diagram.parameters_text(
+            diagram_drawer.parameters_text(
                 variant, parameters, work / "drawing_parameters.txtpb"
             ),
         )
-        child_words = diagram.children_given(children, work)
+        child_words = diagram_drawer.children_given(children, work)
         level_one = work / "level_1_cells"
         level_one.mkdir()
         outputs = script_layout.evaluated(
@@ -95,7 +96,7 @@ def drawn_with_test_edits(
         )
         declarations_edited(outputs.declarations, edits)
         rows = work / "placed_rows.binpb"
-        placed = diagram.placed_rows(
+        placed = diagram_drawer.placed_rows(
             script,
             variant,
             outputs.declarations,
@@ -107,7 +108,7 @@ def drawn_with_test_edits(
         expanded_edited(outputs.expanded, edits)
         drawn = work / "drawn"
         drawn.mkdir()
-        diagram.run_drawing(
+        diagram_drawer.run_drawing(
             drawer.draw_program,
             [
                 "draw",
@@ -118,14 +119,14 @@ def drawn_with_test_edits(
                 f"--statements={outputs.statements}",
                 f"--rows={rows}",
                 f"--expanded={outputs.expanded}",
-                *diagram.block_outputs(drawn, choices=False),
+                *diagram_drawer.block_outputs(drawn, choices=False),
                 *child_words,
             ],
         )
-        return diagram.read_drawn(
+        return diagram_drawer.read_drawn(
             drawn,
             block,
-            diagram.drawn_tech(pdk, outputs.statements),
+            diagram_drawer.drawn_tech(pdk, outputs.statements),
             rows,
             placed,
             outputs.expanded,

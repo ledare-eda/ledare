@@ -16,8 +16,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.layout.drawers import script_drawer
 from ledare.layout.geometry import Rect
-from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -56,7 +56,7 @@ diode_direct_export = schematic_script(
 
 class DiodeDirectExportTest(unittest.TestCase):
     def test_direct_terminal_exports_finish_on_both_pdks(self) -> None:
-        layout = script_layout.ScriptLayout(
+        layout = script_drawer.ScriptLayout(
             diode_direct_export,
             diagram.Diagram(
                 _Files.script,

@@ -1,13 +1,13 @@
-"""The cases' rows as a drawer places them in its process (diagram.py's
-`placed_rows`, the rows' extension, the same Rust as the build's rows step),
-held to the build's rows step, place_rows, on the same inputs
-(stick/rows_parity.py), so that the drawer's path, which no build action
-takes, can't drift from the build's: every frames case's, frames side by
-side, on each PDK that it draws on, byte for byte; and the dummies' `two`
-refused on each PDK at a tap distance that its row's far end doesn't meet,
-in place_rows' words, a DiagramError at the stage "placement". Each drawing
-is stopped once its rows are placed, before the expansion, as what the two
-place is all that the test reads.
+"""The cases' rows as a drawer places them in its process
+(diagram_drawer.py's `placed_rows`, the rows' extension, the same Rust as
+the build's rows step), held to the build's rows step, place_rows, on the
+same inputs (drawers/rows_parity.py), so that the drawer's path, which no
+build action takes, can't drift from the build's: every frames case's,
+frames side by side, on each PDK that it draws on, byte for byte; and the
+dummies' `two` refused on each PDK at a tap distance that its row's far end
+doesn't meet, in place_rows' words, a DiagramError at the stage "placement".
+Each drawing is stopped once its rows are placed, before the expansion, as
+what the two place is all that the test reads.
 
     rows_parity_test --place-rows=<rlocation of place_rows> <the cases' files>
 """
@@ -23,8 +23,9 @@ from unittest import mock
 
 from python.runfiles import runfiles
 
+from ledare.layout.drawers import rows_parity
 from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance
-from ledare.layout.stick import diagram, rows_parity
+from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.pdk import pdk as pdk_lib
 

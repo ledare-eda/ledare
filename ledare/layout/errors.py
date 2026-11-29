@@ -3,8 +3,8 @@
 lowering, which read it here, apart from layout.py; and the lowering's
 program's own fault, which lowered.py raises of the program that it runs
 and a drawer raises again of the drawing program's record of it
-(stick/diagram.py, `_raised`), here so that a drawer needs no lowered.py at
-run time (proposals/layout_in_rust.md, step 8)."""
+(drawers/diagram_drawer.py, `_raised`), here so that a drawer needs no
+lowered.py at run time (proposals/layout_in_rust.md, step 8)."""
 
 
 class LayoutError(ValueError):

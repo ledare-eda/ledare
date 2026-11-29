@@ -1,16 +1,16 @@
 """The resistor-load preamplifier's layout, drawn from its stick diagram
 (resistor_preamp.stk): its pins reach the edges that its schematic
 declares in the cell that its layout action drew; and, drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), each of the loads' terminals is left on m2 by one
-landing of two cuts, vdd's strap spans strap to strap as wide as the
-parameters state and the outputs' as wide as the diagram states, a parent
-reaches every pin from outside the cell that the build drew (a diagram
-parent each net's only pin, a procedural script parent both of each
-supply's), its
-`require`s refuse the tail ratio and finger counts that it isn't written
-for and parameters without a vdd width, it draws other sizes, and the rows
-refuse longer bias devices, as the written order or the tap distance does.
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), each of the
+loads' terminals is left on m2 by one landing of two cuts, vdd's strap spans
+strap to strap as wide as the parameters state and the outputs' as wide as
+the diagram states, a parent reaches every pin from outside the cell that
+the build drew (a diagram parent each net's only pin, a procedural script
+parent both of each supply's), its `require`s refuse the tail ratio and
+finger counts that it isn't written for and parameters without a vdd width,
+it draws other sizes, and the rows refuse longer bias devices, as the
+written order or the tap distance does.
 
 What the layout draws is pinned by the block's layout golden. The tests
 of Ledare that use the diagram are in framework_tests.
@@ -40,8 +40,8 @@ from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.geometry import Rect
-from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -77,13 +77,15 @@ def params() -> ResistorPreampParameters:
     return resistor_preamp_parameters.parameters(_PDK)
 
 
-def _layout() -> diagram.DiagramLayout:
+def _layout() -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, afresh: a `DiagramLayout`
     keeps each cell that it draws."""
-    return diagram.DiagramLayout(resistor_preamp, _Files.diagram, _Files.programs)
+    return diagram_drawer.DiagramLayout(
+        resistor_preamp, _Files.diagram, _Files.programs
+    )
 
 
-def _draw(p: ResistorPreampParameters) -> diagram.DrawnLayout:
+def _draw(p: ResistorPreampParameters) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram at `p`."""
     return _layout().draw(p, pdks.load(_PDK))
 
@@ -95,7 +97,7 @@ def _built_cell() -> Cell:
 
 
 @functools.cache
-def _drawn() -> diagram.DrawnLayout:
+def _drawn() -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram at its parameters."""
     return _draw(params())
 
@@ -347,9 +349,9 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         pdk = pdks.load(_PDK)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
         children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
-        drawn = diagram.DiagramLayout(parent, _Files.parent, _Files.programs).draw(
-            params(), pdk, children
-        )
+        drawn = diagram_drawer.DiagramLayout(
+            parent, _Files.parent, _Files.programs
+        ).draw(params(), pdk, children)
         joined = ("inp", "inn", "outp", "outn", "ibias")
         own = {s.net for s in drawn.cell.shapes if s.layer == "m4"}
         self.assertEqual(own, set(joined))
@@ -371,7 +373,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         pdk = pdks.load(_PDK)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
         children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
-        drawn = script_layout.ScriptLayout(
+        drawn = script_drawer.ScriptLayout(
             parent,
             _Files.supply_parent,
             _Files.host,

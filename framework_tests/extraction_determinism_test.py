@@ -23,6 +23,7 @@ from python.runfiles import runfiles
 from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.strongarm import strongarm
 from ledare.layout import extraction_check, gds
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -50,7 +51,7 @@ class ExtractionDeterminismTest(unittest.TestCase):
         stick, descriptors, declarations, expand, pdk_descriptors, draw = map(
             file, STICK
         )
-        drawn = diagram.DiagramLayout(
+        drawn = diagram_drawer.DiagramLayout(
             strongarm,
             diagram.Diagram(
                 stick,

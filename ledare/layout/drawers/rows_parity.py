@@ -1,4 +1,4 @@
-"""A drawer's rows step held to the build's (diagram.py's `placed_rows`, the
+"""A drawer's rows step held to the build's (diagram_drawer.py's `placed_rows`, the
 rows' extension, against place_rows, the program of the build's rows step):
 within `held`, each rows step that a drawer runs in its process is run
 again by place_rows, on the same inputs, written as the build gives them,
@@ -22,6 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 from ledare.layout.child_cells import ChildCells
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.model import part_pb2
 from ledare.layout.rows import placement_pb2
 from ledare.layout.stick import diagram
@@ -29,7 +30,7 @@ from ledare.layout.stick import diagram
 
 @contextmanager
 def held(test: unittest.TestCase, place_rows: Path) -> Iterator[list[str]]:
-    """Within it, each rows step that a drawer runs (`diagram.placed_rows`)
+    """Within it, each rows step that a drawer runs (`diagram_drawer.placed_rows`)
     run by `place_rows` too, the build's program, on the same inputs: the
     variant's files, its parameters' header (all that it reads of their
     text), the declarations and the statements, the children's cells, a
@@ -43,7 +44,7 @@ def held(test: unittest.TestCase, place_rows: Path) -> Iterator[list[str]]:
     of what it placed, "<block>" or the subcell's name, then ": placed" or
     ": refused", or "<script>: not held", for the test to check that it held
     the steps that it meant to."""
-    run = diagram.placed_rows
+    run = diagram_drawer.placed_rows
     found: list[str] = []
 
     def both(
@@ -115,7 +116,7 @@ def held(test: unittest.TestCase, place_rows: Path) -> Iterator[list[str]]:
         found.append(f"{what}: refused")
         raise refused.exception
 
-    with mock.patch.object(diagram, "placed_rows", both):
+    with mock.patch.object(diagram_drawer, "placed_rows", both):
         yield found
 
 
@@ -140,7 +141,7 @@ def place_rows_ran(
     subcells: Sequence[placement_pb2.Subcell] = (),
 ) -> PlaceRowsRan:
     """`place_rows`, the build's program, run on the inputs of a drawer's
-    rows step (`diagram.placed_rows`'s), as the build's rows step is given
+    rows step (`diagram_drawer.placed_rows`'s), as the build's rows step is given
     them (`_line`), writing its rows into a directory of its own."""
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -165,14 +166,14 @@ def held_to_build(
     test: unittest.TestCase, draw: Callable[[], object], built: Sequence[Path]
 ) -> list[str]:
     """`draw`, a drawer's drawing of a block that the build draws, each rows
-    step that it runs (`diagram.placed_rows`) held byte for byte to the rows
+    step that it runs (`diagram_drawer.placed_rows`) held byte for byte to the rows
     that the build's rows step wrote of the same scope, among `built`, the
     files of the layout's `_stick` group: the block's
     `<name>_stick_rows.binpb`, and a subcell's `<def>/rows.binpb` of its
     level's `<name>_stick_level_<k>_work`. So the drawer's path is held end
     to end to the build's, the inputs that it writes among it. Each scope
     held, "<block>" or "level_<k>/<def>", sorted."""
-    run = diagram.placed_rows
+    run = diagram_drawer.placed_rows
     placed: dict[str, bytes] = {}
 
     def kept(
@@ -196,7 +197,7 @@ def held_to_build(
         placed[scope] = output.read_bytes()
         return found
 
-    with mock.patch.object(diagram, "placed_rows", kept):
+    with mock.patch.object(diagram_drawer, "placed_rows", kept):
         draw()
     for scope, data in placed.items():
         if scope == "<block>":

@@ -32,6 +32,8 @@ from unittest import mock
 from ledare.layout import statements_messages
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import graph_messages
@@ -42,9 +44,7 @@ from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows as PlacedRows
 from ledare.layout.statements import Widened
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from tools.python import sharded_unittest
@@ -68,7 +68,7 @@ def drawn(
     pdk: str,
     change: Change | None = None,
     placing: Placing | None = None,
-) -> tuple[diagram.DrawnLayout, Drawn]:
+) -> tuple[diagram_drawer.DrawnLayout, Drawn]:
     """The case ``name`` drawn on ``pdk`` and finished by the drawing
     program, with what ``change`` changes of its expansion and ``placing``
     of its rows' declarations, edited between the steps (`Fixture.edited`):
@@ -473,7 +473,7 @@ class RailsTest(unittest.TestCase):
         def placing(declared: Declarations) -> None:
             declared.frames[0].gaps[0].at_least = 0
 
-        run = diagram.run_drawing
+        run = diagram_drawer.run_drawing
         requests: list[placement_pb2.PlaceRequest] = []
 
         def kept(
@@ -490,7 +490,7 @@ class RailsTest(unittest.TestCase):
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 requests.clear()
-                with mock.patch.object(diagram, "run_drawing", kept):
+                with mock.patch.object(diagram_drawer, "run_drawing", kept):
                     found = drawn("arrays", pdk, placing=placing)[0]
                 first = found.placed
                 again, written = found.rows, found.lowered_rows
@@ -529,7 +529,7 @@ class RailsTest(unittest.TestCase):
         def placing(declared: Declarations) -> None:
             declared.frames[0].gaps[0].at_least = 0
 
-        run = diagram.run_drawing
+        run = diagram_drawer.run_drawing
         requested: list[bool] = []
 
         def moved(
@@ -546,7 +546,7 @@ class RailsTest(unittest.TestCase):
         for pdk in _PDKS:
             with (
                 self.subTest(pdk=pdk),
-                mock.patch.object(diagram, "run_drawing", moved),
+                mock.patch.object(diagram_drawer, "run_drawing", moved),
                 self.assertRaisesRegex(
                     LayoutError, r"aren't those that its request to place them again"
                 ),
@@ -570,7 +570,7 @@ class RefusalsTest(unittest.TestCase):
             # diagram states exactly, at the wires' width alone.
             declared.frames[0].gaps[0].nm = 2400
 
-        with self.assertRaises(diagram.DrawingRefused) as raised:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             drawn("neighbours", "gf180mcuD", placing=placing)
         self.assertIsInstance(raised.exception.lowering, ConstraintError)
         message = str(raised.exception)

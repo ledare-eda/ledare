@@ -27,6 +27,7 @@ py_proto_library(
     visibility = [
         "//ledare/layout:__pkg__",
         "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/drawers:__pkg__",
         "//ledare/layout/stick:__pkg__",
     ],
     deps = [":drawn_proto"],
@@ -68,6 +69,17 @@ ledare_block(
         "//ledare/sweep:__pkg__",
     ],
     deps = [":drawn_py_pb2"],
+)
+
+# The block's schematic alone, its code without its layout, which the
+# drawers' tests take (//ledare/layout/drawers): `name_schematic_code` is
+# private to the package, and the block itself carries the drawing program
+# (`_draw`), which drawers/ may not take.
+py_library(
+    name = "drawn_schematic_alone",
+    testonly = True,
+    visibility = ["//ledare/layout/drawers:__pkg__"],
+    deps = [":drawn_schematic_code"],
 )
 
 # A declared variant of the block, which its diagram draws at the variant's
@@ -381,6 +393,7 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
         "//ledare/layout/draw:draw_placed_py_pb2",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
@@ -937,6 +950,7 @@ py_test(
         ":drawn",
         "//ledare:parameters",
         "//ledare/layout:references",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
@@ -976,8 +990,9 @@ py_test(
         ":drawn",
         "//ledare:parameters",
         "//ledare/layout:references",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:rows_parity",
         "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:rows_parity",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",

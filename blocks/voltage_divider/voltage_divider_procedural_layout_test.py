@@ -34,8 +34,9 @@ from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import parameters
 from ledare.layout import child_cells
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.script_drawer import ScriptLayout
 from ledare.layout.geometry import Rect
-from ledare.layout.procedural.script_layout import ScriptLayout
 from ledare.layout.stick import diagram
 from ledare.layout.stick.diagram import Diagram
 from ledare.pdk import pdk as pdks
@@ -87,11 +88,11 @@ def script_layout() -> ScriptLayout:
     )
 
 
-def parent_layout() -> diagram.DiagramLayout:
+def parent_layout() -> diagram_drawer.DiagramLayout:
     """What draws the test's parent of the divider from its diagram
     (voltage_divider_parent.stk), from the cells that the
     divider's script drew."""
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         parent,
         Diagram(
             _runfile(_ARGUMENTS.parent),

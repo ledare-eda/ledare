@@ -44,6 +44,7 @@ from framework_tests import stick_layouts
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
@@ -90,10 +91,10 @@ def _saved(text: str, name: str) -> Path:
     return path
 
 
-def _preamp(path: Path) -> diagram.DiagramLayout:
+def _preamp(path: Path) -> diagram_drawer.DiagramLayout:
     """The preamplifier drawn from the diagram at `path` by the build's
     steps in the test's process (`DiagramLayout`)."""
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         preamp,
         diagram.Diagram(
             path,
@@ -389,7 +390,7 @@ class VoltageDividerTest(unittest.TestCase):
                 self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
                 # The drawing program's refusal, in the words of the
                 # Python's ConstraintError, which the report draws by.
-                with self.assertRaises(diagram.DrawingRefused) as raised:
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                     _preamp(path).draw(
                         preamp_parameters.parameters("gf180mcuD"),
                         pdks.load("gf180mcuD"),
@@ -437,7 +438,7 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertIn("reached its conflict limit, 1 conflicts", found.outcome.message)
         places = [(p.name, p.line, p.column) for p in found.outcome.places]
         self.assertIn(("native.vss.rail", 83, 17), places)
-        with self.assertRaises(diagram.DrawingRefused) as raised:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _preamp(path).drawn(
                 preamp_parameters.parameters("gf180mcuD"),
                 pdks.load("gf180mcuD"),
@@ -480,7 +481,7 @@ class VoltageDividerTest(unittest.TestCase):
             )
         )
         refused = outcome.error
-        assert isinstance(refused, diagram.DrawingRefused), refused
+        assert isinstance(refused, diagram_drawer.DrawingRefused), refused
         self.assertEqual(
             (refused.stage, refused.refusal_class), (DrawFailure.FINISH, "")
         )
@@ -533,7 +534,7 @@ class VoltageDividerTest(unittest.TestCase):
             )
         )
         refused = outcome.error
-        assert isinstance(refused, diagram.DrawingRefused), refused
+        assert isinstance(refused, diagram_drawer.DrawingRefused), refused
         self.assertEqual(
             (refused.stage, refused.refusal_class), (DrawFailure.LOWERING, "")
         )
