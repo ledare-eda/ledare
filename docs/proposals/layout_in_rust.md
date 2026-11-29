@@ -3246,18 +3246,28 @@ Each MR's hand-in bar, for its review's findings:
         outputs SHA-256 identical, plus every judge, reading, table, and sweep
         test.
 
-    - **19e, remaining `argparse` ports (planned):** move the remaining
-      `argparse` ports onto `lexopt`: on the sign-off side
-      `ledare/signoff/program/main.rs`,
+    - **19e, remaining `argparse` ports:** move the remaining `argparse` ports
+      onto `lexopt`: on the sign-off side `ledare/signoff/program/main.rs`,
       `ledare/signoff/symmetry/symmetry_report.rs`,
       `ledare/signoff/matching/matching_report.rs`,
       `ledare/signoff/pool_program.rs`, `ledare/signoff/drc/adapt.rs`, and
       `ledare/signoff/lvs/lvs_main.rs` (`answers_tests/answers.rs` already
       delegates to `reading_tests/command.rs`, moved in 19d-1); on the layout
-      side `ledare/layout/golden/block_golden.rs`,
-      `ledare/layout/routing/lowering/program/lower.rs`, and
-      `ledare/layout/extraction/extract_main.rs`; and `ledare/exceptions/cli.rs`
-      (`exceptions_extract`).
+      side `ledare/layout/golden/block_golden.rs` (19e-L2),
+      `ledare/layout/extraction/extract_main.rs` (19e-L3), and
+      `ledare/layout/routing/lowering/program/lower.rs` (19e-L4):
+
+      - **19e-L1, done:** replaced `ledare/exceptions/cli.rs`
+        (`exceptions_extract`)'s argparse loop and negative-number heuristic
+        with `@crates//:lexopt` (strict `--flag=value`, keeping `@<argfile>`
+        expansion and `-h`/`--help` printing usage and exiting 0; keeping
+        filesystem paths as raw `OsStr`/`PathBuf`, checking UTF-8 on data
+        fields, quoting missing or unreadable argument-file paths with `{:?}`,
+        and refusing `-h=x`, `--help=x`, `-hx`, `-hh`, `--flag value`, `--`, and
+        missing required flags with two-line `usage:` /
+        `exceptions_extract: error:` stderr and exit 2); updated
+        `ledare/exceptions/tests.rs` and restructured the native-Rust-programs
+        decision in `docs/decisions/layout_library.md` into per-program bullets.
 
 ### Follow-ups
 

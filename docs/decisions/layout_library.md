@@ -774,64 +774,58 @@ buffering, surrogate-escape error formatting, `pathlib` normalization, and
 frozen Unicode 15.0.0 character tables) is brittle to keep and couples unrelated
 packages to `ledare/layout/compat`. The programs parse their arguments with
 `lexopt` and write their own usage and error lines, rather than porting
-CPython's `argparse`. Step 19c-1 retires only the startup and text-I/O shims in
-sign-off's reading-test programs (`ledare/signoff/reading_tests`,
-`ledare/signoff/answers_tests`): they read and write UTF-8 directly on Rust's
-standard streams, ignore CPython's startup and text-I/O environment variables,
-and use `signoff_items::DEFAULT_MAX_DIGITS` without consulting
-`PYTHONINTMAXSTRDIGITS`. Step 19c-3 extends this to
-`ledare/layout/stick/stick_steps.rs` (and `stick_expand.rs`'s `args_os()` /
-`OsStr` file opens and non-UTF-8 data-argument refusal): `stick_steps` ignores
-CPython's startup, text-I/O, and locale environment variables, writes UTF-8
-directly without exit-120 shutdown buffering, uses `Path`/`PathBuf` as given and
-opens files by `OsStr` without `pathlib` normalization, formats non-UTF-8 paths
-and arguments with lossy U+FFFD (and Rust `{:?}` quoting for file errors) in
-messages only while refusing non-UTF-8 data arguments (`--block`, `--variant`,
-`--pdk`, `--pdks`) as not UTF-8, parses `--subcell-depth` as a signed ASCII
-`i64` (refusing out-of-range values), reports UTF-8 decode failures in Rust's
-`Utf8Error` wording, and sorts `called_parts` entries by `OsStr`
-(`file_name()`). `stick_steps`'s arguments still go through the shared
-`stick_arguments.rs` parser, which keeps two CPython behaviours until 19c-4
-retires it: surrogate escapes (`\udcXX`) in its refusals, and Python's `int`
-grammar on any `--subcell-depth` value before the last (a single non-ASCII or
-underscore value is refused by `int_of`, whereas
-`--subcell-depth=1_0 --subcell-depth=2` lets the second overwrite the first
-before `int_of` runs). Step 19d-1 replaces
-`ledare/signoff/reading_tests/command.rs`'s CPython `argparse.py` port with a
-`lexopt`-based `--option=value` parser (keeping `@<rlocation>` argument files
-expanded in `program::command_line` and `-h`/`--help` refused with usage and
-exit 2), retiring prefix abbreviations, `--flag value`, `--`, chained short
-flags, Unicode `-١` negative-number matching, and `COLUMNS` / terminal-width
-wrapping. Step 19d-2 replaces `ledare/signoff:python_runfiles_rust` with
-`@rules_rust//rust/runfiles` (plus a small `mkdtemp` helper in `report_files.rs`
-using `TEST_TMPDIR` then `std::env::temp_dir()`), retiring the `rules_python`
-runfiles port, `posixpath.normpath`, `tempfile.mkdtemp`, and CPython's chunked
-`UnicodeDecodeError` manifest wording. Step 19d-3a retires
-`ledare/signoff:python_os_rust` (`fs_words`, `fs_repr`, `pathlib`, `os_error`)
-from the judge, table, and DRC crates (`report_files`, `argument_files`,
-`reading_tests`, `answers_tests`, `table`, `drc/klayout_report`, `drc/adapt`,
-plus `drc/adapter`'s `pathlib.Path.name` port and `answers_tests/drc`'s
-`PosixPath`/`<DirEntry>` error reprs), opening paths as given by `OsStr`,
-formatting non-UTF-8 paths and arguments with lossy U+FFFD (and `{:?}` quoting
-where embedded newlines could split a diagnostic), and reporting I/O errors in
-Rust's `<path>: <error>` wording under Python's matching `OSError` subclass
-name. The drawing crate, `model/child_cells.rs`, and the shared
-`stick_arguments.rs` and `stick_failures.rs` helpers still keep
-`compat/python_text`'s startup, text-I/O, surrogate-escape, `pathlib`, and
-Unicode 15.0.0 quirks until step 19c-4 retires them
-(proposals/layout_in_rust.md, step 19); sign-off's action programs (`program`,
-`pool_program`, `matching_report`, `symmetry_report`) still keep
-`ledare/signoff:python_os_rust` until step 19d-3b retires and deletes it, frozen
-Unicode 15.0.0 digit tables in `ledare/signoff:items_rust`
-(`ledare:python_digits_rust`, also used by `python_float` and
-`circuit/net_names`) and sign-off's `surrogatepass` strings
-(`ledare:python_str_rust`) stay until steps 19d-4 to 19d-6 retire them, and the
-remaining `argparse` ports in sign-off's, layout's, and exceptions' programs
-move to `lexopt` in step 19e. *Rejected:* keeping CPython 3.12's startup,
-text-I/O, and Unicode 15.0.0 shims in Rust (retains brittle interpreter quirks
-for native binaries that no longer stand in for Python scripts, and breaks
-whenever a dependency updates Unicode); chasing later CPython releases' tables
-and startup checks (unending churn for behavior no block build depends on).
+CPython's `argparse`. *Rejected:* keeping CPython 3.12's startup, text-I/O, and
+Unicode 15.0.0 shims in Rust (retains brittle interpreter quirks for native
+binaries that no longer stand in for Python scripts, and breaks whenever a
+dependency updates Unicode); chasing later CPython releases' tables and startup
+checks (unending churn for behavior no block build depends on).
+
+- **Sign-off reading-test programs** (`ledare/signoff/reading_tests`,
+  `ledare/signoff/answers_tests`; steps 19c-1, 19d-1, 19d-2, 19d-3a): read and
+  write UTF-8 directly on Rust's standard streams, ignore CPython's startup and
+  text-I/O environment variables, and use `signoff_items::DEFAULT_MAX_DIGITS`
+  without consulting `PYTHONINTMAXSTRDIGITS`; parse arguments in
+  `reading_tests/command.rs` on `lexopt` as strict `--option=value` (keeping
+  `@<rlocation>` argument files expanded in `program::command_line` and
+  `-h`/`--help` refused with usage and exit 2, without prefix abbreviations,
+  `--flag value`, `--`, chained short flags, Unicode `-١` negative-number
+  matching, or `COLUMNS`/terminal-width wrapping); locate runfiles with
+  `@rules_rust//rust/runfiles` (plus a small `mkdtemp` helper in
+  `report_files.rs` using `TEST_TMPDIR` then `std::env::temp_dir()`); open paths
+  as given by `OsStr` without `pathlib` normalization, format non-UTF-8 paths
+  and arguments with lossy U+FFFD (and `{:?}` quoting where embedded newlines
+  could split a diagnostic), and report I/O errors in Rust's `<path>: <error>`
+  wording under Python's matching `OSError` subclass name.
+- **Sign-off judge, table, and DRC crates** (`report_files`, `argument_files`,
+  `table`, `drc/klayout_report`, `drc/adapt`, `drc/adapter`, `program/files`;
+  steps 19d-2, 19d-3a): locate runfiles with `@rules_rust//rust/runfiles` and
+  create temporary directories with `report_files.rs`'s `mkdtemp` helper; open
+  paths as given by `OsStr` without `pathlib` normalization (using
+  `Path::file_name()` in `drc/adapter`), format non-UTF-8 paths and arguments
+  with lossy U+FFFD (and `{:?}` quoting where embedded newlines could split a
+  diagnostic), and report I/O errors in Rust's `<path>: <error>` wording under
+  Python's matching `OSError` subclass name.
+- **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
+  `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
+  startup, text-I/O, and locale environment variables, write UTF-8 directly
+  without exit-120 shutdown buffering, use `Path`/`PathBuf` as given and open
+  files by `OsStr` without `pathlib` normalization, format non-UTF-8 paths and
+  arguments with lossy U+FFFD (and Rust `{:?}` quoting for file errors) in
+  messages only while refusing non-UTF-8 data arguments (`--block`, `--variant`,
+  `--pdk`, `--pdks`) as not UTF-8, parse `--subcell-depth` as a signed ASCII
+  `i64` (refusing out-of-range values), report UTF-8 decode failures in Rust's
+  `Utf8Error` wording, and sort `called_parts` entries by `OsStr`
+  (`file_name()`).
+- **`exceptions_extract`** (`ledare/exceptions/cli.rs`; step 19e-L1): parses
+  arguments on `@crates//:lexopt` strictly as `--flag=value`, keeping
+  `@<argfile>` expansion and `-h`/`--help` printing usage and exiting 0, while
+  refusing `-h=x`, `--help=x`, `-hx`, `-hh`, `--flag value`, `--`, and the
+  negative-number heuristic with two-line `usage:` /
+  `exceptions_extract: error:` stderr and exit 2; keeps filesystem paths
+  (`@<argfile>`, `--file`, and the path fields of `--out-check`,
+  `--out-guidelines`, and `--out-opt-out`) as raw `OsStr`/`PathBuf`, checks
+  UTF-8 on data fields, and quotes missing or unreadable argument-file paths
+  with `{:?}`.
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer

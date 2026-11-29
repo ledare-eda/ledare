@@ -3737,24 +3737,51 @@ fn cli_reader_and_io_error_handling() {
     let mut stderr = Vec::new();
     assert_eq!(cli::run(&bad_out_guide, &mut stderr), 2);
 
-    // Unknown flag & space-separated flag form.
-    let mut stderr = Vec::new();
-    assert_eq!(cli::run(&["--bogus=1".to_string()], &mut stderr), 2);
-    let space_out = root.join("space_drc.binpb");
-    let mut space_args = vec![
-        "--file".to_string(),
-        valid_src.display().to_string(),
-        "--target".to_string(),
-        "t".to_string(),
-        "--reader".to_string(),
-        "t|gf180mcuD|1|1".to_string(),
-    ];
-    space_args.extend(cli_metadata_args());
-    space_args.push("--out-check".to_string());
-    space_args.push(format!("gf180mcuD|drc|{}", space_out.display()));
-    let mut stderr = Vec::new();
-    assert_eq!(cli::run(&space_args, &mut stderr), 0);
-    assert!(space_out.exists());
+    // Unknown flag, missing required flags, help forms, `--`, and strict
+    // `--flag=value` enforcement.
+    let assert_usage_err = |argv: &[&str], expected_err: &str| {
+        let mut stderr = Vec::new();
+        let strings: Vec<String> = argv.iter().map(|s| (*s).to_string()).collect();
+        assert_eq!(cli::run(&strings, &mut stderr), 2, "argv={argv:?}");
+        let printed = String::from_utf8_lossy(&stderr);
+        let lines: Vec<&str> = printed.lines().collect();
+        assert_eq!(
+            lines.len(),
+            2,
+            "expected two-line usage/error, got: {printed:?}"
+        );
+        assert!(
+            lines[0].starts_with("usage: exceptions_extract "),
+            "line 0: {:?}",
+            lines[0]
+        );
+        assert_eq!(
+            lines[1],
+            format!("exceptions_extract: error: {expected_err}"),
+            "argv={argv:?}"
+        );
+    };
+    assert_usage_err(&["--bogus=1"], "unexpected option \"--bogus\"");
+    assert_usage_err(&["-x"], "unexpected option \"-x\"");
+    assert_usage_err(&["extra"], "unexpected argument \"extra\"");
+    assert_usage_err(&["--"], "unexpected argument \"--\"");
+    assert_usage_err(&["--file", "x"], "--file requires --file=<value>");
+    assert_usage_err(&["--target"], "--target requires --target=<value>");
+    assert_usage_err(&[], "missing --file, --target");
+    assert_usage_err(&["--file=x"], "missing --target");
+    assert_usage_err(&["--target=t"], "missing --file");
+    for bad_help in ["-h=x", "--help=x", "-hx", "-hh"] {
+        assert_usage_err(&[bad_help], "-h/--help does not take a value");
+    }
+    for help in ["-h", "--help"] {
+        let mut stderr = Vec::new();
+        assert_eq!(cli::run(&[help.to_string()], &mut stderr), 0, "help={help}");
+        let printed = String::from_utf8_lossy(&stderr);
+        assert!(
+            printed.starts_with("usage: exceptions_extract "),
+            "help={help}, stderr={printed:?}"
+        );
+    }
 }
 
 #[test]
@@ -3900,14 +3927,14 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
         );
     }
 
-    // Space-separated flag followed by another option (long or short) must
-    // exit 2 (missing value), not treat the option as a filename and exit 1.
-    for next_flag in ["--target=t", "-x", "-h"] {
+    // Space-separated `--file <next>` is always refused (exit 2), including
+    // negative numbers like `-1` (no argparse negative-number heuristic).
+    for next_tok in ["--target=t", "-x", "-h", "-1"] {
         let mut stderr = Vec::new();
         let code = cli::run(
             &[
                 "--file".to_string(),
-                next_flag.to_string(),
+                next_tok.to_string(),
                 "--target=t".to_string(),
                 "--reader=t|gf180mcuD|1|1".to_string(),
             ],
@@ -3916,23 +3943,22 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
         assert_eq!(
             code,
             2,
-            "next_flag={next_flag}, stderr: {}",
+            "next_tok={next_tok}, stderr: {}",
             String::from_utf8_lossy(&stderr)
         );
         assert!(
-            String::from_utf8_lossy(&stderr).contains("expected one argument"),
-            "next_flag={next_flag}, stderr: {}",
+            String::from_utf8_lossy(&stderr)
+                .contains("exceptions_extract: error: --file requires --file=<value>"),
+            "next_tok={next_tok}, stderr: {}",
             String::from_utf8_lossy(&stderr)
         );
     }
 
-    // Negative-number tokens like `-1` are accepted as space-separated flag
-    // values (matching Python argparse), not rejected as options.
+    // Values starting with `-` work when attached with `=`: `--file=-1` tries
+    // to read file `-1` and fails with exit 1 naming `-1:`.
     let mut neg_args = vec![
-        "--file".to_string(),
-        "-1".to_string(),
-        "--target".to_string(),
-        "t".to_string(),
+        "--file=-1".to_string(),
+        "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
     neg_args.extend(cli_metadata_args());
@@ -3941,7 +3967,7 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
     assert_eq!(
         neg_code,
         1,
-        "`--file -1` should try to read `-1` (exit 1), stderr: {}",
+        "`--file=-1` should try to read `-1` (exit 1), stderr: {}",
         String::from_utf8_lossy(&stderr)
     );
     assert!(
@@ -3992,16 +4018,139 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
         "closest manifest prefix via apparent repo must not fall back to broader prefix"
     );
 
-    // Non-UTF-8 argv entry returns exit code 2 cleanly without panicking.
+    // Missing `@` argument files quote their path with `{:?}` so a literal
+    // newline and a literal `\n` sequence print distinctly on two lines.
+    {
+        let mut stderr_nl = Vec::new();
+        let mut stderr_bs = Vec::new();
+        assert_eq!(cli::run(&["@missing\nfile".to_string()], &mut stderr_nl), 2);
+        assert_eq!(
+            cli::run(&["@missing\\nfile".to_string()], &mut stderr_bs),
+            2
+        );
+        let nl = String::from_utf8_lossy(&stderr_nl);
+        let bs = String::from_utf8_lossy(&stderr_bs);
+        assert_eq!(nl.lines().count(), 2, "stderr_nl={nl:?}");
+        assert_eq!(bs.lines().count(), 2, "stderr_bs={bs:?}");
+        assert_ne!(
+            nl, bs,
+            "literal newline and literal \\n must not print alike"
+        );
+        assert!(nl.contains("\"missing\\nfile\""), "stderr_nl={nl:?}");
+        assert!(bs.contains("\"missing\\\\nfile\""), "stderr_bs={bs:?}");
+    }
+
+    // Non-UTF-8 filesystem paths (`--file`, `@<argfile>`, `--out-check`,
+    // `--out-guidelines`, `--out-opt-out`) work as raw `OsStr` paths, while
+    // non-UTF-8 data fields and unexpected non-UTF-8 positionals exit 2.
     #[cfg(unix)]
     {
-        use std::ffi::OsString;
-        use std::os::unix::ffi::OsStringExt;
+        use std::ffi::{OsStr, OsString};
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
+        let os_with_prefix = |prefix: &[u8], suffix: &OsStr| -> OsString {
+            let mut bytes = prefix.to_vec();
+            bytes.extend_from_slice(suffix.as_bytes());
+            OsString::from_vec(bytes)
+        };
+
+        let raw_src = root.join(OsStr::from_bytes(b"source\xff.txtpb"));
+        fs::write(&raw_src, "target: \"t\"\n").unwrap();
+        let raw_out_check = root.join(OsStr::from_bytes(b"drc\xff.binpb"));
+        let raw_out_guide = root.join(OsStr::from_bytes(b"guide\xff.binpb"));
+        let raw_out_opt = root.join(OsStr::from_bytes(b"opt\xff.binpb"));
+
+        let mut args: Vec<OsString> = vec![
+            os_with_prefix(b"--file=", raw_src.as_os_str()),
+            OsString::from("--target=t"),
+            OsString::from("--reader=t|gf180mcuD|1|1"),
+        ];
+        args.extend(cli_metadata_args().into_iter().map(OsString::from));
+        args.push(os_with_prefix(
+            b"--out-check=gf180mcuD|drc|",
+            raw_out_check.as_os_str(),
+        ));
+        args.push(os_with_prefix(
+            b"--out-guidelines=gf180mcuD|",
+            raw_out_guide.as_os_str(),
+        ));
+        args.push(os_with_prefix(
+            b"--out-opt-out=electromigration|",
+            raw_out_opt.as_os_str(),
+        ));
+        let mut stderr = Vec::new();
+        assert_eq!(
+            cli::run_os(&args, &mut stderr),
+            0,
+            "non-UTF-8 paths should succeed, stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        assert!(raw_out_check.exists());
+        assert!(raw_out_guide.exists());
+        assert!(raw_out_opt.exists());
+
+        // Non-UTF-8 `@<argfile>` path opens and expands cleanly.
+        let raw_argfile = root.join(OsStr::from_bytes(b"args\xff.args"));
+        let mut argfile_lines = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+        ];
+        argfile_lines.extend(cli_metadata_args());
+        fs::write(&raw_argfile, format!("{}\n", argfile_lines.join("\n"))).unwrap();
+        let mut stderr = Vec::new();
+        assert_eq!(
+            cli::run_os(
+                &[os_with_prefix(b"@", raw_argfile.as_os_str())],
+                &mut stderr
+            ),
+            0,
+            "non-UTF-8 @argfile path should succeed, stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+
+        // Non-UTF-8 data fields exit 2 with a "not UTF-8" error.
+        let bad_data_cases: &[&[u8]] = &[
+            b"--target=t\xff",
+            b"--check=drc\xff|0|1|0|0|0|",
+            b"--known-pdk=gf180\xff",
+            b"--unfinished=gf180\xff",
+            b"--guideline-check=gf180\xff|x",
+            b"--guideline-matching-rule=gf180\xff|x",
+            b"--reader=t\xff|gf180mcuD|1|1",
+            b"--out-check=gf180\xff|drc|out.binpb",
+            b"--out-check=gf180mcuD|drc\xff|out.binpb",
+            b"--out-guidelines=gf180\xff|out.binpb",
+            b"--out-opt-out=em\xff|out.binpb",
+        ];
+        for bad_arg in bad_data_cases {
+            let mut argv: Vec<OsString> = vec![
+                OsString::from(format!("--file={}", src.display())),
+                OsString::from("--target=t"),
+                OsString::from("--reader=t|gf180mcuD|1|1"),
+            ];
+            argv.push(OsString::from_vec(bad_arg.to_vec()));
+            let mut stderr = Vec::new();
+            let code = cli::run_os(&argv, &mut stderr);
+            let printed = String::from_utf8_lossy(&stderr);
+            assert_eq!(code, 2, "bad_arg={bad_arg:?}, stderr={printed:?}");
+            assert_eq!(printed.lines().count(), 2, "stderr={printed:?}");
+            assert!(
+                printed.contains("not UTF-8"),
+                "bad_arg={bad_arg:?}, stderr={printed:?}"
+            );
+        }
+
+        // Unexpected non-UTF-8 positional argument exits 2 cleanly.
         let bad_os = vec![OsString::from_vec(vec![0xff, 0xfe])];
         let mut stderr = Vec::new();
         let code = cli::run_os(&bad_os, &mut stderr);
-        assert_eq!(code, 2);
-        assert!(String::from_utf8_lossy(&stderr).contains("non-UTF-8"));
+        let printed = String::from_utf8_lossy(&stderr);
+        assert_eq!(code, 2, "stderr={printed:?}");
+        assert_eq!(printed.lines().count(), 2, "stderr={printed:?}");
+        assert!(
+            printed.contains("unexpected argument"),
+            "stderr={printed:?}"
+        );
     }
 }

@@ -4,22 +4,36 @@
 //! `CheckExceptions` and per-PDK `GuidelineDeclines` binary protos.
 //!
 //! Accepts `@<argfile>` (direct filesystem paths from Bazel actions, falling
-//! back to Bazel runfiles lookup).
+//! back to Bazel runfiles lookup). Options are parsed with `lexopt` strictly as
+//! `--flag=value` (no space-separated values, `--`, short options other than
+//! `-h`, or argparse negative-number heuristics); `-h` and `--help` print usage
+//! and exit 0, and usage errors print `usage:` followed by
+//! `exceptions_extract: error:` and exit 2.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use buffa::Message;
+use lexopt::Arg;
 
 use crate::items::py_trim;
 use crate::validate::{
     CheckSpec, TargetSpec, ValidationContext, opt_out_message, parse_and_extract, py_repr,
 };
 
-const USAGE: &str = "usage: exceptions_extract --file=<path> --target=<name> --reader=<spec> ...";
+const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET --reader=SPEC \
+                     [--known-pdk=PDK] [--unfinished=PDK] [--check=SPEC] \
+                     [--guideline-check=SPEC] [--guideline-matching-rule=SPEC] \
+                     [--out-check=SPEC] [--out-guidelines=SPEC] [--out-opt-out=SPEC]";
+
+fn write_usage_error<W: Write>(stderr: &mut W, message: &str) {
+    let clean = message.replace('\n', "\\n").replace('\r', "\\r");
+    let _ = writeln!(stderr, "{USAGE}\nexceptions_extract: error: {clean}");
+}
 
 fn parse_bool(value: &str, flag: &str, field_name: &str) -> Result<bool, String> {
     match value.trim().to_ascii_lowercase().as_str() {
@@ -195,61 +209,105 @@ fn parse_pair_map(
     Ok(mapping)
 }
 
-fn parse_out_checks(raw_outputs: &[String]) -> Result<Vec<(String, String, PathBuf)>, String> {
+fn format_raw_spec(raw: &OsStr) -> String {
+    match raw.to_str() {
+        Some(text) => py_repr(text),
+        None => format!("{raw:?}"),
+    }
+}
+
+fn parse_out_checks(raw_outputs: &[OsString]) -> Result<Vec<(String, String, PathBuf)>, String> {
     let mut outputs = Vec::with_capacity(raw_outputs.len());
     for raw in raw_outputs {
-        let parts: Vec<&str> = raw.splitn(3, '|').collect();
-        if parts.len() != 3 || parts[0].is_empty() || parts[1].is_empty() || parts[2].is_empty() {
+        let mut parts = raw.as_bytes().splitn(3, |&b| b == b'|');
+        let (Some(raw_pdk), Some(raw_check), Some(raw_path)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
             return Err(format!(
                 "--out-check={} must be <pdk>|<check>|<path>",
-                py_repr(raw)
+                format_raw_spec(raw)
+            ));
+        };
+        if raw_pdk.is_empty() || raw_check.is_empty() || raw_path.is_empty() {
+            return Err(format!(
+                "--out-check={} must be <pdk>|<check>|<path>",
+                format_raw_spec(raw)
             ));
         }
+        let pdk = std::str::from_utf8(raw_pdk).map_err(|_| {
+            format!(
+                "--out-check: PDK is not UTF-8: {:?}",
+                OsStr::from_bytes(raw_pdk)
+            )
+        })?;
+        let check = std::str::from_utf8(raw_check).map_err(|_| {
+            format!(
+                "--out-check: check is not UTF-8: {:?}",
+                OsStr::from_bytes(raw_check)
+            )
+        })?;
         outputs.push((
-            parts[0].to_string(),
-            parts[1].to_string(),
-            PathBuf::from(parts[2]),
+            pdk.to_string(),
+            check.to_string(),
+            PathBuf::from(OsStr::from_bytes(raw_path)),
         ));
     }
     Ok(outputs)
 }
 
-fn parse_out_guidelines(raw_outputs: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
+fn parse_out_guidelines(raw_outputs: &[OsString]) -> Result<Vec<(String, PathBuf)>, String> {
     let mut outputs = Vec::with_capacity(raw_outputs.len());
     for raw in raw_outputs {
-        let Some((pdk, path)) = raw.split_once('|') else {
+        let mut parts = raw.as_bytes().splitn(2, |&b| b == b'|');
+        let (Some(raw_pdk), Some(raw_path)) = (parts.next(), parts.next()) else {
             return Err(format!(
                 "--out-guidelines={} must be <pdk>|<path>",
-                py_repr(raw)
+                format_raw_spec(raw)
             ));
         };
-        if pdk.is_empty() || path.is_empty() {
+        if raw_pdk.is_empty() || raw_path.is_empty() {
             return Err(format!(
                 "--out-guidelines={} must be <pdk>|<path>",
-                py_repr(raw)
+                format_raw_spec(raw)
             ));
         }
-        outputs.push((pdk.to_string(), PathBuf::from(path)));
+        let pdk = std::str::from_utf8(raw_pdk).map_err(|_| {
+            format!(
+                "--out-guidelines: PDK is not UTF-8: {:?}",
+                OsStr::from_bytes(raw_pdk)
+            )
+        })?;
+        outputs.push((pdk.to_string(), PathBuf::from(OsStr::from_bytes(raw_path))));
     }
     Ok(outputs)
 }
 
-fn parse_out_opt_outs(raw_outputs: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
+fn parse_out_opt_outs(raw_outputs: &[OsString]) -> Result<Vec<(String, PathBuf)>, String> {
     let mut outputs = Vec::with_capacity(raw_outputs.len());
     for raw in raw_outputs {
-        let Some((check, path)) = raw.split_once('|') else {
+        let mut parts = raw.as_bytes().splitn(2, |&b| b == b'|');
+        let (Some(raw_check), Some(raw_path)) = (parts.next(), parts.next()) else {
             return Err(format!(
                 "--out-opt-out={} must be <check>|<path>",
-                py_repr(raw)
+                format_raw_spec(raw)
             ));
         };
-        if check.is_empty() || path.is_empty() {
+        if raw_check.is_empty() || raw_path.is_empty() {
             return Err(format!(
                 "--out-opt-out={} must be <check>|<path>",
-                py_repr(raw)
+                format_raw_spec(raw)
             ));
         }
-        outputs.push((check.to_string(), PathBuf::from(path)));
+        let check = std::str::from_utf8(raw_check).map_err(|_| {
+            format!(
+                "--out-opt-out: check is not UTF-8: {:?}",
+                OsStr::from_bytes(raw_check)
+            )
+        })?;
+        outputs.push((
+            check.to_string(),
+            PathBuf::from(OsStr::from_bytes(raw_path)),
+        ));
     }
     Ok(outputs)
 }
@@ -319,35 +377,40 @@ pub(crate) fn locate_runfile_for_test(
     locate_runfile(files, ref_path)
 }
 
-fn expand_argv(argv: &[String]) -> Result<Vec<String>, String> {
+fn expand_argv(argv: &[OsString]) -> Result<Vec<OsString>, String> {
     let mut resolved = Vec::new();
     let mut rf: Option<runfiles::Runfiles> = None;
     for arg in argv {
-        if arg == "@" {
+        let bytes = arg.as_bytes();
+        if bytes == b"@" {
             return Err("@ names no file of arguments: give its path, @<path>".to_string());
         }
-        let Some(ref_path) = arg.strip_prefix('@') else {
+        let Some(ref_bytes) = bytes.strip_prefix(b"@") else {
             resolved.push(arg.clone());
             continue;
         };
-        let direct = Path::new(ref_path);
+        let direct = Path::new(OsStr::from_bytes(ref_bytes));
         let path = if direct.exists() {
             direct.to_path_buf()
         } else {
-            if rf.is_none() {
-                rf = runfiles::Runfiles::create().ok();
-            }
-            let located = rf
-                .as_ref()
-                .and_then(|files| locate_runfile(files, ref_path));
+            let located = std::str::from_utf8(ref_bytes).ok().and_then(|ref_path| {
+                if rf.is_none() {
+                    rf = runfiles::Runfiles::create().ok();
+                }
+                rf.as_ref()
+                    .and_then(|files| locate_runfile(files, ref_path))
+            });
             match located {
                 Some(p) => p,
-                None => return Err(format!("{ref_path} is not in the runfiles")),
+                None => return Err(format!("{direct:?} is not in the runfiles")),
             }
         };
-        let contents =
-            fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
-        resolved.extend(split_lines_like_python(&contents));
+        let contents = fs::read_to_string(&path).map_err(|err| format!("{path:?}: {err}"))?;
+        resolved.extend(
+            split_lines_like_python(&contents)
+                .into_iter()
+                .map(OsString::from),
+        );
     }
     Ok(resolved)
 }
@@ -362,9 +425,9 @@ struct RawArgs {
     checks: Vec<String>,
     guideline_checks: Vec<String>,
     guideline_matching_rules: Vec<String>,
-    out_checks: Vec<String>,
-    out_guidelines: Vec<String>,
-    out_opt_outs: Vec<String>,
+    out_checks: Vec<OsString>,
+    out_guidelines: Vec<OsString>,
+    out_opt_outs: Vec<OsString>,
 }
 
 enum ParseOutcome {
@@ -372,87 +435,90 @@ enum ParseOutcome {
     Help,
 }
 
-/// Whether a space-separated token is an ASCII negative number (`-1`, `-1.5`,
-/// `-.5`), which is accepted as a flag value rather than rejected as a flag;
-/// any other value starting with `-` must be passed as `--flag=value`.
-fn is_negative_number_arg(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix('-') else {
-        return false;
-    };
-    if rest.is_empty() {
-        return false;
-    }
-    if let Some((whole, frac)) = rest.split_once('.') {
-        !frac.is_empty()
-            && whole.bytes().all(|b| b.is_ascii_digit())
-            && frac.bytes().all(|b| b.is_ascii_digit())
-    } else {
-        rest.bytes().all(|b| b.is_ascii_digit())
-    }
+fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
+    parser
+        .try_raw_args()
+        .and_then(|raw| raw.peek().map(|arg| arg == "--"))
+        .unwrap_or(false)
 }
 
-fn parse_cli_args(args: &[String]) -> Result<ParseOutcome, String> {
+fn require_utf8(flag: &str, raw: OsString) -> Result<String, String> {
+    raw.into_string()
+        .map_err(|raw| format!("{flag} value is not UTF-8: {raw:?}"))
+}
+
+fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
     let mut parsed = RawArgs::default();
-    let mut i = 0;
-    while i < args.len() {
-        let arg = &args[i];
-        if arg == "-h" || arg == "--help" {
-            return Ok(ParseOutcome::Help);
+    let mut parser = lexopt::Parser::from_args(args);
+    loop {
+        if next_is_double_dash(&mut parser) {
+            return Err("unexpected argument \"--\"".to_string());
         }
-        let (flag, inline_val) = match arg.split_once('=') {
-            Some((f, v)) => (f, Some(v)),
-            None => (arg.as_str(), None),
-        };
-        let take_value =
-            |i: &mut usize, inline: Option<&str>, flag: &str| -> Result<String, String> {
-                if let Some(v) = inline {
-                    Ok(v.to_string())
-                } else {
-                    let Some(next) = args.get(*i + 1) else {
-                        return Err(format!("argument {flag}: expected one argument"));
-                    };
-                    if next.starts_with('-') && next.len() > 1 && !is_negative_number_arg(next) {
-                        return Err(format!("argument {flag}: expected one argument"));
-                    }
-                    *i += 1;
-                    Ok(next.clone())
+        match parser.next() {
+            Ok(None) => break,
+            Ok(Some(Arg::Short('h'))) | Ok(Some(Arg::Long("help"))) => {
+                if parser.optional_value().is_some() {
+                    return Err("-h/--help does not take a value".to_string());
                 }
-            };
-        match flag {
-            "--file" => parsed.file = Some(PathBuf::from(take_value(&mut i, inline_val, flag)?)),
-            "--target" => parsed.target = Some(take_value(&mut i, inline_val, flag)?),
-            "--reader" => parsed.readers.push(take_value(&mut i, inline_val, flag)?),
-            "--known-pdk" => parsed
-                .known_pdks
-                .push(take_value(&mut i, inline_val, flag)?),
-            "--unfinished" => parsed
-                .unfinished
-                .push(take_value(&mut i, inline_val, flag)?),
-            "--check" => parsed.checks.push(take_value(&mut i, inline_val, flag)?),
-            "--guideline-check" => parsed
-                .guideline_checks
-                .push(take_value(&mut i, inline_val, flag)?),
-            "--guideline-matching-rule" => parsed
-                .guideline_matching_rules
-                .push(take_value(&mut i, inline_val, flag)?),
-            "--out-check" => parsed
-                .out_checks
-                .push(take_value(&mut i, inline_val, flag)?),
-            "--out-guidelines" => parsed
-                .out_guidelines
-                .push(take_value(&mut i, inline_val, flag)?),
-            "--out-opt-out" => parsed
-                .out_opt_outs
-                .push(take_value(&mut i, inline_val, flag)?),
-            other => return Err(format!("unrecognized arguments: {other}")),
+                return Ok(ParseOutcome::Help);
+            }
+            Ok(Some(Arg::Long(long_name))) => {
+                let flag = match long_name {
+                    "file" => "--file",
+                    "target" => "--target",
+                    "reader" => "--reader",
+                    "known-pdk" => "--known-pdk",
+                    "unfinished" => "--unfinished",
+                    "check" => "--check",
+                    "guideline-check" => "--guideline-check",
+                    "guideline-matching-rule" => "--guideline-matching-rule",
+                    "out-check" => "--out-check",
+                    "out-guidelines" => "--out-guidelines",
+                    "out-opt-out" => "--out-opt-out",
+                    other => {
+                        return Err(format!("unexpected option {:?}", format!("--{other}")));
+                    }
+                };
+                let Some(raw_value) = parser.optional_value() else {
+                    return Err(format!("{flag} requires {flag}=<value>"));
+                };
+                match flag {
+                    "--file" => parsed.file = Some(PathBuf::from(raw_value)),
+                    "--out-check" => parsed.out_checks.push(raw_value),
+                    "--out-guidelines" => parsed.out_guidelines.push(raw_value),
+                    "--out-opt-out" => parsed.out_opt_outs.push(raw_value),
+                    "--target" => parsed.target = Some(require_utf8(flag, raw_value)?),
+                    "--reader" => parsed.readers.push(require_utf8(flag, raw_value)?),
+                    "--known-pdk" => parsed.known_pdks.push(require_utf8(flag, raw_value)?),
+                    "--unfinished" => parsed.unfinished.push(require_utf8(flag, raw_value)?),
+                    "--check" => parsed.checks.push(require_utf8(flag, raw_value)?),
+                    "--guideline-check" => {
+                        parsed.guideline_checks.push(require_utf8(flag, raw_value)?)
+                    }
+                    "--guideline-matching-rule" => parsed
+                        .guideline_matching_rules
+                        .push(require_utf8(flag, raw_value)?),
+                    _ => unreachable!("known flags handled above"),
+                }
+            }
+            Ok(Some(Arg::Short(ch))) => {
+                return Err(format!("unexpected option {:?}", format!("-{ch}")));
+            }
+            Ok(Some(Arg::Value(raw))) => {
+                return Err(format!("unexpected argument {raw:?}"));
+            }
+            Err(error) => return Err(error.to_string()),
         }
-        i += 1;
     }
+    let mut missing = Vec::new();
     if parsed.file.is_none() {
-        return Err("the following arguments are required: --file".to_string());
+        missing.push("--file");
     }
     if parsed.target.is_none() {
-        return Err("the following arguments are required: --target".to_string());
+        missing.push("--target");
+    }
+    if !missing.is_empty() {
+        return Err(format!("missing {}", missing.join(", ")));
     }
     Ok(ParseOutcome::Parsed(Box::new(parsed)))
 }
@@ -466,32 +532,25 @@ fn write_proto(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     fs::write(path, bytes)
 }
 
-/// Runs the `exceptions_extract` CLI with raw OS arguments (excluding argv[0]),
-/// returning exit code `2` cleanly if any argument is not valid UTF-8.
-pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
-    let mut strings = Vec::with_capacity(argv.len());
-    for arg in argv {
-        match arg.to_str() {
-            Some(s) => strings.push(s.to_string()),
-            None => {
-                let _ = writeln!(stderr, "invalid non-UTF-8 command-line argument: {arg:?}");
-                return 2;
-            }
-        }
-    }
-    run(&strings, stderr)
-}
-
 /// Runs the `exceptions_extract` CLI with `argv` (excluding argv[0]), writing
 /// diagnostics to `stderr` and returning the process exit code:
-/// - `0`: success
+/// - `0`: success (or `-h`/`--help`)
 /// - `1`: source file read error, validation error, or output write error
 /// - `2`: CLI argument or `@argfile` error
 pub fn run<W: Write>(argv: &[String], stderr: &mut W) -> i32 {
+    let os_args: Vec<OsString> = argv.iter().map(OsString::from).collect();
+    run_os(&os_args, stderr)
+}
+
+/// Runs the `exceptions_extract` CLI with raw OS arguments (excluding argv[0]).
+/// Filesystem paths (`@<argfile>`, `--file`, and the path fields of
+/// `--out-check`, `--out-guidelines`, and `--out-opt-out`) are kept as raw
+/// `OsStr` bytes; non-UTF-8 data fields exit `2`.
+pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
     let expanded = match expand_argv(argv) {
         Ok(args) => args,
         Err(error) => {
-            let _ = writeln!(stderr, "argument file error: {error}");
+            write_usage_error(stderr, &format!("argument file: {error}"));
             return 2;
         }
     };
@@ -503,7 +562,7 @@ pub fn run<W: Write>(argv: &[String], stderr: &mut W) -> i32 {
         }
         Ok(ParseOutcome::Parsed(raw)) => raw,
         Err(error) => {
-            let _ = writeln!(stderr, "{error}");
+            write_usage_error(stderr, &error);
             return 2;
         }
     };
@@ -540,7 +599,7 @@ pub fn run<W: Write>(argv: &[String], stderr: &mut W) -> i32 {
     })() {
         Ok(values) => values,
         Err(error) => {
-            let _ = writeln!(stderr, "{error}");
+            write_usage_error(stderr, &error);
             return 2;
         }
     };
@@ -583,11 +642,13 @@ pub fn run<W: Write>(argv: &[String], stderr: &mut W) -> i32 {
 
     for (pdk, check, _) in &out_checks {
         if !extracted.checks.contains_key(&(pdk.clone(), check.clone())) {
-            let _ = writeln!(
+            write_usage_error(
                 stderr,
-                "--out-check requests ({}, {}), which is not in the target's PDKs and checks",
-                py_repr(pdk),
-                py_repr(check)
+                &format!(
+                    "--out-check requests ({}, {}), which is not in the target's PDKs and checks",
+                    py_repr(pdk),
+                    py_repr(check)
+                ),
             );
             return 2;
         }
@@ -595,10 +656,12 @@ pub fn run<W: Write>(argv: &[String], stderr: &mut W) -> i32 {
 
     for (pdk, _) in &out_guidelines {
         if !extracted.guidelines.contains_key(pdk) {
-            let _ = writeln!(
+            write_usage_error(
                 stderr,
-                "--out-guidelines requests {}, which is not in the target's PDKs",
-                py_repr(pdk)
+                &format!(
+                    "--out-guidelines requests {}, which is not in the target's PDKs",
+                    py_repr(pdk)
+                ),
             );
             return 2;
         }
@@ -606,10 +669,12 @@ pub fn run<W: Write>(argv: &[String], stderr: &mut W) -> i32 {
 
     for (check, _) in &out_opt_outs {
         if !checks.get(check).is_some_and(|spec| spec.opt_out) {
-            let _ = writeln!(
+            write_usage_error(
                 stderr,
-                "--out-opt-out requests {}, which is not an opt-out check",
-                py_repr(check)
+                &format!(
+                    "--out-opt-out requests {}, which is not an opt-out check",
+                    py_repr(check)
+                ),
             );
             return 2;
         }
