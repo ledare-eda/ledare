@@ -34,6 +34,7 @@ from ledare.sim.simulator import Op, Tran, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, Results
@@ -42,7 +43,6 @@ from ledare.spec.measurements.protocol import (
     fixture_proto,
     pack,
     results_of,
-    simulation_result,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
@@ -377,6 +377,9 @@ def _run_program_with_results(
                 environment,
                 timeout=60,
             ),
+            fixture,
+            _PDK.descriptor,
+            sim.probes,
         )
         for sim in planned.planned.simulations
     ]

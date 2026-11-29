@@ -64,6 +64,7 @@ from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetResult,
 )
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.differential_low_pass_response_pb2 import (
     DifferentialLowPassResponseParameters,
 )
@@ -97,7 +98,6 @@ from ledare.spec.measurements.protocol import (
     condition_proto,
     fixture_proto,
     pack,
-    simulation_result,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
@@ -350,6 +350,9 @@ def _simulated(
                     environment,
                     timeout=60,
                 ),
+                fixture,
+                _PDK.descriptor,
+                simulation.probes,
             )
             for simulation in response.planned.simulations
         ]
@@ -807,23 +810,19 @@ class LibraryTest(unittest.TestCase):
         """Extracts and shows `EnergyPerCycle` through its program on a
         synthetic transient `(time, current_into_circuit)` for source `VP`."""
         # ngspice's source current is the negative of current into the circuit.
-        columns = np.column_stack([time, -current_into_circuit]).astype("<f8")
-        header = (
-            "Plotname: Transient Analysis\n"
-            "Flags: real\n"
-            "No. Variables: 2\n"
-            f"No. Points: {len(time)}\n"
-            "Variables:\n"
-            "\t0\ttime\ttime\n"
-            "\t1\ti(vvp)\tcurrent\n"
-            "Binary:\n"
-        ).encode("ascii")
         sim_result = protocol_pb2.SimulationResult(
             analyses=[
                 protocol_pb2.AnalysisResult(
-                    command="tran 1e-12 1e-8",
-                    plot_prefix="transient analysis",
-                    raw=header + columns.tobytes(),
+                    sweep=protocol_pb2.Series(real=time.tolist()),
+                    currents=[
+                        protocol_pb2.Named(
+                            name="VP",
+                            values=protocol_pb2.Series(
+                                real=(-current_into_circuit).tolist()
+                            ),
+                        )
+                    ],
+                    ground="gnd",
                 )
             ]
         )

@@ -917,21 +917,29 @@ instance; in a module of SPICE text, such as an extracted layout, the rest names
 a node of its flat netlist. A probe of a net that doesn't exist is an error, not
 a missing vector later, and so is a probe of a port inside an instance
 (`DUT.y`): ngspice has no node of that name, as the port's node is the parent's
-net. *Rejected:* forbidding dots in net names (the drawing parser names
-unlabelled nets after a terminal, `M1.d`).
+net. For decoding measurement results in Rust, `spec_decode::lookup::probed`
+(ledare/spec/runner/lookup.rs) implements the same walk (`probed_parity_test`
+holds it to `simulator.probed` on real schematic and post-layout fixtures).
+*Rejected:* forbidding dots in net names (the drawing parser names unlabelled
+nets after a terminal, `M1.d`).
 
-**ngspice's raw plots are read for the tools by the crate `raw_plot` of
-ledare/sim, beside rawfile.py, which reads them as it does, and never by the
-solver's kernel (ledare/sim/solver).** Every solver action's key holds the
-kernel's closure (`kernel_closure_test`), so a reader in or under the kernel's
-package would rerun every simulation of every block at each edit of it; the
-kernel keeps the header checks that its normalizing needs (`normalize_raw`), and
-the tools that show what a simulation saved, as the spec views' curves
-(ledare/view/spec), read plots with `raw_plot`. `raw_plot_test` holds it to
-rawfile.py value for value on ngspice's own plots. _Rejected:_ the kernel's
-reader made public (it validates and normalizes, and its crate is the kernel's);
-a reader in the spec view's crate (a second reader of the format for the next
-tool to copy); the plots read in Python (the view is Rust).
+**ngspice's raw plots are read for the tools and the runner by the crate
+`raw_plot` of ledare/sim, beside rawfile.py, which reads them as it does, and
+never by the solver's kernel (ledare/sim/solver).** Every solver action's key
+holds the kernel's closure (`kernel_closure_test`), so a reader in or under the
+kernel's package would rerun every simulation of every block at each edit of it;
+the kernel keeps the header checks that its normalizing needs (`normalize_raw`),
+and both the tools that show what a simulation saved, as the spec views' curves
+(ledare/view/spec), and the runner's result decoder (`spec_decode` of
+ledare/spec/runner, which decodes each analysis's plot into a decoded
+`AnalysisResult` for advances, extractions and `Show` calls) read plots with
+`raw_plot`. `raw_plot_test` holds `raw_plot` to rawfile.py value for value on
+ngspice's own plots, and `//ledare/spec/measurements:decode_test` holds the
+decoded `AnalysisResult` and lazy `Result` to rawfile.py bit for bit across Op,
+Dc, Ac, Tran and Noise. _Rejected:_ the kernel's reader made public (it
+validates and normalizes, and its crate is the kernel's); a reader in the spec
+view's crate (a second reader of the format for the next tool to copy); the
+plots read in Python (the view is Rust).
 
 ## Running bench measurements in Bazel
 

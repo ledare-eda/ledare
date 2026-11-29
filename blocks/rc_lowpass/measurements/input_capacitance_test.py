@@ -29,13 +29,13 @@ from ledare.sim.simulator import Ac, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture
 from ledare.spec.measurements.protocol import (
     condition_proto,
     fixture_proto,
     pack,
-    simulation_result,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Source
@@ -99,6 +99,7 @@ def _measured(testbench: Block) -> InputCapacitanceResult:
         ),
     )
     ngspice, environment = _ngspice()
+    fixture = fixture_proto(testbench)
     results: Sequence[protocol_pb2.SimulationResult] = [
         simulation_result(
             simulation.session,
@@ -109,6 +110,9 @@ def _measured(testbench: Block) -> InputCapacitanceResult:
                 environment,
                 timeout=60,
             ),
+            fixture,
+            _PDK.descriptor,
+            simulation.probes,
         )
         for simulation in planned.planned.simulations
     ]

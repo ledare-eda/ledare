@@ -28,6 +28,7 @@ from ledare.sim.simulator import Dc, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import figure, protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, Results, RoleError
@@ -35,7 +36,6 @@ from ledare.spec.measurements.protocol import (
     condition_proto,
     fixture_proto,
     pack,
-    simulation_result,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Source
@@ -176,6 +176,9 @@ class OutputComplianceTest(unittest.TestCase):
                     environment,
                     timeout=60,
                 ),
+                fixture,
+                _PDK.descriptor,
+                sim.probes,
             )
             for sim in planned.planned.simulations
         ]
@@ -342,26 +345,19 @@ class OutputComplianceTest(unittest.TestCase):
         reference = 5e-6
         i_outa = np.array([0.90, 1.02, 1.03], dtype="<f8") * reference
         i_outb = np.array([1.0, 1.0, 1.0], dtype="<f8") * (2.0 * reference)
-        header = (
-            "Title: synthetic\n"
-            "Date: Thu Jan  1 00:00:00 1970\n"
-            "Plotname: DC transfer characteristic\n"
-            "Flags: real\n"
-            "No. Variables: 3\n"
-            "No. Points: 3\n"
-            "Variables:\n"
-            "\t0\tv-sweep\tvoltage\n"
-            "\t1\ti(vaa)\tcurrent\n"
-            "\t2\ti(vab)\tcurrent\n"
-            "Binary:\n"
-        ).encode("ascii")
-        table = np.column_stack([voltage, i_outa, i_outb]).astype("<f8")
         sim_result = protocol_pb2.SimulationResult(
             analyses=[
                 protocol_pb2.AnalysisResult(
-                    command="dc VVOUT 0 2 1",
-                    plot_prefix="dc",
-                    raw=header + table.tobytes(),
+                    sweep=protocol_pb2.Series(real=voltage.tolist()),
+                    currents=[
+                        protocol_pb2.Named(
+                            name="AA", values=protocol_pb2.Series(real=i_outa.tolist())
+                        ),
+                        protocol_pb2.Named(
+                            name="AB", values=protocol_pb2.Series(real=i_outb.tolist())
+                        ),
+                    ],
+                    ground="gnd",
                 )
             ]
         )

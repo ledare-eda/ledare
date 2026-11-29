@@ -4,6 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":measurement.bzl", "ledare_measurement")
 
 package(default_visibility = ["//ledare:users"])
@@ -92,7 +93,6 @@ py_library(
         "//ledare/sim:gradient",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:mismatch",
-        "//ledare/sim:rawfile",
         "//ledare/sim:readback",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator_lib",
@@ -101,6 +101,39 @@ py_library(
         "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
+    ],
+)
+
+# ledare.spec.measurements._decode: links only the runner's `spec_decode`
+# crate for standalone Python callers (data_run.py, measured.py, and tests),
+# keeping the decoder out of every measurement type's own program.
+pyo3_module(
+    name = "decode_extension",
+    srcs = ["decode_extension.rs"],
+    module = "_decode",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/spec/runner:session_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_library(
+    name = "decode",
+    srcs = ["decode.py"],
+    deps = [
+        ":decode_extension",
+        ":measurements",
+        ":protocol_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator_lib",
+        "//ledare/spec:preparation_py_pb2",
     ],
 )
 
@@ -645,6 +678,7 @@ py_test(
         ":comparator_offset_library",
         ":comparator_offset_py_pb2",
         ":compile_library",
+        ":decode",
         ":figure_py_pb2",
         ":harness_library",
         ":measured",
@@ -678,6 +712,7 @@ py_library(
     srcs = ["measured.py"],
     deps = [
         ":compile_library",
+        ":decode",
         ":figure_py_pb2",
         ":harness_library",
         ":measurements",
@@ -749,6 +784,7 @@ py_test(
     size = "small",
     srcs = ["protocol_test.py"],
     deps = [
+        ":decode",
         ":measurements",
         ":protocol_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -762,6 +798,34 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:preparation_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "decode_test",
+    size = "small",
+    srcs = ["decode_test.py"],
+    deps = [
+        ":amplifier_offset_py_pb2",
+        ":decode",
+        ":measurements",
+        ":protocol_py_pb2",
+        ":roles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_run",
+        "//ledare/spec:preparation_py_pb2",
+        "@pypi//numpy",
     ],
 )
 
@@ -858,6 +922,7 @@ py_test(
     deps = [
         ":amplifier_offset_py_pb2",
         ":compile_library",
+        ":decode",
         ":differential_low_pass_response_py_pb2",
         ":energy_per_cycle_py_pb2",
         ":figure_py_pb2",

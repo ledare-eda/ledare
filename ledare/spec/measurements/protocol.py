@@ -6,10 +6,11 @@ simulations that the type plans as plan messages (`simulation_proto`), and
 reads their results into `Results`. The deck compiler (compile.py) reads
 those plan messages (`simulation_of`) and compiles them into requests as
 today's planning does (`planned`, matching `plan_stage` in
-ledare/spec/preparation.py). The other way, what makes requests of today's
-Python (a test, or a bridge from a bench) makes a fixture's and a
-condition's messages (`fixture_proto`, `condition_proto`), and the results
-of a planned simulation from its session's (`simulation_result`).
+ledare/spec/preparation.py). The other way, what makes requests of today's Python (a test, or a bridge from
+a bench) makes a fixture's and a condition's messages (`fixture_proto`,
+`condition_proto`); decoding a solver session's raw plots into decoded
+`SimulationResult` messages lives in `decode.simulation_result` (the runner's
+Rust decoder).
 """
 
 from __future__ import annotations
@@ -19,9 +20,10 @@ import operator
 import os
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import TypeVar
 
+import numpy as np
+import numpy.typing as npt
 from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
@@ -30,7 +32,7 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.sim import kernel, rawfile, readback, session_pb2
+from ledare.sim import kernel, readback
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.sim.simulator import Ac, Analysis, Dc, Noise, Op, Result, Tran
@@ -764,6 +766,7 @@ def planned(
             mosfets=lowered.mosfets,
             fingers=lowered.fingers,
         ),
+        probes=list(simulation.probes),
     )
     if lowered.stressed:
         result.stressed.CopyFrom(
@@ -787,68 +790,179 @@ def planned(
     return result
 
 
-@dataclass(frozen=True)
-class _Analysis:
-    """An analysis as its results name it: its command and its plot's
-    prefix, as `Result.analysis` holds it."""
+def _check_series(series: protocol_pb2.Series, what: str) -> None:
+    if series.imaginary and len(series.imaginary) != len(series.real):
+        raise ProtocolError(
+            f"{what} has {len(series.real)} real values and "
+            f"{len(series.imaginary)} imaginary values"
+        )
 
-    text: str
-    plot_prefix: str
 
-    def command(self) -> str:
-        return self.text
+def _series_array(
+    series: protocol_pb2.Series,
+) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+    """Converts a decoded `Series` to a read-only numpy array on demand."""
+    real = np.fromiter(series.real, dtype=np.float64, count=len(series.real))
+    if series.imaginary:
+        imag = np.fromiter(
+            series.imaginary, dtype=np.float64, count=len(series.imaginary)
+        )
+        # Match rawfile.py's complex construction bit-for-bit.
+        values: npt.NDArray[np.float64] | npt.NDArray[np.complex128] = real + 1j * imag
+    else:
+        values = real
+    values.setflags(write=False)
+    return values
+
+
+def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
+    """The lowercased ngspice voltage vector interior that `simulator.Result.v`
+    resolves `(net, inside)` to, preserving case-insensitive reads and the
+    boundary between nested instances and dotted net names."""
+    return ".".join([*(f"x{instance}" for instance in inside), net]).lower()
+
+
+class _DecodedResult(Result):
+    """A `Result` backed by a decoded `protocol_pb2.AnalysisResult`, converting
+    each `Series` to a cached read-only numpy array lazily on first read."""
+
+    _message: protocol_pb2.AnalysisResult
+    _ground: str
+    _voltages: dict[str, protocol_pb2.Series]
+    _currents: dict[str, protocol_pb2.Series]
+    _x: npt.NDArray[np.float64] | None
+    _zeros: npt.NDArray[np.float64] | None
+    _onoise: npt.NDArray[np.float64] | None
+    _inoise: npt.NDArray[np.float64] | None
+    _voltage_arrays: dict[str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]]
+    _current_arrays: dict[str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]]
+
+    def __init__(self, message: protocol_pb2.AnalysisResult, ground: str = "") -> None:
+        _check_series(message.sweep, "sweep")
+        voltages: dict[str, protocol_pb2.Series] = {}
+        for entry in message.voltages:
+            _check_series(entry.values, f"voltage {entry.name!r}")
+            voltages[_voltage_key(entry.name)] = entry.values
+        for probe in message.probes:
+            key = _voltage_key(probe.net, probe.inside)
+            _check_series(probe.values, f"probe {key!r}")
+            voltages[key] = probe.values
+        currents: dict[str, protocol_pb2.Series] = {}
+        for entry in message.currents:
+            _check_series(entry.values, f"current {entry.name!r}")
+            currents[entry.name.lower()] = entry.values
+        if message.HasField("output_noise"):
+            _check_series(message.output_noise, "output_noise")
+        if message.HasField("input_noise"):
+            _check_series(message.input_noise, "input_noise")
+        effective_ground = message.ground or ground
+        object.__setattr__(self, "_message", message)
+        object.__setattr__(self, "_ground", effective_ground)
+        object.__setattr__(self, "_voltages", voltages)
+        object.__setattr__(self, "_currents", currents)
+        object.__setattr__(self, "_x", None)
+        object.__setattr__(self, "_zeros", None)
+        object.__setattr__(self, "_onoise", None)
+        object.__setattr__(self, "_inoise", None)
+        object.__setattr__(self, "_voltage_arrays", {})
+        object.__setattr__(self, "_current_arrays", {})
+
+    def __repr__(self) -> str:
+        return f"_DecodedResult(points={len(self._message.sweep.real)})"
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, _DecodedResult):
+            return NotImplemented
+        return self._message == other._message and self._ground == other._ground
+
+    @property
+    def x(self) -> npt.NDArray[np.float64]:
+        if self._x is None:
+            # Match simulator.Result.x (`np.real(real + 1j * imag).astype(float64)`)
+            # bit-for-bit on complex sweeps (including signed zeros and NaNs).
+            array = np.real(_series_array(self._message.sweep)).astype(np.float64)
+            array.setflags(write=False)
+            object.__setattr__(self, "_x", array)
+        assert self._x is not None
+        return self._x
+
+    def v(
+        self, net: str, inside: Sequence[str] = ()
+    ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+        if not inside and self._ground and net.lower() == self._ground.lower():
+            if self._zeros is None:
+                zeros = np.zeros(len(self._message.sweep.real), dtype=np.float64)
+                zeros.setflags(write=False)
+                object.__setattr__(self, "_zeros", zeros)
+            assert self._zeros is not None
+            return self._zeros
+        key = _voltage_key(net, inside)
+        cached = self._voltage_arrays.get(key)
+        if cached is not None:
+            return cached
+        series = self._voltages.get(key)
+        if series is None:
+            known = ", ".join(sorted(f"v({name})" for name in self._voltages))
+            raise KeyError(
+                f"no vector {f'v({key})'!r} in the results (they have: {known}); nets "
+                "inside instances must be named in the simulation's probes"
+            )
+        array = _series_array(series)
+        self._voltage_arrays[key] = array
+        return array
+
+    def i(self, source: str) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+        key = source.lower()
+        cached = self._current_arrays.get(key)
+        if cached is not None:
+            return cached
+        series = self._currents.get(key)
+        if series is None:
+            known = ", ".join(sorted(f"i(v{name})" for name in self._currents))
+            raise KeyError(
+                f"no vector {f'i(v{source})'!r} in the results (they have: {known})"
+            )
+        array = _series_array(series)
+        self._current_arrays[key] = array
+        return array
+
+    @property
+    def onoise(self) -> npt.NDArray[np.float64]:
+        if self._onoise is None:
+            if not self._message.HasField("output_noise"):
+                raise KeyError("no output_noise spectrum in the results")
+            array = np.real(_series_array(self._message.output_noise)).astype(
+                np.float64
+            )
+            array.setflags(write=False)
+            object.__setattr__(self, "_onoise", array)
+        assert self._onoise is not None
+        return self._onoise
+
+    @property
+    def inoise(self) -> npt.NDArray[np.float64]:
+        if self._inoise is None:
+            if not self._message.HasField("input_noise"):
+                raise KeyError("no input_noise spectrum in the results")
+            array = np.real(_series_array(self._message.input_noise)).astype(np.float64)
+            array.setflags(write=False)
+            object.__setattr__(self, "_inoise", array)
+        assert self._inoise is not None
+        return self._inoise
 
 
 def results_of(
     results: Sequence[protocol_pb2.SimulationResult],
     state: preparation_pb2.WorkflowState,
+    *,
+    ground: str = "",
 ) -> Results:
-    """The `Results` of a stage, from its simulations' results and its
-    state, each analysis's raw plot read as one plot whose name begins with
-    its prefix, as today's reading does (`data_of`), its vectors read-only;
-    raises ProtocolError where one isn't."""
-    sessions: list[tuple[Result, ...]] = []
-    for simulation in results:
-        analyses: list[Result] = []
-        for analysis in simulation.analyses:
-            plots = rawfile.read(analysis.raw)
-            if len(plots) != 1 or not plots[0].name.lower().startswith(
-                analysis.plot_prefix
-            ):
-                raise ProtocolError(
-                    f"the result of {analysis.command!r} isn't one plot of "
-                    f"{analysis.plot_prefix!r}"
-                )
-            for vector in plots[0].vectors.values():
-                vector.setflags(write=False)
-            analyses.append(
-                Result(_Analysis(analysis.command, analysis.plot_prefix), plots[0])
-            )
-        sessions.append(tuple(analyses))
-    return Results(tuple(sessions), state_of(state))
-
-
-def simulation_result(
-    session: preparation_pb2.PreparedSession, result: session_pb2.SessionResult
-) -> protocol_pb2.SimulationResult:
-    """The results of the simulation that `session` plans, from the solver's
-    result of its request, `result`: of each of its analyses, the output
-    that its request names for its seed and the analysis's index; raises
-    ProtocolError where `result` is another request's, or lacks one."""
-    if result.request_digest != session.digest:
-        raise ProtocolError(
-            f"the result of {result.request_digest}, where {session.digest}'s is "
-            "expected"
+    """The `Results` of a stage, from its simulations' decoded results and its
+    state, wrapping each `AnalysisResult` lazily with read-only arrays."""
+    sessions: list[tuple[Result, ...]] = [
+        tuple(
+            _DecodedResult(analysis, ground=ground) for analysis in simulation.analyses
         )
-    if len(session.commands) != len(session.plot_prefixes):
-        raise ProtocolError("a session whose commands and plots don't pair")
-    raw = {wave.name: wave.raw for wave in result.waveforms}
-    found = protocol_pb2.SimulationResult()
-    for index, (command, prefix) in enumerate(
-        zip(session.commands, session.plot_prefixes)
-    ):
-        name = f"{session.seed}_{index}.raw"
-        if name not in raw:
-            raise ProtocolError(f"{session.digest} has no output {name}")
-        found.analyses.add(command=command, plot_prefix=prefix, raw=raw[name])
-    return found
+        for simulation in results
+    ]
+    return Results(tuple(sessions), state_of(state))

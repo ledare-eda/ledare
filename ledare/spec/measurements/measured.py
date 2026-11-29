@@ -20,13 +20,13 @@ from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import Figure
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
     condition_proto,
     fixture_proto,
     pack,
-    simulation_result,
 )
 from ledare.spec.preparation_pb2 import WorkflowState
 
@@ -84,9 +84,11 @@ def planned(
 
 
 def _simulated(
-    planned: protocol_pb2.Planned, pdk: pdk_lib.Pdk
+    planned: protocol_pb2.Planned,
+    fixture: protocol_pb2.Fixture,
+    pdk: pdk_lib.Pdk,
 ) -> list[protocol_pb2.SimulationResult]:
-    """The results of `planned`'s simulations, the solver's, in their
+    """The decoded results of `planned`'s simulations, the solver's, in their
     order."""
     ngspice, environment = _ngspice()
     return [
@@ -99,6 +101,9 @@ def _simulated(
                 environment,
                 timeout=60,
             ),
+            fixture,
+            pdk.descriptor,
+            simulation.probes,
         )
         for simulation in planned.simulations
     ]
@@ -115,10 +120,11 @@ def _executed(
     returning the final state, simulation results and packed result."""
     if condition is None:
         (condition,) = nominal.resolve(pdk)
+    fixture = fixture_proto(testbench)
     plan = planned(kind, parameters, testbench, pdk, condition)
     assert plan.WhichOneof("outcome") == "planned", plan
     stage = plan.planned
-    results = _simulated(stage, pdk)
+    results = _simulated(stage, fixture, pdk)
     state = stage.state
     number = 1
     while stage.HasField("state"):
@@ -144,7 +150,7 @@ def _executed(
             state = advanced.done
             break
         stage = advanced.planned
-        results = _simulated(stage, pdk)
+        results = _simulated(stage, fixture, pdk)
         state = stage.state
         number += 1
     extracted = _call(

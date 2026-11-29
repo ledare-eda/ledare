@@ -99,27 +99,25 @@ def _delays(output: str, *, inverting: bool) -> PropagationDelayResult:
     )
 
 
-def _transient_raw(
+def _transient_result(
     t: np.ndarray,
     vin: np.ndarray,
     vout: np.ndarray,
     output_net: str,
-) -> bytes:
-    """A binary ngspice transient raw file holding `time`, `v(in)` and
-    `v(<output_net>)`, matching `rawfile.read`."""
-    columns = np.column_stack([t, vin, vout]).astype("<f8")
-    header = (
-        "Plotname: Transient Analysis\n"
-        "Flags: real\n"
-        "No. Variables: 3\n"
-        f"No. Points: {len(t)}\n"
-        "Variables:\n"
-        "\t0\ttime\ttime\n"
-        "\t1\tv(in)\tvoltage\n"
-        f"\t2\tv({output_net})\tvoltage\n"
-        "Binary:\n"
-    ).encode("ascii")
-    return header + columns.tobytes()
+) -> protocol_pb2.AnalysisResult:
+    """A decoded transient `AnalysisResult` holding `in` and `output_net`."""
+    return protocol_pb2.AnalysisResult(
+        sweep=protocol_pb2.Series(real=t.tolist()),
+        voltages=[
+            protocol_pb2.Named(
+                name="in", values=protocol_pb2.Series(real=vin.tolist())
+            ),
+            protocol_pb2.Named(
+                name=output_net, values=protocol_pb2.Series(real=vout.tolist())
+            ),
+        ],
+        ground="gnd",
+    )
 
 
 def _synthetic_shown(
@@ -143,13 +141,7 @@ def _synthetic_shown(
         max_step=Quantity(value=5e-12, unit="s"),
     )
     sim_result = protocol_pb2.SimulationResult(
-        analyses=[
-            protocol_pb2.AnalysisResult(
-                command="tran 1e-12 1e-8",
-                plot_prefix="transient analysis",
-                raw=_transient_raw(t, vin, vout, output),
-            )
-        ]
+        analyses=[_transient_result(t, vin, vout, output)]
     )
     fixture = fixture_proto(_gates())
     path = program(library_program("propagation_delay"))

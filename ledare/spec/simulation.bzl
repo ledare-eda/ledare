@@ -47,6 +47,9 @@ it, a binary `BlockUnderTest` (ledare/spec/dut).""",
         "first": """The first round's calls, each type's File of binary
 `Requests` by its name, which a spec view's show calls read
 (ledare/view/spec/figure_requests.rs).""",
+        "plans": """Each simulated stage's plan files (list of lists of Files,
+indexed by 0-based stage), which a spec view's show calls read for each
+simulation's probes when decoding results.""",
     },
 )
 
@@ -480,6 +483,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     first_args = ["--first=%s=%s" % (found.name, requests[found.name].path) for found in types]
     results = []
     mismatch_results = []
+    stage_plans = []
     previous = None
     stages = info.simulations.stages
     for stage in range(stages + 1):
@@ -493,6 +497,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
                 for found in types
             }
         if stage > 0 and calls:
+            prev_plans = stage_plans[stage - 1]
             single_cpu_action(
                 ctx,
                 runner = runner,
@@ -500,11 +505,14 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
                     "advance",
                     "--previous=" + previous.path,
                     "--block=" + block.path,
-                ] + first_args + _read_args(results, mismatch_results) + [
+                ] + first_args + [
+                    "--plans=%d=%s" % (stage, file.path)
+                    for file in prev_plans
+                ] + _read_args(results, mismatch_results) + [
                     "--requests=%s=%s" % (name, file.path)
                     for name, file in calls.items()
                 ],
-                inputs = [previous, block] + first + results + mismatch_results,
+                inputs = [previous, block] + first + prev_plans + results + mismatch_results,
                 outputs = calls.values(),
                 mnemonic = "LedareRunnerAdvance",
                 progress_message = "Advancing round %d of %%{label}" % stage,
@@ -518,6 +526,8 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             )
             for found in types
         }
+        if stage < stages:
+            stage_plans.append(plans.values())
         responses = {
             found.name: _compiled(
                 ctx,
@@ -574,6 +584,12 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         for found in types
     }
     refused = ctx.actions.declare_file(ctx.label.name + "/extract/refused.binpb")
+    plan_args = [
+        "--plans=%d=%s" % (s + 1, file.path)
+        for s, files in enumerate(stage_plans)
+        for file in files
+    ]
+    plan_files = [file for files in stage_plans for file in files]
     single_cpu_action(
         ctx,
         runner = runner,
@@ -582,11 +598,11 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             "--plan=" + previous.path,
             "--block=" + block.path,
             "--refused=" + refused.path,
-        ] + first_args + _read_args(results, mismatch_results) + [
+        ] + first_args + plan_args + _read_args(results, mismatch_results) + [
             "--requests=%s=%s" % (name, file.path)
             for name, file in extraction.items()
         ],
-        inputs = [previous, block] + first + results + mismatch_results,
+        inputs = [previous, block] + first + plan_files + results + mismatch_results,
         outputs = extraction.values() + [refused],
         mnemonic = "LedareRunnerExtract",
         progress_message = "Extracting %{label}",
@@ -611,7 +627,12 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
-        RunnerPoolInfo(block_under_test = block, extracted = extracted, first = requests),
+        RunnerPoolInfo(
+            block_under_test = block,
+            extracted = extracted,
+            first = requests,
+            plans = stage_plans,
+        ),
     ]
 
 def _spec_simulations_impl(ctx):

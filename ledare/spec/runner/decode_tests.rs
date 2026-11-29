@@ -1,0 +1,758 @@
+//! Tests of `lookup.rs` and `results.rs`: the probe walk (including dotted
+//! nets and multi-level extracted SPICE blocks), ground handling, missing
+//! vector refusal, Noise spectra decoding, complex AC decoding, and
+//! `StagePlans`.
+
+use buffa::{EnumValue, MessageField};
+use circuit_rust_proto::ledare::{
+    Connection, CurrentSource, Device, ExternalSpice, IdealResistor, Instance, Module, Netlist,
+    Package, Port, SourceValue, VoltageSource, device, module, port,
+};
+use preparation_rust_proto::ledare::spec::PreparedSession;
+use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+
+use crate::lookup::{Lookup, LookupCache, Probed, StagePlans, probed};
+use crate::protocol::{self, response::Outcome};
+use crate::results::{NOISE_PLOT_PREFIX, decode_analysis, raw_analyses, simulation_result};
+
+/// Builds a binary ngspice raw plot with `variables` (`(name, kind)`) and
+/// `values` (point-major f64s, 2 per variable when `flags` contains "complex").
+fn raw_plot_bytes(
+    name: &str,
+    flags: &str,
+    variables: &[(&str, &str)],
+    values: &[f64],
+    points: usize,
+) -> Vec<u8> {
+    let mut header = format!(
+        "Title: * test\nDate: now\nPlotname: {name}\nFlags: {flags}\nNo. Variables: {}\nNo. Points: {points}\nVariables:\n",
+        variables.len()
+    );
+    for (i, (var, kind)) in variables.iter().enumerate() {
+        header.push_str(&format!("\t{i}\t{var}\t{kind}\n"));
+    }
+    header.push_str("Binary:\n");
+    let mut out = header.into_bytes();
+    for value in values {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    out
+}
+
+fn port_of(name: &str, role: port::Role) -> Port {
+    Port {
+        name: name.to_string(),
+        direction: EnumValue::from(port::Direction::INOUT),
+        role: EnumValue::from(role),
+        ..Default::default()
+    }
+}
+
+fn vsource(name: &str, p: &str, n: &str, dc: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: p.to_string(),
+            n: n.to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn isource(name: &str, p: &str, n: &str, dc: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::CurrentSource(Box::new(CurrentSource {
+            p: p.to_string(),
+            n: n.to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn resistor(name: &str, a: &str, b: &str, ohms: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::IdealResistor(Box::new(IdealResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            ohms,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Builds a testbench package placing `dut_modules` (with top `dut_top` having
+/// ports `a` and `y`) between `VIN` (`in`..`ground_name`) and `out`, plus an
+/// independent current source `IB` (`in`..`ground_name`) that is NOT a voltage
+/// source.
+fn bench_with_dut(ground_name: &str, dut_top: &str, mut dut_modules: Vec<Module>) -> Package {
+    let top = Module {
+        name: "bench".to_string(),
+        kind: EnumValue::from(module::Kind::TESTBENCH),
+        ports: vec![port_of(ground_name, port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![ground_name.to_string(), "in".to_string(), "out".to_string()],
+            devices: vec![
+                vsource("IN", "in", ground_name, 1.0),
+                isource("B", "in", ground_name, 1e-6),
+            ],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: dut_top.to_string(),
+                connections: vec![
+                    Connection {
+                        port: "a".to_string(),
+                        net: "in".to_string(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "y".to_string(),
+                        net: "out".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    dut_modules.push(top);
+    Package {
+        top: "bench".to_string(),
+        modules: dut_modules,
+        ..Default::default()
+    }
+}
+
+fn fixture_of(package: Package) -> protocol::Fixture {
+    protocol::Fixture {
+        testbench: MessageField::some(package),
+        ..Default::default()
+    }
+}
+
+/// Schematic divider with dotted net `R1.b` (matching `simulator_test.py`).
+fn schematic_halves() -> Module {
+    Module {
+        name: "halves".to_string(),
+        kind: EnumValue::from(module::Kind::TESTBENCH),
+        ports: vec![
+            port_of("a", port::Role::SIGNAL),
+            port_of("y", port::Role::SIGNAL),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".to_string(), "R1.b".to_string(), "y".to_string()],
+            devices: vec![
+                resistor("R1", "a", "R1.b", 1e3),
+                resistor("R2", "R1.b", "y", 2e3),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Extracted block whose flat SPICE text keeps schematic net names across
+/// multiple hierarchy levels (`mid`, `XX1.mid`, `XX1.XX2.tail`, `XX1.R1.b`).
+fn extracted_multilevel() -> Module {
+    let spice = "\
+.subckt top_extracted a y
+R0 a mid 100
+R1 mid XX1.mid 200
+R2 XX1.mid XX1.XX2.tail 300
+R3 XX1.XX2.tail XX1.R1.b 400
+R4 XX1.R1.b y 500
+.ends
+";
+    Module {
+        name: "top_extracted".to_string(),
+        kind: EnumValue::from(module::Kind::TESTBENCH),
+        ports: vec![
+            port_of("a", port::Role::SIGNAL),
+            port_of("y", port::Role::SIGNAL),
+        ],
+        body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+            subckt: "top_extracted".to_string(),
+            spice: spice.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn ground_has_no_voltage_series_and_lookup_names_ground() {
+    let package = bench_with_dut("vss", "halves", vec![schematic_halves()]);
+    let fixture = fixture_of(package);
+    let lookup = Lookup::for_fixture(&fixture, None, &[]).expect("lookup");
+    assert_eq!(lookup.ground, "vss");
+    assert_eq!(lookup.nets, vec!["in", "out"]);
+    // Only voltage sources, never current sources.
+    assert_eq!(lookup.sources, vec!["IN"]);
+    assert!(lookup.probes.is_empty());
+
+    let raw = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(in)", "voltage"),
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+            ("v(extra)", "voltage"),
+        ],
+        &[1.0, 0.5, -1e-3, 42.0],
+        1,
+    );
+    let decoded = decode_analysis("op", "operating point", &raw, &lookup).expect("decoded");
+    assert_eq!(decoded.ground, "vss");
+    assert_eq!(decoded.sweep.real, vec![1.0]);
+    assert!(decoded.sweep.imaginary.is_empty());
+    assert_eq!(
+        decoded
+            .voltages
+            .iter()
+            .map(|n| (n.name.as_str(), n.values.real.as_slice()))
+            .collect::<Vec<_>>(),
+        vec![("in", &[1.0][..]), ("out", &[0.5][..])]
+    );
+    assert!(decoded.voltages.iter().all(|n| n.name != "vss"));
+    assert!(decoded.voltages.iter().all(|n| n.name != "extra"));
+    assert_eq!(
+        decoded
+            .currents
+            .iter()
+            .map(|n| (n.name.as_str(), n.values.real.as_slice()))
+            .collect::<Vec<_>>(),
+        vec![("IN", &[-1e-3][..])]
+    );
+    assert!(decoded.probes.is_empty());
+    assert!(!decoded.output_noise.is_set());
+    assert!(!decoded.input_noise.is_set());
+}
+
+#[test]
+fn missing_expected_vector_is_refused() {
+    let package = bench_with_dut("gnd", "halves", vec![schematic_halves()]);
+    let fixture = fixture_of(package);
+    let lookup = Lookup::for_fixture(&fixture, None, &["DUT.R1.b".to_string()]).expect("lookup");
+
+    // Missing net v(out).
+    let missing_net = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(in)", "voltage"),
+            ("i(vin)", "current"),
+            ("v(xdut.r1.b)", "voltage"),
+        ],
+        &[1.0, -1e-3, 0.6],
+        1,
+    );
+    let err = decode_analysis("op", "operating point", &missing_net, &lookup)
+        .expect_err("missing net refused");
+    assert!(err.contains("v(out)"), "{err}");
+
+    // Missing source current i(vin).
+    let missing_current = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(in)", "voltage"),
+            ("v(out)", "voltage"),
+            ("v(xdut.r1.b)", "voltage"),
+        ],
+        &[1.0, 0.5, 0.6],
+        1,
+    );
+    let err = decode_analysis("op", "operating point", &missing_current, &lookup)
+        .expect_err("missing current refused");
+    assert!(err.contains("i(vIN)"), "{err}");
+
+    // Missing probe vector.
+    let missing_probe = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(in)", "voltage"),
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+        ],
+        &[1.0, 0.5, -1e-3],
+        1,
+    );
+    let err = decode_analysis("op", "operating point", &missing_probe, &lookup)
+        .expect_err("missing probe refused");
+    assert!(err.contains("v(xDUT.R1.b)"), "{err}");
+
+    // Wrong plot prefix is refused.
+    let wrong_prefix = decode_analysis("op", "dc transfer characteristic", &missing_probe, &lookup)
+        .expect_err("wrong prefix refused");
+    assert!(wrong_prefix.contains("isn't one plot of"), "{wrong_prefix}");
+}
+
+#[test]
+fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
+    let package = bench_with_dut("gnd", "halves", vec![schematic_halves()]);
+    let fixture = fixture_of(package);
+    // Even with nets, sources, and probes in the lookup, a Noise plot only has
+    // frequency and its two spectra.
+    let lookup = Lookup::for_fixture(&fixture, None, &["DUT.R1.b".to_string()]).expect("lookup");
+
+    let raw = raw_plot_bytes(
+        "Noise Spectral Density Curves - (V^2 or A^2)/Hz",
+        "real",
+        &[
+            ("frequency", "frequency"),
+            ("inoise_spectrum", "voltage"),
+            ("onoise_spectrum", "voltage"),
+        ],
+        &[10.0, 1e-9, 2e-9, 100.0, 3e-9, 4e-9],
+        2,
+    );
+    let decoded = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &raw, &lookup).expect("noise");
+    assert_eq!(decoded.sweep.real, vec![10.0, 100.0]);
+    assert!(decoded.sweep.imaginary.is_empty());
+    assert_eq!(decoded.output_noise.real, vec![2e-9, 4e-9]);
+    assert_eq!(decoded.input_noise.real, vec![1e-9, 3e-9]);
+    assert!(decoded.voltages.is_empty());
+    assert!(decoded.currents.is_empty());
+    assert!(decoded.probes.is_empty());
+    assert_eq!(decoded.ground, "gnd");
+
+    // A custom ground name is also preserved on a Noise analysis.
+    let vss_fixture = fixture_of(bench_with_dut("vss", "halves", vec![schematic_halves()]));
+    let vss_lookup = Lookup::for_fixture(&vss_fixture, None, &[]).expect("vss lookup");
+    let vss_decoded =
+        decode_analysis("noise ...", NOISE_PLOT_PREFIX, &raw, &vss_lookup).expect("vss noise");
+    assert_eq!(vss_decoded.ground, "vss");
+
+    // A Noise plot missing one spectrum is refused.
+    let incomplete = raw_plot_bytes(
+        "Noise Spectral Density Curves",
+        "real",
+        &[("frequency", "frequency"), ("onoise_spectrum", "voltage")],
+        &[10.0, 2e-9],
+        1,
+    );
+    let err = decode_analysis("noise ...", NOISE_PLOT_PREFIX, &incomplete, &lookup)
+        .expect_err("missing inoise refused");
+    assert!(err.contains("inoise_spectrum"), "{err}");
+}
+
+#[test]
+fn probes_inside_extracted_block_at_multiple_levels() {
+    let package = bench_with_dut("gnd", "top_extracted", vec![extracted_multilevel()]);
+
+    assert_eq!(
+        probed(&package, "DUT.mid", None).expect("level 1"),
+        Probed {
+            inside: vec!["DUT".to_string()],
+            net: "mid".to_string(),
+            vector: "v(xDUT.mid)".to_string(),
+        }
+    );
+    assert_eq!(
+        probed(&package, "DUT.X1.mid", None).expect("level 2"),
+        Probed {
+            inside: vec!["DUT".to_string(), "X1".to_string()],
+            net: "mid".to_string(),
+            vector: "v(xDUT.XX1.mid)".to_string(),
+        }
+    );
+    assert_eq!(
+        probed(&package, "DUT.X1.X2.tail", None).expect("level 3"),
+        Probed {
+            inside: vec!["DUT".to_string(), "X1".to_string(), "X2".to_string()],
+            net: "tail".to_string(),
+            vector: "v(xDUT.XX1.XX2.tail)".to_string(),
+        }
+    );
+    assert_eq!(
+        probed(&package, "DUT.X1.R1.b", None).expect("dotted net at level 2"),
+        Probed {
+            inside: vec!["DUT".to_string(), "X1".to_string()],
+            net: "R1.b".to_string(),
+            vector: "v(xDUT.XX1.R1.b)".to_string(),
+        }
+    );
+    // Refusals matching simulator_test.py.
+    assert!(
+        probed(&package, "DUT.y", None)
+            .expect_err("port refused")
+            .contains("is a port of top_extracted")
+    );
+    assert!(
+        probed(&package, "DUT.R0", None)
+            .expect_err("element name refused")
+            .contains("has no net 'R0'")
+    );
+    assert!(
+        probed(&package, "DUT.X1.X2.nope", None)
+            .expect_err("missing deep net refused")
+            .contains("has no net 'X1.X2.nope'")
+    );
+    assert!(
+        probed(&package, "out", None)
+            .expect_err("top net refused")
+            .contains("not inside an instance")
+    );
+    assert!(
+        probed(&package, "DUT", None)
+            .expect_err("instance refused")
+            .contains("is an instance, not a net")
+    );
+
+    // Decode all multi-level probes from a raw plot, deduplicating repeats.
+    let fixture = fixture_of(package);
+    let probes = vec![
+        "DUT.mid".to_string(),
+        "DUT.X1.mid".to_string(),
+        "DUT.X1.X2.tail".to_string(),
+        "DUT.X1.R1.b".to_string(),
+        "DUT.X1.X2.tail".to_string(),
+    ];
+    let mut cache = LookupCache::new();
+    let lookup = cache
+        .lookup("op", "bench", &fixture, None, &probes)
+        .expect("cached lookup");
+    assert_eq!(lookup.probes.len(), 4);
+
+    let raw = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(in)", "voltage"),
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+            ("v(xdut.mid)", "voltage"),
+            ("v(xdut.xx1.mid)", "voltage"),
+            ("v(xdut.xx1.xx2.tail)", "voltage"),
+            ("v(xdut.xx1.r1.b)", "voltage"),
+        ],
+        &[1.0, 0.1, -1e-3, 0.9, 0.7, 0.4, 0.2],
+        1,
+    );
+    let session = PreparedSession {
+        digest: "abc".to_string(),
+        seed: 2,
+        commands: vec!["op".to_string()],
+        plot_prefixes: vec!["operating point".to_string()],
+        ..Default::default()
+    };
+    let result = SessionResult {
+        request_digest: "abc".to_string(),
+        waveforms: vec![Waveform {
+            name: "2_0.raw".to_string(),
+            raw,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let sim = simulation_result(&session, &result, &lookup).expect("decoded simulation");
+    assert_eq!(sim.analyses.len(), 1);
+    let analysis = &sim.analyses[0];
+    assert_eq!(
+        analysis
+            .probes
+            .iter()
+            .map(|p| (
+                p.inside.iter().map(String::as_str).collect::<Vec<_>>(),
+                p.net.as_str(),
+                p.values.real.as_slice()
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (vec!["DUT"], "mid", &[0.9][..]),
+            (vec!["DUT", "X1"], "mid", &[0.7][..]),
+            (vec!["DUT", "X1", "X2"], "tail", &[0.4][..]),
+            (vec!["DUT", "X1"], "R1.b", &[0.2][..]),
+        ]
+    );
+}
+
+#[test]
+fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
+    let package = bench_with_dut("gnd", "halves", vec![schematic_halves()]);
+    let fixture = fixture_of(package);
+    let lookup = Lookup::for_fixture(&fixture, None, &[]).expect("lookup");
+
+    let raw = raw_plot_bytes(
+        "AC Analysis",
+        "complex",
+        &[
+            ("frequency", "frequency"),
+            ("v(in)", "voltage"),
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+        ],
+        &[
+            -0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.5,
+            -0.25,
+            -1e-3,
+            2e-4,
+            42.0,
+            f64::NAN,
+            1.0,
+            -0.0,
+            -0.0,
+            0.125,
+            -5e-4,
+            1e-4,
+        ],
+        2,
+    );
+    let decoded = decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &raw, &lookup).expect("ac");
+    // Complex sweep preserves both real and imaginary components so Python can
+    // compute `np.real(real + 1j * imag)` bit-for-bit as rawfile.py did.
+    assert_eq!(decoded.sweep.real.len(), 2);
+    assert_eq!(decoded.sweep.imaginary.len(), 2);
+    assert_eq!(decoded.sweep.real[0].to_bits(), (-0.0_f64).to_bits());
+    assert_eq!(decoded.sweep.imaginary[0].to_bits(), 0.0_f64.to_bits());
+    assert_eq!(decoded.sweep.real[1], 42.0);
+    assert!(decoded.sweep.imaginary[1].is_nan());
+    let v_out = &decoded.voltages[1].values;
+    assert_eq!(v_out.real.len(), 2);
+    assert_eq!(v_out.imaginary.len(), 2);
+    assert_eq!(v_out.real[0].to_bits(), 0.5_f64.to_bits());
+    assert_eq!(v_out.imaginary[0].to_bits(), (-0.25_f64).to_bits());
+    assert_eq!(v_out.real[1].to_bits(), (-0.0_f64).to_bits());
+    assert_eq!(v_out.imaginary[1].to_bits(), 0.125_f64.to_bits());
+}
+
+#[test]
+fn raw_analyses_matches_seed_and_checks_digest() {
+    let session = PreparedSession {
+        digest: "abc".to_string(),
+        seed: 3,
+        commands: vec!["op".to_string(), "ac".to_string()],
+        plot_prefixes: vec!["o".to_string(), "a".to_string()],
+        ..Default::default()
+    };
+    let result = SessionResult {
+        request_digest: "abc".to_string(),
+        waveforms: ["3_1.raw", "4_0.raw", "3_0.raw", "readback_3"]
+            .into_iter()
+            .map(|name| Waveform {
+                name: name.to_string(),
+                raw: name.as_bytes().to_vec(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let found = raw_analyses(&session, &result).expect("raw analyses");
+    assert_eq!(
+        found
+            .iter()
+            .map(|a| (a.command.as_str(), a.plot_prefix.as_str(), a.raw.as_slice()))
+            .collect::<Vec<_>>(),
+        vec![("op", "o", &b"3_0.raw"[..]), ("ac", "a", &b"3_1.raw"[..])]
+    );
+}
+
+#[test]
+fn stage_plans_tracks_probes_per_stage_and_skips_done() {
+    let mut plans = StagePlans::new();
+    let stage1 = protocol::Responses {
+        responses: vec![protocol::Response {
+            id: "t/0/s/0".to_string(),
+            outcome: Some(Outcome::Planned(Box::new(protocol::Planned {
+                plans: vec![protocol::Simulation {
+                    probes: vec!["DUT.mid".to_string()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let stage2 = protocol::Responses {
+        responses: vec![protocol::Response {
+            id: "t/0/s/0".to_string(),
+            outcome: Some(Outcome::Done(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    plans.add(1, &stage1).expect("stage 1");
+    plans.add(2, &stage2).expect("stage 2 done skipped");
+    assert_eq!(
+        plans.probes_for("t/0/s/0", 1, 1).expect("found"),
+        &[vec!["DUT.mid".to_string()]]
+    );
+    assert!(plans.probes_for("t/0/s/0", 1, 2).is_err());
+    assert!(plans.probes_for("t/0/s/0", 2, 1).is_err());
+    assert!(plans.add(1, &stage1).is_err());
+}
+
+#[test]
+fn long_main_line_vectors_are_required_and_extra_vectors_omitted() {
+    // The deck compiler writes `_saved(...)` straight onto the main `save` line
+    // with no 500-character filter (`_saves` only filters extra noise-total and
+    // operating-point capture vectors). Every vector in `Lookup` is therefore
+    // required regardless of length, and any extra vector in the plot (such as
+    // a capture extra) is omitted.
+    let long_net = "b".repeat(500);
+    let long_source = "S".repeat(498);
+    let long_probe_net = "p".repeat(495);
+    let long_probe_vec = format!("v(xDUT.{long_probe_net})");
+    let extra_capture_vec = format!("v(xDUT.{})", "e".repeat(500));
+    assert!(format!("v({long_net})").len() > 500);
+    assert!(format!("i(v{long_source})").len() > 500);
+    assert!(long_probe_vec.len() > 500);
+    assert!(extra_capture_vec.len() > 500);
+
+    let lookup = Lookup {
+        nets: vec!["out".to_string(), long_net.clone()],
+        ground: "gnd".to_string(),
+        sources: vec!["IN".to_string(), long_source.clone()],
+        probes: vec![crate::lookup::ResolvedProbe {
+            path: format!("DUT.{long_probe_net}"),
+            inside: vec!["DUT".to_string()],
+            net: long_probe_net.clone(),
+            vector: long_probe_vec.clone(),
+        }],
+    };
+    let long_net_vec = format!("v({long_net})");
+    let long_source_vec = format!("i(v{long_source})");
+
+    // When every >500-char main-line vector is present, all are decoded and
+    // extra vectors not in `Lookup` (whether short or >500 chars) are omitted.
+    let complete = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(out)", "voltage"),
+            (&long_net_vec, "voltage"),
+            ("i(vin)", "current"),
+            (&long_source_vec, "current"),
+            (&long_probe_vec, "voltage"),
+            ("v(xdut.unprobed)", "voltage"),
+            (&extra_capture_vec, "voltage"),
+        ],
+        &[1.0, 0.5, -1e-3, -2e-3, 0.25, 0.1, 0.9],
+        1,
+    );
+    let decoded = decode_analysis("op", "operating point", &complete, &lookup).expect("decoded");
+    assert_eq!(
+        decoded
+            .voltages
+            .iter()
+            .map(|n| (n.name.as_str(), n.values.real.as_slice()))
+            .collect::<Vec<_>>(),
+        vec![("out", &[1.0][..]), (long_net.as_str(), &[0.5][..])]
+    );
+    assert_eq!(
+        decoded
+            .currents
+            .iter()
+            .map(|n| (n.name.as_str(), n.values.real.as_slice()))
+            .collect::<Vec<_>>(),
+        vec![("IN", &[-1e-3][..]), (long_source.as_str(), &[-2e-3][..])]
+    );
+    assert_eq!(decoded.probes.len(), 1);
+    assert_eq!(decoded.probes[0].inside, vec!["DUT"]);
+    assert_eq!(decoded.probes[0].net, long_probe_net);
+    assert_eq!(decoded.probes[0].values.real, vec![0.25]);
+
+    // A missing >500-char main-line vector is refused for each of nets,
+    // sources, and probes.
+    let missing_long_net = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+            (&long_source_vec, "current"),
+            (&long_probe_vec, "voltage"),
+        ],
+        &[1.0, -1e-3, -2e-3, 0.25],
+        1,
+    );
+    let err = decode_analysis("op", "operating point", &missing_long_net, &lookup)
+        .expect_err("missing >500-char net must be refused");
+    assert!(err.contains(&long_net), "{err}");
+
+    let missing_long_source = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(out)", "voltage"),
+            (&long_net_vec, "voltage"),
+            ("i(vin)", "current"),
+            (&long_probe_vec, "voltage"),
+        ],
+        &[1.0, 0.5, -1e-3, 0.25],
+        1,
+    );
+    let err = decode_analysis("op", "operating point", &missing_long_source, &lookup)
+        .expect_err("missing >500-char source must be refused");
+    assert!(err.contains(&long_source), "{err}");
+
+    let missing_long_probe = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[
+            ("v(out)", "voltage"),
+            (&long_net_vec, "voltage"),
+            ("i(vin)", "current"),
+            (&long_source_vec, "current"),
+        ],
+        &[1.0, 0.5, -1e-3, -2e-3],
+        1,
+    );
+    let err = decode_analysis("op", "operating point", &missing_long_probe, &lookup)
+        .expect_err("missing >500-char probe must be refused");
+    assert!(err.contains(&long_probe_vec), "{err}");
+}
+
+#[test]
+fn duplicate_raw_vectors_and_sweep_pick_last_column() {
+    let lookup = Lookup {
+        nets: vec!["out".to_string()],
+        ground: "gnd".to_string(),
+        sources: vec!["IN".to_string()],
+        probes: Vec::new(),
+    };
+    // Both variable 0 (`frequency`) and `v(out)` appear twice with different
+    // casing; rawfile.py overwrites earlier columns with later ones after
+    // lowercasing, and Result.x reads `vectors[variables[0]]`.
+    let raw = raw_plot_bytes(
+        "AC Analysis",
+        "real",
+        &[
+            ("frequency", "frequency"),
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+            ("V(OUT)", "voltage"),
+            ("FREQUENCY", "frequency"),
+        ],
+        &[
+            1.0, 10.0, -1e-3, 20.0, 100.0, // point 0
+            2.0, 11.0, -2e-3, 21.0, 200.0, // point 1
+        ],
+        2,
+    );
+    let decoded = decode_analysis("ac dec 1 1 2", "ac analysis", &raw, &lookup).expect("decoded");
+    assert_eq!(decoded.sweep.real, vec![100.0, 200.0]);
+    assert_eq!(decoded.voltages[0].values.real, vec![20.0, 21.0]);
+    assert_eq!(decoded.currents[0].values.real, vec![-1e-3, -2e-3]);
+}

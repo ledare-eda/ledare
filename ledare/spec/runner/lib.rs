@@ -45,8 +45,11 @@ pub mod figures;
 pub mod plan;
 pub mod readback;
 pub mod report;
-pub mod results;
 pub mod rounds;
+
+/// The fixture/probe lookup and raw-plot decoder (`spec_decode`), under the
+/// runner's paths.
+pub use spec_decode::{lookup, results};
 
 /// What a check's fixtures are built of, and how (the crate
 /// `spec_fixtures`), under the runner's paths.

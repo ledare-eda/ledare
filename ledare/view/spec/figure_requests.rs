@@ -7,9 +7,9 @@
 //!
 //! ```text
 //! figure_requests --plan=<plan.binpb> --block=<block_under_test.binpb>
-//!     --first=<type>=<requests.binpb>... [--results=<dir>]...
-//!     [--mismatch-results=<dir>]... --extracted=<extracted.binpb>
-//!     --type=<type>=<description.binpb>...
+//!     --first=<type>=<requests.binpb>... --plans=<stage>=<plans.binpb>...
+//!     [--results=<dir>]... [--mismatch-results=<dir>]...
+//!     --extracted=<extracted.binpb> --type=<type>=<description.binpb>...
 //!     --requests=<type>=<show_requests.binpb>...
 //! ```
 //!
@@ -24,6 +24,7 @@ use std::process::ExitCode;
 use buffa::{Message, UnknownFieldData, UnknownFields};
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_runner::BlockUnderTest;
+use spec_runner::lookup::StagePlans;
 use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
 use spec_runner::protocol::{Requests, Responses, Show};
@@ -102,6 +103,19 @@ fn run() -> Result<(), String> {
         .flat_map(|(_, requests)| requests.requests.iter().map(|r| r.id.clone()))
         .filter(|id| id.ends_with("/0"))
         .collect();
+    let mut plans = StagePlans::new();
+    for value in all("--plans") {
+        let (stage, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--plans={value} isn't --plans=<stage>=<path>"))?;
+        let stage: u32 = stage
+            .parse()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or_else(|| format!("--plans={value}: stage is a positive integer"))?;
+        let responses: Responses = decoded(path)?;
+        plans.add(stage, &responses)?;
+    }
     let first = First::new(calls)?;
     let mut own = plan.clone();
     own.invocations
@@ -112,7 +126,8 @@ fn run() -> Result<(), String> {
         paths("--mismatch-results"),
         &plan.combined,
     );
-    let (extracted_calls, _) = extractions(&own, &first, &mut results, &coefficients(&block))?;
+    let (extracted_calls, _) =
+        extractions(&own, &first, &plans, &mut results, &coefficients(&block))?;
     let extracted: Responses = decoded(one("--extracted")?)?;
     let results_of: BTreeMap<&str, &Outcome> = extracted
         .responses

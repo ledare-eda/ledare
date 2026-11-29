@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
 use session_rust_proto::ledare::sim::SessionResult;
-use spec_runner::results::{member_result, simulation_result};
+use spec_runner::results::{member_result, raw_analyses};
 
 use crate::proto;
 
@@ -1027,10 +1027,10 @@ fn call_curves(
     for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
         let analyses = reader
             .result(session)
-            .and_then(|result| simulation_result(session, &result));
+            .and_then(|result| raw_analyses(session, &result));
         match analyses {
-            Ok(simulation) => {
-                for analysis in &simulation.analyses {
+            Ok(analyses) => {
+                for analysis in &analyses {
                     match curves_of(&analysis.command, &analysis.raw, axes) {
                         Ok(curves) => found.analyses.extend(curves),
                         Err(why) => found.error = why,
