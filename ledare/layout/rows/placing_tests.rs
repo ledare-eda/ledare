@@ -492,7 +492,7 @@ fn rows_that_mirror_an_undeclared_pair_are_refused_after_the_modules_name() {
 #[test]
 fn the_parameters_least_enclosures_are_checked_as_a_layout_states_them() {
     // Of a device that isn't matched: refused before any row is placed, in
-    // the words of `Layout.state`'s check, which `diagram.place` raised
+    // the words of `Layout.state`'s check, which the Python drawing's `place` raised
     // before its `try`, with no opening of the rows'.
     let unmatched = parameters("Declined", &[(1, declined(&["M0"], "the spec"))]);
     let Err(Failed::Refused(words)) = place(

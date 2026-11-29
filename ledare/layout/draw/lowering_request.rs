@@ -491,7 +491,7 @@ pub struct Snapshot<'a> {
     pub positions: Vec<(String, i64)>,
     pub placed: Option<&'a Placed>,
     /// The rows whose pins and objects the caller gives the lowering, as
-    /// diagram.py's `draw` gives those of the rows that the placement
+    /// the Python drawing's `draw` gave those of the rows that the placement
     /// placed (`native.pins`, `objects_of(native)`), which statements of
     /// single cuts may have placed again since.
     pub given: Option<&'a Placed>,

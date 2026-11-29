@@ -1,5 +1,5 @@
 //! What a lowering drew applied to the drawing program's state, and what
-//! diagram.py's `draw` does after it before `finish` (proposals/
+//! the Python drawing's `draw` did after it before `finish` (proposals/
 //! layout_in_rust.md, step 6c-2): `Layout.apply`'s twelve steps, in the
 //! order of step 5's `apply`, the cell's writes into the cells file's
 //! `Geometry` message (`CellWriter`, the program's `CellWrites`); then
@@ -491,7 +491,7 @@ pub fn applied(
 }
 
 /// What the expansion says of the drawn cell and of its rows of cells once
-/// what the lowering drew is applied (diagram.py's `mark` and `cells`).
+/// what the lowering drew is applied (as the Python drawing's `mark` and `cells` did).
 pub fn said(
     drawing: &mut Drawing,
     inputs: &Inputs,
@@ -503,8 +503,8 @@ pub fn said(
     cells(drawing, inputs, module, expanded, said)
 }
 
-/// What the expansion says of the drawn cell beside its graph (diagram.py's
-/// `mark`): a drawing that is its own image top to bottom marks the cell
+/// What the expansion says of the drawn cell beside its graph (as the Python
+/// drawing's `mark` did): a drawing that is its own image top to bottom marks the cell
 /// so, and the layers that it leaves open are stated, one call each, as
 /// `Layout.leave_open` states them.
 fn mark(
@@ -638,7 +638,7 @@ impl<'a> Placing<'a> {
     }
 
     /// The instance whose cell has the rows' contact `name`
-    /// (diagram.py's `_placed`): of the placements whose prefix begins the
+    /// (as the Python drawing's `_placed` did): of the placements whose prefix begins the
     /// name, the first in the rows' order. Each prefix ends at a dot, so
     /// the name's own prefixes at its dots are the candidates.
     fn instance(&self, name: &str) -> Option<&'a str> {
@@ -753,7 +753,7 @@ fn at_edge(rect: &Rect, bbox: &Rect, edge: port::Edge) -> bool {
 }
 
 /// What the expansion says of the diagram's rows of cells, done once its
-/// graph is lowered, where the rows stand then (diagram.py's `cells`):
+/// graph is lowered, where the rows stand then (as the Python drawing's `cells` did):
 /// each pin that a `pass_through` passes drawn and pinned as the port's
 /// own, of a port that the schematic places at an edge the pins that reach
 /// that edge of the cell drawn so far alone, where one does; each `meet`
@@ -969,7 +969,7 @@ fn drawer(scopes: &HashMap<String, Vec<String>>, instance: &str, scope: &str) ->
 }
 
 /// Each `meet` of the expansion checked on the drawn cell, where its rows
-/// stand (diagram.py's `met`): its two sets' pins on the meet's net, each
+/// stand (as the Python drawing's `met` did): its two sets' pins on the meet's net, each
 /// touching a pin of the other on its layer, and the drawn metal of the
 /// meet's net on that layer, merged, crossing the seam over stretches each
 /// at least the layer's least width (`necks`); refused at the meet's place
@@ -1081,8 +1081,8 @@ fn met(
 }
 
 /// Where the merged metal of `rects` crosses the line y = `seam` over a
-/// stretch shorter than `width`, each stretch from x to x (diagram.py's
-/// `necks`): the stretches that the merged metal below the seam and the
+/// stretch shorter than `width`, each stretch from x to x (as the Python
+/// drawing's `necks` did): the stretches that the merged metal below the seam and the
 /// merged metal above it share, each two sorted stretches of one side apart
 /// from each other, so that a walk of both in turn meets each that they
 /// share, in their order; each stretch's length in 128 bits, as Python's

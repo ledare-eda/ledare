@@ -166,7 +166,7 @@ pub fn carried(
 }
 
 /// Why a cell can't be placed: a refusal's words before the drawing
-/// step's opening, as `diagram.place` raised a
+/// step's opening, as the Python drawing's `place` raised a
 /// ValueError, or the class and the words of another of the Python's.
 pub enum Unplaced {
     Refused(String),

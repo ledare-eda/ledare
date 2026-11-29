@@ -1,7 +1,7 @@
 """A stick diagram's `meet`s on the Python `Layout` API: testdata/meets.stk's
 rows placed by `place_rows`, the build's rows step, are, byte for byte, those
-that the drawing step places again in a `Layout` (`Layout.place_declarations`,
-through `diagram.place`), after a refused second placement and after the
+that a `Layout` places of the same declarations and statements
+(`Layout.place_declarations`), after a refused second placement and after the
 message is changed. Its `Declarations.meets`, `Expanded.meets`, and placement
 again through `draw_lowering::place_again_of` are held in Rust
 (`draw/lowering_cases/expansion_e1_tests.rs`, `rows_placed_again_keep_their_meets`).
@@ -33,7 +33,7 @@ from ledare.layout import cell_pb2, statements_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.rows.declarations_pb2 import Declarations, PinSet
-from ledare.layout.stick import diagram
+from ledare.layout.statements_messages import statement_of_message
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 
@@ -85,6 +85,12 @@ def _libraries(pdk: str) -> list[cell_pb2.Library]:
         library.pdk = pdk
         found.append(library)
     return found
+
+
+def _rows(native: NativeRows) -> bytes:
+    """The rows that `native` placed, as place_rows writes them (`--rows`)."""
+    assert native.placed is not None
+    return native.placed.rows.SerializeToString(deterministic=True)
 
 
 class MeetsTest(unittest.TestCase):
@@ -178,25 +184,21 @@ class MeetsTest(unittest.TestCase):
         )
 
     def place(self, layout: Layout, declared: Declarations) -> NativeRows:
-        """`declared` placed on `layout` as the drawing step places it."""
-        parameters = diagram.parameters_of(
-            Path(_file("--descriptors")), PARAMETERS, b""
-        )
-        return diagram.place(layout, parameters, declared, self.statements, "dac")
+        """`declared` placed on `layout` (`Layout.place_declarations`), the
+        statements that the rows draw by stated first, as place_rows takes
+        them."""
+        layout.state(*(statement_of_message(m) for m in self.statements.statements))
+        return layout.place_declarations(declared)
 
     def test_a_diagrams_meets_place_alike_in_place_rows_and_in_python(self) -> None:
-        self.assertEqual(
-            diagram.rows_of(self.place(self.layout(), self.declared)), self.placed
-        )
+        self.assertEqual(_rows(self.place(self.layout(), self.declared)), self.placed)
         # Without the meets the rows aren't placed so, or not at all: the
         # bytes that Python placed are the meets'.
         without = Declarations()
         without.CopyFrom(self.declared)
         del without.meets[:]
         try:
-            other: bytes | None = diagram.rows_of(
-                self.layout().place_declarations(without)
-            )
+            other: bytes | None = _rows(self.layout().place_declarations(without))
         except LayoutError:
             other = None
         self.assertNotEqual(other, self.placed)
@@ -209,7 +211,7 @@ class MeetsTest(unittest.TestCase):
         del without.meets[:]
         with self.assertRaisesRegex(LayoutError, "draw one set of rows per cell"):
             layout.place_declarations(without)
-        self.assertEqual(diagram.rows_of(layout._widened([0])), self.placed)
+        self.assertEqual(_rows(layout._widened([0])), self.placed)
 
     def test_the_meets_are_the_declarations_as_placed(self) -> None:
         # Changing the message after it is placed changes no meet.
@@ -220,7 +222,7 @@ class MeetsTest(unittest.TestCase):
         for meet in declared.meets:
             meet.b.half = PinSet.WHOLE
         del declared.meets[1:]
-        self.assertEqual(diagram.rows_of(layout._widened([0])), self.placed)
+        self.assertEqual(_rows(layout._widened([0])), self.placed)
 
 
 def main() -> None:

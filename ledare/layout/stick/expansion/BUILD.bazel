@@ -789,54 +789,6 @@ _LOWERED = [
     "wire_pin_landed",
 ]
 
-# A row of cells' statements drawn by the drawing step, `diagram.draw`, on
-# gf180mcuD (cells_drawn_test.py): the rows' fixture's DAC, its meets
-# checked on the drawn cell, a crossed one refused, a meet's half choosing
-# its pins, and its arrays kept from the fill together. Small: three
-# chains of the steps, as processes, and their drawings.
-py_test(
-    name = "cells_drawn_test",
-    size = "small",
-    srcs = ["cells_drawn_test.py"],
-    args = [
-        "--stick_declarations=$(rlocationpath :stick_declarations)",
-        "--stick_expand=$(rlocationpath :stick_expand)",
-        "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
-        "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--pdk=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "--circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
-        "--latch=$(rlocationpath //ledare/layout/rows:testdata/latch.txtpb)",
-        "--half=$(rlocationpath //ledare/layout/rows:testdata/half.txtpb)",
-    ],
-    data = [
-        ":expansion_test_descriptors",
-        ":stick_declarations",
-        ":stick_expand",
-        "//ledare/layout/rows:place_rows",
-        "//ledare/layout/rows:testdata/cells_circuit.txtpb",
-        "//ledare/layout/rows:testdata/half.txtpb",
-        "//ledare/layout/rows:testdata/latch.txtpb",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-    ],
-    deps = [
-        ":expansion_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/fill:fill_exclusion",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # A diagram's meets, testdata/meets.stk, placed by the build's rows step,
 # place_rows, and again in a Layout as the drawing step places them, byte
 # for byte alike, on the rows' fixture's DAC and its children's cells
@@ -872,9 +824,9 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
@@ -923,7 +875,7 @@ py_test(
 )
 
 # A row of cells that places a subcell, testdata/subcells.stk's `first`, on
-# the Python `Layout` API: `diagram.place` compared byte for byte against
+# the Python `Layout` API: `Layout.place_declarations` compared byte for byte against
 # `place_rows`, and `Layout.place_rows` pre-request checks
 # (subcells_rows_test.py). Small: one variant's front end and placements.
 py_test(
@@ -954,6 +906,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",

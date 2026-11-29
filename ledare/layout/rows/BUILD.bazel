@@ -813,7 +813,7 @@ rust_test(
 # and the statements that `stick_declarations` wrote, the variant's
 # parameters, read by the descriptors of its block's protos, its circuit
 # and its PDK's descriptor, with no Python, as the drawing step places them
-# again (ledare/layout/stick/diagram.py, `place`).
+# again (ledare/layout/draw/draw_rows.rs).
 rust_binary(
     name = "place_rows",
     srcs = [

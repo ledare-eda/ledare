@@ -53,10 +53,10 @@ message DrawReport {
   Limits limits = 11;
   // What the lowering chose, in the diagram's names, where it drew: the
   // block's own, as the build's drawing writes it
-  // (`name_<pdk>_choices.txtpb`), by the same function
-  // (ledare/layout/stick/diagram.py, `chosen`). One, as the report draws
+  // (`name_<pdk>_choices.txtpb`), by the same program
+  // (`draw --choices`). One, as the report draws
   // no subcell, whose diagram it refuses; a tool's process that draws
-  // subcells gives each one's before the block's (`Drawn.choices`).
+  // subcells gives each one's before the block's (`DrawnLayout.choices`).
   repeated ledare.stick.DiagramChoices choices = 12;
 }
 

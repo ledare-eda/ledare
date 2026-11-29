@@ -264,9 +264,10 @@ _UNPAIRED = "What the symmetry statements list: the points that none gives an im
 
 @dataclass(frozen=True)
 class Steps:
-    """A case's first three steps on a PDK, as `diagram.drawn` runs them:
-    its rows' declarations, the statements that they draw by, and the
-    expansion on the rows that they placed."""
+    """A case's first three steps on a PDK, as a drawer runs them
+    (drawers/diagram_drawer.py, `drawn_by_program`): its rows'
+    declarations, the statements that they draw by, and the expansion on
+    the rows that they placed."""
 
     declared: Declarations
     statements: Statements

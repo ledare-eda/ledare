@@ -99,8 +99,8 @@ _KINDS: dict[str, RefusalKind] = {
 @dataclass(frozen=True)
 class RowsRefusal:
     """Why the rows that a drawer places can't be placed, each part apart,
-    of its kind (the crate `rows_step`'s `Parts`), as the Python's
-    `diagram.place` raised it: the rows themselves, their own words and their
+    of its kind (the crate `rows_step`'s `Parts`), as a drawer raises it
+    (drawers/diagram_drawer.py, `rows_refused`): the rows themselves, their own words and their
     subcell, empty for the block's (``unplaced``, a DiagramError at the stage
     "placement"); any other refusal, raised before the rows were placed, of
     its class, "LayoutError", "ValueError" or "TechError" (``refused``); an

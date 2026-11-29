@@ -220,7 +220,7 @@ fn subcells(
 }
 
 /// Why the rows can't be placed, each part apart, as the Python's
-/// `diagram.place`, or a script's `placed`, raised it, of its kind.
+/// `place` in its drawing, or a script's `placed`, raised it, of its kind.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Parts {
     /// The rows themselves (`Failed::Unplaced`): their own words and the

@@ -48,21 +48,12 @@ py_library(
     deps = [
         ":choices_py_pb2",
         ":diagram_choices",
-        "//ledare:parameters_py_pb2",
         "//ledare/circuit:net_images",
-        "//ledare/layout",
-        "//ledare/layout:abutment",
         "//ledare/layout:cells",
-        "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:errors",
-        "//ledare/layout:golden_py_pb2",
-        "//ledare/layout:statements",
-        "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
@@ -93,7 +84,7 @@ buffa_rust_library(
 )
 
 # The report of them, of the lowering's records and the expansion's places
-# (diagram_choices.py), which diagram.py's `chosen` gives.
+# (diagram_choices.py).
 py_library(
     name = "diagram_choices",
     srcs = ["diagram_choices.py"],
@@ -229,10 +220,10 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:layout_test_py_pb2",
-        "//ledare/layout:statements_py_pb2",
         "//ledare/layout/model:part_py_pb2",
         "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:inputs",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick/expansion:expansion_py_pb2",

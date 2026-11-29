@@ -2379,7 +2379,7 @@ class Layout:
         """A copy of this layout to draw on, which this layout takes, in one
         commit, once the `with` block that draws on it ends without an
         error, and never otherwise: a step that writes many things, as a
-        stick diagram's drawing (`diagram.draw`), its edges, its pins'
+        stick diagram's Python drawing step did, its edges, its pins'
         places, its statements, the routing and what `finish` records,
         draws on the copy, so that a failure anywhere in it leaves this
         layout exactly as it was, every field of it, by construction,

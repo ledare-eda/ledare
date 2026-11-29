@@ -745,9 +745,9 @@ def drawn_by_program(
 ) -> DrawnLayout:
     """The cells' Library of `block` on `pdk` drawn from `diagram` in
     `variant`, given `children`, in `work`, by the build's steps, each
-    lowering at `limits`, a build's where None (`limit_words`): as
-    `drawn_with_subcells` draws it, each subcell's level by level and then
-    the block's own, but each drawing the drawing program's
+    lowering at `limits`, a build's where None (`limit_words`): each
+    subcell's level by level and then the block's own, each drawing the
+    drawing program's
     (`programs.draw`, `run_drawing`) on the command line that the build's
     action gives it (ledare/layout/layout.bzl, `_diagram_subcell` and
     `_stick_actions`), the rows that it is given placed here as place_rows

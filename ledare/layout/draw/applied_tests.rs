@@ -286,8 +286,8 @@ fn a_step_that_fails_stops_the_rest() {
 #[test]
 fn a_neck_is_a_stretch_narrower_than_the_least_width() {
     // An m3 bar below from 0 to 1000 nm and one above from 900 to 1900,
-    // which share 100, under gf180mcuD's M3.1 of 280 (diagram.py's
-    // `necks`); a pad that ends at the line within a wider rectangle that
+    // which share 100, under gf180mcuD's M3.1 of 280 (as the Python
+    // drawing's `necks` had it); a pad that ends at the line within a wider rectangle that
     // crosses it adds no stretch of its own.
     let below = Rect::new(0, -500, 1000, 0);
     let above = Rect::new(900, 0, 1900, 500);
@@ -522,7 +522,7 @@ fn an_exclusion_is_written_as_python_writes_it() {
 fn a_contacts_instance_and_its_contact_are_found_as_a_search_finds_them() {
     // Rows whose names and instances hold dots, so that two placements'
     // prefixes begin one contact's name: the first in the rows' order is
-    // its instance, as diagram.py's `_placed` meets them (Sol's re-check of
+    // its instance, as the Python drawing's `_placed` met them (Sol's re-check of
     // !1300); a contact of two rows' names the first row's.
     use placed_rust_proto::ledare::rows::Row;
     let contact = |name: &str, net: &str| Contact {
