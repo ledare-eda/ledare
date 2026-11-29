@@ -15,11 +15,13 @@
 //!
 //! An error that the Python raised ends the program with status 1, its
 //! class and its words on stderr as the last line of Python's traceback
-//! gives them, `<class>: <words>`; a command line that it doesn't read, with
-//! status 2.
+//! gives them, `<class>: <words>`. Its command line is read by the sign-off
+//! programs' parser (`signoff_command`): each option exactly
+//! `--option=value`, once, a path as the system gives it, and `--run-files`
+//! and `--files` together; one that it doesn't read ends it with its usage
+//! and why, `drc_adapt: error: ...`, and status 2.
 
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -27,9 +29,34 @@ use buffa::{DecodeOptions, Message};
 use cell_tree::{Refusal, Tree};
 use drc_adapter::Raised;
 use report_rust_proto::drc::Report;
+use signoff_command::{Arguments, Help, Option_, Program, Refused, Stored, Style, parse_with};
 
-const USAGE: &str = "usage: drc_adapt --report=<path> [--cells=<path>] --drc=<path> \
-                     [--run-files=<dir> --files=<dir>]";
+/// The program's options: no subcommand, no help, each option once.
+const ADAPT: Program = Program {
+    commands: &[],
+    options,
+};
+
+const STYLE: Style = Style {
+    help: Help::None,
+    stored: Stored::Once,
+};
+
+fn options(_: &str) -> Vec<Option_> {
+    vec![
+        Option_::stored("--report", true).path().metavar("<path>"),
+        Option_::stored("--cells", false).path().metavar("<path>"),
+        Option_::stored("--drc", true).path().metavar("<path>"),
+        Option_::stored("--run-files", false)
+            .path()
+            .metavar("<dir>")
+            .together("files"),
+        Option_::stored("--files", false)
+            .path()
+            .metavar("<dir>")
+            .together("files"),
+    ]
+}
 
 /// The system's error of the file at `path`, in Rust's `<path>: <error>`
 /// wording under its matching Python `OSError` subclass name.
@@ -49,37 +76,10 @@ fn refused(refusal: Refusal) -> Raised {
     Raised::new(class, refusal.to_string())
 }
 
-/// The options of `args`, each `--name=value`, each at most once, of the
-/// names that the program reads, each value as the system gave it.
-fn options(args: &[OsString]) -> Result<Vec<(String, OsString)>, String> {
-    const NAMES: [&str; 5] = ["report", "cells", "drc", "run-files", "files"];
-    let mut found: Vec<(String, OsString)> = Vec::new();
-    for arg in args {
-        let bytes = arg.as_bytes();
-        let unread = || format!("unrecognized argument: {:?}", arg.to_string_lossy());
-        let at = bytes.iter().position(|&b| b == b'=').ok_or_else(unread)?;
-        let name = std::str::from_utf8(&bytes[..at])
-            .ok()
-            .and_then(|name| name.strip_prefix("--"))
-            .filter(|name| NAMES.contains(name))
-            .ok_or_else(unread)?;
-        if found.iter().any(|(n, _)| n == name) {
-            return Err(format!("--{name} given twice"));
-        }
-        found.push((
-            name.to_owned(),
-            OsString::from_vec(bytes[at + 1..].to_vec()),
-        ));
-    }
-    for name in ["report", "drc"] {
-        if !found.iter().any(|(n, _)| n == name) {
-            return Err(format!("the following arguments are required: --{name}"));
-        }
-    }
-    if found.iter().any(|(n, _)| n == "run-files") != found.iter().any(|(n, _)| n == "files") {
-        return Err("--run-files and --files go together".to_string());
-    }
-    Ok(found)
+/// The options of `args` (`signoff_command`), `--run-files` and `--files`
+/// together or neither; why not, as the program refuses it.
+fn options_of(args: &[OsString]) -> Result<Arguments, Refused> {
+    parse_with("drc_adapt", ADAPT, STYLE, args)
 }
 
 /// The bytes of the file at `path`, opened directly as given by `OsStr`.
@@ -116,14 +116,9 @@ fn publish(run: &OsStr, files: &OsStr) -> Result<(), Raised> {
     Ok(())
 }
 
-fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
-    let given = options(args)?;
-    let option = |name: &str| {
-        given
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| v.as_os_str())
-    };
+fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
+    let given = options_of(args)?;
+    let option = |name: &str| given.path(&format!("--{name}"));
     Ok((|| {
         // As many elements and unknown fields as protobuf's Python read.
         let report: Report = DecodeOptions::new()
@@ -157,8 +152,8 @@ fn main() -> ExitCode {
             eprintln!("{}: {}", raised.class, raised.words);
             ExitCode::from(1)
         }
-        Err(usage) => {
-            eprintln!("{USAGE}\ndrc_adapt: error: {usage}");
+        Err(refused) => {
+            eprint!("{}", refused.printed());
             ExitCode::from(2)
         }
     }

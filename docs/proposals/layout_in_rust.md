@@ -3406,6 +3406,22 @@ Each MR's hand-in bar, for its review's findings:
         `docs/lowering.md` and `lower_tests.rs` (including process-level
         exit-code and stream checks), and added the `lower` bullet to
         `docs/decisions/layout_library.md`.
+      - **19e-S1, done, the sign-off programs' parser:** one parser for every
+        sign-off program, `ledare/signoff/command` (the crate
+        `signoff_command`), on `lexopt`, of `reading_tests/command.rs`
+        generalized: an optional subcommand, stored, appended and flag options,
+        each a text (UTF-8) or a path (`OsStr`), and a program's style of its
+        help (none, refused or offered) and of a stored option given twice
+        (refused or the last kept). `reading` and `answers_reading` read their
+        tables with it, their words the same, and `signoff` and `drc_adapt` move
+        onto it: strict `--option=value`, each option once, `signoff`'s help
+        offered. Gate: the sign-off and DRC-adapt reports of six sampled blocks,
+        with their variants, on both PDKs the same bytes at base and head.
+      - **19e-S2:** `lvs_program`, in one train with 19d-5 and 19e-L3, which
+        rerun LVS or extraction too.
+      - **19e-S3a and S3b,** after 19d-4: the pool programs' `arguments`, then
+        `matching_report` and `symmetry_report`, S3b's gate the LedareSimulate
+        keys unchanged, as the symmetry planners carry `symmetry_report`.
 
 ### Follow-ups
 

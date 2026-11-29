@@ -1,0 +1,29 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The sign-off programs' command lines (command.rs; proposals/layout_in_rust.md,
+# steps 19d-1 and 19e), the crate `signoff_command`, on `lexopt`: a program's
+# subcommand, then exact `--option=value` options and flags, each value a text
+# or a path, and its refusals in two lines, its usage and `<prog>: error:`,
+# exit 2. The tests' programs read their command lines with it, and so do the
+# actions' programs, so it isn't a judge's.
+rust_library(
+    name = "command",
+    srcs = [
+        "command.rs",
+        "command_tests.rs",
+    ],
+    crate_name = "signoff_command",
+    crate_root = "command.rs",
+    deps = ["@crates//:lexopt"],
+)
+
+rust_test(
+    name = "command_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":command",
+)

@@ -1,8 +1,8 @@
 """Holds the sign-off program in Rust (program.rs, main.rs), run as the action
 runs it, a process on files, to what main.py, which step 15g6b of
-proposals/layout_in_rust.md deleted, gave of the same command lines, files
-and runfiles: its argparse parser's reading of a line, its paths and the
-system's errors of them, its PDK's runfiles as rules_python found them, and
+proposals/layout_in_rust.md deleted, gave of the same files and runfiles,
+and its command line as the sign-off programs' parser reads it (step 19e):
+its paths and the system's errors of them, its PDK's runfiles as rules_python found them, and
 each error, with status 1, in the class and the words that Python raised.
 Files whose messages decode the same report the same bytes. The checks'
 reports themselves are held by each check's tests and the conformance tests,
@@ -237,14 +237,16 @@ class ProgramTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertEqual(self._given(line()), _error(expected))
 
-    def test_a_command_line_is_read_as_main_s_parser_reads_it(self) -> None:
-        """Each line as main.py's argparse parser read it: an option's value
-        after an `=` or as the next argument, the last of an option given
-        twice, an option by a prefix of its name alone; and refused where
-        it refused, with status 2: an unknown option, an ambiguous prefix,
-        an option required or its value missing, and what follows a `--`;
-        the help with status 0. Each line's files are the fixture's, a
-        missing one where a value that the parser reads would show."""
+    def test_a_command_line_is_read_strictly(self) -> None:
+        """Each line as the sign-off programs' parser reads it
+        (`signoff_command`): each option exactly `--option=value`, once,
+        and refused otherwise, with status 2: an option abbreviated, spaced
+        from its value, given twice, unknown or of another case, an
+        argument, a `--`, a short option, an option required or its value
+        missing, `report` given neither `--pdk` nor `--descriptor`, a PDK's
+        name that isn't UTF-8; the help, `-h` or `--help` alone, with
+        status 0. Each line's files are the fixture's, a missing one where
+        a value that the parser reads would show."""
         plain = self._plain()
         line = self._argv()
         full = [str(a) for a in line[1:]]
@@ -253,6 +255,7 @@ class ProgramTest(unittest.TestCase):
         spaced = [
             part for name, given in value.items() for part in (f"--{name}", given)
         ]
+        no_pdk = [a for a in full if not a.startswith("--pdk=")]
 
         def absent(path: str) -> tuple[int, str]:
             return _error(
@@ -262,117 +265,143 @@ class ProgramTest(unittest.TestCase):
         refused = (2, "")
         helped = (0, "")
         cases: dict[str, tuple[list[str | bytes], Given]] = {
-            "spaced": (["report", *spaced], plain),
-            "the last given": (["report", f"--cells={missing}", *full], plain),
-            "the last given missing": (
-                ["report", *full, f"--cells={missing}"],
-                absent(missing),
-            ),
+            "as given": (["report", *full], plain),
+            "in another order": (["report", *full[::-1]], plain),
+            "spaced": (["report", *spaced], refused),
+            "given twice": (["report", f"--cells={missing}", *full], refused),
             "prefixes": (
                 ["report", *(f"--{n[:3]}={v}" for n, v in value.items())],
-                plain,
+                refused,
             ),
-            "prefixes spaced": (
-                ["report", *(p for n, v in value.items() for p in (f"--{n[:3]}", v))],
-                plain,
-            ),
-            "ambiguous": (["report", "--c=x", *full], refused),
-            "ambiguous before the help": (["report", "--c", "-h"], refused),
             "every option's prefix": (["report", "--=x", *full], refused),
             "unknown": (["report", *full, "--bogus"], refused),
-            "unknown of a space": (["report", *full, "--x=y z"], refused),
+            "unknown of a value": (["report", *full, "--x=y z"], refused),
             "unknown short": (["report", "-c", "x", *full], refused),
             "another case": (["report", "--CELLS=x", *full[1:]], refused),
             "an argument": (["report", *full, "extra"], refused),
             "required": (["report", *full[1:]], refused),
-            "no value": (["report", *full, "--cells"], refused),
-            "an option as the value": (
-                ["report", "--cells", "--circuit", *full],
+            "no value": (["report", *full[1:], "--cells"], refused),
+            "neither --pdk nor --descriptor": (["report", *no_pdk], refused),
+            "both --pdk and --descriptor": (
+                ["report", *full, f"--descriptor={missing}"],
                 refused,
             ),
-            "a short option as the value": (
-                ["report", "--cells", "-x", *full[1:]],
-                refused,
-            ),
-            "a dash as the value": (
-                ["report", "--cells", "-", *full[1:]],
-                absent("-"),
-            ),
-            "a negative number as the value": (
-                ["report", "--cells", "-5", *full[1:]],
-                absent("-5"),
-            ),
-            "a decimal as the value": (
-                ["report", "--cells", "-.5", *full[1:]],
-                absent("-.5"),
-            ),
-            "a negative number of a newline": (
-                ["report", "--cells", "-5\n", *full[1:]],
-                absent("-5\n"),
-            ),
-            "a negative number in other digits": (
-                ["report", "--cells", "-٣", *full[1:]],
-                refused,
-            ),
-            "a value of a space": (
-                ["report", "--cells", "--x y", *full[1:]],
-                absent("--x y"),
-            ),
-            "an empty value": (
-                ["report", "--cells=", *full[1:]],
-                absent(""),
-            ),
-            "a value after an =": (
-                ["report", "--cells=a=b", *full[1:]],
-                absent("a=b"),
-            ),
-            "a -- as the value": (["report", "--cells", "--", "x", *full[1:]], refused),
+            "a name that isn't UTF-8": (["report", *no_pdk, b"--pdk=\xff"], refused),
+            "an empty value": (["report", "--cells=", *full[1:]], absent("")),
+            "a value after an =": (["report", "--cells=a=b", *full[1:]], absent("a=b")),
+            "a value of a dash": (["report", "--cells=-5", *full[1:]], absent("-5")),
             "after a --": (["report", *full, "--", "x"], refused),
             "a -- last": (["report", *full, "--"], refused),
-            "a -- before the command": (["--", *line], plain),
-            "a -- before the help": (["--", "-h"], refused),
+            "a -- before the command": (["--", *line], refused),
             "no command": ([], refused),
             "another command": (["rep", *full], refused),
             "unknown before the command": (["--bogus", *line], refused),
             "the help": (["-h"], helped),
-            "the help's prefix": (["--he"], helped),
+            "the long help": (["--help"], helped),
+            "the help's prefix": (["--he"], refused),
             "the command's help": (["report", "-h"], helped),
-            "the help after an unknown": (["--bogus", "report", "-h"], helped),
+            "the help after values": (["report", *full, "-h"], helped),
+            "the help after an unknown": (["--bogus", "report", "-h"], refused),
             "the help of a value": (["report", "--help=x"], refused),
             "the help of a short value": (["report", "-h=x"], refused),
-            "the help twice": (["report", "-hh"], helped),
-            "the help of a tail": (["report", "-hx"], helped),
-            "the help of a dash's tail": (["report", "-h-x"], refused),
-            "the help as a value": (["report", "--cells", "-h", *full[1:]], refused),
-            "the help after values": (["report", *full, "-h"], helped),
+            "the help twice": (["report", "-hh"], refused),
+            "the help of a tail": (["report", "-hx"], refused),
         }
         for label, (argv, expected) in cases.items():
             with self.subTest(label):
                 self.assertEqual(self._given(argv), expected)
 
+    def test_the_help_is_each_command_s_usage(self) -> None:
+        report = (
+            "--circuit=<path> (--pdk=<name> | --descriptor=<path>) "
+            "--answers=<path> --report=<path> [--bins=<path>]"
+        )
+        everything = (
+            f"usage: signoff report [-h] --cells=<path> {report}\n"
+            f"       signoff circuit [-h] {report}\n"
+            "       signoff cells [-h] --cells=<path> --circuit=<path>\n"
+        )
+        for argv, words in (
+            (["-h"], everything),
+            (["--help"], everything),
+            (
+                ["cells", "--help"],
+                "usage: signoff cells [-h] --cells=<path> --circuit=<path>\n",
+            ),
+        ):
+            with self.subTest(argv):
+                done = subprocess.run(
+                    [PROGRAM, *argv], capture_output=True, check=False
+                )
+                self.assertEqual((done.returncode, done.stderr), (0, b""))
+                self.assertEqual(done.stdout.decode(), words)
+
     def test_a_command_line_it_does_not_read_ends_it_with_status_2(self) -> None:
-        for argv in (
-            [],
-            ["measure"],
-            ["report", "--cells=x"],
-            ["report", "--nothing=x"],
+        """Its usage, the command's where it names one, and why, two lines."""
+        report = (
+            "usage: signoff report [-h] --cells=<path> --circuit=<path> "
+            "(--pdk=<name> | --descriptor=<path>) --answers=<path> "
+            "--report=<path> [--bins=<path>]\n"
+        )
+        main = "usage: signoff [-h] {report,circuit,cells} ...\n"
+        for argv, words in (
+            (
+                [],
+                f"{main}signoff: error: missing command: expected report, circuit, cells\n",
+            ),
+            (
+                ["measure"],
+                f'{main}signoff: error: unknown command "measure": expected report, '
+                "circuit, cells\n",
+            ),
+            (
+                ["report", "--cells=x"],
+                f"{report}signoff report: error: missing --circuit, "
+                "--answers, --report\n",
+            ),
+            (
+                ["report", "--nothing=x"],
+                f'{report}signoff report: error: unexpected option "--nothing"\n',
+            ),
+            (
+                ["report", "--cells=a", "--circuit=b", "--answers=c", "--report=d"],
+                f"{report}signoff report: error: missing --pdk or --descriptor\n",
+            ),
+            (
+                [
+                    "report",
+                    "--cells=a",
+                    "--circuit=b",
+                    "--answers=c",
+                    "--report=d",
+                    "--pdk=p",
+                    "--descriptor=e",
+                ],
+                f"{report}signoff report: error: give one of --pdk and --descriptor, "
+                "not both\n",
+            ),
+            (
+                ["report", "--cells=a", "--cells=b"],
+                f"{report}signoff report: error: --cells given twice\n",
+            ),
+            (
+                [
+                    "report",
+                    "--cells=a",
+                    "--circuit=b",
+                    "--answers=c",
+                    "--report=d",
+                    "--pdk=",
+                ],
+                f"{report}signoff report: error: --pdk is empty: give --pdk=<value>\n",
+            ),
         ):
             with self.subTest(argv):
                 done = subprocess.run(
                     [PROGRAM, *argv], capture_output=True, check=False
                 )
                 self.assertEqual(done.returncode, 2)
-                self.assertIn(b"usage: signoff report", done.stderr)
-
-    def test_a_command_that_it_has_not_is_refused_with_its_commands(self) -> None:
-        """The commands that it names, each of those that it has."""
-        done = subprocess.run([PROGRAM, "bogus"], capture_output=True, check=False)
-        self.assertEqual(done.returncode, 2)
-        self.assertEqual(
-            done.stderr.splitlines()[-1],
-            b'signoff: error: argument command: invalid choice: "bogus" '
-            b"(choose from report, circuit, cells)",
-        )
+                self.assertEqual(done.stderr.decode(), words)
 
     def _frozen(self, command: str, files: dict[str, Path]) -> bytes:
         """The program's report of `command` on the files of `files`, the
