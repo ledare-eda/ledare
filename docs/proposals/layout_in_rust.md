@@ -3142,8 +3142,13 @@ Each MR's hand-in bar, for its review's findings:
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
     `proposals/done`.
 
-19. **`compat/` emptied**: the mirrored value types' check, and each helper that
-    reproduces Python once no Python value crosses.
+19. **`compat/` emptied of what this proposal's steps end**: each helper that
+    reproduces Python for a reason that this proposal's own steps take away, its
+    items below. The rest outlive it, as their reasons are sign-off's, the
+    spec's and the sweep's Python and Ledare's words: the mirrored value types'
+    check, `python_hash`, `python_format`'s float repr and printable table,
+    `python_float` and `python_str`'s layout side, whose end
+    [cpython_shaped_helpers.md](cpython_shaped_helpers.md) plans.
 
     - **Done in `19a` (`set_order` dropped):** removed `python_hash::set_order`
       from `//ledare/layout/finish:latchup_rust` (now ordering rectangles
@@ -3340,11 +3345,15 @@ Each MR's hand-in bar, for its review's findings:
           (`listing_arguments.proto`, `shortfalls.proto`, `arguments.py`,
           `sweep/sweep.py`) to UTF-8 `&str`/`String`, and delete
           `//ledare:python_str_rust` outright (keeping the layout side's
-          `surrogatepass` uses in `core_extension.rs`, `draw/placed.proto`,
-          `finish_order.rs`, and `subcells/flatten.rs` until `core_extension`
-          goes). Gate: every block's sign-off, matching, cells, and table
-          outputs SHA-256 identical, non-UTF-8 refused plainly where values
-          become data, and no `LedareSimulate` key changes.
+          `surrogatepass` uses, which
+          [cpython_shaped_helpers.md](cpython_shaped_helpers.md) ends in parts:
+          at its step 2, `draw/placed.proto`'s fields now and `finish_order.rs`
+          after MR 10 removes `_core.finish`; with the cell model's port,
+          `subcells/flatten.rs`'s and `core_extension.rs`'s, which stay while
+          `SubcellsFlattening` and the bindings take Python's strs). Gate: every
+          block's sign-off, matching, cells, and table outputs SHA-256
+          identical, non-UTF-8 refused plainly where values become data, and no
+          `LedareSimulate` key changes.
 
     - **19e, remaining `argparse` ports:** move the remaining `argparse` ports
       onto `lexopt`: on the sign-off side `ledare/signoff/program/main.rs`,
@@ -4345,7 +4354,10 @@ Not this proposal's, each a later one: `ledare/spec` (47 files, 6,600 lines),
 2,800), `ledare/schematic` (6, 1,400), `ledare/sweep` (2, 1,300), the files at
 `ledare`'s top (17, 1,900), and `tables` and `lint`. The blocks' own tests and
 `framework_tests` are outside `ledare`; those that draw in their process run the
-Rust program from step 7 on, and are otherwise untouched.
+Rust program from step 7 on, and are otherwise untouched. The Rust that
+reproduces CPython for their sake, as their Python holds `_core`'s values or
+wrote Ledare's words, is
+[cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s.
 
 Python for good, as it isn't production code or is Python by decision (Decided
 1): measurement types, whose API is Python; tests, and the fixtures that write
@@ -4376,8 +4388,11 @@ Each in the step that makes it untrue, by editing the entry:
   Done for the drawn and filled layouts' GDS and the fill's and LVS's tools
   (10b, 11a); the extraction's flat.gds, which extraction.py writes with gdstk,
   and its tools at 11d.
-- layout_library.md, "A value type's data may be in both languages, ...": the
-  entry itself at step 19 (its open question was answered at step 2).
+- layout_library.md, "A value type's data may be in both languages, ...": its
+  mirrored-method provisions as each registry's last mirrored method goes, and
+  its value-type contract, the exact hash included, only as those types go
+  ([cpython_shaped_helpers.md](cpython_shaped_helpers.md), steps 3 and 5; its
+  open question was answered at step 2).
 - rows.md, "Blocks write their rows in Python.", at step 1: nothing does. Done:
   "A block writes its rows in its stick diagram or its procedural layout, ...".
 - decisions.md, "Python for block code, ..." and "Strict scope, ...", and
