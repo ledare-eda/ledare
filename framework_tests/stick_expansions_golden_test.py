@@ -12,7 +12,7 @@ seconds where the check tests' lowerings cost minutes
 With `--update`, run by `bazel run`, it writes the files into the source
 tree, and removes those of no variant, and with `--written=<file>` too
 appends the path in the workspace of each file it wrote to that file, a
-line each, as golden.py's runners do;
+line each, as golden.rs's `run` does;
 `bazel run //ledare/layout:golden_update` finds it by its tag,
 `layout_golden`, as it finds the other goldens. Its arguments are
 `--stick_expand` and `--pdk-descriptors`, a `--diagram=` for each block

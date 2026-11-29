@@ -12,6 +12,7 @@ import contextlib
 import copy
 import functools
 import io
+import os
 import subprocess
 import sys
 import unittest
@@ -21,6 +22,7 @@ from typing import cast
 from unittest import mock
 
 from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import block_golden, golden_pb2
@@ -30,12 +32,13 @@ from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.drawers.diagram_drawer import DiagramLayout
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.golden import drawn_entries_pb2, golden
+from ledare.layout.golden import drawn_entries_pb2
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.units_pb2 import Length
+from tools.python.shard import Shard
 
 # Both PDKs' grid.
 GRID = 5
@@ -202,9 +205,18 @@ class _Drawn:
 
     @property
     def drawing(self) -> golden_pb2.Drawing:
-        """Its golden's Drawing, as the drawing program writes a drawer's
-        (`child_cells.Drawing`)."""
-        return golden.cell_drawing(self.cell, self.drawn, self.describe())
+        """Its golden's Drawing (`child_cells.Drawing`): its cell, what was
+        drawn of its device and its description, which the tests here only
+        compare and hand over."""
+        return golden_pb2.Drawing(
+            cells=[self.cell.proto()],
+            devices=[
+                golden_pb2.DeviceDrawn(device=device, count=count)
+                for device, count in sorted(self.drawn.items())
+            ],
+            bbox=self.cell.bbox.proto(),
+            description=self.describe(),
+        )
 
 
 class _Generator:
@@ -237,7 +249,7 @@ class EntriesTest(unittest.TestCase):
                         generator,
                         params,
                         changes=ALL,
-                        shard=golden.Shard(count, index),
+                        shard=Shard(count, index),
                     )
                 )
                 for index in range(count)
@@ -262,7 +274,7 @@ class EntriesTest(unittest.TestCase):
                     cast(Drawer, generator),
                     params,
                     changes=ALL,
-                    shard=golden.Shard(7, 0),
+                    shard=Shard(7, 0),
                 )
             )
         self.assertEqual([entry.name for entry in entries], ["sky130A input fingers+1"])
@@ -280,7 +292,7 @@ class EntriesTest(unittest.TestCase):
                     params,
                     unrecognised,
                     changes=ALL,
-                    shard=golden.Shard(7, index),
+                    shard=Shard(7, index),
                 )
             )
             # multiplier*2, the sixth variant, draws what the stand-in's
@@ -486,6 +498,116 @@ class ParentEntriesTest(unittest.TestCase):
         )
 
 
+class FailedTest(unittest.TestCase):
+    """An entry that can't be drawn (`failed`): its error's type and text,
+    without the places in source files that an edit above them moves."""
+
+    def test_an_entry_that_cant_be_drawn_keeps_its_error(self) -> None:
+        entry = block_golden.failed("x", ValueError("no room"))
+        self.assertEqual(entry.error, "ValueError: no room")
+        self.assertIsNone(entry.drawing)
+
+    def test_an_errors_source_line_isnt_kept(self) -> None:
+        entry = block_golden.failed("x", ValueError("strongarm_layout.py:128: no room"))
+        self.assertEqual(entry.error, "ValueError: strongarm_layout.py: no room")
+        for text, recorded in [
+            ("ota_layout.py:24, item 3: no room", "ota_layout.py, item 3: no room"),
+            ("a/b.py:12: x", "a/b.py: x"),
+            ("no room", "no room"),
+        ]:
+            entry = block_golden.failed("x", ValueError(text))
+            self.assertEqual(entry.error, f"ValueError: {recorded}")
+
+    def test_moving_a_schematic_files_lines_leaves_its_error_alike(self) -> None:
+        # A drawn schematic's `require` whose `why` is two paragraphs, as its
+        # front end renders it, and the same `require` lines below it in
+        # another file: the golden's error keeps every line of the message
+        # and neither the place nor the file's line and carets.
+        before = _error(_DECLARE, "require_why_paragraphs.schi")
+        after = _error(_DECLARE, "require_why_paragraphs_moved.schi")
+        self.assertEqual(
+            before,
+            "ValueError: require_why_paragraphs.schi: this `require` fails, "
+            "where p().copies = 3: A copy beyond three.\n\nThe fourth carries "
+            "the tail, which golden_test reads in two places.",
+        )
+        self.assertEqual(after.replace("_moved", ""), before)
+        # Several diagnostics, each of one line.
+        self.assertEqual(
+            _error(_DECLARE, "require_fails.schi").split("\n"),
+            [
+                "ValueError: require_fails.schi: this `require` fails, where "
+                "p().width = 4000 and p().fingers = 3: the width splits into "
+                "whole fingers",
+                "require_fails.schi: this `require` fails, where p().copies = 0: "
+                "copies, and doubled",
+                "require_fails.schi: this `require` fails, where p().copies = 0: "
+                "a copy at least",
+            ],
+        )
+
+    def test_a_scripts_error_keeps_its_calls_without_their_places(self) -> None:
+        # A script's `fail` of two paragraphs and its call, as its host
+        # renders them, and the same at other lines and columns.
+        before = _error(_SCRIPT, "fail_paragraphs.schi.star")
+        after = _error(_SCRIPT, "fail_paragraphs_moved.schi.star")
+        self.assertEqual(
+            before,
+            "ValueError: fail_paragraphs.schi.star: fail: the reference current is "
+            "-0.99999 A, and no current is.\n\nA bias needs one.\n"
+            "fail_paragraphs.schi.star: called here",
+        )
+        self.assertEqual(after.replace("_moved", ""), before)
+        # A place that no line and carets follow keeps its file alone.
+        entry = block_golden.failed("x", ValueError("blocks/x/x.schi:3:7: no room"))
+        self.assertEqual(entry.error, "ValueError: blocks/x/x.schi: no room")
+
+    def test_a_scripts_row_source_keeps_its_file_alone(self) -> None:
+        # A row's source in a procedural layout is its file and its word's
+        # line, with no column, which a rows' error names after the host's
+        # place: a comment added above the rows changes neither.
+        def recorded(line: int, column: int) -> str:
+            return block_golden.failed(
+                "x",
+                ValueError(
+                    f"blocks/x/x.stk.star:{line}:{column}: x.stk.star:{line}:"
+                    ' row("M1 | M2", sd="up", name="pair"): M1 has 3 fingers\n'
+                    f'    row("pair", "M1 | M2", sd = "up"),\n'
+                    f"    {'^' * 34}"
+                ),
+            ).error
+
+        self.assertEqual(
+            recorded(12, 5),
+            "ValueError: blocks/x/x.stk.star: x.stk.star:"
+            ' row("M1 | M2", sd="up", name="pair"): M1 has 3 fingers',
+        )
+        self.assertEqual(recorded(14, 5), recorded(12, 5))
+        # Its number alone, after a file of neither kind, stays.
+        entry = block_golden.failed("x", ValueError("a.stk:12: no"))
+        self.assertEqual(entry.error, "ValueError: a.stk:12: no")
+
+
+# The golden files of the schematic front ends' fixtures, by the environment
+# variable that names each's rlocation: what the front ends render of each.
+_DECLARE = "DECLARE_FIXTURES_GOLDEN"
+_SCRIPT = "SCRIPT_FIXTURES_GOLDEN"
+
+
+def _error(variable: str, fixture: str) -> str:
+    """What a golden entry records of the errors that the golden file named
+    by `variable` holds of `fixture`, rendered by its front end."""
+    files = runfiles.Create()
+    located = files.Rlocation(os.environ[variable]) if files is not None else None
+    assert located is not None, f"{variable} is not in the runfiles"
+    text = Path(located).read_text()
+    header = f"\n== {fixture}\n"
+    start = text.index(header) + len(header)
+    end = text.find("\n== ", start)
+    rendered = text[start : end if end >= 0 else len(text)].rstrip("\n")
+    return block_golden.failed("x", ValueError(rendered)).error
+
+
 class HandedOverTest(unittest.TestCase):
     """What the test drew, handed to golden/block_golden.rs, which compares
     it with the golden file (`--entries`): each entry, a Drawing or an
@@ -496,8 +618,11 @@ class HandedOverTest(unittest.TestCase):
     def test_the_entries_and_the_flags_are_handed_over(self) -> None:
         params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
         drawn = list(block_golden.entries(cast(Drawer, _Generator()), params))
-        entries = [*drawn, golden.Entry("sky130A x fingers*2", error="ValueError: x")]
-        args = golden.parser().parse_args(
+        entries = [
+            *drawn,
+            block_golden.Entry("sky130A x fingers*2", error="ValueError: x"),
+        ]
+        args = block_golden.parser().parse_args(
             ["--golden=g", "--source=p/g.txtpb", "--target=//p:t", "--update"]
         )
         handed: list[tuple[list[str], drawn_entries_pb2.DrawnEntries]] = []
@@ -541,22 +666,22 @@ class HandedOverTest(unittest.TestCase):
         self.assertEqual(list(message.unrecognised), ["sky130A: x"])
 
     def test_a_sharded_update_is_refused_before_anything_is_drawn(self) -> None:
-        # As golden.py's `run` refused it, status 2, in its words, before it
-        # drew an entry or the runner ran (Sol's review of !1651, where the
+        # As golden.rs's `run` refuses it, status 2, in its words, before it
+        # draws an entry or the runner runs (Sol's review of !1651, where the
         # shard was drawn first); unsharded, the same flags are handed over.
-        def never() -> Iterator[golden.Entry]:
+        def never() -> Iterator[block_golden.Entry]:
             raise AssertionError("an entry drawn")
             yield
 
-        args = golden.parser().parse_args(["--source=s", "--target=//p:t", "--update"])
+        args = block_golden.parser().parse_args(
+            ["--source=s", "--target=//p:t", "--update"]
+        )
         ran: list[object] = []
         with (
             mock.patch.object(subprocess, "run", lambda *a, **k: ran.append(a)),
             contextlib.redirect_stdout(io.StringIO()) as printed,
         ):
-            status = block_golden.handed_over(
-                args, never(), [], shard=golden.Shard(2, 1)
-            )
+            status = block_golden.handed_over(args, never(), [], shard=Shard(2, 1))
         self.assertEqual(status, 2)
         self.assertEqual(
             printed.getvalue(),

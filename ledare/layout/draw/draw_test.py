@@ -1437,7 +1437,14 @@ class DrawTest(_Expected):
             ("unowned", b"doesn't own it"),
             ("unplaced", b"instance X1 is not placed"),
             ("flatten", b"already has an instance X1"),
-            ("drawing", b"it places the subcell X1/leaf"),
+            # Its refusal whole, which no other test pins (Sol's review of
+            # !1677).
+            (
+                "drawing",
+                b"\ntop/active: it places the subcell X1/leaf, which its "
+                b"`finish` holds placed through its checks and then flattens, "
+                b'so no golden drawing holds it placed (stick_format.md, "Subcells")\n',
+            ),
             ("empty child", b"its cell places 'X1', whose cell, 'unit', draws nothing"),
         ):
             with self.subTest(kind):

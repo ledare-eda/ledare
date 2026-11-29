@@ -1,4 +1,4 @@
-"""The size variants' golden tests (see golden.py), which
+"""The size variants' golden tests (golden.proto), which
 `layout_golden_test` in ledare/ledare.bzl makes: of the layout from a
 block's parameters on each PDK, or from variants of those parameters'
 sizes, drawn in the test's process. A block's own golden test,
@@ -20,7 +20,7 @@ The test draws its entries and recognises their fingers (below), and
 hands what it drew to golden/block_golden.rs (`--entries`,
 golden/drawn_entries.proto), which compares them with the golden file or
 writes it with `--update`, writes their Drawings with `--dump`, and reports
-the layouts whose fingers aren't the schematic's, as golden.py's `run` did.
+the layouts whose fingers aren't the schematic's (golden/golden.rs's `run`).
 
 Given a layout's reference, a stick diagram's, `stick:...`, or a
 procedural layout's, `script:...`, as the build writes it
@@ -92,17 +92,89 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import arguments, parameters, units
-from ledare.layout import child_cells, fingers, references
+from ledare.layout import child_cells, fingers, golden_pb2, references
 from ledare.layout.child_cells import ChildLayout, Drawer
-from ledare.layout.golden import drawn_entries_pb2, golden
+from ledare.layout.golden import drawn_entries_pb2
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
+from tools.python.shard import Shard
+
+
+@dataclass(frozen=True)
+class Entry:
+    """What a test drew for one entry, by name: a Drawing, or the error
+    that kept it from being drawn, as it hands them to golden/block_golden.rs
+    (drawn_entries.proto's `DrawnEntry`)."""
+
+    name: str
+    drawing: golden_pb2.Drawing | None = None
+    error: str = ""
+
+
+def drawn(name: str, drawing: golden_pb2.Drawing) -> Entry:
+    return Entry(name, drawing=drawing)
+
+
+# A source location in an error's text, `strongarm_layout.py:128:`.
+_SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
+
+# A diagnostic of a schematic's front end, a drawn schematic's (`.schi`) or
+# a script's (`.schi.star`), as `file_format::render` writes it: the file's path,
+# line and column, the message, which may hold lines of its own (a `why` of
+# paragraphs, a `fail` of several lines), then the line of the file and
+# carets under what it names. Each `called here` of a script's function is
+# one too. The message is its fewest lines that a line of the file and a
+# line of carets follow, none of them the place of a diagnostic.
+_RENDERED = re.compile(
+    r"(\b[\w.-]+\.(?:schi|star)):\d+:\d+:"
+    r"([^\n]*(?:\n(?![\w./-]+\.(?:schi|star):\d+:\d+:)[^\n]*)*?)"
+    r"\n[^\n]*\n *\^+(?=\n|$)"
+)
+# A place in such a file that no line and carets follow, its line and
+# column, or its line alone, as a script's row's source
+# (`x.stk.star:35`), which the rows' errors name.
+_PLACE = re.compile(r"(\b[\w.-]+\.(?:schi|star)):\d+(?::\d+)?\b")
+
+
+def failed(name: str, error: Exception) -> Entry:
+    """An entry that can't be drawn, with the error's type and text. A
+    source location in the text keeps its file but not its line, so that
+    editing a block's source above it doesn't change the golden: a Python
+    file's line, and a schematic file's or a script's line and column, with
+    the line of the file and the carets that its front end prints under
+    them, or its line alone, as a script's row's source; its messages,
+    every line of each, and the values in them stay."""
+    text = _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
+    text = _PLACE.sub(r"\1", _RENDERED.sub(r"\1:\2", text))
+    return Entry(name, error=text)
+
+
+def parser() -> argparse.ArgumentParser:
+    """The arguments every golden test that draws in its process takes,
+    which `handed_over` hands golden/block_golden.rs; a test adds its own."""
+    p = argparse.ArgumentParser()
+    p.add_argument("--golden", default="", help="the golden file's rlocation")
+    p.add_argument("--source", required=True, help="its path in the workspace")
+    p.add_argument("--target", required=True, help="the test's label")
+    p.add_argument(
+        "--update",
+        action="store_true",
+        help="write the golden file into the source tree (with bazel run)",
+    )
+    p.add_argument(
+        "--written",
+        default="",
+        help="a file to append the path of the golden file --update wrote to",
+    )
+    p.add_argument("--dump", default="", help="a directory for the Drawings")
+    return p
 
 
 def _finger(size: MosfetSize) -> int:
@@ -223,7 +295,7 @@ def _entry(
     unrecognised: list[str],
     children: Sequence[ChildLayout],
     variant: bool = False,
-) -> golden.Entry:
+) -> Entry:
     """The entry `name` of what `generator` draws from the parameters that
     `make` makes on `pdk`: its drawing, or the error that kept it from
     being drawn, without its rows' listing if it is a size `variant`."""
@@ -236,15 +308,15 @@ def _entry(
             else generator.draw(params, pdk)
         )
     except ValueError as error:
-        failed = golden.failed(name, error)
+        refused = failed(name, error)
         if variant:
-            return golden.Entry(name, error=without_listing(failed.error))
-        return failed
+            return Entry(name, error=without_listing(refused.error))
+        return refused
     try:
         fingers.fingers(layout.cell, layout.schematic.package)
     except fingers.FingerError as error:
         unrecognised.append(f"{name}: {error}")
-    return golden.drawn(name, layout.drawing)
+    return drawn(name, layout.drawing)
 
 
 def entries(
@@ -253,9 +325,9 @@ def entries(
     unrecognised: list[str] | None = None,
     *,
     changes: Sequence[str] = (),
-    shard: golden.Shard = golden.Shard(),
+    shard: Shard = Shard(),
     children: Sequence[ChildLayout] = (),
-) -> Iterator[golden.Entry]:
+) -> Iterator[Entry]:
     """What `generator` draws on each PDK from its `parameters`, by the PDK's
     name; or, given `changes` (names in CHANGES), from the variants that
     they make of the parameters' sizes instead, by the PDK's name and the
@@ -267,7 +339,7 @@ def entries(
     `unrecognised`, by entry (see fingers.py). Only entries assigned to
     `shard` are made and drawn."""
     found = [] if unrecognised is None else unrecognised
-    pending: list[Callable[[], golden.Entry]] = []
+    pending: list[Callable[[], Entry]] = []
     for pdk_name, p in parameters.items():
         if changes and not any(True for _ in sizes(p)):
             # A test of size variants that has none would pin nothing, and
@@ -314,18 +386,18 @@ _RUNNER = "_main/ledare/layout/golden/block_golden"
 
 def handed_over(
     args: argparse.Namespace,
-    made: Iterable[golden.Entry],
+    made: Iterable[Entry],
     unrecognised: list[str],
     *,
-    shard: golden.Shard = golden.Shard(),
+    shard: Shard = Shard(),
 ) -> int:
     """The test's exit status: the entries `made`, drawn here, those of
     `shard`, and the layouts whose fingers that drawing found aren't the
     schematic's, `unrecognised`, handed to golden/block_golden.rs
     (`--entries`), which compares them with the golden file, or writes it
-    with `--update`, as golden.py's `run` did, with `args`' golden flags, and
+    with `--update` (golden/golden.rs's `run`), with `args`' golden flags, and
     prints its words. A sharded `--update` is refused before any entry is
-    drawn, status 2, as golden.py's `run` refused it before it drew."""
+    drawn, status 2, in the words of golden.rs's `run`, which refuses it too."""
     if args.update and shard.count > 1:
         print(
             "--update needs every entry: run it unsharded, with bazel run "
@@ -360,7 +432,7 @@ def handed_over(
 
 
 def main(argv: Sequence[str]) -> None:
-    p = golden.parser()
+    p = parser()
     p.add_argument(
         "--layout",
         help="the layout's reference, stick:... or script:..., which the test draws",
@@ -393,7 +465,7 @@ def main(argv: Sequence[str]) -> None:
     # the test gets all of its own so (`layout_golden_test` in
     # ledare/ledare.bzl), and `bazel run` adds `--update` or `--dump`.
     args = arguments.parse(p, argv)
-    shard = golden.Shard.from_env()
+    shard = Shard.from_env()
     unrecognised: list[str] = []
     if not args.layout:
         p.error("give --layout")

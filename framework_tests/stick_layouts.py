@@ -289,7 +289,7 @@ _SOURCE_LINE = re.compile(r"(\b[\w.-]+\.py):\d+\b")
 
 def _text(error: Exception) -> str:
     """`error`'s type and text, its Python source lines without their
-    numbers, as a golden pins an error (golden.py, `failed`)."""
+    numbers, as a golden pins an error (block_golden.py, `failed`)."""
     return _SOURCE_LINE.sub(r"\1", f"{type(error).__name__}: {error}")
 
 

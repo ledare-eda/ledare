@@ -892,15 +892,16 @@ py_library(
     deps = [
         ":child_cells",
         ":fingers",
+        ":golden_py_pb2",
         ":references",
         "//ledare:arguments",
         "//ledare:parameters",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
-        "//ledare/layout/golden",
         "//ledare/layout/golden:drawn_entries_py_pb2",
         "//ledare/pdk",
         "//tools/python:protobuf",
+        "//tools/python:shard",
         "@rules_python//python/runfiles",
     ],
 )
@@ -947,7 +948,16 @@ py_test(
     size = "small",
     srcs = ["block_golden_test.py"],
     args = stick_args(_BLOCK_GOLDEN, ":block_golden_descriptors"),
-    data = stick_data(_BLOCK_GOLDEN, ":block_golden_descriptors"),
+    # And what the schematic front ends' fixtures render, whose diagnostics
+    # the test normalises as a golden entry's error (`failed`).
+    data = stick_data(_BLOCK_GOLDEN, ":block_golden_descriptors") + [
+        "//ledare/schematic/format:declare_fixtures_golden.txt",
+        "//ledare/schematic/procedural:fixtures_golden.txt",
+    ],
+    env = {
+        "DECLARE_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/format:declare_fixtures_golden.txt)",
+        "SCRIPT_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/procedural:fixtures_golden.txt)",
+    },
     deps = [
         ":block_golden",
         ":block_golden_test_py_pb2",
@@ -959,7 +969,6 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/golden",
         "//ledare/layout/golden:drawn_entries_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
@@ -969,6 +978,8 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic/procedural:testing",
         "//tools/python:protobuf",
+        "//tools/python:shard",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1093,7 +1104,6 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/golden",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2140,7 +2150,6 @@ py_test(
         ":gds",
         ":subcells",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/golden",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
     ],

@@ -36,9 +36,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.layout import block_golden
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.drawers.diagram_edits import TestEdits, drawn_with_test_edits
-from ledare.layout.golden import golden
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.renaming import fingerprints as reversed_fingerprints
 from ledare.layout.rows import placement_pb2
@@ -63,6 +63,7 @@ from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
+from tools.python.shard import Shard
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.
@@ -337,10 +338,12 @@ class Fixture:
             self.schematic, self.stick(), _FILES.programs
         )
 
-    def entry(self, pdk_name: str) -> golden.Entry:
+    def entry(self, pdk_name: str) -> block_golden.Entry:
         """The case's golden entry on ``pdk_name``: the Drawing that the
         drawing program wrote of it (`DrawnLayout.drawing`)."""
-        return golden.drawn(f"{pdk_name} {self.name}", self.drawn(pdk_name).drawing)
+        return block_golden.drawn(
+            f"{pdk_name} {self.name}", self.drawn(pdk_name).drawing
+        )
 
     def drawn(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
         """The case drawn on ``pdk_name`` by the build's steps, the drawing
@@ -703,9 +706,7 @@ def fixtures(family: str) -> Iterator[Fixture]:
         raise ValueError(f"unknown stick case family: {family}")
 
 
-def entries(
-    family: str, *, shard: golden.Shard = golden.Shard()
-) -> Iterator[golden.Entry]:
+def entries(family: str, *, shard: Shard = Shard()) -> Iterator[block_golden.Entry]:
     """Select the shard before drawing, each case on its PDKs alone, in
     the pictures' entries' order."""
     pending = [

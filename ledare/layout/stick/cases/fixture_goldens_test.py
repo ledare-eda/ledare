@@ -5,7 +5,6 @@ nothing, so it takes no arguments."""
 import unittest
 from unittest.mock import patch
 
-from ledare.layout.golden import golden
 from ledare.layout.stick.cases.fixture_goldens import (
     FAMILIES,
     GUARDED,
@@ -16,6 +15,7 @@ from ledare.layout.stick.cases.fixture_goldens import (
     fixtures,
     listed_points,
 )
+from tools.python.shard import Shard
 
 # What `stick_check` prints of a diagram that passes and lists a point
 # without an image and a free end that no statement places.
@@ -119,7 +119,7 @@ class FixtureGoldensTest(unittest.TestCase):
         found: list[tuple[str, str]] = []
         for index in range(2):
             with patch.object(Fixture, "entry", autospec=True) as drawn:
-                list(entries("dummies", shard=golden.Shard(2, index)))
+                list(entries("dummies", shard=Shard(2, index)))
             selected = [(c.args[1], c.args[0].name) for c in drawn.call_args_list]
             self.assertEqual(selected, expected[index::2])
             found.extend(selected)

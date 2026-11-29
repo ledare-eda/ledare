@@ -143,21 +143,20 @@ rust_test(
     env = {"GOLDEN_UPDATE": "$(rootpath :golden_update)"},
 )
 
-# Golden hashes of what layout code draws (golden.py), for the tests that
-# draw their entries in Python: each entry's canonical form, its facts and
-# hashes, the golden file's text and its reading, how two files' entries
-# differ, and a test's run, sharded by tools/python's `Shard`.
+# The canonical form of what layout code draws, in Python, and the hashes
+# that a golden file records of it (golden.py), which golden_test holds to
+# the cases that draw_finishing's tests are to hold before it goes
+# (proposals/layout_in_rust.md, step 12c). The golden tests' runner is
+# block_golden.rs, through the crate `golden`.
 py_library(
     name = "golden",
     srcs = ["golden.py"],
+    visibility = ["//visibility:private"],
     deps = [
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:golden_py_pb2",
         "//tools/python:protobuf",
-        "//tools/python:shard",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -165,16 +164,6 @@ py_test(
     name = "golden_test",
     size = "small",
     srcs = ["golden_test.py"],
-    # What the schematic front ends' fixtures render, whose diagnostics the
-    # test normalises as a golden entry's error.
-    data = [
-        "//ledare/schematic/format:declare_fixtures_golden.txt",
-        "//ledare/schematic/procedural:fixtures_golden.txt",
-    ],
-    env = {
-        "DECLARE_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/format:declare_fixtures_golden.txt)",
-        "SCRIPT_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/procedural:fixtures_golden.txt)",
-    },
     deps = [
         ":golden",
         "//ledare/circuit:circuit_py_pb2",
@@ -182,7 +171,6 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:golden_py_pb2",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 

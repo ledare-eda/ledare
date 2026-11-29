@@ -5,10 +5,10 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 package(default_visibility = ["//ledare:users"])
 
 # What the declare fixtures render, which the golden tests' normalisation
-# reads as a drawn schematic's diagnostics (ledare/layout/golden/golden_test.py).
+# reads as a drawn schematic's diagnostics (ledare/layout/block_golden_test.py, `failed`).
 exports_files(
     ["declare_fixtures_golden.txt"],
-    visibility = ["//ledare/layout/golden:__pkg__"],
+    visibility = ["//ledare/layout:__pkg__"],
 )
 
 # The crate `schematic_format`, a drawn schematic's front end: reads a

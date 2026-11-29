@@ -222,11 +222,11 @@ py_library(
         ":resistors",
         ":rings",
         ":widths",
+        "//ledare/layout:block_golden",
         "//ledare/layout:cells",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:diagram_edits",
-        "//ledare/layout/golden",
         "//ledare/layout/routing:renaming",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement_py_pb2",
@@ -235,6 +235,7 @@ py_library(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//tools/python:shard",
         "@rules_python//python/runfiles",
     ],
 )
@@ -247,7 +248,7 @@ py_test(
     srcs = ["fixture_goldens_test.py"],
     deps = [
         ":fixture_goldens",
-        "//ledare/layout/golden",
+        "//tools/python:shard",
     ],
 )
 
@@ -288,9 +289,9 @@ py_test(
         deps = [
             ":fixture_goldens",
             "//ledare/layout:block_golden",
-            "//ledare/layout/golden",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
+            "//tools/python:shard",
         ],
     )
     for family in [
@@ -1409,7 +1410,6 @@ py_library(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:diagram_edits",
         "//ledare/layout/drawers:rows_parity",
-        "//ledare/layout/golden",
         "//ledare/layout/routing",
         "//ledare/layout/routing:derived_gaps",
         "//ledare/layout/routing:graph_py_pb2",
@@ -1448,6 +1448,7 @@ py_library(
         "//ledare/signoff/lvs:lvs_check",
         "//ledare/signoff/symmetry:symmetry_program",
         "//ledare/sim:spice_writer",
+        "//tools/python:shard",
         "//tools/python:sharded_unittest",
         "@pypi//gdstk",
         "@rules_python//python/runfiles",

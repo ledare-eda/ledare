@@ -1,5 +1,5 @@
 """Subcell flattening (`subcells.flatten`), dummy merging, and pure-`Cell`
-subcell file refusals (`gds.write`, `golden.cell_drawing`).
+subcell file refusals (`gds.write`).
 
 The end-to-end subcell placement, lowering, pass-through, fill, drawn-device,
 and dummy-switch checks live in `//ledare/layout/draw:draw_subcells_test`."""
@@ -46,14 +46,15 @@ from ledare.layout.cell import (
     from_library,
 )
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.golden import golden
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 
 
 class SubcellFilesRefusedTest(unittest.TestCase):
-    """Neither `gds.write` nor `golden.cell_drawing` writes an unflattened
-    subcell's `Cell`, while flattening leaves the placer's cell writable."""
+    """`gds.write` doesn't write an unflattened subcell's `Cell`, while
+    flattening leaves the placer's cell writable. The golden's Drawing of a
+    cell that places a subcell's is the drawing program's to refuse, which
+    draw_test's `child_owned` cases hold."""
 
     def test_no_file_holds_a_subcells_cell(self) -> None:
         pdk = pdk_lib.load("sky130A")
@@ -86,28 +87,12 @@ class SubcellFilesRefusedTest(unittest.TestCase):
                 )
             self.assertFalse((at / "g.gds").exists())
 
-        with self.assertRaises(ValueError) as raised:
-            golden.cell_drawing(top, {}, "")
-        self.assertEqual(
-            str(raised.exception),
-            "chain: it places the subcell first, which its `finish` holds placed "
-            "through its checks and then flattens, so no golden drawing holds it "
-            'placed (stick_format.md, "Subcells")',
-        )
-        self.assertEqual(
-            [c.name for c in golden.cell_drawing(sub, {}, "").cells],
-            ["chain/first"],
-        )
-
         self.assertEqual(subcells_lib.flatten(top, circuit_pb2.Module()), ["first"])
         top.freeze()
         self.assertFalse(
             any(i.cell.subcell for _, c in top.walk() for i in c.instances)
         )
-        self.assertEqual(
-            [c.name for c in golden.cell_drawing(top, {}, "").cells],
-            ["chain"],
-        )
+        self.assertEqual(list(top.cells()), ["chain"])
 
 
 # The orientations of a subcell under which its records are flattened: turned
