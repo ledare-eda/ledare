@@ -1,13 +1,13 @@
 # Ledare design decisions: the rows' placement
 
-The rows' placement (`//ledare/layout/rows:placement`), which
-`Layout.place_rows` and `Layout.place_frames` draw with: rows declared with
-`row` and `tap`, fingers and shared diffusion, mirrored rows and the schematic's
-pairs, taps and wells, rows of capacitor units, and dummies. Native rows' gaps,
-the other passive rows, rows of cells and frames, and the routing on rows, are
-in [routing.md](routing.md). The automatic rows engine, which routed rows from a
-plan of its decisions, was deleted in !230; git keeps its decisions. Mentions of
-layout.md mean the usage guide, [../layout.md](../layout.md).
+The rows' placement (`//ledare/layout/rows:placement`), which `place_rows` and
+the drawing program draw with: rows declared with `row` and `tap`, fingers and
+shared diffusion, mirrored rows and the schematic's pairs, taps and wells, rows
+of capacitor units, and dummies. Native rows' gaps, the other passive rows, rows
+of cells and frames, and the routing on rows, are in [routing.md](routing.md).
+The automatic rows engine, which routed rows from a plan of its decisions, was
+deleted in !230; git keeps its decisions. Mentions of layout.md mean the usage
+guide, [../layout.md](../layout.md).
 
 Every change here reads "Rows"; a change to the tests reads "Tests" too, and any
 entry elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -21,11 +21,11 @@ Ledare. See "Recording decisions" in AGENTS.md before adding one.
 devices and taps are declared from the top down, with `|` for a symmetric row's
 axis and each row's turning (`sd`) stated. Ledare splits fingers among a
 device's places and turns each group to share diffusion with its neighbours;
-sizes come from the schematic, and the routing on the rows is a picture's, a
-diagram's or a script's. The turning is required: only the rows engine's routing
-chose it, and a default would decide what the block's author didn't. *Rejected:*
-automatic device placement (hides the author's arrangement); placing each device
-in code (fragile when sizes change); a default turning (above).
+sizes come from the schematic, and the routing on the rows is a diagram's or a
+script's. The turning is required: only the rows engine's routing chose it, and
+a default would decide what the block's author didn't. *Rejected:* automatic
+device placement (hides the author's arrangement); placing each device in code
+(fragile when sizes change); a default turning (above).
 
 **A block writes its rows in its stick diagram or its procedural layout, a call
 a row, of which only the row string has a syntax of its own.** A diagram writes
@@ -42,7 +42,7 @@ words and write the same IR; ..."). Names and options are keyword arguments,
 which every engineer and agent reads without docs. No block writes its rows in
 Python, as no block's layout is Python (blocks.md, "A block's layout is its
 stick diagram or its procedural layout, one of them: ..."); Ledare's tests write
-rows on `Layout` with the same row string,
+rows in Python (rows/declarations.py) with the same row string,
 `row("M5 M6 | M6 M5", name="pair", sd="down")` and `tap("vdd", name="top")`,
 which `place_rows` and `frame` take from the top down, and a technique of theirs
 is a Python function that returns rows, which a test puts among its own with
@@ -54,10 +54,10 @@ state, so a helper can't return rows to put among others); a row's options in
 its string (the text notation's keywords again).
 
 **A row's axis mirrors the schematic's pairs.** The pairs and the `|` of a
-mirrored row say the same thing twice, so `Layout.place_rows` and `place_frames`
-check that they agree, before drawing: rows with an axis mirror each symmetric
-or mirrored pair that they draw, and put no paired device on the axis or mirror
-it to another. Every pair of different transistors, or of resistors, that they
+mirrored row say the same thing twice, so `place_rows` and `place_frames` check
+that they agree, before drawing: rows with an axis mirror each symmetric or
+mirrored pair that they draw, and put no paired device on the axis or mirror it
+to another. Every pair of different transistors, or of resistors, that they
 mirror must be declared: as symmetric pairs if they are a symmetry of the
 circuit (below), and otherwise as mirrored pairs, as for an OTA's current mirror
 load, which the layout mirrors to match it, but whose diode is on one side;
@@ -444,9 +444,9 @@ of the rows of transistors beside a tap stand within its length, which spans
 their diffusion; beside a passive row, whose contacts may stand beyond it, on
 any tap. A tap of three rows 1.16 um long keeps a head 0.25 um from its
 contacts, and the decks find nothing. sky130A has no array rule, and its rows
-keep their layers' rules alone. A picture draws a tap as it did, one line, its
+keep their layers' rules alone. A diagram draws a tap as it did, one line, its
 rail, so that a block states its rows of contacts by PDK in its layout code
-without a picture of its own for each, as the mirror bank and the low-offset OTA
+without a diagram of its own for each, as the mirror bank and the low-offset OTA
 do on sky130A (blocks.md, "Where one picture draws a block on both PDKs, ...",
 is of tap rows). *Rejected:* another tap row (a band and a landing in the
 picture, and more height: the Miller OTA's 1.07 um, against about 0.94 um for a
@@ -467,13 +467,13 @@ nothing); a tap's rows of contacts in its picture's line (the line is the rail,
 and nothing that the routing reads changes).
 
 **A channel near a large fill-excluding marker needs a substrate tie row between
-them, which a block states as a tap row of the substrate's net and
-`Layout.finish` holds every channel to, as the DRC package's deck reads
-GF180MCU's DCF.8b and DCF.11b (G26 of proposals/done/pdk_rules.md).** The rules
-ask for "at least one row of dummy COMP (or substrate tie) between" RES_MK or
-NDMY "and the transistor channel active if" the marker is larger than 80 um both
-ways; the package reads it within DCF.1a's 20 um, where the foundry's fill would
-draw no row, and lets the row's pieces stand DCF.2a's 3 um apart
+them, which a block states as a tap row of the substrate's net and `finish`
+holds every channel to, as the DRC package's deck reads GF180MCU's DCF.8b and
+DCF.11b (G26 of proposals/done/pdk_rules.md).** The rules ask for "at least one
+row of dummy COMP (or substrate tie) between" RES_MK or NDMY "and the transistor
+channel active if" the marker is larger than 80 um both ways; the package reads
+it within DCF.1a's 20 um, where the foundry's fill would draw no row, and lets
+the row's pieces stand DCF.2a's 3 um apart
 (drc/gf180mcuD/sections/dummy_rows.drc). The descriptor gives the markers, their
 rules and the figures (`LayoutRules.intervening_rows`; sky130A, whose rules ask
 for no such row, none), and `intervening_rows.unprotected` reads them from the
@@ -513,8 +513,8 @@ routing, with no word of the tap row that answers it).
 **A row states its butted taps, `row(..., butted=True)`: a tap of the other
 implant, on its bulk, butted against each outer end of its diffusion that is a
 source on the bulk, by the descriptor's butting figures, the row next to no row
-of its implant nor another butted row; `Layout.finish` holds the drawn taps to
-the statements (G3 of proposals/done/pdk_rules.md).** GF180MCU's LU.8 and 14.3.4
+of its implant nor another butted row; `finish` holds the drawn taps to the
+statements (G3 of proposals/done/pdk_rules.md).** GF180MCU's LU.8 and 14.3.4
 item 3 ask for a source's substrate contact butted to it wherever possible,
 guidelines that the sign-off check holds (verification.md, "A source on its body
 at a diffusion's end is held to a tap butted there, ..."). The technique is a
@@ -552,8 +552,8 @@ pieces that both PDKs' decks found too narrow (NP.1, NP.2, PP.1, PP.2; nsdm.1,
 nsdm.2) on the inverter; a tap row between them leaves each band whole. The rows
 report the taps (`mos.Row.butts`) apart from their diffusion, and the wells, the
 implants and the tap rows span them (`mos.Row.extent`). `techniques.unbutted`
-holds the drawn cell to the statements in `Layout.finish`, as `undummied` holds
-the dummies: a tap at each outer end on the bulk of a row stated butted, none
+holds the drawn cell to the statements in `finish`, as `undummied` holds the
+dummies: a tap at each outer end on the bulk of a row stated butted, none
 touching a row that isn't, and none touching a region on another net, which a
 butted tap on a source off its body would be, each tap outside its end region's
 outer edge, none on an inner one. A row that doesn't state it draws what it drew
@@ -652,20 +652,20 @@ rings surround).
   ring of the other region's taps, ...", below). A butted row in it faces its
   columns with its taps, of their implant and net, at the taps' space.
 - **By PDK.** A ring is a statement of the rows' placement, as a tap's rows of
-  contacts are (G17), so a block may state it by PDK: one picture that serves
+  contacts are (G17), so a block may state it by PDK: one diagram that serves
   both draws the ring's tap rows as before, one line each, and its columns are
-  placement's, outside the picture, so the ring leaves the picture's tap rows as
+  placement's, outside the diagram, so the ring leaves the diagram's tap rows as
   they are ("Where one picture draws a block on both PDKs, its tap rows go on
   both; ...", blocks.md). The low-offset OTA rings its quads on sky130A alone.
 - **How a ring meets routing.** Its diffusion and its metal are closed, so a
-  picture's column crosses its tap rows as it crosses any rail, on a layer
+  diagram's column crosses its tap rows as it crosses any rail, on a layer
   above, and a route out at its side crosses a column so too. GF180MCU calls a
   guard ring a "Non broken NCOMP ring" (IO.1(a2)); a ring broken for a route
   would be no ring of DFM.9's.
-- **Checked.** `Layout.finish` holds each ring's drawn tap closed around its
-  rows' diffusion, of their region's type, and its metal closed around them too,
-  on its own (`techniques.unringed`; verification.md, "A guard ring's tap is
-  closed around the rows that it surrounds, ...").
+- **Checked.** `finish` holds each ring's drawn tap closed around its rows'
+  diffusion, of their region's type, and its metal closed around them too, on
+  its own (`techniques.unringed`; verification.md, "A guard ring's tap is closed
+  around the rows that it surrounds, ...").
 
 A layout that states no ring draws what it drew before: no golden moved but the
 low-offset OTA's on sky130A, which states its rings there. rows_check_test's
@@ -674,27 +674,28 @@ two rows of contacts in its taps and a row below it outside it, around two rows
 turned both ways with a tap row of its net between them, around a butted row,
 around a row with dummies, of taps of four rows of contacts around a short row
 and a long one with a tap row between them, an NMOS and a PMOS ring stacked, and
-rings in frames side by side; ring_cases' rings, NMOS and PMOS, butted or not,
-at the cell's edge, whose pictures' columns cross the ring's top tap to pins at
-the edge, or whose drain leaves it across a column, pass DRC and LVS on both.
-Each column widened the low-offset OTA by 0.89 um on gf180mcuD and 0.78 um on
-sky130A. *Rejected:* a ring by default around every row or group (area; the
-blocks' measurements are G6's in proposals/done/pdk_rules.md); a ring as an
-option of a frame (`place_rows` has none, and a frame's rows above and below the
-ring would stand in it); a ring broken where a route crosses it, in its
-diffusion or its metal (no ring, above); a ring of its own tap rows (two more
-rows, and two more lines in each picture, where the block's tap rows above and
-below its rows are there already); a ring around rows of both polarities (a ring
-is of one region's taps: NMOS rows and PMOS rows each need their own, as
-GF180MCU's double guard rings are two rings); columns unowned by any row (a
-lowering that spread the rows held them where they were placed, and found the
-low-offset OTA's input length\*2 variant, which drew before, contradictory).
+rings in frames side by side; the stick cases' rings (`rings_check_test`), NMOS
+and PMOS, butted or not, at the cell's edge, whose diagrams' columns cross the
+ring's top tap to pins at the edge, or whose drain leaves it across a column,
+pass DRC and LVS on both. Each column widened the low-offset OTA by 0.89 um on
+gf180mcuD and 0.78 um on sky130A. *Rejected:* a ring by default around every row
+or group (area; the blocks' measurements are G6's in
+proposals/done/pdk_rules.md); a ring as an option of a frame (`place_rows` has
+none, and a frame's rows above and below the ring would stand in it); a ring
+broken where a route crosses it, in its diffusion or its metal (no ring, above);
+a ring of its own tap rows (two more rows, and two more lines in each picture,
+where the block's tap rows above and below its rows are there already); a ring
+around rows of both polarities (a ring is of one region's taps: NMOS rows and
+PMOS rows each need their own, as GF180MCU's double guard rings are two rings);
+columns unowned by any row (a lowering that spread the rows held them where they
+were placed, and found the low-offset OTA's input length\*2 variant, which drew
+before, contradictory).
 
 **A stated forward-biased junction's diffusion is marked by the PDK's layer for
 it, over each run of diffusion that holds the device's fingers at zero overlap,
-and the device's row must stand in a guard ring of its region's taps:
-`Layout.finish` draws the marker and refuses a stated device outside a ring (G7
-of proposals/done/pdk_rules.md).** GF180MCU's 14.3 and its IO.0 (b) mark a
+and the device's row must stand in a guard ring of its region's taps: `finish`
+draws the marker and refuses a stated device outside a ring (G7 of
+proposals/done/pdk_rules.md).** GF180MCU's 14.3 and its IO.0 (b) mark a
 forward-biased diffusion by Latchup_MK at zero overlap of its COMP, and IO.1
 (a1) and IO.3 (a1) surround it by its region's own taps (schematics.md, "A block
 states the junctions that its circuit may forward-bias, ...").
@@ -705,21 +706,21 @@ a ring (`ring`). The descriptor names the layer (`LayoutRules.latchup_mark`,
 gf180mcuD's 137/5); sky130A has none, and the ring still goes around a stated
 row. Where the PDK gives a second ring's figures, the ring must stand in a
 second ring of the other region's taps (IO.1 a2, IO.3 a2; "A ring may surround
-one ring of the other region's taps, ...", below). ring_cases' marked NMOS and
-PMOS pass DRC and LVS on sky130A, and on gf180mcuD in their second rings, the
-marker exactly their runs; latchup_test holds a mirrored row's run whole, and
-refuses a stated device without a ring on gf180mcuD (on sky130A, the picture's
-columns need the ring's width). *Rejected:* a marker over the junction's own
-region alone (the marker is to coincide with the COMP polygon, IO.0 b's zero
-overlap); marking by the simulations (rows draw by statements); a ring drawn by
-the marker (a ring is the block's statement, around the rows that it chooses).
+one ring of the other region's taps, ...", below). The stick cases' marked NMOS
+and PMOS rings pass DRC and LVS on sky130A, and on gf180mcuD in their second
+rings, the marker exactly their runs; latchup_test holds a mirrored row's run
+whole, and checks that `finish` refuses a stated device without a ring on both
+PDKs. *Rejected:* a marker over the junction's own region alone (the marker is
+to coincide with the COMP polygon, IO.0 b's zero overlap); marking by the
+simulations (rows draw by statements); a ring drawn by the marker (a ring is the
+block's statement, around the rows that it chooses).
 
 **A ring may surround one ring of the other region's taps, and nothing else:
 `ring(tap("vdd", ...), *ring(tap("vss", ...), *rows, tap("vss", ...), name="guard"), tap("vdd", ...), name="second")`,
 its taps the other region's whatever their net is the bulk of (`Taps.around`),
 an annulus of n-well around a ring of the substrate's taps, the substrate's
 outside the n-well around a well's; and where the PDK requires a second ring
-around a stated forward-biased junction's, `Layout.finish` requires it (G7 of
+around a stated forward-biased junction's, `finish` requires it (G7 of
 proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased diffusion
 to "follow the I/O latchup rules", whose IO.1 (a2) surrounds an NCOMP's
 substrate ring "directly" by "an Nwell guard ring (Non broken NCOMP ring inside
@@ -736,26 +737,25 @@ outwards, or the inner ring's well stops its enclosure past that ring's taps
 (`stacking::seconds`). `checking` refuses other rows between the two rings, a
 second ring on the bulk of the inner ring's transistors, and `ring` a ring
 around a second ring or on the inner ring's net. Where the descriptor gives the
-second ring's figures (`LayoutRules.second_ring`, gf180mcuD's), `Layout.finish`
-refuses a stated junction whose ring stands in none, and holds the second ring
-and what stands near the marked diffusion to them (verification.md, "A stated
-junction's second ring and the tap distance near it ..."). sky130A gives none,
-its latch-up rules being under NDA, so `finish` asks no second ring there; a
-block may still state one where its deck allows it (below). Measured first on
-ring_cases' NMOS and PMOS of two fingers 1 um wide, their rows alone: on
-gf180mcuD, the single ring's 12.1 um^2 and 13.8 um^2 become 68.4 um^2 each in a
-second ring 2 um wide, 5.6 and 5.0 times, 4.9 and 4.4 um wider and 4.6 um
-taller; one of one row of contacts would have been 29.4 and 24.9 um^2. On
-sky130A the PMOS's 7.5 um^2 becomes 13.4 um^2 in one of one row. The double
-rings pass DRC and LVS on both PDKs, but the NMOS's on sky130A, which is
-refused; the substrate inside gf180mcuD's annulus extracts as Magic's one
-substrate node, on which the NMOS's body and the inner ring's taps stand.
-*Rejected:* a primitive of its own, `double_ring(...)` (a second ring is placed,
-checked and given as a ring, `NativeRows.rings`, and a statement of two rings at
-once would state both of their taps again); a ring around rows of both
-polarities (still rejected, above: the second ring surrounds a ring, of one
-region's taps, and the rows in it); other rows between the two rings (IO.1 a2's
-"directly surrounded").
+second ring's figures (`LayoutRules.second_ring`, gf180mcuD's), `finish` refuses
+a stated junction whose ring stands in none, and holds the second ring and what
+stands near the marked diffusion to them (verification.md, "A stated junction's
+second ring and the tap distance near it ..."). sky130A gives none, its latch-up
+rules being under NDA, so `finish` asks no second ring there; a block may still
+state one where its deck allows it (below). Measured first on ring_cases' NMOS
+and PMOS of two fingers 1 um wide, their rows alone: on gf180mcuD, the single
+ring's 12.1 um^2 and 13.8 um^2 become 68.4 um^2 each in a second ring 2 um wide,
+5.6 and 5.0 times, 4.9 and 4.4 um wider and 4.6 um taller; one of one row of
+contacts would have been 29.4 and 24.9 um^2. On sky130A the PMOS's 7.5 um^2
+becomes 13.4 um^2 in one of one row. The double rings pass DRC and LVS on both
+PDKs, but the NMOS's on sky130A, which is refused; the substrate inside
+gf180mcuD's annulus extracts as Magic's one substrate node, on which the NMOS's
+body and the inner ring's taps stand. *Rejected:* a primitive of its own,
+`double_ring(...)` (a second ring is placed, checked and given as a ring,
+`NativeRows.rings`, and a statement of two rings at once would state both of
+their taps again); a ring around rows of both polarities (still rejected, above:
+the second ring surrounds a ring, of one region's taps, and the rows in it);
+other rows between the two rings (IO.1 a2's "directly surrounded").
 
 **A second ring is drawn at least the PDK's width for it, a tap of a width, as
 many rows of contacts in it as fit: `tap(..., width=nm)` states one, and
@@ -811,15 +811,15 @@ two contacts side by side (0.83 um of poly on gf180mcuD) would push every group
 apart; two tall cost the row one contact's pitch once, below its heads. A
 source's or a drain's contacts are as many as its width holds, as before: a
 finger too narrow for two is a size that the block chose. On a net that the
-block states keeps single cuts whole (`Layout.single_cuts` without `at`, as a
-head is no routing object that a statement of vias names) a head keeps one cut:
-`place_rows` reads the statements made before it, and a statement made after it
-places the rows again where they stood, as a lowering that widens them does
-(`Layout._replaced`), so that a picture's statement, which `draw` makes, reaches
-its rows. *Rejected:* two contacts along the row (above); a head as it was, its
-single cut stated by every block (the default would be the exception that the
-user's reason rules out); the rows deciding by room alone (a row has no room to
-measure before the routing that it serves).
+block states keeps single cuts whole (a `single_cuts` statement without `at`, as
+a head is no routing object that a statement of vias names) a head keeps one
+cut: `place_rows` reads the statements made before it, and a statement made
+after it places the rows again where they stood, as a lowering that widens them
+does (draw/lowering.rs's `replaced`), so that a diagram's or a script's
+statement reaches its rows. *Rejected:* two contacts along the row (above); a
+head as it was, its single cut stated by every block (the default would be the
+exception that the user's reason rules out); the rows deciding by room alone (a
+row has no room to measure before the routing that it serves).
 
 **A matched device's contacts are enclosed by the PDK's figure on every side:
 the rows draw a matched transistor's sources' and drains' straps and its heads'
@@ -849,8 +849,9 @@ metal around it, ..."), as the tap distance is, so that the rows and the check
 hold to one rule; a matched device is a member of any of its module's matched
 groups, or a device that carries a net that it states resistance-critical
 (`intents.enclosed_as_matched`; schematics.md, "A block states its
-resistance-critical nets, ..."), which `Layout` gives `place_rows`,
-`place_frames` and `resistors` (`mos.Group.matched`). In `mos_row`:
+resistance-critical nets, ..."), which the rows' request gives `place_rows`,
+`place_frames` and `resistors` (the crate `rows_inputs`, `mos.Group.matched`).
+In `mos_row`:
 
 - a matched group's straps over its contacts, up to "m1", enclose the cuts below
   and above them by the figure on every side (`strap_stack`), on gf180mcuD m1
@@ -910,13 +911,13 @@ the device's own, but which `same_metal(..., coverage="none")` refuses, so that
 a sky130A block states it of such a group only where it declines the figure
 there (`no_matched_enclosures`; none does). Its end regions were the first to
 collide: at 0.15 um, the StrongARM's latch switches' end strap stood 0.095 um
-from the next region's, under li's 0.17 um space, which `Layout.finish` found.
-Before G22 every region of a row with a matched group took the matched length,
-the unmatched groups' too: on sky130A the double tail's tail, eight fingers at
-the least length in its input pair's row, would have made that cell 26.9 %
-larger rather than 12.6 %. On gf180mcuD neither change moves a layout: a shared
-region there, a contact and its space to the gate each side, 0.52 um, is longer
-than a matched strap needs at the least length, so the matched and the unmatched
+from the next region's, under li's 0.17 um space, which `finish` found. Before
+G22 every region of a row with a matched group took the matched length, the
+unmatched groups' too: on sky130A the double tail's tail, eight fingers at the
+least length in its input pair's row, would have made that cell 26.9 % larger
+rather than 12.6 %. On gf180mcuD neither change moves a layout: a shared region
+there, a contact and its space to the gate each side, 0.52 um, is longer than a
+matched strap needs at the least length, so the matched and the unmatched
 lengths are one, as are the end regions'.
 
 The resistors (passives.py) enclose a matched resistor's head contacts likewise,
@@ -1054,17 +1055,17 @@ no more than the gaps between them widen. Widened by s1 below the row and s2
 above it, a point is then at most min(dA + s1, dB + s2) from the two tap rows,
 which is at most min(dA, dB) + s1 + s2 and at most (dA + dB + s1 + s2) / 2:
 within L − t where s1 + s2 ≤ L − t − F, or where (S + s1 + s2) / 2 ≤ L − t. The
-rows keep the premise. Placed again wider (`Layout._widened`), each row moves up
-whole by the gaps below it, its x kept, and rows/stacking.rs's `edged` draws
-each run of rows in a well as one rectangle from edge to edge of the rows, which
-stretches where a gap within the run widens. As no row of the other kind stands
-between a row and a tap row that reaches it (rows/taps.rs's `reaching`), no well
-stands between them, and a point's shortest path to the tap row's contacts is a
-straight segment, outside every well or within the one rectangle of both, which
-crosses each gap between them once and no other. A well that sent a path across
-a widened gap and back, as one beside the row whose arm the path climbs over
-does, would lengthen it by up to twice that gap's widening, a gap that needn't
-be between the row and the tap row at all; the rows draw none
+rows keep the premise. Placed again wider (draw/lowering.rs's `again`), each row
+moves up whole by the gaps below it, its x kept, and rows/stacking.rs's `edged`
+draws each run of rows in a well as one rectangle from edge to edge of the rows,
+which stretches where a gap within the run widens. As no row of the other kind
+stands between a row and a tap row that reaches it (rows/taps.rs's `reaching`),
+no well stands between them, and a point's shortest path to the tap row's
+contacts is a straight segment, outside every well or within the one rectangle
+of both, which crosses each gap between them once and no other. A well that sent
+a path across a widened gap and back, as one beside the row whose arm the path
+climbs over does, would lengthen it by up to twice that gap's widening, a gap
+that needn't be between the row and the tap row at all; the rows draw none
 (rows/taps_tests.rs widens random gaps of rows in wells and outside them, and
 layout/rows/taps/taps_test.py draws such a well). If the premise ever failed,
 the rows placed again, which `check_distances` measures again, or the sign-off
@@ -1191,17 +1192,17 @@ The crates, each a `rust_library` with its tests beside it:
 
 The two extensions are split as the Bazel targets are kept apart:
 `ledare.layout._core` links `tech`, `figures`, `geometry`, `joined`, `spacing`,
-`devices`, `taps` and `placed`, which sign-off and `Layout` call through it and
-the lowering's records and conversions may import, and the helpers that the
-lowering shares with them, `statements`, `fingers`, `cut_connections`,
-`margins`, `cornered` and `straight_runs`; the lowering's program links the
-crates that it reads of these itself (proposals/done/lowering_in_rust.md,
-"Helpers outside the package"); `ledare.layout.rows._placement` links `rows` and
-`rows_inputs`, with its own copy of the crates that they read, `circuit` and
-`statements` among them: the declarations' checks, the stages, `place`, the
-request's derivation and the pairs' check, which the lowering's records and
-conversions don't import (their library, `routing/lowering:lowering`, depends on
-no module of the rows but rows:placed). No Rust value crosses between them.
+`devices`, `taps` and `placed`, which sign-off calls through it and the
+lowering's records and conversions may import, and the helpers that the lowering
+shares with them, `statements`, `fingers`, `cut_connections`, `margins`,
+`cornered` and `straight_runs`; the lowering's program links the crates that it
+reads of these itself (proposals/done/lowering_in_rust.md, "Helpers outside the
+package"); `ledare.layout.rows._placement` links `rows` and `rows_inputs`, with
+its own copy of the crates that they read, `circuit` and `statements` among
+them: the declarations' checks, the stages, `place`, the request's derivation
+and the pairs' check, which the lowering's records and conversions don't import
+(their library, `routing/lowering:lowering`, depends on no module of the rows
+but rows:placed). No Rust value crosses between them.
 
 What stays Python's:
 
@@ -1213,12 +1214,13 @@ What stays Python's:
   before the crate checks the rest;
 - `DeclarationError`, which raises the problems in the crate's words with the
   declarations placed ("Native placement's problems are plain data, ...");
-- `NativeRows`, Python's values read from `Placed`, which the lowering, the
-  checks and the tests read and replace;
+- `NativeRows`, Python's values read from `Placed`, which the checks and the
+  tests read and replace;
 - inputs.py's wrappers of `rows_inputs`: `place` and `check_pairs`, and
-  `least_rows`, `with_least_rows` and `matched`, which `Layout.state` and
-  `Snapshot.state` call for the rules that the statements keep, and sign-off's
-  tests for the devices enclosed as matched.
+  `least_rows`, `with_least_rows` and `matched`: until step 17, `Layout.state`
+  called `least_rows` and `Snapshot.state` called `with_least_rows` for the
+  rules that the statements keep, and sign-off's tests call `matched` for the
+  devices enclosed as matched.
 
 These were the rows engine's stages, whose routing was a library beside them, so
 deleting it left placement, and what it draws, as it was: every block's golden
@@ -1257,15 +1259,15 @@ argument too many isn't taken for a source. `row` refuses at once, after its
 line, a string that isn't a row (a second `|`, sides of different lengths, no
 names, several lines, `tap ...` or `#`), a turning that is none of "up" and
 "down", and dummies that aren't a whole number from 0: a `DeclarationError`,
-which `place_rows` and `place_frames` turn into a `LayoutError` that names the
-block. `resistors` and `capacitors` refuse after theirs (a `RowsError`), and so
-do the placement and the pairs' check of a passive row, as of a row of
-transistors: until proposals/done/procedural_layouts.md's step 2a, a passive row
-had no source, and its refusals named it by its declaration alone. What a
-declaration refuses, its pattern and its code are the rows' crate's
-(rows/declarations.rs), which the constructors call after taking their source
-from the stack, and which the Stick front end checks a diagram's rows with. A
-gap that a statement states carries the statement's place too
+which `Layout.place_rows` and `place_frames` turned into a `LayoutError` that
+named the block until step 17. `resistors` and `capacitors` refuse after theirs
+(a `RowsError`), and so do the placement and the pairs' check of a passive row,
+as of a row of transistors: until proposals/done/procedural_layouts.md's step
+2a, a passive row had no source, and its refusals named it by its declaration
+alone. What a declaration refuses, its pattern and its code are the rows'
+crate's (rows/declarations.rs), which the constructors call after taking their
+source from the stack, and which the Stick front end checks a diagram's rows
+with. A gap that a statement states carries the statement's place too
 (`StatedGap.source`), the file and line of a diagram's `exact_gap` or
 `least_gap`, which the front end writes as it writes a row's source, of a
 subcell's derived source in its def's declarations (`ringed:47`), so that a
@@ -1275,14 +1277,16 @@ statement where one states it, refused before the rows are placed
 (rows/messages.rs, `declared`; a gap at least a length below 0 alike where
 Python's placement decodes it first, rows/from_message.py's `_gap`), and else
 after the source of the row above it, which names the row and the gap
-(`the gap below tap("s", ...) is -1`); a gap between frames alike. A layout's
-own `place_rows` and `place_frames` state no sources, and a stick diagram's
-reach a tool's process as its meets do (`Layout.place_declarations`,
-rows/inputs.py's `gap_sources`), so that its request is the build's step's, byte
-for byte. *Rejected:* rows named only by their content (the line is cheap and
-says where to change the layout); `source` as each declaration's last positional
-field (an argument too many would be taken for it); a gap's refusal with no
-place (a subcell's named no line of the text); a gap's source carried by
+(`the gap below tap("s", ...) is -1`); a gap between frames alike. A Python
+layout's own `place_rows` and `place_frames` stated no sources, and a stick
+diagram's reach the drawing program as its meets do, in the declarations'
+message: it reads them from `StatedGap.source` and keeps them in its rows' state
+(draw_state.rs's `Rows.gap_sources`) when it places the rows again, as Python's
+`inputs.place` takes them (`gap_sources`), so that its request is the build's
+step's, byte for byte. *Rejected:* rows named only by their content (the line is
+cheap and says where to change the layout); `source` as each declaration's last
+positional field (an argument too many would be taken for it); a gap's refusal
+with no place (a subcell's named no line of the text); a gap's source carried by
 Python's gap values (every layout's call takes them, and none but a diagram's
 has a source); the statement's text range in the declarations (a row's source is
 a file and a line, and the declarations' bytes would move with a column); a
@@ -1294,33 +1298,33 @@ serves Python's and Stick's errors too).
 `Layout.place_declarations` read it, through rows/from_message.rs: each value of
 the type that Python took, an unset one its default, refused otherwise in
 rows/from_message.py's words and order.** The rows step (rows/placing.rs) reads
-Stick's front end's message so before it places the rows, and so will the
-drawing program (proposals/layout_in_rust.md, step 6), after stating the
-statements, where the drawing step read it. Its order is from_message.py's: the
-gaps between the frames first; then one frame of no name, `place_rows`'s, its
-rows each read and then made by its constructor's checks, and its gaps; or each
-frame's rows, gaps and frame, then the alignment. It gives the message back as
-Python's declarations wrote it into the placement's request, the same bytes:
-dummies 0, butted False and contact rows 1 where unset, a resistor's flipped
-names a tuple with its names, an alignment's list a tuple; the declarations,
-their frames, rows, values and gaps written again of their known fields, a field
-that the schema doesn't know left out, and the meets and fill groups copied
-whole, as Python copied them. A declaration's source given as "" is none, in
-both readers, where Python's constructor put its caller's line, one of Ledare's
-own, in its place. The crate's own reading of a message took values that only a
-message can hold otherwise than Python did: it placed `butted` of an int and
-gaps between frames of one frame, which the drawing step then refused; refused
-an unset `contact_rows`, which Python took as 1; and refused the rest in other
-words (rows/from_message_test.py holds the rows step to `place_declarations` on
-each, its request byte for byte). A layout's own `place_rows` and the script
-host aren't read so: they give Python's or the host's declarations, whose values
-were typed as they were made, the host's at each word's call. *Rejected:* the
-crate's own reading for every step (the checks of from_message.py, which step 8
-deletes, would be lost, and the rows step would place what the drawing refused);
-a reader of the drawing program's own (two readers in Rust, the rows step still
-placing what the drawing refuses); the checks in `rows::messages::place` (a
-layout's own `place_rows`, whose values Python typed, would be refused in the
-reader's words, not its constructors').
+Stick's front end's message so before it places the rows, and so does the
+drawing program (proposals/layout_in_rust.md, step 6), by the same crate
+(`rows_placing`, draw/draw_rows.rs), before it places them again. Its order is
+from_message.py's: the gaps between the frames first; then one frame of no name,
+`place_rows`'s, its rows each read and then made by its constructor's checks,
+and its gaps; or each frame's rows, gaps and frame, then the alignment. It gives
+the message back as Python's declarations wrote it into the placement's request,
+the same bytes: dummies 0, butted False and contact rows 1 where unset, a
+resistor's flipped names a tuple with its names, an alignment's list a tuple;
+the declarations, their frames, rows, values and gaps written again of their
+known fields, a field that the schema doesn't know left out, and the meets and
+fill groups copied whole, as Python copied them. A declaration's source given as
+"" is none, in both readers, where Python's constructor put its caller's line,
+one of Ledare's own, in its place. The crate's own reading of a message took
+values that only a message can hold otherwise than Python did: it placed
+`butted` of an int and gaps between frames of one frame, which the drawing step
+then refused; refused an unset `contact_rows`, which Python took as 1; and
+refused the rest in other words (rows/from_message_test.py holds the rows step
+to `place_declarations` on each, its request byte for byte). A layout's own
+`place_rows` and the script host aren't read so: they give Python's or the
+host's declarations, whose values were typed as they were made, the host's at
+each word's call. *Rejected:* the crate's own reading for every step (the checks
+of from_message.py, which step 8 deletes, would be lost, and the rows step would
+place what the drawing refused); a reader of the drawing program's own (two
+readers in Rust, the rows step still placing what the drawing refuses); the
+checks in `rows::messages::place` (a layout's own `place_rows`, whose values
+Python typed, would be refused in the reader's words, not its constructors').
 
 **Native placement's problems are plain data, which the rows' crate says in
 words and `DeclarationError` raises.** The rows' checks
@@ -1538,8 +1542,8 @@ decks but for `m1`'s least area (SKY130's met1.6, GF180MCU's M1.3), which only
 routing meets, the test checking instead that every smaller piece of `m1` stands
 on a contact; the checks of `finish` that an unrouted cell can pass (the grid,
 the dummies, shorts); and the fingers' recognition. Dummies keep LVS on rows of
-their own, routed from pictures (`dummies_check_test_<pdk>`); via stacks up to
-m5 and the wires between blocks are the shared chain fixture's `vias` and
+their own, routed from stick diagrams (`dummies_check_test_<pdk>`); via stacks
+up to m5 and the wires between blocks are the shared chain fixture's `vias` and
 `chain` (`ledare/tests/chain_fixture`), which their own DRC and LVS check. What
 the matrix lost with the engine's routing is LVS, the extraction and the
 symmetry test at its sizes, which only blocks' tests check, at theirs. Where the
@@ -1560,7 +1564,7 @@ sky130A's descriptor gives SkyWater's 6 um (pdks_and_tools.md, "A PDK's tap
 distance is per device class, ..."), and the rows refuse a row that its tap rows
 don't hold within it ("A row's taps hold it within its devices' tap distance
 ..."). Ledare's fixtures size their rows for what they test, the rows' fingers
-and checks, the lowering, the pictures' crossings, widths and statements,
+and checks, the lowering, the stick cases' crossings, widths and statements,
 hierarchy and matching, and a tap row that 6 um asked of one would change what
 it tests, for a hazard that isn't its subject. So a fixture that 6 um refuses
 takes its PDK from `fixture_pdk`
