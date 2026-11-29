@@ -6344,9 +6344,9 @@ bank's 3.5 %, 350 µm/V (a ratio's error per V/m, 0.035 % per mV/mm) and 0.35 %
 per %/mm; the low-offset OTA's as before. The core's `sensitivity` reduces keyed
 measurements from the same sixteen prepared cases, the mirror bank's four
 outputs' ratios, by key; each condition's measurement must have the same keys,
-or the runner refuses it. A spec's docstring and its README say what its picture
-and the other one give, the plain picture where it draws common centroids and
-the quad where it draws a plain pair
+or the runner refuses it. A spec's docstring and its README say what its layout
+and the other one give, the plain layout where it draws common centroids and the
+quad where it draws a plain pair
 ([blocks/README.md](../../blocks/README.md#gradients) lists them). *Rejected:*
 each spec stating its own size, as the low-offset OTA's did (two specs of one
 die could assume two processes, and a block could assume the gradient that its

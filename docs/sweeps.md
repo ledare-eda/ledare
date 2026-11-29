@@ -73,7 +73,7 @@ checked; `error` if the layout's fingers aren't the schematic's, which
 `report.txtpb` explains (a variant's sizes can draw what no test has). Here the
 10 are the rules that the StrongARM's exceptions file lists on gf180mcuD, four
 of its input pair's and three of each latch's, whatever the tail. `report.txtpb`
-has each rule's value, so a sweep over pictures, chosen by a parameter, shows
+has each rule's value, so a sweep over layouts, chosen by a parameter, shows
 what each one buys: how far apart a pair's centroids are, how much of its gate
 area is under other nets' metal. Here a 6 µm tail decides 13 ps sooner than the
 4 µm one after layout, and a 3 µm one 18 ps later, still well within the 1.5 ns
@@ -165,7 +165,7 @@ nodes that put them there, each resistor's current and each well's net.
 
 A spec that measures its offset under gradients across the die (`gradients`, as
 the StrongARM's and the other specs of the blocks that
-proposals/done/gradient.md's step 5 lists do) gives what a picture buys in the
+proposals/done/gradient.md's step 5 lists do) gives what a layout buys in the
 spec's own terms, the offset per unit of gradient, as columns of the table like
 any other expectation, before and after layout: `offset_per_threshold_gradient`
 in µm (µV of offset per mV/mm) and `offset_per_current_factor_gradient` in µV

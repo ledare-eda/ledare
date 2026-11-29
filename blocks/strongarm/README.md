@@ -2075,17 +2075,17 @@ SkyWater's distance where the chip doesn't mark them low tap density
 ([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 4).
 With the ground's tap alone below the tail, the NMOS latch was 7.851 µm from it,
 beyond that; a substrate tap row between the latch and the pair, `vss2`, holds
-it and the pair within reach of a tap (`place_strongarm`). It stands below the
-clock's jog, so the channel above it holds what the channel between the latch
-and the pair held, the internal nodes' and the outputs' drain tracks and the
-jog, with the gap that gf180mcuD states (see The rows' gaps); A, B, C and D
-cross its rail on `m3`, and two `m2` columns of `vss` at the cell's sides,
+it and the pair within reach of a tap (its diagram's `vss2` rail). It stands
+below the clock's jog, so the channel above it holds what the channel between
+the latch and the pair held, the internal nodes' and the outputs' drain tracks
+and the jog, with the gap that gf180mcuD states (see The rows' gaps); A, B, C
+and D cross its rail on `m3`, and two `m2` columns of `vss` at the cell's sides,
 beyond the pair's ends, join it to the ground's rail, landing on each beyond its
-bracket. The block has one picture for both PDKs, so gf180mcuD, whose 20 µm the
-ground's tap met, has the row too (decisions/blocks.md, "The StrongARM's picture
-has a tap row between the latch and the pair, ..."). sky130A's descriptor gives
-its 6 µm, by which the rows and the lowering draw each picture's cell, the four
-tracks' too, and the sign-off test holds the block's.
+bracket. The block has one stick diagram for both PDKs, so gf180mcuD, whose 20
+µm the ground's tap met, has the row too (decisions/blocks.md, "The StrongARM's
+diagram has a tap row between the latch and the pair, ..."). sky130A's
+descriptor gives its 6 µm, by which the rows and the lowering draw the diagram's
+cells, the four tracks' too, and the sign-off test holds the block's.
 
 Each row's furthest point from its taps, by the sign-off check's module
 (`:strongarm_<pdk>_signoff` reports the worst):

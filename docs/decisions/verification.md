@@ -2314,18 +2314,16 @@ outside `inn`'s, with nothing beside `inp`'s, and took some of `inn`'s field:
 `inn` had 7 % less capacitance to vss than `inp` (0.24 fF on GF180MCU, 0.27 fF
 on SKY130) and 31 % and 24 % less to vdd, while the other 68 parasitics
 compared, the tail's and the inputs' resistances among them, matched. With `x`'s
-column and tracks placed as `out`'s mirror images (see "Two nets without an
-image that the picture mirrors only to each other are twins"), it passes, within
-0.004 of the tolerance. A target accepts a parasitic that differs from its
-mirror image's by listing it under `symmetry` in its exceptions file's
-`known_violation` entries, named as the report names it,
-`capacitance between M1.d and vss`, which keeps the test running for its other
-parasitics (see "The symmetry test reads `symmetry` and `drops`, ...").
-*Rejected:* comparing each net's total resistance (the pair test did; it says
-nothing about where the resistance is); comparing the geometry (only parasitics
-say what the circuit sees, and the routing of nets that cross the axis isn't
-symmetric); the resistance from the pin only (on a net on the axis, its pin is
-on one side).
+column and tracks placed as `out`'s mirror images, it passes, within 0.004 of
+the tolerance. A target accepts a parasitic that differs from its mirror image's
+by listing it under `symmetry` in its exceptions file's `known_violation`
+entries, named as the report names it, `capacitance between M1.d and vss`, which
+keeps the test running for its other parasitics (see "The symmetry test reads
+`symmetry` and `drops`, ..."). *Rejected:* comparing each net's total resistance
+(the pair test did; it says nothing about where the resistance is); comparing
+the geometry (only parasitics say what the circuit sees, and the routing of nets
+that cross the axis isn't symmetric); the resistance from the pin only (on a net
+on the axis, its pin is on one side).
 
 **Resistances between terminals come from a sparse factorization of the net's
 network.** The symmetry test compares the effective resistance between two
@@ -2634,7 +2632,7 @@ limits: the OTA's load's sources 0.06 and 1.6 µV apart on `vdd` (24.1 and 30.9
 pair's 0.13 and 0.53 µV on the tail; the preamplifier's, the folded cascode's
 and the mirror bank's unit outputs' at most 0.14 µV, and the low-offset OTA's
 but its load's sources on SKY130, 8.5 µV apart within 37.8 µV, as its picture's
-`vdd` pin is on one side. The same coupling finds one of them short where the
+`vdd` pin was on one side. The same coupling finds one of them short where the
 mirrored pairs give a drain's net no image: the folded cascode's load M9, M10,
 its drains 0.482 and 0.154 fF per finger to its gates' net `x`. With groups, the
 test took seconds on GF180MCU and up to about 80 s on SKY130 (2 to 13 s, and 29
@@ -2928,15 +2926,15 @@ entries, if they aren't the schematic's; the entries are pinned as before.
 `--update` writes the golden file all the same, and names those entries without
 failing, so that `golden_update` goes on to the other files; the test fails
 until they are fixed. So the recognition that the matching test relies on is
-tried on every block's layout, and on the picture layouts at sizes that change
-the fingers' parity and widths, where the matching test (below) measures only
-the layouts of the block's parameters. Every block and variant passes.
-*Rejected:* a test per block for the fingers alone (a target in every block's
-package, which the matching test would replace); the rows engine's test pictures
-only (blocks place blocks, put passives beside rows and draw rows that no test
-picture has); `--update` failing for fingers that aren't the schematic's too
-(`golden_update` would stop at the first such block, and leave the later blocks'
-files as they were).
+tried on every block's layout, and on the stick-diagram and procedural layouts
+at sizes that change the fingers' parity and widths, where the matching test
+(below) measures only the layouts of the block's parameters. Every block and
+variant passes. *Rejected:* a test per block for the fingers alone (a target in
+every block's package, which the matching test would replace); the rows engine's
+test pictures only (blocks place blocks, put passives beside rows and draw rows
+that no test picture has); `--update` failing for fingers that aren't the
+schematic's too (`golden_update` would stop at the first such block, and leave
+the later blocks' files as they were).
 
 **A layout's matched groups are measured by a check per block and PDK, from the
 drawn cell.** Its action, `:<block>_<pdk>_matching_report`
@@ -3355,8 +3353,8 @@ places, the first is named, ..."):
   coupling or the module for parasitic symmetry.
 - 10 % is a tolerance of Ledare's own, and what supports it is what today's
   blocks measure, which leaves it a narrow margin, and none for some wiring that
-  is unalike. Wiring that a picture mirrors or repeats unit for unit measures 0
-  % for the mirrored pairs and up to 8.46 % for a ratioed current mirror's
+  is unalike. Wiring that a layout mirrors or repeats unit for unit measures 0 %
+  for the mirrored pairs and up to 8.46 % for a ratioed current mirror's
   sources. Wiring that a pin or a feed on one side, or an array, puts unalike
   falls short from 11.2 % up: the current mirror's gates, fed from M1 along one
   bus, 11.2 to 21.7 %, the low-offset OTA's load's gates on gf180mcuD, 13.9 %,
@@ -6487,8 +6485,8 @@ rerun every layout's sign-off action to carry what the circuit has).
 equal", in Rules beside Symmetry: OK where each stated set's gaps are drawn
 equal, Not OK where a set's widths differ, and Unlisted where no cell states
 one.** The statement is the layout's (`alike`; routing.md, "Gaps held equal are
-a statement by the rows' names, ..."), which a routing picture's `draw` states
-for each set of gaps that the picture's declarations keep each other's images.
+a statement by the rows' names, ..."), which Stick's expansion states for each
+set of gaps that a diagram's symmetry statements keep each other's images.
 `finish` records each with its gaps' widths (cell.proto's `gaps_alike`), and the
 sign-off report reads them from every cell of the block with its instance path
 (`stated_gaps_alike`). A gap's width is measured: between its two rows'
@@ -6496,11 +6494,12 @@ envelopes as the rows finally stand in the cell, placed again where the lowering
 put them, not the statement's or the solve's value, so that the line checks what
 the placement drew. The line lists each set's gaps, their width and its reason,
 the cell's path before them, the sets of one cell and reason together, and what
-checked it says that a picture's `draw` states it. *Rejected:* no line (what the
-lowering held would be read nowhere that its result is); the solve's widths (the
-line would check nothing that the solve didn't say); a part of the Symmetry line
-(the symmetry check reads the extracted netlist's parasitics, not the rows'
-places); a Guidelines line (no PDK asks for it).
+checked it says that the drawing step states it for the gaps that a stick
+diagram's symmetry statements keep each other's images. *Rejected:* no line
+(what the lowering held would be read nowhere that its result is); the solve's
+widths (the line would check nothing that the solve didn't say); a part of the
+Symmetry line (the symmetry check reads the extracted netlist's parasitics, not
+the rows' places); a Guidelines line (no PDK asks for it).
 
 ## The tap distance
 

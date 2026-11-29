@@ -488,38 +488,38 @@ capacitors or blocks that it needs: such a pair must be declared symmetric, with
 those, so that `Mirrored` can't weaken the checks of a symmetric circuit, as a
 differential pair declared mirrored without its loads would (the loads, their
 own mirror images, would take its outputs' images). Every other transistor is
-its own mirror image there, as a rows picture says which transistors it mirrors,
-and the schematic must declare those (above): a differential pair whose cascodes
-are drawn as a common centroid row is a mirrored pair, though with the cascodes
-it would be a symmetry. The symmetry test compares the nets that have a mirror
-image where `ParasiticSymmetry` asks it to, and, for any module with pairs,
-lists those without one (`unmirrored` in its report), so that a reader sees what
-wasn't compared. An instance on its parent's axis still maps by its block's
-symmetric pairs only, as its parent maps its ports by them; the block's own test
-checks its mirrored pairs. With symmetric and mirrored pairs, the symmetric ones
-are a symmetry by themselves, with the mirrored parts their own mirror images,
-and the test compares the parasitics of a net that the mirrored pairs give no
-mirror image through it: the tail of a differential pair, fed by a current
-mirror that the layout mirrors to match it, whose diode is on one side, has none
-by the mirrored pairs, but its resistances from the pair's sources matter as
-much as without them. *Rejected:* making symmetric pairs partial instead, so
-that they needn't be a symmetry (validation would no longer catch a wrong pair,
-such as one whose sides' gates are swapped); a `MatchGroup` of two (a group of
-two meant something other than a group of three, so a one-bit capacitor array
-and a divider of one unit on each side of its output, whose layouts don't mirror
-the two parts that they match, had to leave their groups out, and any block that
-matches exactly two parts would trip over it); comparing nothing for a circuit
-that isn't symmetric, as before (the OTA's tail and inputs went unchecked,
-though its offset depends on them); taking a part's ends as written where the
-nets' mirror images so far don't say which way round they are, as the first
-version did (whether a net was compared depended on the name of an equalising
-resistor, or on which way round a resistor's ends were written); comparing only
-through the map with both kinds of pairs (declaring a bias mirror as a mirrored
-pair, as a picture's check asks, cost the tail the checks that the symmetry gave
-it); a validation that searches for a symmetry of the declared pairs alone (a
-differential pair declared mirrored without its resistor loads passed, and its
-outputs went uncompared) or that lets every other part be paired (a pair whose
-cascodes are a common centroid row could be declared neither way).
+its own mirror image there, as a layout's rows say which transistors they
+mirror, and the schematic must declare those (above): a differential pair whose
+cascodes are drawn as a common centroid row is a mirrored pair, though with the
+cascodes it would be a symmetry. The symmetry test compares the nets that have a
+mirror image where `ParasiticSymmetry` asks it to, and, for any module with
+pairs, lists those without one (`unmirrored` in its report), so that a reader
+sees what wasn't compared. An instance on its parent's axis still maps by its
+block's symmetric pairs only, as its parent maps its ports by them; the block's
+own test checks its mirrored pairs. With symmetric and mirrored pairs, the
+symmetric ones are a symmetry by themselves, with the mirrored parts their own
+mirror images, and the test compares the parasitics of a net that the mirrored
+pairs give no mirror image through it: the tail of a differential pair, fed by a
+current mirror that the layout mirrors to match it, whose diode is on one side,
+has none by the mirrored pairs, but its resistances from the pair's sources
+matter as much as without them. *Rejected:* making symmetric pairs partial
+instead, so that they needn't be a symmetry (validation would no longer catch a
+wrong pair, such as one whose sides' gates are swapped); a `MatchGroup` of two
+(a group of two meant something other than a group of three, so a one-bit
+capacitor array and a divider of one unit on each side of its output, whose
+layouts don't mirror the two parts that they match, had to leave their groups
+out, and any block that matches exactly two parts would trip over it); comparing
+nothing for a circuit that isn't symmetric, as before (the OTA's tail and inputs
+went unchecked, though its offset depends on them); taking a part's ends as
+written where the nets' mirror images so far don't say which way round they are,
+as the first version did (whether a net was compared depended on the name of an
+equalising resistor, or on which way round a resistor's ends were written);
+comparing only through the map with both kinds of pairs (declaring a bias mirror
+as a mirrored pair, as a picture's check asks, cost the tail the checks that the
+symmetry gave it); a validation that searches for a symmetry of the declared
+pairs alone (a differential pair declared mirrored without its resistor loads
+passed, and its outputs went uncompared) or that lets every other part be paired
+(a pair whose cascodes are a common centroid row could be declared neither way).
 
 **Mirrored pairs keep their structural intent, with a name distinct from
 matching.** `Mirrored` declares a physical mirror relationship; matching helpers
@@ -827,7 +827,7 @@ purity test checks them. `ledare_block` and `ledare_variant` name a target's
 golden test and file after it (`ota_fast_layout_golden.txtpb`), at the path that
 `layout_golden =` gives if set (the OTAs' and the current mirror's are in
 `golden/`), so each pins what its layout generator draws from its own sizes. The
-schematic's mirrored pairs come with it, so every variant's picture must mirror
+schematic's mirrored pairs come with it, so every variant's layout must mirror
 them, whether its target needs matching or not. *Rejected:* a block per size, as
 the current mirror's five were (each restated the block's generator, spec and
 layout, and had code, binaries and a purity test of no sources of its own);

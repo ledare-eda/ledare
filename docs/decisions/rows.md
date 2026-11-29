@@ -447,8 +447,8 @@ contacts, and the decks find nothing. sky130A has no array rule, and its rows
 keep their layers' rules alone. A diagram draws a tap as it did, one line, its
 rail, so that a block states its rows of contacts by PDK in its layout code
 without a diagram of its own for each, as the mirror bank and the low-offset OTA
-do on sky130A (blocks.md, "Where one picture draws a block on both PDKs, ...",
-is of tap rows). *Rejected:* another tap row (a band and a landing in the
+do on sky130A (blocks.md, "Where one construction draws a block on both PDKs,
+...", is of tap rows). *Rejected:* another tap row (a band and a landing in the
 picture, and more height: the Miller OTA's 1.07 um, against about 0.94 um for a
 second row of contacts in the taps above and below, as !301 estimated); rows of
 contacts that placement derives from the region's channels (the rows don't know
@@ -655,8 +655,9 @@ rings surround).
   contacts are (G17), so a block may state it by PDK: one diagram that serves
   both draws the ring's tap rows as before, one line each, and its columns are
   placement's, outside the diagram, so the ring leaves the diagram's tap rows as
-  they are ("Where one picture draws a block on both PDKs, its tap rows go on
-  both; ...", blocks.md). The low-offset OTA rings its quads on sky130A alone.
+  they are ("Where one construction draws a block on both PDKs, its tap rows go
+  on both; ...", blocks.md). The low-offset OTA rings its quads on sky130A
+  alone.
 - **How a ring meets routing.** Its diffusion and its metal are closed, so a
   diagram's column crosses its tap rows as it crosses any rail, on a layer
   above, and a route out at its side crosses a column so too. GF180MCU calls a
