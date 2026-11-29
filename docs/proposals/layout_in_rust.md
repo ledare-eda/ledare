@@ -3273,22 +3273,35 @@ Each MR's hand-in bar, for its review's findings:
         `//ledare:python_digits_rust`, `python_digits.rs`, and
         `unicode_digits.{rs,py,_test.py}`, and extended
         `docs/decisions/layout_library.md`.
-      - **19d-6 (approved, split into 19d-6a/6b if large):** retire
-        `//ledare:python_str_rust` (`Bytes`, `code_points`, `repr`, `text`) from
-        sign-off, switching `ledare/listing.rs`, the sign-off reading/judge
-        crates (`answers_reading`, `pool_reading`, `report_files`,
-        `contact_coverage`, `diode_bias_reading`, `electromigration_reading`,
-        `high_voltage_wells_reading`, `matching_rules`, `redundant_cuts`,
-        `resistor_currents_reading`, `resistor_routing`, `u_shaped_diffusion`,
-        `voltages_{reading,words}`, `reading_tests`, `answers_tests`, `table`),
-        `held_text`'s `UnicodeEncodeError`, and the Python-bridge IPC
-        (`listing_arguments.proto`, `shortfalls.proto`, `arguments.py`,
-        `sweep/sweep.py`, `passive_units`) to UTF-8 `&str`/`String` (keeping the
-        layout side's `surrogatepass` uses in `core_extension.rs`,
-        `draw/placed.proto`, `finish_order.rs`, and `subcells/flatten.rs` until
-        `core_extension` goes). Gate: all 118 block sign-off reports and data
-        outputs SHA-256 identical, plus every judge, reading, table, and sweep
-        test.
+      - **19d-6 (approved, split into 19d-6a and 19d-6b):**
+        - **19d-6a, done:** switched all eight `Text = Vec<u8>` sign-off crates
+          (`passive_units`, `contact_coverage`, `guard_rings`, `matched_cuts`,
+          `redundant_cuts`, `resistor_routing`, `source_taps`,
+          `u_shaped_diffusion`), `passive_units.py`,
+          `passive_units_extension.rs`, and `passive_units_test.py`, and their
+          callers in `cells/{cells,matched,rings,sources,python}.rs` and
+          `matching/{cell,report_tests}.rs` from `surrogatepass` `Vec<u8>` to
+          UTF-8 `String`/`&str`, refusing non-UTF-8 strings at the PyO3 boundary
+          with `UnicodeEncodeError`, and updated
+          `docs/decisions/layout_library.md`.
+        - **19d-6b:** after `!1685` and S1 land, retire
+          `//ledare:python_str_rust` (`Bytes`, `code_points`, `repr`, `text`)
+          from `ledare/listing.rs`, `matching_rules`, the sign-off
+          reading/judge/table crates (`answers_reading`, `pool_reading`,
+          `layout_reading`, `matching_reading` dropping `UNICODE_ENCODE_ERROR`,
+          `guidelines`, `diode_bias_reading`, `electromigration_reading`,
+          `high_voltage_wells_reading`, `hot_carriers_reading`,
+          `poly_currents_reading`, `resistor_currents_reading`,
+          `voltages_{reading,words}`, `report_files`, `table`, `reading_tests`,
+          `answers_tests`), and the Python-bridge IPC
+          (`listing_arguments.proto`, `shortfalls.proto`, `arguments.py`,
+          `sweep/sweep.py`) to UTF-8 `&str`/`String`, and delete
+          `//ledare:python_str_rust` outright (keeping the layout side's
+          `surrogatepass` uses in `core_extension.rs`, `draw/placed.proto`,
+          `finish_order.rs`, and `subcells/flatten.rs` until `core_extension`
+          goes). Gate: every block's sign-off, matching, cells, and table
+          outputs SHA-256 identical, non-UTF-8 refused plainly where values
+          become data, and no `LedareSimulate` key changes.
 
     - **19e, remaining `argparse` ports:** move the remaining `argparse` ports
       onto `lexopt`: on the sign-off side `ledare/signoff/program/main.rs`,

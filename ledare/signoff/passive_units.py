@@ -140,8 +140,8 @@ def units(
     )
     return [
         Unit(
-            _words(path),
-            _words(module),
+            path,
+            module,
             device,
             cast(Kind, kind),
             Rect(*body),
@@ -169,17 +169,7 @@ def units(
 
 
 _Box = tuple[int, int, int, int]
-Placed = tuple[
-    bytes, bytes, bool, list[tuple[_Box, bytes]], list[tuple[str, _Box, str]]
-]
-
-
-def _text(name: str) -> bytes:
-    return name.encode("utf-8", "surrogatepass")
-
-
-def _words(text: bytes) -> str:
-    return text.decode("utf-8", "surrogatepass")
+Placed = tuple[str, str, bool, list[tuple[_Box, str]], list[tuple[str, _Box, str]]]
 
 
 def placed(
@@ -193,8 +183,7 @@ def placed(
     (`Cell.flat`); and the n-wells of them all. Of a cell whose name isn't
     among `modules`, where given, no plates nor shapes, which the crate
     never reads, as the Python before it read none of them. Paths and names
-    cross as their text's "surrogatepass" bytes, which the crate writes into
-    its problems as the Python before it wrote the text."""
+    cross as UTF-8 text."""
     flat = list(cell.flat())
     wells = [rect(s.rect) for _, s in flat if s.layer == "nwell"]
     by_path: dict[str, list[tuple[str, _Box, str]]] = defaultdict(list)
@@ -208,14 +197,14 @@ def placed(
         placement = placements[path]
         read = modules is None or part.name in modules
         recorded = [
-            (rect(placement.rect(p)), _text(r.device))
+            (rect(placement.rect(p)), r.device)
             for r in (part.turned if read else ())
             for p in r.plates
         ]
         held.append(
             (
-                _text(path),
-                _text(part.name),
+                path,
+                part.name,
                 placement.rotation % 180 != 0,
                 recorded,
                 by_path.get(path, []) if read else [],

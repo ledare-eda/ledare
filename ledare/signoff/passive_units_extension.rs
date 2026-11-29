@@ -15,9 +15,8 @@ mod _passive_units {
     use buffa::{DecodeOptions, Message};
     use circuit_rust_proto::ledare::Package;
     use pyo3::exceptions::PyValueError;
-    use pyo3::intern;
     use pyo3::prelude::*;
-    use pyo3::types::{PyBytes, PyType};
+    use pyo3::types::PyType;
 
     /// `bytes` decoded as `M`, `what`'s, whose repeated fields may hold as
     /// many elements as a block's circuit has.
@@ -43,10 +42,10 @@ mod _passive_units {
     /// path, its name, whether its placement turns it a quarter, the plates
     /// whose turn it records with their devices, and its shapes, flat.
     type PlacedCell = (
-        Vec<u8>,
-        Vec<u8>,
+        String,
+        String,
         bool,
-        Vec<(Box4, Vec<u8>)>,
+        Vec<(Box4, String)>,
         Vec<(String, Box4, String)>,
     );
 
@@ -76,9 +75,9 @@ mod _passive_units {
     /// module, device, kind and body; its strip's direction, terminal a's
     /// side, cuts and head layer; how it lies against the n-wells, and in
     /// which; what lies over it; and whether it is a dummy.
-    type UnitRead<'py> = (
-        Bound<'py, PyBytes>,
-        Bound<'py, PyBytes>,
+    type UnitRead = (
+        String,
+        String,
         String,
         &'static str,
         Box4,
@@ -93,7 +92,7 @@ mod _passive_units {
         bool,
     );
 
-    fn unit_read(py: Python<'_>, u: passive_units::Unit) -> UnitRead<'_> {
+    fn unit_read(u: passive_units::Unit) -> UnitRead {
         let direction = u.direction.map(|d| match d {
             ::passive_shapes::Direction::X => "x",
             ::passive_shapes::Direction::Y => "y",
@@ -108,8 +107,8 @@ mod _passive_units {
             geometry::Within::Across => "across",
         };
         (
-            PyBytes::new(py, &u.path),
-            PyBytes::new(py, &u.module),
+            u.path,
+            u.module,
             u.device,
             kind,
             unrect(&u.body),
@@ -121,57 +120,40 @@ mod _passive_units {
     }
 
     /// passive_units.py's `UnitError` of `refused`, made by its class,
-    /// `error`, of the cell, `cell`, and its problems, each text again of
-    /// its "surrogatepass" bytes.
-    fn unit_error(
-        error: &Bound<'_, PyType>,
-        cell: &Bound<'_, PyAny>,
-        refused: passive_units::UnitError,
-    ) -> PyErr {
-        let py = error.py();
-        let made = refused
-            .problems
-            .iter()
-            .map(|p| {
-                PyBytes::new(py, p).call_method1(intern!(py, "decode"), ("utf-8", "surrogatepass"))
-            })
-            .collect::<PyResult<Vec<_>>>()
-            .and_then(|problems| error.call1((cell, problems)));
-        match made {
+    /// `error`, of its cell and its problems.
+    fn unit_error(error: &Bound<'_, PyType>, refused: passive_units::UnitError) -> PyErr {
+        match error.call1((refused.cell, refused.problems)) {
             Ok(made) => PyErr::from_value(made),
             Err(failed) => failed,
         }
     }
 
     /// Every unit of the passives of the cell `cell`, of the cells
-    /// `placed` in it, each name as Python's "surrogatepass" bytes, with
-    /// its n-wells `wells`, of the circuit `package`, by the layout rules
-    /// `rules`.
+    /// `placed` in it, with its n-wells `wells`, of the circuit `package`, by
+    /// the layout rules `rules`.
     #[pyfunction]
-    fn units<'py>(
-        py: Python<'py>,
-        cell: Bound<'py, PyAny>,
+    fn units(
+        cell: &str,
         placed: Vec<PlacedCell>,
         wells: Vec<Box4>,
         package: &[u8],
         rules: &[u8],
-        error: Bound<'py, PyType>,
-    ) -> PyResult<Vec<UnitRead<'py>>> {
+        error: Bound<'_, PyType>,
+    ) -> PyResult<Vec<UnitRead>> {
         let package: Package = decoded(package, "a circuit")?;
         let read: Option<pdk_rust_proto::ledare::LayoutRules> = decoded(rules, "the layout rules")
             .ok()
             .filter(|m: &pdk_rust_proto::ledare::LayoutRules| m.encode_to_vec() == rules);
         let wells: Vec<geometry::Rect> = wells.into_iter().map(rect).collect();
-        // The cell's own name the error is made of, as the Python gave it.
         let found =
-            passive_units::units_of("", &placed_cells(placed), &wells, &package, read.as_ref())
+            passive_units::units_of(cell, &placed_cells(placed), &wells, &package, read.as_ref())
                 .map_err(|refused| match refused {
-                    passive_units::Refused::Units(e) => unit_error(&error, &cell, e),
-                    passive_units::Refused::Rules => PyValueError::new_err(
-                        "rules's bytes don't decode and encode back to themselves, as protobuf's \
+                passive_units::Refused::Units(e) => unit_error(&error, e),
+                passive_units::Refused::Rules => PyValueError::new_err(
+                    "rules's bytes don't decode and encode back to themselves, as protobuf's \
                          serializer writes them",
-                    ),
-                })?;
-        Ok(found.into_iter().map(|u| unit_read(py, u)).collect())
+                ),
+            })?;
+        Ok(found.into_iter().map(unit_read).collect())
     }
 }

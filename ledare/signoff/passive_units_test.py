@@ -415,21 +415,40 @@ class ShapesTest(unittest.TestCase):
 
 
 class NamesTest(unittest.TestCase):
-    def test_names_that_arent_utf8_are_written_into_a_problem(self) -> None:
-        """An instance and a cell named with lone surrogates, whose module
-        the circuit lacks: a problem of the UnitError, in the words that the
-        Python before the crate wrote."""
+    def test_names_that_arent_utf8_are_refused(self) -> None:
+        """An instance path, placed child name, or top cell name with a lone
+        surrogate is refused plainly as not UTF-8 where it crosses to Rust."""
         pdk = pdk_lib.load("gf180mcuD")
         block = _resistors(pdk, ("R1", "a", "b", 1))
-        child = Cell("\ud800")
-        child.freeze()
-        cell = Cell(block.name)
-        cell.place("X\udfff", child)
-        with self.assertRaises(UnitError) as raised:
-            _units(block, cell, pdk)
-        self.assertIn(
-            "X\udfff (\ud800): the circuit has no module \ud800",
-            raised.exception.problems,
+        # Non-UTF-8 placement path with a valid child name.
+        valid_child = Cell("child")
+        valid_child.freeze()
+        bad_path = Cell(block.name)
+        bad_path.place("X\udfff", valid_child)
+        with self.assertRaises(UnicodeEncodeError) as raised:
+            _units(block, bad_path, pdk)
+        self.assertEqual(
+            str(raised.exception),
+            "'utf-8' codec can't encode character '\\udfff' in position 1: surrogates not allowed",
+        )
+        # Non-UTF-8 placed child name with a valid placement path.
+        bad_child = Cell("\ud800")
+        bad_child.freeze()
+        valid_path = Cell(block.name)
+        valid_path.place("X", bad_child)
+        with self.assertRaises(UnicodeEncodeError) as raised:
+            _units(block, valid_path, pdk)
+        self.assertEqual(
+            str(raised.exception),
+            "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed",
+        )
+        # Even the top cell's own name is refused as not UTF-8 when placed is empty.
+        top = Cell.from_gds("top\ud800", b"", ())
+        with self.assertRaises(UnicodeEncodeError) as raised:
+            _units(block, top, pdk)
+        self.assertEqual(
+            str(raised.exception),
+            "'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed",
         )
 
 

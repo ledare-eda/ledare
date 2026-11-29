@@ -22,7 +22,7 @@ fn layer(items: Vec<(&str, Vec<Rect>)>, cuts: Vec<Rect>) -> Layer {
     Layer {
         items: items
             .into_iter()
-            .map(|(item, rects)| (item.as_bytes().to_vec(), rects))
+            .map(|(item, rects)| (item.to_owned(), rects))
             .collect(),
         cuts,
         channels: None,
@@ -90,8 +90,8 @@ fn each_items_widest_run() {
         vec![("b: li", short), ("c: li", covered), ("a: li", shapes)],
         all_cuts,
     ));
-    let items: Vec<(&[u8], f64)> = found.iter().map(|(i, _, v)| (i.as_slice(), *v)).collect();
-    assert_eq!(items, [(&b"b: li"[..], 1.0), (b"a: li", 13.5)]);
+    let items: Vec<(&str, f64)> = found.iter().map(|(i, _, v)| (i.as_str(), *v)).collect();
+    assert_eq!(items, [("b: li", 1.0), ("a: li", 13.5)]);
     assert_eq!((found[1].1.x, found[1].1.y), (5250.0, 3250.0));
 }
 
@@ -127,10 +127,7 @@ fn nets_apart_are_swept_apart() {
         .map(|i| (format!("n{i}: li"), vec![rect(0, 0, 10_000, 1000)]))
         .collect();
     let layer = Layer {
-        items: items
-            .into_iter()
-            .map(|(item, rects)| (item.into_bytes(), rects))
-            .collect(),
+        items,
         cuts: vec![],
         channels: None,
         by_squares: true,

@@ -113,28 +113,20 @@ fn item_of(path: &str, device: &str) -> String {
     signoff_items::device(&instances, device)
 }
 
-fn text(name: &str) -> Vec<u8> {
-    name.as_bytes().to_vec()
-}
-
-fn words(text: &[u8]) -> String {
-    String::from_utf8_lossy(text).into_owned()
-}
-
 impl Reading<'_> {
     /// The cell's shapes, flat, by layer, each with its net as the cell
     /// names it, "" for none (the Python's `_flat`).
     fn matched_layers(&self) -> matched_cuts::Layers {
-        let mut by_layer: HashMap<Vec<u8>, Vec<(Rect, Vec<u8>)>> = HashMap::new();
+        let mut by_layer: HashMap<String, Vec<(Rect, String)>> = HashMap::new();
         for shape in &self.shapes.flat {
             let message = shape.message(self.tree);
             let net = if message.net.is_empty() {
-                Vec::new()
+                String::new()
             } else {
-                self.nets.net(&shape.path, &message.net).into_bytes()
+                self.nets.net(&shape.path, &message.net)
             };
             by_layer
-                .entry(text(&message.layer))
+                .entry(message.layer.clone())
                 .or_default()
                 .push((shape.rect, net));
         }
@@ -152,7 +144,7 @@ type Measured = (MatchedCut, String, i64, i64);
 
 /// A strip to look for: its cell's place among the placed cells, its body's
 /// and its heads' layers, and the nets of its heads (`matched_cuts::strips`).
-type StripQuery = (usize, Vec<u8>, Vec<u8>, Vec<Vec<u8>>);
+type StripQuery = (usize, String, String, Vec<String>);
 
 /// An item's worst so far: the ratio, the value, the figure, the conductor
 /// and the cut.
@@ -245,9 +237,9 @@ impl Cells {
             .iter()
             .map(|(name, layers)| {
                 Ok(matched_cuts::CutLayer {
-                    name: text(name),
-                    below: layers.iter().map(|l| text(l)).collect(),
-                    above: text(&self.tech.cut(name)?.above),
+                    name: (*name).to_owned(),
+                    below: layers.to_vec(),
+                    above: self.tech.cut(name)?.above.clone(),
                 })
             })
             .collect::<Result<Vec<_>, Failure>>()?;
@@ -257,7 +249,7 @@ impl Cells {
                 "tuple.index(x): x not in tuple".to_string(),
             ));
         };
-        let straps: Vec<Vec<u8>> = conductors[..top].iter().map(|c| text(c)).collect();
+        let straps: Vec<String> = conductors[..top].iter().map(|&c| c.to_owned()).collect();
         let mut items: Vec<String> = held.iter().map(|f| item_of(&f.path, &f.device)).collect();
         items.extend(heads.iter().map(|(item, _)| item.clone()));
         let mut devices: Vec<String> = Vec::new();
@@ -270,15 +262,8 @@ impl Cells {
         }
         let owners: Vec<usize> = items.iter().map(|item| place[item]).collect();
         let channels: Vec<Rect> = held.iter().map(|f| f.channel).collect();
-        let lands: Vec<Vec<matched_cuts::Land>> = heads
-            .iter()
-            .map(|(_, lands)| {
-                lands
-                    .iter()
-                    .map(|(l, r, n)| (text(l), *r, text(n)))
-                    .collect()
-            })
-            .collect();
+        let lands: Vec<Vec<matched_cuts::Land>> =
+            heads.iter().map(|(_, lands)| lands.clone()).collect();
         let found = matched_cuts::cuts(
             &channels,
             &lands,
@@ -286,15 +271,15 @@ impl Cells {
             &layers,
             &cut_layers,
             &straps,
-            STRAPS_TOP.as_bytes(),
+            STRAPS_TOP,
         );
         Ok(found
             .into_iter()
             .map(|cut| MatchedCut {
                 device: devices[cut.owners[0]].clone(),
-                layer: words(&cut.layer),
+                layer: cut.layer,
                 rect: cut.rect,
-                net: words(&cut.net),
+                net: cut.net,
                 owners: cut.owners.iter().map(|&o| devices[o].clone()).collect(),
             })
             .collect())
@@ -380,9 +365,9 @@ impl Cells {
                 asked.push((path, item_of(path, name), rule, device));
                 queries.push((
                     at,
-                    text(&rule.body),
-                    text(&rule.head),
-                    vec![text(&device.a), text(&device.b)],
+                    rule.body.clone(),
+                    rule.head.clone(),
+                    vec![device.a.clone(), device.b.clone()],
                 ));
             }
         }
@@ -394,7 +379,7 @@ impl Cells {
                     .map(|found| {
                         found
                             .iter()
-                            .map(|(l, r, n)| (text(l), *r, text(n)))
+                            .map(|(l, r, n)| ((*l).to_owned(), *r, (*n).to_owned()))
                             .collect()
                     })
                     .unwrap_or_default()
@@ -512,7 +497,7 @@ impl Cells {
         for cut in held {
             for (layer, figure) in rules.get(cut.layer.as_str()).map_or(&[][..], Vec::as_slice) {
                 let value = asked
-                    .enclosure(&cut.rect, cut.net.as_bytes(), layer.as_bytes(), true)
+                    .enclosure(&cut.rect, &cut.net, layer, true)
                     .ok_or(Failure::Overflow)?;
                 found.push((
                     cut.clone(),
@@ -570,7 +555,7 @@ impl Cells {
                     continue;
                 };
                 let value = asked
-                    .enclosure(&cut.rect, cut.net.as_bytes(), conductor.as_bytes(), false)
+                    .enclosure(&cut.rect, &cut.net, conductor, false)
                     .ok_or(Failure::Overflow)?;
                 judged.push(MatchedCutJudgement {
                     device: cut.device.clone(),
@@ -780,7 +765,7 @@ impl Cells {
                     || resistor_routing::Conductor {
                         layer: message.layer.clone(),
                         rect: shape.rect,
-                        net: reading.nets.net(&shape.path, &message.net).into_bytes(),
+                        net: reading.nets.net(&shape.path, &message.net),
                     },
                 )
             })
@@ -792,34 +777,36 @@ impl Cells {
             .collect();
         let (placed, wells) = self.placed(&reading, &modules)?;
         let rules = self.rules_read.then(|| &*self.tech.pdk().layout);
-        let units = passive_units::units_of_with_modules("", &placed, &wells, &modules, rules)
-            .map_err(|refused| match refused {
-                passive_units::Refused::Units(error) => Failure::Units(passive_units::UnitError {
-                    cell: self.tree.name(0).to_string(),
-                    problems: error.problems,
-                }),
-                passive_units::Refused::Rules => Failure::Unread(
-                    "rules's bytes don't decode and encode back to themselves, as protobuf's \
-                     serializer writes them"
-                        .to_string(),
-                ),
-            })?;
+        let units = passive_units::units_of_with_modules(
+            self.tree.name(0),
+            &placed,
+            &wells,
+            &modules,
+            rules,
+        )
+        .map_err(|refused| match refused {
+            passive_units::Refused::Units(error) => Failure::Units(error),
+            passive_units::Refused::Rules => Failure::Unread(
+                "rules's bytes don't decode and encode back to themselves, as protobuf's \
+                 serializer writes them"
+                    .to_string(),
+            ),
+        })?;
         let mut strips = Vec::new();
         for unit in units {
-            let module = words(&unit.module);
-            let path = words(&unit.path);
-            let Some(resistor) = resistors.get(&(module.as_str(), unit.device.as_str())) else {
+            let Some(resistor) = resistors.get(&(unit.module.as_str(), unit.device.as_str()))
+            else {
                 continue;
             };
             if unit.kind != passive_units::Kind::Resistor {
                 continue;
             }
-            let own: BTreeSet<Vec<u8>> = [&resistor.a, &resistor.b, &resistor.body]
+            let own: BTreeSet<String> = [&resistor.a, &resistor.b, &resistor.body]
                 .into_iter()
-                .map(|n| reading.nets.net(&path, n).into_bytes())
+                .map(|n| reading.nets.net(&unit.path, n))
                 .collect();
             strips.push(resistor_routing::Strip {
-                item: item_of(&path, &unit.device).into_bytes(),
+                item: item_of(&unit.path, &unit.device),
                 body: unit.body,
                 own,
             });
@@ -830,13 +817,13 @@ impl Cells {
             .into_iter()
             .map(|f| SignoffFinding {
                 hazard: resistor_routing::HAZARD.to_string(),
-                devices: vec![words(&f.item)],
-                item: words(&f.item),
+                devices: vec![f.item.clone()],
+                item: f.item,
                 x_um: Some(f.x_um),
                 y_um: Some(f.y_um),
                 source: hazard.source.clone(),
                 guideline: hazard.guideline,
-                context: words(&f.context),
+                context: f.context,
                 ..Default::default()
             })
             .collect())
@@ -978,13 +965,13 @@ fn placed_of(
                     let r = placement
                         .checked_rect(&cell_tree::rect(Some(plate)))
                         .ok_or(Failure::Overflow)?;
-                    recorded.push((r, text(&turned.device)));
+                    recorded.push((r, turned.device.clone()));
                 }
             }
         }
         held.push(passive_units::Placed {
-            path: text(&path),
-            name: text(name),
+            path: path.to_string(),
+            name: name.to_owned(),
             quarter: placement.rotation % 180 != 0,
             recorded,
             shapes: if read {

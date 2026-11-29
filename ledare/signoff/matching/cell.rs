@@ -203,10 +203,6 @@ fn side_word(word: &str) -> Option<Side> {
     }
 }
 
-fn text(name: &[u8]) -> String {
-    String::from_utf8_lossy(name).into_owned()
-}
-
 /// The path in a cell of the drawing at `scope` of the cell placed at
 /// `path` in it (matching_measures.py's `drawing`).
 pub fn drawing(path: &str, scope: &str) -> String {
@@ -229,9 +225,11 @@ fn metal_of(
 ) -> Result<HashSet<&'static str>, Failure> {
     // Each device's first unit, by its path and name, as the Python's
     // `units_of` found it.
-    let mut first: HashMap<(String, &str), &passive_units::Unit> = HashMap::new();
+    let mut first: HashMap<(&str, &str), &passive_units::Unit> = HashMap::new();
     for u in units {
-        first.entry((text(&u.path), u.device.as_str())).or_insert(u);
+        first
+            .entry((u.path.as_str(), u.device.as_str()))
+            .or_insert(u);
     }
     let mut found: HashSet<&'static str> = HashSet::new();
     for group in groups {
@@ -259,7 +257,7 @@ fn metal_of(
         }
         if applying(matching_measures::SAME_METAL) {
             let over = (group.members.iter())
-                .find_map(|m| first.get(&(group.path.clone(), m.as_str())))
+                .find_map(|m| first.get(&(group.path.as_str(), m.as_str())))
                 .and_then(|u| u.over.clone());
             match over {
                 None => found.extend(matching_measures::METALS),
@@ -426,7 +424,7 @@ pub fn read_with_modules(
         let crossed_units: Vec<Unit> = if passives || others {
             (units.iter())
                 .map(|u| Unit {
-                    path: text(&u.path),
+                    path: u.path.clone(),
                     device: u.device.clone(),
                     kind: match u.kind {
                         passive_units::Kind::Resistor => Kind::Resistor,

@@ -24,10 +24,6 @@ use geometry::Rect;
 use num_bigint::BigUint;
 use signoff_boxes::Boxes;
 
-/// A name, a layer's, as its bytes, which the program's cells give as the
-/// message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
-
 /// Whether each of `rects` overlaps one of `over`, each read until it
 /// does, as the Python's `any` stopped there.
 fn overlapped(rects: &[Rect], over: &[Rect]) -> Vec<bool> {
@@ -230,7 +226,7 @@ pub fn source_edges(fingers: &[Finger]) -> Vec<[i64; 4]> {
 /// the layer's every shape, and a large shape no more than a small one
 /// (`a_huge_shape_costs_its_count`, `many_holdings_read_their_own_shapes`).
 pub struct Drawing {
-    layers: HashMap<Text, Boxes>,
+    layers: HashMap<String, Boxes>,
 }
 
 /// Why a row or a tap drawn again isn't the cell's: a layer held exactly
@@ -238,12 +234,12 @@ pub struct Drawing {
 /// layer and its rectangle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wrong {
-    Exact(Text),
-    Undrawn(Text, Rect),
+    Exact(String),
+    Undrawn(String, Rect),
 }
 
 impl Drawing {
-    pub fn new(drawn: Vec<(Text, Vec<Rect>)>) -> Drawing {
+    pub fn new(drawn: Vec<(String, Vec<Rect>)>) -> Drawing {
         Drawing {
             layers: drawn
                 .into_iter()
@@ -252,13 +248,13 @@ impl Drawing {
         }
     }
 
-    fn of(&self, layer: &[u8]) -> &[Rect] {
+    fn of(&self, layer: &str) -> &[Rect] {
         self.layers.get(layer).map_or(&[], Boxes::rects)
     }
 
     /// Of each of `rects`, the drawing's shapes of `layer` that meet it,
     /// edges included, by their places, in the drawing's order.
-    fn meeting(&self, layer: &[u8], rects: &[Rect]) -> Vec<Vec<usize>> {
+    fn meeting(&self, layer: &str, rects: &[Rect]) -> Vec<Vec<usize>> {
         let Some(boxes) = self.layers.get(layer) else {
             return vec![Vec::new(); rects.len()];
         };
@@ -271,7 +267,7 @@ impl Drawing {
     /// another layer each within their bound; and every other shape within
     /// what the drawing drew on its layer. Each way that they aren't, in the
     /// Python's order.
-    pub fn held(&self, shapes: &[(Text, Rect)], exact: &[Text]) -> Vec<Wrong> {
+    pub fn held(&self, shapes: &[(String, Rect)], exact: &[String]) -> Vec<Wrong> {
         let covered = |r: &Rect, by: &[Rect]| {
             geometry::covered::<()>(r, by.iter().map(|b| Ok(*b))).unwrap_or(false)
         };
@@ -288,7 +284,7 @@ impl Drawing {
             let drawn = self.of(layer);
             // Each once, in the drawing's order, as the Python's filter
             // read them.
-            let mut theirs: Vec<usize> = if layer.as_slice() == b"diff" {
+            let mut theirs: Vec<usize> = if layer == "diff" {
                 let near = self.meeting(layer, &ours);
                 near.into_iter()
                     .zip(&ours)
@@ -311,10 +307,10 @@ impl Drawing {
             }
         }
         // The other shapes, each layer's at once, in their order.
-        let mut by_layer: HashMap<&[u8], Vec<usize>> = HashMap::new();
+        let mut by_layer: HashMap<&str, Vec<usize>> = HashMap::new();
         for (k, (layer, _)) in shapes.iter().enumerate() {
             if !exact.contains(layer) {
-                by_layer.entry(layer.as_slice()).or_default().push(k);
+                by_layer.entry(layer.as_str()).or_default().push(k);
             }
         }
         let mut undrawn = vec![false; shapes.len()];

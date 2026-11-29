@@ -624,9 +624,9 @@ fn run(x: f64) -> contact_coverage::Run {
 fn the_contact_coverage_ranks_as_python_sorts() {
     let measured = || {
         vec![
-            (b"c: m1".to_vec(), run(1.0), 2.0),
-            (b"a: m1".to_vec(), run(2.0), 3.0),
-            (b"b: m1".to_vec(), run(3.0), 2.0),
+            ("c: m1".to_owned(), run(1.0), 2.0),
+            ("a: m1".to_owned(), run(2.0), 3.0),
+            ("b: m1".to_owned(), run(3.0), 2.0),
         ]
     };
     let items = |found: Vec<SignoffFinding>| found.into_iter().map(|f| f.item).collect::<Vec<_>>();
@@ -764,7 +764,7 @@ fn a_later_visit_of_a_path_clears_what_it_stated() {
         );
         let read = cells_of(vec![top, a.clone(), stating.clone(), quiet.clone()]);
         let said = read.statements().unwrap();
-        let key = (b"a/b".to_vec(), Vec::new());
+        let key = ("a/b".to_owned(), String::new());
         assert_eq!(said.stated.contains_key(&key), stands, "{order:?}");
     }
 }

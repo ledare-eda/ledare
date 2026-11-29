@@ -129,21 +129,14 @@ impl Failure {
             // A ValueError, as the matched cuts' Python's StripError was one,
             // which step 15j deleted with the Python.
             Failure::Strips(found) => ("ValueError", found.to_string()),
-            Failure::Units(found) => {
-                let problems: Vec<String> = found
-                    .problems
-                    .iter()
-                    .map(|p| String::from_utf8_lossy(p).into_owned())
-                    .collect();
-                (
-                    "ledare.signoff.passive_units.UnitError",
-                    format!(
-                        "{}: its passives aren't the schematic's resistors and capacitors:\n  {}",
-                        found.cell,
-                        problems.join("\n  ")
-                    ),
-                )
-            }
+            Failure::Units(found) => (
+                "ledare.signoff.passive_units.UnitError",
+                format!(
+                    "{}: its passives aren't the schematic's resistors and capacitors:\n  {}",
+                    found.cell,
+                    found.problems.join("\n  ")
+                ),
+            ),
             Failure::Area => ("OverflowError", "an area past 128 bits".to_string()),
             Failure::Key(key) => key_error(key),
             Failure::Drawn(failure) => drawn_error(failure),

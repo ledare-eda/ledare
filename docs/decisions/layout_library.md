@@ -826,6 +826,13 @@ checks (unending churn for behavior no block build depends on).
   `ledare/circuit/net_names.rs`, and `ledare/layout/names.py`; step 19d-5):
   accept ASCII digits (`0`–`9`) only (`re.ASCII` in Python), deleting
   `//ledare:python_digits_rust` and `unicode_digits.*`.
+- **Sign-off passive units and cell-check crates** (`passive_units`,
+  `contact_coverage`, `guard_rings`, `matched_cuts`, `redundant_cuts`,
+  `resistor_routing`, `source_taps`, `u_shaped_diffusion`, and their callers in
+  `cells` and `matching`; step 19d-6a): hold cell, module, device, layer, net,
+  and reason names as UTF-8 `String`/`&str` rather than `surrogatepass`
+  `Vec<u8>`, refusing non-UTF-8 Python strings (such as lone surrogates) at the
+  `passive_units_extension` PyO3 boundary with `UnicodeEncodeError`.
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

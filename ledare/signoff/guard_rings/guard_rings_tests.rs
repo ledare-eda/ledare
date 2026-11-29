@@ -11,9 +11,9 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 
 fn shape(layer: &str, rect: Rect, net: &str) -> Shape {
     Shape {
-        layer: layer.as_bytes().to_vec(),
+        layer: layer.to_owned(),
         rect,
-        net: net.as_bytes().to_vec(),
+        net: net.to_owned(),
     }
 }
 
@@ -56,7 +56,7 @@ fn pdk() -> TestPdk {
 /// A ring whose left column is 1 um wide and `height` high.
 fn ring(height: i64) -> Ring {
     Ring {
-        net: b"vss".to_vec(),
+        net: "vss".to_owned(),
         well: false,
         top: rect(0, height - 1000, 10_000, height),
         bottom: rect(0, 0, 10_000, 1000),

@@ -49,12 +49,9 @@
 //! the cells' records, all of the cells' message. The connections are the crate
 //! `cut_connections`'.
 //!
-//! Names are the message's text, compared and ordered as their UTF-8 bytes,
-//! which order as their code points do: `cut_connections` reads a net by an id
-//! of its own. A finding and a stated shortfall come back as their fields, of
-//! which the caller makes the report's. (Before step 15j the Python called the
-//! crate too, its text crossing as "surrogatepass" wrote it, so that no name
-//! that the Python read was refused, which is why names are bytes.)
+//! Names are UTF-8 strings, compared and ordered by Unicode scalar value. A
+//! finding and a stated shortfall come back as their fields, of which the
+//! caller makes the report's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -63,20 +60,16 @@ use geometry::Rect;
 /// The hazard's field in the catalogue.
 pub const HAZARD: &str = "redundant_cuts";
 
-/// A name, a net's, a path's, a via's or a reason, as its bytes, which the
-/// program's cells give as the message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
-
 /// A cut of a held layer: the path of the cell that holds it, the scope
 /// of the drawing that drew it, its rectangle where it is in the top cell,
 /// its net as its cell names it, and as the top cell does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
-    pub path: Text,
-    pub scope: Text,
+    pub path: String,
+    pub scope: String,
     pub rect: Rect,
-    pub net: Text,
-    pub named: Text,
+    pub net: String,
+    pub named: String,
 }
 
 /// A held cut layer as the check reads it: its name, the layers it joins,
@@ -89,8 +82,8 @@ pub struct Layer {
     pub below: Vec<String>,
     pub above: String,
     pub cuts: Vec<Cut>,
-    pub lows: Vec<(String, Vec<(Rect, Text)>)>,
-    pub highs: Vec<(Rect, Text)>,
+    pub lows: Vec<(String, Vec<(Rect, String)>)>,
+    pub highs: Vec<(Rect, String)>,
 }
 
 /// What the cells state of single cuts: by each drawing's cell's path and
@@ -100,8 +93,8 @@ pub struct Layer {
 /// is in the top cell, with the via's name and the reason.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Statements {
-    pub stated: HashMap<(Text, Text), HashMap<Text, Text>>,
-    pub named: HashMap<(Text, Text, Text, Rect), (Text, Text)>,
+    pub stated: HashMap<(String, String), HashMap<String, String>>,
+    pub named: HashMap<(String, String, String, Rect), (String, String)>,
 }
 
 /// A connection by one cut: the cut, its layer, its net as the top cell
@@ -111,16 +104,16 @@ pub struct Statements {
 pub struct Single {
     pub cut: Rect,
     pub layer: String,
-    pub net: Text,
-    pub why: Text,
-    pub via: Text,
+    pub net: String,
+    pub why: String,
+    pub via: String,
 }
 
 /// A finding of the check: its item, where its first single cut's centre
 /// is, in um, and its words.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
-    pub item: Text,
+    pub item: String,
     pub x_um: f64,
     pub y_um: f64,
     pub context: String,
@@ -132,33 +125,11 @@ pub struct Finding {
 /// and then its left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stated {
-    pub item: Text,
+    pub item: String,
     pub cuts: usize,
-    pub why: Text,
-    pub at: Vec<Text>,
+    pub why: String,
+    pub at: Vec<String>,
     pub singles: Vec<Rect>,
-}
-
-/// Each net of `shapes` by an id of its own for `cut_connections`, which
-/// compares nets alone: "" for none, as it reads none.
-fn ids<'a>(
-    held: &mut HashMap<&'a [u8], String>,
-    shapes: &'a [(Rect, Text)],
-) -> Vec<(Rect, String)> {
-    shapes
-        .iter()
-        .map(|(r, net)| {
-            let next = held.len();
-            let id = if net.is_empty() {
-                String::new()
-            } else {
-                held.entry(net.as_slice())
-                    .or_insert_with(|| next.to_string())
-                    .clone()
-            };
-            (*r, id)
-        })
-        .collect()
 }
 
 /// Each connection by one cut of `layers`, in their order and their
@@ -172,25 +143,24 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
             continue;
         }
         let rects: Vec<Rect> = layer.cuts.iter().map(|c| c.rect).collect();
-        let mut held: HashMap<&[u8], String> = HashMap::new();
         // A layer named below twice is held once, its last, as the Python's
         // dict held it, in its first's place.
-        let mut lows: Vec<(&str, Vec<(Rect, String)>)> = Vec::new();
+        let mut lows: Vec<(&str, Vec<(Rect, &str)>)> = Vec::new();
         for (name, shapes) in &layer.lows {
-            let shapes = ids(&mut held, shapes);
+            let shapes: Vec<(Rect, &str)> =
+                shapes.iter().map(|(r, net)| (*r, net.as_str())).collect();
             match lows.iter_mut().find(|(n, _)| *n == name.as_str()) {
                 Some(found) => found.1 = shapes,
                 None => lows.push((name.as_str(), shapes)),
             }
         }
-        let lows: Vec<(&str, Vec<(Rect, &str)>)> = lows
-            .iter()
-            .map(|(n, s)| (*n, s.iter().map(|(r, id)| (*r, id.as_str())).collect()))
-            .collect();
         let lows: Vec<(&str, &[(Rect, &str)])> =
             lows.iter().map(|(n, s)| (*n, s.as_slice())).collect();
-        let highs = ids(&mut held, &layer.highs);
-        let highs: Vec<(Rect, &str)> = highs.iter().map(|(r, id)| (*r, id.as_str())).collect();
+        let highs: Vec<(Rect, &str)> = layer
+            .highs
+            .iter()
+            .map(|(r, net)| (*r, net.as_str()))
+            .collect();
         for (_, members) in cut_connections::connections(&rects, &lows, &highs) {
             if members.len() != 1 {
                 continue;
@@ -199,13 +169,13 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
             let key = (
                 cut.path.clone(),
                 cut.scope.clone(),
-                layer.name.as_bytes().to_vec(),
+                layer.name.clone(),
                 cut.rect,
             );
             let (via, why) = match statements.named.get(&key) {
                 Some((via, why)) => (via.clone(), why.clone()),
                 None => (
-                    Text::new(),
+                    String::new(),
                     statements
                         .stated
                         .get(&(cut.path.clone(), cut.scope.clone()))
@@ -234,12 +204,10 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
 /// vias that drew them and the cuts.
 pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec<Stated>) {
     let by_name: HashMap<&str, &Layer> = layers.iter().map(|l| (l.name.as_str(), l)).collect();
-    let mut by_item: BTreeMap<Text, Vec<Single>> = BTreeMap::new();
-    let mut stated: BTreeMap<(Text, Text), Vec<Single>> = BTreeMap::new();
+    let mut by_item: BTreeMap<String, Vec<Single>> = BTreeMap::new();
+    let mut stated: BTreeMap<(String, String), Vec<Single>> = BTreeMap::new();
     for single in singles(layers, statements) {
-        let mut item = single.net.clone();
-        item.extend_from_slice(b": ");
-        item.extend_from_slice(single.layer.as_bytes());
+        let item = format!("{}: {}", single.net, single.layer);
         if single.why.is_empty() {
             by_item.entry(item).or_default().push(single);
         } else {
@@ -274,9 +242,9 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
     let answers = stated
         .into_iter()
         .map(|((item, why), singles)| {
-            let at: BTreeSet<&[u8]> = singles
+            let at: BTreeSet<&str> = singles
                 .iter()
-                .map(|s| s.via.as_slice())
+                .map(|s| s.via.as_str())
                 .filter(|v| !v.is_empty())
                 .collect();
             let mut cuts: Vec<Rect> = singles.iter().map(|s| s.cut).collect();
@@ -285,7 +253,7 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
                 item,
                 cuts: singles.len(),
                 why,
-                at: at.into_iter().map(<[u8]>::to_vec).collect(),
+                at: at.into_iter().map(str::to_owned).collect(),
                 singles: cuts,
             }
         })

@@ -1171,13 +1171,13 @@ fn reference_passive_units(
                     let r = placement
                         .checked_rect(&cell_tree::rect(Some(plate)))
                         .ok_or(signoff_cells::Failure::Overflow)?;
-                    recorded.push((r, turned.device.as_bytes().to_vec()));
+                    recorded.push((r, turned.device.clone()));
                 }
             }
         }
         placed_cells.push(passive_units::Placed {
-            path: path.as_bytes().to_vec(),
-            name: name.as_bytes().to_vec(),
+            path: path.to_string(),
+            name: name.to_owned(),
             quarter: placement.rotation % 180 != 0,
             recorded,
             shapes: if read {
@@ -1227,11 +1227,7 @@ fn reference_passive_units(
         .iter()
         .map(|c| (c.plate.as_str(), c.bottom.as_str()))
         .collect();
-    let problem = |where_: &[u8], said: String| -> Vec<u8> {
-        let mut w = where_.to_vec();
-        w.extend(said.into_bytes());
-        w
-    };
+    let problem = |where_: &str, said: String| -> String { format!("{where_}{said}") };
     struct RefPassive<'a> {
         a: &'a str,
         b: &'a str,
@@ -1295,25 +1291,20 @@ fn reference_passive_units(
         }
     }
     let mut found: Vec<passive_units::Unit> = Vec::new();
-    let mut problems: Vec<Vec<u8>> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
     for at in &placed_cells {
-        let where_: Vec<u8> = if at.path.is_empty() {
+        let where_: String = if at.path.is_empty() {
             at.name.clone()
         } else {
-            [&at.path[..], b" (", &at.name[..], b")"].concat()
+            format!("{} ({})", at.path, at.name)
         };
-        let recorded: HashMap<Rect, &[u8]> = at
-            .recorded
-            .iter()
-            .map(|(r, d)| (*r, d.as_slice()))
-            .collect();
-        let module = std::str::from_utf8(&at.name)
-            .ok()
-            .and_then(|name| modules.get(name));
-        let Some(module) = module else {
-            let mut said = problem(&where_, ": the circuit has no module ".to_owned());
-            said.extend_from_slice(&at.name);
-            problems.push(said);
+        let recorded: HashMap<Rect, &str> =
+            at.recorded.iter().map(|(r, d)| (*r, d.as_str())).collect();
+        let Some(module) = modules.get(at.name.as_str()) else {
+            problems.push(problem(
+                &where_,
+                format!(": the circuit has no module {}", at.name),
+            ));
             continue;
         };
         let devices = match &module.body {
@@ -1473,22 +1464,18 @@ fn reference_passive_units(
                     continue;
                 }
             };
-            let misread = recorded.get(&top.rect).filter(|named| {
-                std::str::from_utf8(named).map_or(true, |named| {
-                    pools.get(named).copied().unwrap_or(named) != name
-                })
-            });
+            let misread = recorded
+                .get(&top.rect)
+                .filter(|&&named| pools.get(named).copied().unwrap_or(named) != name);
             if let Some(named) = misread {
-                let mut said = problem(&where_, format!(": top plate at {} is ", top.rect));
-                said.extend_from_slice(named);
-                said.extend(
+                problems.push(problem(
+                    &where_,
                     format!(
-                        "'s, as the cell records its turn, but is read as {name}'s, of another \
-                         size in its own frame"
-                    )
-                    .into_bytes(),
-                );
-                problems.push(said);
+                        ": top plate at {} is {named}'s, as the cell records its turn, but is read \
+                         as {name}'s, of another size in its own frame",
+                        top.rect
+                    ),
+                ));
                 continue;
             }
             let (well, region) = wells_region.lying(&top.rect);
@@ -1609,10 +1596,7 @@ fn reference_per_sibling_read(
     let mut first_unit: HashMap<(String, &str), &passive_units::Unit> = HashMap::new();
     for u in &units {
         first_unit
-            .entry((
-                String::from_utf8_lossy(&u.path).into_owned(),
-                u.device.as_str(),
-            ))
+            .entry((u.path.clone(), u.device.as_str()))
             .or_insert(u);
     }
     let mut metal: HashSet<&'static str> = HashSet::new();
@@ -1815,7 +1799,7 @@ fn reference_per_sibling_read(
         let crossed_units: Vec<Unit> = if passives || others {
             (units.iter())
                 .map(|u| Unit {
-                    path: String::from_utf8_lossy(&u.path).into_owned(),
+                    path: u.path.clone(),
                     device: u.device.clone(),
                     kind: match u.kind {
                         passive_units::Kind::Resistor => Kind::Resistor,
