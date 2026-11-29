@@ -134,8 +134,8 @@ fn a_within_of_no_items_own_shape_or_of_no_object_is_refused() {
 /// its points after the way there, which took it of the item's shapes
 /// (the program's half of within_test.py's case; the way there's,
 /// graph_messages.py's `_within_message`, which refuses before any request
-/// reaches the program, stays a Python test of its own until step 17
-/// deletes the writer).
+/// reaches the program, is graph_messages_test.py's
+/// `test_a_within_by_its_points_at_an_end_or_on_layers_is_refused_on_the_way_out`).
 #[test]
 fn a_within_by_its_points_at_an_end_or_on_layers_is_refused() {
     let found: Vec<(Kind, String)> = pointed_after()

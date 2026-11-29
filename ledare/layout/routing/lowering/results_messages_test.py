@@ -111,10 +111,10 @@ TESTDATA = Path(__file__).parent / "testdata"
 
 def _fixture[M: Message](name: str, kind: type[M]) -> M:
     """The message of testdata/`name`, a `kind`: what the Rust lowering gave
-    of room_of_test's case, M1's row above M2's and vss's tap pinned at their
-    least, too narrow for x's wide m2 track that an order holds between them,
-    as //ledare/layout/draw/lowering_cases:results_fixtures wrote it, and
-    holds it."""
+    of room_of.rs's case (room_of_test.py's), M1's row above M2's and vss's
+    tap pinned at their least, too narrow for x's wide m2 track that an order
+    holds between them, as //ledare/layout/draw/lowering_cases:results_fixtures
+    wrote it, and holds it."""
     return text_format.Parse((TESTDATA / name).read_text(), kind())
 
 

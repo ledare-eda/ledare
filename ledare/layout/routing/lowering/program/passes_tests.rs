@@ -2611,8 +2611,8 @@ fn a_rooms_builds_go_on_only_past_a_conflict_and_end_at_any_other_failure() {
     // work limit, a conflict whose text can't be written, the rules' and a
     // cell's went on (decisions/routing.md, "A room's search and
     // its builds go on only past a conflict of the constraints, ...").
-    // room_of_test.py's `UnwritableTest` holds what the caller's side says
-    // of a room's refusal.
+    // What the caller's side said of a room's refusal went with
+    // room_of_test.py's `UnwritableTest` (layout_in_rust step 17, L4).
     let said = "a conflict's factors add up to an excess past a float's range in um, in which \
                 its text says it";
     let crossing = Crossing {

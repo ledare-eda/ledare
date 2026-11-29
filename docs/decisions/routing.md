@@ -863,15 +863,14 @@ side holds; the conversions' tests take a hand-written drawing request to the
 same bytes in both languages, every picture fixture's first request, and every
 block's while layouts of Python's lowered
 (framework_tests/lowering_messages_test.py, which went with the last picture,
-proposals/done/stick_blocks.md, step 7), and the decisions and drawing requests
-of requests_test, which draw the same through their messages; and the drawings
-of some picture fixtures, a failed lowering's room's request and its room, and
-rooms, conflicts and failures of every kind (results_messages_test). *Rejected:*
-proto maps (their order isn't defined, and the errors read it); a set in the
-order that Python iterates it (a hash's order, so bytes that differ from run to
-run); an empty message read as None (none of the objects, or an empty selection,
-would come back as None); an edge enum of the lowering's own (the port's edge is
-the schematic's, which circuit.proto holds); the offsets by the lowering's
+proposals/done/stick_blocks.md, step 7); and the drawings of some picture
+fixtures, a failed lowering's room's request and its room, and rooms, conflicts
+and failures of every kind (results_messages_test). *Rejected:* proto maps
+(their order isn't defined, and the errors read it); a set in the order that
+Python iterates it (a hash's order, so bytes that differ from run to run); an
+empty message read as None (none of the objects, or an empty selection, would
+come back as None); an edge enum of the lowering's own (the port's edge is the
+schematic's, which circuit.proto holds); the offsets by the lowering's
 variables, which the drawing request read back by building each row's and
 frame's key (a message of the lowering's names, which a reader in another
 language would build as the lowering does); one field of the rows' and the
@@ -3912,17 +3911,17 @@ access's pad against its native bar and two shapes that the proof takes as one
 the pad and the pins that the native metal holds, which it touches, so the proof
 doesn't check it against the straps that land on those pins: it isn't proven
 apart from the rail's other straps, where `finish`'s check of one net's gaps and
-DRC are the backstop (`segments_test`'s
-`test_the_fill_joins_the_straps_on_its_native_metal` pins the join). The proof
-checks it against everything else. Graph-order ties put that landing 85 nm past
-the rail on two GF180MCU size variants (`latch_p fingers*2`, `tail2 fingers*2`),
-two M1.2a violations each; the fill adds two shapes to each and changes no box,
-and `//framework_tests:double_tail_procedural_variants_check_test_gf180mcuD`
-runs DRC on both. *Rejected:* an order keeping the landing beyond the rail, in
-the block: an order against a placed object keeps the graph's largest space
-(m3's), which widened two SKY130 variants by 0.26 µm, and every block would have
-to state it; joining nothing but the pad (the fill then lacks a proof against
-the rail's other straps of its net, which the rail joins); filling gaps of other
+DRC are the backstop (draw/lowering_cases' segments_tests.rs's
+`the_fill_joins_the_straps_on_its_native_metal` pins the join). The proof checks
+it against everything else. Graph-order ties put that landing 85 nm past the
+rail on two GF180MCU size variants (`latch_p fingers*2`, `tail2 fingers*2`), two
+M1.2a violations each; the fill adds two shapes to each and changes no box, and
+`//framework_tests:double_tail_procedural_variants_check_test_gf180mcuD` runs
+DRC on both. *Rejected:* an order keeping the landing beyond the rail, in the
+block: an order against a placed object keeps the graph's largest space (m3's),
+which widened two SKY130 variants by 0.26 µm, and every block would have to
+state it; joining nothing but the pad (the fill then lacks a proof against the
+rail's other straps of its net, which the rail joins); filling gaps of other
 nets (never: a fill joins one net's metal only).
 
 **A run meets its minimum area with the pads at its ends.** The lowering kept a
@@ -4107,15 +4106,15 @@ order there, and the draw pass's proof is the one that counts. *Rejected:* a
 room without them, as every room's single-cut pass built it once every lowering
 completed, raising `Built` before the completion that would state them (where
 the graph's order gave the least gaps, the same order stated said that no gaps
-would do: room_of_test.py's
-`test_the_room_holds_the_orders_that_the_layout_states`); each stated order on
-its own (one that the completion holds by its own relation would keep a wire's
-ends' pads apart too, which the drawing doesn't: the room said that no gaps
-would do where gaps that draw exist, room_of_test.py's
-`test_the_room_holds_a_stated_order_as_the_draw_pass_holds_it`); none for an
-order that the completion holds by nothing, as the single-cut pass holds by
-nothing every one whose pair it leaves open, of several relations or of none
-that its differences leave, which the draw pass holds all the same (on sky130A,
+would do: draw/lowering_cases' room_of_tests.rs's
+`the_room_holds_the_orders_that_the_layout_states`); each stated order on its
+own (one that the completion holds by its own relation would keep a wire's ends'
+pads apart too, which the drawing doesn't: the room said that no gaps would do
+where gaps that draw exist, room_of_tests.rs's
+`the_room_holds_a_stated_order_as_the_draw_pass_holds_it`); none for an order
+that the completion holds by nothing, as the single-cut pass holds by nothing
+every one whose pair it leaves open, of several relations or of none that its
+differences leave, which the draw pass holds all the same (on sky130A,
 room_test.py's two tap rows' room then offered gaps at which the lowering failed
 on such an order, and that lowering's room could name no constraint); the room's
 single-cut pass not completing, which states them before its discovery (the

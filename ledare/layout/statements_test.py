@@ -1343,6 +1343,24 @@ class ConstructorsTest(unittest.TestCase):
                     call()
                 self.assertEqual(str(refused.exception), expected)
 
+    def test_a_side_is_a_via_an_item_a_relation_and_a_layer(self) -> None:
+        # Written as `side` states it, each by its repr; a relation of
+        # none of the four, a shape that names none, or a via named as its
+        # own item, refused (routing/lowering's sides_test.py held it until
+        # layout_in_rust's step 17 deleted that test with `Layout`'s).
+        stated = rules.side("vp", "w", "below", layer="m2")
+        self.assertEqual(stated, rules.Sided("vp", "w", "below", "m2"))
+        self.assertEqual(str(stated), "side('vp', 'w', 'below', layer='m2')")
+        placed = rules.side("vp", "g", "below", layer="m2", shape=1)
+        self.assertEqual(placed, rules.Sided("vp", "g", "below", "m2", 1))
+        self.assertEqual(str(placed), "side('vp', 'g', 'below', layer='m2', shape=1)")
+        with self.assertRaisesRegex(LayoutError, "shape=-1: name the item's shape"):
+            rules.side("vp", "g", "below", layer="m2", shape=-1)
+        with self.assertRaisesRegex(LayoutError, "relate the via's pads"):
+            rules.side("vp", "w", "beside", layer="m2")
+        with self.assertRaisesRegex(LayoutError, "names vp twice"):
+            rules.side("vp", "vp", "below", layer="m2")
+
 
 class ParametersStatementsTest(unittest.TestCase):
     """Parameter-message finders (`_stated_field`, `parameters_single_cuts`,

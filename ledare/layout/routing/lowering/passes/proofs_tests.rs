@@ -233,6 +233,9 @@ fn cases() -> Vec<(&'static str, Edit)> {
         ("object named with a $", |m| {
             objects(m)[1].name = "$R1".into()
         }),
+        ("segment named with a $", |m| {
+            graph(m).segments[0].name = "$w".into()
+        }),
         ("object space and unknown terminal", |m| {
             objects(m)[1].spaces[0].nm = -1;
             if let Some(Kind::Pin(p)) = &mut graph(m).nodes[1].kind {
@@ -591,6 +594,11 @@ const EXPECTED: &[(&str, &str)] = &[
     // $ is reserved for lowering variables, forbidden on object names.
     (
         "object named with a $",
+        "refused: graph objects need unique, nonempty names without a $ prefix",
+    ),
+    // And on a segment's, which the conversion takes.
+    (
+        "segment named with a $",
         "refused: graph objects need unique, nonempty names without a $ prefix",
     ),
     // Object validation precedes pins: -1 on R1.a fails before pb source nope is
