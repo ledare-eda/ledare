@@ -49,12 +49,10 @@ rust_library(
     deps = [
         "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
-        "//ledare:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:catalogue_rust",
-        "//ledare/signoff:python_os_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff:signoff_file_rust",

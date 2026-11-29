@@ -806,21 +806,32 @@ wrapping. Step 19d-2 replaces `ledare/signoff:python_runfiles_rust` with
 `@rules_rust//rust/runfiles` (plus a small `mkdtemp` helper in `report_files.rs`
 using `TEST_TMPDIR` then `std::env::temp_dir()`), retiring the `rules_python`
 runfiles port, `posixpath.normpath`, `tempfile.mkdtemp`, and CPython's chunked
-`UnicodeDecodeError` manifest wording. The drawing crate,
-`model/child_cells.rs`, and the shared `stick_arguments.rs` and
-`stick_failures.rs` helpers still keep `compat/python_text`'s startup, text-I/O,
-surrogate-escape, `pathlib`, and Unicode 15.0.0 quirks until step 19c-4 retires
-them (proposals/layout_in_rust.md, step 19); sign-off's own programs still keep
-surrogate escapes and `pathlib` normalization in `ledare/signoff:python_os_rust`
-and frozen Unicode 15.0.0 digit tables in `ledare/signoff:items_rust`
+`UnicodeDecodeError` manifest wording. Step 19d-3a retires
+`ledare/signoff:python_os_rust` (`fs_words`, `fs_repr`, `pathlib`, `os_error`)
+from the judge, table, and DRC crates (`report_files`, `argument_files`,
+`reading_tests`, `answers_tests`, `table`, `drc/klayout_report`, `drc/adapt`,
+plus `drc/adapter`'s `pathlib.Path.name` port and `answers_tests/drc`'s
+`PosixPath`/`<DirEntry>` error reprs), opening paths as given by `OsStr`,
+formatting non-UTF-8 paths and arguments with lossy U+FFFD (and `{:?}` quoting
+where embedded newlines could split a diagnostic), and reporting I/O errors in
+Rust's `<path>: <error>` wording under Python's matching `OSError` subclass
+name. The drawing crate, `model/child_cells.rs`, and the shared
+`stick_arguments.rs` and `stick_failures.rs` helpers still keep
+`compat/python_text`'s startup, text-I/O, surrogate-escape, `pathlib`, and
+Unicode 15.0.0 quirks until step 19c-4 retires them
+(proposals/layout_in_rust.md, step 19); sign-off's action programs (`program`,
+`pool_program`, `matching_report`, `symmetry_report`) still keep
+`ledare/signoff:python_os_rust` until step 19d-3b retires and deletes it, frozen
+Unicode 15.0.0 digit tables in `ledare/signoff:items_rust`
 (`ledare:python_digits_rust`, also used by `python_float` and
-`circuit/net_names`) until steps 19d-3 to 19d-5 retire them, and the remaining
-`argparse` ports in sign-off's and layout's programs move to `lexopt` in step
-19e. *Rejected:* keeping CPython 3.12's startup, text-I/O, and Unicode 15.0.0
-shims in Rust (retains brittle interpreter quirks for native binaries that no
-longer stand in for Python scripts, and breaks whenever a dependency updates
-Unicode); chasing later CPython releases' tables and startup checks (unending
-churn for behavior no block build depends on).
+`circuit/net_names`) and sign-off's `surrogatepass` strings
+(`ledare:python_str_rust`) stay until steps 19d-4 to 19d-6 retire them, and the
+remaining `argparse` ports in sign-off's, layout's, and exceptions' programs
+move to `lexopt` in step 19e. *Rejected:* keeping CPython 3.12's startup,
+text-I/O, and Unicode 15.0.0 shims in Rust (retains brittle interpreter quirks
+for native binaries that no longer stand in for Python scripts, and breaks
+whenever a dependency updates Unicode); chasing later CPython releases' tables
+and startup checks (unending churn for behavior no block build depends on).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer

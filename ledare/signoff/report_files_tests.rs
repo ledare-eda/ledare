@@ -595,6 +595,56 @@ fn manifest_targets_are_not_pathlib_normalized() {
     );
 }
 
+/// `os_error` and `os_error_of` map Rust `io::ErrorKind` to Python's matching
+/// `OSError` subclass name and format paths with lossy UTF-8 display (U+FFFD,
+/// never `\udcXX`) and Rust's native `io::Error` wording.
+#[test]
+fn os_errors_use_rust_wording_and_lossy_paths() {
+    use std::os::unix::ffi::OsStrExt;
+    let missing = std::io::Error::from_raw_os_error(libc::ENOENT);
+    assert_eq!(
+        os_error(&missing, Path::new("/tmp/missing.binpb")),
+        (
+            "FileNotFoundError",
+            "/tmp/missing.binpb: No such file or directory (os error 2)".to_string()
+        )
+    );
+    let non_utf8 = Path::new(OsStr::from_bytes(b"/tmp/bad-\xff.binpb"));
+    assert_eq!(
+        os_error(&missing, non_utf8),
+        (
+            "FileNotFoundError",
+            "/tmp/bad-\u{fffd}.binpb: No such file or directory (os error 2)".to_string()
+        )
+    );
+    let is_dir = std::io::Error::from_raw_os_error(libc::EISDIR);
+    assert_eq!(
+        os_error_of(&is_dir),
+        (
+            "IsADirectoryError",
+            "Is a directory (os error 21)".to_string()
+        )
+    );
+    let pipe = std::io::Error::from_raw_os_error(libc::EPIPE);
+    assert_eq!(
+        os_error_of(&pipe),
+        ("BrokenPipeError", "Broken pipe (os error 32)".to_string())
+    );
+    for (code, expected) in [
+        (libc::EINPROGRESS, "BlockingIOError"),
+        (libc::EALREADY, "BlockingIOError"),
+        (libc::ESHUTDOWN, "BrokenPipeError"),
+        (libc::ECHILD, "ChildProcessError"),
+        (libc::ESRCH, "ProcessLookupError"),
+    ] {
+        assert_eq!(
+            os_class(&std::io::Error::from_raw_os_error(code)),
+            expected,
+            "errno {code}"
+        );
+    }
+}
+
 /// A report's known fields, as Python's protobuf reads it: a field of a
 /// number that the message doesn't know, or of another wire type than its
 /// own, left out, within a message too; a repeated number's either form

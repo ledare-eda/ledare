@@ -2,6 +2,7 @@
 //! file and a listing's raise, of their Python classes and words, and
 //! netgen's report copied as `shutil.copyfile` copies it.
 
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use lvs_report_rust_proto::ledare::LvsReport;
@@ -151,7 +152,7 @@ fn a_report_is_read_as_read_report_reads_it() {
         refused(&directory),
         Raised::new(
             "IsADirectoryError",
-            format!("[Errno 21] Is a directory: '{directory}'")
+            format!("{directory}: Is a directory (os error 21)")
         )
     );
 }
@@ -192,10 +193,7 @@ fn a_file_is_copied_as_copyfile_copies_it() {
         copyfile(&source, &source),
         Err(Raised::new(
             "shutil.SameFileError",
-            format!(
-                "PosixPath('{0}') and PosixPath('{0}') are the same file",
-                source.display()
-            )
+            format!("{0} and {0} are the same file", source.display())
         ))
     );
     let pipe = at.join("pipe");
@@ -214,9 +212,32 @@ fn a_file_is_copied_as_copyfile_copies_it() {
         Err(Raised::new(
             "FileNotFoundError",
             format!(
-                "[Errno 2] No such file or directory: '{}'",
+                "{}: No such file or directory (os error 2)",
                 at.join("missing").display()
             )
         ))
+    );
+}
+
+/// `undeclared_outputs` returns `TEST_UNDECLARED_OUTPUTS_DIR` as given without
+/// `pathlib` normalization (no stripping `//./`).
+#[test]
+fn undeclared_outputs_keeps_path_as_given() {
+    let at = directory("outputs_raw");
+    let raw = format!("{}//./", at.display());
+    let previous = std::env::var_os("TEST_UNDECLARED_OUTPUTS_DIR");
+    // SAFETY: tests_program_rust_test runs with `--test-threads=1`.
+    unsafe { std::env::set_var("TEST_UNDECLARED_OUTPUTS_DIR", &raw) };
+    let found = undeclared_outputs();
+    // SAFETY: tests_program_rust_test runs with `--test-threads=1`.
+    unsafe {
+        match previous {
+            Some(value) => std::env::set_var("TEST_UNDECLARED_OUTPUTS_DIR", value),
+            None => std::env::remove_var("TEST_UNDECLARED_OUTPUTS_DIR"),
+        }
+    }
+    assert_eq!(
+        found.as_ref().map(|p| p.as_os_str().as_bytes()),
+        Ok(raw.as_bytes())
     );
 }

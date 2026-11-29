@@ -41,4 +41,31 @@ fn files_of_arguments_are_read_in_place() {
         expanded(&strings(&["@_main/y.args"]), &find),
         Err("_main/y.args is not in the runfiles".to_string())
     );
+
+    // An unreadable argument file (directory) reports `<path>: <Rust io::Error>`
+    // whole, with lossy U+FFFD for non-UTF-8 paths (no `\udcXX`).
+    let dir = directory.join("arguments_dir");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let find_dir = |rlocation: &str| (rlocation == "_main/dir.args").then(|| dir.clone());
+    assert_eq!(
+        expanded(&strings(&["@_main/dir.args"]), &find_dir),
+        Err(format!("{}: Is a directory (os error 21)", dir.display()))
+    );
+
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let non_utf8_dir = directory.join(OsStr::from_bytes(b"args_dir_\xff"));
+    if std::fs::create_dir_all(&non_utf8_dir).is_ok() {
+        let find_non_utf8 =
+            |rlocation: &str| (rlocation == "_main/bad.args").then(|| non_utf8_dir.clone());
+        let err = expanded(&strings(&["@_main/bad.args"]), &find_non_utf8).unwrap_err();
+        assert_eq!(
+            err,
+            format!(
+                "{}/args_dir_\u{fffd}: Is a directory (os error 21)",
+                directory.display()
+            )
+        );
+        assert!(!err.contains("\\udcff"), "{err}");
+    }
 }

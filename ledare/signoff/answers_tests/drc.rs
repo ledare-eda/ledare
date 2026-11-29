@@ -17,7 +17,7 @@ use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
 use listing::{Bytes, Dict};
 use pdk_rust_proto::ledare::Pdk;
-use python_os::{fs_repr, os_error};
+use report_files::os_error;
 use report_rust_proto::ledare::SignoffReport;
 use signoff_rust_proto::ledare::Signoff;
 use tests_program::command::Arguments;
@@ -109,38 +109,30 @@ fn answers(name: &str) -> Result<(Vec<u8>, Signoff), Raised> {
     Ok((whole, merged))
 }
 
-/// What a copy of a tree couldn't copy (`_copytree`'s errors): each
-/// entry's source and its copy, by their reprs, and why; or, of a
-/// SameFileError, which `errors.extend` takes as a str, each of its words'
-/// characters.
+/// What a copy of a tree couldn't copy (`copytree_into`'s errors): each
+/// entry's source, destination, and reason, or a `SameFileError`'s message.
 #[derive(Debug, PartialEq)]
 enum Uncopied {
     Entry(String, String, String),
-    Character(String),
-}
-
-/// Python's repr of a path's str.
-fn repr_of(path: &Path) -> String {
-    fs_repr(path.as_os_str().as_encoded_bytes())
+    Same(String),
 }
 
 type Errors = Vec<Uncopied>;
 
-/// Python's `str` of `errors`, as `shutil.Error` writes its list.
+/// Formats `errors` for a `shutil.Error` diagnostic, using Rust `{:?}` quoting
+/// and lossy UTF-8 paths (no `fs_repr` / `\udcXX`).
 fn errors_words(errors: &[Uncopied]) -> String {
     let each: Vec<String> = errors
         .iter()
         .map(|error| match error {
-            Uncopied::Entry(src, dst, why) => {
-                format!("({src}, {dst}, {})", python_format::repr(why))
-            }
-            Uncopied::Character(character) => python_format::repr(character),
+            Uncopied::Entry(src, dst, why) => format!("({src:?}, {dst:?}, {why:?})"),
+            Uncopied::Same(why) => format!("{why:?}"),
         })
         .collect();
     format!("[{}]", each.join(", "))
 }
 
-/// Python's OSError words of `error`, of `path`.
+/// Rust's `io::Error` words for `path`.
 fn why(error: &std::io::Error, path: &Path) -> String {
     os_error(error, path).1
 }
@@ -182,12 +174,6 @@ impl Entry {
             self.dir_by_type
         }
     }
-
-    /// Its name's repr in a `DirEntry`'s, `<DirEntry 'name'>`.
-    fn repr(&self) -> String {
-        let name = self.path.file_name().unwrap_or_default();
-        format!("<DirEntry {}>", fs_repr(name.as_encoded_bytes()))
-    }
 }
 
 /// The stat of `path`, a directory's or a file's source as `copystat`
@@ -209,15 +195,6 @@ impl Source<'_> {
         match self {
             Source::Entry(entry) => entry.stat(),
             Source::Path(path) => std::fs::metadata(path),
-        }
-    }
-
-    /// Its repr in `_copytree`'s errors: a `DirEntry`'s, or the `Path`'s
-    /// that the test gives `copytree`.
-    fn repr(&self) -> String {
-        match self {
-            Source::Entry(entry) => entry.repr(),
-            Source::Path(path) => format!("PosixPath({})", repr_of(path)),
         }
     }
 }
@@ -254,8 +231,8 @@ fn copyfile(src: &mut Entry, dst: &Path) -> Result<(), Failed> {
     {
         return Err(Failed::Same(format!(
             "{} and {} are the same file",
-            src.repr(),
-            fs_repr(dst.as_os_str().as_encoded_bytes())
+            src.path.display(),
+            dst.display()
         )));
     }
     let piped = |stat: std::io::Result<std::fs::Metadata>, path: &Path| match stat {
@@ -333,8 +310,8 @@ fn fastcopy(
     Err(Some(format!(
         "{}: {} -> {}",
         tests_program::files::os_error_of(&error).words,
-        repr_of(src),
-        repr_of(dst)
+        src.display(),
+        dst.display()
     )))
 }
 
@@ -410,8 +387,8 @@ fn fastcopy_sendfile(
         let said = format!(
             "{}: {} -> {}",
             tests_program::files::os_error_of(&error).words,
-            repr_of(src),
-            repr_of(dst)
+            src.display(),
+            dst.display()
         );
         if code == Some(libc::ENOTSOCK) {
             USE_SENDFILE.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -584,8 +561,7 @@ fn copyxattr(src: &Path, dst: &Path) -> Result<(), String> {
 /// dirs_exist_ok=True)` copies it (`copytree_into`); the shutil.Error of
 /// what couldn't be copied.
 fn copytree(src: &Path, dst: &Path) -> Result<(), Raised> {
-    let dst_repr = format!("PosixPath({})", repr_of(dst));
-    let errors = copytree_into(&mut Source::Path(src), dst, dst_repr)?;
+    let errors = copytree_into(&mut Source::Path(src), dst)?;
     if errors.is_empty() {
         Ok(())
     } else {
@@ -600,8 +576,7 @@ fn copytree(src: &Path, dst: &Path) -> Result<(), Raised> {
 /// as its own, copied (`copy2`), a directory's tree in turn, what fails
 /// each one's error; then the directory's mode, times and extended
 /// attributes (`copystat`), of its entry's kept stat.
-/// `dst_repr` is `dst`'s in the errors, of a `Path` or a str.
-fn copytree_into(src: &mut Source, dst: &Path, dst_repr: String) -> Result<Errors, Raised> {
+fn copytree_into(src: &mut Source, dst: &Path) -> Result<Errors, Raised> {
     let listed = src.path().to_path_buf();
     let mut entries: Vec<Entry> = Vec::new();
     for found in std::fs::read_dir(&listed).map_err(|e| Raised::from(os_error(&e, &listed)))? {
@@ -624,15 +599,15 @@ fn copytree_into(src: &mut Source, dst: &Path, dst_repr: String) -> Result<Error
             && let Err(e) = std::fs::read_link(&entry.path)
         {
             errors.push(Uncopied::Entry(
-                repr_of(&entry.path),
-                repr_of(&to),
+                entry.path.display().to_string(),
+                to.display().to_string(),
                 why(&e, &entry.path),
             ));
             continue;
         }
         if entry.is_dir() {
-            let (from, into) = (repr_of(&entry.path), repr_of(&to));
-            match copytree_into(&mut Source::Entry(&mut entry), &to, into.clone()) {
+            let (from, into) = (entry.path.display().to_string(), to.display().to_string());
+            match copytree_into(&mut Source::Entry(&mut entry), &to) {
                 Ok(inner) => errors.extend(inner),
                 Err(raised) => errors.push(Uncopied::Entry(from, into, raised.words)),
             }
@@ -640,17 +615,22 @@ fn copytree_into(src: &mut Source, dst: &Path, dst_repr: String) -> Result<Error
             match copy2(&mut entry, &to) {
                 Ok(()) => {}
                 Err(Failed::Os(said)) => {
-                    errors.push(Uncopied::Entry(repr_of(&entry.path), repr_of(&to), said));
+                    errors.push(Uncopied::Entry(
+                        entry.path.display().to_string(),
+                        to.display().to_string(),
+                        said,
+                    ));
                 }
-                Err(Failed::Same(said)) => errors.extend(
-                    said.chars()
-                        .map(|character| Uncopied::Character(character.to_string())),
-                ),
+                Err(Failed::Same(said)) => errors.push(Uncopied::Same(said)),
             }
         }
     }
     if let Err(said) = copystat(src, dst) {
-        errors.push(Uncopied::Entry(src.repr(), dst_repr, said));
+        errors.push(Uncopied::Entry(
+            src.path().display().to_string(),
+            dst.display().to_string(),
+            said,
+        ));
     }
     Ok(errors)
 }

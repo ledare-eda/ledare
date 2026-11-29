@@ -3141,14 +3141,26 @@ Each MR's hand-in bar, for its review's findings:
         `python_runfiles_tests.rs`, their targets, and their two rows in
         `third_party/licenses/README.md`, and extended
         `docs/decisions/layout_library.md`.
-      - **19d-3a:** retire `python_os_rust` (`fs_words`, `fs_repr`, `pathlib`,
-        `os_error`) from the judge, table, and DRC crates, switching to lossy
-        U+FFFD in messages, non-UTF-8 refusal for data arguments, paths as given
-        opened by `OsStr`, and Rust `io::Error` wording under `<Class>: <words>`
-        (simplifying `programs.py::raised`).
+      - **19d-3a, done:** retired `//ledare/signoff:python_os_rust` (`fs_words`,
+        `fs_repr`, `pathlib`, `os_error`) from all eight judge, table, and DRC
+        targets (`report_files_rust`, `argument_files_rust`,
+        `reading_tests:tests_program_rust`,
+        `reading_tests:reading_program_rust`,
+        `answers_tests:answers_program_rust`, `table:table_rust`,
+        `drc:klayout_report_rust`, and `drc:drc_adapt`), replaced
+        `drc/adapter`'s `pathlib.Path.name` helper with `Path::file_name()`,
+        dropped `PosixPath`/`<DirEntry>` error reprs and `python_format_rust`
+        from `answers_program_rust`, dropped `errno`/`strerror`/`filename` from
+        the ephemeral `reading_tests/listing_arguments.proto` IPC message,
+        switched paths to `Path` as given opened by `OsStr`, formatted messages
+        with lossy U+FFFD and Rust `<path>: <io::Error>` wording under
+        `<Class>: <words>`, and extended `docs/decisions/layout_library.md`.
+        Kept `_os_error` in `programs.py::raised` until 19d-3b because the
+        sign-off action programs and `lvs` still emit `[Errno N]`.
       - **19d-3b:** retire `python_os_rust` from the sign-off action programs
         (`program`, `pool_program`, `matching_report`, `symmetry_report`, unused
-        dep in `high_voltage_wells_report`) and delete `python_os_rust`.
+        dep in `high_voltage_wells_report`), simplify `programs.py::raised`
+        (Option A1), and delete `python_os_rust`.
       - **19d-4:** switch `//ledare/signoff:items_rust` and all sign-off callers
         (`matching_rules`, `symmetry/groups`, `cells`, `tap_contacts`,
         `speed_critical_fanout`, `table`, `reading_tests/checks`,
@@ -3158,6 +3170,22 @@ Each MR's hand-in bar, for its review's findings:
         `//ledare/circuit:external_spice_rust` (and `external_spice.py`
         `re.ASCII`), and `//ledare/circuit:net_names_rust` to ASCII digits and
         delete `//ledare:python_digits_rust` and `unicode_digits.*`.
+      - **19d-6 (approved, split into 19d-6a/6b if large):** retire
+        `//ledare:python_str_rust` (`Bytes`, `code_points`, `repr`, `text`) from
+        sign-off, switching `ledare/listing.rs`, the sign-off reading/judge
+        crates (`answers_reading`, `pool_reading`, `report_files`,
+        `contact_coverage`, `diode_bias_reading`, `electromigration_reading`,
+        `high_voltage_wells_reading`, `matching_rules`, `redundant_cuts`,
+        `resistor_currents_reading`, `resistor_routing`, `u_shaped_diffusion`,
+        `voltages_{reading,words}`, `reading_tests`, `answers_tests`, `table`),
+        `held_text`'s `UnicodeEncodeError`, and the Python-bridge IPC
+        (`listing_arguments.proto`, `shortfalls.proto`, `arguments.py`,
+        `sweep/sweep.py`, `passive_units`) to UTF-8 `&str`/`String` (keeping the
+        layout side's `surrogatepass` uses in `core_extension.rs`,
+        `draw/placed.proto`, `finish_order.rs`, and `subcells/flatten.rs` until
+        `core_extension` goes). Gate: all 118 block sign-off reports and data
+        outputs SHA-256 identical, plus every judge, reading, table, and sweep
+        test.
 
     - **19e, remaining `argparse` ports (planned):** move the remaining
       `argparse` ports onto `lexopt`: on the sign-off side

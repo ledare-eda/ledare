@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import errno
 import os
+import subprocess
 import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from drc import report_pb2, rules_pb2
@@ -61,7 +61,7 @@ class WrapperTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), "the library has no cell absent")
 
     def test_a_missing_file_is_python_s_file_not_found_error(self) -> None:
-        missing = Path(os.environ["TEST_TMPDIR"]) / "missing" / "cells.binpb"
+        missing = f"{os.environ['TEST_TMPDIR']}//missing/./cells.binpb"
         with self.assertRaises(FileNotFoundError) as raised:
             programs.run(
                 drc_check.ADAPTER,
@@ -69,8 +69,40 @@ class WrapperTest(unittest.TestCase):
                 {"report": report_pb2.Report().SerializeToString()},
                 ["drc"],
             )
-        self.assertEqual(raised.exception.args, (2, "No such file or directory"))
-        self.assertEqual(raised.exception.filename, str(missing))
+        self.assertEqual(
+            str(raised.exception),
+            f"{missing}: No such file or directory (os error 2)",
+        )
+
+    def test_errno_like_path_is_not_misread_as_legacy_errno(self) -> None:
+        missing = "[Errno 123] missing"
+        with self.assertRaises(FileNotFoundError) as raised:
+            programs.run(
+                drc_check.ADAPTER,
+                ["--report={report}", f"--cells={missing}", "--drc={drc}"],
+                {"report": report_pb2.Report().SerializeToString()},
+                ["drc"],
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"{missing}: No such file or directory (os error 2)",
+        )
+        self.assertIsNone(raised.exception.errno)
+        self.assertIsNone(raised.exception.filename)
+
+    def test_unrecognized_non_utf8_argument_uses_lossy_utf8(self) -> None:
+        done = subprocess.run(
+            [os.fsencode(programs.located(drc_check.ADAPTER)), b"--bad\xff\narg"],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(
+            done.stderr.decode("utf-8"),
+            "usage: drc_adapt --report=<path> [--cells=<path>] --drc=<path> "
+            "[--run-files=<dir> --files=<dir>]\n"
+            'drc_adapt: error: unrecognized argument: "--bad\ufffd\\narg"\n',
+        )
 
     def test_a_temporary_directory_of_a_byte_that_isn_t_utf_8(self) -> None:
         base = os.fsencode(os.environ["TEST_TMPDIR"])

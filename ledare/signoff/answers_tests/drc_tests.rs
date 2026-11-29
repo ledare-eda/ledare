@@ -282,22 +282,19 @@ fn a_tree_is_copied_as_copytree_copies_it() {
     // of a shutil.Error, the others copied.
     let raised = copytree(&src, &dst).unwrap_err();
     assert_eq!(raised.class, "shutil.Error");
-    assert!(
-        raised.words.starts_with(&format!(
-            "[({}, {}, \"[Errno 13] Permission denied: {}\")",
-            python_format::repr(&src.join("drc.lyrdb").display().to_string()),
-            python_format::repr(&dst.join("drc.lyrdb").display().to_string()),
-            python_format::repr(&dst.join("drc.lyrdb").display().to_string()),
-        )),
-        "{}",
-        raised.words
+    let src_lyrdb = src.join("drc.lyrdb").display().to_string();
+    let dst_lyrdb = dst.join("drc.lyrdb").display().to_string();
+    let denied = format!("{dst_lyrdb}: Permission denied (os error 13)");
+    assert_eq!(
+        raised.words,
+        format!("[({src_lyrdb:?}, {dst_lyrdb:?}, {denied:?})]")
     );
     assert_eq!(
         copytree(&at.join("missing"), &at.join("elsewhere")).unwrap_err(),
         Raised::new(
             "FileNotFoundError",
             format!(
-                "[Errno 2] No such file or directory: '{}'",
+                "{}: No such file or directory (os error 2)",
                 at.join("missing").display()
             )
         )
@@ -432,7 +429,7 @@ fn a_report_that_cant_be_opened_raises_what_open_raises() {
         checked_rules(&lyrdb).unwrap_err(),
         Raised::new(
             "IsADirectoryError",
-            format!("[Errno 21] Is a directory: {}", repr_of(&lyrdb))
+            format!("{}: Is a directory (os error 21)", lyrdb.display())
         )
     );
     std::fs::remove_dir(&lyrdb).unwrap();
@@ -527,31 +524,23 @@ fn a_file_is_copied_as_copy2_copies_it() {
     std::fs::hard_link(src.join("report.rdb"), linked.join("report.rdb")).unwrap();
     let raised = copytree(&src, &linked).unwrap_err();
     let words = format!(
-        "<DirEntry 'report.rdb'> and {} are the same file",
-        repr_of(&linked.join("report.rdb"))
+        "{} and {} are the same file",
+        src.join("report.rdb").display(),
+        linked.join("report.rdb").display()
     );
-    let characters: Vec<String> = words
-        .chars()
-        .map(|c| python_format::repr(&c.to_string()))
-        .collect();
-    assert_eq!(
-        raised,
-        Raised::new("shutil.Error", format!("[{}]", characters.join(", ")))
-    );
-    // A copy whose writes fail, to Linux's full device: its errno's words
-    // alone, as `_fastcopy_sendfile` gives up for `copyfileobj`.
+    assert_eq!(raised, Raised::new("shutil.Error", format!("[{words:?}]")));
+    // A copy whose writes fail, to Linux's full device: Rust's `io::Error`
+    // wording, as `_fastcopy_sendfile` gives up for `copyfileobj`.
     #[cfg(target_os = "linux")]
     {
         let full = at.join("full");
         std::fs::create_dir_all(&full).unwrap();
         std::os::unix::fs::symlink("/dev/full", full.join("report.rdb")).unwrap();
+        let src_file = src.join("report.rdb").display().to_string();
+        let full_file = full.join("report.rdb").display().to_string();
         assert_eq!(
             copytree(&src, &full).unwrap_err().words,
-            format!(
-                "[({}, {}, '[Errno 28] No space left on device')]",
-                repr_of(&src.join("report.rdb")),
-                repr_of(&full.join("report.rdb"))
-            )
+            format!("[({src_file:?}, {full_file:?}, \"No space left on device (os error 28)\")]")
         );
     }
     // Named pipes, of the source and of the copy.
@@ -566,31 +555,23 @@ fn a_file_is_copied_as_copy2_copies_it() {
     let out = at.join("out");
     std::fs::create_dir_all(&out).unwrap();
     let pipe = piped.join("pipe").display().to_string();
+    let into = out.join("pipe").display().to_string();
+    let pipe_err = format!("`{pipe}` is a named pipe");
     assert_eq!(
         copytree(&piped, &out).unwrap_err(),
         Raised::new(
             "shutil.Error",
-            format!(
-                "[({}, {}, {})]",
-                repr_of(&piped.join("pipe")),
-                repr_of(&out.join("pipe")),
-                python_format::repr(&format!("`{pipe}` is a named pipe"))
-            )
+            format!("[({pipe:?}, {into:?}, {pipe_err:?})]")
         )
     );
     std::fs::remove_file(piped.join("pipe")).unwrap();
     std::fs::write(piped.join("pipe"), b"p").unwrap();
-    let into = out.join("pipe").display().to_string();
     std::fs::remove_file(out.join("pipe")).ok();
     fifo(&out.join("pipe"));
+    let into_err = format!("`{into}` is a named pipe");
     assert_eq!(
         copytree(&piped, &out).unwrap_err().words,
-        format!(
-            "[({}, {}, {})]",
-            repr_of(&piped.join("pipe")),
-            repr_of(&out.join("pipe")),
-            python_format::repr(&format!("`{into}` is a named pipe"))
-        )
+        format!("[({pipe:?}, {into:?}, {into_err:?})]")
     );
 }
 
@@ -639,7 +620,7 @@ fn a_file_is_sent_as_fastcopy_sendfile_sends_it() {
         (
             libc::ENOSPC,
             0,
-            Some("[Errno 28] No space left on device"),
+            Some("No space left on device (os error 28)"),
             "",
             vec![0],
         ),
@@ -647,7 +628,7 @@ fn a_file_is_sent_as_fastcopy_sendfile_sends_it() {
         (
             libc::EIO,
             1,
-            Some("[Errno 5] Input/output error"),
+            Some("Input/output error (os error 5)"),
             "ab",
             vec![0, 2],
         ),
@@ -660,20 +641,16 @@ fn a_file_is_sent_as_fastcopy_sendfile_sends_it() {
         let dst = at.join(format!("out_{code}_{sends}"));
         let found = copytree(&src, &dst);
         match failed {
-            Some(words) => assert_eq!(
-                found.unwrap_err().words,
-                format!(
-                    "[({}, {}, {})]",
-                    repr_of(&src.join("a")),
-                    repr_of(&dst.join("a")),
-                    python_format::repr(&format!(
-                        "{words}: {} -> {}",
-                        repr_of(&src.join("a")),
-                        repr_of(&dst.join("a"))
-                    ))
-                ),
-                "{code} after {sends}"
-            ),
+            Some(words) => {
+                let src_a = src.join("a").display().to_string();
+                let dst_a = dst.join("a").display().to_string();
+                let detail = format!("{words}: {src_a} -> {dst_a}");
+                assert_eq!(
+                    found.unwrap_err().words,
+                    format!("[({src_a:?}, {dst_a:?}, {detail:?})]"),
+                    "{code} after {sends}"
+                );
+            }
             None => found.unwrap_or_else(|raised| panic!("{code} after {sends}: {raised:?}")),
         }
         assert_eq!(
@@ -695,25 +672,16 @@ fn a_file_is_sent_as_fastcopy_sendfile_sends_it() {
     SENDFILE.with(|send| send.set(super::sendfile));
 }
 
-/// The reprs of `_copytree`'s errors: of an entry, its path's str; of a
-/// directory's own copystat, the `DirEntry` of one within the tree, the
-/// `Path` that the test gives at its top; a SameFileError's characters.
+/// `errors_words` formats copytree entries and same-file errors with Rust `{:?}`
+/// quoting (no `PosixPath`, `<DirEntry>`, or `fs_repr`).
 #[test]
-fn a_copy_s_errors_are_written_as_python_writes_them() {
-    let mut entry = Entry {
-        path: PathBuf::from("/a/locked"),
-        symlink: false,
-        dir_by_type: true,
-        stat: None,
-    };
-    assert_eq!(Source::Entry(&mut entry).repr(), "<DirEntry 'locked'>");
-    assert_eq!(Source::Path(Path::new("/a")).repr(), "PosixPath('/a')");
+fn a_copy_s_errors_are_formatted_with_rust_quoting() {
     assert_eq!(
         errors_words(&[
-            Uncopied::Entry("'/a/x'".into(), "'/b/x'".into(), "why".into()),
-            Uncopied::Character("'".into()),
+            Uncopied::Entry("/a/x".into(), "/b/x".into(), "why".into()),
+            Uncopied::Same("/a/y and /b/y are the same file".into()),
         ]),
-        "[('/a/x', '/b/x', 'why'), \"'\"]"
+        "[(\"/a/x\", \"/b/x\", \"why\"), \"/a/y and /b/y are the same file\"]"
     );
 }
 
@@ -751,13 +719,13 @@ fn an_unlisted_directory_is_an_error_s_entry() {
     }
     let raised = copied.unwrap_err();
     assert_eq!(raised.class, "shutil.Error");
+    let src_locked = src.join("locked").display().to_string();
+    let dst_locked = dst.join("locked").display().to_string();
+    let denied = format!("{src_locked}: Permission denied (os error 13)");
     assert!(
-        raised.words.contains(&format!(
-            "({}, {}, \"[Errno 13] Permission denied: {}\")",
-            python_format::repr(&src.join("locked").display().to_string()),
-            python_format::repr(&dst.join("locked").display().to_string()),
-            python_format::repr(&src.join("locked").display().to_string()),
-        )),
+        raised
+            .words
+            .contains(&format!("({src_locked:?}, {dst_locked:?}, {denied:?})")),
         "{}",
         raised.words
     );

@@ -209,9 +209,9 @@ fn decoded<T: Message>(bytes: &[u8]) -> Result<T, buffa::DecodeError> {
         .decode_from_slice(bytes)
 }
 
-/// The bytes of the file at `path`, or the words of Python's OSError.
+/// The bytes of the file at `path`, or Rust's `<path>: <io::Error>`.
 fn bytes_of(path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|error| python_os::os_error(&error, path).1)
+    std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The report of `name` at `rlocations`, one, as its action wrote it,
@@ -410,7 +410,7 @@ fn listed(
             .map(|bytes| (words, bytes))
             .map_err(|error| Unread {
                 cause: String::new(),
-                words: Some(python_os::os_error(&error, &path).1.into_bytes()),
+                words: Some(format!("{}: {error}", path.display()).into_bytes()),
             })
     };
     listing::listed(&arguments, &checks, &mut reader).map_err(failure_words)
@@ -427,8 +427,8 @@ pub fn declines(process: &Process, find: &Find<'_>) -> Result<Vec<Decline>, Stri
         let resolved = located(rlocation, find);
         let raw = std::fs::read(&resolved).map_err(|error| {
             format!(
-                "cannot read GuidelineDeclines from {rlocation}: {}",
-                python_os::os_error(&error, &resolved).1
+                "cannot read GuidelineDeclines from {rlocation}: {}: {error}",
+                resolved.display()
             )
         })?;
         let message: GuidelineDeclines = decoded(&raw).map_err(|_| {

@@ -237,12 +237,12 @@ fn the_decks_rules_and_counts_are_drc_check_s() {
 }
 
 #[test]
-fn a_path_s_name_is_pathlib_s() {
+fn a_path_s_name_is_its_file_name() {
     for (path, name) in [
         ("a/b/", "b"),
         ("", ""),
         ("/", ""),
-        ("..", ".."),
+        ("..", ""),
         ("a/.", "a"),
         (".", ""),
         ("//x/y", "y"),

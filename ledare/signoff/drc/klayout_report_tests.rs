@@ -113,4 +113,17 @@ fn what_it_refuses() {
         Err("its encoding is ISO-8859-1, and only UTF-8 is read".to_string())
     );
     assert!(categories("<?xml version=\"1.0\" encoding=\"UTF8\"?><r/>").is_ok());
+
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let missing = Path::new("/nonexistent/drc.lyrdb");
+    assert_eq!(
+        read_categories(missing),
+        Err("/nonexistent/drc.lyrdb: No such file or directory (os error 2)".to_string())
+    );
+    let non_utf8 = Path::new(OsStr::from_bytes(b"/nonexistent/bad-\xff.lyrdb"));
+    assert_eq!(
+        read_categories(non_utf8),
+        Err("/nonexistent/bad-\u{fffd}.lyrdb: No such file or directory (os error 2)".to_string())
+    );
 }

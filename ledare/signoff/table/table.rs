@@ -4,7 +4,6 @@
 //! `--output` says, or printed (`write`, ledare/tables/table_file.py's).
 
 use std::ffi::OsString;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use buffa::Message;
@@ -100,9 +99,10 @@ pub fn write(text: &[u8], output: &str, working: Option<&Path>) -> Result<(), St
     }
     let path = from_working(output, working);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| python_os::os_error(&error, parent).1)?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
     }
-    std::fs::write(&path, text).map_err(|error| python_os::os_error(&error, &path).1)
+    std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// What a command-line binary of the crate writes (`run`).
@@ -130,8 +130,8 @@ pub fn run(
     let mut arguments = Vec::new();
     for arg in argv {
         let text = arg.into_string().map_err(|arg| {
-            let words = python_os::fs_words(arg.as_bytes());
-            (2, format!("{words}: an argument that isn't UTF-8"))
+            let words = arg.to_string_lossy();
+            (2, format!("{words:?}: an argument that isn't UTF-8"))
         })?;
         arguments.push(text);
     }

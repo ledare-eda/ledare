@@ -207,7 +207,7 @@ class ArgumentsTest(unittest.TestCase):
 
     def test_a_listing_s_os_error_of_its_fields(self) -> None:
         # A listing that is a directory: from the IsADirectoryError of its
-        # read, of its errno, its words and its file, raised in its handler.
+        # read, in Rust's `<path>: <error>` wording, raised in its handler.
         directory = _directory() / "a_directory"
         directory.mkdir(exist_ok=True)
         with self.assertRaises(ValueError) as raised:
@@ -217,15 +217,12 @@ class ArgumentsTest(unittest.TestCase):
         cause = raised.exception.__cause__
         self.assertIs(type(cause), IsADirectoryError)
         assert isinstance(cause, OSError)
-        self.assertEqual(
-            (cause.errno, cause.strerror, cause.filename),
-            (21, "Is a directory", str(directory)),
-        )
+        self.assertEqual(str(cause), f"{directory}: Is a directory (os error 21)")
         self.assertIs(raised.exception.__context__, cause)
         self.assertEqual(
             str(raised.exception),
             f"cannot read CheckExceptions for electromigration from {directory}: "
-            f"{cause}",
+            f"{directory}: Is a directory (os error 21)",
         )
         # One that the runfiles don't hold, of no errno, as listing.py's own.
         with self.assertRaises(ValueError) as raised:
@@ -235,7 +232,7 @@ class ArgumentsTest(unittest.TestCase):
         cause = raised.exception.__cause__
         assert isinstance(cause, OSError)
         self.assertIs(type(cause), FileNotFoundError)
-        self.assertEqual((cause.errno, cause.filename), (None, None))
+        self.assertEqual(str(cause), "_main/no/listing is not in the runfiles")
         self.assertIs(raised.exception.__context__, cause)
 
     def test_a_failed_program_by_its_own_words(self) -> None:
@@ -312,16 +309,17 @@ class ArgumentsTest(unittest.TestCase):
 
     def test_a_listing_s_os_error_of_its_lookup(self) -> None:
         # A listing's name too long for the file system: the OSError of
-        # `Path.exists`, of its errno, its words and its file, as listing.py
-        # raised it from.
+        # stat in Rust's `<path>: <error>` wording.
         listing = str(_directory() / ("a" * 256))
         with self.assertRaises(ValueError) as raised:
             arguments.opted_out([f"electromigration|{listing}"], ("electromigration",))
         cause = raised.exception.__cause__
         assert isinstance(cause, OSError)
+        self.assertIs(type(cause), OSError)
         self.assertEqual(
-            (type(cause), cause.errno, cause.strerror, cause.filename),
-            (OSError, errno.ENAMETOOLONG, os.strerror(errno.ENAMETOOLONG), listing),
+            str(cause),
+            f"{listing}: {os.strerror(errno.ENAMETOOLONG)} (os error "
+            f"{errno.ENAMETOOLONG})",
         )
 
     def test_one_launch_of_every_kind_and_none_of_none(self) -> None:

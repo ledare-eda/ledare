@@ -31,10 +31,10 @@ use report_rust_proto::drc::Report;
 const USAGE: &str = "usage: drc_adapt --report=<path> [--cells=<path>] --drc=<path> \
                      [--run-files=<dir> --files=<dir>]";
 
-/// The system's error of the file at `path`, in Python's class and words
-/// (`python_os::os_error`), as the Python's `Path.read_bytes` raised it.
+/// The system's error of the file at `path`, in Rust's `<path>: <error>`
+/// wording under its matching Python `OSError` subclass name.
 fn os_error(error: &std::io::Error, path: &Path) -> Raised {
-    let (class, words) = python_os::os_error(error, path);
+    let (class, words) = os_error::os_error(error, path);
     Raised::new(class, words)
 }
 
@@ -56,7 +56,7 @@ fn options(args: &[OsString]) -> Result<Vec<(String, OsString)>, String> {
     let mut found: Vec<(String, OsString)> = Vec::new();
     for arg in args {
         let bytes = arg.as_bytes();
-        let unread = || format!("unrecognized argument: {}", python_os::fs_words(bytes));
+        let unread = || format!("unrecognized argument: {:?}", arg.to_string_lossy());
         let at = bytes.iter().position(|&b| b == b'=').ok_or_else(unread)?;
         let name = std::str::from_utf8(&bytes[..at])
             .ok()
@@ -82,22 +82,22 @@ fn options(args: &[OsString]) -> Result<Vec<(String, OsString)>, String> {
     Ok(found)
 }
 
-/// The bytes of the file at `path`, as `Path(path).read_bytes()` read them.
+/// The bytes of the file at `path`, opened directly as given by `OsStr`.
 fn read(path: &OsStr) -> Result<Vec<u8>, Raised> {
-    let path = python_os::pathlib(path);
-    std::fs::read(&path).map_err(|e| os_error(&e, &path))
+    let path = Path::new(path);
+    std::fs::read(path).map_err(|e| os_error(&e, path))
 }
 
 /// The run's databases, each `<deck>.lyrdb`, published in `files` in
 /// Ledare's names, in their names' order.
 fn publish(run: &OsStr, files: &OsStr) -> Result<(), Raised> {
-    let (run, files) = (python_os::pathlib(run), python_os::pathlib(files));
-    std::fs::create_dir_all(&files).map_err(|e| os_error(&e, &files))?;
-    let mut found: Vec<PathBuf> = std::fs::read_dir(&run)
-        .map_err(|e| os_error(&e, &run))?
+    let (run, files) = (Path::new(run), Path::new(files));
+    std::fs::create_dir_all(files).map_err(|e| os_error(&e, files))?;
+    let mut found: Vec<PathBuf> = std::fs::read_dir(run)
+        .map_err(|e| os_error(&e, run))?
         .map(|entry| entry.map(|e| e.path()))
         .collect::<Result<_, _>>()
-        .map_err(|e| os_error(&e, &run))?;
+        .map_err(|e| os_error(&e, run))?;
     found.sort();
     for path in found {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -144,8 +144,8 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
         if let (Some(run), Some(files)) = (option("run-files"), option("files")) {
             publish(run, files)?;
         }
-        let out = python_os::pathlib(option("drc").unwrap_or_default());
-        std::fs::write(&out, adapted.encode_to_vec()).map_err(|e| os_error(&e, &out))
+        let out = Path::new(option("drc").unwrap_or_default());
+        std::fs::write(out, adapted.encode_to_vec()).map_err(|e| os_error(&e, out))
     })())
 }
 

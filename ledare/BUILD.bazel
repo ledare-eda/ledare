@@ -389,6 +389,25 @@ py_binary(
     main = "testdata/hypot_cpython.py",
 )
 
+# Maps Rust `std::io::Error` values to Python's PEP 3151 `OSError` subclass
+# names and Rust's `<path>: <error>` wording. At the root, below layout and
+# sign-off, so both judging libraries and action programs share one matcher.
+rust_library(
+    name = "os_error_rust",
+    srcs = ["os_error.rs"],
+    crate_name = "os_error",
+    deps = ["@crates//:libc"],
+)
+
+rust_test(
+    name = "os_error_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":os_error_rust",
+)
+
 # Portable hypot and Python's formats, `float` and digits reach nothing of a
 # directory that reads them, ledare/circuit's, ledare/layout's,
 # ledare/signoff's or ledare/spec's, so that each may read them.
@@ -402,12 +421,13 @@ no_target_test(
         "ledare/spec",
     ],
     programs = [
+        ":os_error_rust",
         ":portable_hypot_rust",
         ":python_digits_rust",
         ":python_float_rust",
         ":python_format_rust",
     ],
-    why = "portable_hypot and Python's formats, float and digits stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
+    why = "os_error, portable_hypot and Python's formats, float and digits stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
 )
 
 # The table of the characters that Python reads as digits
