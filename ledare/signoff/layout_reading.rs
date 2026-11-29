@@ -11,12 +11,10 @@
 //!
 //! What the verdict marks comes back as marks (`Mark`), in the order that
 //! reading.py made them, for the caller to make on its own message. Every
-//! str that a caller gives is its code points, as listing.rs takes it, and
-//! so are the words that hold one, as reading.py's were.
+//! str that a caller gives is UTF-8, and so are the words that hold one.
 
 use std::collections::{HashMap, HashSet};
 
-use listing::{Bytes, code_points};
 use lvs_report_rust_proto::ledare::LvsReport;
 use python_format::format_general;
 use symmetry_report_rust_proto::ledare::{
@@ -38,86 +36,64 @@ pub const COUPLING: &str = "same coupling";
 const REMOVE_DROPS: &str = "remove it from the target's exceptions file, or, where the file's \
                             other targets keep it, narrow its entry's `target` to them";
 
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
-fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).rposition(|w| w == needle)
-}
-
-fn by_code_points<T>(items: &mut [T], key: impl Fn(&T) -> &[u8]) {
-    items.sort_by_cached_key(|item| code_points(key(item)));
-}
-
 /// The name of the group that `name` names, its members joined by "/" in
 /// any order, after the path of its instance and ":" (`group_name`).
-pub fn group_name(name: &[u8]) -> Bytes {
-    let (path, members): (&[u8], &[u8]) = match name.iter().rposition(|&b| b == b':') {
+pub fn group_name(name: &str) -> String {
+    let (path, members) = match name.rfind(':') {
         Some(at) => (&name[..=at], &name[at + 1..]),
-        None => (b"", name),
+        None => ("", name),
     };
-    let members: Vec<&[u8]> = members.split(|&b| b == b'/').collect();
-    cat(&[path, &matching_rules::group_name(b"", &members)])
+    let members: Vec<&str> = members.split('/').collect();
+    format!("{path}{}", matching_rules::group_name("", &members))
 }
 
-/// What a target lists for the symmetry test (`SymmetryListing`), each
-/// str its code points: a parasitic's why, by its name; a group's rule's,
-/// by group and rule; a group's drops', by group; and why its `unchecked`
-/// says that the drops have nothing to read.
+/// What a target lists for the symmetry test (`SymmetryListing`): a
+/// parasitic's why, by its name; a group's rule's, by group and rule; a
+/// group's drops', by group; and why its `unchecked` says that the drops
+/// have nothing to read.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Listing {
-    pub parasitics: Vec<(Bytes, Bytes)>,
-    pub rules: Vec<((Bytes, Bytes), Bytes)>,
-    pub drops: Vec<(Bytes, Bytes)>,
+    pub parasitics: Vec<(String, String)>,
+    pub rules: Vec<((String, String), String)>,
+    pub drops: Vec<(String, String)>,
 }
 
 /// The group, its members in order, and the rule that `item` names; None
 /// of an item that names a parasitic (`_group_and_rule`).
-fn group_and_rule(item: &[u8]) -> Option<(Bytes, Bytes)> {
-    let at = rfind(item, b": ")?;
-    let group = &item[..at];
-    if group.is_empty() || group.contains(&b' ') {
+fn group_and_rule(item: &str) -> Option<(String, String)> {
+    let (group, rule) = item.rsplit_once(": ")?;
+    if group.is_empty() || group.contains(' ') {
         return None;
     }
-    Some((group_name(group), item[at + 2..].to_vec()))
+    Some((group_name(group), rule.to_string()))
 }
 
 /// A `SymmetryListing` of the `symmetry` and `drops` entries
 /// (`symmetry_listing_of`), each `(item, why)`: a ValueError's words of a
 /// group's rule or drops listed twice.
-pub fn listing_of(symmetry: &[(Bytes, Bytes)], drops: &[(Bytes, Bytes)]) -> Result<Listing, Bytes> {
+pub fn listing_of(
+    symmetry: &[(String, String)],
+    drops: &[(String, String)],
+) -> Result<Listing, String> {
     let mut found = Listing::default();
-    let mut rule_at: HashSet<(Bytes, Bytes)> = HashSet::new();
+    let mut rule_at: HashSet<(String, String)> = HashSet::new();
     // The entries are a mapping's, each item once.
     for (item, why) in symmetry {
         match group_and_rule(item) {
             None => found.parasitics.push((item.clone(), why.clone())),
             Some(named) => {
                 if !rule_at.insert(named.clone()) {
-                    return Err(cat(&[
-                        SYMMETRY.as_bytes(),
-                        b" lists ",
-                        &named.0,
-                        b": ",
-                        &named.1,
-                        b" twice",
-                    ]));
+                    return Err(format!("{SYMMETRY} lists {}: {} twice", named.0, named.1));
                 }
                 found.rules.push((named, why.clone()));
             }
         }
     }
-    let mut drops_at: HashSet<Bytes> = HashSet::new();
+    let mut drops_at: HashSet<String> = HashSet::new();
     for (item, why) in drops {
         let group = group_name(item);
         if !drops_at.insert(group.clone()) {
-            return Err(cat(&[
-                DROPS_CHECK.as_bytes(),
-                b" lists ",
-                &group,
-                b" twice",
-            ]));
+            return Err(format!("{DROPS_CHECK} lists {group} twice"));
         }
         found.drops.push((group, why.clone()));
     }
@@ -129,31 +105,26 @@ pub fn listing_of(symmetry: &[(Bytes, Bytes)], drops: &[(Bytes, Bytes)]) -> Resu
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     /// A mismatch's `known`, by its index.
-    Mismatch { at: usize, why: Bytes },
+    Mismatch { at: usize, why: String },
     /// A group's rule's `known`, by the group's index and the rule's.
     Rule {
         group: usize,
         rule: usize,
-        why: Bytes,
+        why: String,
     },
     /// The report's `drops_unchecked`.
-    DropsUnchecked(Bytes),
+    DropsUnchecked(String),
 }
 
 /// Makes `marks` on `report`, one at a time in their order, as reading.py's
 /// `_marked` makes the crate's marks on its caller's message: a parasitic's
-/// entry, a group's rule's or drops' entry, and the drops' opt-out. For a
-/// caller in Rust, the tests' program; the binding gives the marks to the
-/// Python instead. Each mark's index is one that the verdict found in the
-/// report, and its words a listing's, a str's UTF-8, so none is refused as
-/// the Python's message might refuse a lone surrogate.
+/// entry, a group's rule's or drops' entry, and the drops' opt-out.
 pub fn apply(report: &mut Report, marks: &[Mark]) {
-    let text = |why: &Bytes| String::from_utf8_lossy(why).into_owned();
     for mark in marks {
         match mark {
             Mark::Mismatch { at, why } => {
                 if let Some(mismatch) = report.mismatches.get_mut(*at) {
-                    mismatch.known = text(why);
+                    mismatch.known = why.clone();
                 }
             }
             Mark::Rule { group, rule, why } => {
@@ -162,10 +133,10 @@ pub fn apply(report: &mut Report, marks: &[Mark]) {
                     .get_mut(*group)
                     .and_then(|group| group.rules.get_mut(*rule))
                 {
-                    rule.known = text(why);
+                    rule.known = why.clone();
                 }
             }
-            Mark::DropsUnchecked(why) => report.drops_unchecked = text(why),
+            Mark::DropsUnchecked(why) => report.drops_unchecked = why.clone(),
         }
     }
 }
@@ -175,63 +146,56 @@ pub fn apply(report: &mut Report, marks: &[Mark]) {
 /// listed one marked.
 pub fn parasitic_problems(
     report: &Report,
-    listed: &[(Bytes, Bytes)],
+    listed: &[(String, String)],
     marks: &mut Vec<Mark>,
-) -> Vec<Bytes> {
-    let whys: HashMap<&[u8], &Bytes> = listed.iter().map(|(n, w)| (n.as_slice(), w)).collect();
+) -> Vec<String> {
+    let whys: HashMap<&str, &String> = listed.iter().map(|(n, w)| (n.as_str(), w)).collect();
     let mut problems = Vec::new();
     let mut unlisted: HashSet<&str> = HashSet::new();
     for (at, mismatch) in report.mismatches.iter().enumerate() {
-        if let Some(why) = whys.get(mismatch.quantity.as_bytes()) {
+        if let Some(why) = whys.get(mismatch.quantity.as_str()) {
             marks.push(Mark::Mismatch {
                 at,
                 why: (*why).clone(),
             });
         } else if unlisted.insert(mismatch.quantity.as_str()) {
-            problems.push(
-                format!(
-                    "{} differs from its mirror image's, {}, which known_violations doesn't list \
-                     for {SYMMETRY} on {}: {} and {} {}",
-                    mismatch.quantity,
-                    mismatch.mirror,
-                    report.pdk,
-                    format_general(mismatch.value, 4),
-                    format_general(mismatch.mirror_value, 4),
-                    mismatch.unit
-                )
-                .into_bytes(),
-            );
+            problems.push(format!(
+                "{} differs from its mirror image's, {}, which known_violations doesn't list \
+                 for {SYMMETRY} on {}: {} and {} {}",
+                mismatch.quantity,
+                mismatch.mirror,
+                report.pdk,
+                format_general(mismatch.value, 4),
+                format_general(mismatch.mirror_value, 4),
+                mismatch.unit
+            ));
         }
     }
-    let differing: HashSet<&[u8]> = report
+    let differing: HashSet<&str> = report
         .mismatches
         .iter()
-        .map(|m| m.quantity.as_bytes())
+        .map(|m| m.quantity.as_str())
         .collect();
-    let compared: HashSet<&[u8]> = report
+    let compared: HashSet<&str> = report
         .comparisons
         .iter()
-        .map(|c| c.quantity.as_bytes())
+        .map(|c| c.quantity.as_str())
         .collect();
-    let mut images: HashMap<&[u8], &str> = HashMap::new();
+    let mut images: HashMap<&str, &str> = HashMap::new();
     for c in &report.comparisons {
-        images.insert(c.mirror.as_bytes(), c.quantity.as_str());
+        images.insert(c.mirror.as_str(), c.quantity.as_str());
     }
     for m in &report.mismatches {
-        images.insert(m.mirror.as_bytes(), m.quantity.as_str());
+        images.insert(m.mirror.as_str(), m.quantity.as_str());
     }
-    let mut left: Vec<&[u8]> = whys
+    let mut left: Vec<&str> = whys
         .keys()
         .copied()
         .filter(|q| !differing.contains(q))
         .collect();
-    by_code_points(&mut left, |q| q);
+    left.sort_unstable();
     for quantity in left {
-        let lists = cat(&[
-            b"known_violations lists ",
-            quantity,
-            format!(" for {SYMMETRY}").as_bytes(),
-        ]);
+        let lists = format!("known_violations lists {quantity} for {SYMMETRY}");
         let rest = if compared.contains(quantity) {
             ", which is within its limit of its mirror image's: remove it from the list".to_string()
         } else if let Some(image) = images.get(quantity) {
@@ -242,18 +206,18 @@ pub fn parasitic_problems(
                 report.cell
             )
         };
-        problems.push(cat(&[&lists, rest.as_bytes()]));
+        problems.push(format!("{lists}{rest}"));
     }
     problems
 }
 
 /// The last group of a name, as a dict of them keeps it.
-fn groups_by_name(report: &Report) -> HashMap<&[u8], usize> {
+fn groups_by_name(report: &Report) -> HashMap<&str, usize> {
     report
         .groups
         .iter()
         .enumerate()
-        .map(|(k, g)| (g.group.as_bytes(), k))
+        .map(|(k, g)| (g.group.as_str(), k))
         .collect()
 }
 
@@ -262,11 +226,11 @@ fn groups_by_name(report: &Report) -> HashMap<&[u8], usize> {
 /// (`rule_problems`), each listed rule marked.
 pub fn rule_problems(
     report: &Report,
-    listed: &[((Bytes, Bytes), Bytes)],
+    listed: &[((String, String), String)],
     marks: &mut Vec<Mark>,
-) -> Vec<Bytes> {
-    let mut normal: Vec<((Bytes, Bytes), Bytes)> = Vec::new();
-    let mut normal_at: HashMap<(Bytes, Bytes), usize> = HashMap::new();
+) -> Vec<String> {
+    let mut normal: Vec<((String, String), String)> = Vec::new();
+    let mut normal_at: HashMap<(String, String), usize> = HashMap::new();
     for ((group, rule), why) in listed {
         let key = (group_name(group), rule.clone());
         match normal_at.get(&key) {
@@ -278,71 +242,46 @@ pub fn rule_problems(
         }
     }
     let groups = groups_by_name(report);
-    let mut sorted: Vec<&((Bytes, Bytes), Bytes)> = normal.iter().collect();
-    sorted.sort_by_cached_key(|((g, r), _)| (code_points(g), code_points(r)));
+    let mut sorted: Vec<&((String, String), String)> = normal.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
     let mut problems = Vec::new();
     for ((group, rule), why) in sorted {
-        let lists = cat(&[
-            b"known_violations lists ",
-            group,
-            b": ",
-            rule,
-            format!(" for {SYMMETRY}").as_bytes(),
-        ]);
-        let found = groups.get(group.as_slice()).copied();
-        let measured = found.and_then(|g| {
-            report.groups[g]
-                .rules
-                .iter()
-                .position(|r| r.rule.as_bytes() == rule.as_slice())
-        });
-        let says = |rest: &[&[u8]]| -> Bytes {
-            let mut words = lists.clone();
-            for part in rest {
-                words.extend_from_slice(part);
-            }
-            words
-        };
-        if rule.as_slice() == DROPS.as_bytes() {
-            problems.push(says(&[
-                b", but the drops are a check of their own: list ",
-                group,
-                format!(" under {DROPS_CHECK}").as_bytes(),
-            ]));
-        } else if found.is_none() && group.contains(&b':') {
-            problems.push(says(&[
-                b", a group of a placed block, whose own block's symmetry test compares it",
-            ]));
+        let lists = format!("known_violations lists {group}: {rule} for {SYMMETRY}");
+        let found = groups.get(group.as_str()).copied();
+        let measured =
+            found.and_then(|g| report.groups[g].rules.iter().position(|r| r.rule == *rule));
+        if rule == DROPS {
+            problems.push(format!(
+                "{lists}, but the drops are a check of their own: list {group} under {DROPS_CHECK}"
+            ));
+        } else if found.is_none() && group.contains(':') {
+            problems.push(format!(
+                "{lists}, a group of a placed block, whose own block's symmetry test compares it"
+            ));
         } else if found.is_none() {
-            problems.push(says(&[
-                b", but ",
-                group,
-                format!(" is no matched group of {}", report.cell).as_bytes(),
-            ]));
+            problems.push(format!(
+                "{lists}, but {group} is no matched group of {}",
+                report.cell
+            ));
         } else if measured.is_none() && matching_rules::is_rule(rule) {
-            problems.push(says(&[
-                b", but ",
-                rule,
-                b" is a geometric rule, which the matching test measures: list it under matching",
-            ]));
-        } else if measured.is_none()
-            && rule.as_slice() != DROPS.as_bytes()
-            && rule.as_slice() != COUPLING.as_bytes()
-        {
-            problems.push(says(&[
-                b", but ",
-                listing::repr(rule).as_bytes(),
-                b" is no parasitic rule of a group's (see mirror_rules.RULES, and \
-                  matching_rules.RULES for the matching test's)",
-            ]));
+            problems.push(format!(
+                "{lists}, but {rule} is a geometric rule, which the matching test measures: list \
+                 it under matching"
+            ));
+        } else if measured.is_none() && rule != DROPS && rule != COUPLING {
+            problems.push(format!(
+                "{lists}, but {} is no parasitic rule of a group's (see mirror_rules.RULES, and \
+                 matching_rules.RULES for the matching test's)",
+                python_format::repr(rule)
+            ));
         } else if let (Some(g), None) = (found, measured) {
             let g = &report.groups[g];
-            let reason: Bytes = if g.not_checked.is_empty() {
-                cat(&[group, b"'s intents don't ask for it"])
+            let reason = if g.not_checked.is_empty() {
+                format!("{group}'s intents don't ask for it")
             } else {
-                g.not_checked.clone().into_bytes()
+                g.not_checked.clone()
             };
-            problems.push(says(&[b", which isn't checked: ", &reason]));
+            problems.push(format!("{lists}, which isn't checked: {reason}"));
         } else if let (Some(g), Some(r)) = (found, measured) {
             marks.push(Mark::Rule {
                 group: g,
@@ -351,11 +290,9 @@ pub fn rule_problems(
             });
             let it = &report.groups[g].rules[r];
             if it.not_checked.is_empty() && it.shortfalls.is_empty() {
-                problems.push(says(&[
-                    b", which ",
-                    group,
-                    b" meets: remove it from the list",
-                ]));
+                problems.push(format!(
+                    "{lists}, which {group} meets: remove it from the list"
+                ));
             }
         }
     }
@@ -365,25 +302,20 @@ pub fn rule_problems(
     );
     for group in &report.groups {
         for rule in &group.rules {
-            let key = (
-                group.group.clone().into_bytes(),
-                rule.rule.clone().into_bytes(),
-            );
+            let key = (group.group.clone(), rule.rule.clone());
             if rule.rule == DROPS || normal_at.contains_key(&key) {
                 continue;
             }
             if !rule.shortfalls.is_empty() {
-                problems.push(
-                    format!("{}: {} falls short, {unlisted}", group.group, rule.rule).into_bytes(),
-                );
+                problems.push(format!(
+                    "{}: {} falls short, {unlisted}",
+                    group.group, rule.rule
+                ));
             } else if !rule.not_checked.is_empty() {
-                problems.push(
-                    format!(
-                        "{}: {} isn't checked, {unlisted}: {}",
-                        group.group, rule.rule, rule.not_checked
-                    )
-                    .into_bytes(),
-                );
+                problems.push(format!(
+                    "{}: {} isn't checked, {unlisted}: {}",
+                    group.group, rule.rule, rule.not_checked
+                ));
             }
         }
     }
@@ -397,38 +329,29 @@ fn drops_of(group: &Group) -> Option<usize> {
 
 /// What is wrong with why the target's `unchecked` says that the drops have
 /// nothing to read, `no_drops` (`drops_opt_out_problem`).
-pub fn drops_opt_out_problem(report: &Report, no_drops: &[u8]) -> Option<Bytes> {
+pub fn drops_opt_out_problem(report: &Report, no_drops: &str) -> Option<String> {
     let asking: Vec<&str> = report
         .groups
         .iter()
         .filter(|g| drops_of(g).is_some())
         .map(|g| g.group.as_str())
         .collect();
-    let names = cat(&[
-        format!("unchecked names {DROPS_CHECK} (").as_bytes(),
-        listing::repr(no_drops).as_bytes(),
-        b")",
-    ]);
+    let names = format!(
+        "unchecked names {DROPS_CHECK} ({})",
+        python_format::repr(no_drops)
+    );
     if !no_drops.is_empty() && !report.typical_state.is_empty() {
-        return Some(cat(&[
-            &names,
-            format!(
-                ", but the block's spec declares {}, at which the check takes the drops: \
-                 {REMOVE_DROPS}",
-                report.typical_state
-            )
-            .as_bytes(),
-        ]));
+        return Some(format!(
+            "{names}, but the block's spec declares {}, at which the check takes the drops: \
+             {REMOVE_DROPS}",
+            report.typical_state
+        ));
     }
     if !no_drops.is_empty() && asking.is_empty() {
-        return Some(cat(&[
-            &names,
-            format!(
-                ", but no matched group of {} asks for the same drops: {REMOVE_DROPS}",
-                report.cell
-            )
-            .as_bytes(),
-        ]));
+        return Some(format!(
+            "{names}, but no matched group of {} asks for the same drops: {REMOVE_DROPS}",
+            report.cell
+        ));
     }
     if no_drops.is_empty() && !asking.is_empty() && report.typical_state.is_empty() {
         let why = if report.no_operating_point.is_empty() {
@@ -439,15 +362,12 @@ pub fn drops_opt_out_problem(report: &Report, no_drops: &[u8]) -> Option<Bytes> 
                 python_format::repr(&report.no_operating_point)
             )
         };
-        return Some(
-            format!(
-                "{why}, so the drops of {} have nothing to read: its target says so, with why, in \
-                 its exceptions file: unchecked {{ check: \"{DROPS_CHECK}\" target: \"<target>\" \
-                 why: \"<why>\" }}",
-                asking.join(", ")
-            )
-            .into_bytes(),
-        );
+        return Some(format!(
+            "{why}, so the drops of {} have nothing to read: its target says so, with why, in \
+             its exceptions file: unchecked {{ check: \"{DROPS_CHECK}\" target: \"<target>\" \
+             why: \"<why>\" }}",
+            asking.join(", ")
+        ));
     }
     None
 }
@@ -456,12 +376,12 @@ pub fn drops_opt_out_problem(report: &Report, no_drops: &[u8]) -> Option<Bytes> 
 /// each mark of the report an event.
 pub fn drops_problems(
     report: &Report,
-    listed: &[(Bytes, Bytes)],
-    no_drops: &[u8],
+    listed: &[(String, String)],
+    no_drops: &str,
     marks: &mut Vec<Mark>,
-) -> Vec<Bytes> {
-    let mut normal: Vec<(Bytes, Bytes)> = Vec::new();
-    let mut normal_at: HashMap<Bytes, usize> = HashMap::new();
+) -> Vec<String> {
+    let mut normal: Vec<(String, String)> = Vec::new();
+    let mut normal_at: HashMap<String, usize> = HashMap::new();
     for (group, why) in listed {
         let name = group_name(group);
         match normal_at.get(&name) {
@@ -482,20 +402,16 @@ pub fn drops_problems(
         return found;
     }
     if !no_drops.is_empty() {
-        marks.push(Mark::DropsUnchecked(no_drops.to_vec()));
-        let mut groups: Vec<&Bytes> = normal.iter().map(|(g, _)| g).collect();
-        by_code_points(&mut groups, |g| g);
+        marks.push(Mark::DropsUnchecked(no_drops.to_string()));
+        let mut groups: Vec<&str> = normal.iter().map(|(g, _)| g.as_str()).collect();
+        groups.sort_unstable();
         return groups
             .into_iter()
             .map(|group| {
-                cat(&[
-                    b"known_violations lists ",
-                    group,
-                    format!(
-                        " for {DROPS_CHECK}, but unchecked says that the drops have nothing to read"
-                    )
-                    .as_bytes(),
-                ])
+                format!(
+                    "known_violations lists {group} for {DROPS_CHECK}, but unchecked says that \
+                     the drops have nothing to read"
+                )
             })
             .collect();
     }
@@ -506,28 +422,24 @@ pub fn drops_problems(
 /// lists (`_listed_drops_problems`).
 fn listed_drops_problems(
     report: &Report,
-    listed: &[(Bytes, Bytes)],
-    listed_at: &HashMap<Bytes, usize>,
+    listed: &[(String, String)],
+    listed_at: &HashMap<String, usize>,
     marks: &mut Vec<Mark>,
-) -> Vec<Bytes> {
+) -> Vec<String> {
     let groups = groups_by_name(report);
-    let mut sorted: Vec<&(Bytes, Bytes)> = listed.iter().collect();
-    by_code_points(&mut sorted, |(g, _)| g);
+    let mut sorted: Vec<&(String, String)> = listed.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
     let mut problems = Vec::new();
     for (group, why) in sorted {
-        let lists = cat(&[
-            b"known_violations lists ",
-            group,
-            format!(" for {DROPS_CHECK}").as_bytes(),
-        ]);
-        let found = groups.get(group.as_slice()).copied();
+        let lists = format!("known_violations lists {group} for {DROPS_CHECK}");
+        let found = groups.get(group.as_str()).copied();
         let drops = found.and_then(|g| drops_of(&report.groups[g]));
-        let rest: Bytes = match (found, drops) {
-            (None, _) if group.contains(&b':') => {
-                b", a group of a placed block, whose own block's symmetry test compares its drops"
-                    .to_vec()
+        let rest = match (found, drops) {
+            (None, _) if group.contains(':') => {
+                ", a group of a placed block, whose own block's symmetry test compares its drops"
+                    .to_string()
             }
-            (None, _) => format!(", but it is no matched group of {}", report.cell).into_bytes(),
+            (None, _) => format!(", but it is no matched group of {}", report.cell),
             (Some(g), None) => {
                 let it = &report.groups[g];
                 let reason = if it.not_checked.is_empty() {
@@ -535,7 +447,7 @@ fn listed_drops_problems(
                 } else {
                     it.not_checked.as_str()
                 };
-                format!(", which isn't checked: {reason}").into_bytes()
+                format!(", which isn't checked: {reason}")
             }
             (Some(g), Some(r)) => {
                 marks.push(Mark::Rule {
@@ -545,13 +457,13 @@ fn listed_drops_problems(
                 });
                 let it = &report.groups[g].rules[r];
                 if it.not_checked.is_empty() && it.shortfalls.is_empty() {
-                    b", whose drops are within their limit: remove it from the list".to_vec()
+                    ", whose drops are within their limit: remove it from the list".to_string()
                 } else {
                     continue;
                 }
             }
         };
-        problems.push(cat(&[&lists, &rest]));
+        problems.push(format!("{lists}{rest}"));
     }
     let unlisted = format!(
         "which known_violations doesn't list for {DROPS_CHECK} on {}",
@@ -561,22 +473,20 @@ fn listed_drops_problems(
         let Some(r) = drops_of(group) else {
             continue;
         };
-        if listed_at.contains_key(group.group.as_bytes()) {
+        if listed_at.contains_key(&group.group) {
             continue;
         }
         let drops = &group.rules[r];
         if !drops.shortfalls.is_empty() {
-            problems.push(
-                format!("{} falls short of the same drops, {unlisted}", group.group).into_bytes(),
-            );
+            problems.push(format!(
+                "{} falls short of the same drops, {unlisted}",
+                group.group
+            ));
         } else if !drops.not_checked.is_empty() {
-            problems.push(
-                format!(
-                    "{} isn't checked for the same drops, {unlisted}: {}",
-                    group.group, drops.not_checked
-                )
-                .into_bytes(),
-            );
+            problems.push(format!(
+                "{} isn't checked for the same drops, {unlisted}: {}",
+                group.group, drops.not_checked
+            ));
         }
     }
     problems

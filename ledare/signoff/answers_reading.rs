@@ -10,11 +10,9 @@
 //! program links (signoff/answers_tests); its binding went with
 //! answers_reading.py, which gave it (16i-15i).
 //!
-//! A str that a caller gives, a key, an item, a why or a hazard, is its
-//! code points (`listing::code_points`), and so are the words that hold
-//! one; a report's strs and the catalogue's are UTF-8, and their bytes are
-//! their code points too. Of either, bytes sort as their code points do.
-//! What the Python raised comes back as its class and words.
+//! A str that a caller gives, a key, an item, a why or a hazard, is UTF-8,
+//! and so are the words that hold one. What the Python raised comes back
+//! as its class and words.
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,7 +20,7 @@ use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Rect;
 use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcReport, DrcRule};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use listing::{Bytes, Dict, Taken};
+use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
 use python_format::{float_repr, format_fixed, format_g, format_general, is_space, true_divide};
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
@@ -47,11 +45,11 @@ const REDUNDANT_CUTS: &str = "redundant_cuts";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Raised {
     pub class: &'static str,
-    pub words: Bytes,
+    pub words: String,
 }
 
 impl Raised {
-    fn new(class: &'static str, words: impl Into<Bytes>) -> Raised {
+    fn new(class: &'static str, words: impl Into<String>) -> Raised {
         Raised {
             class,
             words: words.into(),
@@ -59,21 +57,16 @@ impl Raised {
     }
 
     /// The class and the words that the Python's exception prints, the
-    /// last line of its traceback, "<class>: <words>": the words a str's
-    /// code points, which may hold a lone surrogate (every judge crate's
+    /// last line of its traceback, "<class>: <words>" (every judge crate's
     /// `Raised` gives them by this accessor).
-    pub fn python(&self) -> (&'static str, Bytes) {
+    pub fn python(&self) -> (&'static str, String) {
         (self.class, self.words.clone())
     }
 }
 
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
-/// What a target lists for a key, by item: why it accepts it, the code
-/// points of a str, and its `at_most`.
-pub type Items = Dict<(Bytes, Option<f64>)>;
+/// What a target lists for a key, by item: why it accepts it and its
+/// `at_most`.
+pub type Items = Dict<(String, Option<f64>)>;
 
 /// What a target lists, by key, then item.
 pub type Known = Dict<Items>;
@@ -138,12 +131,6 @@ pub fn deck_words(kind: i32, deck: &str) -> Result<String, Raised> {
     Ok(format!("{} {deck}", deck_name(kind)?))
 }
 
-/// A deck's words of its file's or style's code points, a str's that the
-/// Python gives (`_deck`).
-pub fn deck_words_of(kind: i32, deck: &[u8]) -> Result<Bytes, Raised> {
-    Ok(cat(&[deck_name(kind)?.as_bytes(), b" ", deck]))
-}
-
 /// A rule of a deck that found violations, by the key that lists it, `drc`
 /// or a hazard's, its item, and its deck's words (`DrcFinding`).
 #[derive(Clone, Debug, PartialEq)]
@@ -168,7 +155,7 @@ pub fn key_of<'a>(
 ) -> Result<&'a str, Raised> {
     let keys: Vec<&str> = decked
         .iter()
-        .filter(|(_, answer)| catalogue::claims(answer, kind, name.as_bytes()))
+        .filter(|(_, answer)| catalogue::claims(answer, kind, name))
         .map(|(hazard, _)| *hazard)
         .collect();
     if keys.len() > 1 {
@@ -222,116 +209,93 @@ pub fn drc_problems(
     report: &DrcReport,
     decked: &Decked<'_>,
     listed: &Known,
-    checked: &[&[u8]],
-) -> Result<Vec<(Bytes, Vec<Bytes>)>, Raised> {
+    checked: &[&str],
+) -> Result<Vec<(String, Vec<String>)>, Raised> {
     let found = drc_findings(report, decked)?;
-    let mut problems: Dict<Vec<Bytes>> = Dict::new();
-    let mut fails = |key: &[u8], problem: Bytes| problems.entry(key, Vec::new).push(problem);
+    let mut problems: Dict<Vec<String>> = Dict::new();
+    let mut fails = |key: &str, problem: String| problems.entry(key, Vec::new).push(problem);
     let counted: i128 = found
         .iter()
         .map(|(_, _, f)| i128::from(f.rule.violations))
         .sum();
     if counted != i128::from(report.violations) {
         fails(
-            DRC.as_bytes(),
+            DRC,
             format!(
                 "the report counts {} violation(s), but its decks' rules {counted}",
                 report.violations
-            )
-            .into_bytes(),
+            ),
         );
     }
-    let failing: HashSet<(&[u8], &[u8])> = found
-        .iter()
-        .map(|(_, _, f)| (f.key.as_bytes(), f.item.as_bytes()))
-        .collect();
-    let mut keys: HashMap<&[u8], &[u8]> = HashMap::new();
+    let failing: HashSet<(&str, &str)> = found.iter().map(|(_, _, f)| (f.key, f.item)).collect();
+    let mut keys: HashMap<&str, &str> = HashMap::new();
     for (_, _, f) in &found {
-        keys.insert(f.item.as_bytes(), f.key.as_bytes());
+        keys.insert(f.item, f.key);
     }
-    let whose = |key: &[u8]| -> Bytes {
-        if key == DRC.as_bytes() {
+    let whose = |key: &str| -> String {
+        if key == DRC {
             format!(
                 "{DRC}'s, a rule of no hazard that a deck answers on {}",
                 report.pdk
             )
-            .into_bytes()
         } else {
-            cat(&[
-                key,
-                b"'s, as ",
-                report.pdk.as_bytes(),
-                b"'s answer to ",
-                key,
-                b" claims it",
-            ])
+            format!("{key}'s, as {}'s answer to {key} claims it", report.pdk)
         }
     };
-    let lists = |key: &[u8], item: &[u8]| listed.get(key).is_some_and(|items| items.contains(item));
+    let lists = |key: &str, item: &str| listed.get(key).is_some_and(|items| items.contains(item));
     for (_, _, finding) in &found {
-        let (key, item) = (finding.key.as_bytes(), finding.item.as_bytes());
+        let (key, item) = (finding.key, finding.item);
         if lists(key, item) {
             continue;
         }
-        let mut elsewhere: Vec<&[u8]> = listed
+        let mut elsewhere: Vec<&str> = listed
             .items
             .iter()
             .filter(|(_, items)| items.contains(item))
-            .map(|(k, _)| k.as_slice())
+            .map(|(k, _)| k.as_str())
             .collect();
         elsewhere.sort_unstable();
         if elsewhere.is_empty() {
             fails(
                 key,
-                cat(&[
-                    item,
-                    format!(
-                        " fails, {} violation(s) of {}, which known_violations doesn't list for ",
-                        finding.rule.violations, finding.deck
-                    )
-                    .as_bytes(),
-                    key,
-                    b" on ",
-                    report.pdk.as_bytes(),
-                ]),
+                format!(
+                    "{item} fails, {} violation(s) of {}, which known_violations doesn't list for \
+                     {key} on {}",
+                    finding.rule.violations, finding.deck, report.pdk
+                ),
             );
         } else {
             fails(
                 key,
-                cat(&[
-                    b"known_violations lists ",
-                    item,
-                    b" for ",
-                    &elsewhere.join(&b", "[..]),
-                    b", but it is ",
-                    &whose(key),
-                    b": list it under ",
-                    key,
-                ]),
+                format!(
+                    "known_violations lists {item} for {}, but it is {}: list it under {key}",
+                    elsewhere.join(", "),
+                    whose(key)
+                ),
             );
         }
     }
     // Of a rule that doesn't fail, the key that names it, where the PDK's
     // answers name their rules, and else DRC's, where a deck checked it.
-    let mut named: HashMap<&[u8], &[u8]> = HashMap::new();
+    let mut named: HashMap<&str, &str> = HashMap::new();
     for (hazard, answer) in decked {
         for rule in &answer.rules {
-            named.insert(rule.as_bytes(), hazard.as_bytes());
+            named.insert(rule.as_str(), hazard);
         }
     }
     let unnamed = report.decks.iter().any(|deck| {
         let kind = deck.kind.to_i32();
         catalogue::UNNAMED.contains(&kind) || catalogue::WHOLE.contains(&kind)
     });
-    let decked_keys: HashSet<&[u8]> = decked.iter().map(|(hazard, _)| hazard.as_bytes()).collect();
-    let mut sorted_keys: Vec<&(Bytes, Items)> = listed.items.iter().collect();
+    let decked_keys: HashSet<&str> = decked.iter().map(|(hazard, _)| *hazard).collect();
+    let mut sorted_keys: Vec<&(String, Items)> = listed.items.iter().collect();
     sorted_keys.sort_by(|a, b| a.0.cmp(&b.0));
     for (key, items) in sorted_keys {
-        let key = key.as_slice();
-        let mut sorted_items: Vec<&[u8]> = items.items.iter().map(|(i, _)| i.as_slice()).collect();
+        let key = key.as_str();
+        let mut sorted_items: Vec<&str> = items.items.iter().map(|(i, _)| i.as_str()).collect();
         sorted_items.sort_unstable();
         for item in sorted_items {
-            let says = cat(&[b"known_violations lists ", item, b" for ", key]);
+            let says = format!("known_violations lists {item} for {key}");
             if failing.contains(&(key, item)) {
                 continue;
             }
@@ -342,61 +306,51 @@ pub fn drc_problems(
                 // failing rule says where it belongs.
                 continue;
             }
-            let owner: Option<&[u8]> = keys.get(item).copied().or_else(|| {
+            let owner: Option<&str> = keys.get(item).copied().or_else(|| {
                 named
                     .get(item)
                     .copied()
-                    .or_else(|| checked.contains(&item).then_some(DRC.as_bytes()))
+                    .or_else(|| checked.contains(&item).then_some(DRC))
             });
-            if key != DRC.as_bytes() && !decked_keys.contains(key) {
+            if key != DRC && !decked_keys.contains(key) {
                 fails(
                     key,
-                    cat(&[
-                        &says,
-                        b", but ",
-                        report.pdk.as_bytes(),
-                        b" answers ",
-                        key,
-                        b" by no deck that DRC's action runs, so the DRC test doesn't check it",
-                    ]),
+                    format!(
+                        "{says}, but {} answers {key} by no deck that DRC's action runs, so the \
+                         DRC test doesn't check it",
+                        report.pdk
+                    ),
                 );
             } else if let Some(listing_key) = keys.get(item) {
                 fails(
                     key,
-                    cat(&[
-                        &says,
-                        b", but it is ",
-                        &whose(listing_key),
-                        b", which lists it too: remove it from ",
-                        key,
-                    ]),
+                    format!(
+                        "{says}, but it is {}, which lists it too: remove it from {key}",
+                        whose(listing_key)
+                    ),
                 );
             } else if let Some(owner) = owner.filter(|owner| *owner != key) {
                 fails(
                     key,
-                    cat(&[
-                        &says,
-                        b", but it is ",
-                        &whose(owner),
-                        b", and it no longer fails: remove it from the list",
-                    ]),
+                    format!(
+                        "{says}, but it is {}, and it no longer fails: remove it from the list",
+                        whose(owner)
+                    ),
                 );
             } else if owner.is_some() {
                 fails(
                     key,
-                    cat(&[&says, b", which no longer fails: remove it from the list"]),
+                    format!("{says}, which no longer fails: remove it from the list"),
                 );
             } else if unnamed {
                 fails(
                     key,
-                    cat(&[
-                        &says,
-                        b", which no deck reports on ",
-                        report.pdk.as_bytes(),
-                        b": it no longer fails, or names no rule of the decks, each by its name \
-                          in its deck's report (\"M1.1\") or Magic's description of it, as this \
-                          test prints it: remove it from the list",
-                    ]),
+                    format!(
+                        "{says}, which no deck reports on {}: it no longer fails, or names no \
+                         rule of the decks, each by its name in its deck's report (\"M1.1\") or \
+                         Magic's description of it, as this test prints it: remove it from the list",
+                        report.pdk
+                    ),
                 );
             } else {
                 let decks = report
@@ -406,13 +360,11 @@ pub fn drc_problems(
                     .collect::<Result<Vec<_>, _>>()?;
                 fails(
                     key,
-                    cat(&[
-                        &says,
-                        b", which names no rule of the decks that ran on ",
-                        report.pdk.as_bytes(),
-                        b": ",
-                        decks.join("; ").as_bytes(),
-                    ]),
+                    format!(
+                        "{says}, which names no rule of the decks that ran on {}: {}",
+                        report.pdk,
+                        decks.join("; ")
+                    ),
                 );
             }
         }
@@ -424,18 +376,18 @@ pub fn drc_problems(
 /// which starts its description, or before it, its key where it is a
 /// hazard's, and why the target accepts it, if it does
 /// (`describe_drc_rule`).
-pub fn describe_drc_rule(key: &[u8], item: &[u8], rule: &DrcRule, known: &Known) -> Bytes {
-    let mut text = format!("{:>6}  ", rule.violations).into_bytes();
-    if rule.description.as_bytes().starts_with(item) {
-        text.extend_from_slice(rule.description.as_bytes());
+pub fn describe_drc_rule(key: &str, item: &str, rule: &DrcRule, known: &Known) -> String {
+    let mut text = format!("{:>6}  ", rule.violations);
+    if rule.description.starts_with(item) {
+        text.push_str(&rule.description);
     } else {
-        text.extend(cat(&[item, b": ", rule.description.as_bytes()]));
+        text.push_str(&format!("{item}: {}", rule.description));
     }
-    if key != DRC.as_bytes() {
-        text.extend(cat(&[b" (", key, b")"]));
+    if key != DRC {
+        text.push_str(&format!(" ({key})"));
     }
     if let Some((why, _)) = known.get(key).and_then(|items| items.get(item)) {
-        text.extend(cat(&[b"; known: ", why]));
+        text.push_str(&format!("; known: {why}"));
     }
     text
 }
@@ -530,8 +482,8 @@ fn pinned(at_most: Option<f64>) -> String {
 
 /// A key of a hazard and an item, as a tuple of the two keys a dict: the
 /// hazard's length before them, so that no two pairs share one.
-fn pair(hazard: &[u8], item: &[u8]) -> Bytes {
-    cat(&[&(hazard.len() as u64).to_le_bytes(), hazard, item])
+fn pair(hazard: &str, item: &str) -> String {
+    format!("{}:{hazard}{item}", hazard.len())
 }
 
 /// Whether a pin, `at_most`, is `count`, as Python's `==` of a float and an
@@ -547,37 +499,33 @@ pub fn pins(at_most: Option<f64>, count: i64) -> bool {
 }
 
 /// The attribute that lists a hazard's items.
-fn attribute(hazard: &[u8]) -> &'static [u8] {
-    if hazard == REDUNDANT_CUTS.as_bytes() {
-        b"guideline_declines"
+fn attribute(hazard: &str) -> &'static str {
+    if hazard == REDUNDANT_CUTS {
+        "guideline_declines"
     } else {
-        b"known_violations"
+        "known_violations"
     }
 }
 
 /// Why the sign-off report fails, by what the target lists for each
 /// hazard, `known` (`signoff_problems`); what the Python raised of a
 /// counted finding's value, or its pin, that `round` refuses.
-pub fn signoff_problems(report: &SignoffReport, known: &Known) -> Result<Vec<Bytes>, Raised> {
-    let mut problems: Vec<Bytes> = Vec::new();
+pub fn signoff_problems(report: &SignoffReport, known: &Known) -> Result<Vec<String>, Raised> {
+    let mut problems: Vec<String> = Vec::new();
     for error in &report.errors {
-        problems.push(
-            format!(
-                "{} couldn't measure the cell: {}",
-                error.hazard, error.reason
-            )
-            .into_bytes(),
-        );
+        problems.push(format!(
+            "{} couldn't measure the cell: {}",
+            error.hazard, error.reason
+        ));
     }
     let mut short: Dict<&SignoffFinding> = Dict::new();
-    let key = |hazard: &str, item: &str| pair(hazard.as_bytes(), item.as_bytes());
     for f in report.findings.iter().filter(|f| falls_short(f)) {
-        short.set(&key(&f.hazard, &f.item), f);
+        short.set(&pair(&f.hazard, &f.item), f);
     }
-    let mut stated: Dict<(Bytes, i64)> = Dict::new();
+    let mut stated: Dict<(String, i64)> = Dict::new();
     for found in &report.stated {
-        let entry = stated.entry(&key(REDUNDANT_CUTS, &found.item), || {
-            (found.item.clone().into_bytes(), 0)
+        let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {
+            (found.item.clone(), 0)
         });
         entry.1 += i64::from(found.cuts);
     }
@@ -598,51 +546,41 @@ pub fn signoff_problems(report: &SignoffReport, known: &Known) -> Result<Vec<Byt
         } else {
             joined
         };
-        problems.push(
-            format!(
-                "matched_cuts: no_matched_enclosures{at} ({devices}) waives no cut, as its \
-                 devices' cuts meet the figure without it, or are also a device's that keeps \
-                 the guideline, or it names none: remove it ({})",
-                found.why
-            )
-            .into_bytes(),
-        );
+        problems.push(format!(
+            "matched_cuts: no_matched_enclosures{at} ({devices}) waives no cut, as its \
+             devices' cuts meet the figure without it, or are also a device's that keeps \
+             the guideline, or it names none: remove it ({})",
+            found.why
+        ));
     }
-    let entry_of = |hazard: &[u8], item: &[u8]| known.get(hazard).and_then(|items| items.get(item));
+    let entry_of = |hazard: &str, item: &str| known.get(hazard).and_then(|items| items.get(item));
     for (_, (item, count)) in &stated.items {
-        match entry_of(REDUNDANT_CUTS.as_bytes(), item) {
-            None => problems.push(cat(&[
-                b"redundant_cuts: ",
-                item,
-                format!(" has {count} stated single cuts; decline them with that count in the target's exceptions file: guideline_decline {{ check: \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ name: \"", report.pdk).as_bytes(),
-                item,
-                format!("\" at_most: {count} }} }}").as_bytes(),
-            ])),
-            Some((_, at_most)) if !pins(*at_most, *count) => problems.push(cat(&[
-                b"redundant_cuts: ",
-                item,
-                format!(
-                    " has {count} stated single cuts, not the {} that its guideline_decline pins",
-                    pinned(*at_most)
-                )
-                .as_bytes(),
-            ])),
+        match entry_of(REDUNDANT_CUTS, item) {
+            None => problems.push(format!(
+                "redundant_cuts: {item} has {count} stated single cuts; decline them with that \
+                 count in the target's exceptions file: guideline_decline {{ check: \
+                 \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ name: \
+                 \"{item}\" at_most: {count} }} }}",
+                report.pdk
+            )),
+            Some((_, at_most)) if !pins(*at_most, *count) => problems.push(format!(
+                "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
+                 guideline_decline pins",
+                pinned(*at_most)
+            )),
             Some(_) => {}
         }
     }
     for (_, f) in &short.items {
-        let (hazard, item) = (f.hazard.as_bytes(), f.item.as_bytes());
-        let counted = COUNTED.iter().find(|(h, _)| h.as_bytes() == hazard);
+        let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
+        let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
         match entry_of(hazard, item) {
-            None => problems.push(cat(&[
-                hazard,
-                b": ",
-                describe_finding(f).as_bytes(),
-                b", which ",
+            None => problems.push(format!(
+                "{hazard}: {}, which {} doesn't list on {}",
+                describe_finding(f),
                 attribute(hazard),
-                b" doesn't list on ",
-                report.pdk.as_bytes(),
-            ])),
+                report.pdk
+            )),
             Some((_, at_most)) if counted.is_some() => {
                 if *at_most != Some(f.value) {
                     let count = rounded(f.value)?;
@@ -651,27 +589,22 @@ pub fn signoff_problems(report: &SignoffReport, known: &Known) -> Result<Vec<Byt
                         Some(at_most) => rounded(*at_most)?,
                     };
                     let (_, what) = counted.expect("a counted hazard");
-                    problems.push(
-                        format!(
-                            "{}: {} has {count} {what}{}, not the {pin} that its \
-                             guideline_decline pins",
-                            f.hazard,
-                            f.item,
-                            if count == "1" { "" } else { "s" }
-                        )
-                        .into_bytes(),
-                    );
+                    problems.push(format!(
+                        "{}: {} has {count} {what}{}, not the {pin} that its \
+                         guideline_decline pins",
+                        f.hazard,
+                        f.item,
+                        if count == "1" { "" } else { "s" }
+                    ));
                 }
             }
-            Some((_, Some(at_most))) if f.ratio > *at_most => problems.push(cat(&[
-                hazard,
-                b": ",
-                describe_finding(f).as_bytes(),
-                format!(", beyond the {} that ", format_g(*at_most)).as_bytes(),
+            Some((_, Some(at_most))) if f.ratio > *at_most => problems.push(format!(
+                "{hazard}: {}, beyond the {} that {} accepts on {}",
+                describe_finding(f),
+                format_g(*at_most),
                 attribute(hazard),
-                b" accepts on ",
-                report.pdk.as_bytes(),
-            ])),
+                report.pdk
+            )),
             Some(_) => {}
         }
     }
@@ -679,16 +612,12 @@ pub fn signoff_problems(report: &SignoffReport, known: &Known) -> Result<Vec<Byt
         for (item, _) in &items.items {
             let k = pair(hazard, item);
             if !short.contains(&k) && !stated.contains(&k) {
-                problems.push(cat(&[
+                problems.push(format!(
+                    "{} lists {hazard}'s {item} on {}, which doesn't fall short, or is nothing \
+                     that the check measures: remove it",
                     attribute(hazard),
-                    b" lists ",
-                    hazard,
-                    b"'s ",
-                    item,
-                    b" on ",
-                    report.pdk.as_bytes(),
-                    b", which doesn't fall short, or is nothing that the check measures: remove it",
-                ]));
+                    report.pdk
+                ));
             }
         }
     }
@@ -713,7 +642,7 @@ fn isclose(a: f64, b: f64) -> bool {
 /// findings kept, by index, where nothing raised; and what raised.
 #[derive(Debug, Default, PartialEq)]
 pub struct AsTaken {
-    pub problems: Vec<Bytes>,
+    pub problems: Vec<String>,
     pub changes: Vec<(usize, f64, Option<f64>)>,
     pub kept: Option<Vec<usize>>,
     pub raised: Option<Raised>,
@@ -728,31 +657,28 @@ pub struct AsTaken {
 pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
     let mut held: Dict<bool> = Dict::new();
     for e in &report.estimated {
-        held.set(e.estimate.as_bytes(), e.held != 0);
+        held.set(&e.estimate, e.held != 0);
     }
     let mut found = AsTaken {
-        problems: listing::stale(taken, &held, b"sign-off", report.pdk.as_bytes()),
+        problems: listing::stale(taken, &held, "sign-off", &report.pdk),
         ..AsTaken::default()
     };
     let mut kept = Vec::new();
     for (k, finding) in report.findings.iter().enumerate() {
-        let estimate = finding.estimate.as_bytes();
+        let estimate = finding.estimate.as_str();
         if taken.declined.contains(estimate) {
             continue;
         }
-        if let Some(&figure) = taken.figures.get(estimate).and_then(|given| given.get(b"")) {
+        if let Some(&figure) = taken.figures.get(estimate).and_then(|given| given.get("")) {
             if isclose(figure, finding.limit) {
-                found.problems.push(
-                    format!(
-                        "the target gives {}'s own figure, {} {}, on {}: a block overrides an \
-                         estimate with a figure of its own, or takes it",
-                        finding.estimate,
-                        format_g(figure),
-                        finding.unit,
-                        report.pdk
-                    )
-                    .into_bytes(),
-                );
+                found.problems.push(format!(
+                    "the target gives {}'s own figure, {} {}, on {}: a block overrides an \
+                     estimate with a figure of its own, or takes it",
+                    finding.estimate,
+                    format_g(figure),
+                    finding.unit,
+                    report.pdk
+                ));
             }
             let ratio = if finding.at_least {
                 Some(if finding.value != 0.0 {
@@ -773,7 +699,7 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
         }
         kept.push(k);
     }
-    let mut seen: HashSet<Bytes> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::new();
     found.problems.retain(|p| seen.insert(p.clone()));
     found.kept = Some(kept);
     found
@@ -787,7 +713,7 @@ pub fn as_taken(report: &SignoffReport, taken: &Taken) -> AsTaken {
 /// raised, the findings kept alone, in their order. Gives the problems, or
 /// what raised, with the changes before it on the report and every finding
 /// kept, as the Python leaves its message when it raises.
-pub fn apply_taken(report: &mut SignoffReport, taken: &Taken) -> Result<Vec<Bytes>, Raised> {
+pub fn apply_taken(report: &mut SignoffReport, taken: &Taken) -> Result<Vec<String>, Raised> {
     let found = as_taken(report, taken);
     for &(at, limit, ratio) in &found.changes {
         let finding = &mut report.findings[at];
@@ -805,56 +731,24 @@ pub fn apply_taken(report: &mut SignoffReport, taken: &Taken) -> Result<Vec<Byte
     Ok(found.problems)
 }
 
-/// Python's `str.strip()` of code points: the spaces at each end trimmed
-/// by the byte offsets of the code points, each a lead byte's sequence, so
-/// that bytes that no str encodes are kept as they are, as no spaces.
-fn stripped(text: &[u8]) -> Bytes {
-    // Each code point's bytes: its lead byte's length, within the text.
-    let mut spans: Vec<(usize, usize)> = Vec::new();
-    let mut at = 0;
-    while at < text.len() {
-        let length = match text[at] {
-            0..0x80 => 1,
-            0xC0..0xE0 => 2,
-            0xE0..0xF0 => 3,
-            0xF0..0xF8 => 4,
-            _ => 1,
-        }
-        .min(text.len() - at);
-        spans.push((at, at + length));
-        at += length;
-    }
-    let space = |&(from, to): &(usize, usize)| {
-        std::str::from_utf8(&text[from..to])
-            .ok()
-            .and_then(|c| c.chars().next())
-            .is_some_and(is_space)
-    };
-    let start = spans.iter().position(|s| !space(s));
-    let end = spans.iter().rposition(|s| !space(s));
-    match (start, end) {
-        (Some(start), Some(end)) => text[spans[start].0..spans[end].1].to_vec(),
-        _ => Vec::new(),
-    }
-}
-
 /// A figure that the check held by Ledare's estimate, for people, with
 /// what the target takes of it, its own figure in `unit` (`_estimated`).
-pub fn estimated(found: &EstimatedFigure, taken: &Taken, unit: &[u8]) -> Bytes {
+pub fn estimated(found: &EstimatedFigure, taken: &Taken, unit: &str) -> String {
     let mut text = format!(
         "  {}: against {} ({}: {}), as {}; {} held",
         found.hazard, found.firmness, found.basis, found.source, found.missing, found.held
-    )
-    .into_bytes();
-    let estimate = found.estimate.as_bytes();
+    );
+    let estimate = found.estimate.as_str();
     if let Some(why) = taken.declined.get(estimate) {
-        text.extend(cat(&[b"; declined: ", why]));
+        text.push_str(&format!("; declined: {why}"));
     } else if let Some(why) = taken.overridden.get(estimate) {
-        let own = match taken.figures.get(estimate).and_then(|given| given.get(b"")) {
-            Some(&figure) => stripped(&cat(&[format_g(figure).as_bytes(), b" ", unit])),
-            None => b"none".to_vec(),
+        let own = match taken.figures.get(estimate).and_then(|given| given.get("")) {
+            Some(&figure) => format!("{} {unit}", format_g(figure))
+                .trim_matches(is_space)
+                .to_string(),
+            None => "none".to_string(),
         };
-        text.extend(cat(&[b"; its own figure, ", &own, b": ", why]));
+        text.push_str(&format!("; its own figure, {own}: {why}"));
     }
     text
 }
@@ -879,18 +773,14 @@ pub fn signoff_summary(
     report: &SignoffReport,
     known: &Known,
     answers: &DynamicMessage,
-    declined: &[&[u8]],
-) -> Bytes {
-    let mut lines: Vec<Bytes> =
-        vec![format!("Sign-off of {} on {}:", report.cell, report.pdk).into_bytes()];
+    declined: &[&str],
+) -> String {
+    let mut lines: Vec<String> = vec![format!("Sign-off of {} on {}:", report.cell, report.pdk)];
     for error in &report.errors {
-        lines.push(
-            format!(
-                "  {}: couldn't measure the cell: {}",
-                error.hazard, error.reason
-            )
-            .into_bytes(),
-        );
+        lines.push(format!(
+            "  {}: couldn't measure the cell: {}",
+            error.hazard, error.reason
+        ));
     }
     for (hazard, answer) in catalogue::hazards(answers) {
         let found: Vec<&SignoffFinding> = report
@@ -899,39 +789,34 @@ pub fn signoff_summary(
             .filter(|f| f.hazard == hazard)
             .collect();
         for f in &found {
-            let mut line = format!("  {}: {}", f.hazard, describe_finding(f)).into_bytes();
-            if let Some((why, at_most)) = known
-                .get(f.hazard.as_bytes())
-                .and_then(|items| items.get(f.item.as_bytes()))
+            let mut line = format!("  {}: {}", f.hazard, describe_finding(f));
+            if let Some((why, at_most)) = known.get(&f.hazard).and_then(|items| items.get(&f.item))
             {
                 let at_most =
                     at_most.map_or(String::new(), |a| format!(", at most {}", format_g(a)));
-                line.extend(cat(&[b"; known", at_most.as_bytes(), b": ", why]));
+                line.push_str(&format!("; known{at_most}: {why}"));
             }
             lines.push(line);
             if !f.source.is_empty() {
-                lines.push(source_line(&f.source, f.guideline).into_bytes());
+                lines.push(source_line(&f.source, f.guideline));
             }
         }
         if found.is_empty() && report.checked.iter().any(|c| c == hazard) {
-            lines.push(
-                if declined.contains(&hazard.as_bytes()) {
-                    format!("  {hazard}: declined")
-                } else {
-                    format!("  {hazard}: none falls short")
-                }
-                .into_bytes(),
-            );
+            lines.push(if declined.contains(&hazard) {
+                format!("  {hazard}: declined")
+            } else {
+                format!("  {hazard}: none falls short")
+            });
             if let Some(answer) = &answer {
                 let (source, guideline) = catalogue::source_of(answer);
                 if !source.is_empty() {
-                    lines.push(source_line(source, guideline).into_bytes());
+                    lines.push(source_line(source, guideline));
                 }
             }
         }
     }
     for u in &report.unchecked {
-        lines.push(format!("  {}: unchecked: {}", u.hazard, u.reason).into_bytes());
+        lines.push(format!("  {}: unchecked: {}", u.hazard, u.reason));
     }
-    lines.join(&b"\n"[..])
+    lines.join("\n")
 }

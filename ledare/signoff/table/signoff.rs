@@ -37,7 +37,7 @@ use crate::inputs::Listed;
 use crate::relaxed::statement_name;
 use crate::words::{
     UNLISTED, and, code, failing, fails, line, natural, natural_set, note, python_min, qualified,
-    ratio, sentence, single, text, title, unit,
+    ratio, sentence, single, title, unit,
 };
 use crate::worst::{Of, Worst, at_worst, limit_holds, worst};
 
@@ -116,7 +116,7 @@ pub fn stated_words(acceptance: &Acceptance) -> String {
 /// the exceptions file's entry's for the item, of `entries`, where it lists
 /// it (`_stated`).
 fn single_cut_reason(found: &StatedSingleCuts, entries: &Dict<Entry>, diagram: bool) -> String {
-    match entries.get(found.item.as_bytes()) {
+    match entries.get(&found.item) {
         Some(entry) if diagram => entry.why.clone(),
         _ => found.why.clone(),
     }
@@ -141,9 +141,7 @@ pub fn stated(report: &SignoffReport, listed: &Listed) -> Vec<Sentence> {
         let why = single_cut_reason(found, &entries, listed.diagram);
         let item = AcceptedItem {
             item: found.item.clone(),
-            at_most: entries
-                .get(found.item.as_bytes())
-                .and_then(|entry| entry.at_most),
+            at_most: entries.get(&found.item).and_then(|entry| entry.at_most),
             cuts: i64::from(found.cuts),
             at: found.at.clone(),
             ..AcceptedItem::default()
@@ -227,7 +225,7 @@ fn items(
     let mut found: Vec<Item> = findings
         .iter()
         .map(|f| {
-            let entry = entries.get(f.item.as_bytes());
+            let entry = entries.get(&f.item);
             // One place of what the finding is of, its devices and its
             // nets, and where it is, as the report gives them: what a view
             // lights and the point that it marks are one place's, as the
@@ -285,7 +283,7 @@ fn items(
                 over: true,
                 accepted: single_cut_reason(s, &entries, listed.diagram),
                 accepted_by: SINGLE_CUTS.to_string(),
-                at_most: entries.get(s.item.as_bytes()).and_then(|e| e.at_most),
+                at_most: entries.get(&s.item).and_then(|e| e.at_most),
                 detail: statement_detail(SINGLE_CUTS, s.cuts, 0),
                 places: s
                     .singles
@@ -514,16 +512,12 @@ pub fn signoff_line(
     // report's PDK, as its test takes it of the sign-off checks' every
     // hazard.
     let taken = taken(listed, block, READER, &report.pdk, hazard);
-    let mut problems: Vec<String> = apply_taken(&mut one, &taken)
-        .map_err(|raised| text(&raised.words))?
-        .iter()
-        .map(|p| text(p))
-        .collect();
+    let mut problems: Vec<String> = apply_taken(&mut one, &taken).map_err(|raised| raised.words)?;
     let findings = one.findings.clone();
     let mut given_sentence = None;
     for found in &estimated {
         by = estimate(found);
-        if taken.overridden.contains(found.estimate.as_bytes()) && found.held != 0 {
+        if taken.overridden.contains(&found.estimate) && found.held != 0 {
             by = format!("The block's own figure, in place of {by}");
             let of = unit(findings.first().map_or("", |f| f.unit.as_str()));
             let figure = limits.get(found.estimate.as_str()).copied().unwrap_or(0.0);
@@ -560,16 +554,11 @@ pub fn signoff_line(
     if !entries.is_empty() {
         let mut items = Items::new();
         for (item, entry) in &entries.items {
-            items.set(item, (entry.why.clone().into_bytes(), entry.at_most));
+            items.set(item, (entry.why.clone(), entry.at_most));
         }
-        known.set(hazard.as_bytes(), items);
+        known.set(hazard, items);
     }
-    problems.extend(
-        signoff_problems(&one, &known)
-            .map_err(|raised| text(&raised.words))?
-            .iter()
-            .map(|p| text(p)),
-    );
+    problems.extend(signoff_problems(&one, &known).map_err(|raised| raised.words)?);
     let held_pairs: Vec<(&str, &EstimatedFigure)> = estimated.iter().map(|f| ("", f)).collect();
     let rests = |rating: Rating| rests_on(&held_pairs, &taken, rating, &short);
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
@@ -592,7 +581,7 @@ pub fn signoff_line(
     }
     if let Some(found) = estimated
         .iter()
-        .find(|e| taken.declined.contains(e.estimate.as_bytes()))
+        .find(|e| taken.declined.contains(&e.estimate))
     {
         let line = single(&name, &by, declined(found, &taken)?, Rating::UNCHECKED);
         return Ok(made(line, none));
@@ -675,23 +664,22 @@ pub fn unanswered_line(
         ..line
     };
     if !entries.is_empty() {
-        let mut items: Vec<&[u8]> = entries
+        let mut items: Vec<&str> = entries
             .items
             .iter()
-            .map(|(item, _)| item.as_slice())
+            .map(|(item, _)| item.as_str())
             .collect();
         items.sort();
-        let named: Vec<String> = items.iter().map(|item| text(item)).collect();
         let problem = format!(
             "known_violations lists {} for {hazard}, which {pdk} answers unchecked: {reason}",
-            named.join(", ")
+            items.join(", ")
         );
         return Ok(Line {
             items: entries
                 .items
                 .iter()
                 .map(|(item, entry)| Item {
-                    item: text(item),
+                    item: item.clone(),
                     accepted: entry.why.clone(),
                     accepted_by: KNOWN_VIOLATION.to_string(),
                     at_most: entry.at_most,

@@ -39,22 +39,13 @@ fn report() -> Report {
     }
 }
 
-fn words(all: &[Bytes]) -> Vec<String> {
-    all.iter()
-        .map(|w| String::from_utf8(w.clone()).unwrap())
-        .collect()
-}
-
 /// Each mark, in order: an unknown entry's words, or a rule's why.
 fn shown(marks: &[Mark]) -> Vec<String> {
     marks
         .iter()
         .map(|mark| match mark {
-            Mark::Unknown(words) => String::from_utf8(words.clone()).unwrap(),
-            Mark::Known(group, rule, why) => format!(
-                "known: group {group}, rule {rule}: {}",
-                String::from_utf8_lossy(why)
-            ),
+            Mark::Unknown(words) => words.clone(),
+            Mark::Known(group, rule, why) => format!("known: group {group}, rule {rule}: {why}"),
         })
         .collect()
 }
@@ -63,14 +54,14 @@ fn shown(marks: &[Mark]) -> Vec<String> {
 fn raised(class: &'static str, words: &str) -> Raised {
     Raised {
         class,
-        words: words.as_bytes().to_vec(),
+        words: words.to_string(),
     }
 }
 
-fn listed(rules: &[(&str, &str)]) -> Vec<(Bytes, Bytes)> {
+fn listed(rules: &[(&str, &str)]) -> Vec<(String, String)> {
     rules
         .iter()
-        .map(|(r, w)| (r.as_bytes().to_vec(), w.as_bytes().to_vec()))
+        .map(|(r, w)| ((*r).to_string(), (*w).to_string()))
         .collect()
 }
 
@@ -84,8 +75,8 @@ fn entries_by_group_then_rule() {
     assert_eq!(
         known,
         vec![
-            (b"M1/M2".to_vec(), listed(&[("dummies", "w")])),
-            (b"X1:M1/M2".to_vec(), listed(&[("same metal", "x")])),
+            ("M1/M2".to_string(), listed(&[("dummies", "w")])),
+            ("X1:M1/M2".to_string(), listed(&[("same metal", "x")])),
         ]
     );
     // Two rules of one group, its members spelt in two orders that are one
@@ -98,17 +89,17 @@ fn entries_by_group_then_rule() {
         ]))
         .unwrap(),
         vec![(
-            b"M1/M2".to_vec(),
+            "M1/M2".to_string(),
             listed(&[("dummies", "w"), ("distance", "x")])
         )]
     );
     assert_eq!(
         rules_of(&listed(&[("M1/M2: dummies", ""), ("M2/M1: dummies", "")])),
-        Err(b"matching lists M1/M2: dummies twice".to_vec())
+        Err("matching lists M1/M2: dummies twice".to_string())
     );
     assert_eq!(
         rules_of(&listed(&[("M1 dummies", "")])),
-        Err(b"matching lists M1 dummies, which isn't a matched group and a rule".to_vec())
+        Err("matching lists M1 dummies, which isn't a matched group and a rule".to_string())
     );
 }
 
@@ -116,7 +107,7 @@ fn entries_by_group_then_rule() {
 fn a_listed_rule_is_marked_or_named_unknown() {
     let known = vec![
         (
-            b"M2/M1".to_vec(),
+            "M2/M1".to_string(),
             listed(&[
                 ("dummies", "on purpose"),
                 ("same coupling", "w"),
@@ -127,7 +118,7 @@ fn a_listed_rule_is_marked_or_named_unknown() {
                 ("unit devices", " \x1c"),
             ]),
         ),
-        (b"M7/M8".to_vec(), listed(&[("dummies", "w")])),
+        ("M7/M8".to_string(), listed(&[("dummies", "w")])),
     ];
     let marked = mark_known(&report(), &known);
     assert_eq!(
@@ -150,8 +141,8 @@ fn a_listed_rule_is_marked_or_named_unknown() {
     let marked = mark_known(
         &report(),
         &[
-            (b"M1/M2".to_vec(), listed(&[("dummies", "w")])),
-            (b"\xc2\xb2".to_vec(), listed(&[("dummies", "w")])),
+            ("M1/M2".to_string(), listed(&[("dummies", "w")])),
+            ("²".to_string(), listed(&[("dummies", "w")])),
         ],
     );
     assert_eq!(
@@ -171,7 +162,7 @@ fn a_declined_estimate_drops_its_rule_and_the_level_is_met_again() {
     found.estimated[0].estimate = "e".into();
     found.estimated[0].held = 1;
     let mut taken = Taken::default();
-    taken.declined.set(b"e", Vec::new());
+    taken.declined.set("e", String::new());
     let (problems, groups) = as_taken(&found, &taken);
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(
@@ -200,13 +191,13 @@ fn a_figure_of_the_block_s_holds_its_rule() {
     found.estimated[0].estimate = "e".into();
     found.estimated[0].held = 1;
     let mut taken = Taken::default();
-    taken.overridden.set(b"e", Vec::new());
+    taken.overridden.set("e", String::new());
     let mut given = Dict::new();
-    given.set(b"", 2.0 * (1.0 + 1e-10));
-    taken.figures.set(b"e", given);
+    given.set("", 2.0 * (1.0 + 1e-10));
+    taken.figures.set("e", given);
     let (problems, groups) = as_taken(&found, &taken);
     assert_eq!(
-        words(&problems),
+        problems,
         [
             "the target gives e's own figure, 2, on sky130A: a block overrides an estimate with a \
           figure of its own, or takes it"
@@ -319,7 +310,7 @@ fn the_level_met_is_of_a_rule_s_last() {
         },
     ];
     let mut taken = Taken::default();
-    taken.declined.set(b"e", Vec::new());
+    taken.declined.set("e", String::new());
     let (_, groups) = as_taken(&found, &taken);
     assert_eq!(groups[0].kept, [0, 1]);
     assert_eq!(groups[0].meets.as_deref(), Some("custom"));
@@ -335,7 +326,7 @@ fn a_rule_is_marked_in_the_last_group_of_its_name() {
     found.groups.push(second);
     let marked = mark_known(
         &found,
-        &[(b"M1/M2".to_vec(), listed(&[("same metal", "w")]))],
+        &[("M1/M2".to_string(), listed(&[("same metal", "w")]))],
     );
     assert_eq!(shown(&marked), ["known: group 1, rule 0: w"]);
 }
@@ -438,10 +429,10 @@ fn the_marks_are_set_in_their_order() {
         &found,
         &[
             (
-                b"M1/M2".to_vec(),
+                "M1/M2".to_string(),
                 listed(&[("dummies", "on purpose"), ("bogus", "w")]),
             ),
-            (b"M7/M8".to_vec(), listed(&[("dummies", "w")])),
+            ("M7/M8".to_string(), listed(&[("dummies", "w")])),
         ],
     );
     apply_known(&mut found, &known).unwrap();
@@ -458,8 +449,8 @@ fn the_marks_are_set_in_their_order() {
     let known = mark_known(
         &marked,
         &[
-            (b"M1/M2".to_vec(), listed(&[("dummies", "w")])),
-            (b"\xc2\xb2".to_vec(), listed(&[("dummies", "w")])),
+            ("M1/M2".to_string(), listed(&[("dummies", "w")])),
+            ("²".to_string(), listed(&[("dummies", "w")])),
         ],
     );
     apply_known(&mut marked, &known).unwrap();
@@ -468,23 +459,6 @@ fn the_marks_are_set_in_their_order() {
         marked.unknown,
         ["²: dummies for matching, but ² is no matched group of pair"]
     );
-    // Words that no str gives are refused where the Python's message
-    // refuses the str, the marks before them set.
-    let mut found = report();
-    let known = vec![
-        Mark::Unknown(b"first".to_vec()),
-        Mark::Unknown(b"\xff".to_vec()),
-        Mark::Unknown(b"after".to_vec()),
-    ];
-    assert_eq!(
-        apply_known(&mut found, &known),
-        Err(raised(
-            UNICODE_ENCODE_ERROR,
-            "'utf-8' codec can't encode character '\\udcff' in position 0: surrogates not \
-             allowed"
-        ))
-    );
-    assert_eq!(found.unknown, ["first"]);
 }
 
 /// An index past a group's rules is refused in the words of Python's
@@ -589,9 +563,9 @@ fn a_mark_past_the_report_is_refused_where_the_python_raises() {
     for (group, rule) in [(1, 0), (0, 3)] {
         let mut found = report();
         let known = vec![
-            Mark::Known(0, 1, b"first".to_vec()),
-            Mark::Known(group, rule, b"past".to_vec()),
-            Mark::Unknown(b"after".to_vec()),
+            Mark::Known(0, 1, "first".to_string()),
+            Mark::Known(group, rule, "past".to_string()),
+            Mark::Unknown("after".to_string()),
         ];
         assert_eq!(
             apply_known(&mut found, &known),
@@ -600,55 +574,6 @@ fn a_mark_past_the_report_is_refused_where_the_python_raises() {
         assert_eq!(found.groups[0].rules[1].known, "first");
         assert!(found.unknown.is_empty());
     }
-}
-
-/// A mark's words that are a str with a lone surrogate, the code points
-/// that matching_reading.py's binding gives (`surrogatepass`), refused as
-/// the Python's message refuses that str, in CPython's words: of a
-/// surrogate alone its character and position, of a run of them the
-/// positions of the first run, in code points; a rule's why after its
-/// index is found, the marks before it set and none after.
-#[test]
-fn a_lone_surrogate_is_refused_as_the_message_refuses_it() {
-    // "a€b\udcff\udcfe x\udcfd", as surrogatepass encodes it.
-    let run = [
-        b"a\xe2\x82\xacb".as_slice(),
-        b"\xed\xb3\xbf\xed\xb3\xbe x\xed\xb3\xbd",
-    ]
-    .concat();
-    let mut found = report();
-    let known = vec![
-        Mark::Known(0, 0, b"first".to_vec()),
-        Mark::Unknown(run),
-        Mark::Unknown(b"after".to_vec()),
-    ];
-    assert_eq!(
-        apply_known(&mut found, &known),
-        Err(raised(
-            UNICODE_ENCODE_ERROR,
-            "'utf-8' codec can't encode characters in position 3-4: surrogates not allowed"
-        ))
-    );
-    assert_eq!(found.groups[0].rules[0].known, "first");
-    assert!(found.unknown.is_empty());
-
-    // A rule's why: the index first, then the str.
-    let lone = b"\xed\xa0\x80".to_vec();
-    let mut found = report();
-    let known = vec![Mark::Known(0, 1, lone.clone())];
-    assert_eq!(
-        apply_known(&mut found, &known),
-        Err(raised(
-            UNICODE_ENCODE_ERROR,
-            "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed"
-        ))
-    );
-    assert_eq!(found.groups[0].rules[1].known, "");
-    let known = vec![Mark::Known(5, 0, lone)];
-    assert_eq!(
-        apply_known(&mut report(), &known),
-        Err(raised(INDEX_ERROR, OUT_OF_RANGE))
-    );
 }
 
 /// An index past `isize::MAX`, which doesn't fit Python's Py_ssize_t, is
@@ -726,9 +651,9 @@ fn an_index_past_a_py_ssize_t_is_a_type_error() {
         for (group, rule) in [(huge, 0), (huge, huge), (0, huge), (huge, 99)] {
             let mut found = report();
             let known = vec![
-                Mark::Known(0, 0, b"first".to_vec()),
-                Mark::Known(group, rule, b"huge".to_vec()),
-                Mark::Unknown(b"after".to_vec()),
+                Mark::Known(0, 0, "first".to_string()),
+                Mark::Known(group, rule, "huge".to_string()),
+                Mark::Unknown("after".to_string()),
             ];
             assert_eq!(
                 apply_known(&mut found, &known),
@@ -744,14 +669,14 @@ fn an_index_past_a_py_ssize_t_is_a_type_error() {
             assert!(found.unknown.is_empty());
         }
         // A group past the report's before a huge rule: an IndexError.
-        let known = vec![Mark::Known(5, huge, b"w".to_vec())];
+        let known = vec![Mark::Known(5, huge, "w".to_string())];
         assert_eq!(
             apply_known(&mut report(), &known),
             Err(raised(INDEX_ERROR, OUT_OF_RANGE))
         );
     }
     // The most that a Py_ssize_t holds is an index past the rules alone.
-    let known = vec![Mark::Known(0, isize::MAX as usize, b"w".to_vec())];
+    let known = vec![Mark::Known(0, isize::MAX as usize, "w".to_string())];
     assert_eq!(
         apply_known(&mut report(), &known),
         Err(raised(INDEX_ERROR, OUT_OF_RANGE))
@@ -759,8 +684,7 @@ fn an_index_past_a_py_ssize_t_is_a_type_error() {
 }
 
 /// Each refusal's class and words by `python`, one case a class: an
-/// IndexError, a TypeError, a ValueError and a UnicodeEncodeError, as the
-/// functions refuse them.
+/// IndexError, a TypeError and a ValueError, as the functions refuse them.
 #[test]
 fn a_refusal_gives_its_python_class_and_words() {
     let mut found = report();
@@ -782,8 +706,6 @@ fn a_refusal_gives_its_python_class_and_words() {
     )
     .unwrap_err();
     let zip = apply_taking(&mut report(), &[]).unwrap_err();
-    let surrogate =
-        apply_known(&mut report(), &[Mark::Unknown(b"\xed\xb3\xbf".to_vec())]).unwrap_err();
     for (raised, class, words) in [
         (index, INDEX_ERROR, OUT_OF_RANGE),
         (huge, TYPE_ERROR, NOT_AN_INDEX),
@@ -792,13 +714,8 @@ fn a_refusal_gives_its_python_class_and_words() {
             VALUE_ERROR,
             "zip() argument 2 is shorter than argument 1",
         ),
-        (
-            surrogate,
-            UNICODE_ENCODE_ERROR,
-            "'utf-8' codec can't encode character '\\udcff' in position 0: surrogates not allowed",
-        ),
     ] {
-        assert_eq!(raised.python(), (class, words.as_bytes().to_vec()));
+        assert_eq!(raised.python(), (class, words.to_string()));
         assert_eq!(raised.python(), (raised.class, raised.words.clone()));
     }
 }
@@ -848,15 +765,13 @@ fn moderate_report(held: i32) -> Report {
 fn taken_for(declined: &[(&str, &str)], overridden: &[(&str, &str, f64)]) -> Taken {
     let mut taken = Taken::default();
     for &(name, why) in declined {
-        taken.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+        taken.declined.set(name, why.to_string());
     }
     for &(name, why, figure) in overridden {
-        taken
-            .overridden
-            .set(name.as_bytes(), why.as_bytes().to_vec());
+        taken.overridden.set(name, why.to_string());
         let mut given = Dict::new();
-        given.set(b"", figure);
-        taken.figures.set(name.as_bytes(), given);
+        given.set("", figure);
+        taken.figures.set(name, given);
     }
     taken
 }
@@ -866,7 +781,7 @@ fn a_decline_drops_the_rule_and_its_level_is_met() {
     let mut found = moderate_report(1);
     let (found_problems, groups) =
         as_taken(&found, &taken_for(&[(ESTIMATED_SIZES, "a test's")], &[]));
-    assert_eq!(found_problems, Vec::<Bytes>::new());
+    assert_eq!(found_problems, Vec::<String>::new());
     apply_taking(&mut found, &groups).unwrap();
     assert_eq!(found.groups.len(), 1);
     let group = &found.groups[0];
@@ -886,7 +801,7 @@ fn an_override_holds_the_rule_to_the_blocks_figure() {
         &found,
         &taken_for(&[], &[(ESTIMATED_SIZES, "a test's", 1.5)]),
     );
-    assert_eq!(found_problems, Vec::<Bytes>::new());
+    assert_eq!(found_problems, Vec::<String>::new());
     apply_taking(&mut found, &groups).unwrap();
     assert_eq!(found.groups.len(), 1);
     let group = &found.groups[0];
@@ -911,7 +826,7 @@ fn an_override_holds_the_rule_to_the_blocks_figure() {
         &stricter,
         &taken_for(&[], &[(ESTIMATED_SIZES, "a test's", 1.6)]),
     );
-    assert_eq!(found_problems, Vec::<Bytes>::new());
+    assert_eq!(found_problems, Vec::<String>::new());
     apply_taking(&mut stricter, &groups).unwrap();
     assert_eq!(stricter.groups.len(), 1);
     let stricter_group = &stricter.groups[0];
@@ -935,7 +850,7 @@ fn what_nothing_rests_on_is_refused() {
         &taken_for(&[(ESTIMATED_SIZES, "a test's")], &[]),
     );
     assert_eq!(
-        words(&found_problems),
+        found_problems,
         [
             "the target declines estimated_matched_sizes on sky130A, but the matching check held \
              nothing in the block to it: remove it"
@@ -946,7 +861,7 @@ fn what_nothing_rests_on_is_refused() {
         &taken_for(&[], &[(ESTIMATED_SIZES, "a test's", 2.0)]),
     );
     assert_eq!(
-        words(&found_problems),
+        found_problems,
         [
             "the target gives estimated_matched_sizes's own figure, 2, on sky130A: a block \
              overrides an estimate with a figure of its own, or takes it"
@@ -1101,55 +1016,13 @@ fn a_groups_name_edge_cases() {
         ("M٣/M2/a²", "M2/M٣/a²"),
         ("M٣/M9", "M9/M٣"),
     ] {
-        assert_eq!(
-            String::from_utf8(normal_name(input.as_bytes())).unwrap(),
-            expected,
-            "{input:?}"
-        );
+        assert_eq!(normal_name(input), expected, "{input:?}");
     }
     let long_sup = format!("M1/{}", "²".repeat(300));
-    assert_eq!(
-        String::from_utf8(normal_name(long_sup.as_bytes())).unwrap(),
-        long_sup
-    );
+    assert_eq!(normal_name(&long_sup), long_sup);
     let long_digits = format!("M{}/M2", "1".repeat(4301));
     assert_eq!(
-        String::from_utf8(normal_name(long_digits.as_bytes())).unwrap(),
+        normal_name(&long_digits),
         format!("M2/M{}", "1".repeat(4301))
     );
-}
-
-#[test]
-fn a_lone_surrogate_crosses_rules_of_and_mark_known() {
-    let entries = [(
-        b"M\xed\xb2\x80/M1: dummies".to_vec(),
-        b"\xed\xa0\x80".to_vec(),
-    )];
-    assert_eq!(
-        rules_of(&entries),
-        Ok(vec![(
-            b"M1/M\xed\xb2\x80".to_vec(),
-            vec![(b"dummies".to_vec(), b"\xed\xa0\x80".to_vec())]
-        )])
-    );
-    let mut found = moderate_report(1);
-    let known = mark_known(
-        &found,
-        &[(
-            b"M2/M1".to_vec(),
-            vec![
-                (b"dummies".to_vec(), b"on purpose".to_vec()),
-                (b"same \xed\xa0\x80".to_vec(), b"why".to_vec()),
-            ],
-        )],
-    );
-    let refused = apply_known(&mut found, &known).unwrap_err();
-    assert_eq!(refused.class, UNICODE_ENCODE_ERROR);
-    let dummies = found.groups[0]
-        .rules
-        .iter()
-        .find(|r| r.rule == "dummies")
-        .expect("dummies");
-    assert_eq!(dummies.known, "on purpose");
-    assert!(found.unknown.is_empty());
 }

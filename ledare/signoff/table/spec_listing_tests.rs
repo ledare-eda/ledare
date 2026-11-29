@@ -42,8 +42,8 @@ fn the_expectations_that_the_block_accepts_after_layout() {
         why: why.to_string(),
         at_most: None,
     };
-    entries.set(b"delay: energy", entry("slow"));
-    entries.set(b"swing: out: low", entry("tight"));
+    entries.set("delay: energy", entry("slow"));
+    entries.set("swing: out: low", entry("tight"));
     assert_eq!(
         expectations_of(&entries),
         Ok(vec![
@@ -57,7 +57,7 @@ fn the_expectations_that_the_block_accepts_after_layout() {
             ),
         ])
     );
-    entries.set(b"delay", entry("no label"));
+    entries.set("delay", entry("no label"));
     assert_eq!(
         expectations_of(&entries),
         Err(

@@ -58,24 +58,24 @@ fn a_listing_s_failure_is_listing_py_s() {
     let raised = Raised::new("ValueError", "path is not normalized: \"a/../b\"");
     assert_eq!(listing_failure(Failure::Raised(raised.clone())), raised);
     assert_eq!(
-        listing_failure(Failure::Value(b"--listed names x twice".to_vec())),
+        listing_failure(Failure::Value("--listed names x twice".to_string())),
         Raised::new("ValueError", "--listed names x twice")
     );
     assert_eq!(
         listing_failure(Failure::Unreadable {
-            words: b"cannot read".to_vec(),
+            words: "cannot read".to_string(),
             cause: raised.clone(),
-            check: b"c".to_vec(),
-            rlocation: b"r".to_vec(),
+            check: "c".to_string(),
+            rlocation: "r".to_string(),
         }),
         Raised::new("ValueError", "cannot read")
     );
     assert_eq!(
         listing_failure(Failure::Corrupt {
-            words: b"corrupt".to_vec(),
+            words: "corrupt".to_string(),
             decode: String::new(),
-            check: b"c".to_vec(),
-            path: b"p".to_vec(),
+            check: "c".to_string(),
+            path: "p".to_string(),
         }),
         Raised::new("ValueError", "corrupt")
     );
@@ -86,7 +86,7 @@ fn a_listing_s_failure_is_listing_py_s() {
 #[test]
 fn a_listing_s_file_is_read_as_listing_py_reads_it() {
     let mut read = reader();
-    let Err(unread) = read(b"_main/no/such/listing") else {
+    let Err(unread) = read("_main/no/such/listing") else {
         panic!("a file that isn't there");
     };
     assert_eq!(
@@ -98,9 +98,9 @@ fn a_listing_s_file_is_read_as_listing_py_reads_it() {
     );
     assert_eq!(
         unread.words,
-        Some(b"_main/no/such/listing is not in the runfiles".to_vec())
+        Some("_main/no/such/listing is not in the runfiles".to_string())
     );
-    let Err(unread) = read(b"_main/a/../b") else {
+    let Err(unread) = read("_main/a/../b") else {
         panic!("a path that isn't normalized");
     };
     assert_eq!(unread.cause.class, "ValueError");

@@ -5,7 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # structure"): crates that a crate at any level of the layout may link, and
 # that judge nothing, emptied as Python goes. The formats, floats and portable
 # hypot that Ledare's other packages read too are //ledare's (python_format,
-# python_float, python_str, portable_hypot).
+# python_float, portable_hypot).
 package(default_visibility = ["//ledare:users"])
 
 # Python's hashes of ints, bools and tuples, by which `_core`'s value types

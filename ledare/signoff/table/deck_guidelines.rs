@@ -22,7 +22,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 
 use crate::relaxed::{counted, declined};
-use crate::words::{and, join, line, note, purpose_name, sentence, single, text, words};
+use crate::words::{and, join, line, note, purpose_name, sentence, single, words};
 use drc_report_rust_proto::ledare::DrcReport;
 use report_rust_proto::ledare::SignoffReport;
 
@@ -71,7 +71,7 @@ pub fn intent_scope(
     signoff: &SignoffReport,
     matched: &BTreeSet<String>,
 ) -> Result<Option<String>, String> {
-    let ids: Vec<&[u8]> = matched.iter().map(|id| id.as_bytes()).collect();
+    let ids: Vec<&str> = matched.iter().map(String::as_str).collect();
     let (outside, _) = guidelines::scope(report, signoff, &ids)?;
     let scoped: BTreeSet<&str> = report
         .guidelines
@@ -125,7 +125,7 @@ fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> I
         _ => "",
     };
     Item {
-        item: text(finding.output),
+        item: finding.output.to_string(),
         detail: source.to_string(),
         over: true,
         accepted: accepted.to_string(),
@@ -153,7 +153,7 @@ fn declined_by(decline: Option<&str>) -> &'static str {
 
 /// `findings`' places in words (`guidelines.places`).
 fn at(findings: &[Finding<'_>]) -> String {
-    text(&places(findings))
+    places(findings)
 }
 
 /// Counts by reason, sorted by reason, as table.py's `sorted(dict.items())`

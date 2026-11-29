@@ -23,7 +23,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use listing::{Bytes, Dict, Taken};
+use listing::{Dict, Taken};
 use matching_report_rust_proto::ledare::{
     MatchingGroup as Group, MatchingReport as Report, MatchingRule as Rule,
 };
@@ -35,10 +35,10 @@ pub const CHECK: &str = "matching";
 
 /// The rules of matched groups that the symmetry test checks, by the check
 /// that lists them (`_PARASITIC`).
-fn parasitic(rule: &[u8]) -> Option<&'static str> {
+fn parasitic(rule: &str) -> Option<&'static str> {
     match rule {
-        b"same coupling" => Some("symmetry"),
-        b"same drops" => Some("drops"),
+        "same coupling" => Some("symmetry"),
+        "same drops" => Some("drops"),
         _ => None,
     }
 }
@@ -47,56 +47,38 @@ fn parasitic(rule: &[u8]) -> Option<&'static str> {
 /// group's value must reach (`_LEAST`).
 const LEAST: [&str; 1] = ["non-minimum size"];
 
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
 /// How `known_violations` names a group's rule for the check (`item`):
 /// "M1/M2: dummies".
-pub fn item(group: &[u8], rule: &[u8]) -> Bytes {
-    cat(&[group, b": ", rule])
+pub fn item(group: &str, rule: &str) -> String {
+    format!("{group}: {rule}")
 }
 
 /// Rules listed, each with why, by group, in the order first listed.
-pub type Rules = Vec<(Bytes, Vec<(Bytes, Bytes)>)>;
-
-/// Where `needle` is last in `haystack`, as `str.rpartition` finds it.
-fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).rposition(|w| w == needle)
-}
+pub type Rules = Vec<(String, Vec<(String, String)>)>;
 
 /// Matching entries, each its item and why, by normalized group name, then
 /// rule (`rules_of`): a ValueError's words of an item that isn't a group
 /// and a rule, or a group's rule listed twice.
-pub fn rules_of(entries: &[(Bytes, Bytes)]) -> Result<Rules, Bytes> {
+pub fn rules_of(entries: &[(String, String)]) -> Result<Rules, String> {
     let mut known: Rules = Vec::new();
-    let mut at: HashMap<Bytes, usize> = HashMap::new();
-    let mut listed_rules: Vec<HashSet<Bytes>> = Vec::new();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    let mut listed_rules: Vec<HashSet<String>> = Vec::new();
     for (listed, why) in entries {
-        let Some(split) = rfind(listed, b": ") else {
-            return Err(cat(&[
-                CHECK.as_bytes(),
-                b" lists ",
-                listed,
-                b", which isn't a matched group and a rule",
-            ]));
+        let Some((raw_group, rule)) = listed.rsplit_once(": ") else {
+            return Err(format!(
+                "{CHECK} lists {listed}, which isn't a matched group and a rule"
+            ));
         };
-        let rule = &listed[split + 2..];
-        let group = normal_name(&listed[..split]);
+        let group = normal_name(raw_group);
         let k = *at.entry(group.clone()).or_insert_with(|| {
             known.push((group.clone(), Vec::new()));
             listed_rules.push(HashSet::new());
             known.len() - 1
         });
-        if !listed_rules[k].insert(rule.to_vec()) {
-            return Err(cat(&[
-                CHECK.as_bytes(),
-                b" lists ",
-                &item(&group, rule),
-                b" twice",
-            ]));
+        if !listed_rules[k].insert(rule.to_string()) {
+            return Err(format!("{CHECK} lists {} twice", item(&group, rule)));
         }
-        known[k].1.push((rule.to_vec(), why.clone()));
+        known[k].1.push((rule.to_string(), why.clone()));
     }
     Ok(known)
 }
@@ -106,101 +88,78 @@ pub fn rules_of(entries: &[(Bytes, Bytes)]) -> Result<Rules, Bytes> {
 /// listed rule's why, by its group's index and its own.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
-    Unknown(Bytes),
-    Known(usize, usize, Bytes),
+    Unknown(String),
+    Known(usize, usize, String),
 }
 
-/// Whether the str of `text`'s code points is empty or Python's spaces
-/// alone: `not text.strip()`.
-fn blank(text: &[u8]) -> bool {
-    listing::code_points(text)
-        .into_iter()
-        .all(|p| char::from_u32(p).is_some_and(is_space))
+/// Whether `text` is empty or Python's spaces alone: `not text.strip()`.
+fn blank(text: &str) -> bool {
+    text.chars().all(is_space)
 }
 
 /// The rules that `known` lists in `report`, by group, its members in any
-/// order, then rule, each the code points of a str, and the entries that
-/// name nothing measured (`mark_known`).
-pub fn mark_known(report: &Report, known: &[(Bytes, Vec<(Bytes, Bytes)>)]) -> Vec<Mark> {
+/// order, then rule, and the entries that name nothing measured
+/// (`mark_known`).
+pub fn mark_known(report: &Report, known: &[(String, Vec<(String, String)>)]) -> Vec<Mark> {
     let mut marks = Vec::new();
     // The last group of a name, as a dict of them keeps it.
-    let entries: HashMap<&[u8], usize> = report
+    let entries: HashMap<&str, usize> = report
         .groups
         .iter()
         .enumerate()
-        .map(|(k, g)| (g.name.as_bytes(), k))
+        .map(|(k, g)| (g.name.as_str(), k))
         .collect();
-    let mut names: Vec<&(Bytes, Vec<(Bytes, Bytes)>)> = known.iter().collect();
-    names.sort_by_cached_key(|(name, _)| listing::code_points(name));
+    let mut names: Vec<&(String, Vec<(String, String)>)> = known.iter().collect();
+    names.sort_by(|(a, _), (b, _)| a.cmp(b));
     for (name, rules) in names {
         let group = normal_name(name);
-        let entry = entries.get(group.as_slice()).copied();
-        let mut rules: Vec<&(Bytes, Bytes)> = rules.iter().collect();
-        rules.sort_by_cached_key(|(rule, why)| {
-            (listing::code_points(rule), listing::code_points(why))
-        });
+        let entry = entries.get(group.as_str()).copied();
+        let mut rules: Vec<&(String, String)> = rules.iter().collect();
+        rules.sort();
         for (rule, why) in rules {
-            let listed = cat(&[&item(&group, rule), b" for ", CHECK.as_bytes()]);
+            let listed = format!("{} for {CHECK}", item(&group, rule));
             let Some(k) = entry else {
-                marks.push(Mark::Unknown(cat(&[
-                    &listed,
-                    b", but ",
-                    &group,
-                    b" is no matched group of ",
-                    report.cell.as_bytes(),
-                ])));
+                marks.push(Mark::Unknown(format!(
+                    "{listed}, but {group} is no matched group of {}",
+                    report.cell
+                )));
                 continue;
             };
             let g = &report.groups[k];
             if !g.unchecked.is_empty() {
-                marks.push(Mark::Unknown(cat(&[
-                    &listed,
-                    b", but ",
-                    &group,
-                    b" isn't checked: ",
-                    g.unchecked.as_bytes(),
-                ])));
+                marks.push(Mark::Unknown(format!(
+                    "{listed}, but {group} isn't checked: {}",
+                    g.unchecked
+                )));
             } else if let Some(check) = parasitic(rule) {
-                let named: Bytes = if check == "drops" {
-                    cat(&[b" as ", &group])
+                let named = if check == "drops" {
+                    format!(" as {group}")
                 } else {
-                    Vec::new()
+                    String::new()
                 };
-                marks.push(Mark::Unknown(cat(&[
-                    &listed,
-                    b", which the symmetry test checks: list it under ",
-                    check.as_bytes(),
-                    &named,
-                ])));
+                marks.push(Mark::Unknown(format!(
+                    "{listed}, which the symmetry test checks: list it under {check}{named}"
+                )));
             } else if !is_rule(rule) {
-                marks.push(Mark::Unknown(cat(&[
-                    &listed,
-                    b", but ",
-                    listing::repr(rule).as_bytes(),
-                    b" is no rule of the check's (see matching_rules.RULES)",
-                ])));
-            } else if let Some(r) = g.rules.iter().position(|r| r.rule.as_bytes() == rule) {
+                marks.push(Mark::Unknown(format!(
+                    "{listed}, but {} is no rule of the check's (see matching_rules.RULES)",
+                    python_format::repr(rule)
+                )));
+            } else if let Some(r) = g.rules.iter().position(|r| r.rule == *rule) {
                 let inapplicable = &g.rules[r].inapplicable;
                 if !inapplicable.is_empty() {
-                    marks.push(Mark::Unknown(cat(&[
-                        &listed,
-                        b", which doesn't apply to ",
-                        &group,
-                        b": ",
-                        inapplicable.as_bytes(),
-                    ])));
+                    marks.push(Mark::Unknown(format!(
+                        "{listed}, which doesn't apply to {group}: {inapplicable}"
+                    )));
                 } else if blank(why) {
-                    marks.push(Mark::Unknown(cat(&[&listed, b", with no reason"])));
+                    marks.push(Mark::Unknown(format!("{listed}, with no reason")));
                 } else {
                     marks.push(Mark::Known(k, r, why.clone()));
                 }
             } else {
-                marks.push(Mark::Unknown(cat(&[
-                    &listed,
-                    b", which ",
-                    &group,
-                    b"'s intents don't ask for",
-                ])));
+                marks.push(Mark::Unknown(format!(
+                    "{listed}, which {group}'s intents don't ask for"
+                )));
             }
         }
     }
@@ -244,37 +203,34 @@ pub struct Taking {
 /// each problem once (`as_taken`): a rule whose estimate it declines is
 /// dropped; one whose estimate it gives its own figure for is held to it;
 /// the level met is recomputed by what is left.
-pub fn as_taken(report: &Report, taken: &Taken) -> (Vec<Bytes>, Vec<Taking>) {
+pub fn as_taken(report: &Report, taken: &Taken) -> (Vec<String>, Vec<Taking>) {
     let mut held: Dict<bool> = Dict::new();
     for e in &report.estimated {
-        held.set(e.estimate.as_bytes(), e.held != 0);
+        held.set(&e.estimate, e.held != 0);
     }
-    let mut problems = listing::stale(taken, &held, CHECK.as_bytes(), report.pdk.as_bytes());
+    let mut problems = listing::stale(taken, &held, CHECK, &report.pdk);
     let mut groups = Vec::with_capacity(report.groups.len());
     for group in &report.groups {
         let mut taking = Taking::default();
         let mut dropped: Vec<&str> = Vec::new();
         for (at, rule) in group.rules.iter().enumerate() {
-            if taken.declined.contains(rule.estimate.as_bytes()) {
+            if taken.declined.contains(&rule.estimate) {
                 dropped.push(&rule.rule);
                 continue;
             }
             let figure = taken
                 .figures
-                .get(rule.estimate.as_bytes())
-                .and_then(|given| given.get(b""));
+                .get(&rule.estimate)
+                .and_then(|given| given.get(""));
             if let Some(&figure) = figure.filter(|_| LEAST.contains(&rule.rule.as_str())) {
                 if is_close(figure, rule.limit, 1e-9) {
-                    problems.push(
-                        format!(
-                            "the target gives {}'s own figure, {}, on {}: a block overrides an \
-                             estimate with a figure of its own, or takes it",
-                            rule.estimate,
-                            format_g(figure),
-                            report.pdk
-                        )
-                        .into_bytes(),
-                    );
+                    problems.push(format!(
+                        "the target gives {}'s own figure, {}, on {}: a block overrides an \
+                         estimate with a figure of its own, or takes it",
+                        rule.estimate,
+                        format_g(figure),
+                        report.pdk
+                    ));
                 }
                 taking.changes.push(Change {
                     at,
@@ -313,20 +269,19 @@ pub const NOT_AN_INDEX: &str = "list indices must be integers";
 pub const INDEX_ERROR: &str = "IndexError";
 pub const TYPE_ERROR: &str = "TypeError";
 pub const VALUE_ERROR: &str = "ValueError";
-pub const UNICODE_ENCODE_ERROR: &str = "UnicodeEncodeError";
 
-/// What the Python raised: its class and words, the code points of a str,
-/// in the form of answers_reading's `Raised`, so that a caller writes the
-/// last line of Python's traceback, "<class>: <words>", without guessing
-/// the class from the words.
+/// What the Python raised: its class and words, in the form of
+/// answers_reading's `Raised`, so that a caller writes the last line of
+/// Python's traceback, "<class>: <words>", without guessing the class from
+/// the words.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Raised {
     pub class: &'static str,
-    pub words: Bytes,
+    pub words: String,
 }
 
 impl Raised {
-    fn new(class: &'static str, words: impl Into<Bytes>) -> Raised {
+    fn new(class: &'static str, words: impl Into<String>) -> Raised {
         Raised {
             class,
             words: words.into(),
@@ -334,46 +289,11 @@ impl Raised {
     }
 
     /// The class and the words that the Python's exception prints, the
-    /// last line of its traceback, "<class>: <words>": the words a str's
-    /// code points, which may hold a lone surrogate (every judge crate's
+    /// last line of its traceback, "<class>: <words>" (every judge crate's
     /// `Raised` gives them by this accessor).
-    pub fn python(&self) -> (&'static str, Bytes) {
+    pub fn python(&self) -> (&'static str, String) {
         (self.class, self.words.clone())
     }
-}
-
-/// `words`, the code points of a str, as the str that a message's string
-/// field takes; else the UnicodeEncodeError that the message raises of a
-/// str with a lone surrogate, as CPython's UTF-8 encoder words it, of the
-/// first run of surrogates: "'utf-8' codec can't encode character
-/// '\udcff' in position 0: surrogates not allowed", or "... characters in
-/// position 2-3: ...".
-fn encoded(words: &[u8]) -> Result<String, Raised> {
-    if let Ok(text) = std::str::from_utf8(words) {
-        return Ok(text.to_string());
-    }
-    let points = listing::code_points(words);
-    let surrogate = |p: &u32| (0xD800..=0xDFFF).contains(p);
-    let start = points.iter().position(surrogate).unwrap_or(0);
-    let run = points[start..]
-        .iter()
-        .take_while(|p| surrogate(p))
-        .count()
-        .max(1);
-    let words = if run == 1 {
-        format!(
-            "'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates \
-             not allowed",
-            points.get(start).copied().unwrap_or(0)
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
-             allowed",
-            start + run - 1
-        )
-    };
-    Err(Raised::new(UNICODE_ENCODE_ERROR, words))
 }
 
 /// `at` as an index of a message's repeated field of `len` items, as
@@ -460,21 +380,17 @@ pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), Raised
 ///   `NOT_AN_INDEX` (`index`); else past the report's groups: an
 ///   IndexError, `OUT_OF_RANGE`; then, of its group, a rule's index alike,
 ///   past `isize::MAX` a TypeError, past the group's rules an IndexError,
-///   as the Python indexes the groups before the rules; that mark not set;
-/// - a mark whose words are a str with a lone surrogate, which no report's
-///   or listing's str is: the UnicodeEncodeError that the message raises of
-///   it (`encoded`), that mark not set, an index's refusal first, as the
-///   Python reaches the rule before it sets its str.
+///   as the Python indexes the groups before the rules; that mark not set.
 pub fn apply_known(report: &mut Report, marks: &[Mark]) -> Result<(), Raised> {
     for mark in marks {
         match mark {
-            Mark::Unknown(words) => report.unknown.push(encoded(words)?),
+            Mark::Unknown(words) => report.unknown.push(words.clone()),
             Mark::Known(group, rule, why) => {
                 let at = index(*group, report.groups.len())?;
                 let group = &mut report.groups[at];
                 let at = index(*rule, group.rules.len())?;
                 let rule = &mut group.rules[at];
-                rule.known = encoded(why)?;
+                rule.known = why.clone();
             }
         }
     }

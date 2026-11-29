@@ -75,10 +75,6 @@ fn report(rules: Vec<Rule>, sources: &[i32]) -> DrcReport {
     }
 }
 
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8(bytes.to_vec()).unwrap()
-}
-
 fn cut(layer: &str, r: Rect) -> Shape {
     Shape {
         layer: layer.into(),
@@ -106,7 +102,7 @@ fn pad_marker() -> Violation {
 
 fn pad_finding(v: &Violation, source: i64) -> Finding<'_> {
     Finding {
-        output: b"DMF.5_Via1_Metal1",
+        output: "DMF.5_Via1_Metal1",
         violation: v,
         source,
     }
@@ -202,24 +198,24 @@ fn counts_and_places() {
     );
     let findings = [
         Finding {
-            output: b"O2",
+            output: "O2",
             violation: &a,
             source: 0,
         },
         Finding {
-            output: b"O1",
+            output: "O1",
             violation: &b,
             source: 0,
         },
         Finding {
-            output: b"O2",
+            output: "O2",
             violation: &b,
             source: 0,
         },
     ];
-    assert_eq!(output_counts(&findings), [(&b"O2"[..], 2), (&b"O1"[..], 1)]);
+    assert_eq!(output_counts(&findings), [("O2", 2), ("O1", 1)]);
     assert_eq!(
-        text(&places(&findings)),
+        places(&findings),
         "O1: m r v; O2: a r v; O2: m r v; O2: z r v"
     );
 }
@@ -231,7 +227,7 @@ fn a_width_is_stated_where_every_drawing_that_meets_it_states_it() {
         place("top", Some(bounds(0, 0, 10, 2))),
     ]);
     let f = Finding {
-        output: b"DFM.2_Metal2",
+        output: "DFM.2_Metal2",
         violation: &v,
         source: 2,
     };
@@ -318,7 +314,7 @@ fn an_end_s_reasons() {
     assert_eq!(stated_pad_why(&f, Some(&signoff)), "kept short");
     // A statement on another layer explains nothing.
     let other = Finding {
-        output: b"DMF.5_Via2_Metal1",
+        output: "DMF.5_Via2_Metal1",
         ..f
     };
     assert_eq!(stated_pad_why(&other, Some(&signoff)), "");
@@ -360,14 +356,12 @@ fn ends_that_no_marker_flags() {
 
 #[test]
 fn python_s_lower_case() {
-    assert_eq!(text(&python_lower("Via1".as_bytes())), "via1");
-    // A character that Python 3.12's Unicode has no lower case of, and a
-    // lone surrogate, as they are.
-    assert_eq!(python_lower("\u{A7CB}A".as_bytes()), "\u{A7CB}a".as_bytes());
-    assert_eq!(python_lower(b"\xed\xb2\x80A"), b"\xed\xb2\x80a");
+    assert_eq!(python_lower("Via1"), "via1");
+    // A character that Python 3.12's Unicode has no lower case of, as it is.
+    assert_eq!(python_lower("\u{A7CB}A"), "\u{A7CB}a");
     // A final sigma by its context.
-    assert_eq!(text(&python_lower("ΣΑΣ".as_bytes())), "σας");
-    assert_eq!(text(&python_lower("İ".as_bytes())), "i\u{307}");
+    assert_eq!(python_lower("ΣΑΣ"), "σας");
+    assert_eq!(python_lower("İ"), "i\u{307}");
 }
 
 fn output(name: Option<&str>, count: Option<i32>) -> GuidelineOutput {
@@ -389,7 +383,7 @@ fn decline(name: &str, why: &str, outputs: Vec<GuidelineOutput>) -> ExtractedGui
 
 #[test]
 fn a_file_s_declines_and_their_refusals() {
-    let path = b"p\xed\xb2\x80";
+    let path = "p/α";
     let good = decline("G4", "w", vec![output(Some("o"), Some(2))]);
     assert_eq!(
         declines(path, std::slice::from_ref(&good), &[]).unwrap(),
@@ -420,7 +414,7 @@ fn a_file_s_declines_and_their_refusals() {
             "measured route capacitance".to_string()
         )]
     );
-    let refused = |entries: Vec<ExtractedGuideline>, earlier: &[&str]| -> Bytes {
+    let refused = |entries: Vec<ExtractedGuideline>, earlier: &[&str]| -> String {
         declines(path, &entries, earlier).unwrap_err()
     };
     assert_eq!(
@@ -428,26 +422,26 @@ fn a_file_s_declines_and_their_refusals() {
             vec![decline("\u{3000}", "w", vec![output(Some("o"), Some(1))])],
             &[]
         ),
-        b"invalid guideline decline in p\xed\xb2\x80: '\\u3000'".to_vec()
+        "invalid guideline decline in p/α: '\\u3000'"
     );
     assert_eq!(
         refused(
             vec![decline("G4", " ", vec![output(Some("o"), Some(1))])],
             &[]
         ),
-        b"invalid guideline decline in p\xed\xb2\x80: 'G4'".to_vec()
+        "invalid guideline decline in p/α: 'G4'"
     );
     assert_eq!(
         refused(vec![decline("G4", "w", vec![])], &[]),
-        b"invalid guideline decline in p\xed\xb2\x80: 'G4'".to_vec()
+        "invalid guideline decline in p/α: 'G4'"
     );
     assert_eq!(
         refused(vec![good.clone()], &["G4"]),
-        b"duplicate guideline decline: G4".to_vec()
+        "duplicate guideline decline: G4"
     );
     assert_eq!(
         refused(vec![good.clone(), good.clone()], &[]),
-        b"duplicate guideline decline: G4".to_vec()
+        "duplicate guideline decline: G4"
     );
     for (bad, words) in [
         (output(None, Some(1)), "=1"),
@@ -461,11 +455,7 @@ fn a_file_s_declines_and_their_refusals() {
                 vec![decline("G4", "w", vec![output(Some("o"), Some(1)), bad])],
                 &[]
             ),
-            [
-                &b"invalid guideline output count for G4 in p\xed\xb2\x80: "[..],
-                words.as_bytes()
-            ]
-            .concat()
+            format!("invalid guideline output count for G4 in p/α: {words}")
         );
     }
 }
@@ -496,7 +486,7 @@ fn scope_counts_markers_outside_the_intent_and_disagreements() {
         matched_cut_guidelines: vec![judged(3, 0), judged(3, 1)],
         ..Default::default()
     };
-    let (outside, errors) = scope(&found, &signoff, &[b"MC.1"]).unwrap();
+    let (outside, errors) = scope(&found, &signoff, &["MC.1"]).unwrap();
     assert_eq!(outside, [("MC.1", 3)]);
     assert_eq!(
         errors,
@@ -517,21 +507,17 @@ fn the_verdict_s_words() {
     );
     let package = Package::default();
     let words = |accepted: &Accepted<'_>, signoff: Option<&SignoffReport>| -> Vec<String> {
-        problems(&found, accepted, package, signoff)
-            .unwrap()
-            .iter()
-            .map(|w| text(w))
-            .collect()
+        problems(&found, accepted, package, signoff).unwrap()
     };
     assert_eq!(
-        words(&[(b"G4", vec![(b"G4_a", 2)])], None),
+        words(&[("G4", vec![("G4_a", 2)])], None),
         ["G5: 1 undeclined guideline finding(s): G5_a: top r v"]
     );
     assert_eq!(
         words(
             &[
-                (b"G4", vec![(b"G4_a", 1), (b"G4_b", 1)]),
-                (b"G5", vec![(b"G5_a", 1)])
+                ("G4", vec![("G4_a", 1), ("G4_b", 1)]),
+                ("G5", vec![("G5_a", 1)])
             ],
             None
         ),
@@ -544,9 +530,9 @@ fn the_verdict_s_words() {
     assert_eq!(
         words(
             &[
-                (b"G4", vec![(b"G4_a", 2)]),
-                (b"G5", vec![(b"G5_a", 1)]),
-                (b"G6", vec![])
+                ("G4", vec![("G4_a", 2)]),
+                ("G5", vec![("G5_a", 1)]),
+                ("G6", vec![])
             ],
             None
         ),
@@ -572,7 +558,7 @@ fn the_verdict_s_words() {
         ],
         ..Default::default()
     };
-    let declined: &Accepted<'_> = &[(b"G4", vec![(b"G4_a", 2)]), (b"G5", vec![(b"G5_a", 1)])];
+    let declined: &Accepted<'_> = &[("G4", vec![("G4_a", 2)]), ("G5", vec![("G5_a", 1)])];
     assert_eq!(
         words(declined, Some(&signoff)),
         [
@@ -582,26 +568,26 @@ fn the_verdict_s_words() {
              recorded outcome or decline: top n m1 at (3, 4) nm",
         ]
     );
-    let with_g13 = |counts: Vec<(&'static [u8], i64)>| -> Vec<Pinned<'static>> {
+    let with_g13 = |counts: Vec<(&'static str, i64)>| -> Vec<Pinned<'static>> {
         vec![
-            (b"G4", vec![(b"G4_a", 2)]),
-            (b"G5", vec![(b"G5_a", 1)]),
-            (b"G13", counts),
+            ("G4", vec![("G4_a", 2)]),
+            ("G5", vec![("G5_a", 1)]),
+            ("G13", counts),
         ]
     };
     assert_eq!(
         words(
             &with_g13(vec![
-                (b"G13_m1", 1),
-                (b"G13_space_m1", 1),
-                (b"G13_other_m1", 1)
+                ("G13_m1", 1),
+                ("G13_space_m1", 1),
+                ("G13_other_m1", 1)
             ]),
             Some(&signoff)
         ),
         Vec::<String>::new()
     );
     assert_eq!(
-        words(&with_g13(vec![(b"G13_m1", 1)]), Some(&signoff)),
+        words(&with_g13(vec![("G13_m1", 1)]), Some(&signoff)),
         [
             "G13: findings differ from the block's pinned output counts {'G13_m1': 1}; found \
           {'G13_m1': 1, 'G13_space_m1': 1, 'G13_other_m1': 1}"
@@ -620,7 +606,7 @@ fn end_pads_by_their_landings_provenance() {
         )],
         &[0, 1, 2],
     );
-    let end_pads: &[&[u8]] = &[b"DMF.5"];
+    let end_pads: &[&str] = &["DMF.5"];
     let package = Package {
         end_pads,
         ..Package::default()
@@ -629,11 +615,7 @@ fn end_pads_by_their_landings_provenance() {
         end_pads: vec![end("top", "a")],
         ..Default::default()
     };
-    let words: Vec<String> = problems(&found, &[], package, Some(&signoff))
-        .unwrap()
-        .iter()
-        .map(|w| text(w))
-        .collect();
+    let words = problems(&found, &[], package, Some(&signoff)).unwrap();
     assert_eq!(
         words,
         [
@@ -652,11 +634,7 @@ fn end_pads_by_their_landings_provenance() {
         end_pads: vec![far],
         ..Default::default()
     };
-    let words: Vec<String> = problems(&found, &[], package, Some(&signoff))
-        .unwrap()
-        .iter()
-        .map(|w| text(w))
-        .collect();
+    let words = problems(&found, &[], package, Some(&signoff)).unwrap();
     assert_eq!(
         words[0],
         "DMF.5: 1 end(s) that G13's end-pad pass left without a pad, where the deck finds \
@@ -732,21 +710,14 @@ fn a_decline_s_outputs_sorted_and_its_counts_in_any_order() {
         &[2, 2, 2],
     );
     let words = |accepted: &Accepted<'_>| -> Vec<String> {
-        problems(&found, accepted, Package::default(), None)
-            .unwrap()
-            .iter()
-            .map(|w| text(w))
-            .collect()
+        problems(&found, accepted, Package::default(), None).unwrap()
     };
     assert_eq!(
-        words(&[(b"G4", vec![(b"G4_a", 1), (b"G4_b", 2)])]),
+        words(&[("G4", vec![("G4_a", 1), ("G4_b", 2)])]),
         Vec::<String>::new()
     );
     assert_eq!(
-        words(&[(
-            b"G4",
-            vec![(b"G4_a", 1), (b"G4_b", 2), (b"z", 1), (b"y", 1)]
-        )]),
+        words(&[("G4", vec![("G4_a", 1), ("G4_b", 2), ("z", 1), ("y", 1)])]),
         [
             "y is not an output of G4",
             "z is not an output of G4",
@@ -763,20 +734,11 @@ fn a_decline_s_outputs_sorted_and_its_counts_in_any_order() {
 /// case-ignorable; a combining acute is skipped by both.
 #[test]
 fn a_final_sigma_by_python_s_unicode() {
-    let lower = |text: &str| text_of_lower(text);
-    assert_eq!(lower("AΣ\u{897}A"), "aς\u{897}a");
-    assert_eq!(lower("AΣ\u{301}"), "aς\u{301}");
-    assert_eq!(lower("AΣ\u{301}B"), "aσ\u{301}b");
-    assert_eq!(lower("\u{301}Σ"), "\u{301}σ");
-    assert_eq!(lower("ΣΣ"), "σς");
-}
-
-fn text_of_lower(text: &str) -> String {
-    text_bytes(&python_lower(text.as_bytes()))
-}
-
-fn text_bytes(bytes: &[u8]) -> String {
-    String::from_utf8(bytes.to_vec()).unwrap()
+    assert_eq!(python_lower("AΣ\u{897}A"), "aς\u{897}a");
+    assert_eq!(python_lower("AΣ\u{301}"), "aς\u{301}");
+    assert_eq!(python_lower("AΣ\u{301}B"), "aσ\u{301}b");
+    assert_eq!(python_lower("\u{301}Σ"), "\u{301}σ");
+    assert_eq!(python_lower("ΣΣ"), "σς");
 }
 
 // The cases that guidelines_test.py held of the verdict through the binding,
@@ -784,10 +746,10 @@ fn text_bytes(bytes: &[u8]) -> String {
 // gf180mcuD's package guidelines, as its sign-off file names them
 // (package_guidelines).
 
-const GF_MATCHED: &[&[u8]] = &[b"CO.6iii", b"V1.3iii", b"V1.4iii"];
-const GF_JUDGED: &[&[u8]] = &[b"CO.6iii", b"V1.3iii", b"V1.4iii", b"DMF.3"];
-const GF_RELAXED_WIDTHS: &[&[u8]] = &[b"DFM.2"];
-const GF_END_PADS: &[&[u8]] = &[b"DMF.5"];
+const GF_MATCHED: &[&str] = &["CO.6iii", "V1.3iii", "V1.4iii"];
+const GF_JUDGED: &[&str] = &["CO.6iii", "V1.3iii", "V1.4iii", "DMF.3"];
+const GF_RELAXED_WIDTHS: &[&str] = &["DFM.2"];
+const GF_END_PADS: &[&str] = &["DMF.5"];
 
 /// A marker's place over (x, 0) to (x + 1, 1) in the cell `top`, as the
 /// package writes a polygon's.
@@ -837,8 +799,8 @@ fn gf_words(
     found: &DrcReport,
     accepted: &Accepted<'_>,
     signoff: Option<&SignoffReport>,
-    relaxed_widths: &[&[u8]],
-    end_pads: &[&[u8]],
+    relaxed_widths: &[&str],
+    end_pads: &[&str],
 ) -> Vec<String> {
     let package = Package {
         judged: GF_JUDGED,
@@ -846,11 +808,7 @@ fn gf_words(
         relaxed_widths,
         end_pads,
     };
-    problems(found, accepted, package, signoff)
-        .unwrap()
-        .iter()
-        .map(|w| text(w))
-        .collect()
+    problems(found, accepted, package, signoff).unwrap()
 }
 
 /// The verdict's words of `found` by gf180mcuD's package guidelines.
@@ -937,7 +895,7 @@ fn findings_are_grouped_by_the_report_s_guideline_id() {
 #[test]
 fn a_decline_pins_outputs_of_its_guideline() {
     let found = gf_report("DFM.2_Metal3", &[BLOCK]);
-    let words = gf(&found, &[(b"DFM.2", vec![(b"DMF.5_Via1_Metal1", 1)])], None).join(" ");
+    let words = gf(&found, &[("DFM.2", vec![("DMF.5_Via1_Metal1", 1)])], None).join(" ");
     assert!(
         words.contains("DMF.5_Via1_Metal1 is not an output of DFM.2"),
         "{words}"
@@ -969,7 +927,7 @@ fn a_pdk_without_g13_s_guidelines_judges_none_as_g13_s() {
 #[test]
 fn g13_s_judgement_under_the_pdk_s_ids() {
     let signoff = stated();
-    let (widths, pads): (&[&[u8]], &[&[u8]]) = (&[b"XW.1"], &[b"XP.5"]);
+    let (widths, pads): (&[&str], &[&str]) = (&["XW.1"], &["XP.5"]);
     let width = gf_report("XW.1_Metal3", &[BLOCK]);
     let pad = gf_report("XP.5_Via1_Metal1", &[BLOCK]);
     assert_eq!(gf_words(&width, &[], Some(&signoff), widths, pads), none());
@@ -990,7 +948,7 @@ fn g13_s_judgement_under_the_pdk_s_ids() {
 #[test]
 fn a_decline_pins_each_output_count() {
     let mut found = gf_report("DFM.2_Metal3", &[BLOCK]);
-    let accepted: &Accepted<'_> = &[(b"DFM.2", vec![(b"DFM.2_Metal3", 1)])];
+    let accepted: &Accepted<'_> = &[("DFM.2", vec![("DFM.2_Metal3", 1)])];
     assert_eq!(gf(&found, accepted, None), none());
     found.guidelines[0].violations.push(violation(vec![Place {
         cell: "top".into(),
@@ -1388,9 +1346,9 @@ fn a_g13_finding_needs_a_statement_an_outcome_or_a_decline() {
     };
     let words = gf(&found, &[], Some(&signoff)).join(" ");
     assert!(words.contains("G13: 1 line(s) with room"), "{words}");
-    let declined: &Accepted<'_> = &[(b"G13", vec![(b"G13_m3", 1)])];
+    let declined: &Accepted<'_> = &[("G13", vec![("G13_m3", 1)])];
     assert_eq!(gf(&found, declined, Some(&signoff)), none());
-    let words = gf(&found, &[(b"G13", vec![(b"G13_m3", 2)])], Some(&signoff)).join(" ");
+    let words = gf(&found, &[("G13", vec![("G13_m3", 2)])], Some(&signoff)).join(" ");
     assert!(words.contains("differ"), "{words}");
     for statement in ["least_widths", "outcome"] {
         signoff.g13_lines[0].statement = statement.into();
@@ -1428,7 +1386,7 @@ fn g13_s_end_caps_and_enclosures_count_by_kind() {
         words.contains("G13: 1 gate end cap(s) with room"),
         "{words}"
     );
-    let declined: &Accepted<'_> = &[(b"G13", vec![(b"G13_end_cap_poly", 1)])];
+    let declined: &Accepted<'_> = &[("G13", vec![("G13_end_cap_poly", 1)])];
     assert_eq!(gf(&found, declined, Some(&signoff)), none());
     signoff.g13_lines[0].statement = "least_end_caps".into();
     signoff.g13_lines[0].why = "measured gate load".into();
@@ -1498,13 +1456,9 @@ fn the_matched_cuts_scope_counts_findings_outside_the_intent() {
 fn the_redundant_cuts_deck_is_evidence_for_ledare_s_judge() {
     let found = gf_report("DMF.3_Via1", &[UNKNOWN]);
     assert_eq!(gf(&found, &[], None), none());
-    let words = gf(&found, &[(b"DMF.3", vec![(b"DMF.3_Via1", 1)])], None).join(" ");
+    let words = gf(&found, &[("DMF.3", vec![("DMF.3_Via1", 1)])], None).join(" ");
     assert!(words.contains("decline has no findings"), "{words}");
-    let words: Vec<String> = problems(&found, &[], Package::default(), None)
-        .unwrap()
-        .iter()
-        .map(|w| text(w))
-        .collect();
+    let words = problems(&found, &[], Package::default(), None).unwrap();
     assert!(words.join(" ").contains("undeclined"), "{words:?}");
 }
 
@@ -1560,7 +1514,7 @@ fn a_dfm2_marker_s_waiver_by_each_drawing_s_records() {
     let marker = |r: drc_proto::drc::Rect| violation(vec![place("top", Some(r))]);
     let waived = |v: &Violation, signoff: &SignoffReport| {
         let finding = Finding {
-            output: b"DFM.2_Metal1",
+            output: "DFM.2_Metal1",
             violation: v,
             source: BLOCK,
         };

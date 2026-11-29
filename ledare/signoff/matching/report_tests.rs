@@ -1928,15 +1928,15 @@ fn reference_groups<'p>(tree: &Tree, package: &'p Package) -> Result<Vec<Group<'
             let rules = (properties.iter())
                 .map(|&p| rule_of(p).ok_or_else(|| raised("KeyError", &p.to_string())))
                 .collect::<Result<Vec<_>, Fault>>()?;
-            let named: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
-            let name = group_name(path.as_bytes(), &named);
+            let named: Vec<&str> = members.iter().map(String::as_str).collect();
+            let name = group_name(&path, &named);
             found.push(Group {
                 path: path.clone(),
                 module,
                 members,
                 level,
                 rules,
-                name: String::from_utf8_lossy(&name).into_owned(),
+                name,
             });
         }
     }

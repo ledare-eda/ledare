@@ -6,12 +6,6 @@ use symmetry_report_rust_proto::ledare::{MirrorComparison, SymmetryMismatch};
 
 use super::*;
 
-fn words(all: &[Bytes]) -> Vec<String> {
-    all.iter()
-        .map(|w| String::from_utf8(w.clone()).unwrap())
-        .collect()
-}
-
 fn rule(name: &str, shortfalls: usize) -> Rule {
     Rule {
         rule: name.into(),
@@ -55,27 +49,21 @@ fn report() -> Report {
     }
 }
 
-fn pairs(all: &[(&str, &str)]) -> Vec<(Bytes, Bytes)> {
+fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
     all.iter()
-        .map(|(a, b)| (a.as_bytes().to_vec(), b.as_bytes().to_vec()))
+        .map(|(a, b)| ((*a).to_string(), (*b).to_string()))
         .collect()
 }
 
 #[test]
 fn a_group_s_name_keeps_its_path() {
-    assert_eq!(group_name(b"X1:M2/M1"), b"X1:M1/M2".to_vec());
-    assert_eq!(group_name(b"M10/M9"), b"M9/M10".to_vec());
+    assert_eq!(group_name("X1:M2/M1"), "X1:M1/M2");
+    assert_eq!(group_name("M10/M9"), "M9/M10");
     // A colon before no path stays, as `rpartition` keeps it.
-    assert_eq!(group_name(b":M2/M1"), b":M1/M2".to_vec());
-    assert_eq!(
-        group_name("M1/\u{b2}".as_bytes()),
-        "M1/\u{b2}".as_bytes().to_vec()
-    );
-    let long = format!("M{}/M2", "1".repeat(4301)).into_bytes();
-    assert_eq!(
-        group_name(&long),
-        format!("M2/M{}", "1".repeat(4301)).into_bytes()
-    );
+    assert_eq!(group_name(":M2/M1"), ":M1/M2");
+    assert_eq!(group_name("M1/\u{b2}"), "M1/\u{b2}");
+    let long = format!("M{}/M2", "1".repeat(4301));
+    assert_eq!(group_name(&long), format!("M2/M{}", "1".repeat(4301)));
 }
 
 #[test]
@@ -95,14 +83,14 @@ fn a_listing_by_parasitic_rule_and_drops() {
     assert_eq!(
         found.rules,
         [(
-            (b"M1/M2".to_vec(), b"same coupling".to_vec()),
-            b"b".to_vec()
+            ("M1/M2".to_string(), "same coupling".to_string()),
+            "b".to_string()
         )]
     );
     assert_eq!(found.drops, pairs(&[("M1/M2", "c")]));
     assert_eq!(
         listing_of(&[], &pairs(&[("M2/M1", "c"), ("M1/M2", "d")])),
-        Err(b"drops lists M1/M2 twice".to_vec())
+        Err("drops lists M1/M2 twice".to_string())
     );
 }
 
@@ -123,11 +111,11 @@ fn the_parasitics_their_marks_and_stale_entries() {
         marks,
         [Mark::Mismatch {
             at: 0,
-            why: b"known".to_vec()
+            why: "known".to_string()
         }]
     );
     assert_eq!(
-        words(&found),
+        found,
         [
             "known_violations lists nowhere for symmetry, which names no parasitic that the \
              check compares with its mirror image's in pair",
@@ -141,21 +129,21 @@ fn the_parasitics_their_marks_and_stale_entries() {
 
 #[test]
 fn the_rules_their_marks_and_their_refusals() {
-    let listed = |rule: &str| vec![((b"M2/M1".to_vec(), rule.as_bytes().to_vec()), b"w".to_vec())];
+    let listed = |rule: &str| vec![(("M2/M1".to_string(), rule.to_string()), "w".to_string())];
     let mut marks = Vec::new();
     assert_eq!(
         rule_problems(&report(), &listed(COUPLING), &mut marks),
-        Vec::<Bytes>::new()
+        Vec::<String>::new()
     );
     assert_eq!(
         marks,
         [Mark::Rule {
             group: 0,
             rule: 0,
-            why: b"w".to_vec()
+            why: "w".to_string()
         }]
     );
-    let refused = |rule: &str| words(&rule_problems(&report(), &listed(rule), &mut Vec::new()));
+    let refused = |rule: &str| rule_problems(&report(), &listed(rule), &mut Vec::new());
     assert_eq!(
         refused("dummies")[0],
         "known_violations lists M1/M2: dummies for symmetry, but dummies is a geometric rule, \
@@ -173,7 +161,7 @@ fn the_rules_their_marks_and_their_refusals() {
     );
     // Unlisted, the coupling falls short.
     assert_eq!(
-        words(&rule_problems(&report(), &[], &mut Vec::new())),
+        rule_problems(&report(), &[], &mut Vec::new()),
         [
             "M1/M2: same coupling falls short, which known_violations doesn't list for symmetry on \
           sky130A"
@@ -184,9 +172,9 @@ fn the_rules_their_marks_and_their_refusals() {
 #[test]
 fn the_drops_opt_out_and_its_marks() {
     let mut marks = Vec::new();
-    let found = drops_problems(&report(), &[], b"logic", &mut marks);
+    let found = drops_problems(&report(), &[], "logic", &mut marks);
     assert_eq!(
-        words(&found),
+        found,
         [
             "unchecked names drops ('logic'), but the block's spec declares typical, at which the \
           check takes the drops: remove it from the target's exceptions file, or, where the \
@@ -199,12 +187,12 @@ fn the_drops_opt_out_and_its_marks() {
     let found = drops_problems(
         &stateless,
         &pairs(&[("M2/M1", "w")]),
-        b"no DC state",
+        "no DC state",
         &mut marks,
     );
-    assert_eq!(marks, [Mark::DropsUnchecked(b"no DC state".to_vec())]);
+    assert_eq!(marks, [Mark::DropsUnchecked("no DC state".to_string())]);
     assert_eq!(
-        words(&found),
+        found,
         [
             "known_violations lists M1/M2 for drops, but unchecked says that the drops have nothing \
           to read"
@@ -265,11 +253,11 @@ fn a_parasitic_fails_once_and_a_mismatch_names_its_image() {
     found.mismatches.push(found.mismatches[0].clone());
     found.comparisons[0].mirror = found.mismatches[0].mirror.clone();
     let mut marks = Vec::new();
-    let words_of = words(&parasitic_problems(
+    let words_of = parasitic_problems(
         &found,
         &pairs(&[("capacitance between M2.d and vss", "w")]),
         &mut marks,
-    ));
+    );
     assert_eq!(words_of.len(), 2, "{words_of:?}");
     assert!(words_of[0].starts_with("capacitance between M1.d and vss differs"));
     assert!(
@@ -314,23 +302,23 @@ fn the_marks_are_made_on_the_report() {
         &[
             Mark::Mismatch {
                 at: 0,
-                why: b"known".to_vec(),
+                why: "known".to_string(),
             },
             Mark::Rule {
                 group: 0,
                 rule: 1,
-                why: b"first".to_vec(),
+                why: "first".to_string(),
             },
             Mark::Rule {
                 group: 0,
                 rule: 1,
-                why: b"the drops".to_vec(),
+                why: "the drops".to_string(),
             },
-            Mark::DropsUnchecked(b"no DC state".to_vec()),
+            Mark::DropsUnchecked("no DC state".to_string()),
             Mark::Rule {
                 group: 3,
                 rule: 0,
-                why: b"none".to_vec(),
+                why: "none".to_string(),
             },
         ],
     );
@@ -348,5 +336,5 @@ fn the_marks_are_made_on_the_report() {
     let mut judged = report();
     apply(&mut judged, &marks);
     assert_eq!(judged.mismatches[0].known, "accepted");
-    assert!(problems.is_empty(), "{:?}", words(&problems));
+    assert!(problems.is_empty(), "{problems:?}");
 }

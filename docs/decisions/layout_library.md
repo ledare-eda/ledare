@@ -834,6 +834,19 @@ checks (unending churn for behavior no block build depends on).
   and reason names as UTF-8 `String`/`&str` rather than `surrogatepass`
   `Vec<u8>`, refusing non-UTF-8 Python strings (such as lone surrogates) at the
   `passive_units_extension` PyO3 boundary with `UnicodeEncodeError`.
+- **Sign-off listings, rules, judges, table, and IPC** (`ledare/listing.rs`,
+  `matching_rules`, `catalogue`, `report_files`, `answers_reading`,
+  `pool_reading`, `layout_reading`, `matching_reading`, `guidelines`,
+  `diode_bias_reading`, `electromigration_reading`,
+  `high_voltage_wells_reading`, `hot_carriers_reading`, `poly_currents_reading`,
+  `resistor_currents_reading`, `voltages_reading`, `voltages_words`, `table`,
+  `reading_tests`, `answers_tests`, `listing_arguments.proto`,
+  `shortfalls.proto`, `arguments.py`, `sweep/sweep.py`, and `view/signoff`; step
+  19d-6b): delete `//ledare:python_str_rust` (`Bytes`, `code_points`, `repr`,
+  `text`) and hold all sign-off names, items, reasons, arguments, and
+  diagnostics as UTF-8 `String`/`&str`, refusing non-UTF-8 wire bytes on
+  protobuf decode and lone surrogates in `arguments.py` with
+  `UnicodeEncodeError`.
 - **`reading`'s command line** (`ledare/signoff/reading_tests/command.rs`; step
   19e): read by the sign-off programs' parser (`ledare/signoff/command`, the
   crate `signoff_command`, on `@crates//:lexopt`), which every sign-off program

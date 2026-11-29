@@ -125,7 +125,7 @@ fn worst_plus_n_comes_from_composed_worst_sentence_not_exact_share_grouping() {
     let mut entries: Dict<Entry> = Dict::new();
     for i in 1..=ratios.len() {
         entries.set(
-            format!("M{i}: V_GS").as_bytes(),
+            &format!("M{i}: V_GS"),
             Entry {
                 why: "kickback peak".into(),
                 at_most: Some(1.06),
@@ -133,7 +133,7 @@ fn worst_plus_n_comes_from_composed_worst_sentence_not_exact_share_grouping() {
         );
     }
     let mut listed_entries: Dict<Dict<Entry>> = Dict::new();
-    listed_entries.set(b"voltages", entries);
+    listed_entries.set("voltages", entries);
     let listed = Listed {
         listed_entries,
         ..Listed::default()
@@ -364,28 +364,28 @@ fn diverging_worst_composed_through_voltages_lines() {
 
     let mut entries: Dict<Entry> = Dict::new();
     entries.set(
-        b"M2: V_DS",
+        "M2: V_DS",
         Entry {
             why: "longer clock transition".into(),
             at_most: Some(1.15),
         },
     );
     entries.set(
-        b"M4: forward V_DB",
+        "M4: forward V_DB",
         Entry {
             why: "body diode tail".into(),
             at_most: Some(1.06),
         },
     );
     let mut listed_entries: Dict<Dict<Entry>> = Dict::new();
-    listed_entries.set(b"voltages", entries);
+    listed_entries.set("voltages", entries);
     let mut transient_figures: Dict<TransientFigure> = Dict::new();
     transient_figures.set(
-        b"core",
+        "core",
         TransientFigure {
             peak: 1.35,
             duty: 0.05,
-            why: b"1.8 V core switching transient".to_vec(),
+            why: "1.8 V core switching transient".into(),
         },
     );
     let listed = Listed {
@@ -549,7 +549,7 @@ fn opted_out_drops_line_keeps_checked_by_group_chips_with_levels() {
         ..SymmetryReport::default()
     };
     let mut listed_unchecked: Dict<String> = Dict::new();
-    listed_unchecked.set(b"drops", "a clocked comparator".into());
+    listed_unchecked.set("drops", "a clocked comparator".into());
     let listed_opt_out = Listed {
         listed_unchecked,
         ..Listed::default()
@@ -1032,7 +1032,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
     //    no strip, `bound = "count"`, `counts = "stated single cut"`, `bound_words = ""`.
     let mut cc_entries: Dict<Entry> = Dict::new();
     cc_entries.set(
-        b"M1",
+        "M1",
         Entry {
             why: "narrow source".into(),
             at_most: Some(1.12),
@@ -1040,7 +1040,7 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
     );
     let mut u_entries: Dict<Entry> = Dict::new();
     u_entries.set(
-        b"M7/MD7",
+        "M7/MD7",
         Entry {
             why: "shallow Us".into(),
             at_most: Some(2.0),
@@ -1048,16 +1048,16 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
     );
     let mut rc_entries: Dict<Entry> = Dict::new();
     rc_entries.set(
-        b"vdd: via1",
+        "vdd: via1",
         Entry {
             why: "tight landing".into(),
             at_most: Some(2.0),
         },
     );
     let mut listed_entries: Dict<Dict<Entry>> = Dict::new();
-    listed_entries.set(b"contact_coverage", cc_entries);
-    listed_entries.set(b"u_shaped_diffusion", u_entries);
-    listed_entries.set(b"redundant_cuts", rc_entries);
+    listed_entries.set("contact_coverage", cc_entries);
+    listed_entries.set("u_shaped_diffusion", u_entries);
+    listed_entries.set("redundant_cuts", rc_entries);
     let listed = Listed {
         listed_entries,
         diagram: true,

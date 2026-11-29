@@ -13,17 +13,13 @@
 //! it (16i-15i).
 //!
 //! A str that a caller gives, a guideline ID, a finding's output, or a
-//! file's path, is its code points (`listing::code_points`), and so are the
-//! words that hold one; a report's strs are UTF-8, as protobuf holds them,
-//! and their bytes are their code points too. Of either, bytes sort as
-//! their code points do.
+//! file's path, is UTF-8, and so are the words that hold one.
 
 use std::collections::{HashMap, HashSet};
 
 use cell_rust_proto::ledare::Rect;
 use drc_proto::drc::Place;
 use exceptions_rust_proto::ledare::ExtractedGuideline;
-use listing::Bytes;
 use report_rust_proto::ledare::{EndPadFinding, StatedLeastWidth, StatedNoEndPad};
 
 // The messages that the binding decodes, of crates that it doesn't name.
@@ -84,11 +80,11 @@ pub const GENERATED: i64 = 1;
 pub const BLOCK: i64 = 2;
 
 /// One package guideline marker and its recorded landing's source
-/// (`Finding`): its output's name, its code points, its violation, and the
-/// source, a `Shape.Source`'s number.
+/// (`Finding`): its output's name, its violation, and the source, a
+/// `Shape.Source`'s number.
 #[derive(Clone, Copy, Debug)]
 pub struct Finding<'a> {
-    pub output: &'a [u8],
+    pub output: &'a str,
     pub violation: &'a Violation,
     pub source: i64,
 }
@@ -146,7 +142,7 @@ pub fn grouped_at(report: &DrcReport) -> Result<Vec<(&str, Vec<At>)>, String> {
 pub fn finding<'a>(report: &'a DrcReport, at: At) -> Finding<'a> {
     let output = &report.guidelines[at.output];
     Finding {
-        output: output.name.as_bytes(),
+        output: output.name.as_str(),
         violation: &output.violations[at.violation],
         source: i64::from(at.source),
     }
@@ -167,8 +163,8 @@ pub fn grouped(report: &DrcReport) -> Result<Vec<(&str, Vec<Finding<'_>>)>, Stri
 
 /// The number of markers of each output, in the order of each's first,
 /// repeated places included (`output_counts`).
-pub fn output_counts<'a>(findings: &[Finding<'a>]) -> Vec<(&'a [u8], i64)> {
-    let mut counts: Vec<(&[u8], i64)> = Vec::new();
+pub fn output_counts<'a>(findings: &[Finding<'a>]) -> Vec<(&'a str, i64)> {
+    let mut counts: Vec<(&str, i64)> = Vec::new();
     for finding in findings {
         match counts.iter_mut().find(|(name, _)| *name == finding.output) {
             Some((_, count)) => *count += 1,
@@ -180,36 +176,26 @@ pub fn output_counts<'a>(findings: &[Finding<'a>]) -> Vec<(&'a [u8], i64)> {
 
 /// Each finding's output and typed place, for a reviewer, sorted
 /// (`places`).
-pub fn places(findings: &[Finding<'_>]) -> Bytes {
-    let mut all: Vec<Bytes> = findings
+pub fn places(findings: &[Finding<'_>]) -> String {
+    let mut all: Vec<String> = findings
         .iter()
         .flat_map(|finding| {
             finding.violation.places.iter().map(|place| {
-                cat(&[
-                    finding.output,
-                    b": ",
-                    place.cell.as_bytes(),
-                    b" ",
-                    place.role.as_bytes(),
-                    b" ",
-                    place.value.as_bytes(),
-                ])
+                format!(
+                    "{}: {} {} {}",
+                    finding.output, place.cell, place.role, place.value
+                )
             })
         })
         .collect();
     all.sort();
-    all.join(&b"; "[..])
-}
-
-/// Where `needle` is last in `haystack`.
-fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).rposition(|w| w == needle)
+    all.join("; ")
 }
 
 /// What follows the last "Metal" of `name`, or all of it, as
 /// `name.rsplit("Metal", 1)[-1]` gives it.
-fn after_metal(name: &[u8]) -> &[u8] {
-    rfind(name, b"Metal").map_or(name, |at| &name[at + b"Metal".len()..])
+fn after_metal(name: &str) -> &str {
+    name.rsplit_once("Metal").map_or(name, |(_, tail)| tail)
 }
 
 /// Why a DFM.2 marker's line keeps the least width, if stated
@@ -220,7 +206,7 @@ pub fn stated_width_why<'a>(finding: &Finding<'_>, signoff: Option<&'a SignoffRe
     let Some(signoff) = signoff else {
         return "";
     };
-    let layer = cat(&[b"m", after_metal(finding.output)]);
+    let layer = format!("m{}", after_metal(finding.output));
     for place in &finding.violation.places {
         if place.bounds_nm.as_option().is_none() {
             continue;
@@ -251,22 +237,22 @@ fn corners(rect: Option<&Rect>) -> (i64, i64, i64, i64) {
 
 /// Whether `line`, of `layer`, shares area with a marker's `place`, in its
 /// cell (`_meets`).
-fn meets(line: &StatedLeastWidth, place: &Place, layer: &[u8]) -> bool {
+fn meets(line: &StatedLeastWidth, place: &Place, layer: &str) -> bool {
     let r = place.bounds_nm.as_option().cloned().unwrap_or_default();
     let (sx0, sy0, sx1, sy1) = corners(line.line.as_option());
     line.cell == place.cell
-        && line.layer.as_bytes() == layer
+        && line.layer == layer
         && r.x0.max(sx0) < r.x1.min(sx1)
         && r.y0.max(sy0) < r.y1.min(sy1)
 }
 
 /// The conductor of a DMF.5 output: "DMF.5_Via1_Metal1"'s m1, and poly for
 /// the contact's (`_pad_metal`).
-fn pad_metal(finding: &Finding<'_>) -> Bytes {
-    if rfind(finding.output, b"Metal").is_some() {
-        cat(&[b"m", after_metal(finding.output)])
+fn pad_metal(finding: &Finding<'_>) -> String {
+    if finding.output.contains("Metal") {
+        format!("m{}", after_metal(finding.output))
     } else {
-        b"poly".to_vec()
+        "poly".to_string()
     }
 }
 
@@ -328,38 +314,24 @@ fn final_sigma(points: &[u32], at: usize) -> bool {
     before.is_some_and(cased) && !after.is_some_and(cased)
 }
 
-/// The str of the code points `text` lower-cased as Python 3.12's
-/// `str.lower` lowers it, its code points: a capital sigma final or not by
-/// its context (`final_sigma`); a lone surrogate, which has no case, and a
-/// character of `UNLOWERED_IN_PYTHON` as they are; and each other
-/// character by Rust's lower case of it alone, its full mapping, as
-/// Python's is.
-pub fn python_lower(text: &[u8]) -> Bytes {
-    let points = listing::code_points(text);
+/// `text` lower-cased as Python 3.12's `str.lower` lowers it: a capital
+/// sigma final or not by its context (`final_sigma`), a character of
+/// `UNLOWERED_IN_PYTHON` as it is, and each other character by Rust's
+/// lower case of it alone, its full mapping, as Python's is.
+pub fn python_lower(text: &str) -> String {
+    let points: Vec<u32> = text.chars().map(u32::from).collect();
     let mut lowered = String::with_capacity(text.len());
-    let mut bytes: Bytes = Vec::with_capacity(text.len());
-    for (at, &p) in points.iter().enumerate() {
-        match char::from_u32(p) {
-            _ if p == CAPITAL_SIGMA => {
-                lowered.push(if final_sigma(&points, at) { 'ς' } else { 'σ' });
-            }
-            Some(c) if within(&UNLOWERED_IN_PYTHON, p) => lowered.push(c),
-            Some(c) => lowered.extend(c.to_lowercase()),
-            None => {
-                // A lone surrogate's three bytes, as surrogatepass writes
-                // them.
-                bytes.extend_from_slice(lowered.as_bytes());
-                lowered.clear();
-                bytes.extend([
-                    0xE0 | (p >> 12) as u8,
-                    0x80 | ((p >> 6) & 0x3F) as u8,
-                    0x80 | (p & 0x3F) as u8,
-                ]);
-            }
+    for (at, c) in text.chars().enumerate() {
+        let p = u32::from(c);
+        if p == CAPITAL_SIGMA {
+            lowered.push(if final_sigma(&points, at) { 'ς' } else { 'σ' });
+        } else if within(&UNLOWERED_IN_PYTHON, p) {
+            lowered.push(c);
+        } else {
+            lowered.extend(c.to_lowercase());
         }
     }
-    bytes.extend_from_slice(lowered.as_bytes());
-    bytes
+    lowered
 }
 
 /// Python's Unicode properties by which it lowers a capital sigma, for
@@ -373,12 +345,12 @@ pub fn casing() -> (&'static [Range], &'static [Range]) {
 /// The cut layer of a DMF.5 output: "DMF.5_Via1_Metal1"'s via1, and the
 /// contact's for "DMF.5_Contact_Poly2"; "" where it names none
 /// (`_pad_cut`).
-fn pad_cut(finding: &Finding<'_>) -> Bytes {
-    let parts: Vec<&[u8]> = finding.output.split(|&b| b == b'_').collect();
+fn pad_cut(finding: &Finding<'_>) -> String {
+    let parts: Vec<&str> = finding.output.split('_').collect();
     if parts.len() > 2 {
         python_lower(parts[1])
     } else {
-        Vec::new()
+        String::new()
     }
 }
 
@@ -391,8 +363,8 @@ fn stated_at<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Vec<&'a S
         .iter()
         .filter(|stated| {
             let cut = stated.cut.as_option();
-            stated.metal.as_bytes() == metal
-                && cut.map_or(&b""[..], |c| c.layer.as_bytes()) == layer
+            stated.metal == metal
+                && cut.map_or("", |c| c.layer.as_str()) == layer
                 && at_cut(finding, &stated.cell, cut.and_then(|c| c.rect.as_option()))
         })
         .collect()
@@ -425,8 +397,8 @@ fn end_reasons<'a>(finding: &Finding<'_>, signoff: &'a SignoffReport) -> Option<
         })
     };
     let here = |cell: &str, metal_of: &str, cut: Option<&cell_rust_proto::ledare::Shape>| {
-        metal_of.as_bytes() == metal
-            && cut.map_or(&b""[..], |c| c.layer.as_bytes()) == layer
+        metal_of == metal
+            && cut.map_or("", |c| c.layer.as_str()) == layer
             && at_cut(finding, cell, cut.and_then(|c| c.rect.as_option()))
     };
     for outcome in &signoff.end_pads {
@@ -537,7 +509,7 @@ pub fn stated_fill_why<'a>(finding: &Finding<'_>, signoff: Option<&'a SignoffRep
 /// of the end's cut layer on its metal at its cut, by their indices in
 /// `signoff.end_pads` (`unflagged_ends`).
 pub fn unflagged_ends(findings: &[Finding<'_>], signoff: &SignoffReport, cell: &str) -> Vec<usize> {
-    let flagged: Vec<(&Finding<'_>, Bytes, Bytes)> = findings
+    let flagged: Vec<(&Finding<'_>, String, String)> = findings
         .iter()
         .map(|f| (f, pad_cut(f), pad_metal(f)))
         .collect();
@@ -547,15 +519,13 @@ pub fn unflagged_ends(findings: &[Finding<'_>], signoff: &SignoffReport, cell: &
         .enumerate()
         .filter(|(_, outcome)| {
             let cut = outcome.cut.as_option();
-            let cut_layer = cut.map_or(&b""[..], |c| c.layer.as_bytes());
+            let cut_layer = cut.map_or("", |c| c.layer.as_str());
             let rect = cut.and_then(|c| c.rect.as_option());
             outcome.cell == cell
                 && !outcome.drawn
                 && outcome.blocker != ALREADY_COVERED
                 && !flagged.iter().any(|(finding, layer, metal)| {
-                    layer.as_slice() == cut_layer
-                        && metal.as_slice() == outcome.metal.as_bytes()
-                        && at_cut(finding, cell, rect)
+                    layer == cut_layer && metal == &outcome.metal && at_cut(finding, cell, rect)
                 })
         })
         .map(|(k, _)| k)
@@ -598,10 +568,6 @@ fn ends(outcomes: &[&EndPadFinding]) -> String {
 /// and why.
 pub type Decline = (String, Vec<(String, i32)>, String);
 
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
 /// Whether `text` is empty or Python's spaces alone: `not text.strip()`.
 fn blank(text: &str) -> bool {
     text.chars().all(python_format::is_space)
@@ -613,23 +579,21 @@ fn blank(text: &str) -> bool {
 /// ID declined already, or of an output without a name or a count of at
 /// least 1, or named twice.
 pub fn declines(
-    path: &[u8],
+    path: &str,
     declines: &[ExtractedGuideline],
     earlier: &[&str],
-) -> Result<Vec<Decline>, Bytes> {
+) -> Result<Vec<Decline>, String> {
     let mut found: Vec<Decline> = Vec::new();
     for entry in declines {
         let name = &entry.guideline;
         if blank(name) || blank(&entry.why) || entry.outputs.is_empty() {
-            return Err(cat(&[
-                b"invalid guideline decline in ",
-                path,
-                b": ",
-                listing::repr(name.as_bytes()).as_bytes(),
-            ]));
+            return Err(format!(
+                "invalid guideline decline in {path}: {}",
+                python_format::repr(name)
+            ));
         }
         if earlier.contains(&name.as_str()) || found.iter().any(|(n, _, _)| n == name) {
-            return Err(format!("duplicate guideline decline: {name}").into_bytes());
+            return Err(format!("duplicate guideline decline: {name}"));
         }
         let mut counts: Vec<(String, i32)> = Vec::new();
         for output in &entry.outputs {
@@ -640,11 +604,10 @@ pub fn declines(
                     counts.push((n.to_owned(), count));
                 }
                 _ => {
-                    return Err(cat(&[
-                        format!("invalid guideline output count for {name} in ").as_bytes(),
-                        path,
-                        format!(": {output_name}={}", output.count.unwrap_or(0)).as_bytes(),
-                    ]));
+                    return Err(format!(
+                        "invalid guideline output count for {name} in {path}: {output_name}={}",
+                        output.count.unwrap_or(0)
+                    ));
                 }
             }
         }
@@ -667,7 +630,7 @@ type CutKey<'a> = (&'a str, i64, i64, i64, i64);
 pub fn scope<'a>(
     report: &'a DrcReport,
     signoff: &'a SignoffReport,
-    matched: &[&[u8]],
+    matched: &[&str],
 ) -> Result<Scoped<'a>, String> {
     let mut judged: Vec<(
         CutKey<'a>,
@@ -695,7 +658,7 @@ pub fn scope<'a>(
         None => outside.push((name, 1)),
     };
     for (name, findings) in grouped(report)? {
-        if !matched.contains(&name.as_bytes()) {
+        if !matched.contains(&name) {
             continue;
         }
         for finding in findings {
@@ -730,41 +693,38 @@ pub fn scope<'a>(
     Ok((outside, errors))
 }
 
-/// A dict of counts as Python writes it, `{'a': 1}`, its keys the code
-/// points of strs.
-fn dict(counts: &[(&[u8], i64)]) -> Bytes {
-    let mut written = b"{".to_vec();
+/// A dict of counts as Python writes it, `{'a': 1}`.
+fn dict(counts: &[(&str, i64)]) -> String {
+    let mut written = "{".to_string();
     for (k, (name, count)) in counts.iter().enumerate() {
         if k > 0 {
-            written.extend_from_slice(b", ");
+            written.push_str(", ");
         }
-        written.extend_from_slice(listing::repr(name).as_bytes());
-        written.extend_from_slice(format!(": {count}").as_bytes());
+        written.push_str(&format!("{}: {count}", python_format::repr(name)));
     }
-    written.push(b'}');
+    written.push('}');
     written
 }
 
 /// Whether two dicts of counts are equal, as Python's `==` compares them.
-fn same_counts(a: &[(&[u8], i64)], b: &[(&[u8], i64)]) -> bool {
+fn same_counts(a: &[(&str, i64)], b: &[(&str, i64)]) -> bool {
     a.len() == b.len() && a.iter().all(|entry| b.contains(entry))
 }
 
 /// What the package guidelines that a test reads are: the guideline IDs
 /// that Ledare's checks judge, `judged`, the matched cuts' among them,
-/// `matched`, and those of relaxed widths and of end pads, each the code
-/// points of a str, as the PDK's answer gives them.
+/// `matched`, and those of relaxed widths and of end pads, as the PDK's
+/// answer gives them.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Package<'a> {
-    pub judged: &'a [&'a [u8]],
-    pub matched: &'a [&'a [u8]],
-    pub relaxed_widths: &'a [&'a [u8]],
-    pub end_pads: &'a [&'a [u8]],
+    pub judged: &'a [&'a str],
+    pub matched: &'a [&'a str],
+    pub relaxed_widths: &'a [&'a str],
+    pub end_pads: &'a [&'a str],
 }
 
-/// A block's decline of a guideline ID, with the counts of its outputs,
-/// each the code points of a str.
-pub type Pinned<'a> = (&'a [u8], Vec<(&'a [u8], i64)>);
+/// A block's decline of a guideline ID, with the counts of its outputs.
+pub type Pinned<'a> = (&'a str, Vec<(&'a str, i64)>);
 
 /// A block's declines by guideline ID.
 pub type Accepted<'a> = [Pinned<'a>];
@@ -772,20 +732,20 @@ pub type Accepted<'a> = [Pinned<'a>];
 /// Unaccepted findings, changed pins and obsolete declines, but of the
 /// guideline IDs that Ledare's checks judge; and G13's findings that
 /// nothing explains, or that differ from the block's decline of `G13`
-/// (`problems`): each the code points of its words; a ValueError's words of
-/// the report's guidelines (`grouped_at`).
+/// (`problems`); a ValueError's words of the report's guidelines
+/// (`grouped_at`).
 pub fn problems(
     report: &DrcReport,
     accepted: &Accepted<'_>,
     package: Package<'_>,
     signoff: Option<&SignoffReport>,
-) -> Result<Vec<Bytes>, String> {
-    let has = |all: &[&[u8]], name: &[u8]| all.contains(&name);
+) -> Result<Vec<String>, String> {
+    let has = |all: &[&str], name: &str| all.contains(&name);
     let found = grouped(report)?;
     let groups: Vec<(&str, Vec<Finding<'_>>)> = found
         .iter()
         .map(|(name, findings)| {
-            let kept = if has(package.relaxed_widths, name.as_bytes()) {
+            let kept = if has(package.relaxed_widths, name) {
                 findings
                     .iter()
                     .filter(|f| stated_width_why(f, signoff).is_empty())
@@ -797,14 +757,14 @@ pub fn problems(
             (*name, kept)
         })
         .collect();
-    let mut errors: Vec<Bytes> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
     if let Some(signoff) = signoff {
         let (_, disagreements) = scope(report, signoff, package.matched)?;
-        errors.extend(disagreements.into_iter().map(String::into_bytes));
+        errors.extend(disagreements);
         let mut end_pads = package.end_pads.to_vec();
-        end_pads.sort_by_cached_key(|name| listing::code_points(name));
+        end_pads.sort_unstable();
         for name in end_pads {
-            let Some((_, findings)) = found.iter().find(|(n, _)| n.as_bytes() == name) else {
+            let Some((_, findings)) = found.iter().find(|(n, _)| *n == name) else {
                 continue;
             };
             let unflagged: Vec<&EndPadFinding> = unflagged_ends(findings, signoff, &report.cell)
@@ -812,23 +772,18 @@ pub fn problems(
                 .map(|k| &signoff.end_pads[k])
                 .collect();
             if !unflagged.is_empty() {
-                errors.push(cat(&[
-                    name,
-                    format!(
-                        ": {} end(s) that G13's end-pad pass left without a pad, where the \
-                         deck finds none, where Ledare's end-pad reading and the deck's \
-                         differ: {}",
-                        unflagged.len(),
-                        ends(&unflagged)
-                    )
-                    .as_bytes(),
-                ]));
+                errors.push(format!(
+                    "{name}: {} end(s) that G13's end-pad pass left without a pad, where the \
+                     deck finds none, where Ledare's end-pad reading and the deck's differ: {}",
+                    unflagged.len(),
+                    ends(&unflagged)
+                ));
             }
         }
     }
-    let group = |name: &[u8]| groups.iter().find(|(n, _)| n.as_bytes() == name);
+    let group = |name: &str| groups.iter().find(|(n, _)| *n == name);
     for (name, counts) in accepted {
-        if *name == b"G13" {
+        if *name == "G13" {
             // G13's check is Ledare's, its outputs no deck's; it is held
             // below.
             continue;
@@ -839,28 +794,28 @@ pub fn problems(
             findings.retain(|f| f.source == BLOCK && stated_pad_why(f, signoff).is_empty());
         }
         if findings.is_empty() || has(package.judged, name) {
-            errors.push(cat(&[name, b": decline has no findings"]));
+            errors.push(format!("{name}: decline has no findings"));
         }
-        let outputs: HashSet<&[u8]> = report
+        let outputs: HashSet<&str> = report
             .guidelines
             .iter()
-            .filter(|output| output.guideline.as_bytes() == *name)
-            .map(|output| output.name.as_bytes())
+            .filter(|output| output.guideline == *name)
+            .map(|output| output.name.as_str())
             .collect();
-        let mut named: Vec<&[u8]> = counts.iter().map(|(output, _)| *output).collect();
-        named.sort_by_cached_key(|output| listing::code_points(output));
+        let mut named: Vec<&str> = counts.iter().map(|(output, _)| *output).collect();
+        named.sort_unstable();
         for output in named {
             if !outputs.contains(output) {
-                errors.push(cat(&[output, b" is not an output of ", name]));
+                errors.push(format!("{output} is not an output of {name}"));
             }
         }
     }
     for (name, findings) in &groups {
-        if findings.is_empty() || has(package.judged, name.as_bytes()) {
+        if findings.is_empty() || has(package.judged, name) {
             continue;
         }
         let mut findings: Vec<Finding<'_>> = findings.clone();
-        if has(package.end_pads, name.as_bytes()) {
+        if has(package.end_pads, name) {
             findings.retain(|f| stated_pad_why(f, signoff).is_empty());
             let of = |source: i64| -> Vec<Finding<'_>> {
                 findings
@@ -876,25 +831,19 @@ pub fn problems(
                 .copied()
                 .collect();
             if !unknown.is_empty() {
-                errors.push(cat(&[
-                    format!(
-                        "{name}: {} landing(s) have no recorded source: ",
-                        unknown.len()
-                    )
-                    .as_bytes(),
-                    &places(&unknown),
-                ]));
+                errors.push(format!(
+                    "{name}: {} landing(s) have no recorded source: {}",
+                    unknown.len(),
+                    places(&unknown)
+                ));
             }
             if !generated_unexplained.is_empty() {
-                errors.push(cat(&[
-                    format!(
-                        "{name}: {} generated landing(s) with no recorded blocker, where \
-                         Ledare's end-pad reading and the deck's differ: ",
-                        generated_unexplained.len()
-                    )
-                    .as_bytes(),
-                    &places(&generated_unexplained),
-                ]));
+                errors.push(format!(
+                    "{name}: {} generated landing(s) with no recorded blocker, where Ledare's \
+                     end-pad reading and the deck's differ: {}",
+                    generated_unexplained.len(),
+                    places(&generated_unexplained)
+                ));
             }
             findings = block;
             if findings.is_empty() {
@@ -902,24 +851,18 @@ pub fn problems(
             }
         }
         let counted = output_counts(&findings);
-        match accepted.iter().find(|(n, _)| *n == name.as_bytes()) {
-            None => errors.push(cat(&[
-                format!(
-                    "{name}: {} undeclined guideline finding(s): ",
-                    findings.len()
-                )
-                .as_bytes(),
-                &places(&findings),
-            ])),
-            Some((_, counts)) if !same_counts(&counted, counts) => errors.push(cat(&[
-                format!("{name}: findings differ from the block's pinned output counts ")
-                    .as_bytes(),
-                &dict(counts),
-                b"; found ",
-                &dict(&counted),
-                b" at ",
-                &places(&findings),
-            ])),
+        match accepted.iter().find(|(n, _)| n == name) {
+            None => errors.push(format!(
+                "{name}: {} undeclined guideline finding(s): {}",
+                findings.len(),
+                places(&findings)
+            )),
+            Some((_, counts)) if !same_counts(&counted, counts) => errors.push(format!(
+                "{name}: findings differ from the block's pinned output counts {}; found {} at {}",
+                dict(counts),
+                dict(&counted),
+                places(&findings)
+            )),
             Some(_) => {}
         }
     }
@@ -943,9 +886,8 @@ pub fn problems(
                 None => by_layer.push((key, 1)),
             }
         }
-        let by_layer: Vec<(&[u8], i64)> =
-            by_layer.iter().map(|(k, n)| (k.as_bytes(), *n)).collect();
-        match accepted.iter().find(|(n, _)| *n == b"G13") {
+        let by_layer: Vec<(&str, i64)> = by_layer.iter().map(|(k, n)| (k.as_str(), *n)).collect();
+        match accepted.iter().find(|(n, _)| *n == "G13") {
             None if !unaccepted.is_empty() => {
                 for (kind, what) in G13_KINDS {
                     let found: Vec<_> =
@@ -963,22 +905,18 @@ pub fn problems(
                             )
                         })
                         .collect();
-                    errors.push(
-                        format!(
-                            "G13: {} {what} and no statement, recorded outcome or decline: {}",
-                            found.len(),
-                            lines.join("; ")
-                        )
-                        .into_bytes(),
-                    );
+                    errors.push(format!(
+                        "G13: {} {what} and no statement, recorded outcome or decline: {}",
+                        found.len(),
+                        lines.join("; ")
+                    ));
                 }
             }
-            Some((_, counts)) if !same_counts(&by_layer, counts) => errors.push(cat(&[
-                b"G13: findings differ from the block's pinned output counts ",
-                &dict(counts),
-                b"; found ",
-                &dict(&by_layer),
-            ])),
+            Some((_, counts)) if !same_counts(&by_layer, counts) => errors.push(format!(
+                "G13: findings differ from the block's pinned output counts {}; found {}",
+                dict(counts),
+                dict(&by_layer)
+            )),
             _ => {}
         }
     }

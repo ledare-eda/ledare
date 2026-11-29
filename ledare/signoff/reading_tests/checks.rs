@@ -12,7 +12,7 @@ use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
 use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
-use listing::{Bytes, Dict, Entry};
+use listing::{Dict, Entry};
 use lvs_report_rust_proto::ledare::LvsReport;
 use matching_report_rust_proto::ledare::MatchingReport;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
@@ -20,8 +20,8 @@ use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use symmetry_report_rust_proto::ledare::SymmetryReport;
 use tests_program::command::Arguments;
 use tests_program::files::{
-    Raised, coded, copyfile, listing_failure, print, print_problems, read_report, reader, runfile,
-    taken, words, write_report,
+    Raised, copyfile, listing_failure, print, print_problems, read_report, reader, runfile, taken,
+    write_report,
 };
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
@@ -38,11 +38,11 @@ pub(crate) static DESCRIPTORS: &[u8] = include_bytes!(env!("READING_REPORT_DESCR
 fn pool_read(args: &Arguments, check: &str) -> Result<(Dict<Entry>, String), Raised> {
     let listed = args.all("--listed");
     let mut read = reader();
-    pool_reading::read(&coded(&listed), check, &mut read).map_err(listing_failure)
+    pool_reading::read(&listed, check, &mut read).map_err(listing_failure)
 }
 
 /// The entries as the pool checks' crates take them, in their order.
-fn known(entries: &Dict<Entry>) -> Vec<(Bytes, pool_reading::Listed)> {
+fn known(entries: &Dict<Entry>) -> Vec<(String, pool_reading::Listed)> {
     entries
         .items
         .iter()
@@ -50,7 +50,7 @@ fn known(entries: &Dict<Entry>) -> Vec<(Bytes, pool_reading::Listed)> {
             (
                 name.clone(),
                 pool_reading::Listed {
-                    why: entry.why.as_bytes().to_vec(),
+                    why: entry.why.clone(),
                     at_most: entry.at_most,
                 },
             )
@@ -86,8 +86,8 @@ pub fn lvs(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
 }
 
 /// The ValueError of a crate's refusal, `said`.
-fn value_error(said: Bytes) -> Raised {
-    Raised::new("ValueError", words(&said))
+fn value_error(said: String) -> Raised {
+    Raised::new("ValueError", said)
 }
 
 /// The symmetry test (`check_symmetry`): the report that its action wrote,
@@ -107,25 +107,25 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     let listed = args.all("--listed");
     let mut read = reader();
     let (entries, unchecked) =
-        listing::listed(&coded(&listed), &[SYMMETRY, DROPS], &mut read).map_err(listing_failure)?;
-    if unchecked.get(SYMMETRY.as_bytes()).is_some() {
+        listing::listed(&listed, &[SYMMETRY, DROPS], &mut read).map_err(listing_failure)?;
+    if unchecked.get(SYMMETRY).is_some() {
         return Err(Raised::new(
             "ValueError",
             format!("--listed names {SYMMETRY} unchecked"),
         ));
     }
-    let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
+    let pairs = |check: &str| -> Vec<(String, String)> {
         entries
-            .get(check.as_bytes())
+            .get(check)
             .expect("a check that the test reads")
             .items
             .iter()
-            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .map(|(item, entry)| (item.clone(), entry.why.clone()))
             .collect()
     };
     let listing =
         layout_reading::listing_of(&pairs(SYMMETRY), &pairs(DROPS)).map_err(value_error)?;
-    let no_drops = unchecked.get(DROPS.as_bytes()).cloned().unwrap_or_default();
+    let no_drops = unchecked.get(DROPS).cloned().unwrap_or_default();
     let mut marks = Vec::new();
     let mut problems = layout_reading::parasitic_problems(&report, &listing.parasitics, &mut marks);
     layout_reading::apply(&mut report, &marks);
@@ -134,8 +134,7 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     layout_reading::apply(&mut report, &marks);
     problems.extend(found);
     marks.clear();
-    let found =
-        layout_reading::drops_problems(&report, &listing.drops, no_drops.as_bytes(), &mut marks);
+    let found = layout_reading::drops_problems(&report, &listing.drops, &no_drops, &mut marks);
     layout_reading::apply(&mut report, &marks);
     problems.extend(found);
     write_report(
@@ -155,7 +154,7 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
 /// What the matching crate refused, as the Python raised it.
 fn matching_raised(raised: matching_reading::Raised) -> Raised {
     let (class, said) = raised.python();
-    Raised::new(class, words(&said))
+    Raised::new(class, said)
 }
 
 /// The matching test (`check_matching`): the report that its action wrote,
@@ -170,17 +169,17 @@ pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         "MatchingReport",
         |r: &MatchingReport| r.cell.as_str(),
     )?;
-    let mut problems: Vec<Bytes> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
     if report.error.is_empty() {
         let taken = taken(args, &report.pdk.clone())?;
         let (taking, groups) = matching::as_taken(&report, &taken);
         matching::apply_taking(&mut report, &groups).map_err(matching_raised)?;
         problems = taking;
         let (entries, _) = pool_read(args, matching::CHECK)?;
-        let entries: Vec<(Bytes, Bytes)> = entries
+        let entries: Vec<(String, String)> = entries
             .items
             .iter()
-            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .map(|(item, entry)| (item.clone(), entry.why.clone()))
             .collect();
         let known = matching::rules_of(&entries).map_err(value_error)?;
         let marked = matching::mark_known(&report, &known);
@@ -194,11 +193,7 @@ pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         out,
     )?;
     print(out, &matching::summary(&report))?;
-    problems.extend(
-        matching::problems(&report)
-            .into_iter()
-            .map(String::into_bytes),
-    );
+    problems.extend(matching::problems(&report));
     print_problems(out, "The matching check fails:", &problems)?;
     Ok(problems.is_empty())
 }
@@ -210,9 +205,6 @@ fn electromigration_raised(refusal: electromigration_reading::Refusal) -> Raised
             "ZeroDivisionError",
             electromigration_reading::DIVISION_BY_ZERO,
         ),
-        electromigration_reading::Refusal::Unencodable => {
-            unreachable!("a mark of a lone surrogate, which no str of the program holds")
-        }
     }
 }
 
@@ -230,10 +222,9 @@ fn wires_of(
     let given: Vec<electromigration_reading::Entry> = entries
         .items
         .iter()
-        .map(|(name, entry)| (name.clone(), entry.why.as_bytes().to_vec(), entry.at_most))
+        .map(|(name, entry)| (name.clone(), entry.why.clone(), entry.at_most))
         .collect();
-    electromigration_reading::wires_of(&given)
-        .map_err(|said| Raised::new("ValueError", words(&said)))
+    electromigration_reading::wires_of(&given).map_err(|said| Raised::new("ValueError", said))
 }
 
 /// The electromigration test (`check_electromigration`): what the target
@@ -261,13 +252,12 @@ pub fn electromigration(
     // list any.
     let listed_children = args.all("--listed-child");
     let mut read = reader();
-    let (by_target, _) =
-        listing::listed_children(&coded(&listed_children), &[em::CHECK], &mut read)
-            .map_err(listing_failure)?;
-    let mut children: Vec<(Bytes, Vec<(Bytes, Bytes)>)> = Vec::new();
+    let (by_target, _) = listing::listed_children(&listed_children, &[em::CHECK], &mut read)
+        .map_err(listing_failure)?;
+    let mut children: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for (target, checks) in &by_target.items {
         let listed = checks
-            .get(em::CHECK.as_bytes())
+            .get(em::CHECK)
             .expect("the check that the test reads");
         let wires = wires_of(listed)?;
         if !wires.is_empty() {
@@ -277,17 +267,14 @@ pub fn electromigration(
             ));
         }
     }
-    problems.extend(
-        em::judge(
-            &mut report,
-            args.one("--block").as_bytes(),
-            no_check.as_bytes(),
-            &wires,
-            &children,
-            &mut events,
-        )
-        .map_err(electromigration_raised)?,
-    );
+    problems.extend(em::judge(
+        &mut report,
+        args.one("--block"),
+        &no_check,
+        &wires,
+        &children,
+        &mut events,
+    ));
     write_report(
         DESCRIPTORS,
         &report,
@@ -304,10 +291,7 @@ pub fn electromigration(
 fn poly_raised(raised: poly_currents_reading::Raised) -> Raised {
     match raised {
         poly_currents_reading::Raised::Key(key) => {
-            Raised::new("KeyError", python_format::repr(&words(&key)))
-        }
-        poly_currents_reading::Raised::Unencodable | poly_currents_reading::Raised::Pin(_) => {
-            unreachable!("a lone surrogate or a pin of no float, which the program never gives")
+            Raised::new("KeyError", python_format::repr(&key))
         }
         other => {
             let (class, said) = other.python();
@@ -336,10 +320,10 @@ pub fn poly_currents(
     let mut events = Vec::new();
     let problems = poly::judge(
         &mut report,
-        args.one("--block").as_bytes(),
-        no_check.as_bytes(),
+        args.one("--block"),
+        &no_check,
         &known(&entries),
-        check.as_bytes(),
+        check,
         &taken,
         &mut events,
     )
@@ -351,9 +335,9 @@ pub fn poly_currents(
         &outputs.join(format!("{check}_report.txtpb")),
         out,
     )?;
-    let summary = poly::summary(&report, check.as_bytes()).map_err(poly_raised)?;
+    let summary = poly::summary(&report, check).map_err(poly_raised)?;
     print(out, &summary)?;
-    let name = poly::name(check.as_bytes()).expect("a poly check's name");
+    let name = poly::name(check).expect("a poly check's name");
     print_problems(out, &format!("The {name} check fails:"), &problems)?;
     Ok(problems.is_empty())
 }
@@ -375,8 +359,8 @@ pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Re
     let mut events = Vec::new();
     let problems = hot::judge(
         &mut report,
-        args.one("--block").as_bytes(),
-        no_check.as_bytes(),
+        args.one("--block"),
+        &no_check,
         &known,
         &taken,
         &mut events,
@@ -394,12 +378,12 @@ pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Re
         print_problems(out, &format!("The {} check fails:", hot::NAME), &problems)?;
         let block = args.one("--block");
         let target = block.rsplit_once(':').map_or(block, |(_, after)| after);
-        let listed = hot::to_list(&report, &known, target.as_bytes()).map_err(|raised| {
+        let listed = hot::to_list(&report, &known, target).map_err(|raised| {
             let (class, said) = raised.python();
             Raised::new(class, said)
         })?;
         if !listed.is_empty() {
-            print(out, &format!("\n{}", words(&listed)))?;
+            print(out, &format!("\n{listed}"))?;
         }
     }
     Ok(problems.is_empty())
@@ -407,8 +391,8 @@ pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Re
 
 /// What a judge's crate refused, as the Python raised it, of its class and
 /// its words (every judge crate's `Raised::python`).
-fn python_raised((class, said): (&'static str, Bytes)) -> Raised {
-    Raised::new(class, words(&said))
+fn python_raised((class, said): (&'static str, String)) -> Raised {
+    Raised::new(class, said)
 }
 
 /// The voltage test (`check_voltages`): the report as its target holds it
@@ -426,10 +410,10 @@ pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     )?;
     let (entries, no_check) = pool_read(args, volts::CHECK)?;
     let taken = taken(args, &measured.pdk.clone())?;
-    let figures = listing::transient_figures(&coded(&args.all("--transient-figure")))
-        .map_err(|said| Raised::new("ValueError", words(&said)))?;
+    let figures = listing::transient_figures(&args.all("--transient-figure"))
+        .map_err(|said| Raised::new("ValueError", said))?;
     let mut own: Dict<volts::TransientFigure> = Dict::new();
-    if let Some(given) = figures.get(measured.pdk.as_bytes()) {
+    if let Some(given) = figures.get(&measured.pdk) {
         for (class, figure) in &given.items {
             own.set(
                 class,
@@ -450,7 +434,7 @@ pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     }
     // Its problems, `Held.problems`: each issue's words once, in order,
     // then its own figures'.
-    let mut problems: Vec<Bytes> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
     for issue in &held.issues {
         if !problems.contains(&issue.message) {
             problems.push(issue.message.clone());
@@ -462,8 +446,8 @@ pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     problems.extend(
         volts::judge(
             &mut report,
-            args.one("--block").as_bytes(),
-            no_check.as_bytes(),
+            args.one("--block"),
+            &no_check,
             &known,
             &mut marks,
         )
@@ -481,10 +465,10 @@ pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         print_problems(out, "The voltage check fails:", &problems)?;
         let block = args.one("--block");
         let target = block.rsplit_once(':').map_or(block, |(_, after)| after);
-        let listed = volts::to_list(&report, &known, &taken, target.as_bytes())
+        let listed = volts::to_list(&report, &known, &taken, target)
             .map_err(|raised| python_raised(raised.python()))?;
         if !listed.is_empty() {
-            print(out, &format!("\n{}", words(&listed)))?;
+            print(out, &format!("\n{listed}"))?;
         }
     }
     Ok(problems.is_empty())
@@ -511,10 +495,10 @@ pub fn resistor_currents(
     let (entries, no_check) = pool_read(args, check)?;
     let (problems, marks) = resistors::judge(
         &report,
-        args.one("--block").as_bytes(),
-        no_check.as_bytes(),
+        args.one("--block"),
+        &no_check,
         &known(&entries),
-        check.as_bytes(),
+        check,
     )
     .expect("a resistor current check, by the command's name");
     resistors::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
@@ -525,10 +509,10 @@ pub fn resistor_currents(
         &outputs.join(format!("{check}_report.txtpb")),
         out,
     )?;
-    let summary = resistors::summary(&report, check.as_bytes())
+    let summary = resistors::summary(&report, check)
         .expect("a resistor current check, by the command's name");
     print(out, &summary)?;
-    let name = resistors::name(check.as_bytes()).expect("a resistor current check's name");
+    let name = resistors::name(check).expect("a resistor current check's name");
     print_problems(out, &format!("The {name} check fails:"), &problems)?;
     Ok(problems.is_empty())
 }
@@ -550,12 +534,7 @@ pub fn high_voltage_wells(
         |r: &HighVoltageWellsReport| r.cell.as_str(),
     )?;
     let (entries, no_check) = pool_read(args, wells::CHECK)?;
-    let (problems, marks) = wells::judge(
-        &report,
-        args.one("--block").as_bytes(),
-        no_check.as_bytes(),
-        &known(&entries),
-    );
+    let (problems, marks) = wells::judge(&report, args.one("--block"), &no_check, &known(&entries));
     wells::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
     write_report(
         DESCRIPTORS,
@@ -598,8 +577,8 @@ pub fn diode_bias(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Resu
     };
     let (problems, marks) = diodes::judge(
         &mut report,
-        args.one("--block").as_bytes(),
-        no_check.as_bytes(),
+        args.one("--block"),
+        &no_check,
         &known(&entries),
         &taken,
     );

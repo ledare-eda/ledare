@@ -5,11 +5,6 @@
 // the test and the binding.
 
 use super::*;
-
-/// The text of a str's code points, as the tests replay a mark.
-fn lossy(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 
 fn run(ma_per_um: f64, narrowest: f64, drop: f64) -> Run {
@@ -90,7 +85,7 @@ fn report() -> Report {
 fn replayed(report: &mut Report, events: &[Event]) {
     for event in events {
         match event {
-            Event::Unchecked(why) => report.unchecked = lossy(why),
+            Event::Unchecked(why) => report.unchecked = why.clone(),
             Event::Dropped => report.nets.clear(),
             Event::DropLimit(drop_mv) => report.drop_limit_mv = *drop_mv,
             Event::Limit { net, limit } => report.nets[*net].limit = *limit,
@@ -121,7 +116,7 @@ fn replayed(report: &mut Report, events: &[Event]) {
             }
             Event::Known { net, why, at_most } => {
                 let net = &mut report.nets[*net];
-                net.known = lossy(why);
+                net.known = why.clone();
                 if let Some(at_most) = at_most {
                     net.at_most = *at_most;
                 }
@@ -133,25 +128,25 @@ fn replayed(report: &mut Report, events: &[Event]) {
 fn taken(declined: &[&str], figures: &[(&str, f64)]) -> Taken {
     let mut taken = Taken::default();
     for name in declined {
-        taken.declined.set(name.as_bytes(), b"why".to_vec());
+        taken.declined.set(name, "why".to_string());
     }
     for (name, figure) in figures {
-        taken.overridden.set(name.as_bytes(), b"its own".to_vec());
+        taken.overridden.set(name, "its own".to_string());
         let mut given = Dict::new();
-        given.set(b"", *figure);
-        taken.figures.set(name.as_bytes(), given);
+        given.set("", *figure);
+        taken.figures.set(name, given);
     }
     taken
 }
 
-fn known(entries: &[(&str, Option<f64>)]) -> Vec<(Bytes, pool_reading::Listed)> {
+fn known(entries: &[(&str, Option<f64>)]) -> Vec<(String, pool_reading::Listed)> {
     entries
         .iter()
         .map(|(name, at_most)| {
             (
-                name.as_bytes().to_vec(),
+                (*name).to_string(),
                 pool_reading::Listed {
-                    why: b"why".to_vec(),
+                    why: "why".to_string(),
                     at_most: *at_most,
                 },
             )
@@ -177,10 +172,10 @@ fn the_report_is_marked_as_its_events_mark_it() {
         let listed = known(&[("vdd", Some(3.0)), ("y", None), ("z", Some(1.0))]);
         let verdict = judge(
             &mut marked,
-            b"//t:inv",
-            b"",
+            "//t:inv",
+            "",
             &listed,
-            check.as_bytes(),
+            check,
             &taken(&declined, &figures),
             &mut events,
         )
@@ -203,7 +198,7 @@ fn the_runs_are_ordered_worst_first() {
     as_taken(
         &mut held,
         &taken(&[], &[("poly", 0.75)]),
-        CHECK.as_bytes(),
+        CHECK,
         &mut events,
     )
     .expect("taken");
@@ -215,7 +210,7 @@ fn the_runs_are_ordered_worst_first() {
     as_taken(
         &mut narrow,
         &taken(&[], &[("poly", 2.0)]),
-        NARROW.as_bytes(),
+        NARROW,
         &mut events,
     )
     .expect("taken");
@@ -236,7 +231,7 @@ fn a_run_of_no_width_raises_after_the_marks_before_it() {
         as_taken(
             &mut zero,
             &taken(&[], &[("poly", 2.0)]),
-            NARROW.as_bytes(),
+            NARROW,
             &mut events
         ),
         Err(Raised::ZeroDivision)
@@ -261,25 +256,25 @@ fn a_run_of_no_width_raises_after_the_marks_before_it() {
 fn a_check_of_no_name_and_a_net_of_no_runs_are_refused_as_pythons() {
     let mut events = Vec::new();
     assert_eq!(
-        as_taken(&mut report(), &Taken::default(), b"x", &mut events),
-        Err(Raised::Key(b"x".to_vec()))
+        as_taken(&mut report(), &Taken::default(), "x", &mut events),
+        Err(Raised::Key("x".to_string()))
     );
-    assert_eq!(summary(&report(), b"x"), Err(Raised::Key(b"x".to_vec())));
+    assert_eq!(summary(&report(), "x"), Err(Raised::Key("x".to_string())));
     // Known nets are marked before a missing net's words name the check.
     let mut marked = report();
     let found = known_problems(
         &mut marked,
         &known(&[("a", None), ("vdd", Some(1.0))]),
-        b"x",
+        "x",
         &mut events,
     );
-    assert_eq!(found, Err(Raised::Key(b"x".to_vec())));
+    assert_eq!(found, Err(Raised::Key("x".to_string())));
     let mut empty = report();
     empty.nets[1].runs.clear();
     empty.nets[1].over = true;
-    assert_eq!(summary(&empty, CHECK.as_bytes()), Err(Raised::Index));
+    assert_eq!(summary(&empty, CHECK), Err(Raised::Index));
     assert_eq!(
-        known_problems(&mut empty, &[], CHECK.as_bytes(), &mut events),
+        known_problems(&mut empty, &[], CHECK, &mut events),
         Err(Raised::Index)
     );
 }
@@ -304,7 +299,7 @@ fn ties_are_ordered_as_pythons() {
 
 #[test]
 fn the_summary_names_its_check() {
-    let said = summary(&report(), NARROW.as_bytes()).expect("said");
+    let said = summary(&report(), NARROW).expect("said");
     assert!(
         said.starts_with("Narrow poly of inv on gf180mcuD, held to "),
         "{said}"
@@ -312,40 +307,8 @@ fn the_summary_names_its_check() {
     assert!(said.contains("A run's drop is critical at 1 mV or more"));
     let mut blank = report();
     blank.states = vec![String::new()];
-    let said = summary(&blank, CHECK.as_bytes()).expect("said");
+    let said = summary(&blank, CHECK).expect("said");
     assert!(said.contains("At the DC states, none, as its spec declares none, at "));
-}
-
-#[test]
-fn a_why_that_isnt_a_str_marks_nothing() {
-    // A listed net's why, or an opt-out's, of a lone surrogate's code
-    // points, which the Python's message refuses before anything changes:
-    // the report here left as it was.
-    let mut marked = report();
-    let mut events = Vec::new();
-    let mut listed = known(&[("vdd", Some(3.0))]);
-    listed[0].1.why = b"\xed\xa0\x80".to_vec();
-    assert_eq!(
-        known_problems(&mut marked, &listed, CHECK.as_bytes(), &mut events),
-        Err(Raised::Unencodable)
-    );
-    assert_eq!(marked, report());
-    assert!(matches!(events[..], [Event::Known { net: 0, .. }]));
-    let mut opted = report();
-    opted.declared.clear();
-    assert_eq!(
-        judge(
-            &mut opted,
-            b"//t:inv",
-            b"\xed\xa0\x80",
-            &[],
-            CHECK.as_bytes(),
-            &Taken::default(),
-            &mut Vec::new()
-        ),
-        Err(Raised::Unencodable)
-    );
-    assert_eq!(opted.unchecked, "");
 }
 
 /// `report`'s first net's runs, of these currents per um, one under the
@@ -374,7 +337,7 @@ fn what_an_estimate_held_is_true_of_any_sign() {
     let problems = as_taken(
         &mut held,
         &taken(&[], &[("poly", 0.75)]),
-        CHECK.as_bytes(),
+        CHECK,
         &mut events,
     )
     .expect("taken");
@@ -389,12 +352,12 @@ fn an_estimates_own_figure_is_its_first_nets_and_the_least_widths() {
         as_taken(
             report,
             &taken(&[], &[("poly", figure)]),
-            check.as_bytes(),
+            check,
             &mut Vec::new(),
         )
         .expect("taken")
         .iter()
-        .any(|p| p.starts_with(b"the target gives poly's own figure"))
+        .any(|p| p.starts_with("the target gives poly's own figure"))
     };
     let mut two = report();
     two.nets[1].limit = 5.0;
@@ -410,7 +373,7 @@ fn an_estimates_own_figure_is_its_first_nets_and_the_least_widths() {
     as_taken(
         &mut none,
         &taken(&[], &[("poly", 2.0)]),
-        NARROW.as_bytes(),
+        NARROW,
         &mut Vec::new(),
     )
     .expect("taken");
@@ -424,7 +387,7 @@ fn a_problem_is_said_once() {
     let problems = as_taken(
         &mut twice,
         &taken(&[], &[("poly", 1.0)]),
-        CHECK.as_bytes(),
+        CHECK,
         &mut Vec::new(),
     )
     .expect("taken");
@@ -480,7 +443,7 @@ fn an_entry_reads_the_last_net_of_its_item() {
     known_problems(
         &mut twice,
         &known(&[("vdd", Some(9.0))]),
-        CHECK.as_bytes(),
+        CHECK,
         &mut events,
     )
     .expect("judged");
@@ -498,7 +461,7 @@ fn a_pin_of_none_or_zero_is_zero() {
     let problems = known_problems(
         &mut over,
         &known(&[("vdd", None), ("y", Some(-0.0))]),
-        CHECK.as_bytes(),
+        CHECK,
         &mut events,
     )
     .expect("judged");
@@ -506,7 +469,7 @@ fn a_pin_of_none_or_zero_is_zero() {
     assert!(
         problems
             .iter()
-            .any(|p| p.starts_with(b"vdd is 2 of its figure, more than the 0 that")),
+            .any(|p| p.starts_with("vdd is 2 of its figure, more than the 0 that")),
         "{problems:?}"
     );
 }
@@ -519,10 +482,10 @@ fn the_opt_out_reads_the_poly_and_the_pdks_answer() {
     let judged = |report: &mut Report, taken: &Taken| {
         judge(
             report,
-            b"//t:inv",
-            b"",
+            "//t:inv",
+            "",
             &known(&[("vdd", Some(9.0))]),
-            CHECK.as_bytes(),
+            CHECK,
             taken,
             &mut Vec::new(),
         )
@@ -532,7 +495,7 @@ fn the_opt_out_reads_the_poly_and_the_pdks_answer() {
     negative.poly_shapes = -1;
     let problems = judged(&mut negative, &Taken::default());
     assert!(
-        problems.iter().all(|p| !p.ends_with(b": remove it")),
+        problems.iter().all(|p| !p.ends_with(": remove it")),
         "{problems:?}"
     );
     let mut unanswered = report();
@@ -540,7 +503,7 @@ fn the_opt_out_reads_the_poly_and_the_pdks_answer() {
     unanswered.unanswered = true;
     let problems = judged(&mut unanswered, &Taken::default());
     assert!(
-        problems.iter().all(|p| !p.starts_with(b"//t:inv has")),
+        problems.iter().all(|p| !p.starts_with("//t:inv has")),
         "{problems:?}"
     );
     let mut none = report();
@@ -549,7 +512,7 @@ fn the_opt_out_reads_the_poly_and_the_pdks_answer() {
     assert!(
         problems
             .iter()
-            .any(|p| p.starts_with(b"the target declines nowhere")),
+            .any(|p| p.starts_with("the target declines nowhere")),
         "{problems:?}"
     );
 }
@@ -565,7 +528,7 @@ fn the_words_say_what_there_is() {
     let mut none = report();
     none.states.clear();
     none.nets.clear();
-    let said = summary(&none, CHECK.as_bytes()).expect("said");
+    let said = summary(&none, CHECK).expect("said");
     assert!(
         !said.contains("No run of poly carries a DC current"),
         "{said}"
@@ -680,16 +643,9 @@ fn narrow_net(item: &str, narrowest_um: f64, drop_mv: f64) -> Net {
 
 fn poly_entry(why: &str, at_most: Option<f64>) -> pool_reading::Listed {
     pool_reading::Listed {
-        why: why.as_bytes().to_vec(),
+        why: why.to_string(),
         at_most,
     }
-}
-
-fn words(verdict: Vec<Bytes>) -> Vec<String> {
-    verdict
-        .into_iter()
-        .map(|w| String::from_utf8(w).unwrap())
-        .collect()
 }
 
 #[test]
@@ -700,16 +656,16 @@ fn a_net_over_its_figure_fails_unless_listed() {
     );
     let problems = judge(
         &mut found,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        CHECK.as_bytes(),
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(problems),
+        problems,
         [
             "vdd's poly is over its figure, which known_violations doesn't list on gf180mcuD: \
              vdd, 1.5 of 1000 uA/um: 500 uA/um (100 uA across 0.2 um, 0.2 um at its narrowest) \
@@ -719,31 +675,31 @@ fn a_net_over_its_figure_fails_unless_listed() {
     let mut listed = poly_report(vec![poly_net("vdd", 1.5, true)], false);
     let problems = judge(
         &mut listed,
-        b"//t",
-        b"",
-        &[(b"vdd".to_vec(), poly_entry("w", Some(1.6)))],
-        CHECK.as_bytes(),
+        "//t",
+        "",
+        &[("vdd".to_string(), poly_entry("w", Some(1.6)))],
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
-    assert_eq!(problems, Vec::<Bytes>::new());
+    assert_eq!(problems, Vec::<String>::new());
     assert_eq!(listed.nets[0].known, "w");
     assert!(listed.nets[0].at_most.is_finite());
     assert_eq!(listed.nets[0].at_most, 1.6);
     let mut tight = poly_report(vec![poly_net("vdd", 1.5, true)], false);
     let more = judge(
         &mut tight,
-        b"//t",
-        b"",
-        &[(b"vdd".to_vec(), poly_entry("w", Some(1.2)))],
-        CHECK.as_bytes(),
+        "//t",
+        "",
+        &[("vdd".to_string(), poly_entry("w", Some(1.2)))],
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(more),
+        more,
         [
             "vdd is 1.5 of its figure, more than the 1.2 that known_violations accepts: vdd, 1.5 \
              of 1000 uA/um: 500 uA/um (100 uA across 0.2 um, 0.2 um at its narrowest) at (0, 0) \
@@ -858,31 +814,31 @@ fn a_stale_entry_fails() {
     let mut within_report = poly_report(vec![poly_net("vdd", 0.3, false)], false);
     let within = judge(
         &mut within_report,
-        b"//t",
-        b"",
-        &[(b"vdd".to_vec(), poly_entry("w", Some(1.2)))],
-        CHECK.as_bytes(),
+        "//t",
+        "",
+        &[("vdd".to_string(), poly_entry("w", Some(1.2)))],
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(within),
+        within,
         ["known_violations lists vdd, which is 0.3 of its figure: remove it from the list"]
     );
     let mut missing_report = poly_report(Vec::new(), false);
     let missing = judge(
         &mut missing_report,
-        b"//t",
-        b"",
-        &[(b"vdd".to_vec(), poly_entry("w", Some(1.2)))],
-        CHECK.as_bytes(),
+        "//t",
+        "",
+        &[("vdd".to_string(), poly_entry("w", Some(1.2)))],
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(missing),
+        missing,
         [
             "known_violations lists vdd, whose poly the poly current check doesn't measure a DC \
              current in, in t on gf180mcuD"
@@ -895,16 +851,16 @@ fn the_opt_out_and_an_error() {
     let mut found = poly_report(vec![poly_net("vdd", 0.3, false)], false);
     let problem = judge(
         &mut found,
-        b"//t",
-        b"why",
+        "//t",
+        "why",
         &[],
-        CHECK.as_bytes(),
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(problem),
+        problem,
         [
             "//t's unchecked names electromigration ('why'), which the poly_currents check \
              follows, but its spec declares the DC state biased, at which the poly_currents check \
@@ -915,15 +871,15 @@ fn the_opt_out_and_an_error() {
     found.error = "e".into();
     let problem = judge(
         &mut found,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        CHECK.as_bytes(),
+        CHECK,
         &Taken::default(),
         &mut Vec::new(),
     )
     .unwrap();
-    assert_eq!(words(problem), ["e"]);
+    assert_eq!(problem, ["e"]);
 }
 
 #[test]
@@ -932,15 +888,15 @@ fn a_decline_of_either_estimate_drops_the_nets() {
         let mut found = poly_report(vec![narrow_net("a", 0.18, 2.0)], true);
         let problems = judge(
             &mut found,
-            b"//t",
-            b"",
+            "//t",
+            "",
             &[],
-            NARROW.as_bytes(),
+            NARROW,
             &taken(&[estimate], &[]),
             &mut Vec::new(),
         )
         .unwrap();
-        assert_eq!(problems, Vec::<Bytes>::new(), "{estimate}");
+        assert_eq!(problems, Vec::<String>::new(), "{estimate}");
         assert!(found.nets.is_empty(), "{estimate}");
     }
 }
@@ -950,15 +906,15 @@ fn an_override_of_the_width() {
     let mut found = poly_report(vec![narrow_net("a", 0.18, 2.0)], true);
     let problems = judge(
         &mut found,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        NARROW.as_bytes(),
+        NARROW,
         &taken(&[], &[(ESTIMATE, 1.0)]),
         &mut Vec::new(),
     )
     .unwrap();
-    assert_eq!(problems, Vec::<Bytes>::new());
+    assert_eq!(problems, Vec::<String>::new());
     assert_eq!(found.nets.len(), 1);
     let net = &found.nets[0];
     assert!(net.limit.is_finite() && (net.limit - 0.18).abs() < 1e-12);
@@ -967,16 +923,16 @@ fn an_override_of_the_width() {
     let mut same = poly_report(vec![narrow_net("a", 0.36, 2.0)], true);
     let problems = judge(
         &mut same,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        NARROW.as_bytes(),
+        NARROW,
         &taken(&[], &[(ESTIMATE, 2.0)]),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(problems),
+        problems,
         [
             "the target gives estimated_narrow_poly's own figure, 2 times the least, on \
              gf180mcuD: a block overrides an estimate with a figure of its own, or takes it"
@@ -989,15 +945,15 @@ fn an_override_of_the_drop() {
     let mut found = poly_report(vec![narrow_net("a", 0.18, 2.0)], true);
     let problems = judge(
         &mut found,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        NARROW.as_bytes(),
+        NARROW,
         &taken(&[], &[(DROP, 3.0)]),
         &mut Vec::new(),
     )
     .unwrap();
-    assert_eq!(problems, Vec::<Bytes>::new());
+    assert_eq!(problems, Vec::<String>::new());
     assert_eq!(found.nets.len(), 1);
     let net = &found.nets[0];
     assert!(found.drop_limit_mv.is_finite() && net.ratio.is_finite());
@@ -1008,16 +964,16 @@ fn an_override_of_the_drop() {
     let mut lower = poly_report(vec![narrow_net("a", 0.18, 0.8)], true);
     let problems = judge(
         &mut lower,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        NARROW.as_bytes(),
+        NARROW,
         &taken(&[], &[(DROP, 0.5)]),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(problems),
+        problems,
         [
             "a's poly is over its figure, which known_violations doesn't list on gf180mcuD: a, 2: \
              0.18 um, narrower than 0.36 um: 500 uA/um (100 uA across 0.18 um, 0.18 um at its \
@@ -1039,15 +995,15 @@ fn an_override_of_the_current() {
     found.nets[0].runs[0].ma_per_um = 1.5;
     let problems = judge(
         &mut found,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        CHECK.as_bytes(),
+        CHECK,
         &taken(&[], &[(CURRENT, 2.0)]),
         &mut Vec::new(),
     )
     .unwrap();
-    assert_eq!(problems, Vec::<Bytes>::new());
+    assert_eq!(problems, Vec::<String>::new());
     assert_eq!(found.nets.len(), 1);
     let net = &found.nets[0];
     assert!(net.ratio.is_finite() && (net.ratio - 0.75).abs() < 1e-12);
@@ -1059,16 +1015,16 @@ fn a_decline_of_what_nothing_rests_on_fails() {
     let mut found = poly_report(Vec::new(), true);
     let problems = judge(
         &mut found,
-        b"//t",
-        b"",
+        "//t",
+        "",
         &[],
-        NARROW.as_bytes(),
+        NARROW,
         &taken(&[ESTIMATE], &[]),
         &mut Vec::new(),
     )
     .unwrap();
     assert_eq!(
-        words(problems),
+        problems,
         [
             "the target declines estimated_narrow_poly on gf180mcuD, but the narrow poly check \
              held nothing in the block to it: remove it"
@@ -1082,7 +1038,7 @@ fn summary_what_the_report_says() {
     found.guideline = true;
     found.activities.push("cycling".into());
     found.activities_unchecked = "u".into();
-    let text = summary(&found, NARROW.as_bytes()).unwrap();
+    let text = summary(&found, NARROW).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(
         lines,
@@ -1102,7 +1058,7 @@ fn summary_what_the_report_says() {
             "  The activities cycling: unchecked: u",
         ]
     );
-    let empty_text = summary(&poly_report(Vec::new(), false), CHECK.as_bytes()).unwrap();
+    let empty_text = summary(&poly_report(Vec::new(), false), CHECK).unwrap();
     let empty_lines: Vec<&str> = empty_text.lines().collect();
     assert_eq!(
         empty_lines,
@@ -1117,7 +1073,7 @@ fn summary_what_the_report_says() {
     let mut unchecked = poly_report(Vec::new(), false);
     unchecked.unchecked = "r".into();
     assert_eq!(
-        summary(&unchecked, CHECK.as_bytes()).unwrap(),
+        summary(&unchecked, CHECK).unwrap(),
         "Poly current of t on gf180mcuD: unchecked: r"
     );
 }
@@ -1135,37 +1091,6 @@ fn the_reltol_is_the_dc_states() {
     assert_eq!(
         STATIC_RELTOL.to_bits(),
         voltages_reading::STATIC_RELTOL.to_bits()
-    );
-}
-
-#[test]
-fn a_refused_mark_leaves_those_before_it() {
-    let mut found = poly_report(
-        vec![poly_net("a", 2.0, true), poly_net("b", 2.0, true)],
-        false,
-    );
-    let listed = [
-        (
-            b"b".to_vec(),
-            pool_reading::Listed {
-                why: b"\xed\xa0\x80".to_vec(),
-                at_most: Some(3.0),
-            },
-        ),
-        (b"a".to_vec(), poly_entry("first", Some(3.0))),
-    ];
-    let mut events = Vec::new();
-    assert_eq!(
-        known_problems(&mut found, &listed, CHECK.as_bytes(), &mut events),
-        Err(Raised::Unencodable)
-    );
-    assert_eq!(
-        (found.nets[0].known.as_str(), found.nets[0].at_most),
-        ("first", 3.0)
-    );
-    assert_eq!(
-        (found.nets[1].known.as_str(), found.nets[1].at_most),
-        ("", 0.0)
     );
 }
 
@@ -1192,11 +1117,11 @@ fn a_held_nets_runs_are_marked_in_their_order() {
     let problems = as_taken(
         &mut found,
         &taken(&[], &[(ESTIMATE, 2.0)]),
-        NARROW.as_bytes(),
+        NARROW,
         &mut Vec::new(),
     )
     .unwrap();
-    assert_eq!(problems, Vec::<Bytes>::new());
+    assert_eq!(problems, Vec::<String>::new());
     let held = &found.nets[0].runs;
     assert_eq!(places(&found), vec![1.0, 2.0, 0.0]);
     assert_eq!(

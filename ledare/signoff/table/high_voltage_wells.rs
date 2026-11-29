@@ -28,10 +28,8 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
-use crate::pool_shared::{
-    Shape, acceptance_problems, by_is, checked_by, known, rating_of, shape, texts,
-};
-use crate::words::{WELL, and, code, failing, hooks, line, note, single, text, title};
+use crate::pool_shared::{Shape, acceptance_problems, by_is, checked_by, known, rating_of, shape};
+use crate::words::{WELL, and, code, failing, hooks, line, note, single, title};
 
 #[cfg(test)]
 #[path = "high_voltage_wells_tests.rs"]
@@ -78,7 +76,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
         .wells
         .iter()
         .map(|f| {
-            let entry = entries.get(f.item.as_bytes());
+            let entry = entries.get(&f.item);
             Item {
                 item: f.item.clone(),
                 role: if f.high { ABOVE } else { WITHIN }.to_string(),
@@ -124,11 +122,11 @@ pub fn high_voltage_wells_line(
     let mut report = report.clone();
     let (problems, marks) = judge(
         &report,
-        block.label.as_bytes(),
-        listed.why_unchecked(CHECK).as_bytes(),
+        &block.label,
+        listed.why_unchecked(CHECK),
         &known(listed, CHECK),
     );
-    apply_marks(&mut report, &marks).map_err(|raised| text(&raised.python().1))?;
+    apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let rule = report.rule.as_option().cloned().unwrap_or_default();
     let above = match rule.above.as_option() {
         Some(above) => quantity::value_in(above, "V").map_err(|e| e.to_string())?,
@@ -165,7 +163,7 @@ pub fn high_voltage_wells_line(
         ..line
     };
     if !problems.is_empty() {
-        return Ok(made(failing(&name, &by, &texts(&problems))));
+        return Ok(made(failing(&name, &by, &problems)));
     }
     if !report.unchecked.is_empty() {
         return Ok(made(opted_out(&name, CHECK, listed, &report.unchecked)));

@@ -15,7 +15,6 @@ use std::collections::{HashMap, HashSet};
 use diode_bias_reading::{Taken as DiodeTaken, apply_marks, judge};
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport as Report;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use listing::Bytes;
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Figure, Item, LeftOut, Line, Rating, Sentence, held_estimate,
@@ -28,9 +27,9 @@ use crate::estimates::{estimate, given, held, rests_on, taken};
 use crate::inputs::Listed;
 use crate::pool_shared::{
     Shape, acceptance_problems, alike, by_is, checked_by, device, estimate_problems, known,
-    limits_at, rated, rating_of, report_left_out, shape, texts, unchecked_groups,
+    limits_at, rated, rating_of, report_left_out, shape, unchecked_groups,
 };
-use crate::words::{code, fails, hooks, line, qualified, sentence, single, text, title};
+use crate::words::{code, fails, hooks, line, qualified, sentence, single, title};
 use crate::worst::{Of, at_worst, worst};
 
 #[cfg(test)]
@@ -61,7 +60,7 @@ fn diode_taken(taken: &listing::Taken) -> DiodeTaken {
             .items
             .iter()
             .map(|(name, _)| name.clone())
-            .collect::<HashSet<Bytes>>(),
+            .collect::<HashSet<String>>(),
         figures: taken.figures.clone(),
     }
 }
@@ -147,12 +146,12 @@ pub fn diode_bias_line(report: &Report, block: &Block, listed: &Listed) -> Resul
     let mut report = report.clone();
     let (problems, marks) = judge(
         &mut report,
-        block.label.as_bytes(),
-        listed.why_unchecked(CHECK).as_bytes(),
+        &block.label,
+        listed.why_unchecked(CHECK),
         &known(listed, CHECK),
         &diode_taken(&taken),
     );
-    apply_marks(&mut report, &marks).map_err(|raised| text(&raised.python().1))?;
+    apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let mut by = String::new();
     let mut checked = CheckedBy::default();
     let mut given_sentences: Vec<Sentence> = Vec::new();
@@ -164,14 +163,13 @@ pub fn diode_bias_line(report: &Report, block: &Block, listed: &Listed) -> Resul
         let mut last = None;
         for e in &report.estimated {
             held_estimates.push(e);
-            let overridden = taken.overridden.contains(e.estimate.as_bytes());
+            let overridden = taken.overridden.contains(&e.estimate);
             if overridden {
-                let figures = taken.figures.get(e.estimate.as_bytes());
+                let figures = taken.figures.get(&e.estimate);
                 let own: Vec<(&str, f64)> = estimated
                     .iter()
                     .filter(|((of, junction), _)| {
-                        *of == e.estimate
-                            && figures.is_some_and(|given| given.contains(junction.as_bytes()))
+                        *of == e.estimate && figures.is_some_and(|given| given.contains(junction))
                     })
                     .map(|((_, junction), limit)| (junction.as_str(), *limit))
                     .collect();
@@ -250,7 +248,7 @@ pub fn diode_bias_line(report: &Report, block: &Block, listed: &Listed) -> Resul
         }
     };
     if !problems.is_empty() {
-        let line = single(&name, &by, fails(&texts(&problems)), Rating::NOT_OK);
+        let line = single(&name, &by, fails(&problems), Rating::NOT_OK);
         return Ok(made(line, Some(Rating::NOT_OK)));
     }
     if !report.unchecked.is_empty() {

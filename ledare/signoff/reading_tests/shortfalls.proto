@@ -28,10 +28,8 @@ message BlockTransientFigures {
 }
 
 message BlockTransientFigure {
-  // The device class, and why, each a str's code points, as the crates
-  // take a str (`encode("utf-8", "surrogatepass")`).
-  bytes device_class = 1;
+  string device_class = 1;
   double peak = 2;
   double duty = 3;
-  bytes why = 4;
+  string why = 4;
 }

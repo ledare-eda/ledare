@@ -156,14 +156,13 @@ signoff/high_voltage_wells/high_voltage_wells_report.rs, which hold what
 measures and none of what judges, and the action's report records what a verdict
 needs of the check's code, or a library that both share and that judges nothing
 holds it, as signoff/matching/matching_rules.py and its Rust, matching_rules.rs,
-hold the matching check's rules and the names of its groups, and
-ledare/python_str.rs how both that crate and the judges' `listing` read a str.
-So an edit of how a test judges, or of how it reads a listing, reruns its tests
-alone, as an edit of what the block lists does ("A check's action measures, and
-its test judges by what the block lists"), where the steps that move the
-listings to `known_violations` and add hazards (proposals/done/signoff.md, 2d to
-8\) would otherwise rerun every check's action. Nor does a test's program carry
-what measures, which brings numpy, scipy, gdstk and ngspice, which each of these
+hold the matching check's rules and the names of its groups. So an edit of how a
+test judges, or of how it reads a listing, reruns its tests alone, as an edit of
+what the block lists does ("A check's action measures, and its test judges by
+what the block lists"), where the steps that move the listings to
+`known_violations` and add hazards (proposals/done/signoff.md, 2d to 8) would
+otherwise rerun every check's action. Nor does a test's program carry what
+measures, which brings numpy, scipy, gdstk and ngspice, which each of these
 tests, about ten a block on each PDK, would load and hold in its runfiles to
 read a report: what a check and its test share that the check's measuring holds
 is in a library of its own, which measures nothing, as

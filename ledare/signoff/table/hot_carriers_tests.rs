@@ -470,7 +470,7 @@ fn what_table_py_raises_is_refused() {
     let mut taken = Taken::default();
     taken
         .overridden
-        .set(b"estimated_hot_carriers", b"a test's".to_vec());
+        .set("estimated_hot_carriers", "a test's".to_string());
     assert_eq!(
         hot_carriers_line(&hot_carriers_report(), &block(), &listed(&[], &[], taken)),
         Err("'estimated_hot_carriers'".to_string())

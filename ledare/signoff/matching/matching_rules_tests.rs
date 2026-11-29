@@ -4,7 +4,7 @@
 use super::*;
 
 fn name(text: &str) -> String {
-    String::from_utf8(normal_name(text.as_bytes())).unwrap()
+    normal_name(text)
 }
 
 #[test]
@@ -28,12 +28,9 @@ fn members_are_in_the_order_of_their_letters_and_ascii_numbers() {
 }
 
 #[test]
-fn a_lone_surrogate_is_a_letter() {
-    // "M\udc80" after "M1", as its code point is after any digit's.
-    assert_eq!(
-        normal_name(b"M\xed\xb2\x80/M1"),
-        b"M1/M\xed\xb2\x80".to_vec()
-    );
+fn non_ascii_utf8_sorts_by_scalar_value() {
+    assert_eq!(name("Mα/M1"), "M1/Mα");
+    assert_eq!(name("M\u{1f600}/Mα"), "Mα/M\u{1f600}");
 }
 
 #[test]

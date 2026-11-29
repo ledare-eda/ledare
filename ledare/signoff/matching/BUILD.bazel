@@ -120,7 +120,6 @@ rust_library(
     crate_root = "matching_rules.rs",
     deps = [
         "//ledare:python_format_rust",
-        "//ledare:python_str_rust",
     ],
 )
 

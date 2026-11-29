@@ -54,11 +54,10 @@ pub fn unsimulated(lines: &[String]) -> Result<Vec<(String, String)>, String> {
 pub fn expectations_of(entries: &Dict<Entry>) -> Result<Expectations, String> {
     let mut listed: Expectations = Vec::new();
     for (named, entry) in &entries.items {
-        let named = String::from_utf8_lossy(named);
         let Some((test, label)) = named.split_once(": ") else {
             return Err(format!(
                 "{POSTLAYOUT} item {} isn't a test and an expectation, \"delay: energy\"",
-                repr(&named)
+                repr(named)
             ));
         };
         let key = (format!("test_{test}"), label.to_string());

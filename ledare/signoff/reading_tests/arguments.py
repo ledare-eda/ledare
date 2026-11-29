@@ -6,10 +6,11 @@ Python that reads them but judges nothing: the qualification table
 (ledare/spec/qualification.py), the sweep (ledare/sweep/sweep.py) and the
 children test (ledare/children.py). Each call runs the program as a process,
 on files, as Decided 18 has it, so that listing.py's binding has no caller
-left in them: the arguments given it in a file, so that a value may be of any
-length and hold any character, and what it refuses read from the file that it
-writes, and raised in its class and words, from what listing.py raised it
-from, as listing.py raised it."""
+left in them: the arguments given it in a file, so that IPC arguments may be of
+any length and hold NUL, and must be UTF-8 (paths in listing arguments
+included); and what it refuses read from the file that it writes, and raised in
+its class and words, from what listing.py raised it from, as listing.py raised
+it."""
 
 from __future__ import annotations
 
@@ -63,12 +64,6 @@ def _program(repository: str) -> str:
     return f"{repository or '_main'}/{READING}"
 
 
-def _text(code_points: bytes) -> str:
-    """The str of `code_points`, as the program writes a str, UTF-8 with
-    surrogates passed."""
-    return code_points.decode("utf-8", "surrogatepass")
-
-
 def _raised(class_name: str, words: str) -> Exception:
     """The exception of the class that the program names, by its name, of
     `words`: a builtin's, or protobuf's DecodeError; a RuntimeError of
@@ -83,14 +78,7 @@ def _raised(class_name: str, words: str) -> Exception:
 
 def _exception(refusal: listing_arguments_pb2.Refusal) -> Exception:
     """The exception that `refusal` names, of its class and words."""
-    return _raised(refusal.class_name, _text(refusal.words))
-
-
-def _strs(checks: Collection[str]) -> None:
-    """Refuses `checks` as listing.py's binding took them, as strs of
-    UTF-8: the UnicodeEncodeError of the first of a lone surrogate."""
-    for check in checks:
-        check.encode("utf-8")
+    return _raised(refusal.class_name, refusal.words)
 
 
 def _found(out: Path) -> listing_arguments_pb2.ListingArguments | None:
@@ -109,16 +97,18 @@ def _read(
     option and value, or what it raised, in its class and words, from what
     listing.py raised it from, in a handler of it, as listing.py raised it;
     or, of a program that failed and wrote nothing that decodes, its own
-    words. Of no values, only checks or nothing, nothing to read, and no run.
-    The program runs in its files' directory, which it names them in, so
-    that its command line is ASCII whatever the directory's name."""
+    words. Refuses any value that isn't valid UTF-8 (a lone surrogate) with
+    UnicodeEncodeError before running the program. Of no values, only checks
+    or nothing, nothing to read, and no run. The program runs in its files'
+    directory, which it names them in, so that its command line is ASCII
+    whatever the directory's name."""
+    for _, value in arguments:
+        value.encode("utf-8")
     if all(option == "--check" for option, _ in arguments):
         return listing_arguments_pb2.ListingArguments()
     given = listing_arguments_pb2.GivenArguments(
         arguments=[
-            listing_arguments_pb2.GivenArgument(
-                option=option, value=value.encode("utf-8", "surrogatepass")
-            )
+            listing_arguments_pb2.GivenArgument(option=option, value=value)
             for option, value in arguments
         ]
     )
@@ -171,7 +161,7 @@ def declined(arguments: Sequence[str]) -> dict[str, str]:
 
 def _declined(found: listing_arguments_pb2.ListingArguments) -> dict[str, str]:
     """`found`'s declines, by estimate."""
-    return {_text(d.estimate): _text(d.why) for d in found.declined}
+    return {d.estimate: d.why for d in found.declined}
 
 
 def overridden(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
@@ -188,7 +178,7 @@ def _overridden(
     """`found`'s overrides, by PDK, then estimate."""
     by: dict[str, dict[str, str]] = {}
     for o in found.overridden:
-        by.setdefault(_text(o.pdk), {})[_text(o.estimate)] = _text(o.why)
+        by.setdefault(o.pdk, {})[o.estimate] = o.why
     return by
 
 
@@ -201,8 +191,8 @@ def transient_figures(
     found = _read([("--transient-figure", a) for a in arguments])
     by: dict[str, dict[str, TransientFigure]] = {}
     for f in found.transient_figures:
-        by.setdefault(_text(f.pdk), {})[_text(f.device_class)] = TransientFigure(
-            f.peak, f.duty, _text(f.why)
+        by.setdefault(f.pdk, {})[f.device_class] = TransientFigure(
+            f.peak, f.duty, f.why
         )
     return by
 
@@ -233,7 +223,6 @@ def listed_entries(
     block lists for each check of `checks`, by check, then name, an empty
     dict of a check that it lists none of, as listing.py's `listed` gives
     them (its `entries`)."""
-    _strs(checks)
     found = _read([("--check", c) for c in checks] + [("--listed", a) for a in listed])
     return _entries(found, checks)
 
@@ -244,8 +233,8 @@ def _entries(
     """`found`'s entries, by check of `checks`, then name."""
     by: dict[str, dict[str, Entry]] = {check: {} for check in checks}
     for e in found.listed_entries:
-        by.setdefault(_text(e.check), {})[_text(e.name)] = Entry(
-            _text(e.why), e.at_most if e.HasField("at_most") else None
+        by.setdefault(e.check, {})[e.name] = Entry(
+            e.why, e.at_most if e.HasField("at_most") else None
         )
     return by
 
@@ -267,7 +256,6 @@ def listing_of(
     caller that checked them before it read the next kind raised its own
     refusal first (of a refusal, the entries read again, in a run of their
     own)."""
-    _strs(checks)
     try:
         found = _read(
             [("--check", c) for c in checks]
@@ -289,9 +277,8 @@ def opted_out(listed: Sequence[str], checks: Collection[str]) -> dict[str, str]:
     """Of `--listed` arguments, "<check>|<rlocation>", each check of `checks`
     that the block's listing opts out of, with why, as listing.py's
     `listed` gives them (its `unchecked`)."""
-    _strs(checks)
     found = _read([("--check", c) for c in checks] + [("--listed", a) for a in listed])
-    return {_text(o.check): _text(o.why) for o in found.opted_out}
+    return {o.check: o.why for o in found.opted_out}
 
 
 def children_opted_out(
@@ -300,11 +287,10 @@ def children_opted_out(
     """Of `--listed-child` arguments, "<target>|<check>|<rlocation>", each
     check of `checks` that a child's listing opts out of, with why, by the
     child's target, as listing.py's `listed_children` gives them."""
-    _strs(checks)
     found = _read(
         [("--check", c) for c in checks] + [("--listed-child", a) for a in listed_child]
     )
     by: dict[str, dict[str, str]] = {}
     for o in found.child_opted_out:
-        by.setdefault(_text(o.target), {})[_text(o.check)] = _text(o.why)
+        by.setdefault(o.target, {})[o.check] = o.why
     return by

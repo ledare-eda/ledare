@@ -9,12 +9,10 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_reading::{apply_taken, estimated, signoff_problems, signoff_summary};
-use listing::{Bytes, Dict};
+use listing::Dict;
 use report_rust_proto::ledare::SignoffReport;
 use tests_program::command::Arguments;
-use tests_program::files::{
-    Raised, print, print_problems, read_report, taken, words, write_report,
-};
+use tests_program::files::{Raised, print, print_problems, read_report, taken, write_report};
 
 use crate::drc::{DESCRIPTORS, answers_raised, catalogue_of, known_of};
 
@@ -52,32 +50,26 @@ pub fn signoff(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<
     )?;
     // Each estimate's unit, of its findings', the last's where several give
     // one, as a dict comprehension keeps it.
-    let mut units: Dict<Bytes> = Dict::new();
+    let mut units: Dict<String> = Dict::new();
     for finding in &report.findings {
         if !finding.estimate.is_empty() {
-            units.set(
-                finding.estimate.as_bytes(),
-                finding.unit.as_bytes().to_vec(),
-            );
+            units.set(&finding.estimate, finding.unit.clone());
         }
     }
     let taking = apply_taken(&mut report, &taken).map_err(answers_raised)?;
-    let declined: Vec<&[u8]> = report
+    let declined: Vec<&str> = report
         .estimated
         .iter()
-        .filter(|e| taken.declined.contains(e.estimate.as_bytes()))
-        .map(|e| e.hazard.as_bytes())
+        .filter(|e| taken.declined.contains(&e.estimate))
+        .map(|e| e.hazard.as_str())
         .collect();
     print(
         out,
-        &words(&signoff_summary(&report, &known, &catalogue, &declined)),
+        &signoff_summary(&report, &known, &catalogue, &declined),
     )?;
     for found in &report.estimated {
-        let unit = units
-            .get(found.estimate.as_bytes())
-            .cloned()
-            .unwrap_or_default();
-        print(out, &words(&estimated(found, &taken, &unit)))?;
+        let unit = units.get(&found.estimate).map_or("", String::as_str);
+        print(out, &estimated(found, &taken, unit))?;
     }
     let mut problems = taking;
     problems.extend(signoff_problems(&report, &known).map_err(answers_raised)?);

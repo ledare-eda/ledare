@@ -113,11 +113,6 @@ fn a_report_of_no_cell_is_refused_in_the_pythons_words() {
         unnamed("_main/b/r.binpb", "LvsReport"),
         "_main/b/r.binpb is no LvsReport: it names no cell"
     );
-    // Of a path's lone surrogate's code points, as the binding takes them.
-    assert_eq!(
-        unnamed_of(b"_main/b/\xed\xb3\xbf.binpb", b"LvsReport"),
-        b"_main/b/\xed\xb3\xbf.binpb is no LvsReport: it names no cell"
-    );
 }
 
 /// A new directory of the test's own, in Bazel's TEST_TMPDIR.

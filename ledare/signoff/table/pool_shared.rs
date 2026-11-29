@@ -15,7 +15,6 @@
 //! (`unchecked_words`, `activities_words`).
 
 use buffa::Message;
-use listing::Bytes;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, CheckedBy, Family, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
     estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
@@ -24,13 +23,13 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use crate::accepts::{KNOWN_VIOLATION, same_bound};
 use crate::estimates::{declined, figure_of, given};
 use crate::inputs::Listed;
-use crate::words::{UNLISTED, and, capitalize, code, hooks, strip, text, unit};
+use crate::words::{UNLISTED, and, capitalize, code, hooks, strip, unit};
 use crate::worst::distinct;
 
 /// The block's entries of `check`, as a judge of the pool takes them
 /// (`known` of resistor_currents_reading.py's and the others' `judge`):
 /// each item's name and why, and its pin, in the listing's order.
-pub fn known(listed: &Listed, check: &str) -> Vec<(Bytes, pool_reading::Listed)> {
+pub fn known(listed: &Listed, check: &str) -> Vec<(String, pool_reading::Listed)> {
     listed
         .entries(check)
         .items
@@ -39,17 +38,12 @@ pub fn known(listed: &Listed, check: &str) -> Vec<(Bytes, pool_reading::Listed)>
             (
                 item,
                 pool_reading::Listed {
-                    why: entry.why.into_bytes(),
+                    why: entry.why,
                     at_most: entry.at_most,
                 },
             )
         })
         .collect()
-}
-
-/// Each of a judge's problems' words (`text`).
-pub fn texts(problems: &[Bytes]) -> Vec<String> {
-    problems.iter().map(|p| text(p)).collect()
 }
 
 /// Where an item is, by the device that it names: a resistor, a diode or
@@ -509,19 +503,13 @@ pub(crate) mod testing {
                 why: why.to_string(),
                 at_most: (!at_most.is_empty()).then(|| at_most.parse().expect("a float")),
             };
-            let mut entries = found
-                .listed_entries
-                .get(check.as_bytes())
-                .cloned()
-                .unwrap_or_default();
-            entries.set(item.as_bytes(), entry);
-            found.listed_entries.set(check.as_bytes(), entries);
+            let mut entries = found.listed_entries.get(check).cloned().unwrap_or_default();
+            entries.set(item, entry);
+            found.listed_entries.set(check, entries);
         }
         for line in unchecked {
             let (check, why) = line.split_once('|').expect("<check>|<why>");
-            found
-                .listed_unchecked
-                .set(check.as_bytes(), why.to_string());
+            found.listed_unchecked.set(check, why.to_string());
         }
         found
     }
@@ -536,17 +524,15 @@ pub(crate) mod testing {
         let mut taken = Taken::default();
         for decline in declined {
             let (name, why) = decline.split_once('|').expect("a decline");
-            taken.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+            taken.declined.set(name, why.to_string());
         }
         for &(name, why, figures) in overridden {
-            taken
-                .overridden
-                .set(name.as_bytes(), why.as_bytes().to_vec());
+            taken.overridden.set(name, why.to_string());
             let mut given = listing::Dict::new();
             for &(figure, value) in figures {
-                given.set(figure.as_bytes(), value);
+                given.set(figure, value);
             }
-            taken.figures.set(name.as_bytes(), given);
+            taken.figures.set(name, given);
         }
         taken
     }

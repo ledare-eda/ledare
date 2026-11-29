@@ -23,7 +23,6 @@ rust_library(
     deps = [
         "//drc:report_rust_proto",
         "//ledare:exceptions_rust_proto",
-        "//ledare:listing_rust",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/signoff:report_rust_proto",
@@ -49,10 +48,7 @@ rust_binary(
     srcs = ["python_lower_probe.rs"],
     tags = ["judges"],
     visibility = ["//visibility:private"],
-    deps = [
-        ":guidelines_rust",
-        "//ledare:listing_rust",
-    ],
+    deps = [":guidelines_rust"],
 )
 
 # The crate's lower case of every code point, and of a capital sigma beside

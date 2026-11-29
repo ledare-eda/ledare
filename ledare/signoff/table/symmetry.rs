@@ -37,7 +37,6 @@ use layout_reading::{
     DROPS, DROPS_CHECK, Mark, SYMMETRY, describe, drops_problems, group_name, listing_of,
     parasitic_problems, rule_problems,
 };
-use listing::Bytes;
 use pool_reading::first_upper;
 use python_format::format_general;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -50,7 +49,7 @@ use symmetry_report_rust_proto::ledare::{
 
 use crate::accepts::{KNOWN_VIOLATION, listing, opted_out};
 use crate::inputs::Listed;
-use crate::words::{and, code, failing, line, note, sentence, single, text};
+use crate::words::{and, code, failing, line, note, sentence, single};
 
 #[cfg(test)]
 #[path = "symmetry_tests.rs"]
@@ -129,13 +128,12 @@ fn units_rest(report: &SymmetryReport, drops: bool) -> (String, Vec<Resting>) {
 /// A group of `name` and rule `rule` that `item` of the `symmetry` listing
 /// names, its members in order, as the symmetry test's listing reads it
 /// (`_group_and_rule`); None of a parasitic's item.
-fn group_and_rule(item: &[u8]) -> Option<(Bytes, Bytes)> {
-    let at = item.windows(2).rposition(|w| w == b": ")?;
-    let group = &item[..at];
-    if group.is_empty() || group.contains(&b' ') {
+fn group_and_rule(item: &str) -> Option<(String, &str)> {
+    let (group, rule) = item.rsplit_once(": ")?;
+    if group.is_empty() || group.contains(' ') {
         return None;
     }
-    Some((group_name(group), item[at + 2..].to_vec()))
+    Some((group_name(group), rule))
 }
 
 /// Each entry that accepts an item of the report, its name as the block
@@ -152,10 +150,10 @@ impl Bounds {
         let mut found = Bounds::default();
         for (item, entry) in &listed.entries(SYMMETRY).items {
             let name = match group_and_rule(item) {
-                Some((group, rule)) => format!("{}: {}", text(&group), text(&rule)),
-                None => text(item),
+                Some((group, rule)) => format!("{group}: {rule}"),
+                None => item.clone(),
             };
-            found.named.insert(name, (text(item), entry.at_most));
+            found.named.insert(name, (item.clone(), entry.at_most));
         }
         found
     }
@@ -164,9 +162,7 @@ impl Bounds {
         let mut found = Bounds::default();
         for (item, entry) in &listed.entries(DROPS_CHECK).items {
             let group = group_name(item);
-            found
-                .named
-                .insert(text(&group), (text(item), entry.at_most));
+            found.named.insert(group, (item.clone(), entry.at_most));
         }
         found
     }
@@ -256,7 +252,7 @@ fn mirror_items(report: &SymmetryReport, marks: &[Mark], bounds: &Bounds) -> Vec
     let mut accepted: HashMap<&str, String> = HashMap::new();
     for mark in marks {
         if let Mark::Mismatch { at, why } = mark {
-            accepted.insert(report.mismatches[*at].quantity.as_str(), text(why));
+            accepted.insert(report.mismatches[*at].quantity.as_str(), why.clone());
         }
     }
     let accept = |mut item: Item| {
@@ -378,7 +374,7 @@ fn group_items(
             let group = &report.groups[*group];
             let rule = &group.rules[*rule];
             if (rule.rule == DROPS) == drops {
-                accepted.insert(rule_name(group, rule, drops), text(why));
+                accepted.insert(rule_name(group, rule, drops), why.clone());
             }
         }
     }
@@ -508,22 +504,20 @@ fn uncompared(
 /// which the gate would refuse less plainly.
 pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line, Line), String> {
     unplaced(report)?;
-    let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
+    let pairs = |check: &str| -> Vec<(String, String)> {
         listed
             .entries(check)
             .items
             .iter()
-            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .map(|(item, entry)| (item.clone(), entry.why.clone()))
             .collect()
     };
-    let known = listing_of(&pairs(SYMMETRY), &pairs(DROPS_CHECK)).map_err(|why| text(&why))?;
+    let known = listing_of(&pairs(SYMMETRY), &pairs(DROPS_CHECK))?;
     let no_drops = listed.why_unchecked(DROPS_CHECK);
     let mut marks = Vec::new();
     let mut problems = parasitic_problems(report, &known.parasitics, &mut marks);
     problems.extend(rule_problems(report, &known.rules, &mut marks));
-    let drops_problems = drops_problems(report, &known.drops, no_drops.as_bytes(), &mut marks);
-    let problems: Vec<String> = problems.iter().map(|p| text(p)).collect();
-    let drops_problems: Vec<String> = drops_problems.iter().map(|p| text(p)).collect();
+    let drops_problems = drops_problems(report, &known.drops, no_drops, &mut marks);
 
     let mut symmetry = symmetry_line(report, listed, &problems)?;
     let mirrors = mirror_items(report, &marks, &Bounds::symmetry(listed));
@@ -1080,10 +1074,10 @@ fn mirror_place_problems(item: &Item) -> Option<String> {
 /// `drops`, the group with its members in order.
 pub(crate) fn report_name(item: &str, drops: bool) -> String {
     if drops {
-        return text(&group_name(item.as_bytes()));
+        return group_name(item);
     }
-    match group_and_rule(item.as_bytes()) {
-        Some((group, rule)) => format!("{}: {}", text(&group), text(&rule)),
+    match group_and_rule(item) {
+        Some((group, rule)) => format!("{group}: {rule}"),
         None => item.to_string(),
     }
 }

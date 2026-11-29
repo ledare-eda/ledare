@@ -33,7 +33,7 @@ use crate::estimates::{declined, estimate, given, held, rests_on, taken};
 use crate::inputs::Listed;
 use crate::pool_shared::{
     Shape, acceptance_problems, alike, by_is, checked_by, device, estimate_problems, known, rated,
-    rating_of, shape, texts, unpurposed,
+    rating_of, shape, unpurposed,
 };
 use crate::words::{and, code, fails, hooks, line, note, qualified, single, title};
 use crate::worst::{Of, at_worst, worst};
@@ -128,7 +128,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
         .map(|(d, which)| {
             let of = &report.devices[d];
             let f: &HotCarrierFinding = finding(of, which);
-            let entry = entries.get(f.item.as_bytes());
+            let entry = entries.get(&f.item);
             Item {
                 item: f.item.clone(),
                 role: role(which).to_string(),
@@ -210,8 +210,8 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
     let mut events = Vec::new();
     let problems = judge(
         &mut report,
-        block.label.as_bytes(),
-        listed.why_unchecked(CHECK).as_bytes(),
+        &block.label,
+        listed.why_unchecked(CHECK),
         &known(listed, CHECK),
         &taken,
         &mut events,
@@ -228,7 +228,7 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
             let mut words = Vec::new();
             for found in &estimated {
                 let mut said = estimate(found);
-                if taken.overridden.contains(found.estimate.as_bytes()) && found.held != 0 {
+                if taken.overridden.contains(&found.estimate) && found.held != 0 {
                     said = format!("the block's own figure, in place of {said}");
                     let (figure, unit) = own[found.estimate.as_str()];
                     given_sentences.push(given(found, &taken, &[("", figure)], unit)?);
@@ -292,7 +292,7 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
         }
     };
     if !problems.is_empty() {
-        let line = single(&name, &by, fails(&texts(&problems)), Rating::NOT_OK);
+        let line = single(&name, &by, fails(&problems), Rating::NOT_OK);
         return Ok(made(line, Some(Rating::NOT_OK)));
     }
     if !report.unchecked.is_empty() {
@@ -309,7 +309,7 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
     }
     if let Some(found) = estimated
         .iter()
-        .find(|e| taken.declined.contains(e.estimate.as_bytes()))
+        .find(|e| taken.declined.contains(&e.estimate))
     {
         let line = single(&name, &by, declined(found, &taken)?, Rating::UNCHECKED);
         return Ok(made(line, None));

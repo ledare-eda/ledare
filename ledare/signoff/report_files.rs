@@ -342,16 +342,7 @@ fn write_report_saying(
 /// a report writes it whole, so an empty one is a bug, which no test may
 /// read as a pass.
 pub fn unnamed(rlocation: &str, name: &str) -> String {
-    String::from_utf8(unnamed_of(rlocation.as_bytes(), name.as_bytes()))
-        .expect("the words of strs are a str")
-}
-
-/// `unnamed` of the code points of strs, as `str.encode("utf-8",
-/// "surrogatepass")` writes them, which may hold a lone surrogate, as a
-/// path's undecodable byte decodes, and its words so written, for the
-/// binding.
-pub fn unnamed_of(rlocation: &[u8], name: &[u8]) -> Vec<u8> {
-    [rlocation, b" is no ", name, b": it names no cell"].concat()
+    format!("{rlocation} is no {name}: it names no cell")
 }
 
 /// The bytes of the message `name`, of the descriptors of `descriptors`,

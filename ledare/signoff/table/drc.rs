@@ -26,7 +26,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use crate::accepts::{KNOWN_VIOLATION, listing};
 use crate::inputs::Listed;
 use crate::places::{box_of, unless_top};
-use crate::words::{and, code, fails, join, line, note, qualified, sentence, text, title, words};
+use crate::words::{and, code, fails, join, line, note, qualified, sentence, title, words};
 
 #[cfg(test)]
 #[path = "drc_tests.rs"]
@@ -67,14 +67,14 @@ pub fn deck_words(deck: &Deck) -> String {
 
 /// The words of what the crate `answers_reading` raised.
 fn raised(raised: Raised) -> String {
-    text(&raised.words)
+    raised.words
 }
 
 /// What the block lists of `key`, as the DRC test's binding takes it.
 fn items(listed: &Listed, key: &str) -> Items {
     let mut found = Items::new();
     for (item, entry) in &listed.entries(key).items {
-        found.set(item, (entry.why.clone().into_bytes(), entry.at_most));
+        found.set(item, (entry.why.clone(), entry.at_most));
     }
     found
 }
@@ -93,15 +93,11 @@ pub fn drc_verdict(
     for key in std::iter::once(DRC).chain(decked.iter().map(|(hazard, _)| *hazard)) {
         let found = items(listed, key);
         if !found.is_empty() {
-            known.set(key.as_bytes(), found);
+            known.set(key, found);
         }
     }
-    let checked: Vec<&[u8]> = rules.iter().map(|rule| rule.as_bytes()).collect();
-    let found = answers_reading::drc_problems(report, decked, &known, &checked).map_err(raised)?;
-    Ok(found
-        .into_iter()
-        .map(|(key, problems)| (text(&key), problems.iter().map(|p| text(p)).collect()))
-        .collect())
+    let checked: Vec<&str> = rules.iter().map(String::as_str).collect();
+    answers_reading::drc_problems(report, decked, &known, &checked).map_err(raised)
 }
 
 /// What the verdict says fails `key`, none where nothing does.
@@ -297,7 +293,7 @@ fn outward(value: f64, noise: f64, round: fn(f64) -> f64) -> Option<i64> {
 /// states.
 fn rule_item(finding: &DrcFinding<'_>, listed: &Listed, key: &str, role: &str, top: &str) -> Item {
     let entries = listed.entries(key);
-    let entry = entries.get(finding.item.as_bytes());
+    let entry = entries.get(finding.item);
     let mut boxed = finding
         .rule
         .places
@@ -542,7 +538,7 @@ pub fn deck_line(
         for violation in &deck.antennas {
             // Accepted as its plane's rule is, by that rule's entry.
             let rule = plane_rule(&found, deck, &violation.plane);
-            let entry = rule.and_then(|rule| entries.get(rule.item.as_bytes()));
+            let entry = rule.and_then(|rule| entries.get(rule.item));
             let cell = unless_top(&violation.cell, &report.cell);
             let place = |rect: Option<&cell_rust_proto::ledare::Rect>, role: &str| Place {
                 cell: cell.clone(),

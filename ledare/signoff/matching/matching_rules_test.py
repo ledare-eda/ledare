@@ -22,7 +22,9 @@ from python.runfiles import runfiles
 from ledare.signoff.matching import matching_rules
 
 
-def _probe(arguments: Sequence[str], stdin: str = "") -> list[str]:
+def _run_probe(
+    arguments: Sequence[str], stdin: str = ""
+) -> subprocess.CompletedProcess[str]:
     files = runfiles.Create()
     assert files is not None
     probe = files.Rlocation("_main/ledare/signoff/matching/matching_rules_probe")
@@ -31,19 +33,22 @@ def _probe(arguments: Sequence[str], stdin: str = "") -> list[str]:
         [probe, *arguments],
         input=stdin,
         capture_output=True,
-        check=True,
+        check=False,
         text=True,
-    ).stdout.splitlines()
+    )
+
+
+def _probe(arguments: Sequence[str], stdin: str = "") -> list[str]:
+    done = _run_probe(arguments, stdin)
+    done.check_returncode()
+    return done.stdout.splitlines()
 
 
 def _crate_normal_names(names: Sequence[str]) -> list[str]:
     """The crate's `normal_name` of each of `names`."""
-    lines = "".join(
-        name.encode("utf-8", "surrogatepass").hex() + "\n" for name in names
-    )
+    lines = "".join(name.encode("utf-8").hex() + "\n" for name in names)
     outcomes = [
-        bytes.fromhex(line).decode("utf-8", "surrogatepass")
-        for line in _probe(["names"], lines)
+        bytes.fromhex(line).decode("utf-8") for line in _probe(["names"], lines)
     ]
     assert len(outcomes) == len(names)
     return outcomes
@@ -92,7 +97,7 @@ class CopyTest(unittest.TestCase):
             )
 
     def test_a_group_s_name(self) -> None:
-        parts = ["M", "X1", "10", "9", "09", "٣", "²", "a²", "\udc80", "", ":", "/"]
+        parts = ["M", "X1", "10", "9", "09", "٣", "²", "a²", "α", "", ":", "/"]
         names = ["".join(p) for p in itertools.product(parts, repeat=3)]
         names += ["1" * 4300, "1" * 4301 + "/M1", "M1/" + "²" * 300]
         crate = _crate_normal_names(names)
@@ -111,6 +116,21 @@ class CopyTest(unittest.TestCase):
                 self.assertEqual(outcome, matching_rules.normal_name(name), len(name))
         finally:
             sys.set_int_max_str_digits(default)
+
+    def test_names_refuses_invalid_input(self) -> None:
+        """Invalid UTF-8 or non-ASCII/malformed hex exits nonzero with a
+        diagnostic rather than panicking."""
+        for stdin, expected in (
+            ("ff\n", "invalid UTF-8"),
+            ("eda080\n", "invalid UTF-8"),
+            ("aé\n", "invalid hex"),
+            ("a\n", "invalid hex"),
+            ("+1\n", "invalid hex"),
+        ):
+            done = _run_probe(["names"], stdin)
+            self.assertEqual(done.returncode, 1, (stdin, done.stderr))
+            self.assertIn(expected, done.stderr, stdin)
+            self.assertNotIn("panicked", done.stderr, stdin)
 
 
 if __name__ == "__main__":

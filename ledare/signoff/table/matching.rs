@@ -32,7 +32,7 @@ use crate::accepts::{KNOWN_VIOLATION, listing, same_bound};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, given, held, meeting, rests_on, taken, taken_of_held};
 use crate::inputs::Listed;
-use crate::words::{and, code, fails, join, line, note, qualified, sentence, strip, text, words};
+use crate::words::{and, code, fails, join, line, note, qualified, sentence, strip, words};
 
 #[cfg(test)]
 #[path = "matching_tests.rs"]
@@ -181,7 +181,7 @@ fn own(drawing: &str) -> String {
 fn waived(group: &MatchingGroup) -> Vec<Sentence> {
     let mut waivers: Dict<String> = Dict::new();
     for waiver in &group.waivers {
-        waivers.set(waiver.drawing.as_bytes(), waiver.why.clone());
+        waivers.set(&waiver.drawing, waiver.why.clone());
     }
     if waivers.is_empty() {
         return Vec::new();
@@ -189,21 +189,20 @@ fn waived(group: &MatchingGroup) -> Vec<Sentence> {
     let mut shares: Dict<f64> = Dict::new();
     for rule in &group.rules {
         for crossing in &rule.crossings {
-            shares.set(crossing.drawing.as_bytes(), crossing.percent);
+            shares.set(&crossing.drawing, crossing.percent);
         }
     }
-    let mut drawings: Vec<&[u8]> = waivers
+    let mut drawings: Vec<&str> = waivers
         .items
         .iter()
-        .map(|(d, _)| d.as_slice())
-        .chain(shares.items.iter().map(|(d, _)| d.as_slice()))
+        .map(|(d, _)| d.as_str())
+        .chain(shares.items.iter().map(|(d, _)| d.as_str()))
         .collect();
     drawings.sort();
     drawings.dedup();
     let units = format!("over or under {}", code(&group.name));
     let mut found = Vec::new();
     for drawing in drawings {
-        let text = text(drawing);
         let share = shares
             .get(drawing)
             .map(|percent| format!("{} % of a member's area", three_digits(*percent)));
@@ -214,7 +213,7 @@ fn waived(group: &MatchingGroup) -> Vec<Sentence> {
                     why: why.clone(),
                     items: vec![AcceptedItem {
                         item: group.name.clone(),
-                        path: text,
+                        path: drawing.to_string(),
                         detail: share.unwrap_or_default(),
                         ..AcceptedItem::default()
                     }],
@@ -227,7 +226,7 @@ fn waived(group: &MatchingGroup) -> Vec<Sentence> {
                 let share = share.map_or_else(String::new, |share| format!(" ({share})"));
                 found.push(note(format!(
                     "Unrelated conductors {units} in {}{share}, which no waiver covers",
-                    own(&text)
+                    own(drawing)
                 )));
             }
         }
@@ -259,11 +258,9 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
 /// "M1/M2: dummies": its group's name normalized as the test reads it
 /// (`matching_rules::normal_name`); None of one that isn't a group and a
 /// rule.
-pub(crate) fn normal_item(item: &[u8]) -> Option<Vec<u8>> {
-    let at = item.windows(2).rposition(|w| w == b": ")?;
-    let mut group = normal_name(&item[..at]);
-    group.extend_from_slice(&item[at..]);
-    Some(group)
+pub(crate) fn normal_item(item: &str) -> Option<String> {
+    let (group, rule) = item.rsplit_once(": ")?;
+    Some(format!("{}: {rule}", normal_name(group)))
 }
 
 /// A rule's ratio to its figure, as signoff_table.proto's `Item.ratio`
@@ -340,7 +337,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
         }
         let mut waivers: Dict<String> = Dict::new();
         for waiver in &group.waivers {
-            waivers.set(waiver.drawing.as_bytes(), waiver.why.clone());
+            waivers.set(&waiver.drawing, waiver.why.clone());
         }
         for rule in &group.rules {
             let item = format!("{}: {}", group.name, rule.rule);
@@ -348,7 +345,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
             let least = rule.rule == SIZE_RULE;
             let accepted = !rule.known.is_empty();
             let listing = if accepted {
-                listings.get(item.as_bytes()).cloned()
+                listings.get(&item).cloned()
             } else {
                 None
             };
@@ -382,7 +379,7 @@ fn items(report: &MatchingReport, listings: &Listings) -> Vec<Item> {
                 ..Item::default()
             });
             for crossing in &rule.crossings {
-                let waiver = waivers.get(crossing.drawing.as_bytes());
+                let waiver = waivers.get(&crossing.drawing);
                 found.push(Item {
                     item: item.clone(),
                     role: CROSSING.to_string(),
@@ -464,13 +461,13 @@ pub fn matching_line(
     }
     let mut estimated: Dict<EstimatedFigure> = Dict::new();
     for e in &report.estimated {
-        estimated.set(e.estimate.as_bytes(), e.clone());
+        estimated.set(&e.estimate, e.clone());
     }
     let mut limits: Dict<f64> = Dict::new();
     for group in &report.groups {
         for rule in &group.rules {
             if !rule.estimate.is_empty() {
-                limits.set(rule.estimate.as_bytes(), rule.limit);
+                limits.set(&rule.estimate, rule.limit);
             }
         }
     }
@@ -481,22 +478,22 @@ pub fn matching_line(
     let mut listings: Listings = Dict::new();
     if report.error.is_empty() {
         let (problems, groups) = as_taken(&report, &taken);
-        taking = problems.iter().map(|p| text(p)).collect();
+        taking = problems;
         // A refusal's words alone, as table.py's are its exception's.
-        apply_taking(&mut report, &groups).map_err(|raised| text(&raised.words))?;
-        let listed_rules: Vec<(Vec<u8>, Vec<u8>)> = entries
+        apply_taking(&mut report, &groups).map_err(|raised| raised.words)?;
+        let listed_rules: Vec<(String, String)> = entries
             .items
             .iter()
-            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .map(|(item, entry)| (item.clone(), entry.why.clone()))
             .collect();
-        let rules = rules_of(&listed_rules).map_err(|words| text(&words))?;
+        let rules = rules_of(&listed_rules)?;
         let known = mark_known(&report, &rules);
-        apply_known(&mut report, &known).map_err(|raised| text(&raised.words))?;
+        apply_known(&mut report, &known).map_err(|raised| raised.words)?;
         // Each entry's name and bound, by its item as the report names it,
         // which `rules_of` has read every one of.
         for (item, entry) in &entries.items {
             if let Some(normal) = normal_item(item) {
-                listings.set(&normal, (text(item), entry.at_most));
+                listings.set(&normal, (item.clone(), entry.at_most));
             }
         }
     }
@@ -745,18 +742,17 @@ pub fn matching_lines(
             separate.estimated.clear();
         }
         let mut mine = listed.clone();
-        if let Some(entries) = listed.listed_entries.get(CHECK.as_bytes()) {
+        if let Some(entries) = listed.listed_entries.get(CHECK) {
             let mut kept: Dict<Entry> = Dict::new();
             for (item, entry) in &entries.items {
-                let rule = match item.windows(2).rposition(|w| w == b": ") {
-                    Some(at) => &item[at + 2..],
-                    None => &item[..],
-                };
-                if is_guide(&String::from_utf8_lossy(rule)) == keep {
+                let rule = item
+                    .rsplit_once(": ")
+                    .map_or(item.as_str(), |(_, rule)| rule);
+                if is_guide(rule) == keep {
                     kept.set(item, entry.clone());
                 }
             }
-            mine.listed_entries.set(CHECK.as_bytes(), kept);
+            mine.listed_entries.set(CHECK, kept);
         }
         if !keep {
             mine.taken = Taken::default();
@@ -881,7 +877,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
         .sentences
         .iter()
         .any(|s| matches!(s.of, Some(Of::Failure(_))));
-    let mut named: Vec<Vec<u8>> = Vec::new();
+    let mut named: Vec<String> = Vec::new();
     for sentence in &line.sentences {
         match &sentence.of {
             Some(Of::Acceptance(acceptance)) if acceptance.statement == WAIVER => {
@@ -931,7 +927,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
             }
             Some(Of::Acceptance(acceptance)) if acceptance.statement == KNOWN_VIOLATION => {
                 for accepted in &acceptance.items {
-                    let Some(normal) = normal_item(accepted.item.as_bytes()) else {
+                    let Some(normal) = normal_item(&accepted.item) else {
                         found.push(format!(
                             "it accepts `{}`, which isn't a group and a rule",
                             accepted.item
@@ -943,9 +939,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                         .items
                         .iter()
                         .filter(|item| {
-                            item.role == RULE
-                                && item.item.as_bytes() == normal.as_slice()
-                                && !item.accepted_by.is_empty()
+                            item.role == RULE && item.item == normal && !item.accepted_by.is_empty()
                         })
                         .collect();
                     let alike = |item: &&Item| {
@@ -1018,7 +1012,7 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
                 && (!item.accepted_by.is_empty()
                     || !item.accepted.is_empty()
                     || item.at_most.is_some())
-                && !named.iter().any(|n| n.as_slice() == item.item.as_bytes())
+                && !named.iter().any(|n| n == &item.item)
             {
                 found.push(format!("its item `{}` is accepted by no entry", item.item));
             }

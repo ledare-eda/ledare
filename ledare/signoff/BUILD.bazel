@@ -29,7 +29,6 @@ rust_library(
     crate_root = "layout_reading.rs",
     tags = ["judges"],
     deps = [
-        "//ledare:listing_rust",
         "//ledare:python_format_rust",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/signoff/matching:matching_rules_rust",

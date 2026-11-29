@@ -103,7 +103,7 @@ pub fn located(rlocation: &str, find: &Find<'_>) -> PathBuf {
 pub struct Listed {
     pub unfinishing: BTreeSet<String>,
     pub unsimulated: Vec<String>,
-    pub estimates: Dict<Vec<u8>>,
+    pub estimates: Dict<String>,
     pub taken: Taken,
     pub transient_figures: Dict<TransientFigure>,
     pub diagram: bool,
@@ -114,18 +114,13 @@ pub struct Listed {
 impl Listed {
     /// The block's entries of `check`, by item, none where it lists none.
     pub fn entries(&self, check: &str) -> Dict<Entry> {
-        self.listed_entries
-            .get(check.as_bytes())
-            .cloned()
-            .unwrap_or_default()
+        self.listed_entries.get(check).cloned().unwrap_or_default()
     }
 
     /// Why the block's `unchecked` says that `check` has nothing to read;
     /// "" where it doesn't name it.
     pub fn why_unchecked(&self, check: &str) -> &str {
-        self.listed_unchecked
-            .get(check.as_bytes())
-            .map_or("", String::as_str)
+        self.listed_unchecked.get(check).map_or("", String::as_str)
     }
 
     /// What the block's spec checks leave out, by kind, with why
@@ -383,8 +378,8 @@ fn failure_words(failure: Failure<String>) -> String {
     match failure {
         Failure::Value(words)
         | Failure::Unreadable { words, .. }
-        | Failure::Corrupt { words, .. } => String::from_utf8_lossy(&words).into_owned(),
-        Failure::Raised(words) => words,
+        | Failure::Corrupt { words, .. }
+        | Failure::Raised(words) => words,
     }
 }
 
@@ -401,16 +396,16 @@ fn listed(
     if block.checks.is_empty() {
         return Err("--listed requires --check=<check> to declare valid check keys".into());
     }
-    let arguments: Vec<&[u8]> = process.listed.iter().map(|a| a.as_bytes()).collect();
+    let arguments: Vec<&str> = process.listed.iter().map(String::as_str).collect();
     let checks: Vec<&str> = block.checks.iter().map(String::as_str).collect();
-    let mut reader = |rlocation: &[u8]| {
-        let path = located(&String::from_utf8_lossy(rlocation), find);
-        let words = path.to_string_lossy().into_owned().into_bytes();
+    let mut reader = |rlocation: &str| {
+        let path = located(rlocation, find);
+        let words = path.display().to_string();
         std::fs::read(&path)
             .map(|bytes| (words, bytes))
             .map_err(|error| Unread {
                 cause: String::new(),
-                words: Some(format!("{}: {error}", path.display()).into_bytes()),
+                words: Some(format!("{}: {error}", path.display())),
             })
     };
     listing::listed(&arguments, &checks, &mut reader).map_err(failure_words)
@@ -439,8 +434,7 @@ pub fn declines(process: &Process, find: &Find<'_>) -> Result<Vec<Decline>, Stri
             )
         })?;
         let earlier: Vec<&str> = found.iter().map(|(name, _, _)| name.as_str()).collect();
-        let read = guidelines::declines(rlocation.as_bytes(), &message.declines, &earlier)
-            .map_err(|words| String::from_utf8_lossy(&words).into_owned())?;
+        let read = guidelines::declines(rlocation, &message.declines, &earlier)?;
         found.extend(read);
     }
     Ok(found)
@@ -469,7 +463,6 @@ pub fn read_process(
     process: &Process,
     find: &Find<'_>,
 ) -> Result<ProcessInputs, String> {
-    let words = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
     let (listed_entries, listed_unchecked) = listed(block, process, find)?;
 
     let rlocation = given(process, &process.descriptor, "--descriptor")?;
@@ -489,32 +482,25 @@ pub fn read_process(
 
     let reports = read(process, find)?;
 
-    let declined: Vec<&[u8]> = block.declined.iter().map(|a| a.as_bytes()).collect();
-    let overridden: Vec<&[u8]> = block.overridden.iter().map(|a| a.as_bytes()).collect();
-    let figures: Vec<&[u8]> = block.figures.iter().map(|a| a.as_bytes()).collect();
-    let transients: Vec<&[u8]> = block
-        .transient_figures
-        .iter()
-        .map(|a| a.as_bytes())
-        .collect();
-    let pdk = process.pdk.as_bytes();
-    let mut estimates = listing::declined(&declined).map_err(words)?;
-    if let Some(given) = listing::overridden(&overridden).map_err(words)?.get(pdk) {
+    let declined: Vec<&str> = block.declined.iter().map(String::as_str).collect();
+    let overridden: Vec<&str> = block.overridden.iter().map(String::as_str).collect();
+    let figures: Vec<&str> = block.figures.iter().map(String::as_str).collect();
+    let transients: Vec<&str> = block.transient_figures.iter().map(String::as_str).collect();
+    let pdk = process.pdk.as_str();
+    let mut estimates = listing::declined(&declined)?;
+    if let Some(given) = listing::overridden(&overridden)?.get(pdk) {
         for (name, why) in &given.items {
             estimates.set(name, why.clone());
         }
     }
-    let names: HashSet<Vec<u8>> = block
+    let names: HashSet<String> = block
         .read()
         .into_iter()
         .filter(|estimate| estimate.pdks.contains(&process.pdk))
-        .map(|estimate| estimate.name.as_bytes().to_vec())
+        .map(|estimate| estimate.name.clone())
         .collect();
-    let taken = listing::taken(&declined, &overridden, &figures, pdk)
-        .map_err(words)?
-        .of(&names);
-    let transient_figures = listing::transient_figures(&transients)
-        .map_err(words)?
+    let taken = listing::taken(&declined, &overridden, &figures, pdk)?.of(&names);
+    let transient_figures = listing::transient_figures(&transients)?
         .get(pdk)
         .cloned()
         .unwrap_or_default();

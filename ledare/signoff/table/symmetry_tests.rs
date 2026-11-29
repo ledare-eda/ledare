@@ -30,14 +30,12 @@ fn listed(known: &[&str], unchecked: &[&str]) -> Listed {
             why: why.to_string(),
             at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
         };
-        entries
-            .entry(check.as_bytes(), Dict::new)
-            .set(item.as_bytes(), entry);
+        entries.entry(check, Dict::new).set(item, entry);
     }
     let mut opted_out: Dict<String> = Dict::new();
     for line in unchecked {
         let (check, why) = line.split_once('|').expect("<check>|<why>");
-        opted_out.set(check.as_bytes(), why.to_string());
+        opted_out.set(check, why.to_string());
     }
     Listed {
         unfinishing: BTreeSet::new(),

@@ -186,24 +186,53 @@ class ArgumentsTest(unittest.TestCase):
             arguments._program("mic+"), "mic+/ledare/signoff/reading_tests/reading"
         )
 
-    def test_a_lone_surrogate_as_listing_read_it(self) -> None:
-        # A str's code points, a lone surrogate among them, read as
-        # listing.py read them, and refused in their place in the order.
-        self.assertEqual(arguments.declined(["e|\udcff"]), {"e": "\udcff"})
-        self.assertEqual(arguments.declined(["\ud800|w"]), {"\ud800": "w"})
-        self.assertEqual(arguments.overridden(["gf|e|\udfff"]), {"gf": {"e": "\udfff"}})
-        with self.assertRaises(ValueError) as raised:
-            arguments.declined(["bad_first", "e|\ud800"])
-        self.assertEqual(
-            str(raised.exception),
-            "--declined-estimate=bad_first isn't <estimate>|<why>",
-        )
-        with self.assertRaises(ValueError) as raised:
-            arguments.declined(["a\ud800"])
-        self.assertEqual(
-            str(raised.exception),
-            "--declined-estimate=a\ud800 isn't <estimate>|<why>",
-        )
+    def test_a_lone_surrogate_is_refused(self) -> None:
+        # Non-UTF-8 strings (lone surrogates) are refused plainly as
+        # UnicodeEncodeError before the program runs.
+        for call, expected in (
+            (
+                lambda: arguments.declined(["e|\udcff"]),
+                "'utf-8' codec can't encode character '\\udcff' in position 2: "
+                "surrogates not allowed",
+            ),
+            (
+                lambda: arguments.declined(["\ud800|w"]),
+                "'utf-8' codec can't encode character '\\ud800' in position 0: "
+                "surrogates not allowed",
+            ),
+            (
+                lambda: arguments.overridden(["gf|e|\udfff"]),
+                "'utf-8' codec can't encode character '\\udfff' in position 5: "
+                "surrogates not allowed",
+            ),
+            (
+                lambda: arguments.transient_figures(["gf|io|1.5|0.25|\ud800"]),
+                "'utf-8' codec can't encode character '\\ud800' in position 15: "
+                "surrogates not allowed",
+            ),
+            (
+                lambda: arguments.opted_out(
+                    ["electromigration|_main/entry-\ud800"], ("electromigration",)
+                ),
+                "'utf-8' codec can't encode character '\\ud800' in position 29: "
+                "surrogates not allowed",
+            ),
+            (
+                lambda: arguments.children_opted_out(
+                    ["//a:b|electromigration|/no/entry-\udcff"], ("electromigration",)
+                ),
+                "'utf-8' codec can't encode character '\\udcff' in position 33: "
+                "surrogates not allowed",
+            ),
+            (
+                lambda: arguments.opted_out([], ("\udc80",)),
+                "'utf-8' codec can't encode character '\\udc80' in position 0: "
+                "surrogates not allowed",
+            ),
+        ):
+            with self.assertRaises(UnicodeEncodeError) as raised:
+                call()
+            self.assertEqual(str(raised.exception), expected)
 
     def test_a_listing_s_os_error_of_its_fields(self) -> None:
         # A listing that is a directory: from the IsADirectoryError of its
@@ -405,76 +434,9 @@ class ArgumentsTest(unittest.TestCase):
         with self.assertRaises(UnicodeEncodeError):
             arguments.listed_entries([f"postlayout|{listing}"], ("post\udcff",))
 
-    def test_a_listing_at_a_path_of_any_bytes(self) -> None:
-        # A path that isn't UTF-8, as `os.fsdecode` gives it, read by its
-        # bytes, as listing.py read it.
-        if not _takes_undecodable_names(os.fsencode(_directory())):
-            self.skipTest(
-                "the file system refuses a name that isn't UTF-8, as APFS "
-                "does, where Linux's take any bytes, and takes an ASCII one"
-            )
-        listing = os.fsdecode(os.fsencode(_directory()) + b"/listing\xff.binpb")
-        Path(listing).write_bytes(
-            exceptions_pb2.CheckExceptions(
-                check="electromigration", unchecked_why="no layout"
-            ).SerializeToString()
-        )
-        self.assertEqual(
-            arguments.opted_out([f"electromigration|{listing}"], ("electromigration",)),
-            {"electromigration": "no layout"},
-        )
-        self.assertEqual(
-            arguments.children_opted_out(
-                [f"//a:b|electromigration|{listing}"], ("electromigration",)
-            ),
-            {"//a:b": {"electromigration": "no layout"}},
-        )
-        # One that doesn't decode, named by its path's str.
-        corrupt = os.fsdecode(os.fsencode(_directory()) + b"/corrupt\xff.binpb")
-        Path(corrupt).write_bytes(b"\x0a\xff")
-        with self.assertRaises(ValueError) as raised:
-            arguments.opted_out([f"electromigration|{corrupt}"], ("electromigration",))
-        self.assertTrue(
-            str(raised.exception).startswith(
-                f"corrupt CheckExceptions for electromigration in {corrupt}: "
-            ),
-            ascii(str(raised.exception)),
-        )
-
-    def test_a_path_of_a_surrogate_that_escapes_no_byte(self) -> None:
-        # No file, as `Path.exists` finds none of a path that doesn't
-        # encode: the FileNotFoundError of listing.py's own, of no errno, by
-        # directory runfiles and of an absolute path.
-        directory = os.environ.get("RUNFILES_DIR") or os.environ["TEST_SRCDIR"]
-        environment = {
-            name: value
-            for name, value in os.environ.items()
-            if name != "RUNFILES_MANIFEST_FILE"
-        }
-        environment["RUNFILES_DIR"] = directory
-        for listed in ("_main/entry-\ud800", "/no/entry-\ud800"):
-            with mock.patch.dict(os.environ, environment, clear=True):
-                with self.assertRaises(ValueError) as raised:
-                    arguments.opted_out(
-                        [f"electromigration|{listed}"], ("electromigration",)
-                    )
-            cause = raised.exception.__cause__
-            assert isinstance(cause, OSError)
-            self.assertIs(type(cause), FileNotFoundError)
-            self.assertEqual(str(cause), f"{listed} is not in the runfiles")
-            self.assertEqual((cause.errno, cause.filename), (None, None))
-
-    def test_a_path_of_a_surrogate_not_normalized(self) -> None:
-        # Refused as the runfiles refuse it, before it is looked up.
-        listed = "_main/../entry-\ud800"
-        with self.assertRaises(ValueError) as raised:
-            arguments.opted_out([f"electromigration|{listed}"], ("electromigration",))
-        self.assertEqual(str(raised.exception), f'path is not normalized: "{listed}"')
-        self.assertIsNone(raised.exception.__cause__)
-
-    def test_a_check_of_a_lone_surrogate_as_listing_refused_it(self) -> None:
-        # The UnicodeEncodeError of the binding's str, before any listing is
-        # read.
+    def test_a_check_of_a_lone_surrogate_is_refused(self) -> None:
+        # Non-UTF-8 check names are refused with UnicodeEncodeError before any
+        # listing is read.
         for read in (arguments.opted_out, arguments.children_opted_out):
             with self.assertRaises(UnicodeEncodeError) as raised:
                 read(["electromigration|_main/no/listing"], ("electro\udcff",))
@@ -536,7 +498,7 @@ class ArgumentsTest(unittest.TestCase):
         )
         self.assertEqual(
             [(o.check, o.why) for o in parsed.opted_out],
-            [(b"electromigration", b"standalone")],
+            [("electromigration", "standalone")],
         )
 
 

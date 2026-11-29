@@ -19,7 +19,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 
 use crate::arguments::Block;
 use crate::inputs::Listed;
-use crate::words::{and, sentence, strip, text};
+use crate::words::{and, sentence, strip};
 
 #[cfg(test)]
 #[path = "estimates_tests.rs"]
@@ -41,11 +41,11 @@ pub fn estimate(found: &EstimatedFigure) -> String {
 /// block's own figures in its place. Ledare's figures, their unit and
 /// whether an item falls short are the family's to fill.
 pub fn held(found: &EstimatedFigure, holds: &str, taken: &Taken) -> HeldEstimate {
-    let name = found.estimate.as_bytes();
+    let name = found.estimate.as_str();
     let (kind, why) = if let Some(why) = taken.declined.get(name) {
-        (held_estimate::Taken::DECLINED, text(why))
+        (held_estimate::Taken::DECLINED, why.clone())
     } else if let Some(why) = taken.overridden.get(name) {
-        (held_estimate::Taken::OVERRIDDEN, text(why))
+        (held_estimate::Taken::OVERRIDDEN, why.clone())
     } else {
         (held_estimate::Taken::AS_LEDARES, String::new())
     };
@@ -54,7 +54,7 @@ pub fn held(found: &EstimatedFigure, holds: &str, taken: &Taken) -> HeldEstimate
             .items
             .iter()
             .map(|(figure, value)| Figure {
-                name: text(figure),
+                name: figure.clone(),
                 value: *value,
                 ..Figure::default()
             })
@@ -96,16 +96,16 @@ pub(crate) fn figure_of(held: &HeldEstimate) -> (EstimatedFigure, Taken) {
 /// why and its own figures by name; nothing of Ledare's taken as it is.
 pub(crate) fn taken_of_held(held: &HeldEstimate) -> Taken {
     let mut taken = Taken::default();
-    let name = held.estimate.as_bytes();
+    let name = held.estimate.as_str();
     match held.taken.as_known() {
         Some(held_estimate::Taken::DECLINED) => {
-            taken.declined.set(name, held.why.clone().into_bytes());
+            taken.declined.set(name, held.why.clone());
         }
         Some(held_estimate::Taken::OVERRIDDEN) => {
-            taken.overridden.set(name, held.why.clone().into_bytes());
+            taken.overridden.set(name, held.why.clone());
             let mut figures = Dict::new();
             for figure in &held.blocks {
-                figures.set(figure.name.as_bytes(), figure.value);
+                figures.set(&figure.name, figure.value);
             }
             taken.figures.set(name, figures);
         }
@@ -120,12 +120,12 @@ pub(crate) fn taken_of_held(held: &HeldEstimate) -> Taken {
 /// has the estimate, so that one of another PDK's estimate reaches none of
 /// this PDK's lines.
 pub fn taken(listed: &Listed, block: &Block, reader: &str, pdk: &str, hazard: &str) -> Taken {
-    let names: HashSet<Vec<u8>> = block
+    let names: HashSet<String> = block
         .read_by(reader)
         .into_iter()
         .filter(|estimate| estimate.pdks.iter().any(|p| p == pdk))
         .filter(|estimate| hazard.is_empty() || estimate.answers == hazard)
-        .map(|estimate| estimate.name.as_bytes().to_vec())
+        .map(|estimate| estimate.name.clone())
         .collect();
     listed.taken.of(&names)
 }
@@ -137,7 +137,7 @@ pub fn taken(listed: &Listed, block: &Block, reader: &str, pdk: &str, hazard: &s
 /// says so in its result, or where the check held nothing to it
 /// (`_against`).
 pub fn against(found: &EstimatedFigure, taken: &Taken) -> String {
-    let name = found.estimate.as_bytes();
+    let name = found.estimate.as_str();
     if taken.declined.contains(name) || found.held == 0 {
         return String::new();
     }
@@ -166,7 +166,7 @@ pub fn rests_on(
         if words.is_empty() || (rating == Rating::NOT_OK && !short.contains(&&*found.estimate)) {
             continue;
         }
-        let kind = if taken.overridden.contains(found.estimate.as_bytes()) {
+        let kind = if taken.overridden.contains(&found.estimate) {
             resting::Kind::AGAINST_OWN_FIGURE
         } else {
             resting::Kind::AGAINST_ESTIMATE
@@ -211,8 +211,8 @@ pub fn meeting(found: &EstimatedFigure, what: &str, items: &str) -> Sentence {
 }
 
 /// Python's KeyError of `key`, as its words name it.
-fn key_error(key: &[u8]) -> String {
-    repr(&String::from_utf8_lossy(key))
+fn key_error(key: &str) -> String {
+    repr(key)
 }
 
 /// That the block declines the estimate, with its reason, "Ledare's rough
@@ -220,16 +220,15 @@ fn key_error(key: &[u8]) -> String {
 /// Refused, in Python's words, where the block doesn't decline it, or its
 /// firmness is empty.
 pub fn declined(found: &EstimatedFigure, taken: &Taken) -> Result<Sentence, String> {
-    let name = found.estimate.as_bytes();
+    let name = found.estimate.as_str();
     let why = taken.declined.get(name).ok_or_else(|| key_error(name))?;
     if found.firmness.is_empty() {
         return Err("string index out of range".to_string());
     }
     Ok(sentence(
         format!(
-            "{} declined, as its BUILD.bazel lists: {}",
-            first_upper(&found.firmness),
-            String::from_utf8_lossy(why)
+            "{} declined, as its BUILD.bazel lists: {why}",
+            first_upper(&found.firmness)
         ),
         noted(found, estimate_note::Kind::DECLINED),
     ))
@@ -237,15 +236,15 @@ pub fn declined(found: &EstimatedFigure, taken: &Taken) -> Result<Sentence, Stri
 
 /// Figures in words, each in `unit` and for its name where it has one,
 /// in their names' order: "2 % for M1 and 3 % for M2", "0.5".
-fn figures<'a>(found: impl IntoIterator<Item = (&'a [u8], f64)>, unit: &str) -> String {
-    let mut found: Vec<(&[u8], f64)> = found.into_iter().collect();
+fn figures<'a>(found: impl IntoIterator<Item = (&'a str, f64)>, unit: &str) -> String {
+    let mut found: Vec<(&str, f64)> = found.into_iter().collect();
     found.sort_by(|a, b| a.0.cmp(b.0));
     let words: Vec<String> = found
         .into_iter()
         .map(|(figure, value)| {
             let mut words = strip(&format!("{} {unit}", format_g(value))).to_string();
             if !figure.is_empty() {
-                words = format!("{words} for {}", String::from_utf8_lossy(figure));
+                words = format!("{words} for {figure}");
             }
             words
         })
@@ -264,26 +263,20 @@ pub fn given(
     estimated: &[(&str, f64)],
     unit: &str,
 ) -> Result<Sentence, String> {
-    let name = found.estimate.as_bytes();
+    let name = found.estimate.as_str();
     let own = taken.figures.get(name).ok_or_else(|| key_error(name))?;
     let own = figures(
         own.items
             .iter()
-            .map(|(figure, value)| (figure.as_slice(), *value)),
+            .map(|(figure, value)| (figure.as_str(), *value)),
         unit,
     );
-    let estimate = figures(
-        estimated
-            .iter()
-            .map(|(figure, value)| (figure.as_bytes(), *value)),
-        unit,
-    );
+    let estimate = figures(estimated.iter().copied(), unit);
     let why = taken.overridden.get(name).ok_or_else(|| key_error(name))?;
     Ok(sentence(
         format!(
-            "Its BUILD.bazel gives {own} in place of {}, {estimate}: {}",
-            found.firmness,
-            String::from_utf8_lossy(why)
+            "Its BUILD.bazel gives {own} in place of {}, {estimate}: {why}",
+            found.firmness
         ),
         noted(found, estimate_note::Kind::GIVEN),
     ))

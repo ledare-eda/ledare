@@ -192,10 +192,10 @@ fn entry(
     electromigration_reading::Known,
 ) {
     (
-        (net.as_bytes().to_vec(), layer.as_bytes().to_vec()),
+        (net.to_string(), layer.to_string()),
         electromigration_reading::Known {
             at_most,
-            why: why.as_bytes().to_vec(),
+            why: why.to_string(),
         },
     )
 }
@@ -362,7 +362,7 @@ fn the_electromigration_test_reads_what_each_child_lists() {
         format!("--listed-child=//t:buffer|electromigration|{buffer}"),
     ]);
     let (by_target, _) = listing::listed_children(
-        &coded(&args.all("--listed-child")),
+        &args.all("--listed-child"),
         &[electromigration_reading::CHECK],
         &mut reader(),
     )
@@ -371,7 +371,7 @@ fn the_electromigration_test_reads_what_each_child_lists() {
     let found: Vec<_> = (by_target.items.iter())
         .map(|(target, checks)| {
             let listed = checks
-                .get(electromigration_reading::CHECK.as_bytes())
+                .get(electromigration_reading::CHECK)
                 .expect("the check");
             (target.clone(), wires_of(listed).expect("entries"))
         })
@@ -380,14 +380,14 @@ fn the_electromigration_test_reads_what_each_child_lists() {
         found,
         vec![
             (
-                b"//t:inverter".to_vec(),
+                "//t:inverter".to_string(),
                 vec![
                     entry("vdd", "m1", 1.5, "why, with | in it"),
                     entry("vss", "via1", 2.0, "why"),
                 ]
             ),
             (
-                b"//t:buffer".to_vec(),
+                "//t:buffer".to_string(),
                 vec![entry("y", "m2", 3.0, "its own")]
             ),
         ]
@@ -650,42 +650,41 @@ fn the_symmetry_test_reads_its_listing_files() {
     ];
     let names: Vec<&str> = listed.iter().map(String::as_str).collect();
     let (entries, unchecked) = listing::listed(
-        &coded(&names),
+        &names,
         &[layout_reading::SYMMETRY, layout_reading::DROPS_CHECK],
         &mut reader(),
     )
     .map_err(listing_failure)
     .unwrap();
-    let pairs = |check: &str| -> Vec<(Bytes, Bytes)> {
+    let pairs = |check: &str| -> Vec<(String, String)> {
         entries
-            .get(check.as_bytes())
+            .get(check)
             .unwrap()
             .items
             .iter()
-            .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
+            .map(|(item, entry)| (item.clone(), entry.why.clone()))
             .collect()
     };
     let found = layout_reading::listing_of(&pairs("symmetry"), &pairs("drops")).unwrap();
-    let bytes = |text: &str| text.as_bytes().to_vec();
     assert_eq!(
         found.parasitics,
         [(
-            bytes("capacitance between M1.d and vss"),
-            bytes("it's $ wired")
+            "capacitance between M1.d and vss".to_string(),
+            "it's $ wired".to_string()
         )]
     );
     assert_eq!(
         found.rules,
         [(
-            (bytes("M9/M10"), bytes("same coupling")),
-            bytes("the reference is centre units | all")
+            ("M9/M10".to_string(), "same coupling".to_string()),
+            "the reference is centre units | all".to_string()
         )]
     );
     assert_eq!(
         found.drops,
-        [(bytes("X1:M1/M2"), bytes("a placed block's"))]
+        [("X1:M1/M2".to_string(), "a placed block's".to_string())]
     );
-    assert_eq!(unchecked.get(b"drops").map(String::as_str), Some("clocked"));
+    assert_eq!(unchecked.get("drops").map(String::as_str), Some("clocked"));
     // Each why marked on its own entry, the parasitic's and the rule's.
     let entries = listing_file(
         &at,
@@ -1172,7 +1171,7 @@ fn the_resistor_current_tests_mark_what_they_list() {
         assert!(written.contains("at_most: 1.5"), "{written}");
         let (passed, said) = said_of(resistor_currents, &of_command(check, &base), &at).unwrap();
         assert!(!passed);
-        let name = resistor_currents_reading::name(check.as_bytes()).unwrap();
+        let name = resistor_currents_reading::name(check).unwrap();
         assert!(
             said.contains(&format!("\n\nThe {name} check fails:\n  R1 ")),
             "{said}"
@@ -1623,27 +1622,22 @@ fn the_checks_of_the_pool_follow_the_electromigration_opt_out() {
 /// nothing is declared, passes with it, and refuses it when a hook is declared.
 fn assert_subject_holds<F>(check: &str, reads: &str, mut verdict: F)
 where
-    F: FnMut(i32, &[&str], &str) -> Vec<Bytes>,
+    F: FnMut(i32, &[&str], &str) -> Vec<String>,
 {
-    let said = |v: Vec<Bytes>| -> Vec<String> {
-        v.into_iter()
-            .map(|b| String::from_utf8(b).unwrap())
-            .collect()
-    };
     for declared in [&[][..], &["the DC state typical"][..]] {
         assert_eq!(
-            said(verdict(0, declared, "")),
+            verdict(0, declared, ""),
             Vec::<String>::new(),
             "{check} {declared:?}"
         );
         assert_eq!(
-            said(verdict(0, declared, "a test block")),
+            verdict(0, declared, "a test block"),
             Vec::<String>::new(),
             "{check} {declared:?}"
         );
     }
     assert_eq!(
-        said(verdict(1, &[], "")),
+        verdict(1, &[], ""),
         [format!(
             "//t:block has no spec, so the {check} check has nothing to read: its target says so, \
              with why, in its exceptions file, by the electromigration check's opt-out, which the \
@@ -1652,12 +1646,12 @@ where
         )]
     );
     assert_eq!(
-        said(verdict(1, &[], "a test block")),
+        verdict(1, &[], "a test block"),
         Vec::<String>::new(),
         "{check}"
     );
     assert_eq!(
-        said(verdict(1, &["the DC state typical"], "a test block")),
+        verdict(1, &["the DC state typical"], "a test block"),
         [format!(
             "//t:block's unchecked names electromigration ('a test block'), which the {check} check \
              follows, but its spec declares the DC state typical, at which the {check} check \
@@ -1682,8 +1676,8 @@ fn subject_mosfets() {
             };
             hot_carriers_reading::judge(
                 &mut report,
-                b"//t:block",
-                no_check.as_bytes(),
+                "//t:block",
+                no_check,
                 &[],
                 &listing::Taken::default(),
                 &mut Vec::new(),
@@ -1710,15 +1704,9 @@ fn subject_resistors() {
                     declared: declared.iter().map(|d| (*d).to_string()).collect(),
                     ..Default::default()
                 };
-                resistor_currents_reading::judge(
-                    &report,
-                    b"//t:block",
-                    no_check.as_bytes(),
-                    &[],
-                    check.as_bytes(),
-                )
-                .unwrap()
-                .0
+                resistor_currents_reading::judge(&report, "//t:block", no_check, &[], check)
+                    .unwrap()
+                    .0
             },
         );
     }
@@ -1737,7 +1725,7 @@ fn subject_n_wells() {
                 declared: declared.iter().map(|d| (*d).to_string()).collect(),
                 ..Default::default()
             };
-            high_voltage_wells_reading::judge(&report, b"//t:block", no_check.as_bytes(), &[]).0
+            high_voltage_wells_reading::judge(&report, "//t:block", no_check, &[]).0
         },
     );
 }
@@ -1758,10 +1746,10 @@ fn subject_poly() {
                 };
                 poly_currents_reading::judge(
                     &mut report,
-                    b"//t:block",
-                    no_check.as_bytes(),
+                    "//t:block",
+                    no_check,
                     &[],
-                    check.as_bytes(),
+                    check,
                     &listing::Taken::default(),
                     &mut Vec::new(),
                 )
@@ -1784,14 +1772,8 @@ fn subject_devices() {
                 declared: declared.iter().map(|d| (*d).to_string()).collect(),
                 ..Default::default()
             };
-            voltages_reading::judge(
-                &mut report,
-                b"//t:block",
-                no_check.as_bytes(),
-                &[],
-                &mut Vec::new(),
-            )
-            .unwrap()
+            voltages_reading::judge(&mut report, "//t:block", no_check, &[], &mut Vec::new())
+                .unwrap()
         },
     );
 }
@@ -1811,8 +1793,8 @@ fn subject_diodes() {
             };
             diode_bias_reading::judge(
                 &mut report,
-                b"//t:block",
-                no_check.as_bytes(),
+                "//t:block",
+                no_check,
                 &[],
                 &diode_bias_reading::Taken::default(),
             )

@@ -34,7 +34,7 @@ use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 use crate::accepts::listing;
 use crate::inputs::Listed;
 use crate::spec_listing::{POSTLAYOUT, expectations_of};
-use crate::words::{and, code, fails, line, note, sentence, single, text};
+use crate::words::{and, code, fails, line, note, sentence, single};
 
 #[cfg(test)]
 #[path = "spec_tests.rs"]
@@ -389,11 +389,7 @@ fn tests_of(tests: &[String]) -> String {
 /// The block's reason for declining or overriding `estimate`, from its
 /// BUILD.bazel; "" where it gives none.
 fn why_of(listed: &Listed, estimate: &str) -> String {
-    listed
-        .estimates
-        .get(estimate.as_bytes())
-        .map(|why| text(why))
-        .unwrap_or_default()
+    listed.estimates.get(estimate).cloned().unwrap_or_default()
 }
 
 /// `call`, whose call it is, the block's BUILD.bazel's, with why where it

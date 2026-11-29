@@ -6,11 +6,7 @@
 //! `in_words`. It judges nothing, as matching_rules.py doesn't, so that the
 //! check's program may share it with the verdict (decisions/verification.md,
 //! "No action's program contains a test's judging code");
-//! matching_rules_test.py holds the two's rules alike. A name is the code
-//! points of a str, as `encode("utf-8", "surrogatepass")` writes them, as
-//! the test's Python gives it (python_str.rs).
-
-use python_str::Bytes;
+//! matching_rules_test.py holds the two's rules alike. Names are UTF-8 strings.
 
 /// A matched group's level of geometric matching, lowest first (`LEVELS`).
 pub const LEVELS: [&str; 3] = ["minimal", "moderate", "precise"];
@@ -42,10 +38,9 @@ pub const RULES: [(&str, usize); 18] = [
     ("same contact positions", 0),
 ];
 
-/// Whether `rule`, the code points of a str, is one of the check's (`rule
-/// in RULES`).
-pub fn is_rule(rule: &[u8]) -> bool {
-    RULES.iter().any(|&(name, _)| name.as_bytes() == rule)
+/// Whether `rule` is one of the check's (`rule in RULES`).
+pub fn is_rule(rule: &str) -> bool {
+    RULES.iter().any(|&(name, _)| name == rule)
 }
 
 /// The rules of the level of rank `level`: its own and those of the levels
@@ -116,43 +111,35 @@ pub fn meets(passed: &[(&str, bool)], level: &str, unmeasured: &[&str]) -> Strin
 }
 
 /// A part of a name's key (`natural`), as Python's `(int(part), "")` and
-/// `(-1, part)` order them: a run of other characters, by its code points,
-/// before any number; a number by its digits' count without leading zeros,
-/// then its digits, so that two compare as their values.
+/// `(-1, part)` order them: a run of other characters, in UTF-8 / scalar-value
+/// order, before any number; a number by its digits' count without leading
+/// zeros, then its digits, so that two compare as their values.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Part {
-    Text(Vec<u32>),
-    Number(usize, Vec<u8>),
-}
-
-/// Whether the code point `p` is an ASCII digit (`'0'..='9'`).
-fn ascii_digit(p: u32) -> bool {
-    (b'0' as u32..=b'9' as u32).contains(&p)
+    Text(String),
+    Number(usize, String),
 }
 
 /// `name`'s key by its non-digit runs and ASCII digit runs (M9 before M10),
 /// comparing digit runs by numeric value with no digit cap (`natural`).
-pub fn natural(name: &[u8]) -> Vec<Part> {
-    let points = python_str::code_points(name);
+pub fn natural(name: &str) -> Vec<Part> {
+    let bytes = name.as_bytes();
     let mut parts = Vec::new();
     let mut at = 0;
-    while at < points.len() {
-        let digits = ascii_digit(points[at]);
-        let end = at
-            + points[at..]
-                .iter()
-                .take_while(|&&p| ascii_digit(p) == digits)
-                .count();
-        let run = &points[at..end];
+    while at < bytes.len() {
+        let digits = bytes[at].is_ascii_digit();
+        let mut end = at + 1;
+        while end < bytes.len() && bytes[end].is_ascii_digit() == digits {
+            end += 1;
+        }
+        // Every ASCII digit is a single-byte UTF-8 code point, so `at` and
+        // `end` always fall on UTF-8 character boundaries.
+        let run = &name[at..end];
         if digits {
-            let value: Vec<u8> = run
-                .iter()
-                .map(|&p| p as u8)
-                .skip_while(|&d| d == b'0')
-                .collect();
-            parts.push(Part::Number(value.len(), value));
+            let value = run.trim_start_matches('0');
+            parts.push(Part::Number(value.len(), value.to_owned()));
         } else {
-            parts.push(Part::Text(run.to_vec()));
+            parts.push(Part::Text(run.to_owned()));
         }
         at = end;
     }
@@ -161,31 +148,27 @@ pub fn natural(name: &[u8]) -> Vec<Part> {
 
 /// A group's name: its members joined by "/", in the order of their names'
 /// letters and ASCII numbers, after its instance's path and ":" for a group of
-/// a placed block (`group_name`), each the code points of a str.
-pub fn group_name(path: &[u8], members: &[&[u8]]) -> Bytes {
-    let mut keyed: Vec<(Vec<Part>, &[u8])> = members.iter().map(|&m| (natural(m), m)).collect();
+/// a placed block (`group_name`).
+pub fn group_name(path: &str, members: &[&str]) -> String {
+    let mut keyed: Vec<(Vec<Part>, &str)> = members.iter().map(|&m| (natural(m), m)).collect();
     // Stable, as `sorted` is.
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    let joined = keyed
-        .iter()
-        .map(|&(_, m)| m)
-        .collect::<Vec<_>>()
-        .join(&b'/');
+    let joined = keyed.iter().map(|&(_, m)| m).collect::<Vec<_>>().join("/");
     if path.is_empty() {
         joined
     } else {
-        [path, b":", &joined].concat()
+        format!("{path}:{joined}")
     }
 }
 
 /// The name of the group that `name` names, its members in any order:
 /// "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2" (`normal_name`).
-pub fn normal_name(name: &[u8]) -> Bytes {
-    let (path, members) = match name.iter().rposition(|&b| b == b':') {
-        Some(at) => (&name[..at], &name[at + 1..]),
-        None => (&name[..0], name),
+pub fn normal_name(name: &str) -> String {
+    let (path, members) = match name.rsplit_once(':') {
+        Some((path, members)) => (path, members),
+        None => ("", name),
     };
-    group_name(path, &members.split(|&b| b == b'/').collect::<Vec<_>>())
+    group_name(path, &members.split('/').collect::<Vec<_>>())
 }
 
 /// `value` to three significant digits, without an exponent or trailing

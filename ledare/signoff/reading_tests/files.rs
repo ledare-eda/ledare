@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use buffa::{DecodeOptions, Message};
-use listing::{Bytes, Failure, Read, Unread};
+use listing::{Failure, Read, Unread};
 use report_files::os_error;
 
 use crate::command::Arguments;
@@ -50,12 +50,6 @@ impl From<(&'static str, String)> for Raised {
     fn from((class, words): (&'static str, String)) -> Raised {
         Raised::new(class, words)
     }
-}
-
-/// The words of `bytes`, a str's code points, which the program's strs,
-/// of UTF-8, are.
-pub fn words(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// Whether Python raises `class` as an OSError, of its subclasses.
@@ -194,18 +188,18 @@ pub fn copyfile(src: &Path, dst: &Path) -> Result<(), Raised> {
 /// it (`_reader`, `_runfile`): its path, as a `Path` keeps it, and its
 /// bytes; or, of what the lookup or the read raised, its words where it is
 /// an OSError, which listing.py takes, else none, which it lets through.
-pub fn reader() -> impl FnMut(&[u8]) -> Result<Read, Unread<Raised>> {
-    |rlocation: &[u8]| {
+pub fn reader() -> impl FnMut(&str) -> Result<Read, Unread<Raised>> {
+    |rlocation: &str| {
         let unread = |raised: Raised| {
-            let words = an_os_error(&raised.class).then(|| raised.words.clone().into_bytes());
+            let words = an_os_error(&raised.class).then(|| raised.words.clone());
             Unread {
                 cause: raised,
                 words,
             }
         };
-        let path = runfile(&words(rlocation)).map_err(unread)?;
+        let path = runfile(rlocation).map_err(unread)?;
         let bytes = bytes_of(&path).map_err(unread)?;
-        Ok((path.display().to_string().into_bytes(), bytes))
+        Ok((path.display().to_string(), bytes))
     }
 }
 
@@ -215,40 +209,35 @@ pub fn listing_failure(failure: Failure<Raised>) -> Raised {
     match failure {
         Failure::Value(said)
         | Failure::Unreadable { words: said, .. }
-        | Failure::Corrupt { words: said, .. } => Raised::new("ValueError", words(&said)),
+        | Failure::Corrupt { words: said, .. } => Raised::new("ValueError", said),
         Failure::Raised(raised) => raised,
     }
-}
-
-/// The arguments as the crates take them, each a str's code points.
-pub fn coded<'a>(arguments: &'a [&'a str]) -> Vec<&'a [u8]> {
-    arguments.iter().map(|a| a.as_bytes()).collect()
 }
 
 /// What the target takes of Ledare's estimates of the check's figures on
 /// `pdk` (reading.py's `_taken`, `listing.taken`).
 pub fn taken(args: &Arguments, pdk: &str) -> Result<listing::Taken, Raised> {
     listing::taken(
-        &coded(&args.all("--declined-estimate")),
-        &coded(&args.all("--estimate-override")),
-        &coded(&args.all("--estimate-figure")),
-        pdk.as_bytes(),
+        &args.all("--declined-estimate"),
+        &args.all("--estimate-override"),
+        &args.all("--estimate-figure"),
+        pdk,
     )
-    .map_err(|said| Raised::new("ValueError", words(&said)))
+    .map_err(|said| Raised::new("ValueError", said))
 }
 
 /// Prints the problems that fail a check, under `heading`.
 pub fn print_problems(
     out: &mut dyn Write,
     heading: &str,
-    problems: &[Bytes],
+    problems: &[String],
 ) -> Result<(), Raised> {
     if problems.is_empty() {
         return Ok(());
     }
     print(out, &format!("\n{heading}"))?;
     for problem in problems {
-        print(out, &format!("  {}", words(problem)))?;
+        print(out, &format!("  {problem}"))?;
     }
     Ok(())
 }

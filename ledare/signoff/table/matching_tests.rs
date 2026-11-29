@@ -59,9 +59,7 @@ fn listed(known: &[&str]) -> Listed {
             why: why.to_string(),
             at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
         };
-        entries
-            .entry(check.as_bytes(), Dict::new)
-            .set(item.as_bytes(), entry);
+        entries.entry(check, Dict::new).set(item, entry);
     }
     Listed {
         unfinishing: ["antenna", "drc", "postlayout", "tap_distance"]
@@ -592,7 +590,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     let mut declined = Taken::default();
     declined
         .declined
-        .set(figure.estimate.as_bytes(), b"too rough".to_vec());
+        .set(&figure.estimate, "too rough".to_string());
     let size = &lines_with(declined)["Matched pair size"];
     assert_eq!(size.rating.as_known(), Some(Rating::UNCHECKED));
     assert_eq!(size.resting, "");
@@ -608,10 +606,10 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     let mut overridden = Taken::default();
     overridden
         .overridden
-        .set(figure.estimate.as_bytes(), b"measured".to_vec());
+        .set(&figure.estimate, "measured".to_string());
     let mut own = Dict::new();
-    own.set(b"", 4.0);
-    overridden.figures.set(figure.estimate.as_bytes(), own);
+    own.set("", 4.0);
+    overridden.figures.set(&figure.estimate, own);
     let size = &lines_with(overridden)["Matched pair size"];
     assert_eq!(size.rating.as_known(), Some(Rating::NOT_FOLLOWED));
     // The block's figure, 4, is more than the group's 3.33, which the
@@ -859,11 +857,11 @@ fn composed_items_from_a_known_report() {
 #[test]
 fn a_stale_override_an_override_without_a_figure_and_the_refusals_order() {
     let (mut found, answers, block) = sized();
-    let name = b"estimated_matched_sizes";
+    let name = "estimated_matched_sizes";
     let mut stale = Taken::default();
-    stale.overridden.set(name, b"measured".to_vec());
+    stale.overridden.set(name, "measured".to_string());
     let mut own = Dict::new();
-    own.set(b"", 3.0);
+    own.set("", 3.0);
     stale.figures.set(name, own.clone());
     found.estimated[0].held = 0;
     let lines = taken_lines(&found, &answers, &block, &[], stale).unwrap();
@@ -877,7 +875,7 @@ fn a_stale_override_an_override_without_a_figure_and_the_refusals_order() {
     );
     found.estimated.clear();
     let mut stale = Taken::default();
-    stale.declined.set(name, b"too rough".to_vec());
+    stale.declined.set(name, "too rough".to_string());
     let lines = taken_lines(&found, &answers, &block, &[], stale).unwrap();
     assert!(lines["Matched pair size"].result.starts_with(
         "Fails: the target declines estimated_matched_sizes on sky130A, which the matching \
@@ -886,7 +884,7 @@ fn a_stale_override_an_override_without_a_figure_and_the_refusals_order() {
 
     let (found, answers, block) = sized();
     let mut unfigured = Taken::default();
-    unfigured.overridden.set(name, b"measured".to_vec());
+    unfigured.overridden.set(name, "measured".to_string());
     assert_eq!(
         taken_lines(&found, &answers, &block, &[], unfigured.clone()).err(),
         Some("'estimated_matched_sizes'".to_string())
@@ -942,10 +940,10 @@ fn the_structure_that_the_words_decide_is_checked() {
     });
     let mut over = Taken::default();
     over.overridden
-        .set(b"estimated_matched_sizes", b"measured".to_vec());
+        .set("estimated_matched_sizes", "measured".to_string());
     let mut own = Dict::new();
-    own.set(b"", 3.0);
-    over.figures.set(b"estimated_matched_sizes", own);
+    own.set("", 3.0);
+    over.figures.set("estimated_matched_sizes", own);
     let lines = taken_lines(
         &found,
         &answers,
@@ -1221,10 +1219,10 @@ fn the_sizes_are_held_by_a_figure_of_0() {
     let (found, answers, block) = sized();
     let mut zero = Taken::default();
     zero.overridden
-        .set(b"estimated_matched_sizes", b"measured".to_vec());
+        .set("estimated_matched_sizes", "measured".to_string());
     let mut own = Dict::new();
-    own.set(b"", 0.0);
-    zero.figures.set(b"estimated_matched_sizes", own);
+    own.set("", 0.0);
+    zero.figures.set("estimated_matched_sizes", own);
     let lines = taken_lines(&found, &answers, &block, &[], zero).unwrap();
     let line = &lines["Matched pair size"];
     let size = line

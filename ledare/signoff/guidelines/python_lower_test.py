@@ -18,7 +18,15 @@ from python.runfiles import runfiles
 _SIGMA = 0x3A3
 
 
-def _probe(arguments: Sequence[str], stdin: str = "") -> str:
+def _scalars() -> Iterable[int]:
+    """Every Unicode scalar value (excluding surrogates)."""
+    yield from range(0xD800)
+    yield from range(0xE000, 0x110000)
+
+
+def _run_probe(
+    arguments: Sequence[str], stdin: str = ""
+) -> subprocess.CompletedProcess[str]:
     files = runfiles.Create()
     assert files is not None
     probe = files.Rlocation("_main/ledare/signoff/guidelines/python_lower_probe")
@@ -27,9 +35,15 @@ def _probe(arguments: Sequence[str], stdin: str = "") -> str:
         [probe, *arguments],
         input=stdin,
         capture_output=True,
-        check=True,
+        check=False,
         text=True,
-    ).stdout
+    )
+
+
+def _probe(arguments: Sequence[str], stdin: str = "") -> str:
+    done = _run_probe(arguments, stdin)
+    done.check_returncode()
+    return done.stdout
 
 
 def _lowered(texts: Iterable[str]) -> list[str]:
@@ -50,21 +64,21 @@ def _differ(texts: list[str]) -> list[str]:
 
 class LowerTest(unittest.TestCase):
     def test_every_code_point(self) -> None:
-        texts = [chr(point) + "X" for point in range(0x110000)]
+        texts = [chr(point) + "X" for point in _scalars()]
         self.assertEqual([hex(ord(t[0])) for t in _differ(texts)], [])
 
     def test_a_final_sigma_by_its_context(self) -> None:
-        texts = ["ΣΑΣ", "Σ", "ΑΣ ΑΣ", "ΑΣ.", "Α\udc80Σ", "ꟋΣ", "ΑΣ́"]
+        texts = ["ΣΑΣ", "Σ", "ΑΣ ΑΣ", "ΑΣ.", "Α\u2603Σ", "ꟋΣ", "ΑΣ́"]
         self.assertEqual(_differ(texts), [])
 
     def test_a_final_sigma_beside_every_code_point(self) -> None:
-        """A capital sigma lowered as Python lowers it beside every code
-        point, before it and after it, alone and past a letter: final where
+        """A capital sigma lowered as Python lowers it beside every scalar
+        value, before it and after it, alone and past a letter: final where
         a cased character is before it and none after it, past the
         case-ignorable ones, by Python 3.12's Unicode."""
         texts = [
             text
-            for point in range(0x110000)
+            for point in _scalars()
             for text in (
                 f"A{chr(point)}Σ",
                 f"{chr(point)}Σ",
@@ -85,7 +99,7 @@ class LowerTest(unittest.TestCase):
             into.update(range(int(first, 16), int(last, 16) + 1))
         found_ignorable: set[int] = set()
         found_cased = {_SIGMA}
-        for point in range(0x110000):
+        for point in _scalars():
             if point == _SIGMA:
                 continue
             past = f"A{chr(point)}Σ".lower().endswith("ς")
@@ -96,6 +110,20 @@ class LowerTest(unittest.TestCase):
                 found_cased.add(point)
         self.assertEqual(ignorable ^ found_ignorable, set())
         self.assertEqual(cased ^ found_cased, set())
+
+    def test_refuses_invalid_input(self) -> None:
+        """Surrogate or non-hex code points exit nonzero with a diagnostic
+        rather than panicking."""
+        for stdin, expected in (
+            ("0041 d800 03a3\n", "0xd800"),
+            ("110000\n", "0x110000"),
+            ("zzzz\n", "invalid code point"),
+            ("aé\n", "invalid code point"),
+        ):
+            done = _run_probe([], stdin)
+            self.assertEqual(done.returncode, 1, (stdin, done.stderr))
+            self.assertIn(expected, done.stderr, stdin)
+            self.assertNotIn("panicked", done.stderr, stdin)
 
 
 if __name__ == "__main__":

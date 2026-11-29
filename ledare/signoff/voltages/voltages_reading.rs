@@ -11,17 +11,13 @@
 //! voltages_reading.py, which gave it (16i-15j).
 //!
 //! `hold` holds a copy of the report, as the Python held one: here, and
-//! each mark of the copy, in the Python's order (`Event`), which the binding
-//! gave back for the Python to make on its own copy, so that a str that
-//! the message refused, a lone surrogate, raised as the Python's did, and
-//! which `apply_held` makes on a Rust caller's copy alike. Every str that
-//! a caller gives is its code points, as pool_reading.rs takes it; the
-//! copy here holds such a str's text where it is valid, and the Python's
-//! message refused it where it wasn't.
+//! each mark of the copy, in the Python's order (`Event`), which
+//! `apply_held` makes on a Rust caller's copy alike. Every str that a
+//! caller gives is UTF-8, as pool_reading.rs takes it.
 
 use std::collections::HashSet;
 
-use listing::{Bytes, Dict, Taken};
+use listing::{Dict, Taken};
 use pool_reading::first_upper;
 use python_format::format_general;
 use voltages_report_rust_proto::ledare::{
@@ -62,7 +58,7 @@ pub use words::*;
 pub enum Event {
     /// A finding whose estimate the target declines: unchecked for `why`,
     /// its figure and ratio nought, and not over.
-    Declined { list: List, at: usize, why: Bytes },
+    Declined { list: List, at: usize, why: String },
     /// A finding held again to the target's own figure: its limit, ratio and
     /// verdict.
     Held {
@@ -78,7 +74,7 @@ pub enum Event {
         at: usize,
         peak: f64,
         duty: f64,
-        why: Bytes,
+        why: String,
         met: bool,
     },
     /// The stale statements cleared.
@@ -93,9 +89,9 @@ pub enum Event {
 /// words, and, where known, its figure and quantity.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Issue {
-    pub estimate: Bytes,
-    pub message: Bytes,
-    pub figure: Bytes,
+    pub estimate: String,
+    pub message: String,
+    pub figure: String,
     pub quantity: String,
 }
 
@@ -105,17 +101,17 @@ pub struct Issue {
 pub struct TransientFigure {
     pub peak: f64,
     pub duty: f64,
-    pub why: Bytes,
+    pub why: String,
 }
 
 /// What `hold` gives: what is wrong with what the target takes of the
 /// estimates, and with its own figures, and how it marked the copy; and the
-/// KeyError's key, the code points of a device's kind, where `cause` raised
-/// it, after the marks before it.
+/// KeyError's key, a device's kind, where `cause` raised it, after the
+/// marks before it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Held {
     pub issues: Vec<Issue>,
-    pub figure_problems: Vec<Bytes>,
+    pub figure_problems: Vec<String>,
     pub events: Vec<Event>,
     pub refused: Option<String>,
 }
@@ -124,16 +120,6 @@ pub struct Held {
 /// `cause` raises.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoKind(pub String);
-
-/// The text of a str's code points, for the copy here: where it holds a
-/// lone surrogate, the message refuses the mark first.
-fn lossy(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
 
 fn volts(value: f64) -> String {
     format!("{} V", format_general(value, 4))
@@ -155,33 +141,11 @@ pub fn figure_of(finding: &Finding) -> String {
 
 /// What a finding whose estimate the target declines says of it
 /// (`declined`).
-pub fn declined(firmness: &str, why: &[u8]) -> Bytes {
-    cat(&[
-        first_upper(firmness).as_bytes(),
-        b" declined, as its BUILD.bazel lists: ",
-        why,
-    ])
-}
-
-/// `declined` of a firmness's code points, which may hold a lone
-/// surrogate: `firmness[:1].upper() + firmness[1:]`, a surrogate first left
-/// as it is, as Python's `str.upper` leaves it.
-pub fn declined_points(firmness: &[u8], why: &[u8]) -> Bytes {
-    if let Ok(text) = std::str::from_utf8(firmness) {
-        return declined(text, why);
-    }
-    let first = listing::code_points(firmness)
-        .first()
-        .copied()
-        .and_then(char::from_u32);
-    let upper = match first {
-        Some(c) => {
-            let rest = &firmness[c.len_utf8()..];
-            cat(&[first_upper(&c.to_string()).as_bytes(), rest])
-        }
-        None => firmness.to_vec(),
-    };
-    cat(&[&upper, b" declined, as its BUILD.bazel lists: ", why])
+pub fn declined(firmness: &str, why: &str) -> String {
+    format!(
+        "{} declined, as its BUILD.bazel lists: {why}",
+        first_upper(firmness),
+    )
 }
 
 /// The block's own figure that `taken` gives in place of the estimate that
@@ -192,8 +156,8 @@ pub fn given_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
     }
     taken
         .figures
-        .get(finding.estimate.as_bytes())?
-        .get(figure_of(finding).as_bytes())
+        .get(&finding.estimate)?
+        .get(&figure_of(finding))
         .copied()
 }
 
@@ -252,71 +216,63 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
     let mut held: Dict<i64> = Dict::new();
     let mut firmness: Dict<String> = Dict::new();
     for found in &report.estimated {
-        *held.entry(found.estimate.as_bytes(), || 0) += i64::from(found.held);
-        firmness.set(found.estimate.as_bytes(), found.firmness.clone());
+        *held.entry(&found.estimate, || 0) += i64::from(found.held);
+        firmness.set(&found.estimate, found.firmness.clone());
     }
     for diodes in &report.junction_diodes {
-        *held.entry(diodes.estimate.as_bytes(), || 0) += i64::from(diodes.diodes);
+        *held.entry(&diodes.estimate, || 0) += i64::from(diodes.diodes);
     }
     let mut counted: Dict<bool> = Dict::new();
     for (name, count) in &held.items {
         counted.set(name, *count != 0);
     }
-    let mut names: Vec<&Bytes> = taken
+    let mut names: Vec<&String> = taken
         .declined
         .items
         .iter()
         .chain(&taken.overridden.items)
         .map(|(name, _)| name)
         .collect();
-    names.sort_by_cached_key(|name| listing::code_points(name));
+    names.sort_unstable();
     names.dedup();
     let mut problems: Vec<Issue> = Vec::new();
     for name in names {
-        let only: HashSet<Bytes> = HashSet::from([name.clone()]);
-        for message in listing::stale(
-            &taken.of(&only),
-            &counted,
-            CHECK.as_bytes(),
-            report.pdk.as_bytes(),
-        ) {
+        let only: HashSet<String> = HashSet::from([name.clone()]);
+        for message in listing::stale(&taken.of(&only), &counted, CHECK, &report.pdk) {
             problems.push(Issue {
                 estimate: name.clone(),
                 message,
-                figure: Vec::new(),
+                figure: String::new(),
                 quantity: String::new(),
             });
         }
     }
-    let mut figures: HashSet<(&[u8], &[u8])> = HashSet::new();
+    let mut figures: HashSet<(&str, &str)> = HashSet::new();
     for e in &report.estimated {
         if e.held != 0 {
-            figures.insert((e.estimate.as_bytes(), e.figure.as_bytes()));
+            figures.insert((e.estimate.as_str(), e.figure.as_str()));
         }
     }
     for d in &report.junction_diodes {
         if d.diodes != 0 {
-            figures.insert((d.estimate.as_bytes(), d.figure.as_bytes()));
+            figures.insert((d.estimate.as_str(), d.figure.as_str()));
         }
     }
-    let mut given: Vec<&(Bytes, Dict<f64>)> = taken.figures.items.iter().collect();
-    given.sort_by_cached_key(|(name, _)| listing::code_points(name));
+    let mut given: Vec<&(String, Dict<f64>)> = taken.figures.items.iter().collect();
+    given.sort_by(|a, b| a.0.cmp(&b.0));
     for (name, own) in given {
-        let mut keys: Vec<&Bytes> = own.items.iter().map(|(figure, _)| figure).collect();
-        keys.sort_by_cached_key(|figure| listing::code_points(figure));
+        let mut keys: Vec<&String> = own.items.iter().map(|(figure, _)| figure).collect();
+        keys.sort_unstable();
         for figure in keys {
-            if held.contains(name) && !figures.contains(&(name.as_slice(), figure.as_slice())) {
+            if held.contains(name) && !figures.contains(&(name.as_str(), figure.as_str())) {
                 problems.push(Issue {
                     estimate: name.clone(),
-                    message: cat(&[
-                        b"the target gives its own figure of ",
-                        name,
-                        b"'s ",
-                        listing::repr(figure).as_bytes(),
-                        b" on ",
-                        report.pdk.as_bytes(),
-                        b", which held no item: remove it",
-                    ]),
+                    message: format!(
+                        "the target gives its own figure of {name}'s {} on {}, which held no item: \
+                         remove it",
+                        python_format::repr(figure),
+                        report.pdk
+                    ),
                     figure: figure.clone(),
                     quantity: String::new(),
                 });
@@ -330,28 +286,27 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
             if finding.estimate.is_empty() {
                 continue;
             }
-            if let Some(why) = taken.declined.get(finding.estimate.as_bytes()) {
+            if let Some(why) = taken.declined.get(&finding.estimate) {
                 if latchup_marked && finding.quantity.starts_with("forward ") {
                     problems.push(Issue {
-                        estimate: finding.estimate.clone().into_bytes(),
+                        estimate: finding.estimate.clone(),
                         message: format!(
                             "the target declines {} on {pdk}, whose figure tells which junctions \
                              are forward-biased, which GF180MCU's 14.3 asks a block to state: \
                              give the figure of the block's own, with why, in its place",
                             finding.estimate
-                        )
-                        .into_bytes(),
-                        figure: figure_of(finding).into_bytes(),
+                        ),
+                        figure: figure_of(finding),
                         quantity: finding.quantity.clone(),
                     });
                 }
                 let words = declined(
                     firmness
-                        .get(finding.estimate.as_bytes())
+                        .get(&finding.estimate)
                         .map_or("Ledare's estimate", String::as_str),
                     why,
                 );
-                finding.unchecked = lossy(&words);
+                finding.unchecked = words.clone();
                 finding.limit_v = 0.0;
                 finding.ratio = 0.0;
                 finding.over = false;
@@ -367,16 +322,15 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
             };
             if is_close(figure, finding.limit_v, 1e-9) {
                 problems.push(Issue {
-                    estimate: finding.estimate.clone().into_bytes(),
+                    estimate: finding.estimate.clone(),
                     message: format!(
                         "the target gives {}'s own figure of {}, {}, on {pdk}: a block overrides \
                          an estimate with a figure of its own, or takes it",
                         finding.estimate,
                         python_format::repr(&figure_of(finding)),
                         volts(figure)
-                    )
-                    .into_bytes(),
-                    figure: figure_of(finding).into_bytes(),
+                    ),
+                    figure: figure_of(finding),
                     quantity: finding.quantity.clone(),
                 });
             }
@@ -407,7 +361,7 @@ pub fn own_figures(
     figures: &Dict<TransientFigure>,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, NoKind> {
+) -> Result<Vec<String>, NoKind> {
     if !report.error.is_empty() {
         return Ok(Vec::new());
     }
@@ -418,7 +372,7 @@ pub fn own_figures(
         met.set(class, 0);
     }
     for (at, finding) in report.transients.iter_mut().enumerate() {
-        let Some(figure) = figures.get(finding.device_class.as_bytes()) else {
+        let Some(figure) = figures.get(&finding.device_class) else {
             continue;
         };
         if !finding.over || !holds_transients(finding)? || given_figure(finding, taken).is_some() {
@@ -433,7 +387,7 @@ pub fn own_figures(
         *finding.transient_figure.get_or_insert_default() = OwnTransientFigure {
             peak: figure.peak,
             duty: figure.duty,
-            why: lossy(&figure.why),
+            why: figure.why.clone(),
             met: meets,
             ..Default::default()
         };
@@ -444,41 +398,31 @@ pub fn own_figures(
             why: figure.why.clone(),
             met: meets,
         });
-        let class = finding.device_class.as_bytes();
+        let class = finding.device_class.as_str();
         *held.get_mut(class).expect("a class of the figures") += 1;
         if meets {
             finding.over = false;
             *met.get_mut(class).expect("a class of the figures") += 1;
         }
     }
-    let mut classes: Vec<&Bytes> = figures.items.iter().map(|(class, _)| class).collect();
-    classes.sort_by_cached_key(|class| listing::code_points(class));
+    let mut classes: Vec<&String> = figures.items.iter().map(|(class, _)| class).collect();
+    classes.sort_unstable();
     let mut problems = Vec::new();
     for class in classes {
         let holds = held.get(class).copied().unwrap_or(0);
         if holds == 0 {
-            problems.push(cat(&[
-                b"the target gives its own figure for ",
-                class,
-                format!(
-                    "'s transients on {}, but no item of the class is over its DC figure over \
-                     the activities' periods: remove it",
-                    report.pdk
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "the target gives its own figure for {class}'s transients on {}, but no item of \
+                 the class is over its DC figure over the activities' periods: remove it",
+                report.pdk
+            ));
         } else if met.get(class).copied().unwrap_or(0) == 0 {
-            problems.push(cat(&[
-                b"the target gives its own figure for ",
-                class,
-                format!(
-                    "'s transients on {}, which none of the {} that it holds meets: raise it, \
-                     with why, or remove it and list them",
-                    report.pdk,
-                    plural(holds, "item")
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "the target gives its own figure for {class}'s transients on {}, which none of \
+                 the {} that it holds meets: raise it, with why, or remove it and list them",
+                report.pdk,
+                plural(holds, "item")
+            ));
         }
     }
     held_statements(report, events);
@@ -568,7 +512,7 @@ pub fn apply_held(report: &mut Report, events: &[Event]) {
         match event {
             Event::Declined { list, at, why } => {
                 let finding = &mut list_mut(report, *list)[*at];
-                finding.unchecked = lossy(why);
+                finding.unchecked = why.clone();
                 finding.limit_v = 0.0;
                 finding.ratio = 0.0;
                 finding.over = false;
@@ -596,7 +540,7 @@ pub fn apply_held(report: &mut Report, events: &[Event]) {
                 *finding.transient_figure.get_or_insert_default() = OwnTransientFigure {
                     peak: *peak,
                     duty: *duty,
-                    why: lossy(why),
+                    why: why.clone(),
                     met: *met,
                     ..Default::default()
                 };

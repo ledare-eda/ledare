@@ -56,7 +56,7 @@ use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use shortfalls_rust_proto::ledare::{BlockTransientFigures, Shortfalls};
 use symmetry_report_rust_proto::ledare::SymmetryReport;
 use tests_program::command::{Arguments, Option_, Program};
-use tests_program::files::{Raised, bytes_of, words};
+use tests_program::files::{Raised, bytes_of};
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
 use crate::checks::DESCRIPTORS;
@@ -189,12 +189,7 @@ pub fn matching(report: &MatchingReport) -> Vec<String> {
         .flat_map(|group| {
             matching_reading::shortfalls(group)
                 .into_iter()
-                .map(move |at| {
-                    words(&matching_reading::item(
-                        group.name.as_bytes(),
-                        group.rules[at].rule.as_bytes(),
-                    ))
-                })
+                .map(move |at| matching_reading::item(&group.name, &group.rules[at].rule))
         })
         .collect()
 }
