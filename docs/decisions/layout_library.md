@@ -853,6 +853,15 @@ checks (unending churn for behavior no block build depends on).
   resolved `@` argument files as raw `OsStr`/`PathBuf`, validates UTF-8 on every
   occurrence of data flags and `@<rlocation>` / argument-file contents, and
   quotes unexpected arguments with `{:?}`.
+- **`extract_program`** (`ledare/layout/extraction/extract_main.rs`; step
+  19e-L3): parses arguments on `@crates//:lexopt` strictly as `--flag=value`,
+  keeping filesystem path flags (`--gds`, `--cells`, `--dummies`, `--circuit`,
+  `--descriptor`, `--magic`, `--out`, `--workdir`) as raw `OsString` bytes and
+  validating UTF-8 on every occurrence of `--pdk`, while refusing `-h`/`--help`
+  (all forms), `--flag value`, prefix abbreviations, `--`, short options,
+  unexpected positionals, missing required flags, and missing or combined
+  `--pdk`/`--descriptor` with two-line `usage:` / `extract_program: error:`
+  stderr and exit 2, quoting unexpected arguments with `{:?}`.
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
