@@ -1,23 +1,18 @@
 """What the lowering's request tests check of a lowering's arguments, for
 routing/lowering's requests_test and the cases' (ledare/layout/stick/cases),
 which lowers Ledare's cases on Stick: a lowering's arguments as `lower`
-takes them (`Lowering`), the program's paths through its messages alone
-(`ProgramChecks`), and the lowering's rows (`RowsOfChecks`). That a first
-request's decision, built again field by field, draws what `lower` draws,
-and that a lowering's report of its open choices stated back draws the
-same, are the drawing's lowering cases' (draw/lowering_cases/
-requests_tests.rs, decisions.rs, stated_tests.rs)."""
+takes them (`Lowering`), and the rows that the caller writes into a request
+of a placement (`RowsOfChecks`). The program's paths through its messages,
+and a first request's decision built again, are the drawing's lowering
+cases' (draw/lowering_cases/paths_tests.rs, stick_requests_tests.rs,
+requests_tests.rs, decisions.rs)."""
 
 from __future__ import annotations
 
 import dataclasses
-import os
-import subprocess
 import unittest
 from collections.abc import Mapping
 from types import MappingProxyType
-
-from python.runfiles import runfiles
 
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect, Transform
@@ -25,10 +20,7 @@ from ledare.layout.layout import Layout, NativeRows, Snapshot
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
 from ledare.layout.routing.lowered import objects_of
-from ledare.layout.routing.lowering import Object, lowering_pb2, messages
-from ledare.layout.routing.lowering.metric import Room
-from ledare.layout.routing.lowering.request import Drawing, Request, RoomRequest
-from ledare.layout.routing.lowering.results import Decision, Drawn
+from ledare.layout.routing.lowering import Object
 
 
 @dataclasses.dataclass(frozen=True)
@@ -46,74 +38,6 @@ def on(
 ) -> Lowering:
     """``graph`` lowered on ``layout``'s rows ``native`` at ``pins``."""
     return Lowering(layout.snapshot(), graph, pins, objects_of(native))
-
-
-class ProgramChecks(unittest.TestCase):
-    """The program's paths through its public messages alone: the :lower
-    target, run as a process of its own. The tests that ran them are the
-    drawing's lowering cases' now (paths_tests.rs, stick_requests_tests.rs);
-    this stays for the recorder of the Stick cases' requests
-    (//framework_tests:stick_paths_requests_record), which runs them on it,
-    and goes with it in step 17."""
-
-    def program(
-        self, entry: str, request: Request | Drawing | RoomRequest
-    ) -> Decision | Drawn | Room | None:
-        """Ask the program, decoding its result or raising its failure."""
-        files = runfiles.Create()
-        assert files is not None
-        program = files.Rlocation("_main/ledare/layout/routing/lowering/program/lower")
-        assert program is not None
-        message = lowering_pb2.LoweringRequest()
-        getattr(message, entry).CopyFrom(messages.message_of(request))
-        ran = subprocess.run(
-            [program, "-", "-"],
-            input=message.SerializeToString(),
-            capture_output=True,
-            env={**os.environ, **files.EnvVars()},
-            timeout=60,
-            check=False,
-        )
-        if ran.returncode:
-            raise AssertionError(
-                f"lower exited {ran.returncode}: {ran.stderr.decode()}"
-            )
-        result = lowering_pb2.Result.FromString(ran.stdout)
-        match result.WhichOneof("result"):
-            case "decision":
-                return messages.decision_of_message(result.decision)
-            case "drawn":
-                return messages.drawn_of_message(result.drawn)
-            case "room":
-                return messages.room_of_message(result.room)
-            case "no_room":
-                return None
-            case "failure":
-                raise messages.error_of_message(result.failure)
-            case other:
-                raise AssertionError(f"lower returned {other}")
-
-    def decided(self, given: Lowering) -> tuple[Decision, Drawn]:
-        """Decide, place the rows at those gaps, then ask for the drawing."""
-        request = lowered.request_of(
-            given.snapshot, given.graph, given.pins, given.objects
-        )
-        decision = self.program("first", request)
-        assert isinstance(decision, Decision)
-        placed = given.snapshot.widened(decision.gaps, decision.apart)
-        assert placed.native_rows is not None
-        drawn = self.program(
-            "drawing",
-            Drawing(
-                request,
-                decision,
-                lowered.rows_of(placed.native_rows),
-                tuple(placed.shapes),
-                placed.extent,
-            ),
-        )
-        assert isinstance(drawn, Drawn)
-        return decision, drawn
 
 
 def parsed(native: NativeRows, name: str) -> tuple[str | None, str]:

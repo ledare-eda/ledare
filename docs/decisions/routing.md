@@ -905,25 +905,24 @@ contradicts); and a room's mode of one way read as a statement's (a drawing
 request's decision of one option, which no statement gives, would go unpinned,
 and stated back draw another way).
 
-**The lowering's recording holds each request whole, as the program reads it,
-and none of it is checked in.** An entry (lowering_corpus.proto's `CorpusEntry`)
-is the requests that one case's lowerings made, in their order, each a
-`LoweringRequest`: a drawing request holds its first request again, and a room's
-request its failed one, so that each can be given to `lower` as it is. The
-recording of the tests' requests is made on demand, outside the source tree, at
-the caller's side's call of the program (routing/lowered.py's `result_of`;
-`//framework_tests:lowering_requests_record`), and of every layout's while
-layouts of Python's lowered, until the last picture's port. The program's paths
-are held by reasoned tests on small, readable inputs, which say what each result
-must hold and why (proposals/done/lowering_in_rust.md, Decided 07). *Rejected:*
-a curated corpus of recordings checked in, which held the Python library to its
-binary during the port and went with them (its requests are recordings of tests
-whose reasoning lives in their source, and neither they nor their results make a
-diff that a reader can explain); a request that names the one that it holds by
-its place (no request could be given to the program as it is, and a second
-encoding would be kept in step with lowering.proto); the results checked in
-beside the requests (a golden file of every result, which each change that moves
-one would update).
+**No recording of the lowering's requests is kept, and none is checked in.**
+Step 17 of layout_in_rust.md held the routing's cases that moved to Rust byte
+for byte to recordings of their Python tests' requests, made on demand outside
+the source tree at the caller's side's call of the program (routing/lowered.py's
+`result_of`): each case's entry the requests that its lowerings made, in their
+order, each a whole `LoweringRequest`, a drawing request holding its first
+request again and a room's request its failed one. Once every case had moved, it
+deleted the recorders, the recording's format and the parity gates that read
+them. The drawing program hands the lowering its own requests, which no recorder
+reads, and the program's paths are held by reasoned tests on small, readable
+inputs, which say what each result must hold and why
+(proposals/done/lowering_in_rust.md, Decided 07). *Rejected:* a curated corpus
+of recordings checked in, which held the Python library to its binary during the
+port and went with them (its requests are recordings of tests whose reasoning
+lives in their source, and neither they nor their results make a diff that a
+reader can explain); a recorder kept after the port (nothing checked in would
+read what it recorded); the results checked in beside the requests (a golden
+file of every result, which each change that moves one would update).
 
 **A lowering's failure holds as records what its passes composed as words, and
 `failures.py` renders them; the texts that the failure carries from where they

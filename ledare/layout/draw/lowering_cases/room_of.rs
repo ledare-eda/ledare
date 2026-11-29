@@ -7,7 +7,7 @@
 //! conflict of the rows' offsets alone, of a row named y. Each test's
 //! requests are those of its run here (`asked`), in the order that the
 //! Python's test sent them, as lowered.py's error asked its room when the
-//! test read it, the gate's too.
+//! test read it.
 
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
 use circuit_rust_proto::ledare::Package;

@@ -19,7 +19,7 @@
 //!   refusing the same pre-routing `m1` shape over `M1`'s first gate.
 //!
 //! Each case returns both its domain results for `matched_gates_tests.rs` and
-//! its exact `asked` sequence of `LoweringRequest`s for `matched_gates_parity`.
+//! its exact `asked` sequence of `LoweringRequest`s, as its parity gate held them.
 
 pub mod matched_pair;
 

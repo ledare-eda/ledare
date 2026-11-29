@@ -3,7 +3,7 @@
 //! `proposals/layout_in_rust.md`, step 17).
 //!
 //! All 34 lowering cases whose requests come exclusively from production
-//! `draw_lowering::lowered` are listed in `cases()` for `expansion_e4_parity`;
+//! `draw_lowering::lowered` are listed in `cases()`, as E4's parity gate held them;
 //! the 1 pure expand-step stdout test (`cells_layers` unimaged pins via
 //! production `stick_steps`) runs in `expansion_e4_test` and sends no lowering
 //! requests.

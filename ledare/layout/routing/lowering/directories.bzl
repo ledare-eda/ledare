@@ -37,7 +37,6 @@ FORMATS = [
     for schema in [
         "array_conformance",
         "lowering",
-        "lowering_corpus",
         "metric_cases",
         "metric_corpus",
         "metric_expectations",

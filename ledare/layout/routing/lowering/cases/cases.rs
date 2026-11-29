@@ -2,11 +2,10 @@
 //! built in Rust (proposals/layout_in_rust.md, step 17): each case's
 //! requests, in the order that its Python test made them, built of the
 //! same inputs, which the cases' tests (cases_test) run through the
-//! lowering's program as lowered.py's `result_of` ran them, and which the
-//! parity gate (parity.rs) holds byte for byte to the requests that the
-//! Python's tests made at a base, as the recorder of the lowering's
-//! requests recorded them. A test's library alone, which no action's
-//! program links.
+//! lowering's program as lowered.py's `result_of` ran them, and which
+//! their parity gate held byte for byte to the requests that the Python's
+//! tests made at a base until step 17 deleted it with the recorders. A
+//! test's library alone, which no action's program links.
 
 #![allow(
     dead_code,
@@ -17,7 +16,6 @@
 pub mod request_testing;
 
 pub mod end_rooms;
-pub mod gate;
 pub mod hand_written;
 pub mod no_rows;
 pub mod plate_reach;
@@ -392,8 +390,8 @@ pub fn record_lowered_requests<T>(
 }
 
 /// Each ported case by the id of the Python test that made its requests,
-/// as the recorder names its entry, with the requests that it made, in
-/// their order: what the parity gate holds to a recording.
+/// as the recorder named its entry, with the requests that it made, in
+/// their order, as the parity gate held them to a recording.
 pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     let mut all = hand_written::cases();
     all.extend(no_rows::cases());

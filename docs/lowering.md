@@ -1532,23 +1532,11 @@ bazel run @protobuf//:protoc -- --proto_path="$PWD" \
 first request from a layout's snapshot (`routing.lowered.request_of`) and its
 message by `messages.message_of`.
 
-The requests that layouts and tests make are recorded on demand, each case's as
-an entry of a recording (`lowering_corpus.proto`'s `CorpusEntry`): the requests
-that its lowerings made, in their order, each whole, a drawing request holding
-its first request again, so that each can be given to `lower` as it is.
-
-```sh
-bazel run //framework_tests:lowering_requests_record -- --output=<dir>
-```
-
-runs each test of the lowering's and the pictures' packages, writing an entry of
-each, whole, into `<dir>`, a new directory outside the source tree. It records
-each request where the caller's side hands it to the program
-(routing/lowered.py's `result_of`). It draws no block: no block's layout of
-Python's lowers since the last picture's port, and a block's lowerings are its
-layout actions'. Nor does it record a case that a test draws by the drawing
-program, as the cases' tests do: the drawing program runs `lower` as its own
-process.
+Step 17 of layout_in_rust.md held the routing's cases that moved to Rust byte
+for byte to recordings of their Python tests' requests, and deleted the
+recorders, the recording's format and the parity gates once every case had
+moved: no recording of the lowering's requests is kept (decisions/routing.md,
+"No recording of the lowering's requests is kept, ...").
 
 ## Blocks that show it
 

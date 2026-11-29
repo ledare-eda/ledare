@@ -10,9 +10,9 @@
 //! lowering drew, it is applied by the drawing's own `apply`
 //! (draw_lowering's `applied`), as `Layout.apply` applied it; and where it
 //! finished the cell, the cell is finished by the drawing's own `finish`
-//! (draw_finishing's `checked`). They are run and held to the
-//! recording by the lowering's cases' (lowering_cases' `result_of` and
-//! `gate`). A test-only library (linked by tests and the test-only sign-off
+//! (draw_finishing's `checked`). They are run by the lowering's cases'
+//! (lowering_cases' `result_of`); their parity gate held them to the
+//! Python's recordings until step 17 deleted it. A test-only library (linked by tests and the test-only sign-off
 //! fixture generator `three_vias_fixture`), which no production action's
 //! program links; here, below the drawing, as no part of the routing may
 //! depend on it.
@@ -72,8 +72,8 @@ use tech::Tech;
 pub use lowering_cases::request_testing::descriptor;
 
 /// Each ported case here by the id of the Python test that made its
-/// requests, with the requests that it made, in their order: what the
-/// parity gate holds to a recording. A case whose later request is of a
+/// requests, with the requests that it made, in their order, which the
+/// renaming test lowers renamed (renaming_tests.rs). A case whose later request is of a
 /// layout that an earlier one's drawing was applied to runs the lowering's
 /// program to build it.
 pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {

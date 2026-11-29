@@ -5,9 +5,8 @@
 //! requests, widening, room requests and diagnostics built by `draw_lowering`'s
 //! own production functions (`prepared_of`, `state_of`, `placed_of`,
 //! `snapshot_of`, `request::first`, `place_again_of`, `drawing_request_of`,
-//! `room_request_of`, `failed_of`, `lowered`), and held byte for byte to the
-//! Python base's recorded requests by `stick_cases_parity`
-//! (`lowering_cases::gate::run`).
+//! `room_request_of`, `failed_of`, `lowered`), held byte for byte to the
+//! Python base's recorded requests by its parity gate at its merge.
 //!
 //! Kept in its own library crate depending on `:rows_cases` rather than
 //! editing `:rows_cases`'s sources.
@@ -53,8 +52,8 @@ const CASE_MESSAGE: &str = "ledare.layout.stick.cases.CaseParameters";
 const CASE_PDKS: &str = "gf180mcuD,sky130A";
 
 /// Every ported Stick case by the id of the Python test that made its
-/// requests, with its requests in order: what `stick_cases_parity` holds to
-/// the base recording.
+/// requests, with its requests in order, as its parity gate held them to the
+/// base recording.
 pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     let mut all = stick_passives::cases();
     all.extend(stick_frames_rooms::cases());
@@ -537,10 +536,11 @@ impl StickPrepared {
         (placed, expanded, diagram, params_bytes)
     }
 
-    /// Prepares `spec` on `pdk` exactly as `case_drawing.prepared` does:
-    /// expands on unmodified declarations first, then applies `placing` (if
-    /// given) before placing the final rows and running
-    /// `draw_lowering::prepared_of`.
+    /// Prepares `spec` on `pdk` as the drawing step has it before it lowers:
+    /// expands it on its unmodified declarations, applies `placing` (if
+    /// given) to the declarations and places the rows of them
+    /// (`prepare_rows`, `build_placed_rows`), then runs
+    /// `draw_lowering::prepared_of` on the placed rows (`finish_prepare`).
     pub fn prepare(
         spec: &CaseSpec,
         pdk: &str,

@@ -10,7 +10,7 @@
 //! drawn, and one whose decision's member names no via is refused; and
 //! where the solve leaves the rows, the first request draws what the
 //! drawing's own lowering draws. Each test's requests are those of its run
-//! here (`asked`), in their order, the gate's too.
+//! here (`asked`), in their order.
 
 use buffa::Message;
 use cell_rust_proto::ledare::Shape;

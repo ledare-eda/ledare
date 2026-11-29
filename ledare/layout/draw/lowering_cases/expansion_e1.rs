@@ -5,8 +5,8 @@
 //!   contacts with two columns landed among them, drawn under
 //!   `Request.Completion::REVERSED` via `draw_lowering::lowered_from` and
 //!   landed on by a Stick parent on `gf180mcuD` and `sky130A`, held
-//!   byte-for-byte to the base Python's recorded `LoweringRequest`s by
-//!   `expansion_e1_parity` (`lowering_cases::gate::run`);
+//!   byte-for-byte to the base Python's recorded `LoweringRequest`s by E1's
+//!   parity gate at its merge;
 //! - `cells_drawn_test.py`'s grouped arrays (`fill_groups` surviving
 //!   `place_again_of`);
 //! - `meets_test.py`'s `meets` surviving `place_again_of`;
@@ -696,7 +696,7 @@ pub fn run_span_case(
 
 /// All `strap_span_drawn_test.py` cases by their base Python test IDs, with
 /// every `LoweringRequest` actually sent by production `lowered_from` in order,
-/// for `expansion_e1_parity`.
+/// as E1's parity gate held them.
 pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     let mut strap_reqs = Vec::new();
     let _ = run_span_case(SpanKind::Strap, &mut strap_reqs);

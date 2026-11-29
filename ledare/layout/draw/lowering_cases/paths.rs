@@ -8,9 +8,9 @@
 //! of no rows; a conflict of the rows' offsets of a row named y, which no
 //! room cures; and the room and the needed room of pinned rows, and none of
 //! no rows. The requests, as `ProgramChecks.program` handed them to the
-//! program and `lowered.result_of` too, in their order, are recorded by
-//! `//framework_tests:routing_paths_requests_record`; each test's are those
-//! of its run here (`asked`), the gate's too.
+//! program and `lowered.result_of` too, in their order, were recorded by
+//! the paths' recorder of step 17, which went with the gates; each test's
+//! are those of its run here (`asked`).
 
 use cell_rust_proto::ledare::Shape;
 use graph_rust_proto::ledare::routing as graph;
