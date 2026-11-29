@@ -3417,8 +3417,12 @@ Each MR's hand-in bar, for its review's findings:
         onto it: strict `--option=value`, each option once, `signoff`'s help
         offered. Gate: the sign-off and DRC-adapt reports of six sampled blocks,
         with their variants, on both PDKs the same bytes at base and head.
-      - **19e-S2:** `lvs_program`, in one train with 19d-5 and 19e-L3, which
-        rerun LVS or extraction too.
+      - **19e-S2, done, `lvs_program`:** on the sign-off programs' parser, of
+        `report` and `extract`, strict `--option=value`, each option once, no
+        help, and one of `--pdk` and `--descriptor`; in one train with the MRs
+        that rerun every layout's actions too, as it reruns every block's LVS.
+        Gate: the LVS and netgen reports of six sampled blocks, with their
+        variants, on both PDKs the same bytes at base and head.
       - **19e-S3a and S3b,** after 19d-4: the pool programs' `arguments`, then
         `matching_report` and `symmetry_report`, S3b's gate the LedareSimulate
         keys unchanged, as the symmetry planners carry `symmetry_report`.
