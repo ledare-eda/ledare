@@ -9,8 +9,6 @@ source, which copies no block, and its diagram's copy
   unproven separation, unanchored coordinates, values that the box
   decides and a work limit's open choices, each made of the conflict
   fixture's things and located at its places;
-- a subcell's own `Layout` (`Layout.part`) reads none of the edges that
-  the block's ports declare;
 - the parts of a diagram's subcells copied apart for the block's own
   steps, the block's own derived source under the diagram's name where it
   is the diagram itself, else `layout`, and a subcell's named after it;
@@ -38,8 +36,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout.layout import Layout
-from ledare.layout.layout_test_pb2 import Pinned, Stated
+from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.model.part_pb2 import Part
 from ledare.layout.routing.lowering import messages
 from ledare.layout.routing.lowering.failures import (
@@ -58,7 +55,7 @@ from ledare.layout.routing.lowering.results import Lack, Unproven
 from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
-from ledare.layout.stick.drawer_fixtures import BLOCK, DRAWN, pinned
+from ledare.layout.stick.drawer_fixtures import BLOCK, DRAWN
 from ledare.layout.stick.expansion.expansion_pb2 import Expanded
 from ledare.parameters_pb2 import SingleCuts
 from ledare.pdk import pdk as pdk_lib
@@ -129,16 +126,11 @@ def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:
 
 
 class DrawTest(unittest.TestCase):
-    """What stays of the Python's drawing step, which went with diagram.py's
-    Python drawing: a subcell's own `Layout` and its edges, the Python
-    `Layout`'s, until step 17; and a call's end in the words that a conflict
-    quotes (`_call_end`). A subcell's own drawing, of a `Layout.part`, and its
-    request, draw/'s draw_test holds of the drawing program
-    (`SubcellDrawingTest`); and, of a drawing that fails, what the program
-    hands the lowering and that it writes no file, where the Python's step
-    left its layout as it was given (`Layout.transaction`), draw_test's
-    `LoweringTest` (proposals/layout_in_rust.md, "The tests of the Python
-    drawing's own state")."""
+    """A call's end in the words that a conflict quotes (`_call_end`). A
+    subcell's own drawing and its request, draw/'s draw_test holds of the
+    drawing program (`SubcellDrawingTest`); and, of a drawing that fails,
+    what the program hands the lowering and that it writes no file,
+    draw_test's `LoweringTest`."""
 
     def test_a_call_ends_past_an_escaped_quote(self) -> None:
         """A wrapped call whose argument holds a string with an escaped
@@ -151,18 +143,6 @@ class DrawTest(unittest.TestCase):
             b'least_gap(\n    a,\n    b,\n    0,\n    why = """a \\""" ( note""",\n)'
         )
         self.assertEqual(diagram._call_end(noted + b",\n", 0), len(noted))
-
-    def test_a_subcells_layout_reads_no_edges(self) -> None:
-        """A subcell's own `Layout` reads none of the edges that the block's
-        ports declare, at which its pins don't stand (`Layout.edges`), the
-        Python's `Layout`'s own; draw/'s draw_test holds the drawing
-        program's request of a subcell's drawing to name none
-        (`SubcellDrawingTest`)."""
-        pdk = _gf180()
-        block = pinned(Pinned(), pdk)
-        self.assertEqual(dict(Layout(block, pdk).edges), {"d": "top", "g": "bottom"})
-        layout = Layout(block, pdk, part=Part(name="half", devices=["M1"], ports=["d"]))
-        self.assertEqual(dict(layout.edges), {})
 
 
 class LocatedTest(unittest.TestCase):

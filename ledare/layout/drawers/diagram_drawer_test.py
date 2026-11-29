@@ -40,8 +40,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
-from ledare.layout.errors import LayoutError
-from ledare.layout.routing import lowered
+from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.routing.lowering import messages
 from ledare.layout.routing.lowering.failures import Limit
 from ledare.layout.routing.lowering.metric import WorkLimit
@@ -325,7 +324,7 @@ class RunDrawingTest(unittest.TestCase):
                 self.assertEqual(str(caught.exception), str(base.exception))
 
     def test_the_lowering_stopped_is_its_program_error(self) -> None:
-        with self.assertRaises(lowered.ProgramError) as caught:
+        with self.assertRaises(ProgramError) as caught:
             self._run(
                 DrawFailure(
                     kind=DrawFailure.RAISED,

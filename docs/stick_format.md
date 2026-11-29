@@ -2661,10 +2661,10 @@ rows or the drawn cell, as below.
   cell's own drawings draw, its own and its subcells', each recognised in the
   drawing that drew it, or a placed block's, where the rows' records put them,
   or, of a block that a test places by `Cell.place`, recognised in its own cell
-  (placed_gates.py), under every drawing's metal, the finished group's coverage,
-  so a subcell's or a placed block's own metal over a gate fails the block's
-  `"none"`. G13 widens no line over them. Sign-off: the matching test measures
-  the group by every rule that it asks for, whatever is stated.
+  (`finish/placed_gates.rs`), under every drawing's metal, the finished group's
+  coverage, so a subcell's or a placed block's own metal over a gate fails the
+  block's `"none"`. G13 widens no line over them. Sign-off: the matching test
+  measures the group by every rule that it asks for, whatever is stated.
 - **`allow_unrelated_conductors(devices, why = ...)`.** `resolve`: the devices
   are all of one group that asks for no unrelated conductors, the block's own,
   or, by their paths, a placed block's, as for `same_metal`. The lowering: it

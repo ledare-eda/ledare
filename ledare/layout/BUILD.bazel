@@ -36,8 +36,7 @@ py_library(
 )
 
 # Flattening a stick diagram's subcells into their placer's cell
-# (subcells.py), apart from layout.py so that sign-off fixtures and tests
-# that flatten subcells don't carry Python's Layout.
+# (subcells.py).
 py_library(
     name = "subcells",
     srcs = ["subcells.py"],
@@ -48,51 +47,11 @@ py_library(
     ],
 )
 
-py_library(
-    name = "layout",
-    srcs = [
-        "layout.py",
-        "placed_gates.py",
-    ],
-    deps = [
-        ":abutment",
-        ":cell_py_pb2",
-        ":cells",
-        ":child_cells",
-        ":choices",
-        ":errors",
-        ":fingers",
-        ":golden_py_pb2",
-        ":intervening_rows",
-        ":latchup",
-        ":pinning",
-        ":relaxed_rules",
-        ":statements",
-        ":subcells",
-        ":techniques",
-        "//ledare:parameters",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/devices",
-        "//ledare/layout/fill:fill_exclusion",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/rows:inputs",
-        "//ledare/layout/rows:placed",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/pdk",
-        "//ledare/schematic",
-    ],
-)
-
 # The values that a routing lowering reports of its open choices
-# (choices.py's `Choices`), which layout.py names (`Routed.choices`) and the
-# lowering's results.py gives: apart from the lowering's library, as a
-# block's programs that draw nothing carry layout.py but none of the routing
-# (decisions/blocks.md, "A block's layout code is apart from its other code,
-# ...").
+# (choices.py's `Choices`), which the lowering's results.py gives: apart
+# from the lowering's library, as a block's programs that draw nothing
+# carry none of the routing (decisions/blocks.md, "A block's layout code
+# is apart from its other code, ...").
 py_library(
     name = "choices",
     srcs = ["choices.py"],
@@ -134,22 +93,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-# Every field of a layout as a value that compares equal where nothing in them
-# changed (layout_state.py), for the tests that hold a step that fails to
-# leaving the layout as it was given (`Layout.transaction`).
-py_library(
-    name = "layout_state",
-    testonly = True,
-    srcs = ["layout_state.py"],
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":layout",
-        "//ledare/pdk",
-        "//ledare/schematic",
     ],
 )
 
@@ -271,23 +214,6 @@ py_library(
         "sky130A",
     ]
 ]
-
-# An inverter on native rows, routed from a graph kept as text: a finished
-# cell of transistors for Ledare's tests (see inverter_case.py).
-py_library(
-    name = "inverter_case",
-    testonly = True,
-    srcs = ["inverter_case.py"],
-    data = [
-        "testdata/inverter.txtpb",
-        "testdata/stage.txtpb",
-    ],
-    deps = [
-        ":layout",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/stick/cases:case_drawing",
-    ],
-)
 
 # Shared test-only runner that places stick rows and draws scripts through
 # Ledare's Rust binaries (`stick_declarations`, `place_rows`, `script_layout`,
@@ -599,14 +525,11 @@ pyo3_module(
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/devices:turned_rust",
-        "//ledare/layout/draw:draw_state_rust",
-        "//ledare/layout/draw:finish_order_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
         "//ledare/layout/finish:joined_rust",
         "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:pinning_rust",
-        "//ledare/layout/finish:placed_gates_rust",
         "//ledare/layout/finish:relaxed_caps_rust",
         "//ledare/layout/finish:relaxed_fill_rust",
         "//ledare/layout/finish:relaxed_pads_rust",
@@ -618,7 +541,6 @@ pyo3_module(
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/model:cornered_rust",
         "//ledare/layout/model:cut_connections_rust",
-        "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:margins_rust",
@@ -1044,42 +966,18 @@ py_test(
     ],
 )
 
-# cell_rows_test's rows of cells for the three Python-`Layout` API tests that
-# stay until Python `Layout` is deleted, and the rows of the inverter that they
-# place.
-_CELL_ROWS = [
-    "testdata/cell_rows_loaded.stk",
-    "testdata/cell_rows_two.stk",
-    "testdata/inverter_rows.stk",
-]
-
-# Ledare's shared chain on a row of cells, plus Python `Layout`'s transaction,
-# pre-placed collision, and `place_rows`/`place_declarations` parity tests
-# (cell_rows_test.py). The domain cell-row tests live in
-# `//ledare/layout/draw:draw_cell_rows_test`.
+# Ledare's shared chain on a row of cells (cell_rows_test.py). The domain
+# cell-row tests live in `//ledare/layout/draw:draw_cell_rows_test`.
 py_test(
     name = "cell_rows_test",
     size = "small",
     srcs = ["cell_rows_test.py"],
-    args = stick_args(_CELL_ROWS),
-    data = stick_data(_CELL_ROWS),
     deps = [
         ":cell_py_pb2",
         ":cells",
-        ":inverter_case",
-        ":layout",
-        ":layout_state",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic/procedural:testing",
         "//ledare/tests/chain_fixture:testing",
     ],
 )
@@ -1781,37 +1679,6 @@ py_test(
 # Recognises the fingers of the rows of the placement's tests, placed
 # natively, and of rows_check_test's layouts, and of transistors drawn with
 # shapes.
-# The matched groups of the blocks that a layout places, a precise pair's
-# placed by `Cell.place`, mirrored and inside another block turned, held to
-# fingers.py in the parent's finished cell, the rows' records taken as they
-# are, `techniques.covered_gates`, `placed_gates`'s PyO3 boundary, and Python
-# `Layout`'s `Cell.place` keep-off/waiver path (kept until Python `Layout` is
-# deleted in MR 10) (placed_gates_test.py). Rust's `Instances`-row matched
-# groups, `same_metal` coverage, and G13 keep-off/waiver checks live in
-# `//ledare/layout/draw:draw_placed_gates_test`.
-py_test(
-    name = "placed_gates_test",
-    size = "small",
-    srcs = ["placed_gates_test.py"],
-    data = ["//ledare/layout/stick/cases:cases_descriptors"],
-    deps = [
-        ":cells",
-        ":fingers",
-        ":layout",
-        ":placed_rows_testing",
-        ":statements",
-        ":techniques",
-        "//ledare:units",
-        "//ledare/layout/rows:placed",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
 py_test(
     name = "fingers_test",
     size = "small",
@@ -1921,11 +1788,9 @@ py_test(
         ":cell_py_pb2",
         ":cells",
         ":errors",
-        ":layout",
         ":placed_rows_testing",
         ":stated_pins_test_py_pb2",
         "//ledare:parameters_py_pb2",
-        "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -1967,62 +1832,6 @@ descriptor_set(
     name = "layout_test_descriptors",
     testonly = True,
     deps = [":layout_test_proto"],
-)
-
-# layout_test's rows, stick diagram of rows alone: the inverter's, as
-# inverter_case places them.
-_LAYOUT_ROWS = [
-    "testdata/inverter_rows.stk",
-]
-
-py_test(
-    name = "layout_test",
-    size = "small",
-    srcs = ["layout_test.py"],
-    args = stick_args(_LAYOUT_ROWS),
-    data = stick_data(_LAYOUT_ROWS),
-    deps = [
-        ":cells",
-        ":choices",
-        ":inverter_case",
-        ":layout",
-        ":layout_state",
-        ":layout_test_py_pb2",
-        ":subcells",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare:units_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/layout/stick/cases:fixture_goldens",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-    ],
-)
-
-# Layout.place_declarations: the rows of a Declarations message, which a
-# stick diagram's declarations are, placed as place_rows and place_frames
-# place the same rows written in Python, on both PDKs.
-py_test(
-    name = "place_declarations_test",
-    size = "small",
-    srcs = ["place_declarations_test.py"],
-    deps = [
-        ":layout",
-        "//ledare:units",
-        "//ledare/layout/rows:declared",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
 )
 
 py_test(
@@ -2092,25 +1901,16 @@ py_test(
     ]
 ]
 
-# Statement constructors (`statements.*`), plus the three Python-`Layout`
-# stateful API checks kept until Python `Layout` is deleted in MR 10
-# (stated_techniques_test.py). The domain stating, lowering, and finishing
-# checks live in `//ledare/layout/draw:draw_stated_techniques_test`.
+# Statement constructors (`statements.*`) (stated_techniques_test.py). The
+# domain stating, lowering, and finishing checks live in
+# `//ledare/layout/draw:draw_stated_techniques_test`.
 py_test(
     name = "stated_techniques_test",
     size = "small",
     srcs = ["stated_techniques_test.py"],
     deps = [
-        ":cells",
         ":errors",
-        ":layout",
         ":statements",
-        ":techniques",
-        "//ledare:units",
-        "//ledare/layout/rows:placement",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
     ],
 )
 

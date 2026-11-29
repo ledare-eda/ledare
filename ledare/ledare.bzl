@@ -2425,6 +2425,7 @@ def _block_impl(ctx):
             expand = ctx.executable._stick_expand,
             pdk_descriptors = ctx.file._pdk_descriptors,
             draw = ctx.executable._draw,
+            draw_runfiles = ctx.attr._draw[DefaultInfo].default_runfiles,
         ) if ctx.file.diagram else None
         layout_script = struct(
             file = ctx.file.layout_script,
@@ -2434,6 +2435,7 @@ def _block_impl(ctx):
             subcell_depth = ctx.attr.subcell_depth,
             host = ctx.executable._script_layout,
             draw = ctx.executable._draw,
+            draw_runfiles = ctx.attr._draw[DefaultInfo].default_runfiles,
         ) if ctx.file.layout_script else None
         script = struct(
             file = ctx.file.script,
@@ -3081,10 +3083,12 @@ def _drawer_reference(info, path, draws = True):
         reruns none of its actions (Sol's review of !1379).
 
     Returns:
-      A struct of `reference` and `files`, which the tool's inputs or
-      runfiles carry.
+      A struct of `reference`, `files`, and `runfiles` (the drawing program's
+      runfiles, such as the lowering program, when `draws` is true), which the
+      tool's inputs or runfiles carry.
     """
     drawing = [(info.layout_script or info.diagram).draw] if draws and (info.layout_script or info.diagram) else []
+    drawing_runfiles = [(info.layout_script or info.diagram).draw_runfiles] if draws and (info.layout_script or info.diagram) else []
     generator = info.generator
     script = info.layout_script
     if script:
@@ -3100,6 +3104,7 @@ def _drawer_reference(info, path, draws = True):
                 "subcell_depth=%d" % script.subcell_depth,
             ]),
             files = [script.file, script.descriptors, script.host] + drawing,
+            runfiles = drawing_runfiles,
         )
     diagram = info.diagram
     if not diagram:
@@ -3124,6 +3129,7 @@ def _drawer_reference(info, path, draws = True):
             "subcell_depth=%d" % diagram.subcell_depth,
         ] + edited),
         files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors] + drawing,
+        runfiles = drawing_runfiles,
     )
 
 def _child_layout_arguments(children, path):
@@ -3146,11 +3152,13 @@ def _child_layout_arguments(children, path):
       path: The function that gives a File's path as the tool finds it.
 
     Returns:
-      A struct of `args`, a parent's before its children's, and `files`,
-      those that the diagrams' and the scripts' references name.
+      A struct of `args`, a parent's before its children's, `files`,
+      those that the diagrams' and the scripts' references name, and
+      `runfiles`, those carried by their drawing programs.
     """
     args = []
     files = []
+    runfiles = []
     level = [("", children)]
 
     # Starlark has no recursion: a level of the hierarchy a pass, as deep
@@ -3165,11 +3173,12 @@ def _child_layout_arguments(children, path):
                     reference = _drawer_reference(child.info, path)
                     args.append("--child-layout=%s%s|%s" % (prefix, field, reference.reference))
                     files += reference.files
+                    runfiles += reference.runfiles
                     below.append((prefix + field + ".", child.info.children))
         level = below
     if level:
         fail("a block's children are nested more than 100 deep")
-    return struct(args = args, files = files)
+    return struct(args = args, files = files, runfiles = runfiles)
 
 def _rlocationpath(ctx, file):
     """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
@@ -3210,7 +3219,7 @@ def _layout_reference_impl(ctx):
     out = _arguments_file(ctx, ["--layout=" + own.reference])
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + own.files),
+        runfiles = ctx.runfiles(files = [out] + own.files).merge_all(own.runfiles),
     )]
 
 # The reference of a block's layout, `--layout=<reference>`, by which a test
@@ -7145,7 +7154,7 @@ def _golden_arguments_impl(ctx):
     ] + ["--changes=" + change for change in ctx.attr.changes] + placed.args + golden_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files.values() + golden + own.files + placed.files),
+        runfiles = ctx.runfiles(files = [out] + files.values() + golden + own.files + placed.files).merge_all(own.runfiles + placed.runfiles),
     )]
 
 # A golden test's arguments, a file of them, one a line, which the test
@@ -7353,10 +7362,12 @@ def _sweep_arguments_impl(ctx):
     # The layouts of the block's children's targets, and theirs, which draw
     # the cells of the blocks that a variant places, in the sweep's process,
     # at the variant's parameters, which no target need declare.
+    extra_runfiles = []
     if info.layout:
         placed = _child_layout_arguments(info.children, lambda file: _rlocationpath(ctx, file))
         args += placed.args
         files += placed.files
+        extra_runfiles += placed.runfiles
     tools = [ctx.attr.magic, ctx.attr.netgen, ctx.attr.klayout]
     if any(tools):
         # The macro gives them to a block that it knows has a layout.
@@ -7370,6 +7381,7 @@ def _sweep_arguments_impl(ctx):
         executables = [tool.files_to_run.executable for tool in tools]
         own = _drawer_reference(info, lambda file: _rlocationpath(ctx, file))
         files += own.files
+        extra_runfiles += own.runfiles
         args += ["--layout=" + own.reference] + [
             "--%s=%s" % (flag, _rlocationpath(ctx, executable))
             for flag, executable in zip(("magic", "netgen", "klayout"), executables)
@@ -7387,7 +7399,7 @@ def _sweep_arguments_impl(ctx):
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files).merge_all([tool.default_runfiles for tool in tools]),
+        runfiles = ctx.runfiles(files = [out] + files).merge_all([tool.default_runfiles for tool in tools] + extra_runfiles),
     )]
 
 # The sweep's arguments, a file of them, one a line, which it reads (`@` and
@@ -7991,7 +8003,6 @@ def _block_checks(
         for copy in ("models", "mismatch_models")
     ]
     drawing = [
-        "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering/program:lower",
         # Nor what draws a stick diagram or a procedural layout, the

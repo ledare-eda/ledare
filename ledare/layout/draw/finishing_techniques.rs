@@ -678,7 +678,7 @@ impl Finishing<'_, '_> {
 
     /// The stated techniques: the rows kept clear and the shielded columns
     /// (`stated_techniques`).
-    fn stated_techniques(&self) -> Result<Vec<String>, Stop> {
+    fn stated_techniques(&mut self) -> Result<Vec<String>, Stop> {
         let tech = &self.inputs.tech;
         let drawn = self.drawn_shapes()?;
         let cleared: Vec<statements::Cleared> = self
@@ -692,6 +692,7 @@ impl Finishing<'_, '_> {
         let conductors = tech.conductors();
         let view = RowsView::of(self)?;
         let mut problems = Vec::new();
+        let mut clearance_checks = 0;
         for stack in &self.stacks {
             let kept: Vec<statements::Cleared> = cleared
                 .iter()
@@ -754,6 +755,7 @@ impl Finishing<'_, '_> {
                 Ok(metal_of[i].net.chars().map(u32::from).collect())
             };
             let mut words = |_: usize, _: Asked| -> Result<(), Stop> { Ok(()) };
+            clearance_checks += 1;
             let found = techniques::stated_metal::uncleared_rows(
                 &shapes,
                 &stack.bbox,
@@ -780,6 +782,7 @@ impl Finishing<'_, '_> {
                 problems.push(line);
             }
         }
+        self.clearance_checks += clearance_checks;
         let shielded: Vec<statements::Shielded> = self
             .stated()
             .filter_map(|s| match s {

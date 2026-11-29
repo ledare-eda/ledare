@@ -183,13 +183,12 @@ py_library(
 # The steps run in the test's process, as a tool runs them, on the
 # schematic of Ledare's own block drawn from its diagram, fixtures/
 # transistor.stk a copy of its diagram: the lowering's failures at the
-# conflict fixture's places, a subcell's own `Layout` and its edges, the
-# subcells' parts copied apart and the parameters (diagram_test.py). What a
-# drawer does around the drawing program, its steps' diagnostics and
-# refusals at the diagram's places, the pins' places and the nested
-# subcells drawn, is draw/'s drawers_test's; what the drawing program hands
-# the lowering and writes of a refused drawing, draw/'s draw_test's.
-# Small: its draws take about a second.
+# conflict fixture's places, the subcells' parts copied apart and the
+# parameters (diagram_test.py). What a drawer does around the drawing
+# program, its steps' diagnostics and refusals at the diagram's places, the
+# pins' places and the nested subcells drawn, is draw/'s drawers_test's;
+# what the drawing program hands the lowering and writes of a refused
+# drawing, draw/'s draw_test's. Small: its draws take about a second.
 py_test(
     name = "diagram_test",
     size = "small",
@@ -215,7 +214,6 @@ py_test(
         ":diagram",
         ":drawer_fixtures",
         "//ledare:parameters_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:draw_failure_py_pb2",

@@ -2329,6 +2329,35 @@ fn a_frame_that_states_no_clearance_isnt_checked_for_one() {
         step_problems(&checked, "stated_techniques"),
         &[] as &[String]
     );
+    assert_eq!(
+        checked.clearance_checks, 0,
+        "a shield-only frame must not run the clearance check"
+    );
+
+    let (mut drawing, mut inputs) = placed_stated("GF180MCUD", false, &[], "with_clear_check");
+    lower_and_apply(
+        &mut drawing,
+        &inputs,
+        decode_graph("SHIELDED"),
+        vec![shield_stmt("ina", "vss"), clear_stmt(&["pair"])],
+        "with_clear_check",
+    )
+    .unwrap_or_else(|e| panic!("lower SHIELDED with clear: {:?}", e.failure));
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "finish failed: {failure:?}");
+    assert!(
+        checked.refusal.is_none(),
+        "unexpected refusal: {:?}",
+        checked.refusal
+    );
+    assert_eq!(
+        step_problems(&checked, "stated_techniques"),
+        &[] as &[String]
+    );
+    assert_eq!(
+        checked.clearance_checks, 1,
+        "a frame that states clear(\"pair\") must run the clearance check once"
+    );
 }
 
 #[test]

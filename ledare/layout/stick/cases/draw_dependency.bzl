@@ -3,25 +3,13 @@ drawing program as a process, a test-only data dependency
 (`//ledare/layout/draw:draw_for_tests`), and nothing of the package depends
 on anything else of ledare/layout/draw, through any attribute, a static
 link and a build's tool among them (proposals/layout_in_rust.md, "Its
-rules", 4). The one way through that it allows is the documented one:
-ledare/layout's core extension, which links two of draw/'s crates,
-`draw_state` and `finish_order`, for the Python `Layout`'s own state and
-`finish`'s order (step 8's text), and which it holds to those two."""
+rules", 4)."""
 
 visibility("private")
 
 _DRAW = "ledare/layout/draw"
 
 _PROGRAM = "//ledare/layout/draw:draw_for_tests"
-
-_EXTENSION = "//ledare/layout:core_extension"
-
-# The crates of draw/'s that the core extension links, which the guard
-# allows through it alone.
-_EXTENSION_LINKS = [
-    "//ledare/layout/draw:draw_state_rust",
-    "//ledare/layout/draw:finish_order_rust",
-]
 
 def _name(label):
     return "//%s:%s" % (label.package, label.name) if not label.repo_name else str(label)
@@ -40,7 +28,7 @@ def _targets(value):
     return []
 
 _DrawReachedInfo = provider(
-    doc = "The targets of ledare/layout/draw that a target depends on, through any attribute, but through the core extension (`_reached`).",
+    doc = "The targets of ledare/layout/draw that a target depends on, through any attribute (`_reached`).",
     fields = {"reached": "A depset of their names."},
 )
 
@@ -50,9 +38,6 @@ def _reached_impl(_target, ctx):
     for attribute in dir(ctx.rule.attr):
         for dependency in _targets(getattr(ctx.rule.attr, attribute)):
             name = _name(dependency.label)
-            if name == _EXTENSION:
-                # The documented way through, which `extension` holds.
-                continue
             if _in_draw(dependency.label):
                 found.append(name)
             elif _DrawReachedInfo in dependency:
@@ -86,13 +71,6 @@ def _draw_dependency_test_impl(ctx):
             problems.append("%s depends on %s, past the drawing program that it may run" % (_name(target.label), ", ".join(others)))
     if not runs:
         problems.append("no test of the package depends on %s, so the test can't tell" % _PROGRAM)
-    linked = sorted(ctx.attr.extension[_DrawReachedInfo].reached.to_list())
-    past = [name for name in linked if name not in _EXTENSION_LINKS]
-    if past:
-        problems.append("%s links %s of ledare/layout/draw, past the two crates that the exception names" % (_EXTENSION, ", ".join(past)))
-    short = [name for name in _EXTENSION_LINKS if name not in linked]
-    if short:
-        problems.append("%s doesn't link %s, which the exception names, so the exception is stale" % (_EXTENSION, ", ".join(short)))
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     lines = ["#!/bin/sh"]
     for problem in problems:
@@ -105,13 +83,11 @@ def _draw_dependency_test_impl(ctx):
 
 # Passes when no target of `others` depends on a target of ledare/layout/draw
 # and each of `tests` on `draw_for_tests` alone, at least one of them on it,
-# through any attribute (`_reached`), and the core extension, the one way
-# through, links draw/'s two crates that the exception names, both and no
-# other. The verdict is taken at analysis: nothing of the targets is built.
+# through any attribute (`_reached`). The verdict is taken at analysis:
+# nothing of the targets is built.
 _draw_dependency_test = rule(
     implementation = _draw_dependency_test_impl,
     attrs = {
-        "extension": attr.label(default = Label(_EXTENSION), aspects = [_reached]),
         "others": attr.label_list(aspects = [_reached]),
         "tests": attr.label_list(aspects = [_reached]),
         "why": attr.string(),
@@ -135,5 +111,5 @@ def draw_dependency_tests(name):
         size = "small",
         others = sorted([":" + r["name"] for r in rules if not r["kind"].endswith("_test")]),
         tests = sorted([":" + r["name"] for r in rules if r["kind"].endswith("_test")]),
-        why = "stick/cases' tests may run the drawing program as a process, a test-only data dependency (//ledare/layout/draw:draw_for_tests), but nothing of the package links or carries anything else of ledare/layout/draw, through any attribute; its one way through is the core extension's two crates (proposals/layout_in_rust.md, \"Its rules\", 4)",
+        why = "stick/cases' tests may run the drawing program as a process, a test-only data dependency (//ledare/layout/draw:draw_for_tests), but nothing of the package links or carries anything else of ledare/layout/draw, through any attribute (proposals/layout_in_rust.md, \"Its rules\", 4)",
     )

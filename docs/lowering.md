@@ -20,36 +20,31 @@ geometry, taps, wells and guard rings are the rows'; the routing joins them.
 
 ## The lowering's caller
 
-The drawing step lowers a graph once, on the placed rows, with what the rows
+The drawing program (`ledare/layout/draw/lowering.rs`, the crate
+`draw_lowering`) lowers a graph once, on the placed rows, with what the rows
 give: `pins` maps source identities to net-labelled `Shape` windows, and
 `objects` maps obstacle names to records (`Object`) of their fixed `Rect`
 bounds, each standing for every layer unless it gives layers of its own, and
 with the space of its own that some keep on a layer (a capacitor row's bound).
-`objects_of(native)` gives the native rows' as records, with the row, the role
-and the net of each. These windows and obstacles come from the actual placed
-geometry, not estimated coordinates. `layout` already contains the devices and
-their native metal. In Python, as the drawing step calls it
-(`ledare/layout/stick/diagram.py`, whose graph is the `Expanded`'s, read by
-`graph_of_message`):
+These windows and obstacles come from the actual placed geometry, not estimated
+coordinates; the drawing's cell already contains the devices and their native
+metal.
 
-```python
-from ledare.layout.routing import lower, objects_of
+Block code doesn't call the lowering: it imports no routing package
+(decisions/routing.md, "Block code imports no routing package."), and a diagram
+or a script is drawn by the framework's build actions.
 
-drawn = lower(layout.snapshot(), graph, native.pins, objects_of(native))
-layout.apply(drawn.routed)
-```
-
-Block code doesn't call it: it imports no routing package (decisions/routing.md,
-"Block code imports no routing package."), and a diagram or a script is drawn by
-the framework's build actions.
-
-`lower` is a pure function: it reads a snapshot of the layout
-(`layout.snapshot()`) and draws nothing into it, returning what it drew, which
-the caller applies (`layout.apply(drawn.routed)`). It is the lowering's caller's
-side (`routing/lowered.py`): it builds the lowering's requests, plain values,
-from the snapshot, and the lowering, the program `lower`, reads them alone. A
-caller that tries lowerings discards those it doesn't apply; `apply` refuses a
-result once anything is drawn or stated in the layout after its snapshot.
+The lowering runs as a separate process
+(`//ledare/layout/routing/lowering/program:lower`) over protobuf messages
+(`ledare/layout/routing/lowering/lowering.proto`): `draw_lowering::lowered`
+prepares the drawing, builds an internal `snapshot` (with
+`draw_lowering::snapshot_of` exposed for Rust test cases), builds the first
+`Request` (`draw_lowering::request::first`), and hands it to `lower_first`,
+which runs the `lower` binary; when the decide pass widens gaps, `lower_first`
+places the rows again (`again`) before sending the `Drawing` request to `lower`.
+After the solve, `draw_lowering::applied::applied` installs that widened
+placement into the drawing (`applied::placed_again`) and applies what the
+drawing request drew into the drawing's cell.
 
 A segment's terminals must be on the same schematic net, which must be a module
 port if exported. An export may name a terminal: its placed window is then the
@@ -57,7 +52,7 @@ port's pin, and it needs no wire of its own. Metal that reaches no terminal
 takes the net of the exports on it, as a column that passes a net through the
 cell from edge to edge, its pin; metal that reaches neither is refused
 (decisions/routing.md, "The lowering takes the net of a graph's component from
-its terminals, ..."). `layout.finish()` still checks the completed cell; normal
+its terminals, ..."). `draw_finishing` still checks the completed cell; normal
 DRC, LVS, matching and the block's specification still apply.
 `lowered_graphs_cases` exercises such graphs, kept in textproto, on the
 specimens of draw/lowering_cases' segment_cases.rs, on both supported PDKs,
@@ -380,9 +375,9 @@ are held at most a distance apart across x by the IR's own relation, ...").
 A spacing keeps two sets of nets further apart than the rules do, a statement of
 the layout's, `spacing("clk", ("outp", "outn"), times=2)`, or the graph's
 `Spacing`, named, `clock_apart`, which a picture's technique writes. This guide
-writes the layout's statements in Python's syntax, as `ledare.layout.layout`
-gives them to `Layout.state`; a script's words take lists where Python takes
-several arguments, `spacing(["clk"], ["outp", "outn"], times = 2)` and
+writes the layout's statements in Python's syntax (`ledare.layout.statements`);
+a script's words take lists where Python takes several arguments,
+`spacing(["clk"], ["outp", "outn"], times = 2)` and
 `same_metal(["M1", "M2"], coverage = "none")`
 ([procedural_layouts.md, Statements](procedural_layouts.md#statements)), and a
 diagram writes its own ([stick_format.md](stick_format.md)):
@@ -422,8 +417,8 @@ cut (`Circuit.cut`, which `request_of` sets of a subcell's snapshot) and refuses
 it from any other ([decisions/routing.md](decisions/routing.md), "A statement of
 the same metal over a matched group's gates, ..."). `finish` finds a placed
 member's gates where the rows' records put them, or, of a block placed by
-`Cell.place`, in the block's own cell (placed_gates.py), and measures the
-group's whole finished coverage, the block's own metal among it:
+`Cell.place`, in the block's own cell (`finish/placed_gates.rs`), and measures
+the group's whole finished coverage, the block's own metal among it:
 
 The members are one of the schematic's matched groups that asks for the same
 metal, and `coverage="none"` is how it holds: no shape that the lowering draws,
@@ -1376,10 +1371,12 @@ alone). A request (`LoweringRequest`) is one of the four that the entries take:
 - `needed_room`, the room that a first request needs (`passes::needed_room`).
 
 Its result (`Result`) is what the entry returned, or the failure that it raised,
-and the limits that it was solved at (`limits`), which every result names, so
-that a tool's is never taken for a build's, and which the caller's side gives on
-what it draws (`DrawnGraph.limits`) and on a failure that it raises
-(`routing.lowered.limits_of`); a failure that met a limit names it at its value:
+and the limits that it was solved at (`Result.limits`), which every result
+names, so that a tool's is never taken for a build's, and which the drawing
+program's failure records carry (`LoweringRefusal.limits` in `draw/lowering.rs`
+and `DrawFailure.limits` in `ledare/layout/draw_failure.proto`, surfaced on
+`DrawingRefused.limits` in `drawers/diagram_drawer.py`); a failure that met a
+limit names it at its value:
 
 - `drawn`, what a first request or a drawing request drew, with its objective's
   levels at what it drew (`Objective`), each as decisions/routing.md defines it
@@ -1494,11 +1491,10 @@ Its exit status is numbered as the solver's kernel numbers its own:
   metals', the withins' and the distances' (the conversion's tests,
   values/messages_tests.rs, and cases_test's `repeated_accesses_are_refused`).
   The drawing reports such a refusal as one of its request, the program's words
-  after `lower: - is malformed:` (lowered_graphs_cases' case); a layout's
-  lowering in Python (lowered.py) raises it as a `LayoutError` in those words. A
-  layout's lowering refuses too, as a `LayoutError` in the message's words, a
-  graph's record that its message can't hold, a word that its enum doesn't hold,
-  as it encodes the request: a same metal's coverage "half" is refused as
+  after `lower: - is malformed:` (lowered_graphs_cases' case). A request's
+  encoder refuses too, as a `LayoutError` in the message's words, a graph's
+  record that its message can't hold, a word that its enum doesn't hold, as it
+  encodes the request: a same metal's coverage "half" is refused as
   `coverage 'half': not one of none, equal`, and so a segment's direction, a
   boundary's or a native access's side, an order's direction, a pin's native
   area, a correspondence's transform or free axis and a within's end outside
@@ -1513,9 +1509,9 @@ Its exit status is numbered as the solver's kernel numbers its own:
 - 3: a bug, a panic, whose message names the failed invariant on stderr, and it
   wrote no result; so too where its result holds what no message may, a
   conflict's factor of more than the 4,300 digits that the result's decoding
-  takes, which stderr says. A layout's lowering raises it as
-  `routing.lowered.ProgramError`, as it does a signal that ends the program,
-  such as an abort of the solver's;
+  takes, which stderr says. A drawer raises it as
+  `ledare.layout.errors.ProgramError`, as it does a signal that ends the
+  program, such as an abort of the solver's;
 - 4: it couldn't read the request or write the result.
 
 It writes a result whole or not at all: to a file beside the result's, which
@@ -1625,13 +1621,13 @@ results when it was the divider's layout.
 
 The routing's package separates `graph.py`, `transforms.py`, `orders.py` and the
 lowering's package, `lowering/`, whose Rust crates are the lowering and whose
-Python holds its requests and results and their messages (`routing/lowered.py`
-is its caller's side). Neither production code nor its tests depend on the
-research package or blocks. Tests use placed passive devices and synthetic
-native metal; the tests of routing on native rows that use real blocks, the
-current mirror's among them, are in `framework_tests`. The terminal-window
-utility lives in `layout/native_ports.py`, shared with rows. The rows'
-placement, which the lowering reads the placed rows of, is
+Python holds its requests and results and their messages (`draw/lowering.rs` is
+its caller's side). Neither production code nor its tests depend on the research
+package or blocks. Tests use placed passive devices and synthetic native metal;
+the tests of routing on native rows that use real blocks, the current mirror's
+among them, are in `framework_tests`. The terminal-window utility lives in
+`layout/native_ports.py`, shared with rows. The rows' placement, which the
+lowering reads the placed rows of, is
 [layout.md, The rows' code](layout.md#the-rows-code).
 
 The complete research history is checkpointed separately at `b5873ab`
