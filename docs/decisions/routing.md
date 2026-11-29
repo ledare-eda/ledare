@@ -2694,18 +2694,18 @@ turned a quarter with its own top.
   shape but the metal exported at the edge keeps half its layer's space from it,
   and one that needs more, wide metal or a MIM capacitor's bottom plate, what it
   needs less the half that a narrow neighbour keeps, which `finish` checks of
-  each cell as it is drawn, `abutment.crowded`): their sum meets the layer's
-  ordinary space, which the seam's table, the most of any rule whatever the
-  shapes' widths, would ask more of, and so defeat `abut` for cells drawn to
-  their margins (sky130A's inverters' m3 straps, each 150 nm within its edge,
-  stand 300 nm apart, m3.2's space for narrow metal, under the table's 400,
-  m3.3c's for wide). But a margin is sized by its rectangle alone, so two of
-  which either asks more than its layer's ordinary space keep the table's
-  (`stacking::asking_more`): a shape of a piece of wide metal, a narrow stub of
-  it too (gf180mcuD: a stub of a wide m5 plate and a narrow pad, each 255 nm
-  within its edge, stand 510 nm apart, under MT.2b's 600); a MIM capacitor's
-  bottom plate, every shape of the piece of its metal that holds a shape under
-  the top plate, not other metal of the layer in its cell
+  each cell as it is drawn, draw/finishing_techniques.rs's `abutment`): their
+  sum meets the layer's ordinary space, which the seam's table, the most of any
+  rule whatever the shapes' widths, would ask more of, and so defeat `abut` for
+  cells drawn to their margins (sky130A's inverters' m3 straps, each 150 nm
+  within its edge, stand 300 nm apart, m3.2's space for narrow metal, under the
+  table's 400, m3.3c's for wide). But a margin is sized by its rectangle alone,
+  so two of which either asks more than its layer's ordinary space keep the
+  table's (`stacking::asking_more`): a shape of a piece of wide metal, a narrow
+  stub of it too (gf180mcuD: a stub of a wide m5 plate and a narrow pad, each
+  255 nm within its edge, stand 510 nm apart, under MT.2b's 600); a MIM
+  capacitor's bottom plate, every shape of the piece of its metal that holds a
+  shape under the top plate, not other metal of the layer in its cell
   (`stacking::bottom_plates`); and a shape on a layer that the table holds
   further from itself than its least for every shape, as sky130A's contacts' 510
   nm, which licon.2c asks of slotted ones, or a resistor's marked poly where
@@ -2787,17 +2787,17 @@ turned a quarter with its own top.
   same rule.
 
 A cell's `abut` is its author's promise as layout_library.md's entry defines it:
-every shape of the cell keeps its margin from the abutting edge
-(`abutment.margins`, half its layer's space, or what a shape that needs more
-asks), but the metal that it exports there, the wires that the routing ends at
-the edge and exports, the rails taken on to it and the pins of ports that the
-schematic joins there, which `finish` checks of the drawn cell. The placement
-trusts a Library's `abutting`, which `finish` checked for every cell that Ledare
-draws; a cell drawn elsewhere is its supplier's promise. Two abutting cells keep
-no rule between them: their margins keep the rest of their shapes apart, and
-their exempt metal meets the other's, aligned edge for edge, as the placement
-holds it; and `finish`'s check of shorts and opens refuses two nets that meet at
-a seam and a net that a rail was to join but doesn't, as of two StrongARMs
+every shape of the cell keeps its margin from the abutting edge (the crate
+`margins`, half its layer's space, or what a shape that needs more asks), but
+the metal that it exports there, the wires that the routing ends at the edge and
+exports, the rails taken on to it and the pins of ports that the schematic joins
+there, which `finish` checks of the drawn cell. The placement trusts a Library's
+`abutting`, which `finish` checked for every cell that Ledare draws; a cell
+drawn elsewhere is its supplier's promise. Two abutting cells keep no rule
+between them: their margins keep the rest of their shapes apart, and their
+exempt metal meets the other's, aligned edge for edge, as the placement holds
+it; and `finish`'s check of shorts and opens refuses two nets that meet at a
+seam and a net that a rail was to join but doesn't, as of two StrongARMs
 reflected so that their input pins align, of different nets, which the
 placement's matching already keeps apart. Two inverters of the inverter's
 diagram, whose `abut("left", "right")` the cells record, of one size, stand edge
@@ -5228,17 +5228,17 @@ choice names, which it carries as a field. A label is how its client writes the
 item, not what it states, so it takes no part in the item's equality or hash:
 the lowering matches orders by equality, a graph's against the layout's
 statements, and a labelled order once went unmatched, which changed the orders
-that the lowering reported. A graph's program prints a label only where it is
-set (`Graph.python`). Each row of a graph's order carries the order's name as
-its source, a field, as a correspondence's rows carry its name, so that a client
-finds the order of a conflict by its name, not from a reason's words: a
-procedural layout's drawing shows the place of an order that its script leaves
-unlabelled ("What fails in a diagram is reported at the diagram's places, ...").
-*Rejected:* a field of its own for each kind (an order's `said`, a spacing's and
-a width's `statement`: three names for one thing); a label in a client's words
-(no block needs one, and its reasons name its objects by their names); the label
-in the equality, each site that matches items setting it aside (every site would
-have to, and a new one would forget).
+that the lowering reported. A record's repr prints a label only where it is set
+(orders.py's `without_empty_label`). Each row of a graph's order carries the
+order's name as its source, a field, as a correspondence's rows carry its name,
+so that a client finds the order of a conflict by its name, not from a reason's
+words: a procedural layout's drawing shows the place of an order that its script
+leaves unlabelled ("What fails in a diagram is reported at the diagram's places,
+..."). *Rejected:* a field of its own for each kind (an order's `said`, a
+spacing's and a width's `statement`: three names for one thing); a label in a
+client's words (no block needs one, and its reasons name its objects by their
+names); the label in the equality, each site that matches items setting it aside
+(every site would have to, and a new one would forget).
 
 **An order may name the layers it separates, and keeps every layer without
 them.** An order with `layers` separates two items' shapes only on the same one
@@ -9970,7 +9970,7 @@ block's build runs, whose binary would change and rerun every drawing); a hook
 in the drawers' own steps (code that no block's build uses in the drawers that
 they all run, which testonly can't keep from them); the pins written into a
 derived diagram (Stick states no order or side, nor a gap between bands without
-labels, diagram_choices.py says).
+labels, diagram_choices.py says, now draw/choices.rs's `reported`).
 
 **What fails in a diagram is reported at the diagram's places: the front end's
 diagnostics and the expansion's refusals as their programs render them, the

@@ -32,7 +32,7 @@ use statements::Stated;
 /// The full name of the message of a block's built parameters, `text`, the
 /// file `source`, from its head's `# proto-message:` line, which the build
 /// writes at the head of every block's parameters; refused where it has
-/// none (diagram.py's `message_of`).
+/// none (as diagram.py's `message_of` did).
 pub fn message_of(text: &str, source: &str) -> Result<String, String> {
     for line in splitlines(text) {
         if !line.starts_with('#') {

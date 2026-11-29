@@ -247,26 +247,6 @@ py_library(
     ],
 )
 
-# Checks of a cell's pins, from what was drawn: the edges where the
-# schematic says that a parent joins its ports, and where along them the
-# layout states their pins.
-py_library(
-    name = "pinning",
-    srcs = ["pinning.py"],
-    deps = [
-        ":cells",
-        ":core_extension",
-        "//ledare/layout/rows:placement",
-    ],
-)
-
-# The boundary rule of a cell drawn to abut its neighbours (Layout.abut).
-py_library(
-    name = "abutment",
-    srcs = ["abutment.py"],
-    deps = [":cells"],
-)
-
 # Checks of the techniques that a cell's native rows state, or that
 # authored routing states on them (Layout.state), from what was drawn: the
 # rows' dummies, shields, rows kept clear, nets kept a distance apart and
@@ -578,7 +558,6 @@ py_library(
         "//ledare/layout/rows:placement_extension_rust_sources",
     ],
     deps = [
-        ":abutment",
         ":cells",
         ":core_extension",
         ":relaxed_rules",
@@ -674,17 +653,6 @@ py_test(
     name = "spacing_test",
     size = "small",
     srcs = ["spacing_test.py"],
-    deps = [":cells"],
-)
-
-# The connections that cuts make, which the redundant cuts' check reads and
-# the lowering reads as the check does, and the pieces that a layer's shapes
-# make, which the matched cuts' check reads: apart from where the lowering
-# draws cuts (routing/lowering/rules/cut_room.rs), so that the checks don't depend
-# on the lowering.
-py_library(
-    name = "cut_connections",
-    srcs = ["cut_connections.py"],
     deps = [":cells"],
 )
 
@@ -1195,17 +1163,6 @@ py_library(
     ],
 )
 
-# The dummies that a layout's cells report, read from their binary Library,
-# without the cells' code or the SPICE writer, for the extraction's program.
-py_library(
-    name = "reported_dummies",
-    srcs = ["reported_dummies.py"],
-    deps = [
-        ":cell_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-    ],
-)
-
 py_test(
     name = "dummies_test",
     size = "small",
@@ -1213,7 +1170,6 @@ py_test(
     deps = [
         ":cells",
         ":dummies",
-        ":reported_dummies",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -1772,10 +1728,10 @@ descriptor_set(
     ],
 )
 
-# Boundary rules (`abutment`) and stated-pin stick diagram drawn through
-# `stick_declarations`, `place_rows`, `stick_expand`, and `draw`
-# (abutting_pins_test.py). The lowering and `finish` checks on the kept graphs
-# live in `//ledare/layout/draw:draw_abutting_pins_test`.
+# A stated-pin stick diagram drawn through `stick_declarations`, `place_rows`,
+# `stick_expand`, and `draw` (abutting_pins_test.py). The boundary rules, the
+# lowering's and `finish`'s checks on the kept graphs, live in
+# `//ledare/layout/draw:draw_abutting_pins_test`.
 py_test(
     name = "abutting_pins_test",
     size = "small",
@@ -1786,7 +1742,6 @@ py_test(
         "//ledare/layout/stick:stick_expand",
     ],
     deps = [
-        ":abutment",
         ":cell_py_pb2",
         ":cells",
         ":errors",
@@ -1852,7 +1807,6 @@ py_test(
         ":cells",
         ":errors",
         ":layout_test_py_pb2",
-        ":pinning",
         ":placed_rows_testing",
         "//ledare:parameters_py_pb2",
         "//ledare:units",

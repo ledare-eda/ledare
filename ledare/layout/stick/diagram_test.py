@@ -426,12 +426,6 @@ class ParametersTest(unittest.TestCase):
         self.assertEqual(found.SerializeToString(), given.SerializeToString())
         self.assertEqual(list(getattr(found, "single_cuts")[0].nets), ["d"])
 
-    def test_a_parameters_files_header_names_its_message(self) -> None:
-        text = "# proto-file: ledare/parameters.proto\n# proto-message: ledare.NoParameters\n"
-        self.assertEqual(diagram.message_of(text, "p.txtpb"), "ledare.NoParameters")
-        with self.assertRaisesRegex(ValueError, "p.txtpb has no `# proto-message:`"):
-            diagram.message_of("w { nm: 1 }\n", "p.txtpb")
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()

@@ -6,13 +6,10 @@ The graph contains no placed coordinates; lower() binds it to native geometry.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field
-from pprint import pformat
 from typing import Literal
 
 from ledare.layout.cell import Shape
-from ledare.layout.errors import LayoutError
 from ledare.layout.routing.orders import SpatialOrder, without_empty_label
 
 Direction = Literal["right", "left", "up", "down"]
@@ -290,51 +287,3 @@ class Graph:
     same_metals: tuple[SameMetal, ...] = ()
     withins: tuple[Within, ...] = ()
     distances: tuple[Distance, ...] = ()
-
-    def python(self) -> str:
-        body = pformat(self, width=88, sort_dicts=False)
-        return (
-            "from ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width, SameMetal, Within, Distance\n"
-            "from ledare.layout.routing.orders import SpatialOrder\n\n"
-            "def build() -> Graph:\n"
-            + "\n".join("    " + line for line in ("return " + body).splitlines())
-            + "\n"
-        )
-
-
-@dataclass(frozen=True)
-class Leg:
-    name: str
-    direction: Direction
-
-
-@dataclass(frozen=True)
-class Path:
-    name: str
-    nodes: tuple[Junction, ...]
-    segments: tuple[Segment, ...]
-
-    def segment(self, leg: str) -> str:
-        name = f"{self.name}.{leg}"
-        if name not in {s.name for s in self.segments}:
-            raise LayoutError(f"{self.name}: unknown leg {leg}")
-        return name
-
-    def turn(self, after: str) -> str:
-        name = f"{self.name}.after_{after}"
-        if name not in {n.name for n in self.nodes}:
-            raise LayoutError(f"{self.name}: no turn after {after}")
-        return name
-
-
-def path(name: str, start: str, end: str, *, layer: str, legs: Sequence[Leg]) -> Path:
-    """Pure named expansion. Layer transitions remain explicit Via nodes."""
-    if not legs or len({leg.name for leg in legs}) != len(legs):
-        raise LayoutError(f"{name}: path needs nonempty, uniquely named legs")
-    nodes = tuple(Junction(f"{name}.after_{leg.name}", layer) for leg in legs[:-1])
-    ends = (start, *(n.name for n in nodes), end)
-    segments = tuple(
-        Segment(f"{name}.{leg.name}", layer, ends[i], ends[i + 1], leg.direction)
-        for i, leg in enumerate(legs)
-    )
-    return Path(name, nodes, segments)

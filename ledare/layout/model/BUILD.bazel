@@ -412,9 +412,8 @@ rust_test(
 
 # The connections that cuts make and the pieces of a layer's shapes
 # (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
-# crate `cut_connections`, canonical, which the lowering's crates read and
-# cut_connections.py calls through `_core` for the redundant and matched
-# cuts' checks.
+# crate `cut_connections`, canonical, which the lowering's crates and the
+# redundant and matched cuts' checks read.
 rust_library(
     name = "cut_connections_rust",
     srcs = [
@@ -482,8 +481,7 @@ rust_test(
 # How far a cell's shapes keep from an abutting edge (proposals/done/
 # lowering_in_rust.md, "Helpers outside the package"): the crate `margins`,
 # canonical, on the rules of the crate `tech` and the crate `spacing`,
-# which the lowering's crates read and abutment.py's `margins` calls
-# through `_core` for `Layout.finish`.
+# which the lowering's crates and the drawing program's `finish` read.
 rust_library(
     name = "margins_rust",
     srcs = [
@@ -502,7 +500,7 @@ rust_library(
 
 # supplies_test.py's m3, a narrow and a wide shape of every layer and cut
 # of each PDK, a capacitor's bottom plate and a grid of 0, each as
-# abutment.py gives it.
+# abutment.py gave it.
 rust_test(
     name = "margins_rust_test",
     size = "small",

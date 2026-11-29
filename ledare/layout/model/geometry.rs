@@ -10,7 +10,7 @@
 //! names (proposals/done/layout_in_rust.md, step 2), so that nothing of theirs
 //! is in both languages. Where a method answers what a function of
 //! Python's did, the function calls it through `_core` (`facing_gap`,
-//! connectivity.py's, and `reach`, abutment.py's); the rest of what the
+//! connectivity.py's; `reach` was abutment.py's); the rest of what the
 //! spacing, the devices' drawing (the crate `devices`), the tap distance
 //! (the crate `taps`) and the routing lowering read is theirs alone.
 //!
@@ -553,7 +553,7 @@ impl Rect {
     }
 
     /// How far the rectangle reaches toward `side`: its y1 for the top, its
-    /// x0 for the left, and so on: abutment.py's `reach`.
+    /// x0 for the left, and so on, as abutment.py's `reach` was.
     pub fn reach(&self, side: Side) -> i64 {
         match side {
             Side::Top => self.y1,

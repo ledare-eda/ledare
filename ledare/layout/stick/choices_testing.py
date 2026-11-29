@@ -1,7 +1,7 @@
 """Checks of what a drawing chose (choices.proto's `DiagramChoices`) against
 the text that its places are in, which the choices' tests share: each
 place's span, line and column found from the text alone, apart from the
-report's own reading of the expansion's provenance (diagram_choices.py).
+report's own reading of the expansion's provenance (draw/choices.rs).
 
 `assert_placed` holds every place to a whole piece of the text that makes
 its name: a span that isn't empty, at the line and the column that its

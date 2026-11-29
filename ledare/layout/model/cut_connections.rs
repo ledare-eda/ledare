@@ -1,7 +1,7 @@
 //! The connections that cuts make, each between a piece of the conductor
-//! below and one above, as cut_connections.py finds them (proposals/done/
+//! below and one above, as cut_connections.py found them (proposals/done/
 //! lowering_in_rust.md, "Helpers outside the package"): the redundant cuts'
-//! check reads them (signoff/redundant_cuts/redundant_cuts.py), and the
+//! check reads them (signoff/redundant_cuts/redundant_cuts.rs), and the
 //! lowering makes room for a second cut at a via that makes one alone
 //! (`connections`); and the pieces that a layer's shapes make (`pieces`),
 //! which the matched cuts' check reads too. Canonical Rust, which those

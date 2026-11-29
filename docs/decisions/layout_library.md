@@ -689,14 +689,13 @@ is narrower than a dataclass's, as no caller needed more:
 A `Rect` holds its edges twice, the Rust's ints and the Python ints that it was
 given, which its attributes give without a call, as a slot's are read, as
 Python's layout code reads edges in its loops. A function of Python's whose
-answer the Rust has too calls it: connectivity.py's `facing_gap`, abutment.py's
-`reach` and `Instance.move` (`Transform.moved`). The rows' extension,
-`_placement`, which doesn't link `_core`, reads a `Rect` by its attributes and
-gives back ints, of which the rows' Python makes `_core`'s `Rect`s, so that
-Python has one `Rect`. Drawing every block's layout, its Python with the
-lowering's results given, takes 0.68 of the time that it took with the
-dataclasses (35.3 s to 23.9 s over the 59 layouts of the blocks; no block
-slower), and the layout's tests 0.95.
+answer the Rust has too calls it: connectivity.py's `facing_gap` and
+`Instance.move` (`Transform.moved`). The rows' extension, `_placement`, which
+doesn't link `_core`, reads a `Rect` by its attributes and gives back ints, of
+which the rows' Python makes `_core`'s `Rect`s, so that Python has one `Rect`.
+Drawing every block's layout, its Python with the lowering's results given,
+takes 0.68 of the time that it took with the dataclasses (35.3 s to 23.9 s over
+the 59 layouts of the blocks; no block slower), and the layout's tests 0.95.
 
 The test entry point quiets the panic hook on its calling thread for the call
 alone, including unwinding, while PyO3 still raises the panic for the test to
@@ -2447,25 +2446,24 @@ parity decides; and the edge is a parent's intent, which a block without a
 parent would make up, where a block whose parent is known declares it in one
 word.
 
-**`finish` checks the pins from the drawn cell.** `pinning.unreached` checks
-that each port with an edge has a pin that reaches that edge of the cell's
-bounding box, and `pinning.misplaced` that a pin whose place the parameters
-state (the drawing program's `pins_at`) is centred there. They read the cell's
-pins, not the routing's data, so that they hold whoever chose the technique, and
-take milliseconds, so they run on every cell. They are the crate `pinning`
-(finish/pinning.rs), which pinning.py calls through `_core`, given each pin's
-net and rectangle. They take `Pin`s, a `Rect`, and the edges and places as exact
-dicts of str to str and to int, which their callers give (the schematic's
-`edges`, `pins_at`'s places), names valid Unicode and places ints of 64 bits,
-and refuse any other value, a None edge among them, with a TypeError,
-UnicodeEncodeError or OverflowError, as pinning.py's docstring states.
-`pinning_test` changes pins to break each rule (a pin short of its top, bottom,
-left or right edge, one off its stated place) and finds each, and `finish` finds
-it whoever drew the pin. *Rejected:* checking in the code that draws the pins
-(it would check what it just drew from its own data, which a check from the cell
-is meant not to trust); a Bazel test per block (the check takes milliseconds);
-taking any mapping by its items, or a None edge for none (each a reading that
-the Python's dict lookups weren't, made silently).
+**`finish` checks the pins from the drawn cell.** The crate `pinning`'s
+`unreached` checks that each port with an edge has a pin that reaches that edge
+of the cell's bounding box, and its `misplaced` that a pin whose place the
+parameters state (the drawing program's `pins_at`) is centred there. They read
+the cell's pins, not the routing's data, so that they hold whoever chose the
+technique, and take milliseconds, so they run on every cell. They are
+finish/pinning.rs, which the drawing program's `finish` calls, given each pin's
+net and rectangle. Their binding in `_core` takes `Pin`s, a `Rect`, and the
+edges and places as exact dicts of str to str and to int, names valid Unicode
+and places ints of 64 bits, and refuses any other value, a None edge among them,
+with a TypeError, UnicodeEncodeError or OverflowError. The crate's tests
+(finish/pinning_tests.rs) break each rule (a pin short of its top, bottom, left
+or right edge, one off its stated place) and find each, and `pinning_test` finds
+it in `finish` whoever drew the pin. *Rejected:* checking in the code that draws
+the pins (it would check what it just drew from its own data, which a check from
+the cell is meant not to trust); a Bazel test per block (the check takes
+milliseconds); taking any mapping by its items, or a None edge for none (each a
+reading that the Python's dict lookups weren't, made silently).
 
 ## Composition
 
@@ -2483,7 +2481,7 @@ and in another package only if the block exposes them (schematics.md, "A variant
 states its parameters as what differs from its block's, ..."). The lowering puts
 the boundary of each stated port's exported wire there, as a constraint of the
 block's own solve, and `finish` checks from the drawn cell that a pin of each
-stated port is centred there along its edge (`pinning.misplaced`). A diagram's
+stated port is centred there along its edge (`pinning::misplaced`). A diagram's
 and a script's drawing state the parameters' places by `pins_at`, and refuse
 parameters that state them in two fields (rows/stated_parameters.rs,
 `stated_pins`), so that a layout of the block that can't place them refuses them
@@ -2509,7 +2507,7 @@ neighbour's. So `abut(...)`, a diagram's or a script's statement, the sides
 named (none is refused: a side keeps its margins only where the routing places
 that edge, so a default of all four would refuse shapes at edges that no arrow
 reaches), states that the cell abuts its neighbours there: every shape keeps its
-margin from those edges (`abutment.margins`), half its layer's spacing, or, for
+margin from those edges (the crate `margins`), half its layer's spacing, or, for
 a shape that needs more space around it (wide metal, a MIM capacitor's bottom
 plate: `spacing.obstacles_of`), what it needs less the half that a neighbour's
 narrow shape keeps. Exempt are the wires that the routing ends at that edge and
@@ -2517,38 +2515,39 @@ exports (a wire exported as a port's pin, a strap) or that take a rail on to it,
 and a pin of a port that the schematic joins there, whose extent along the edge
 an allowed shape covers: a wire at the edge that is no pin meets nothing. The
 lowering keeps the margins where it places the edges that its boundaries reach,
-and `finish` checks them from the drawn cell (`abutment.crowded`), and records
-the sides in the cell (`Geometry.abutting`), so that a parent that places it
-reads from the child's library, as it reads its pins, which edges it may place a
-neighbour against, rather than from the child's generator, which a cell drawn
-from a stick diagram doesn't have. A cell's `abut` is its author's promise of
-that edge, as this entry defines it: its shapes keep their margins from the edge
-but the metal that it exports there, so that the rows' placement stands two
-cells that both abut at facing edges edge to edge where the metal that each
-exports there touches the other's, only of one parent net, and every other two
-of their shapes stand the seam's space apart, but two both within their edges,
-which their margins hold unless either asks more than its layer's ordinary
-space, keeping no rule between their touching metal, side by side and, across a
-gap pinned at 0, one above the other (routing.md, "Two cells of a row of cells
-stand edge to edge where both abut there, ..."); where two cells' exported metal
-meets at the seam, it must be of one parent net and aligned, which the rows'
-placement checks before it abuts them and `finish`'s checks of shorts, opens and
-notches hold of the composed cell. Rules between two layers are left to DRC:
-half of each layer's own spacing covers an n-well against diffusion on both
-PDKs. The rule holds only for cells that state it: measured on every block's
-default layout (31 on the two PDKs; the table is in !138's description), every
-one has shapes within the margins of all four edges, and keeping them everywhere
-would make the cells a median 11 % larger, up to 187 % where GF180MCU's NDMY
-keeps 10 um from each edge, put four past their specs' area limits and change
-every golden, for parents that place cells by the clearance between their actual
-shapes, as a row of cells does, and gain nothing from it. *Rejected:* enforcing
-it everywhere (above); half the layer's spacing for every shape (wide metal
-facing a neighbour's narrow shape, or a bottom plate, would be too near it); a
-boundary stored in each cell, wider than its shapes (a parent would place by a
-box that nothing drew, and a side without a rail or a pin would have nothing to
-meet); margins from the rows' own placement (the edge is where the routing ends,
-which only the lowering knows); exempting markers whose shapes merge with a
-neighbour's, such as NDMY (no cell that abuts draws one yet).
+and `finish` checks them from the drawn cell (draw/finishing_techniques.rs's
+`abutment`), and records the sides in the cell (`Geometry.abutting`), so that a
+parent that places it reads from the child's library, as it reads its pins,
+which edges it may place a neighbour against, rather than from the child's
+generator, which a cell drawn from a stick diagram doesn't have. A cell's `abut`
+is its author's promise of that edge, as this entry defines it: its shapes keep
+their margins from the edge but the metal that it exports there, so that the
+rows' placement stands two cells that both abut at facing edges edge to edge
+where the metal that each exports there touches the other's, only of one parent
+net, and every other two of their shapes stand the seam's space apart, but two
+both within their edges, which their margins hold unless either asks more than
+its layer's ordinary space, keeping no rule between their touching metal, side
+by side and, across a gap pinned at 0, one above the other (routing.md, "Two
+cells of a row of cells stand edge to edge where both abut there, ..."); where
+two cells' exported metal meets at the seam, it must be of one parent net and
+aligned, which the rows' placement checks before it abuts them and `finish`'s
+checks of shorts, opens and notches hold of the composed cell. Rules between two
+layers are left to DRC: half of each layer's own spacing covers an n-well
+against diffusion on both PDKs. The rule holds only for cells that state it:
+measured on every block's default layout (31 on the two PDKs; the table is in
+!138's description), every one has shapes within the margins of all four edges,
+and keeping them everywhere would make the cells a median 11 % larger, up to 187
+% where GF180MCU's NDMY keeps 10 um from each edge, put four past their specs'
+area limits and change every golden, for parents that place cells by the
+clearance between their actual shapes, as a row of cells does, and gain nothing
+from it. *Rejected:* enforcing it everywhere (above); half the layer's spacing
+for every shape (wide metal facing a neighbour's narrow shape, or a bottom
+plate, would be too near it); a boundary stored in each cell, wider than its
+shapes (a parent would place by a box that nothing drew, and a side without a
+rail or a pin would have nothing to meet); margins from the rows' own placement
+(the edge is where the routing ends, which only the lowering knows); exempting
+markers whose shapes merge with a neighbour's, such as NDMY (no cell that abuts
+draws one yet).
 
 **Supplies compose by rails and straps, by a convention of each PDK.** A cell's
 supplies reach its neighbours as its signals do, at its edges, so that a parent
