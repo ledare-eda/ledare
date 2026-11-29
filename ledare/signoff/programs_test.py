@@ -128,27 +128,22 @@ class RaisedTest(unittest.TestCase):
         self.assertIs(type(found), UnicodeTranslateError)
         self.assertEqual(found.args, ("words",))
 
-    def test_an_os_error_of_its_fields(self) -> None:
-        """An OSError of its errno, its strerror and its file's name, or of
-        the first two: its str(), args and attributes the Python's."""
-        for expected in (
-            IsADirectoryError(21, "Is a directory", "/tmp/a dir"),
-            FileNotFoundError(2, "No such file or directory", "it's\udcff"),
-            PermissionError(13, "Permission denied", 'say "x"'),
-            OSError(5, "Input/output error"),
-            FileNotFoundError("_main/ledare/pdk/x.binpb is not in the runfiles"),
-            FileNotFoundError(2, "No such file or directory", "/tmp/x (os error 2)"),
+    def test_an_os_error_of_its_words(self) -> None:
+        """An OSError and its subclasses are constructed directly from their
+        Rust `<path>: <io::Error>` or runfiles words."""
+        for cls, words in (
+            (IsADirectoryError, "/tmp/a dir: Is a directory (os error 21)"),
+            (FileNotFoundError, "it's\ufffd: No such file or directory (os error 2)"),
+            (PermissionError, 'say "x": Permission denied (os error 13)'),
+            (OSError, "Input/output error (os error 5)"),
+            (FileNotFoundError, "_main/ledare/pdk/x.binpb is not in the runfiles"),
         ):
-            with self.subTest(words=str(expected)):
-                found = programs.raised(f"{type(expected).__name__}: {expected}")
-                self.assertIs(type(found), type(expected))
+            with self.subTest(words=words):
+                found = programs.raised(f"{cls.__name__}: {words}")
+                self.assertIs(type(found), cls)
                 assert isinstance(found, OSError)
-                self.assertEqual(str(found), str(expected))
-                self.assertEqual(found.args, expected.args)
-                self.assertEqual(
-                    (found.errno, found.strerror, found.filename),
-                    (expected.errno, expected.strerror, expected.filename),
-                )
+                self.assertEqual(str(found), words)
+                self.assertEqual(found.args, (words,))
 
     def test_rust_os_error_and_overlong_errno_are_not_parsed_as_legacy(self) -> None:
         """A Rust `<path>: <words> (os error N)` message whose path starts with
@@ -274,11 +269,9 @@ class RunTest(unittest.TestCase):
                 },
                 [],
             )
-        self.assertEqual(
-            str(raised.exception), f"[Errno 21] Is a directory: '{directory}'"
-        )
-        self.assertEqual(raised.exception.args, (21, "Is a directory"))
-        self.assertEqual(raised.exception.filename, str(directory))
+        expected = f"{directory}: Is a directory (os error 21)"
+        self.assertEqual(str(raised.exception), expected)
+        self.assertEqual(raised.exception.args, (expected,))
 
     def test_a_decode_error_of_the_signoff_programs_manifest(self) -> None:
         """The sign-off program's error on a runfiles manifest that isn't

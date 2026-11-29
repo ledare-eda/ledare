@@ -256,7 +256,7 @@ class ProgramTest(unittest.TestCase):
 
         def absent(path: str) -> tuple[int, str]:
             return _error(
-                f"FileNotFoundError: [Errno 2] No such file or directory: {path}"
+                f"FileNotFoundError: {path}: No such file or directory (os error 2)"
             )
 
         refused = (2, "")
@@ -266,7 +266,7 @@ class ProgramTest(unittest.TestCase):
             "the last given": (["report", f"--cells={missing}", *full], plain),
             "the last given missing": (
                 ["report", *full, f"--cells={missing}"],
-                absent(repr(missing)),
+                absent(missing),
             ),
             "prefixes": (
                 ["report", *(f"--{n[:3]}={v}" for n, v in value.items())],
@@ -296,35 +296,35 @@ class ProgramTest(unittest.TestCase):
             ),
             "a dash as the value": (
                 ["report", "--cells", "-", *full[1:]],
-                absent("'-'"),
+                absent("-"),
             ),
             "a negative number as the value": (
                 ["report", "--cells", "-5", *full[1:]],
-                absent("'-5'"),
+                absent("-5"),
             ),
             "a decimal as the value": (
                 ["report", "--cells", "-.5", *full[1:]],
-                absent("'-.5'"),
+                absent("-.5"),
             ),
             "a negative number of a newline": (
                 ["report", "--cells", "-5\n", *full[1:]],
-                absent("'-5\\n'"),
+                absent("-5\n"),
             ),
             "a negative number in other digits": (
                 ["report", "--cells", "-٣", *full[1:]],
-                absent("'-٣'"),
+                absent("-٣"),
             ),
             "a value of a space": (
                 ["report", "--cells", "--x y", *full[1:]],
-                absent("'--x y'"),
+                absent("--x y"),
             ),
             "an empty value": (
                 ["report", "--cells=", *full[1:]],
-                _error("IsADirectoryError: [Errno 21] Is a directory: '.'"),
+                absent(""),
             ),
             "a value after an =": (
                 ["report", "--cells=a=b", *full[1:]],
-                absent("'a=b'"),
+                absent("a=b"),
             ),
             "a -- as the value": (["report", "--cells", "--", "x", *full[1:]], refused),
             "after a --": (["report", *full, "--", "x"], refused),
@@ -368,10 +368,10 @@ class ProgramTest(unittest.TestCase):
         """The commands that it names, each of those that it has."""
         done = subprocess.run([PROGRAM, "bogus"], capture_output=True, check=False)
         self.assertEqual(done.returncode, 2)
-        self.assertIn(
-            b"argument command: invalid choice: 'bogus' "
+        self.assertEqual(
+            done.stderr.splitlines()[-1],
+            b'signoff: error: argument command: invalid choice: "bogus" '
             b"(choose from report, circuit, cells)",
-            done.stderr,
         )
 
     def _frozen(self, command: str, files: dict[str, Path]) -> bytes:
@@ -536,7 +536,7 @@ class ProgramTest(unittest.TestCase):
             with self.subTest("bins a directory"):
                 self.assertEqual(
                     self._given(self._argv()),
-                    _error(f"IsADirectoryError: [Errno 21] Is a directory: '{bins}'"),
+                    _error(f"IsADirectoryError: {bins}: Is a directory (os error 21)"),
                 )
             bins.rmdir()
             with self.subTest("no bins"):
@@ -617,15 +617,15 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(
             found,
             _error(
-                "PermissionError: [Errno 13] Permission denied: "
-                f"'{locked / 'gf180mcuD.binpb'}'"
+                f"PermissionError: {locked / 'gf180mcuD.binpb'}: "
+                "Permission denied (os error 13)"
             ),
         )
 
-    def test_a_file_s_path_is_python_s(self) -> None:
-        """A path as `pathlib.Path` takes it and the system's error of it in
-        Python's class, of bytes that aren't UTF-8 as `os.fsdecode` decodes
-        them."""
+    def test_a_file_s_path_is_opened_as_given(self) -> None:
+        """A path is opened as given by OsStr and its system error is reported
+        as `<path>: <io::Error>` under Python's matching `OSError` subclass,
+        with lossy U+FFFD for non-UTF-8 bytes."""
         plain = self._plain()
         (self.where / "a file").write_bytes(b"")
         through = self.where / "a file" / "report"
@@ -636,13 +636,13 @@ class ProgramTest(unittest.TestCase):
                 "through a file",
                 lambda: self._argv(paths={"report": str(through)}),
                 through,
-                _error(f"NotADirectoryError: [Errno 20] Not a directory: '{through}'"),
+                _error(f"NotADirectoryError: {through}: Not a directory (os error 20)"),
             ),
             (
                 "empty",
                 lambda: self._argv(paths={"cells": ""}),
                 self.where / "report",
-                _error("IsADirectoryError: [Errno 21] Is a directory: '.'"),
+                _error("FileNotFoundError: : No such file or directory (os error 2)"),
             ),
             (
                 "undecodable",
@@ -655,8 +655,8 @@ class ProgramTest(unittest.TestCase):
                 lambda: self._argv(paths={"report": b"--report=" + missing}),
                 Path(os.fsdecode(missing)),
                 _error(
-                    "FileNotFoundError: [Errno 2] No such file or directory: "
-                    f"'{self.where}/missing\\udcff/report'"
+                    f"FileNotFoundError: {self.where}/missing\ufffd/report: "
+                    "No such file or directory (os error 2)"
                 ),
             ),
         ):

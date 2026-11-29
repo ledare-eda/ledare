@@ -805,6 +805,15 @@ checks (unending churn for behavior no block build depends on).
   with lossy U+FFFD (and `{:?}` quoting where embedded newlines could split a
   diagnostic), and report I/O errors in Rust's `<path>: <error>` wording under
   Python's matching `OSError` subclass name.
+- **Sign-off action programs and EDA wrapper** (`program`, `pool_program`,
+  `matching_report`, `symmetry_report`, `high_voltage_wells_report`, and
+  `ledare/layout/eda.rs` serving LVS, fill, and extraction; step 19d-3b): retire
+  `ledare/signoff:python_os_rust` and `programs.py::raised`'s `_os_error`
+  branch, open paths as given by `OsStr` without `pathlib` normalization, report
+  I/O errors in Rust's `<path>: <error>` wording under Python's matching
+  `OSError` subclass name without `[Errno N]`, and format non-UTF-8 paths in
+  diagnostics with lossy U+FFFD and `{:?}` quoting rather than CPython's
+  `\udcXX`, `path_repr`, or `UnicodeEncodeError` wording.
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

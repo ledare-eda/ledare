@@ -1082,7 +1082,7 @@ fn a_generator_that_cant_be_started_is_what_python_raised() {
         Err(Failure::Raised(eda::Raised {
             class: "FileNotFoundError",
             words: format!(
-                "[Errno 2] No such file or directory: '{}'",
+                "{}: No such file or directory (os error 2)",
                 missing.display()
             ),
         }))

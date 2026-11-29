@@ -189,10 +189,9 @@ class MeasuringTest(unittest.TestCase):
                         answers=answer,
                         estimated=[estimate],
                     )
-            # Base's IsADirectoryError, its errno and strerror its args and
-            # the bins' path its filename (programs.py's `raised`).
-            self.assertEqual(directory_error.exception.args, (21, "Is a directory"))
-            self.assertEqual(directory_error.exception.filename, str(bins))
+            expected = f"{bins}: Is a directory (os error 21)"
+            self.assertEqual(str(directory_error.exception), expected)
+            self.assertEqual(directory_error.exception.args, (expected,))
 
     def test_a_descriptor_s_name_need_not_cross_a_command_line(self) -> None:
         """A descriptor named with a null character, which no command line

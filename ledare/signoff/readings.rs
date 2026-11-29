@@ -72,7 +72,7 @@ pub enum Class {
     /// don't read, as the electromigration check's program reads them.
     TechError,
     /// A builtin `OSError` of the system's error of a file that a program
-    /// reads or writes, by its name, "FileNotFoundError" (python_os.rs's
+    /// reads or writes, by its name, "FileNotFoundError" (`pool_program`'s
     /// `os_error`).
     Os(&'static str),
 }

@@ -39,7 +39,6 @@ use circuit_rust_proto::ledare::Package;
 use matching_check::{Fault, Given, line, report, sizes_of};
 use matching_origins_rust_proto::ledare::MatchingOrigins;
 use pdk_rust_proto::ledare::Pdk;
-use python_os::fs_words;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_pool_program::{decoded, failed, read, refused_cells, write};
@@ -102,7 +101,10 @@ fn arguments(argv: &[OsString]) -> Result<Arguments, String> {
                     .next()
                     .filter(|value| !optional(value.as_bytes()))
                     .ok_or_else(|| {
-                        format!("argument {}: expected one argument", fs_words(bytes))
+                        format!(
+                            "argument {}: expected one argument",
+                            String::from_utf8_lossy(bytes)
+                        )
                     })?;
                 (bytes, value.clone())
             }
@@ -146,7 +148,12 @@ fn arguments(argv: &[OsString]) -> Result<Arguments, String> {
                 found.report = PathBuf::from(value);
                 "--report"
             }
-            other => return Err(format!("unrecognized arguments: {}", fs_words(other))),
+            other => {
+                return Err(format!(
+                    "unrecognized arguments: {}",
+                    String::from_utf8_lossy(other)
+                ));
+            }
         };
         seen.push(option);
     }
@@ -266,7 +273,7 @@ fn run(given: &Arguments) -> Result<(), String> {
             &format!(
                 "the cells are of {}, not of {}'s top module, {}",
                 tree.name(0),
-                fs_words(given.circuit.as_os_str().as_bytes()),
+                given.circuit.display(),
                 package.top
             ),
         ));
@@ -337,7 +344,7 @@ fn tested(given: &Arguments, tree: &Tree, pdk: &Pdk) -> Result<HashSet<String>, 
                 "ValueError",
                 &format!(
                     "{} has the cells of {} on {}, not on {}",
-                    fs_words(path.as_os_str().as_bytes()),
+                    path.display(),
                     library.top,
                     library.pdk,
                     pdk.name

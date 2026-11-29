@@ -18,34 +18,7 @@ fn os(bytes: &[u8]) -> OsString {
 }
 
 #[test]
-fn a_path_s_bytes_are_python_s_decoded_str() {
-    // Python's `repr(os.fsdecode(b))` of each.
-    assert_eq!(fs_repr(b"output\xff"), r"'output\udcff'");
-    assert_eq!(fs_repr(b"a'b\xff"), r#""a'b\udcff""#);
-    assert_eq!(fs_repr(b"a'\xff\""), r#"'a\'\udcff"'"#);
-    assert_eq!(fs_repr(b"\xed\xa0\x80\n"), r"'\udced\udca0\udc80\n'");
-    assert_eq!(fs_repr("M²é".as_bytes()), "'M²é'");
-    assert_eq!(fs_words(b"missing\xff/r"), r"missing\udcff/r");
-}
-
-#[test]
-fn a_path_is_kept_as_pathlib_keeps_it() {
-    for (given, kept) in [
-        ("", "."),
-        (".", "."),
-        ("./", "."),
-        ("a//b/./c/", "a/b/c"),
-        ("/", "/"),
-        ("//a", "//a"),
-        ("///a", "/a"),
-        ("a/..", "a/.."),
-    ] {
-        assert_eq!(pathlib(OsStr::new(given)), Path::new(kept), "{given:?}");
-    }
-}
-
-#[test]
-fn a_system_error_is_python_s_class_and_words() {
+fn a_system_error_is_rust_s_words_under_python_s_class() {
     let at = directory("system_errors");
     let file = at.join("a file");
     std::fs::write(&file, b"").unwrap();
@@ -55,22 +28,33 @@ fn a_system_error_is_python_s_class_and_words() {
     assert_eq!(
         raised.words,
         format!(
-            "[Errno 2] No such file or directory: '{}'",
+            "{}: No such file or directory (os error 2)",
             missing.display()
         )
+    );
+    // Paths are opened as given, without pathlib normalization.
+    let unnormalized = format!("{}//./missing", at.display());
+    let raised = read(OsStr::new(&unnormalized)).unwrap_err();
+    assert_eq!(raised.class, "FileNotFoundError");
+    assert_eq!(
+        raised.words,
+        format!("{unnormalized}: No such file or directory (os error 2)")
     );
     let through = file.join("report");
     let raised = write(through.as_os_str(), b"").unwrap_err();
     assert_eq!(raised.class, "NotADirectoryError");
     assert_eq!(
         raised.words,
-        format!("[Errno 20] Not a directory: '{}'", through.display())
+        format!("{}: Not a directory (os error 20)", through.display())
     );
-    // An empty path is pathlib's `.`, a directory.
+    // An empty path is opened directly (ENOENT, not pathlib's `.`).
     let raised = read(OsStr::new("")).unwrap_err();
     assert_eq!(
         (raised.class.as_str(), raised.words.as_str()),
-        ("IsADirectoryError", "[Errno 21] Is a directory: '.'")
+        (
+            "FileNotFoundError",
+            ": No such file or directory (os error 2)"
+        )
     );
     let mut undecodable = at.as_os_str().as_bytes().to_vec();
     undecodable.extend_from_slice(b"/missing\xff/r");
@@ -78,22 +62,28 @@ fn a_system_error_is_python_s_class_and_words() {
     assert_eq!(
         raised.words,
         format!(
-            "[Errno 2] No such file or directory: '{}/missing\\udcff/r'",
+            "{}/missing\u{fffd}/r: No such file or directory (os error 2)",
             at.display()
         )
     );
-    // The codes of Python's errnomap, and one past it.
     for (code, class) in [
-        (13, "PermissionError"),
-        (1, "PermissionError"),
-        (17, "FileExistsError"),
-        (11, "BlockingIOError"),
-        (5, "OSError"),
+        (libc::EACCES, "PermissionError"),
+        (libc::EPERM, "PermissionError"),
+        (libc::ENOENT, "FileNotFoundError"),
+        (libc::EEXIST, "FileExistsError"),
+        (libc::EAGAIN, "BlockingIOError"),
+        (libc::EISDIR, "IsADirectoryError"),
+        (libc::ENOTDIR, "NotADirectoryError"),
+        (libc::EIO, "OSError"),
     ] {
-        assert_eq!(os_class(code), class);
+        assert_eq!(os_class(&std::io::Error::from_raw_os_error(code)), class);
     }
-    let raised = os_error(&std::io::Error::from_raw_os_error(5), Path::new("x"));
-    assert_eq!(raised.words, "[Errno 5] Input/output error: 'x'");
+    let raised = os_error(
+        &std::io::Error::from_raw_os_error(libc::EIO),
+        Path::new("x"),
+    );
+    assert_eq!(raised.class, "OSError");
+    assert_eq!(raised.words, "x: Input/output error (os error 5)");
 }
 
 /// Restores environment variables on drop (safe under `--test-threads=1`).
@@ -306,7 +296,7 @@ fn a_runfile_that_the_system_refuses_is_python_s_error() {
     assert_eq!(
         raised.words,
         format!(
-            "[Errno 13] Permission denied: '{}'",
+            "{}: Permission denied (os error 13)",
             locked.join("x.binpb").display()
         )
     );
@@ -394,7 +384,7 @@ fn runfiles_dir_ignores_a_stale_manifest_and_maps_non_utf8_and_absolute_needs_no
             (raised.class.as_str(), raised.words.as_str()),
             (
                 "FileNotFoundError",
-                r"alias/tree/bad-\udcff is not in the runfiles; is the PDK a dependency?"
+                "alias/tree/bad-\u{fffd} is not in the runfiles; is the PDK a dependency?"
             )
         );
         assert_eq!(

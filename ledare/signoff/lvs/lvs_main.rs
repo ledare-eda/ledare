@@ -257,10 +257,9 @@ fn run(given: &Arguments) -> Result<(), Stop> {
         runfiles: files.variables().to_vec(),
         pdk_root,
     };
-    // A GDS whose path's bytes aren't UTF-8 is kept as it is given, as
-    // the Python that a sweep and the tests ran kept it (lvs_check.py's),
-    // so that its script is refused on that path, as Python refused to
-    // write it, though a link resolves it to one that is.
+    // A GDS whose path's bytes aren't UTF-8 is kept as given so Magic's Tcl
+    // script refuses it on that path, even when a symlink leads to a UTF-8
+    // path.
     let named = path("gds").expect("required");
     let gds = if named.to_str().is_some() {
         eda::resolve(named)?

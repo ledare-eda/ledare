@@ -1155,6 +1155,7 @@ rust_library(
     crate_name = "eda",
     crate_root = "eda.rs",
     deps = [
+        "//ledare:os_error_rust",
         "//ledare:python_format_rust",
         "@rules_rust//rust/runfiles",
     ],

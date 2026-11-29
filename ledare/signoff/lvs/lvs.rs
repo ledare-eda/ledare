@@ -120,9 +120,8 @@ pub fn extract(
     workdir: &Path,
 ) -> Result<(String, PathBuf), Failure> {
     let netlist = workdir.join("extracted.spice");
-    // The script as Python wrote it, the paths' bytes as they are, which
-    // `run_magic` refuses to write where they aren't UTF-8, as Python's
-    // `write_text` did, so that no tool is given another path.
+    // Non-UTF-8 paths are refused before Magic runs so no tool is given another
+    // path.
     let load = eda::load_top_cell(gds).map_err(|words| Failure::Raised(value_error(words)))?;
     let quoted = eda::tcl_string(netlist.as_os_str().as_bytes())
         .map_err(|words| Failure::Raised(value_error(words)))?;
