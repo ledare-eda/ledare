@@ -1,0 +1,667 @@
+//! Command-line interface for `pool_gate`:
+//!
+//!     pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+//!     pool_gate compare [--allow-identity-changes=<scope>]... <before> <after>
+//!
+//! Parsed with `lexopt`. Relative paths resolve against `BUILD_WORKING_DIRECTORY`
+//! (set by `bazel run`) or the current working directory. `list` runs `$BAZEL`
+//! (default `bazel`) in `--workspace` or `BUILD_WORKSPACE_DIRECTORY`, bounded by
+//! a finite deadline (`--timeout`, default 3600 s) that stops its Bazel child
+//! with SIGINT (escalating to SIGKILL after 60 s).
+
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command as ProcessCommand, ExitCode, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use gate_rust_proto::ledare::spec::gate::PoolListing;
+use lexopt::Arg;
+
+use crate::{
+    AllowIdentityChanges, DOWNLOAD_REGEX, compare_listings, format_listing, inspect_pool,
+    parse_build_events, parse_listing, parse_query_label_kind, query_expression, validate_listing,
+};
+
+/// Default finite deadline for `pool_gate list` (in seconds), matching
+/// CLAUDE.md's standard Bazel timeout.
+pub const DEFAULT_TIMEOUT_SECS: u64 = 3600;
+
+/// The longest `--timeout`, a week: longer than any pool's build, and far
+/// within what a deadline of `Instant` holds.
+pub const MAX_TIMEOUT_SECS: u64 = 7 * 24 * 3600;
+
+/// Grace period after sending SIGINT to a timed-out Bazel child before
+/// escalating to SIGKILL, matching `timeout -k 60 -s INT`.
+pub const DEFAULT_KILL_GRACE: Duration = Duration::from_secs(60);
+
+const POLL_INTERVAL: Duration = Duration::from_millis(25);
+
+const USAGE: &str = "\
+Usage:
+  pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+  pool_gate compare [--allow-identity-changes=<scope>]... <before> <after>
+
+Commands:
+  list     Query and build simulation pools, then write a deterministic listing
+           of each stage's decoded plan (identity apart) and request digests.
+           Defaults to //blocks/... + //ledare/... + //framework_tests/...;
+           exclusions start with -//... . Pass Bazel build flags after '--'.
+           --timeout defaults to 3600 s and stops Bazel with SIGINT.
+  compare  Compare two non-empty listings. Refuses empty listings, pools with
+           no stages, or pools whose stages disagree on identity.
+           --allow-identity-changes=<scope> permits pool-wide identity changes
+           only for the named pool kinds: 'spec' (spec_simulations, step 3),
+           'signoff' (symmetry/electromigration/channel_simulations, step 7),
+           or a comma-separated list of rule kinds. Exits 0 on pass, 1 on diff.
+";
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Action {
+    Help,
+    List {
+        output: PathBuf,
+        workspace: Option<PathBuf>,
+        timeout_secs: u64,
+        patterns: Vec<String>,
+        bazel_args: Vec<OsString>,
+    },
+    Compare {
+        before: PathBuf,
+        after: PathBuf,
+        allow_identity_changes: AllowIdentityChanges,
+    },
+}
+
+/// Parses `argv` (excluding the program name) into an `Action`.
+pub fn parse_args(argv: &[OsString]) -> Result<Action, String> {
+    let Some((first, rest)) = argv.split_first() else {
+        return Err(format!("missing subcommand\n\n{USAGE}"));
+    };
+    let Some(cmd) = first.to_str() else {
+        return Err("subcommand must be valid UTF-8".to_string());
+    };
+    match cmd {
+        "-h" | "--help" | "help" => Ok(Action::Help),
+        "list" => parse_list_args(rest),
+        "compare" => parse_compare_args(rest),
+        other => Err(format!(
+            "unknown subcommand {other:?} (expected 'list' or 'compare')\n\n{USAGE}"
+        )),
+    }
+}
+
+fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
+    let (gate_args, bazel_args) = match args.iter().position(|a| a == "--") {
+        Some(idx) => (&args[..idx], args[idx + 1..].to_vec()),
+        None => (args, Vec::new()),
+    };
+
+    let mut parser = lexopt::Parser::from_args(gate_args);
+    let mut output: Option<PathBuf> = None;
+    let mut workspace: Option<PathBuf> = None;
+    let mut timeout_secs: Option<u64> = None;
+    let mut patterns: Vec<String> = Vec::new();
+
+    loop {
+        // Peek for negative Bazel target patterns (`-//...`) before lexopt
+        // interprets the leading `-` as a short flag.
+        if let Some(mut raw) = parser.try_raw_args()
+            && let Some(next) = raw.peek()
+            && let Some(s) = next.to_str()
+            && s.starts_with("-//")
+        {
+            patterns.push(s.to_string());
+            raw.next();
+            continue;
+        }
+        let Some(arg) = parser
+            .next()
+            .map_err(|err| format_lexopt_error(err, true))?
+        else {
+            break;
+        };
+        match arg {
+            Arg::Long("help") | Arg::Short('h') => return Ok(Action::Help),
+            Arg::Long("output") => {
+                let val = parser.value().map_err(|err| err.to_string())?;
+                if output.replace(PathBuf::from(val)).is_some() {
+                    return Err("--output given twice".to_string());
+                }
+            }
+            Arg::Long("workspace") => {
+                let val = parser.value().map_err(|err| err.to_string())?;
+                if workspace.replace(PathBuf::from(val)).is_some() {
+                    return Err("--workspace given twice".to_string());
+                }
+            }
+            Arg::Long("timeout") => {
+                let val = parser
+                    .value()
+                    .map_err(|err| err.to_string())?
+                    .into_string()
+                    .map_err(|_| "--timeout must be valid UTF-8".to_string())?;
+                let secs: u64 =
+                    val.parse().ok().filter(|&n| n > 0).ok_or_else(|| {
+                        format!("--timeout must be a positive integer, got {val:?}")
+                    })?;
+                // A deadline that `Instant` can hold, so that `run_list`'s
+                // `Instant::now() + timeout` can't overflow.
+                if secs > MAX_TIMEOUT_SECS {
+                    return Err(format!(
+                        "--timeout must be at most {MAX_TIMEOUT_SECS} s, got {val:?}"
+                    ));
+                }
+                if timeout_secs.replace(secs).is_some() {
+                    return Err("--timeout given twice".to_string());
+                }
+            }
+            Arg::Value(val) => {
+                let s = val
+                    .into_string()
+                    .map_err(|_| "target pattern must be valid UTF-8".to_string())?;
+                patterns.push(s);
+            }
+            Arg::Long(other) => {
+                return Err(format!(
+                    "unknown option '--{other}' (pass Bazel build options after '--')"
+                ));
+            }
+            Arg::Short(ch) => {
+                return Err(format!(
+                    "unknown option '-{ch}' (pass Bazel build options after '--')"
+                ));
+            }
+        }
+    }
+
+    let output = output.ok_or_else(|| "--output=<path> is required".to_string())?;
+    Ok(Action::List {
+        output,
+        workspace,
+        timeout_secs: timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS),
+        patterns,
+        bazel_args,
+    })
+}
+
+fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
+    let mut parser = lexopt::Parser::from_args(args);
+    let mut allow_identity_changes = AllowIdentityChanges::none();
+    let mut positional: Vec<PathBuf> = Vec::new();
+
+    while let Some(arg) = parser
+        .next()
+        .map_err(|err| format_lexopt_error(err, false))?
+    {
+        match arg {
+            Arg::Long("help") | Arg::Short('h') => return Ok(Action::Help),
+            Arg::Long("allow-identity-changes") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| {
+                        "--allow-identity-changes requires a scope ('spec', 'signoff', or a pool rule kind)"
+                            .to_string()
+                    })?
+                    .into_string()
+                    .map_err(|_| "--allow-identity-changes scope must be valid UTF-8".to_string())?;
+                allow_identity_changes.add_scopes(&val)?;
+            }
+            Arg::Value(val) => positional.push(PathBuf::from(val)),
+            Arg::Long(other) => return Err(format!("unknown option '--{other}'")),
+            Arg::Short(ch) => return Err(format!("unknown option '-{ch}'")),
+        }
+    }
+
+    if positional.len() != 2 {
+        return Err(format!(
+            "compare expects exactly two listing paths (<before> <after>), got {}",
+            positional.len()
+        ));
+    }
+    let mut iter = positional.into_iter();
+    Ok(Action::Compare {
+        before: iter.next().expect("checked len == 2"),
+        after: iter.next().expect("checked len == 2"),
+        allow_identity_changes,
+    })
+}
+
+fn format_lexopt_error(err: lexopt::Error, hint_bazel: bool) -> String {
+    if hint_bazel {
+        format!("{err} (pass Bazel build options after '--')")
+    } else {
+        err.to_string()
+    }
+}
+
+/// Runtime context supplied by `main_entry` or overridden by unit tests.
+pub struct Context<'a> {
+    pub workspace: Option<PathBuf>,
+    pub working_dir: PathBuf,
+    pub bazel: OsString,
+    pub extra_env: &'a [(OsString, OsString)],
+    pub kill_grace: Duration,
+}
+
+/// Resolves `path` against `working_dir` when relative.
+fn resolve_path(working_dir: &Path, path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        working_dir.join(path)
+    }
+}
+
+/// Temporary directory removed on drop.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(prefix: &str) -> Result<Self, String> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let base = std::env::temp_dir();
+        let pid = std::process::id();
+        for _ in 0..100 {
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = base.join(format!("{prefix}-{pid}-{n}"));
+            match fs::create_dir(&dir) {
+                Ok(()) => return Ok(Self(dir)),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => {
+                    return Err(format!(
+                        "can't create temporary directory {}: {err}",
+                        dir.display()
+                    ));
+                }
+            }
+        }
+        Err("can't allocate a unique temporary directory".to_string())
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Sends SIGINT to a live (not yet reaped) child process so Bazel stops
+/// cleanly without crashing its server.
+#[cfg(unix)]
+fn send_sigint(child: &Child) {
+    if let Ok(pid) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: `child` has not been waited/reaped yet, so `pid` still
+        // refers to our child process and cannot have been recycled.
+        unsafe {
+            libc::kill(pid, libc::SIGINT);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn send_sigint(child: &Child) {
+    let _ = child;
+}
+
+/// Runs `cmd` until completion or `deadline`. Past `deadline`, sends SIGINT
+/// and waits up to `kill_grace` before escalating to SIGKILL, always reaping
+/// the child before returning.
+fn run_with_timeout(
+    mut cmd: ProcessCommand,
+    description: &str,
+    capture_stdout: bool,
+    deadline: Instant,
+    total_timeout_secs: u64,
+    kill_grace: Duration,
+) -> Result<(ExitStatus, Vec<u8>), String> {
+    if Instant::now() >= deadline {
+        return Err(format!(
+            "{description} timed out after {total_timeout_secs}s before starting"
+        ));
+    }
+    if capture_stdout {
+        cmd.stdout(Stdio::piped());
+    }
+    cmd.stderr(Stdio::inherit());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|err| format!("failed to start {description}: {err}"))?;
+
+    // Drain piped stdout on a helper thread so a large query result cannot
+    // block the child while we monitor the deadline. The thread hands its
+    // result over a channel, so that waiting for it is bounded too: a process
+    // that the child started can hold the pipe open after the child is gone,
+    // and the thread is then left behind, detached, rather than joined.
+    let reader = if capture_stdout {
+        let mut pipe = child.stdout.take().expect("piped stdout");
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let mut buf = Vec::new();
+            let res = pipe.read_to_end(&mut buf).map(|_| buf);
+            let _ = sender.send(res);
+        });
+        Some(receiver)
+    } else {
+        None
+    };
+
+    // The captured stdout, waited for until `until` at the latest.
+    let finish_reader = |receiver: Option<mpsc::Receiver<std::io::Result<Vec<u8>>>>,
+                         until: Instant|
+     -> Result<Vec<u8>, String> {
+        let Some(receiver) = receiver else {
+            return Ok(Vec::new());
+        };
+        match receiver.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(res) => res.map_err(|err| format!("failed to read stdout of {description}: {err}")),
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
+                "{description} timed out after {total_timeout_secs}s (its stdout stayed open, \
+                 held by a process that it started)"
+            )),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(format!("stdout reader thread panicked for {description}"))
+            }
+        }
+    };
+
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let stdout = finish_reader(reader, deadline.max(Instant::now() + kill_grace))?;
+                return Ok((status, stdout));
+            }
+            Ok(None) => {
+                let now = Instant::now();
+                if now >= deadline {
+                    send_sigint(&child);
+                    let kill_at = Instant::now() + kill_grace;
+                    let escalated = loop {
+                        match child.try_wait() {
+                            Ok(Some(_)) => break false,
+                            Ok(None) => {
+                                let rem = kill_at.saturating_duration_since(Instant::now());
+                                if rem.is_zero() {
+                                    let _ = child.kill();
+                                    let _ = child.wait();
+                                    break true;
+                                }
+                                thread::sleep(rem.min(POLL_INTERVAL));
+                            }
+                            Err(_) => {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                break true;
+                            }
+                        }
+                    };
+                    let _ = finish_reader(reader, Instant::now() + kill_grace);
+                    let how = if escalated {
+                        "sent SIGINT, then SIGKILL"
+                    } else {
+                        "sent SIGINT"
+                    };
+                    return Err(format!(
+                        "{description} timed out after {total_timeout_secs}s ({how})"
+                    ));
+                }
+                let rem = deadline.saturating_duration_since(now);
+                thread::sleep(rem.min(POLL_INTERVAL));
+            }
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = finish_reader(reader, Instant::now() + kill_grace);
+                return Err(format!("failed while waiting for {description}: {err}"));
+            }
+        }
+    }
+}
+
+/// Executes `action`, returning the exit status code (0 = ok, 1 = diff/failure,
+/// 2 = usage error).
+pub fn execute(
+    argv: &[OsString],
+    ctx: &Context<'_>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> i32 {
+    let action = match parse_args(argv) {
+        Ok(action) => action,
+        Err(msg) => {
+            let _ = writeln!(stderr, "{msg}");
+            return 2;
+        }
+    };
+    match action {
+        Action::Help => {
+            let _ = write!(stdout, "{USAGE}");
+            0
+        }
+        Action::List {
+            output,
+            workspace,
+            timeout_secs,
+            patterns,
+            bazel_args,
+        } => {
+            let workspace_dir = match workspace.or_else(|| ctx.workspace.clone()) {
+                Some(dir) => dir,
+                None => {
+                    let _ = writeln!(
+                        stderr,
+                        "Run with bazel run (BUILD_WORKSPACE_DIRECTORY is not set) or pass --workspace=<dir>."
+                    );
+                    return 2;
+                }
+            };
+            let output_path = resolve_path(&ctx.working_dir, &output);
+            match run_list(
+                &workspace_dir,
+                &ctx.bazel,
+                ctx.extra_env,
+                &output_path,
+                timeout_secs,
+                ctx.kill_grace,
+                &patterns,
+                &bazel_args,
+                stdout,
+            ) {
+                Ok(()) => 0,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "{msg}");
+                    1
+                }
+            }
+        }
+        Action::Compare {
+            before,
+            after,
+            allow_identity_changes,
+        } => {
+            let before_path = resolve_path(&ctx.working_dir, &before);
+            let after_path = resolve_path(&ctx.working_dir, &after);
+            match run_compare(&before_path, &after_path, &allow_identity_changes, stdout) {
+                Ok(true) => 0,
+                Ok(false) => 1,
+                Err(msg) => {
+                    let _ = writeln!(stderr, "{msg}");
+                    1
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_list(
+    workspace: &Path,
+    bazel: &OsStr,
+    extra_env: &[(OsString, OsString)],
+    output_path: &Path,
+    timeout_secs: u64,
+    kill_grace: Duration,
+    patterns: &[String],
+    bazel_args: &[OsString],
+    stdout: &mut dyn Write,
+) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let expr = query_expression(patterns);
+    let mut query_cmd = ProcessCommand::new(bazel);
+    query_cmd
+        .arg("query")
+        .arg("--output=label_kind")
+        .arg(&expr)
+        .current_dir(workspace)
+        .envs(extra_env.iter().map(|(k, v)| (k, v)));
+    let (query_status, query_bytes) = run_with_timeout(
+        query_cmd,
+        "bazel query",
+        true,
+        deadline,
+        timeout_secs,
+        kill_grace,
+    )?;
+    if !query_status.success() {
+        return Err(format!(
+            "bazel query failed (exit {:?})",
+            query_status.code()
+        ));
+    }
+    let query_stdout = String::from_utf8(query_bytes)
+        .map_err(|err| format!("bazel query output is not valid UTF-8: {err}"))?;
+    let pool_kinds = parse_query_label_kind(&query_stdout)?;
+    if pool_kinds.is_empty() {
+        return Err(format!("No simulation pools found for: {expr}"));
+    }
+    let targets: Vec<String> = pool_kinds.keys().cloned().collect();
+
+    let tmp = TempDir::new("ledare-pool-gate")?;
+    let targets_file = tmp.path().join("targets.txt");
+    let events_file = tmp.path().join("events.json");
+    fs::write(&targets_file, format!("{}\n", targets.join("\n")))
+        .map_err(|err| format!("can't write {}: {err}", targets_file.display()))?;
+
+    let mut build = ProcessCommand::new(bazel);
+    build
+        .arg("build")
+        .arg("--remote_download_outputs=minimal")
+        .args(bazel_args)
+        .arg(format!("--remote_download_regex={DOWNLOAD_REGEX}"))
+        .arg(format!("--build_event_json_file={}", events_file.display()))
+        .arg(format!("--target_pattern_file={}", targets_file.display()))
+        .current_dir(workspace)
+        .envs(extra_env.iter().map(|(k, v)| (k, v)));
+    let (build_status, _) = run_with_timeout(
+        build,
+        "bazel build",
+        false,
+        deadline,
+        timeout_secs,
+        kill_grace,
+    )?;
+    if !build_status.success() {
+        return Err(format!(
+            "bazel build failed (exit {:?})",
+            build_status.code()
+        ));
+    }
+
+    let locations = parse_build_events(&events_file, &targets)?;
+    let mut pools = Vec::with_capacity(targets.len());
+    let mut total_stages = 0usize;
+    let mut total_requests = 0usize;
+    for (target, &kind) in &pool_kinds {
+        let loc = locations
+            .get(target)
+            .ok_or_else(|| format!("{target}: missing from build events"))?;
+        let pool = inspect_pool(target, kind, &loc.dir, loc.final_stage)?;
+        total_stages += pool.stages.len();
+        total_requests += pool
+            .stages
+            .iter()
+            .map(|s| s.requests.len() + s.mismatch_requests.len())
+            .sum::<usize>();
+        pools.push(pool);
+    }
+
+    let listing = PoolListing {
+        pools,
+        ..Default::default()
+    };
+    let text = format_listing(&listing);
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("can't create {}: {err}", parent.display()))?;
+    }
+    fs::write(output_path, text)
+        .map_err(|err| format!("can't write {}: {err}", output_path.display()))?;
+    let _ = writeln!(
+        stdout,
+        "Listed {} pool(s) ({total_stages} stages, {total_requests} requests) to {}.",
+        targets.len(),
+        output_path.display()
+    );
+    Ok(())
+}
+
+fn run_compare(
+    before_path: &Path,
+    after_path: &Path,
+    allow_identity_changes: &AllowIdentityChanges,
+    stdout: &mut dyn Write,
+) -> Result<bool, String> {
+    let before_text = fs::read_to_string(before_path)
+        .map_err(|err| format!("can't read {}: {err}", before_path.display()))?;
+    let after_text = fs::read_to_string(after_path)
+        .map_err(|err| format!("can't read {}: {err}", after_path.display()))?;
+    let before =
+        parse_listing(&before_text).map_err(|err| format!("{}: {err}", before_path.display()))?;
+    let after =
+        parse_listing(&after_text).map_err(|err| format!("{}: {err}", after_path.display()))?;
+    validate_listing(&before).map_err(|err| format!("{}: {err}", before_path.display()))?;
+    validate_listing(&after).map_err(|err| format!("{}: {err}", after_path.display()))?;
+
+    let comparison = compare_listings(&before, &after, allow_identity_changes)?;
+    let report = comparison.format_report();
+    let _ = write!(stdout, "{report}");
+    Ok(comparison.passed())
+}
+
+/// Entry point called by `main.rs`.
+pub fn main_entry() -> ExitCode {
+    let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+    let working_dir = std::env::var_os("BUILD_WORKING_DIRECTORY")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("."));
+    let bazel = std::env::var_os("BAZEL")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| OsString::from("bazel"));
+
+    let ctx = Context {
+        workspace,
+        working_dir,
+        bazel,
+        extra_env: &[],
+        kill_grace: DEFAULT_KILL_GRACE,
+    };
+    let mut stdout = std::io::stdout().lock();
+    let mut stderr = std::io::stderr().lock();
+    let code = execute(&argv, &ctx, &mut stdout, &mut stderr);
+    ExitCode::from(u8::try_from(code).unwrap_or(1))
+}

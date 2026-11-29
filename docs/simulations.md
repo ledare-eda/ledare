@@ -482,10 +482,92 @@ Ordinary builds should reuse the cache.
 
 To inspect cached request files, add `--remote_download_outputs=all`, or limit
 downloads with `--remote_download_outputs=minimal` and
-`--remote_download_regex='.*requests_[0-9]+(/.*)?'`. Read the session requests
-and results named by the pool's merged `stage_<n>.binpb` plans; a directory in
-`bazel-bin` can retain files from an earlier build that this plan doesn't name.
-There is no tool yet that times a pool's requests separately.
+`--remote_download_regex='.*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$'`.
+Read the session requests and results named by the pool's merged
+`stage_<n>.binpb` plans; a directory in `bazel-bin` can retain files from an
+earlier build that this plan doesn't name. There is no tool yet that times a
+pool's requests separately.
+
+### Comparing pools across commits
+
+To check that a change leaves simulation pools' merged plans and solver requests
+unchanged (for instance, across changes to planning or deck compilation), use
+the manual tool `//ledare/spec/gate:pool_gate`. Building a multi-stage pool's
+later plans needs its earlier stages' simulations, so `list` can execute
+`LedareSimulate` actions on a cache miss.
+
+To check both the plans/requests and that no solver action runs again at the
+changed commit (see
+[measurement_api.md, The steps](proposals/measurement_api.md#the-steps)), use a
+**dedicated** disk cache for the comparison rather than a shared cache that an
+earlier build may have populated (a changed action key can otherwise hit an
+unrelated entry left in a shared cache), keeping the same checkout path, Bazel
+version, `.bazelrc` and flags. The cache starts empty for each comparison, a new
+directory each time, as an earlier comparison's entries could hide a new action
+key in the same way:
+
+```sh
+# A new, empty cache for this comparison alone:
+cache=$(mktemp -d /tmp/gate-cache.XXXXXX)
+
+# At the base commit, into it:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  list --output=/tmp/gate-before.txtpb \
+  -- --disk_cache="$cache"
+
+# At the changed commit, against that same cache and checkout path:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  list --output=/tmp/gate-after.txtpb \
+  -- --disk_cache="$cache" \
+  --execution_log_json_file=/tmp/gate-exec.json
+
+# Compare the two listings:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  compare /tmp/gate-before.txtpb /tmp/gate-after.txtpb
+```
+
+`list` finds every `spec_simulations`, `symmetry_simulations`,
+`electromigration_simulations` and `channel_simulations` target by rule kind
+across `//blocks/...`, `//ledare/...` and `//framework_tests/...` (excluding
+negative `fails_to_build_test` fixtures). Pass target patterns before `--` to
+narrow or exclude pools (for example `//blocks/ota/...` or `-//ledare/...`), and
+pass Bazel build flags after `--`. `list` enforces its own finite deadline
+(`--timeout=<seconds>`, default `3600`), stopping its Bazel child with `SIGINT`
+and escalating to `SIGKILL` after 60 s; wrap the outer `bazel run` in
+`timeout -k 60 -s INT <s>` as well. It builds with
+`--remote_download_outputs=minimal` and a `--remote_download_regex` that
+downloads only `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>`,
+skipping result waveforms.
+
+For each pool, `list` records its rule kind, decodes every stage's merged
+`stage_<n>.binpb` (`ledare.spec.Preparation`), writes `Preparation.identity` on
+its own line apart from the SHA-256 of the decoded plan with `identity` cleared,
+and hashes each file in `requests_<n>` and `mismatch_requests_<n>` named by that
+stage's merged plan without scanning directories in `bazel-bin`. The output is a
+deterministic, sorted `ledare.spec.gate.PoolListing` textproto
+([gate.proto](../ledare/spec/gate/gate.proto)).
+
+`compare` refuses empty listings, pools with no stages, and any pool whose
+stages disagree on `Preparation.identity` (a pool's identity must match across
+all of its stages). It reports every request whose bytes differ, every stage
+plan that differs apart from `Preparation.identity`, and each pool's pool-wide
+identity change on its own line. It exits 0 only when the listings match, or
+when only pool-wide identity changes occurred in pool kinds explicitly permitted
+by `--allow-identity-changes=<scope>`:
+
+- `--allow-identity-changes=spec` permits `spec_simulations` pools (step 3 of
+  [measurement_api.md](proposals/measurement_api.md#the-steps), where spec
+  pools' first-round inputs change);
+- `--allow-identity-changes=signoff` permits `symmetry_simulations`,
+  `electromigration_simulations` and `channel_simulations` pools (step 7 of
+  [measurement_api.md](proposals/measurement_api.md#the-steps), where sign-off
+  pools' Rust planners hash their own input);
+- individual rule names may also be given, comma-separated or repeated.
+
+For the no-solver-rerun check, note that `--execution_log_json_file` contains
+`LedareSimulate` entries for disk-cache hits as well as executed actions: verify
+that no `LedareSimulate` entry actually executed (every `LedareSimulate` record
+in the log is a cache hit), rather than counting all `LedareSimulate` records.
 
 ## Standalone execution
 

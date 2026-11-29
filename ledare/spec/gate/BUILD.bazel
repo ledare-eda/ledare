@@ -1,0 +1,56 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# The solver-gate tool (docs/simulations.md, "Measuring a pool"): lists every
+# selected simulation pool's merged stage plans (decoded, with
+# Preparation.identity held apart) and solver request files by digest, and
+# compares two listings across commits.
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "gate_proto",
+    srcs = ["gate.proto"],
+)
+
+buffa_rust_library(
+    name = "gate_rust_proto",
+    proto = ":gate_proto",
+)
+
+rust_library(
+    name = "pool_gate_lib",
+    srcs = [
+        "cli.rs",
+        "lib.rs",
+        "tests.rs",
+    ],
+    crate_name = "pool_gate",
+    deps = [
+        ":gate_rust_proto",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+        "@crates//:lexopt",
+        "@crates//:libc",
+        "@crates//:sha2",
+        "@view_crates//:serde_json",
+    ],
+)
+
+# Manual: invoked on demand when checking the solver gate between commits, so
+# `bazel test //...` skips building it.
+rust_binary(
+    name = "pool_gate",
+    srcs = ["main.rs"],
+    tags = ["manual"],
+    deps = [":pool_gate_lib"],
+)
+
+rust_test(
+    name = "pool_gate_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":pool_gate_lib",
+)
