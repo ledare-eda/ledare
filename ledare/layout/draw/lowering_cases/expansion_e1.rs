@@ -17,11 +17,6 @@
 //! Kept in its own library crate rather than editing `:rows_cases` or
 //! `:stick_cases`.
 
-#![allow(
-    dead_code,
-    reason = "each case's test and parity binary read what they need"
-)]
-
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -54,13 +49,6 @@ pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
 /// The strap's own width in `fixtures/strap_span_drawn.stk` (nm).
 pub const WIDE: i64 = 3000;
-
-const STRAP_TEST_ID: &str = "ledare.layout.stick.expansion.strap_span_drawn_test.\
-    PinsBetweenLandingsDrawnTest.\
-    test_a_straps_pin_over_three_contacts_is_one_pin_for_its_parents";
-const WIRE_TEST_ID: &str = "ledare.layout.stick.expansion.strap_span_drawn_test.\
-    PinsBetweenLandingsDrawnTest.\
-    test_a_wires_pin_over_three_contacts_is_one_pin_for_its_parents";
 
 /// The DAC's diagram from `cells_drawn_test.py` with `exclude_fill` appended.
 pub const DAC_EXCLUDE_FILL: &str = r#"layout(
@@ -692,17 +680,6 @@ pub fn run_span_case(
         results.push((pdk, inner, outer));
     }
     results
-}
-
-/// All `strap_span_drawn_test.py` cases by their base Python test IDs, with
-/// every `LoweringRequest` actually sent by production `lowered_from` in order,
-/// as E1's parity gate held them.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let mut strap_reqs = Vec::new();
-    let _ = run_span_case(SpanKind::Strap, &mut strap_reqs);
-    let mut wire_reqs = Vec::new();
-    let _ = run_span_case(SpanKind::Wire, &mut wire_reqs);
-    vec![(STRAP_TEST_ID, strap_reqs), (WIRE_TEST_ID, wire_reqs)]
 }
 
 // ---------------------------------------------------------------------------

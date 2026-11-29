@@ -18,36 +18,6 @@ use crate::stick_frames_rooms::no_end_pads_message;
 use crate::stick_schematics::landings_track;
 use crate::{StickPrepared, at_gaps, room};
 
-macro_rules! id {
-    ($name:literal) => {
-        concat!("ledare.layout.stick.cases.room_test.RoomTest.", $name)
-    };
-}
-
-/// Each case here by its Python test's id, with its requests, in their order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let mut across_x_reqs = Vec::new();
-    let _ = conflict_across_x(&mut across_x_reqs);
-    let mut no_gaps_reqs = Vec::new();
-    let _ = where_no_gaps_would_do(&mut no_gaps_reqs);
-    let mut free_gaps_reqs = Vec::new();
-    let _ = on_free_gaps(&mut free_gaps_reqs);
-    vec![
-        (
-            id!("test_a_conflict_across_x_says_nothing_of_the_rows"),
-            across_x_reqs,
-        ),
-        (
-            id!("test_where_no_gaps_would_do_the_error_says_so"),
-            no_gaps_reqs,
-        ),
-        (
-            id!("test_on_free_gaps_the_error_leads_with_what_no_gaps_fix"),
-            free_gaps_reqs,
-        ),
-    ]
-}
-
 fn prepared_track(gaps: &[Option<i64>]) -> StickPrepared {
     let placing = at_gaps(gaps);
     let mut prep = StickPrepared::prepare(&landings_track(), "gf180mcuD", Some(&placing));

@@ -37,25 +37,6 @@ use crate::no_rows::{declared, request_on, top};
 use crate::request_testing::{descriptor, pin, rect, request_pin, segment, via};
 use crate::{first, result_of};
 
-/// The id of plate_reach_test.py's test `$name`.
-macro_rules! id {
-    ($name:literal) => {
-        concat!(
-            "ledare.layout.routing.lowering.plate_reach_test.PlateReachTest.",
-            $name
-        )
-    };
-}
-
-pub const ON_GF180: &str = id!("test_a_via_on_a_gf180mcuD_plate_is_refused");
-pub const WORDED: &str = id!("test_the_plates_lack_is_worded");
-pub const WITHIN: &str = id!("test_a_leg_that_ends_within_the_reach_is_refused");
-pub const STEERED: &str = id!("test_a_leg_to_the_reach_is_steered_clear");
-pub const ROOMS: &str = id!("test_the_end_pads_rooms_are_steered_clear_too");
-pub const LONG: &str = id!("test_a_long_leg_is_accepted");
-pub const ON_SKY130: &str = id!("test_a_via_on_a_sky130A_plate_keeps_the_top_plates_space");
-pub const OUT_OF_REACH: &str = id!("test_routed_metal_stands_out_of_the_reach");
-
 /// The units' capacitors' sides, the least that each PDK's rules allow
 /// with room (gf180mcuD's MIMTM.8a asks 5 um).
 fn side(pdk: &str) -> i64 {
@@ -370,42 +351,4 @@ pub fn laid(pdk: &str, leg: i64, held: bool, tight: bool) -> Laid {
         objects,
         graph,
     }
-}
-
-/// A case that a test lowers: its PDK, its leg's length and whether its
-/// units are held (`build`'s arguments).
-pub type Lowering = (&'static str, i64, bool);
-
-/// The cases that each test lowers, by its Python test's id, in their
-/// order.
-pub fn runs() -> Vec<(&'static str, Vec<Lowering>)> {
-    vec![
-        (ON_GF180, vec![("gf180mcuD", 0, false)]),
-        (WORDED, vec![("gf180mcuD", 1500, false)]),
-        (WITHIN, vec![("gf180mcuD", 440, true)]),
-        (STEERED, vec![("gf180mcuD", 460, true)]),
-        (ROOMS, vec![("gf180mcuD", 460, true)]),
-        (LONG, vec![("gf180mcuD", 3000, false)]),
-        (ON_SKY130, vec![("sky130A", 0, true), ("sky130A", 0, false)]),
-        (
-            OUT_OF_REACH,
-            vec![("gf180mcuD", 3000, false), ("sky130A", 3000, false)],
-        ),
-    ]
-}
-
-/// Each case here by its Python test's id, with its requests, in their
-/// order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    runs()
-        .into_iter()
-        .map(|(id, runs)| {
-            (
-                id,
-                runs.into_iter()
-                    .map(|(pdk, leg, held)| first(build(pdk, leg, held).request))
-                    .collect(),
-            )
-        })
-        .collect()
 }

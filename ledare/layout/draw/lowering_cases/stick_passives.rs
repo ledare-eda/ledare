@@ -8,7 +8,6 @@ use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Order;
-use lowering_cases::first;
 use lowering_cases::request_testing::{pin, segment, via};
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows::Space;
@@ -16,42 +15,7 @@ use placed_rust_proto::ledare::rows::Space;
 use crate::stick_schematics::capacitors_over;
 use crate::{StickPrepared, spaceless};
 
-macro_rules! id {
-    ($name:literal) => {
-        concat!(
-            "ledare.layout.stick.cases.passives_test.CapacitorsTest.",
-            $name
-        )
-    };
-}
-
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
-
-/// Each case here by its Python test's id, with its requests, in their order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let mut widen_requests = Vec::new();
-    let _ = plate_widens_gap(&mut widen_requests);
-    vec![
-        (
-            id!("test_without_its_space_the_proof_refuses_unrelated_metal"),
-            PDKS.iter()
-                .map(|pdk| first(without_space_request(pdk)))
-                .collect(),
-        ),
-        (id!("test_the_plate_s_space_widens_a_gap"), widen_requests),
-        (
-            id!("test_a_via_down_from_terminal_b_is_refused_on_the_plate"),
-            vec![first(via_down_from_b_request())],
-        ),
-        (
-            id!("test_an_objects_own_space_is_on_a_metal_that_it_stands_for"),
-            invalid_own_space_requests()
-                .into_iter()
-                .map(|(_, req)| first(req))
-                .collect(),
-        ),
-    ]
-}
 
 fn order(direction: Order, items: &[&str], name: &str) -> graph::SpatialOrder {
     graph::SpatialOrder {

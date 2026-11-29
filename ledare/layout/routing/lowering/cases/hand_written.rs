@@ -15,62 +15,11 @@ use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
 use statements_rust_proto::ledare::Statement;
 
 use crate::request_testing::{descriptor, pin, rect, request_pin, shape};
-use crate::{first, needed_room};
 
 /// The hand-written drawing request's first request (testdata/drawing.txtpb),
 /// its rules `pdk`'s, as each of the tests here read it.
 fn drawing_first(pdk: &str) -> lowering::Request {
     crate::request_testing::first(pdk)
-}
-
-const ASSEMBLED: &str = "ledare.layout.routing.lowering.assembled_test.AccessTest.\
-                         test_an_access_that_lands_on_no_node_is_refused";
-const READING: &str = "ledare.layout.routing.lowering.reading_test.SpacingTest.\
-                       test_a_first_request_of_a_spacing_past_64_bits_is_refused";
-const HELD_WHATEVER: &str = "ledare.layout.routing.lowering.past_64_bits_test.ReviewTest.\
-                             test_an_order_held_whatever_the_coordinates_is_refused";
-const CANT_HOLD: &str = "ledare.layout.routing.lowering.past_64_bits_test.ReviewTest.\
-                         test_an_order_that_cant_hold_is_refused";
-const FRAMES: &str = "ledare.layout.routing.lowering.past_64_bits_test.FramesTest.\
-                      test_the_reviews_requests_are_refused";
-const EXTENT: &str = "ledare.layout.routing.lowering.past_64_bits_test.FillsAndProofTest.\
-                      test_a_gap_whose_extent_passes_64_bits";
-const WAIVER: &str = "ledare.layout.routing.lowering.matched_gates_test.PlacedGatesTest.\
-                      test_the_program_refuses_a_waiver_by_paths_of_no_recorded_group";
-
-/// Each case here by its Python test's id, with its requests in their
-/// order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    vec![
-        (ASSEMBLED, assembled().into_iter().map(first).collect()),
-        (READING, vec![first(reading())]),
-        (HELD_WHATEVER, vec![first(orders("A", "B"))]),
-        (CANT_HOLD, vec![first(orders("B", "A"))]),
-        (
-            FRAMES,
-            [frames_across(), frames_edge()]
-                .into_iter()
-                .map(|rows| first(frames_request(rows)))
-                .collect(),
-        ),
-        (
-            EXTENT,
-            extents()
-                .into_iter()
-                .flat_map(|(height, transposed)| {
-                    let m = tall_request(height, transposed);
-                    [first(m.clone()), needed_room(m)]
-                })
-                .collect(),
-        ),
-        (
-            WAIVER,
-            WAIVERS
-                .iter()
-                .map(|(members, _)| first(waiver(members)))
-                .collect(),
-        ),
-    ]
 }
 
 /// An access `acc` from the pin `pin` that lands on `nowhere`, which no

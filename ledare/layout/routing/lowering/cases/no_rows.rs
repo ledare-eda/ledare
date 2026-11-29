@@ -26,46 +26,7 @@ use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
 use statements_rust_proto::ledare::{Statement, TwoCuts, two_cuts};
 use tech::{LeastRows, Tech};
 
-use crate::first;
 use crate::request_testing::{descriptor, junction, object, pin, rect, request_pin, segment, via};
-
-const ARRAYS_BEFORE: &str = "ledare.layout.routing.lowering.arrays_before_test.LoweringTest.\
-                             test_a_via_ordered_beside_an_array_drawn_before_keeps_its_space";
-const OWN_NET: &str = "ledare.layout.routing.lowering.own_net_test.ProofTest.\
-                       test_a_fill_beside_the_piece_carries_its_joints_no_further";
-const UNHELD: &str = "ledare.layout.routing.lowering.completion_test.UnheldTest.\
-                      test_no_order_keeps_apart_a_shape_that_no_object_holds";
-const JUNCTION_EDGE: &str = "ledare.layout.routing.lowering.site_bounds_test.SolvedBoundsTest.\
-                             test_the_junctions_pads_set_the_edge";
-const LEAST_AREA: &str = "ledare.layout.routing.lowering.site_bounds_test.SolvedBoundsTest.\
-                          test_minimum_area_sets_the_run_between_two_choices";
-const MANY_MEMBERS: &str = "ledare.layout.routing.lowering.site_bounds_test.ManyMembersTest.\
-                            test_a_whole_group_stated_at_one_cut_grows_the_model_in_proportion";
-
-/// Each case here by its Python test's id, with its requests in their
-/// order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    vec![
-        (ARRAYS_BEFORE, vec![first(arrays_before().request)]),
-        (OWN_NET, vec![first(own_net().request)]),
-        (UNHELD, vec![first(unheld().request)]),
-        (
-            JUNCTION_EDGE,
-            junction_edges()
-                .into_iter()
-                .map(|(r, _)| first(r))
-                .collect(),
-        ),
-        (LEAST_AREA, vec![first(least_area())]),
-        (
-            MANY_MEMBERS,
-            COLLECTORS
-                .into_iter()
-                .map(|n| first(collected(n).request))
-                .collect(),
-        ),
-    ]
-}
 
 /// The net that both cases draw.
 pub const NET: &str = "n";
@@ -167,7 +128,8 @@ fn request_of(
 /// here: their extent their shapes', none where nothing is drawn. Of a
 /// layout that states no edge, pin or abutment, and lets the lowering
 /// widen, as each case here and native_access_cases' does; the parity
-/// gates hold what it builds to the Python's requests.
+/// gates held what it builds to the Python's requests until step 17
+/// deleted them.
 pub fn request_on(
     pdk: &str,
     module: Module,
