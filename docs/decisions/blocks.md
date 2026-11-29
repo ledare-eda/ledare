@@ -726,19 +726,20 @@ fixtures, which their MR compared; the layout's checks keep reading the
 layout's, which its action writes from the schematic that it draws. The
 circuit's action also writes the images of the circuit's nets under the
 schematic's pairs, `name_<pdk>_net_images.binpb`, a `NetImages`
-(ledare/circuit/net_images.proto), which Stick's checks read: they are
-`symmetry.partial`'s, as `Layout.state` reads them, so that one function defines
-them for the layout and the front end, and where the pairs are no symmetry the
-message holds none and says why, as `Layout.state` then reads none. *Rejected:*
-per-block Python binaries (`name_merged_parameters`, `name_parameters_encoder`,
-`name_requirements_check`) emitting `.txtpb` and re-encoding it to `.binpb`
-(every block built three Python binaries and parsed/re-encoded textproto twice,
-forcing Python into the critical path before native schematic, layout, and
-parameters-view actions); the layout's circuit for these programs (they would
-wait for the layout, and a layout drawn from a stick diagram would read what its
-own action writes); the images in a field of circuit.proto (every action that
-reads a circuit would rerun); the images computed in Rust from the pairs (two
-definitions of one function).
+(ledare/circuit/net_images.proto), from `symmetry::partial` for Stick's front
+end; where the pairs form no symmetry, the message holds none and says why. The
+drawing-time statement checks (`statements/state.rs`) compute the same map from
+the circuit with `symmetry::partial`, so that one function defines them for the
+layout and the front end, and likewise use no images when the pairs form no
+symmetry. *Rejected:* per-block Python binaries (`name_merged_parameters`,
+`name_parameters_encoder`, `name_requirements_check`) emitting `.txtpb` and
+re-encoding it to `.binpb` (every block built three Python binaries and
+parsed/re-encoded textproto twice, forcing Python into the critical path before
+native schematic, layout, and parameters-view actions); the layout's circuit for
+these programs (they would wait for the layout, and a layout drawn from a stick
+diagram would read what its own action writes); the images in a field of
+circuit.proto (every action that reads a circuit would rerun); the images
+computed in Rust from the pairs (two definitions of one function).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks from
 its target.** Every check of a block is a rule that builds its actions from the
@@ -1083,7 +1084,7 @@ layout in code is a procedural layout, ...", the user's direction "eventually
 eliminate most of the Python in Ledare, and only keep it as a block API surface
 when necessary" and decision 7 of proposals/done/procedural_layouts.md): pure by
 construction, as a schematic script, with the schematic scripts' conventions;
-the drawing step that lowers it, `Layout` and its finish, stays Ledare's Python,
+the drawing program that lowers and finishes it (`ledare/layout/draw`) is Rust,
 shared with a diagram.
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
@@ -1207,55 +1208,54 @@ agreed with the user, 2026-11-01).** Each block's parameters message has one
 repeated field, `single_cuts`, of `ledare.SingleCuts` (parameters.proto), each
 its nets, the reason and the vias that it names, if any, marked
 `(ledare.variant) = true`; the host finds the field by its type and states each
-before the script draws (procedural/host.rs, `parameters_statements`), as
-`layout.state(single_cuts(...))` would (lowering.md, "Single cuts"). A block on
-a stick diagram states them in its diagram instead, each item's reason in its
-exceptions file, and its layout's actions refuse parameters of it that state any
+before the script draws (procedural/host.rs, `parameters_statements`), as a
+`single_cuts` statement does (lowering.md, "Single cuts"). A block on a stick
+diagram states them in its diagram instead, each item's reason in its exceptions
+file, and its layout's actions refuse parameters of it that state any
 (routing.md, "A stick diagram states cuts in the forms of today's statements,
 ..."). A statement of vias, `at`, names them as the routing objects are named,
-which errors, explain and the lowering's report of the vias that it kept
-(`Layout._cuts_kept`) use: a picture's by its own names for its columns and
-lines (`via.E.sink1+3`, `sink1.f1.sd.access.5.via`), a diagram's and a script's
-by their own. Every other connection of its nets then holds two cuts, where a
-statement of a net whole accepts every single cut of the net for the few vias
-that can't take two (!332 gives the folded cascode's figures). Several
-statements of vias may name one net, each with its reason; a net stated whole
-and by its vias, a via named twice, and one whose mirror image isn't named too,
-as the lowering takes images alike, are refused, as is `at` on a layout that
-lowers no routing. A name decides which vias the lowering doesn't try, and an
-edit of a picture can move it: onto nothing, which `finish` refuses; onto a
-wire, a via of another net or one whose image isn't named, which the lowering
-refuses; or onto another via of the statement's nets, which then keeps one cut
-in the named one's place, under a reason that isn't its own, even where it could
-take two, and nothing reports it. The picture edit tool doesn't see a block's
-`at`. That is the cost of naming. The rows' contacts are no routing objects, so
-a net whose contacts keep one cut is stated whole. Which connections keep one
-cut is a fact of the layout that the sizes draw: inverter_x3 on sky130A keeps
-its gates' contacts single for its area, where the inverter at its own sizes
-keeps none, and a statement by PDK alone in the layout's code had the inverter
-draw those single too, for inverter_x3's needs (the review of !325). In the
-parameters, each variant states its own as it states its sizes: a block's
-parameter file per PDK, a `ledare_variant`'s values (`"single_cuts": [...]`,
-which replace the block's, `[]` none), a sweep's variant (sweeps.md, "Things to
-know"), and the redundant cuts' check holds each to its own. A sweep's size that
-leaves a new single cut so fails the check, naming the via, until the variant
-states it: the user's strict default working (verification.md, "The redundant
-cuts hold every connection to two cuts ..."). *Rejected:* a table by PDK in the
-layout's code, as !325 first had (above); a table by the variant's name (the
-layout doesn't know it, and a sweep's variants have none that a block could
-list); derived in the layout's code from the sizes (a rule per block of which
-sizes need which nets, which only drawing them finds, and which a sweep's sizes
-outrun); a field of each block's own type (one type of Ledare's lets the layout
-generator find and state it for every block alike). For the vias that keep one
-cut: a count per net, `at_most` (it accepts any single cuts up to the count
-wherever they stand, so a change that moves one from a via that can't take two
-to one that can passes, and it tells the lowering nothing of where not to make
-room); a via's position (every change of the sizes or of the solve moves it,
-where a name moves only with an edit of the picture); a glyph in the picture
-(the picture is one text for every PDK and variant, where which vias can't take
-two is a fact of each variant's sizes, as the statement is the parameters'); a
-cut layer, the check's item (`f1: via1` would still accept every single via1 of
-the net).
+which errors, explain and the lowering's report of the vias that it kept use: a
+picture's by its own names for its columns and lines (`via.E.sink1+3`,
+`sink1.f1.sd.access.5.via`), a diagram's and a script's by their own. Every
+other connection of its nets then holds two cuts, where a statement of a net
+whole accepts every single cut of the net for the few vias that can't take two
+(!332 gives the folded cascode's figures). Several statements of vias may name
+one net, each with its reason; a net stated whole and by its vias, a via named
+twice, and one whose mirror image isn't named too, as the lowering takes images
+alike, are refused, as is `at` on a layout that lowers no routing. A name
+decides which vias the lowering doesn't try, and an edit of a picture can move
+it: onto nothing, which `finish` refuses; onto a wire, a via of another net or
+one whose image isn't named, which the lowering refuses; or onto another via of
+the statement's nets, which then keeps one cut in the named one's place, under a
+reason that isn't its own, even where it could take two, and nothing reports it.
+The picture edit tool doesn't see a block's `at`. That is the cost of naming.
+The rows' contacts are no routing objects, so a net whose contacts keep one cut
+is stated whole. Which connections keep one cut is a fact of the layout that the
+sizes draw: inverter_x3 on sky130A keeps its gates' contacts single for its
+area, where the inverter at its own sizes keeps none, and a statement by PDK
+alone in the layout's code had the inverter draw those single too, for
+inverter_x3's needs (the review of !325). In the parameters, each variant states
+its own as it states its sizes: a block's parameter file per PDK, a
+`ledare_variant`'s values (`"single_cuts": [...]`, which replace the block's,
+`[]` none), a sweep's variant (sweeps.md, "Things to know"), and the redundant
+cuts' check holds each to its own. A sweep's size that leaves a new single cut
+so fails the check, naming the via, until the variant states it: the user's
+strict default working (verification.md, "The redundant cuts hold every
+connection to two cuts ..."). *Rejected:* a table by PDK in the layout's code,
+as !325 first had (above); a table by the variant's name (the layout doesn't
+know it, and a sweep's variants have none that a block could list); derived in
+the layout's code from the sizes (a rule per block of which sizes need which
+nets, which only drawing them finds, and which a sweep's sizes outrun); a field
+of each block's own type (one type of Ledare's lets the layout generator find
+and state it for every block alike). For the vias that keep one cut: a count per
+net, `at_most` (it accepts any single cuts up to the count wherever they stand,
+so a change that moves one from a via that can't take two to one that can
+passes, and it tells the lowering nothing of where not to make room); a via's
+position (every change of the sizes or of the solve moves it, where a name moves
+only with an edit of the picture); a glyph in the picture (the picture is one
+text for every PDK and variant, where which vias can't take two is a fact of
+each variant's sizes, as the statement is the parameters'); a cut layer, the
+check's item (`f1: via1` would still accept every single via1 of the net).
 
 **Where one picture draws a block on both PDKs, its tap rows go on both; where
 each PDK has a picture of its own, a tap row goes only on the PDK that needs it;
@@ -3803,27 +3803,27 @@ between the second's rows that inverter_x3 has there ("The inverter draws a well
 tap between its rows where its parameters ask, ..."). `vdd`'s strap keeps the
 input's column from running beside the output's: in the extraction they couple
 0.10 fF on sky130A and 0.05 fF on gf180mcuD. The taps' rails go on to the left
-and right edges, which keep the boundary rule (`Layout.abut`) so that a parent
-may abut the cell there. None does yet: the buffer's row of cells places its
-stages by the spaces between their shapes, and the margins cost 0.26 µm of the
-cell's width on sky130A and 1.26 µm on gf180mcuD, for the buffer's port, which
-is to abut them. Each supply has a strap from the bottom edge to the top, its
-one pin: a parent's wire lands on every pin of a net at one height, and the
-rails of two stages of different sizes stand at different heights. *Rejected:*
-the input at the bottom edge and the output at the top (the input's pin is
-shorter and the buffer 0.4 to 0.9 % faster after layout, but its stages' pins
-overlap only from a second stage 3.0 times as wide as the first on sky130A and
-2.25 times on gf180mcuD, and the input runs beside the output's column over the
-NMOS: 0.17 and 0.12 fF, the inverter 0.4 and 0.8 % slower); both at the bottom
-(no size joins: the overlap is under the first's NMOS drain, where `vss`'s and
-the input's wires already are); both at the top with the input's column beside
-the output's (0.29 and 0.24 fF; the inverter 1.8 and 2.0 % and the buffer 1.2 to
-1.5 % slower after layout); the input at the left edge and the output at the
-right (a parent's wire joins pins where they overlap in height, and side pins
-would stand at each stage's own gates' and drains' heights); the rails as pins
-too (the buffer's Python `connect` couldn't join its supplies); the cell without
-margins at its sides (abutted, two inverters' straps would stand 0.07 µm apart
-on sky130A, where `m3` needs 0.3 µm).
+and right edges, which keep the boundary rule (`abut`) so that a parent may abut
+the cell there. None does yet: the buffer's row of cells places its stages by
+the spaces between their shapes, and the margins cost 0.26 µm of the cell's
+width on sky130A and 1.26 µm on gf180mcuD, for the buffer's port, which is to
+abut them. Each supply has a strap from the bottom edge to the top, its one pin:
+a parent's wire lands on every pin of a net at one height, and the rails of two
+stages of different sizes stand at different heights. *Rejected:* the input at
+the bottom edge and the output at the top (the input's pin is shorter and the
+buffer 0.4 to 0.9 % faster after layout, but its stages' pins overlap only from
+a second stage 3.0 times as wide as the first on sky130A and 2.25 times on
+gf180mcuD, and the input runs beside the output's column over the NMOS: 0.17 and
+0.12 fF, the inverter 0.4 and 0.8 % slower); both at the bottom (no size joins:
+the overlap is under the first's NMOS drain, where `vss`'s and the input's wires
+already are); both at the top with the input's column beside the output's (0.29
+and 0.24 fF; the inverter 1.8 and 2.0 % and the buffer 1.2 to 1.5 % slower after
+layout); the input at the left edge and the output at the right (a parent's wire
+joins pins where they overlap in height, and side pins would stand at each
+stage's own gates' and drains' heights); the rails as pins too (the buffer's
+Python `connect` couldn't join its supplies); the cell without margins at its
+sides (abutted, two inverters' straps would stand 0.07 µm apart on sky130A,
+where `m3` needs 0.3 µm).
 
 **The inverter draws a well tap between its rows where its parameters ask, which
 inverter_x3 does on sky130A, so that its PMOS has a tap on each side.**

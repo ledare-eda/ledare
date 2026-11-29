@@ -212,16 +212,15 @@ stacks); implementing routing techniques before their own steps.
 
 **A dummy switch is a device of the schematic that `DummySwitch` names with its
 switch, its node and its ratio; validation holds its nets, clocks and width, and
-`Layout.finish` holds it beside its switch.** A dummy switch cancels a clocked
-switch's charge injection and clock feedthrough, as practitioners use it: a
-MOSFET whose drain and source are both on one of the switch's nodes, gated by
-the complement of the switch's clock, takes from that node as it turns on the
-charge that the switch pushes into it as it turns off. The technique and its
-device are a "dummy switch"; "the dummy" stands for one only beside its named
-switch, as the statement's fields and messages pair them ("the dummy and its
-switch"); and it never takes the words of the rows' dummies
-(`row(..., dummies=n)`, `EndDummies`, the matching test's "dummies"), whose
-gates are on the bulk.
+`finish` holds it beside its switch.** A dummy switch cancels a clocked switch's
+charge injection and clock feedthrough, as practitioners use it: a MOSFET whose
+drain and source are both on one of the switch's nodes, gated by the complement
+of the switch's clock, takes from that node as it turns on the charge that the
+switch pushes into it as it turns off. The technique and its device are a "dummy
+switch"; "the dummy" stands for one only beside its named switch, as the
+statement's fields and messages pair them ("the dummy and its switch"); and it
+never takes the words of the rows' dummies (`row(..., dummies=n)`, `EndDummies`,
+the matching test's "dummies"), whose gates are on the bulk.
 
 - The dummy is simulated before layout and after it, as any device, so the
   schematic draws it, and the spec's simulations reward it (the voltage check's
@@ -276,13 +275,15 @@ gates are on the bulk.
   states alone, naming both ports and the statement that the other lacks, and
   one that names a third port as its own complement.
 
-- `Layout.finish` checks, from the drawn cell, whatever drew it, that each group
-  of a dummy's fingers, those joined one to the next by its node's diffusion,
-  has a finger beside one of its switch's, the region between them of the node's
-  diffusion where both fingers are (`stray_dummy_switches`,
-  layout/techniques.py): so that the dummy's clock edge reaches it when the
-  switch's reaches the switch, and the dummy adds little junction to the node. A
-  dummy that a layout can't put there fails to draw, as an undummied row does.
+- `finish` checks, from the drawn cell, whatever drew it, that each group of a
+  dummy's fingers, those joined one to the next by its node's diffusion, has a
+  finger beside one of its switch's, the region between them of the node's
+  diffusion where both fingers are
+  (`techniques::dummy_switches::stray_dummy_switches`,
+  `layout/finish/dummy_switches.rs`): so that the dummy's clock edge reaches it
+  when the switch's reaches the switch, and the dummy adds little junction to
+  the node. A dummy that a layout can't put there fails to draw, as an undummied
+  row does.
 
 *Rejected:* a statement in the rows only (the schematic must have the device,
 for the spec to simulate and reward it); a part type for the dummy (a part in a
