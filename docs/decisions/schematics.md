@@ -1504,21 +1504,22 @@ evaluates its `require`s first, with the formulas that they read, and one that
 fails any stops there, its errors those `require`s and any formula's that one
 reads, never the other formulas', the parts', the geometry's or the module's,
 which are what a `require` exists to prevent, so a variant that the Python
-refused with one error is refused with one. A file has no comments, as a GUI is
-to edit it and print it back: a note is a `doc`, optional, the last keyword, of
-`schematic`, a port, a part, a wire, a label, or an intent, and prose, a `doc`
-and a `why`, is the bench format's (specs.md, "A long prose string is printed as
-a `"""` block, ..."). It has one canonical text, which `schi_fmt` writes from
-its shape alone, as `stick_fmt` does, and `//:format.check` holds every file to
-it. *Rejected:* the front ends sharing the reading of a word's arguments (one
-reads Starlark's values as a script runs, the other a typed tree with formulas,
-and their errors stand at other places); every `require` evaluated beside the
+refused with one error is refused with one. The document keeps its file comment
+(routing.md, "Stick diagrams, drawn schematics, benches and specs keep leading
+`#` lines ..."). A note is a `doc`, optional, the last keyword, of `schematic`,
+a port, a part, a wire, a label, or an intent, and prose, a `doc` and a `why`,
+is the bench format's (specs.md, "A long prose string is printed as a `"""`
+block, ..."). It has one canonical text, which `schi_fmt` writes from its shape
+alone, as `stick_fmt` does, and `//:format.check` holds every file to it.
+*Rejected:* the front ends sharing the reading of a word's arguments (one reads
+Starlark's values as a script runs, the other a typed tree with formulas, and
+their errors stand at other places); every `require` evaluated beside the
 formulas and the parts, as at first (the resistor preamplifier's
 `tail_ratio = 0` was refused four times, its `require` and a `//` by zero at
 both replica formulas and a `copies` of 0 at M0, which the `require` guards);
-comments (the formatter couldn't keep them in place); a test of each block that
-holds its file to its canonical text, as a bench's (`//:format.check` holds it,
-as it holds a stick diagram).
+comments alongside entries (the formatter couldn't keep them in place); a test
+of each block that holds its file to its canonical text, as a bench's
+(`//:format.check` holds it, as it holds a stick diagram).
 
 **A `.schi` file reads the fields of its parameters that it names, and no
 other.** Each formula and path reads its own field of the variant's parameters,

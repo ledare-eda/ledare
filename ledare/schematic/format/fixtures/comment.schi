@@ -1,4 +1,4 @@
-# A schematic with a comment, which a doc replaces.
+# A schematic whose inline comment should be a doc.
 schematic(
     ports = [
         inp("a"),  # the input

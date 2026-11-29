@@ -16,8 +16,8 @@
 // An entry's doc, `doc = "..."` in its file, or a `"""` block of prose read
 // as its words, describes it: free text that a reader or a GUI shows beside
 // it, without meaning; empty where it has none, and never blank. A block's
-// paragraphs are held apart by "\n\n" (prose.rs). A file has no comments,
-// which no model could keep.
+// paragraphs are held apart by "\n\n" (prose.rs). The leading comment lines
+// are kept in the file comment, without their '#' markers or separator spaces.
 //
 // A file's formulas, bound at its top, are kept in its order too, as a
 // formula reads those above it: each a name for a value, an expression's,
@@ -130,6 +130,9 @@ message Conditions {
 // ---------------------------------------------------------------------------
 
 message Bench {
+  // Its leading comment lines, each without its '#' marker, separator space,
+  // line break or trailing horizontal whitespace.
+  repeated string file_comment = 4;
   // Its formulas of values, in the order of their bindings.
   repeated Formula formulas = 3;
   // Its testbenches, by name, in the order of their bindings.
@@ -402,6 +405,9 @@ message ConditionOverride {
 // ---------------------------------------------------------------------------
 
 message Spec {
+  // Its leading comment lines, each without its '#' marker, separator space,
+  // line break or trailing horizontal whitespace.
+  repeated string file_comment = 8;
   // Its formulas, of values and of conditions, in the order of their
   // bindings.
   repeated Formula formulas = 7;

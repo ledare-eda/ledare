@@ -74,10 +74,7 @@ n = p().fingers
 ^^^^^^^^^^^^^^^
 
 == comment.schi
-comment.schi:1:1: a comment: a `.schi` file has none, as the formatter couldn't keep it in place; a note is a `doc`, which stays with its entry
-# A schematic with a comment, which a doc replaces.
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-comment.schi:4:20: a comment: a `.schi` file has none, as the formatter couldn't keep it in place; a note is a `doc`, which stays with its entry
+comment.schi:4:20: a comment: `#` lines belong at the top of a `.schi` file; a note is a `doc`, which stays with its entry
         inp("a"),  # the input
                    ^^^^^^^^^^^
 

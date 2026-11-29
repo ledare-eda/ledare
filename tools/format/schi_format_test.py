@@ -67,27 +67,28 @@ class SchiFormatTest(unittest.TestCase):
 
     def test_check_and_fix(self) -> None:
         file = self.root / "block.schi"
-        file.write_text(_SOURCE)
+        source = "#Reference schematic\n" + _SOURCE
+        file.write_text(source)
         (self.root / "other.stk").write_text(_SOURCE)
         result = self._run("check")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("block.schi (formatted)", result.stdout)
-        self.assertEqual(file.read_text(), _SOURCE)
+        self.assertEqual(file.read_text(), source)
 
         result = self._run("fix")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(file.read_text(), _FORMATTED)
+        self.assertEqual(file.read_text(), "# Reference schematic\n\n" + _FORMATTED)
         self.assertEqual((self.root / "other.stk").read_text(), _SOURCE)
         self.assertEqual(self._run("check").returncode, 0)
 
     def test_a_text_that_does_not_read(self) -> None:
         file = self.root / "broken.schi"
-        source = "# a comment\n" + _FORMATTED
+        source = _FORMATTED.replace("schematic(\n", "schematic(  # a comment\n", 1)
         file.write_text(source)
         for mode in ["check", "fix"]:
             result = self._run(mode, str(file))
             self.assertEqual(result.returncode, 1)
-            self.assertIn("broken.schi:1:1: a comment", result.stderr)
+            self.assertIn("broken.schi:1:13: a comment", result.stderr)
             self.assertEqual(file.read_text(), source)
 
 

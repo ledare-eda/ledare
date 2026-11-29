@@ -319,14 +319,15 @@ impl<'t> Reader<'t> {
     }
 
     fn read(mut self) -> Result<Document, Vec<Diagnostic>> {
+        let (file_comment, comment_end) = file_format::read_file_comment(self.text);
         let parsed = parse_unchecked_source(self.text, PySourceType::Python);
         for token in parsed.tokens().iter() {
-            if token.kind() == TokenKind::Comment {
+            if token.kind() == TokenKind::Comment && token.range().start().to_usize() >= comment_end
+            {
                 self.error(
                     span(token.range()),
-                    "a comment: a stick diagram has none, as the formatter couldn't keep it \
-                     in place; a note is a `why`, which stays with its entry, or a docstring, \
-                     the file's or a subcell's",
+                    "a comment: `#` lines belong at the top of a stick diagram; a note is a `why`, \
+                     which stays with its entry, or a docstring, the file's or a subcell's",
                 );
             }
         }
@@ -473,6 +474,7 @@ impl<'t> Reader<'t> {
             let globals = self.closure(names);
             Ok(Document {
                 schema: Arc::new(self.schema.clone()),
+                file_comment,
                 note,
                 formulas,
                 subcells,

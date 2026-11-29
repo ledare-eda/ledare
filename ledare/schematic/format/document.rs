@@ -16,10 +16,12 @@ pub use schematic_words::{DeviceWord, GroupWord, NetWord, PairWord, PortWord, Pr
 
 use formulas::Expr;
 
-/// A `.schi` file that reads: its named formulas, in order, and its
-/// schematic.
+/// A `.schi` file that reads: its file comment, its named formulas, in order,
+/// and its schematic.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
+    /// The leading comment lines without their `#` markers or separator spaces.
+    pub file_comment: Vec<String>,
     /// The formulas bound at the top of the file, `name = formula`.
     pub formulas: Vec<Binding>,
     /// `schematic(...)`.

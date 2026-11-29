@@ -300,13 +300,14 @@ impl<'t> Reader<'t> {
     }
 
     fn read(mut self) -> Result<Document, Vec<Diagnostic>> {
+        let (file_comment, comment_end) = file_format::read_file_comment(self.text);
         let parsed = parse_unchecked_source(self.text, PySourceType::Python);
         for token in parsed.tokens().iter() {
             match token.kind() {
-                TokenKind::Comment => self.error(
+                TokenKind::Comment if token.range().start().to_usize() >= comment_end => self.error(
                     span(token.range()),
-                    "a comment: a `.schi` file has none, as the formatter couldn't keep it in \
-                     place; a note is a `doc`, which stays with its entry",
+                    "a comment: `#` lines belong at the top of a `.schi` file; a note is a `doc`, \
+                     which stays with its entry",
                 ),
                 TokenKind::Identifier => {
                     if let Some(why) = identifier_refusal(&self.text[token.range()]) {
@@ -389,6 +390,7 @@ impl<'t> Reader<'t> {
         }
         match schematic {
             Some(schematic) if self.diagnostics.is_empty() => Ok(Document {
+                file_comment,
                 formulas,
                 schematic,
             }),

@@ -6,13 +6,12 @@ package(default_visibility = ["//ledare:users"])
 
 # The crate `file_format`: what the front ends of Ledare's formats share, a
 # message's fields as its descriptor declares them, a `ledare.Length` in nm,
-# a name as Python reads one, and a message rendered at its place in a text
-# (proposals/done/procedural_schematics.md, "What the front ends share (2a)").
-# Stick's front end and a procedural schematic's host depend on it; it
-# depends on neither, nor on their parsers.
+# a name as Python reads one, a message rendered at its place in a text,
+# and leading file comments. It depends on no front end or parser.
 rust_library(
     name = "file_format",
     srcs = [
+        "comment.rs",
         "fields.rs",
         "fields_tests.rs",
         "length.rs",

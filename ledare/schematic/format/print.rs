@@ -56,7 +56,7 @@ pub fn print(document: &Document) -> String {
     lines.extend(fmt(&schematic(&document.schematic), "", "", "", true));
     let mut text = lines.join("\n");
     text.push('\n');
-    text
+    file_format::with_file_comment(&document.file_comment, text)
 }
 
 /// The canonical text of `entry`, one intent of a file's `intents`, as

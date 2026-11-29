@@ -67,10 +67,10 @@ at a sum of conditions, and adds its wiring's coupling into its bias,
 [ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
 [decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
 
-A file is written in Python's syntax, without comments: a bench binds its
-formulas and then its fixtures at its top and then calls `bench(...)`, and a
-spec binds its formulas and then calls `spec(...)` (below). Its words, keywords
-and names follow Stick's rule
+A file is written in Python's syntax. It starts with an optional
+[file comment](#file-comments). A bench then binds its formulas and fixtures and
+calls `bench(...)`. A spec binds its formulas and calls `spec(...)`. Its words,
+keywords and names follow Stick's rule
 ([stick_format.md, Words, keywords and names](stick_format.md#words-keywords-and-names)):
 
 - A word of the format stands only before `(`, always with its brackets, and
@@ -712,13 +712,18 @@ naming where the bench reads it:
 current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()["iin"] at the bench's 27:47, and its conditions don't sweep iin: sweep it in them, as sweep("iin", ...), or measure an instance that reads none
 ```
 
-## Docs, not comments
+## File comments
 
-A file has no comments: a GUI edits the model and prints it back, and a comment,
-outside the model, can't survive that. A note is the `doc` of the entry that it
-describes, `doc = "..."`, which the model keeps, a GUI shows and edits beside
-its entry, and a printer writes. A note about the file as a whole goes in the
-block's README.
+A bench or spec can begin with a [file comment](stick_format.md#file-comments).
+The model stores its leading `#` lines and the formatter writes them back in
+order, unwrapped, with one blank line after them. Comments after the first
+statement starts are refused.
+
+## Entry documentation
+
+A note is the `doc` of the entry that it describes, `doc = "..."`. The model
+keeps the note, a GUI shows and edits it beside its entry, and the printer
+writes it back.
 
 - An entry takes a `doc`: in a bench, `fixture(...)`, each element's word
   (`dut`, `vsource`, `isource`, `resistor`, `capacitor`, `inductor`, `driver`)
@@ -785,9 +790,9 @@ A form of an earlier version of the format is refused with what to write now:
 `parameters.bias_current` with `p().bias_current`, a fixture named by a string
 with its name, `open_loop(common_mode = ...)` with
 `testbench(open_loop, common_mode = ...)`, `bench.offset` with `bench().offset`,
-`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, and a comment with
-`doc = "..."`. A formula's errors stand where it reads what it can't, or at its
-name where it is bound twice, or read nowhere:
+`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, and an entry's
+comment with `doc = "..."`. A formula's errors stand where it reads what it
+can't, or at its name where it is bound twice or read nowhere.
 
 ```text
 ota_low_offset.spec:2:1: the formula gradient_budget is read nowhere: read it, or remove it
@@ -810,18 +815,20 @@ checks them; both take paths after `--`. A file whose shape doesn't read is left
 as it is, and its diagnostics fail both. A block's format test holds its files
 to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
 
-- Lines up to 100 characters. A call, list or dict that fits on one line is on
-  one line, else it is broken after its opening bracket with one element per
-  line and a trailing comma. `fixture(...)`, `bench(...)`, `spec(...)` and
+- The [file comment](#file-comments) first, with its lines unwrapped.
+
+- Other lines are up to 100 characters. A call, list or dict stays on one line
+  where it fits. Longer ones break after the opening bracket with one element
+  per line and a trailing comma. `fixture(...)`, `bench(...)`, `spec(...)` and
   `test(...)` are always broken, and so are the dicts `elements`,
   `measurements`, `dc_states`, `activities` and `tests`, and the geometry lists
   `wires` and `labels`; a test's `measures` and `expect` stay on one line where
   they fit.
 
-- A file's formulas come first, one to a line, and a blank line after them, as
-  Stick writes a diagram's; then a bench's fixtures, each bound to its name and
-  followed by a blank line, then `bench(...)`; a spec's `spec(...)` follows its
-  formulas.
+- A file's formulas follow the file comment, one to a line, and a blank line
+  after them, as Stick writes a diagram's; then a bench's fixtures, each bound
+  to its name and followed by a blank line, then `bench(...)`; a spec's
+  `spec(...)` follows its formulas.
 
 - A formula that doesn't fit on its line is broken before its outermost
   operators, as an expression is, in parentheses, which a statement at the top

@@ -16,7 +16,7 @@
 //! which names this file, so they can't come first here; the runner's
 //! planning checks the whole source, at its places, in every spec check. It
 //! writes the file with its bench and its spec each the canonical text of
-//! what the spec's hooks read, and no types, marked as hooks
+//! what the spec's hooks read, with no file comments or types, marked as hooks
 //! (`DataSpec.hooks`):
 //!
 //! - of the spec, its DC states and activities, without their docs, its
@@ -123,11 +123,12 @@ fn kept_formulas(formulas: &[Formula], mut read: BTreeSet<String>) -> Vec<Formul
 }
 
 /// What `spec`'s hooks read of it and of `bench`: the spec's hooks and
-/// reasons, and the bench's fixtures that they use, without docs and with
-/// geometry fixtures stripped of coordinates, orientations and wires into
-/// canonical pin-label form, each with the formulas that it reads.
+/// reasons, and the bench's fixtures that they use, without file comments or
+/// docs and with geometry fixtures stripped of coordinates, orientations and
+/// wires into canonical pin-label form, each with the formulas that it reads.
 fn hooks(bench: &Bench, spec: &Spec) -> Result<(Bench, Spec), Vec<Diagnostic>> {
     let mut hooked = spec.clone();
+    hooked.file_comment.clear();
     hooked.tests.clear();
     for state in &mut hooked.dc_states {
         state.doc.clear();
@@ -168,6 +169,7 @@ fn hooks(bench: &Bench, spec: &Spec) -> Result<(Bench, Spec), Vec<Diagnostic>> {
     hooked.formulas = kept_formulas(&spec.formulas, read);
 
     let mut fixtures = bench.clone();
+    fixtures.file_comment.clear();
     fixtures.measurements.clear();
     fixtures
         .fixtures
@@ -523,6 +525,10 @@ spec(
     fn an_edit_of_what_no_hook_reads_leaves_them() {
         let hooked = texts(BENCH, SPEC);
         for (bench, spec) in [
+            (
+                format!("# Reference test conditions\n{BENCH}"),
+                format!("# Reference test conditions\n{SPEC}"),
+            ),
             (
                 BENCH.replace("The supply's current.", "Another."),
                 SPEC.to_string(),

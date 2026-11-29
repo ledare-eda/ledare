@@ -181,14 +181,14 @@ fn the_top_binds_formulas_then_fixtures_then_one_call() {
             "bench:1:1: ｉｆ reads as if, one of Python's own words, which no name can be: name it otherwise"
         ]
     );
-    // A formula has no doc, and a file no comment.
+    // A formula has neither a doc nor an inline comment.
     assert_eq!(
         diagnostics(
             &bench_of("half = condition().vdd / 2  # the reference\n\n", &[]),
             SPEC
         ),
         [
-            "bench:1:29: a comment: a bench or a spec has none, as a GUI that edits its model couldn't keep it; a note is a doc = \"...\" on the entry that it describes, or, of the file as a whole, in the block's README"
+            "bench:1:29: a comment: `#` lines belong at the top of a bench or spec; a note is a doc = \"...\" on the entry that it describes"
         ]
     );
     // Its expression converts where it is read.

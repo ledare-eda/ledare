@@ -430,11 +430,15 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
 }
 
 #[test]
-fn a_comment_is_refused_where_it_stands() {
-    let comment = "a comment: a bench or a spec has none, as a GUI that edits its model couldn't keep it; a note is a doc = \"...\" on the entry that it describes, or, of the file as a whole, in the block's README";
+fn a_comment_outside_the_file_comment_is_refused_where_it_stands() {
+    let comment = "a comment: `#` lines belong at the top of a bench or spec; a note is a doc = \"...\" on the entry that it describes";
+    let bench = BENCH.trim_end();
     assert_eq!(
-        diagnostics(&format!("# A buffer's bench.\n{BENCH}"), SPEC),
-        [format!("bench:1:1: {comment}")]
+        diagnostics(
+            &format!("# A buffer's bench.\n{bench}\n# A trailing comment.\n"),
+            SPEC
+        ),
+        [format!("bench:{}:1: {comment}", bench.lines().count() + 2)]
     );
     assert_eq!(
         bench_with("ground = \"vss\",", "ground = \"vss\",  # its ground"),
@@ -3300,6 +3304,34 @@ fn an_integer_parameter_is_held_to_its_fields_range() {
         Some("from 0 to 4294967295, not -1".to_string())
     );
     assert_eq!(uint32.refusal(7.0), None);
+}
+
+#[test]
+fn a_model_refuses_file_comment_entries_that_do_not_round_trip() {
+    let mut bench = read_bench(BENCH).unwrap();
+    let mut spec = read_spec(SPEC).unwrap();
+    let schema = schema();
+    for line in [
+        " Header\nextra = 1",
+        " Header\rextra = 1",
+        " Header ",
+        " Header\t",
+        " Header\x0c",
+    ] {
+        bench.file_comment = vec![" First line".to_string(), line.to_string()];
+        spec.file_comment = bench.file_comment.clone();
+        let diagnostics = check(&bench, &spec, &schema);
+        let expected =
+            "file_comment entry 2 must be a single line without trailing horizontal whitespace";
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+        for file in [File::Bench, File::Spec] {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.file == file && d.message == expected)
+            );
+        }
+    }
 }
 
 #[test]

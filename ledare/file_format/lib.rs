@@ -3,7 +3,8 @@
 //! (proposals/done/procedural_schematics.md, "What the front ends share (2a)").
 //!
 //! It depends on neither front end, nor on a parser of theirs, so that each
-//! takes from it only how a block's parameters read and how an error shows.
+//! takes from it how a block's parameters read, how an error shows, and how
+//! a file comment reads and prints.
 //!
 //! - [`fields`] lists a message's fields as its descriptor declares them, with
 //!   two answers taken from the raw `FileDescriptorProto` where buffa answers
@@ -20,11 +21,13 @@
 
 #![deny(missing_docs)]
 
+mod comment;
 mod fields;
 mod length;
 mod name;
 mod render;
 
+pub use comment::{is_file_comment_line, read_file_comment, with_file_comment};
 pub use fields::{Field, fields};
 pub use length::{LengthError, length_nm};
 pub use name::{is_identifier, is_name};
