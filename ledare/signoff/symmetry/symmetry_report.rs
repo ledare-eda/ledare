@@ -41,7 +41,6 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 
 use std::rc::Rc;
@@ -50,15 +49,42 @@ use buffa::Message;
 use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::{Request, request};
 use circuit_rust_proto::ledare::Package;
-use python_format::repr;
+use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, write};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
-const USAGE: &str = "usage: symmetry_report report --circuit CIRCUIT --pdk PDK --descriptor \
-                     DESCRIPTOR --readings READINGS --report REPORT [--calibration CALIBRATION \
-                     --asked ASKED [--plan]]";
+/// The program's command and its options.
+const SYMMETRY: Program = Program {
+    commands: &["report"],
+    options,
+};
+
+/// No help; each stored option once (the flag may be given again).
+const STYLE: Style = Style {
+    help: Help::None,
+    stored: Stored::Once,
+};
+
+/// `report`'s options: the circuit, the PDK by its name, a text, not
+/// empty, and its descriptor's file, the readings and where the report
+/// goes; the calibration's answers so far and where its next requests go,
+/// together; and the planner's flag, within them, as the planner asks the
+/// calibration. The files paths.
+fn options(_: &str) -> Vec<Option_> {
+    let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
+    vec![
+        path("--circuit", true),
+        Option_::stored("--pdk", true).nonempty(),
+        path("--descriptor", true),
+        path("--readings", true),
+        path("--report", true),
+        path("--calibration", false).together("calibration"),
+        path("--asked", false).together("calibration"),
+        Option_::flag("--plan").within("calibration"),
+    ]
+}
 
 /// The command line's files and the PDK's name; and, of readings built in
 /// process, the calibration's answers so far, where its next requests go,
@@ -75,127 +101,21 @@ struct Given {
     plan: bool,
 }
 
-/// Whether `value`, the token after an option, is an option itself, as
-/// argparse takes it: one that begins with "-", but "-" alone and a
-/// negative number.
-fn optional(value: &[u8]) -> bool {
-    let negative = value.len() > 1
-        && value[1..].iter().all(|b| b.is_ascii_digit() || *b == b'.')
-        && value[1..].iter().filter(|b| **b == b'.').count() <= 1
-        && value[1..].iter().any(u8::is_ascii_digit);
-    value.first() == Some(&b'-') && value.len() > 1 && !negative
-}
-
-/// The `report` command's options of `argv`, each `--name=value` or
-/// `--name value`, all required; a path any bytes, as argparse took them,
-/// and the PDK's name words. Why not, in argparse's words.
-fn arguments(argv: &[OsString]) -> Result<Given, String> {
-    let mut given = argv.iter();
-    match given.next().map(|a| a.to_str()) {
-        Some(Some("report")) => {}
-        Some(other) => {
-            return Err(format!(
-                "no command {}; the command is report",
-                repr(other.unwrap_or("\u{fffd}"))
-            ));
-        }
-        None => return Err("the command is report".to_string()),
-    }
-    let mut found = Given::default();
-    let mut seen: Vec<&'static str> = Vec::new();
-    while let Some(argument) = given.next() {
-        let bytes = argument.as_bytes();
-        // A flag, which takes no value, as argparse's `store_true`.
-        if bytes == b"--plan" {
-            found.plan = true;
-            continue;
-        }
-        if let Some(value) = bytes.strip_prefix(b"--plan=") {
-            return Err(format!(
-                "argument --plan: ignored explicit argument {:?}",
-                String::from_utf8_lossy(value)
-            ));
-        }
-        let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
-            Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
-            None => {
-                // An option's operand that is an option itself, which
-                // argparse doesn't take as one.
-                let value = given
-                    .next()
-                    .filter(|value| !optional(value.as_bytes()))
-                    .ok_or_else(|| {
-                        format!(
-                            "argument {}: expected one argument",
-                            String::from_utf8_lossy(bytes)
-                        )
-                    })?;
-                (bytes, value.clone())
-            }
-        };
-        let option: &'static str = match name {
-            b"--circuit" => {
-                found.circuit = PathBuf::from(value);
-                "--circuit"
-            }
-            b"--pdk" => {
-                found.pdk = value
-                    .into_string()
-                    .map_err(|_| "argument --pdk: not UTF-8".to_string())?;
-                "--pdk"
-            }
-            b"--descriptor" => {
-                found.descriptor = PathBuf::from(value);
-                "--descriptor"
-            }
-            b"--readings" => {
-                found.readings = PathBuf::from(value);
-                "--readings"
-            }
-            b"--report" => {
-                found.report = PathBuf::from(value);
-                "--report"
-            }
-            b"--calibration" => {
-                found.calibration = Some(PathBuf::from(value));
-                "--calibration"
-            }
-            b"--asked" => {
-                found.asked = Some(PathBuf::from(value));
-                "--asked"
-            }
-            other => {
-                return Err(format!(
-                    "unrecognized argument: {}",
-                    String::from_utf8_lossy(other)
-                ));
-            }
-        };
-        seen.push(option);
-    }
-    let missing: Vec<&str> = [
-        "--circuit",
-        "--pdk",
-        "--descriptor",
-        "--readings",
-        "--report",
-    ]
-    .into_iter()
-    .filter(|name| !seen.contains(name))
-    .collect();
-    if !missing.is_empty() {
-        return Err(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        ));
-    }
-    if found.calibration.is_some() != found.asked.is_some() {
-        return Err("--calibration and --asked go together".to_string());
-    }
-    if found.plan && found.calibration.is_none() {
-        return Err("--plan asks the calibration: it goes with --calibration".to_string());
-    }
-    Ok(found)
+/// The `report` command's options of `argv`, as the sign-off programs'
+/// parser reads them (`signoff_command`); why not, its two lines.
+fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
+    let given = parse_with("symmetry_report", SYMMETRY, STYLE, argv)?;
+    let path = |name: &str| given.path(name).map(PathBuf::from);
+    Ok(Given {
+        circuit: path("--circuit").unwrap_or_default(),
+        pdk: given.one("--pdk").to_string(),
+        descriptor: path("--descriptor").unwrap_or_default(),
+        readings: path("--readings").unwrap_or_default(),
+        report: path("--report").unwrap_or_default(),
+        calibration: path("--calibration"),
+        asked: path("--asked"),
+        plan: given.given("--plan"),
+    })
 }
 
 /// The answers of `asked`, as the comparison takes them; a RuntimeError's
@@ -345,9 +265,8 @@ fn main() {
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
     let given = match arguments(&argv) {
         Ok(given) => given,
-        Err(why) => {
-            eprintln!("{USAGE}");
-            eprintln!("symmetry_report: error: {why}");
+        Err(refused) => {
+            eprint!("{}", refused.printed());
             std::process::exit(2);
         }
     };
@@ -369,73 +288,122 @@ mod tests {
         words.iter().map(OsString::from).collect()
     }
 
+    const USAGE: &str = "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
+                         --descriptor=DESCRIPTOR --readings=READINGS --report=REPORT \
+                         [--calibration=CALIBRATION --asked=ASKED [--plan]]\n";
+
+    /// The two lines of a refused command line, its usage and why.
+    fn why(argv: &[OsString]) -> String {
+        arguments(argv).unwrap_err().printed()
+    }
+
+    fn error(words: &str) -> String {
+        format!("{USAGE}symmetry_report report: error: {words}\n")
+    }
+
+    const FILES: [&str; 6] = [
+        "report",
+        "--circuit=c",
+        "--pdk=p",
+        "--descriptor=d",
+        "--readings=r",
+        "--report=o",
+    ];
+
     #[test]
-    fn an_option_is_no_option_s_operand() {
-        // argparse's refusal, of `--circuit --pdk --pdk=gf180mcuD`, which
-        // took the first `--pdk` as the circuit's file.
+    fn its_command_line_is_read_strictly() {
+        let found = arguments(&argv(&FILES)).unwrap();
         assert_eq!(
-            arguments(&argv(&[
-                "report",
-                "--circuit",
-                "--pdk",
-                "--pdk=gf180mcuD",
-                "--descriptor=d",
-                "--readings=r",
-                "--report=o",
-            ])),
-            Err("argument --circuit: expected one argument".to_string())
+            found,
+            Given {
+                circuit: PathBuf::from("c"),
+                pdk: "p".to_string(),
+                descriptor: PathBuf::from("d"),
+                readings: PathBuf::from("r"),
+                report: PathBuf::from("o"),
+                calibration: None,
+                asked: None,
+                plan: false,
+            }
         );
-        // A path of "-", and a negative number, are operands.
-        let found = arguments(&argv(&[
-            "report",
-            "--circuit",
-            "-",
-            "--pdk",
-            "-1.5",
-            "--descriptor=d",
-            "--readings=r",
-            "--report=o",
-        ]))
-        .unwrap();
+        // An option's value follows its `=`, never the next word.
         assert_eq!(
-            (found.circuit, found.pdk),
-            (PathBuf::from("-"), "-1.5".to_string())
+            why(&argv(
+                &[&["report", "--circuit", "c"], &FILES[2..]].concat()
+            )),
+            error("--circuit requires --circuit=<value>")
         );
         assert_eq!(
-            arguments(&argv(&[
-                "report",
-                "--circuit=c",
-                "--pdk=p",
-                "--descriptor=d",
-                "--readings=r",
-                "--report=o",
-                "--asked=a",
-            ])),
-            Err("--calibration and --asked go together".to_string())
+            why(&argv(&[&FILES[..], &["--pdk=q"]].concat())),
+            error("--pdk given twice")
+        );
+        assert_eq!(
+            why(&argv(
+                &[&["report", "--pdk="], &FILES[1..2], &FILES[3..]].concat()
+            )),
+            error("--pdk is empty: give --pdk=<value>")
+        );
+        assert_eq!(
+            why(&argv(&["report", "--pdk=p"])),
+            error("missing --circuit, --descriptor, --readings, --report")
+        );
+        assert_eq!(
+            why(&argv(&[&FILES[..], &["--asked=a"]].concat())),
+            error("--calibration and --asked go together")
+        );
+        assert_eq!(
+            why(&argv(&[&FILES[..], &["extra"]].concat())),
+            error("unexpected argument \"extra\"")
+        );
+        assert_eq!(
+            arguments(&argv(&["nope"])).unwrap_err().printed(),
+            "usage: symmetry_report {report} ...\n\
+             symmetry_report: error: unknown command \"nope\": expected report\n"
         );
     }
 
     #[test]
+    fn a_path_is_any_bytes_and_the_pdk_s_name_a_text() {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let bytes = |word: &[u8]| OsString::from_vec(word.to_vec());
+        let mut words = argv(&FILES);
+        words[4] = bytes(b"--readings=r\xff");
+        words.extend([bytes(b"--calibration=k\xfe"), bytes(b"--asked=a\xfd")]);
+        let found = arguments(&words).unwrap();
+        assert_eq!(found.readings.as_os_str().as_bytes(), b"r\xff");
+        assert_eq!(found.calibration.unwrap().as_os_str().as_bytes(), b"k\xfe");
+        assert_eq!(found.asked.unwrap().as_os_str().as_bytes(), b"a\xfd");
+        let mut words = argv(&FILES);
+        words[2] = bytes(b"--pdk=p\xff");
+        assert_eq!(why(&words), error("--pdk=\"p\u{fffd}\" isn't UTF-8"));
+    }
+
+    #[test]
     fn the_planner_s_flag_goes_with_its_calibration() {
-        let files = [
-            "report",
-            "--circuit=c",
-            "--pdk=p",
-            "--descriptor=d",
-            "--readings=r",
-            "--report=o",
-        ];
-        let asked = [&files[..], &["--calibration=k", "--asked=a"]].concat();
+        let asked = [&FILES[..], &["--calibration=k", "--asked=a"]].concat();
         let found = arguments(&argv(&[&asked[..], &["--plan"]].concat())).unwrap();
         assert!(found.plan);
+        assert_eq!(found.calibration, Some(PathBuf::from("k")));
+        assert_eq!(found.asked, Some(PathBuf::from("a")));
         assert!(!arguments(&argv(&asked)).unwrap().plan);
+        // Twice, as at the base: a flag may be given again.
+        let twice = [&asked[..], &["--plan", "--plan"]].concat();
+        assert!(arguments(&argv(&twice)).unwrap().plan);
+        // The usage shows the flag within the calibration's options, which
+        // it goes with.
+        let plan = why(&argv(&[&FILES[..], &["--plan"]].concat()));
         assert_eq!(
-            arguments(&argv(&[&files[..], &["--plan"]].concat())),
-            Err("--plan asks the calibration: it goes with --calibration".to_string())
+            plan.lines().next(),
+            Some(
+                "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
+                 --descriptor=DESCRIPTOR --readings=READINGS --report=REPORT \
+                 [--calibration=CALIBRATION --asked=ASKED [--plan]]"
+            )
         );
+        assert_eq!(plan, error("--plan goes with --calibration and --asked"));
         assert_eq!(
-            arguments(&argv(&[&asked[..], &["--plan=yes"]].concat())),
-            Err("argument --plan: ignored explicit argument \"yes\"".to_string())
+            why(&argv(&[&asked[..], &["--plan=yes"]].concat())),
+            error("--plan takes no value")
         );
     }
 }
