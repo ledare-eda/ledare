@@ -17,11 +17,15 @@
 //!                  --golden=<rlocation> --source=<path> --target=<label>
 //!                  [--update [--written=<file>]] [--dump=<dir>]
 //!
-//! It takes block_golden.py's arguments as Python 3.12's argparse took them,
-//! a file of them, one a line, named by its path in the runfiles (`@`),
-//! each option's value after `=` or as the next argument, an option by a
-//! prefix that names it alone, and every argument after a `--` a value; and
-//! refuses what argparse refused, in its words, but its usage line. Its
+//! Options are parsed with `lexopt` strictly as `--flag=value` (plus bare
+//! `--update`), after expanding `@<rlocation>` argument files (one argument per
+//! line) from the runfiles. Filesystem path flags (`--entries`, `--written`,
+//! `--dump`) keep raw `OsStr`/`PathBuf` bytes, while data flags validate UTF-8
+//! on every occurrence. `-h` and `--help` print usage to stdout and exit 0;
+//! usage errors (including `--flag value`, prefix abbreviations, `--`, chained
+//! short flags, `-h=x`, `--help=x`, `-hx`, `-hh`, non-UTF-8 data flags, and
+//! unknown or missing flags) print `usage:` followed by `block_golden: error:`
+//! to stderr and exit 2. Its
 //! runfiles are a Python program's (`eda::Runfiles`), each file named as
 //! Python's runfiles take a name, and its environment's variables are as
 //! Python's `os.environ` gives them. It reads the three files as protobuf
@@ -32,6 +36,8 @@
 //! size variants' tests (proposals/layout_in_rust.md, step 12c): given them,
 //! this refuses them, and takes what it drew by `--entries`.
 
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -43,6 +49,7 @@ use drawn_entries_rust_proto::ledare::{DrawnEntries, drawn_entry};
 use geometry::Rect;
 use golden::{Args, Entry, Place, Raised, Shard};
 use golden_rust_proto::ledare::Drawing;
+use lexopt::Arg;
 
 #[cfg(test)]
 #[path = "block_golden_tests.rs"]
@@ -66,32 +73,15 @@ const CHANGES: [&str; 6] = [
     "multiplier*2",
 ];
 
-/// The option strings that block_golden.py's parser held, in the order
-/// that it added them (`_option_string_actions`), each with its action's
-/// name, whether the action takes a value, and the strings that name the
-/// action in argparse's errors (`_get_action_name`); and `--entries`, by
-/// which block_golden.py's drawing half hands over what it drew.
-const OPTIONS: [(&str, &str, bool); 16] = [
-    ("-h", "-h/--help", false),
-    ("--help", "-h/--help", false),
-    ("--golden", "--golden", true),
-    ("--source", "--source", true),
-    ("--target", "--target", true),
-    ("--update", "--update", false),
-    ("--written", "--written", true),
-    ("--dump", "--dump", true),
-    ("--layout", "--layout", true),
-    ("--parameters-file", "--parameters-file", true),
-    ("--changes", "--changes", true),
-    ("--child-layout", "--child-layout", true),
-    ("--drawing", "--drawing", true),
-    ("--cells", "--cells", true),
-    ("--circuit", "--circuit", true),
-    ("--entries", "--entries", true),
-];
+/// Usage printed for `-h`/`--help` (exit 0) and before each command-line error
+/// (exit 2).
+const USAGE: &str = "usage: block_golden [-h] [--golden=GOLDEN] --source=SOURCE --target=TARGET \
+                     [--update] [--written=WRITTEN] [--dump=DUMP] \
+                     [--drawing=PDK=RLOCATION] [--cells=PDK=RLOCATION] \
+                     [--circuit=PDK=RLOCATION] [--entries=ENTRIES]";
 
-/// Why the test stopped: argparse's error, of status 2, or what Python
-/// raised, of status 1.
+/// Why the test stopped: a usage error (exit 2), a runtime error (exit 1), or
+/// `-h`/`--help` (exit 0).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stop {
     Usage(String),
@@ -123,320 +113,193 @@ struct Options {
     drawing: Vec<String>,
     cells: Vec<String>,
     circuit: Vec<String>,
-    entries: Option<String>,
+    entries: Option<PathBuf>,
 }
 
-/// The lines of the file at `path`, as argparse read a file of arguments:
-/// its text, its line ends Python's (`splitlines`); argparse's error of a
-/// file that can't be read.
-fn lines(path: &Path) -> Result<Vec<String>, Stop> {
-    let text =
+/// The lines of the file at `path`, as UTF-8 split on `\r\n`, `\r`, or `\n`
+/// (dropping a final empty line), refusing unreadable or non-UTF-8 argument
+/// files with exit 2.
+fn lines(path: &Path) -> Result<Vec<OsString>, Stop> {
+    let bytes =
         std::fs::read(path).map_err(|error| Stop::Usage(golden::os_raised(&error, path).words))?;
-    let text = String::from_utf8_lossy(&text)
+    let text = String::from_utf8(bytes)
+        .map_err(|error| Stop::Usage(format!("{:?}: {error}", path.as_os_str().to_string_lossy())))?
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    Ok(python_format::splitlines(&text)
-        .into_iter()
-        .map(str::to_string)
-        .collect())
+    Ok(text.lines().map(OsString::from).collect())
 }
 
 /// `argv` with each `@<rlocation>` in it read as a file of arguments, the
-/// file by its path in the runfiles (`runfile`), as ledare/arguments.py's
-/// `parse` gives it to argparse, which reads a line of the file that begins
-/// with `@` as the path of another, from the working directory.
+/// file by its path in the runfiles (`runfile`), then recursively expanding
+/// any line that begins with `@` as a path from the working directory.
 fn expanded(
-    argv: &[String],
+    argv: &[OsString],
     runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,
-) -> Result<Vec<String>, Stop> {
-    if argv.iter().any(|arg| arg == "@") {
+) -> Result<Vec<OsString>, Stop> {
+    if argv.iter().any(|arg| arg.as_bytes() == b"@") {
         return Err(Stop::Usage(
             "@ names no file of arguments: give its path, @<rlocation>".into(),
         ));
     }
-    fn read(args: Vec<String>, depth: usize) -> Result<Vec<String>, Stop> {
+    fn read_nested(args: Vec<OsString>, depth: usize) -> Result<Vec<OsString>, Stop> {
         let mut found = Vec::new();
         for arg in args {
-            match arg.strip_prefix('@') {
-                Some(path) if depth < 100 => {
-                    found.extend(read(lines(Path::new(path))?, depth + 1)?)
-                }
+            match arg.as_bytes().strip_prefix(b"@") {
+                Some(path) if depth < 100 => found.extend(read_nested(
+                    lines(Path::new(OsStr::from_bytes(path)))?,
+                    depth + 1,
+                )?),
                 _ => found.push(arg),
             }
         }
         Ok(found)
     }
-    let mut given = Vec::new();
-    for arg in argv {
-        match arg.strip_prefix('@') {
-            Some(rlocation) => given.push(format!("@{}", runfile(rlocation)?.display())),
-            None => given.push(arg.clone()),
-        }
-    }
-    read(given, 0)
-}
-
-/// An option that argparse matched an argument to: its option string, as
-/// `OPTIONS` holds it, or none where the parser has none of it; the `=`
-/// or the empty string that parted it from a value given with it, and the
-/// value.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Matched {
-    option: Option<&'static str>,
-    string: String,
-    sep: Option<String>,
-    explicit: Option<String>,
-}
-
-/// The option of `string` in `OPTIONS`: its action's name and whether it
-/// takes a value.
-fn action(string: &str) -> Option<(&'static str, &'static str, bool)> {
-    OPTIONS
-        .iter()
-        .copied()
-        .find(|(option, ..)| *option == string)
-}
-
-/// What argparse 3.12.12 made of `arg` (`_parse_optional`): none, a value;
-/// else the options that it may be, more than one ambiguous: an option
-/// string whole, or before an `=`, or a prefix of the options that it may
-/// be (`_get_option_tuples`); else a value where it is a negative number or
-/// holds a space; else an option that the parser hasn't.
-fn optional(arg: &str) -> Option<Vec<Matched>> {
-    let matched = |option: Option<&'static str>,
-                   string: &str,
-                   sep: Option<&str>,
-                   explicit: Option<&str>| Matched {
-        option,
-        string: string.to_string(),
-        sep: sep.map(str::to_string),
-        explicit: explicit.map(str::to_string),
-    };
-    if !arg.starts_with('-') {
-        return None;
-    }
-    if let Some((option, ..)) = action(arg) {
-        return Some(vec![matched(Some(option), arg, None, None)]);
-    }
-    let chars: Vec<char> = arg.chars().collect();
-    if chars.len() == 1 {
-        return None;
-    }
-    let (prefix, value) = match arg.split_once('=') {
-        Some((prefix, value)) => (prefix, Some(value)),
-        None => (arg, None),
-    };
-    if let Some(value) = value
-        && let Some((option, ..)) = action(prefix)
-    {
-        return Some(vec![matched(Some(option), prefix, Some("="), Some(value))]);
-    }
-    let sep = value.map(|_| "=");
     let mut found = Vec::new();
-    if chars[1] == '-' {
-        for (option, ..) in OPTIONS {
-            if option.starts_with(prefix) {
-                found.push(matched(Some(option), option, sep, value));
+    for arg in argv {
+        match arg.as_bytes().strip_prefix(b"@") {
+            Some(rlocation) => {
+                let rlocation = std::str::from_utf8(rlocation).map_err(|_| {
+                    Stop::Usage(format!(
+                        "argument file rlocation is not UTF-8: {:?}",
+                        OsStr::from_bytes(rlocation).to_string_lossy()
+                    ))
+                })?;
+                let path = runfile(rlocation)?;
+                found.extend(read_nested(lines(&path)?, 1)?);
             }
-        }
-    } else {
-        let short: String = chars[..2].iter().collect();
-        let rest: String = chars[2..].iter().collect();
-        for (option, ..) in OPTIONS {
-            if option == short {
-                found.push(matched(Some(option), option, Some(""), Some(rest.as_str())));
-            } else if option.starts_with(prefix) {
-                found.push(matched(Some(option), option, sep, value));
-            }
+            None => found.push(arg.clone()),
         }
     }
-    if !found.is_empty() {
-        return Some(found);
-    }
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let number = digits(&arg[1..])
-        || arg[1..]
-            .split_once('.')
-            .is_some_and(|(whole, part)| whole.bytes().all(|b| b.is_ascii_digit()) && digits(part));
-    if number || arg.contains(' ') {
-        return None;
-    }
-    Some(vec![matched(None, arg, None, None)])
+    Ok(found)
 }
 
-/// What argparse read each of `args` as, as `_parse_known_args` patterns
-/// them: an option's matches; `None` of a value, and of the first `--` and
-/// each argument after it, which are all values, the `--` at `dashes`,
-/// which no option takes as its value.
-struct Patterned {
-    matches: Vec<Option<Vec<Matched>>>,
-    dashes: Option<usize>,
+fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
+    parser
+        .try_raw_args()
+        .and_then(|raw| raw.peek().map(|arg| arg == "--"))
+        .unwrap_or(false)
 }
 
-fn patterned(args: &[String]) -> Patterned {
-    let mut matches = Vec::with_capacity(args.len());
-    let mut dashes = None;
-    for (k, arg) in args.iter().enumerate() {
-        if dashes.is_none() && arg == "--" {
-            dashes = Some(k);
-            matches.push(None);
-        } else if dashes.is_some() {
-            matches.push(None);
-        } else {
-            matches.push(optional(arg));
-        }
-    }
-    Patterned { matches, dashes }
+fn require_utf8(flag: &str, raw: OsString) -> Result<String, Stop> {
+    raw.into_string().map_err(|raw| {
+        Stop::Usage(format!(
+            "{flag} value is not UTF-8: {:?}",
+            raw.to_string_lossy()
+        ))
+    })
 }
 
-/// `args` parsed as block_golden.py's parser parsed them, by argparse
-/// 3.12.12's `parse_args`: each option in its turn, its value given after
-/// `=` or as the next argument where that is a value, and a one-dash
-/// flag's tail read as more flags; an argument that names no option, the
-/// first `--`, and every value that no option took, among the arguments it
-/// refuses.
-fn parsed(args: Vec<String>) -> Result<Options, Stop> {
+/// Parses `args` (after `@<rlocation>` expansion) using `lexopt`: exact
+/// `--flag=value` options and bare `--update`, with `-h`/`--help` returning
+/// `Stop::Help`. Filesystem path flags (`--entries`, `--written`, `--dump`)
+/// keep raw `OsStr`/`PathBuf` bytes; data flags validate UTF-8 on every
+/// occurrence.
+fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
     let mut found = Options::default();
-    let mut extras: Vec<String> = Vec::new();
-    let mut seen: Vec<&str> = Vec::new();
-    let Patterned { matches, dashes } = patterned(&args);
-    let value_at = |k: usize| k < args.len() && matches[k].is_none() && Some(k) != dashes;
-    let mut k = 0;
-    while k < args.len() {
-        let Some(options) = &matches[k] else {
-            extras.push(args[k].clone());
-            k += 1;
-            continue;
-        };
-        if options.len() > 1 {
-            let strings: Vec<&str> = options.iter().map(|m| m.string.as_str()).collect();
-            return Err(Stop::Usage(format!(
-                "ambiguous option: {} could match {}",
-                args[k],
-                strings.join(", ")
-            )));
+    let mut saw_source = false;
+    let mut saw_target = false;
+    let mut parser = lexopt::Parser::from_args(args);
+    loop {
+        if next_is_double_dash(&mut parser) {
+            return Err(Stop::Usage("unexpected argument \"--\"".into()));
         }
-        let Matched {
-            option,
-            mut string,
-            mut sep,
-            mut explicit,
-        } = options[0].clone();
-        let Some(mut option) = option else {
-            extras.push(args[k].clone());
-            k += 1;
-            continue;
-        };
-        // The actions that this argument takes, each with its value.
-        let mut taken: Vec<(&str, Option<String>)> = Vec::new();
-        let mut stop = k + 1;
-        loop {
-            let (_, name, takes) = action(option).expect("an option of OPTIONS");
-            let Some(value) = explicit.clone() else {
-                if !takes {
-                    taken.push((option, None));
-                    break;
+        match parser.next() {
+            Ok(None) => break,
+            Ok(Some(Arg::Short('h'))) | Ok(Some(Arg::Long("help"))) => {
+                if parser.optional_value().is_some() {
+                    return Err(Stop::Usage("-h/--help does not take a value".into()));
                 }
-                // `([A])`: the next argument, a value, no `--`.
-                let at = k + 1;
-                if !value_at(at) {
-                    return Err(Stop::Usage(format!(
-                        "argument {name}: expected one argument"
-                    )));
-                }
-                stop = at + 1;
-                taken.push((option, Some(args[at].clone())));
-                break;
-            };
-            if takes {
-                taken.push((option, Some(value)));
-                break;
+                return Err(Stop::Help);
             }
-            let one_dash = string.chars().nth(1) != Some('-');
-            if !(one_dash && !value.is_empty()) {
+            Ok(Some(Arg::Long("update"))) => {
+                if parser.optional_value().is_some() {
+                    return Err(Stop::Usage("--update does not take a value".into()));
+                }
+                found.args.update = true;
+            }
+            Ok(Some(Arg::Long(long_name))) => {
+                let flag = match long_name {
+                    "golden" => "--golden",
+                    "source" => "--source",
+                    "target" => "--target",
+                    "written" => "--written",
+                    "dump" => "--dump",
+                    "layout" => "--layout",
+                    "parameters-file" => "--parameters-file",
+                    "changes" => "--changes",
+                    "child-layout" => "--child-layout",
+                    "drawing" => "--drawing",
+                    "cells" => "--cells",
+                    "circuit" => "--circuit",
+                    "entries" => "--entries",
+                    other => {
+                        return Err(Stop::Usage(format!(
+                            "unexpected option {:?}",
+                            format!("--{other}")
+                        )));
+                    }
+                };
+                let Some(raw_value) = parser.optional_value() else {
+                    return Err(Stop::Usage(format!("{flag} requires {flag}=<value>")));
+                };
+                match flag {
+                    "--written" => found.args.written = PathBuf::from(raw_value),
+                    "--dump" => found.args.dump = PathBuf::from(raw_value),
+                    "--entries" => found.entries = Some(PathBuf::from(raw_value)),
+                    _ => {
+                        let value = require_utf8(flag, raw_value)?;
+                        if flag == "--changes" && !CHANGES.contains(&value.as_str()) {
+                            return Err(Stop::Usage(format!(
+                                "unknown --changes {value:?}: expected {}",
+                                CHANGES.join(", ")
+                            )));
+                        }
+                        match flag {
+                            "--golden" => found.args.golden = value,
+                            "--source" => {
+                                saw_source = true;
+                                found.args.source = value;
+                            }
+                            "--target" => {
+                                saw_target = true;
+                                found.args.target = value;
+                            }
+                            "--layout" => found.layout = Some(value),
+                            "--parameters-file" => found.parameters_files.push(value),
+                            "--changes" => found.changes.push(value),
+                            "--child-layout" => found.child_layouts.push(value),
+                            "--drawing" => found.drawing.push(value),
+                            "--cells" => found.cells.push(value),
+                            "--circuit" => found.circuit.push(value),
+                            _ => unreachable!("known flags handled above"),
+                        }
+                    }
+                }
+            }
+            Ok(Some(Arg::Short(ch))) => {
                 return Err(Stop::Usage(format!(
-                    "argument {name}: ignored explicit argument {}",
-                    python_format::repr(&value)
+                    "unexpected option {:?}",
+                    format!("-{ch}")
                 )));
             }
-            if sep.as_deref().is_some_and(|s| !s.is_empty()) || value.starts_with('-') {
+            Ok(Some(Arg::Value(raw))) => {
                 return Err(Stop::Usage(format!(
-                    "argument {name}: ignored explicit argument {}",
-                    python_format::repr(&value)
+                    "unexpected argument {:?}",
+                    raw.to_string_lossy()
                 )));
             }
-            taken.push((option, None));
-            let mut rest = value.chars();
-            let first = rest.next().unwrap_or_default();
-            string = format!("-{first}");
-            match action(&string) {
-                Some((next, ..)) => {
-                    option = next;
-                    let tail: String = rest.collect();
-                    (sep, explicit) = if tail.is_empty() {
-                        (None, None)
-                    } else if let Some(after) = tail.strip_prefix('=') {
-                        (Some("=".to_string()), Some(after.to_string()))
-                    } else {
-                        (Some(String::new()), Some(tail))
-                    };
-                }
-                None => {
-                    extras.push(format!("-{value}"));
-                    break;
-                }
-            }
+            Err(error) => return Err(Stop::Usage(error.to_string())),
         }
-        for (option, value) in taken {
-            let Some(value) = value else {
-                match option {
-                    "-h" | "--help" => return Err(Stop::Help),
-                    _ => found.args.update = true,
-                }
-                continue;
-            };
-            if option == "--changes" && !CHANGES.contains(&value.as_str()) {
-                let choices: Vec<String> = CHANGES.iter().map(|c| python_format::repr(c)).collect();
-                return Err(Stop::Usage(format!(
-                    "argument --changes: invalid choice: {} (choose from {})",
-                    python_format::repr(&value),
-                    choices.join(", ")
-                )));
-            }
-            seen.push(option);
-            match option {
-                "--golden" => found.args.golden = value,
-                "--source" => found.args.source = value,
-                "--target" => found.args.target = value,
-                "--written" => found.args.written = value,
-                "--dump" => found.args.dump = value,
-                "--layout" => found.layout = Some(value),
-                "--parameters-file" => found.parameters_files.push(value),
-                "--changes" => found.changes.push(value),
-                "--child-layout" => found.child_layouts.push(value),
-                "--drawing" => found.drawing.push(value),
-                "--cells" => found.cells.push(value),
-                "--entries" => found.entries = Some(value),
-                _ => found.circuit.push(value),
-            }
-        }
-        k = stop;
     }
-    let missing: Vec<&str> = ["--source", "--target"]
-        .into_iter()
-        .filter(|option| !seen.contains(option))
-        .collect();
+    let mut missing = Vec::new();
+    if !saw_source {
+        missing.push("--source");
+    }
+    if !saw_target {
+        missing.push("--target");
+    }
     if !missing.is_empty() {
-        return Err(Stop::Usage(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        )));
-    }
-    if !extras.is_empty() {
-        return Err(Stop::Usage(format!(
-            "unrecognized arguments: {}",
-            extras.join(" ")
-        )));
+        return Err(Stop::Usage(format!("missing {}", missing.join(", "))));
     }
     Ok(found)
 }
@@ -452,7 +315,7 @@ struct Drawn {
 }
 
 /// `values`, each `<pdk>=<rlocation>`, by process, in their order; a
-/// process given twice is argparse's error (`_by_pdk`).
+/// process given twice is refused with a usage error (`_by_pdk`).
 fn by_pdk(flag: &str, values: &[String]) -> Result<Vec<(String, String)>, Stop> {
     let mut found: Vec<(String, String)> = Vec::new();
     for value in values {
@@ -840,7 +703,7 @@ fn report(status: i32, unrecognised: &[String], update: bool, out: &mut String) 
 /// runfiles that `runfile` finds files in: its exit status, what it wrote
 /// into `out` first.
 fn test(
-    argv: &[String],
+    argv: &[OsString],
     variable: &dyn Fn(&str) -> Option<String>,
     runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,
     out: &mut String,
@@ -865,7 +728,7 @@ fn test(
                     .into(),
             ));
         }
-        let (entries, unrecognised) = drawn_entries(Path::new(path))?;
+        let (entries, unrecognised) = drawn_entries(path)?;
         let status = golden::run(
             &options.args,
             &mut || Ok(entries.clone()),
@@ -1000,10 +863,14 @@ fn runfile_in(files: Option<&eda::Runfiles>, rlocation: &str) -> Result<PathBuf,
     }
 }
 
+/// Formats a usage error as two lines: `USAGE` followed by `block_golden: error: ...`.
+fn format_usage_error(words: &str) -> String {
+    let clean = words.replace('\n', "\\n").replace('\r', "\\r");
+    format!("{USAGE}\nblock_golden: error: {clean}")
+}
+
 fn main() -> ExitCode {
-    let argv: Vec<String> = (std::env::args_os().skip(1))
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+    let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
     let files = eda::Runfiles::of_program(OWN);
     let runfile = |rlocation: &str| runfile_in(files.as_ref().ok(), rlocation);
     let mut out = String::new();
@@ -1012,11 +879,11 @@ fn main() -> ExitCode {
     match result {
         Ok(status) => ExitCode::from(u8::try_from(status).unwrap_or(1)),
         Err(Stop::Help) => {
-            println!("usage: block_golden [-h] --source SOURCE --target TARGET [...]");
+            println!("{USAGE}");
             ExitCode::SUCCESS
         }
         Err(Stop::Usage(words)) => {
-            eprintln!("block_golden: error: {words}");
+            eprintln!("{}", format_usage_error(&words));
             ExitCode::from(2)
         }
         Err(Stop::Raised(raised)) => {

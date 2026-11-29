@@ -19,7 +19,9 @@
 //! their fields hold and the bits of their floats (`same`).
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fmt::{self, Write as _};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -1566,8 +1568,8 @@ pub struct Args {
     pub source: String,
     pub target: String,
     pub update: bool,
-    pub written: String,
-    pub dump: String,
+    pub written: PathBuf,
+    pub dump: PathBuf,
 }
 
 /// The variables of where a test runs that `run` reads: `bazel run`'s
@@ -1579,26 +1581,49 @@ pub struct Place {
     pub outputs: Option<String>,
 }
 
+/// `path` joined to `directory`, as a `Path` joins and keeps them, preserving
+/// raw non-UTF-8 path bytes.
+fn joined_os(directory: &OsStr, path: &OsStr) -> PathBuf {
+    let dir_bytes = directory.as_bytes();
+    let path_bytes = path.as_bytes();
+    let whole: Vec<u8> = if path_bytes.starts_with(b"/") {
+        path_bytes.to_vec()
+    } else {
+        let mut combined = Vec::with_capacity(dir_bytes.len() + 1 + path_bytes.len());
+        combined.extend_from_slice(dir_bytes);
+        combined.push(b'/');
+        combined.extend_from_slice(path_bytes);
+        combined
+    };
+    let root: &[u8] = if whole.starts_with(b"//") && !whole.starts_with(b"///") {
+        b"//"
+    } else if whole.starts_with(b"/") {
+        b"/"
+    } else {
+        b""
+    };
+    let mut kept = root.to_vec();
+    let mut first = true;
+    for part in whole.split(|&b| b == b'/') {
+        if part.is_empty() || part == b"." {
+            continue;
+        }
+        if !first {
+            kept.push(b'/');
+        }
+        kept.extend_from_slice(part);
+        first = false;
+    }
+    if kept.is_empty() {
+        PathBuf::from(".")
+    } else {
+        PathBuf::from(OsString::from_vec(kept))
+    }
+}
+
 /// `path` joined to `directory`, as a `Path` joins and keeps them.
 fn joined(directory: &str, path: &str) -> PathBuf {
-    let whole = if path.starts_with('/') {
-        path.to_string()
-    } else {
-        format!("{directory}/{path}")
-    };
-    let root = if whole.starts_with("//") && !whole.starts_with("///") {
-        "//"
-    } else if whole.starts_with('/') {
-        "/"
-    } else {
-        ""
-    };
-    let parts: Vec<&str> = whole
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    let kept = format!("{root}{}", parts.join("/"));
-    PathBuf::from(if kept.is_empty() { ".".into() } else { kept })
+    joined_os(OsStr::new(directory), OsStr::new(path))
 }
 
 fn written(path: &Path, content: &str) -> Result<(), Raised> {
@@ -1708,8 +1733,11 @@ pub fn run(
             format!("entries named more than once: {}", repeated.join(", ")),
         ));
     }
-    if !args.dump.is_empty() {
-        let directory = joined(place.working.as_deref().unwrap_or("."), &args.dump);
+    if !args.dump.as_os_str().is_empty() {
+        let directory = joined_os(
+            OsStr::new(place.working.as_deref().unwrap_or(".")),
+            args.dump.as_os_str(),
+        );
         dump(&entries, &directory, out)?;
     }
     let new: Vec<Golden> = entries.iter().map(golden).collect();
@@ -1738,10 +1766,10 @@ pub fn run(
             made(parent)?;
         }
         written(&destination, &content)?;
-        if !args.written.is_empty() {
+        if !args.written.as_os_str().is_empty() {
             use std::io::Write as _;
             // As Python's `Path` keeps it, without a trailing slash.
-            let path = joined(".", &args.written);
+            let path = joined_os(OsStr::new("."), args.written.as_os_str());
             std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

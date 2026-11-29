@@ -91,7 +91,6 @@ rust_binary(
     deps = [
         ":drawn_entries_rust_proto",
         ":golden_rust",
-        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
@@ -100,6 +99,7 @@ rust_binary(
         "//ledare/layout/model:geometry_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
         "@crates//:buffa",
+        "@crates//:lexopt",
     ],
 )
 
@@ -108,6 +108,8 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":block_golden",
+    data = [":block_golden"],
+    env = {"BLOCK_GOLDEN": "$(rootpath :block_golden)"},
 )
 
 # Updates the golden files of what layout code draws (golden_update.rs),

@@ -3309,6 +3309,18 @@ Each MR's hand-in bar, for its review's findings:
         `exceptions_extract: error:` stderr and exit 2); updated
         `ledare/exceptions/tests.rs` and restructured the native-Rust-programs
         decision in `docs/decisions/layout_library.md` into per-program bullets.
+      - **19e-L2, done:** replaced `ledare/layout/golden/block_golden.rs`'s
+        CPython 3.12 `argparse` port with `@crates//:lexopt` (strict
+        `--flag=value` plus bare `--update`, keeping `@<rlocation>` expansion
+        and `-h`/`--help` printing usage and exiting 0; keeping filesystem paths
+        `--entries`, `--written`, `--dump`, and resolved `@` files as raw
+        `OsStr`/`PathBuf` via `golden::Args` + `joined_os`, validating UTF-8 on
+        every occurrence of data flags and `@<rlocation>` / argfile contents,
+        and refusing `-h=x`, `--help=x`, `-hx`, `-hh`, `--update=1`,
+        `--flag value`, prefix abbreviations, `--`, and unknown or missing flags
+        with two-line `usage:` / `block_golden: error:` stderr and exit 2);
+        updated `block_golden_tests.rs` and `golden_tests.rs`, and added the
+        `block_golden` bullet to `docs/decisions/layout_library.md`.
 
 ### Follow-ups
 

@@ -747,7 +747,7 @@ fn an_update_writes_the_file_into_the_workspace_and_names_it() {
     let made = vec![drawn("gf180mcuD", drawing())];
     let mut update = args("p/q/t.txtpb");
     update.update = true;
-    update.written = written.display().to_string();
+    update.written = written.clone();
     assert_eq!(
         ran(&update, &made, None, &place),
         (0, "Wrote p/q/t.txtpb: 1 entry\n".to_string())
@@ -772,7 +772,7 @@ fn an_update_writes_the_file_into_the_workspace_and_names_it() {
     // The file `--written` names as Python's `Path` keeps it, without a
     // trailing slash.
     let mut slashed = update.clone();
-    slashed.written = format!("{}/", written.display());
+    slashed.written = PathBuf::from(format!("{}/", written.display()));
     assert_eq!(ran(&slashed, &made, None, &place).0, 0);
     assert_eq!(
         std::fs::read_to_string(&written).unwrap(),

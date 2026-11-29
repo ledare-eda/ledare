@@ -842,6 +842,17 @@ checks (unending churn for behavior no block build depends on).
   `--out-guidelines`, and `--out-opt-out`) as raw `OsStr`/`PathBuf`, checks
   UTF-8 on data fields, and quotes missing or unreadable argument-file paths
   with `{:?}`.
+- **`block_golden`** (`ledare/layout/golden/block_golden.rs`,
+  `ledare/layout/golden/golden.rs`; step 19e-L2): parses arguments on
+  `@crates//:lexopt` strictly as `--flag=value` plus bare `--update`, keeping
+  `@<rlocation>` argument-file expansion and `-h`/`--help` printing usage and
+  exiting 0, while refusing `-h=x`, `--help=x`, `-hx`, `-hh`, `--update=1`,
+  `--flag value`, prefix abbreviations, `--`, non-UTF-8 data flags, and unknown
+  or missing flags with two-line `usage:` / `block_golden: error:` stderr and
+  exit 2; keeps filesystem path flags (`--entries`, `--written`, `--dump`) and
+  resolved `@` argument files as raw `OsStr`/`PathBuf`, validates UTF-8 on every
+  occurrence of data flags and `@<rlocation>` / argument-file contents, and
+  quotes unexpected arguments with `{:?}`.
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
