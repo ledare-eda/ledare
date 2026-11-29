@@ -369,7 +369,7 @@ class DiagnosticsTest(unittest.TestCase):
                     self.assertIn(f"{at}: {name}: ", said)
                 statement = "exact_gap(ring_top, m, 0)"
                 self.assertIn(f"\n{_at(source, statement)}: {statement}: ", said)
-                self.assertNotIn("Layout.place_rows", said)
+                self.assertNotIn("rows' gaps=", said)
             # Each place's line is the derived source's, which it quotes.
             lines = source.read_text().splitlines()
             cited = re.findall(r"^ringed:(\d+):\d+: .*\n(.*)$", message, re.MULTILINE)

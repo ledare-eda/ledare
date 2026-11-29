@@ -156,7 +156,7 @@ _WIDE_PINNED_REFUSAL = (
     "(placed 240), input to ground 665 nm (placed 160), power2 to source "
     "665 nm (placed 160), source to driver 2440 nm (placed 240), driver to "
     "ground2 665 nm (placed 160), cc to rz 760 nm (placed 420) and frames "
-    "second to compensation 1850 nm (placed 0, pinned): Layout.place_frames's "
+    "second to compensation 1850 nm (placed 0, pinned): frames' "
     "gaps=[2260, 1850] nm, left to right, and the frames' own, top to bottom: "
     "first's gaps=[665, 1120, 665]; second's gaps=[665, 2440, 665]; "
     "compensation's gaps=[760] nm."
@@ -197,7 +197,7 @@ _WIDE_NEARER_REFUSAL = (
     "^^^^^^^^^^^^^^^^\n"
     "More room between the frames would let them all hold, at the least "
     "frames second to compensation 1850 nm (placed 1845): "
-    "Layout.place_frames's gaps=[2260, 1850] nm, left to right, and the "
+    "frames' gaps=[2260, 1850] nm, left to right, and the "
     "frames' own, top to bottom: first's gaps=[665, 1120, 665]; second's "
     "gaps=[665, 2440, 665]; compensation's gaps=[760] nm."
 )
@@ -706,11 +706,11 @@ class GapStatementsTest(unittest.TestCase):
     def test_a_pinned_gap_too_narrow_is_said_by_its_statement(self) -> None:
         # TOP with its gaps pinned at 2000 and 1000 nm, as lowering.md's
         # example of frames pins them, on sky130A, where the rules stand the
-        # second at 1375 nm, too narrow for out's column beside the
+        # second at 1515 nm, too narrow for out's column beside the
         # capacitor's plate (on gf180mcuD they stand it at 1610 nm, which
         # holds it): the error says the room by the diagram's statement that
         # pins it, at its line, with the least that the room finds and where
-        # it stands placed, in place of Layout.place_frames' gaps, and the
+        # it stands placed, in place of frames' gaps, and the
         # rows' gaps that the lowering widens itself, which no statement
         # states, after it.
         text = fixture_goldens.diagram_text("frames_top.stk")

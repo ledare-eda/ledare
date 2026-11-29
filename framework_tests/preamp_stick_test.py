@@ -235,11 +235,11 @@ class PreampGapsTest(unittest.TestCase):
                     said,
                 )
                 # The room said by the diagram's statements that pin the
-                # gaps, in place of Layout.place_rows' gaps: each of the four
+                # gaps, in place of rows' gaps: each of the four
                 # that must widen at its line, the least that would hold and
                 # where it stands placed; the first, between the supply's
                 # tap and the loads, which the room keeps, nowhere.
-                self.assertNotIn("Layout.place_rows", said)
+                self.assertNotIn("rows' gaps=", said)
                 lines = pinned.splitlines()
                 for (a, b, n), gap in zip(
                     zip(bands, bands[1:], given), room.gaps, strict=True
@@ -299,7 +299,7 @@ class PreampGapsTest(unittest.TestCase):
             said,
         )
         self.assertNotIn("least_gap(quad1, quad2, 0)", said)
-        self.assertNotIn("Layout.place_rows", said)
+        self.assertNotIn("rows' gaps=", said)
 
 
 # A label, `name :=`, outside the diagram's strings.

@@ -1109,8 +1109,7 @@ fn again(
         return Err(refused(format!(
             "{name}: the routing needs the rows further apart, but shapes, pins, blocks or \
              passives drawn before the routing would no longer stand where the rows are: draw \
-             them after it, or pin the gaps (place_rows's gaps as numbers, or place_frames's \
-             and its frames')"
+             them after it, or pin the gaps at values that leave enough room"
         )));
     }
     let none = placed_rust_proto::ledare::rows::Rows::default();

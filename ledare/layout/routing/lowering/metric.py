@@ -326,8 +326,8 @@ class Room:
     def describe(self, locate: Callable[[str], str] | None = None) -> str:
         """The room as an error says it: each gap that it widens, as it
         needs it and as placed (which may be wider than stated, where the
-        rules ask for more), and every gap as Layout.place_rows takes it
-        (or, where frames stand side by side, Layout.place_frames and each
+        rules ask for more), and every gap as the rows' gaps take it
+        (or, where frames stand side by side, the frames' gaps and each
         frame); or, where no gaps would do, its conflict, its routing
         objects named by ``locate``; or, where the solve couldn't determine
         the gaps, why (``undetermined``)."""
@@ -360,13 +360,13 @@ class Room:
         stated = ", ".join(str(g.least) for g in self.gaps)
         return (
             f"{head} would let them all hold, at the least {more}: "
-            f"Layout.place_rows's gaps=[{stated}] nm, top to bottom."
+            f"rows' gaps=[{stated}] nm, top to bottom."
         )
 
     def _framed(self, locate: Callable[[str], str] | None) -> str:
         """``describe`` where frames stand side by side: the gaps between
-        the rows of each frame and between the frames, each as
-        Layout.place_frames and the frames take them."""
+        the rows of each frame and between the frames, each as the frames'
+        gaps and each frame take them."""
         rows = [g for g in self.gaps or () if g.least > g.placed]
         frames = [g for g in self.frames if g.least > g.placed]
         where = (
@@ -405,7 +405,7 @@ class Room:
         )
         return (
             f"{head} would let them all hold, at the least {more}: "
-            f"Layout.place_frames's gaps=[{between}] nm, left to right"
+            f"frames' gaps=[{between}] nm, left to right"
             + (f", and the frames' own, top to bottom: {each} nm" if each else "")
             + "."
         )
