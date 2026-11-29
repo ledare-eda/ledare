@@ -1670,19 +1670,29 @@ class LoweringTest(_Expected):
         self.work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
 
     def line(
-        self, fixture: str, written: str | None = None, pdk_name: str = "gf180mcuD"
+        self,
+        fixture: str,
+        written: str | None = None,
+        pdk_name: str = "gf180mcuD",
+        schematic_at: tuple[Generator[Any], Message] | None = None,
     ) -> Argv:
         """The `draw` step's command line of fixtures/<fixture>.stk, or of
         the diagram `written`, as the diagram of the drawn block at its
-        parameters on `pdk_name`, and its inputs as the build's steps write
-        them before `draw`: the variant's files, the front end's
-        declarations and statements, the rows that `place_rows` placed and
-        the expansion."""
+        parameters on `pdk_name`, or, where `schematic_at`, of its
+        schematic, one of stick/drawer_fixtures.py's, at its parameters, and
+        its inputs as the build's steps write them before `draw`: the
+        variant's files, the front end's declarations and statements, the
+        rows that `place_rows` placed and the expansion."""
         work = self.work
         pdk = pdk_lib.load(pdk_name)
-        drawn_p = _drawn_parameters(pdk)
-        block = drawn(drawn_p, pdk)
-        descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
+        if schematic_at is None:
+            schematic, drawn_p = drawn, _drawn_parameters(pdk)
+            block = drawn(drawn_p, pdk)
+            descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
+        else:
+            schematic, drawn_p = schematic_at
+            block = schematic(drawn_p, pdk)
+            descriptors = Path(_runfile("STATED_DESCRIPTORS"))
         if written is None:
             path = _fixture(fixture)
         else:
@@ -1696,7 +1706,7 @@ class LoweringTest(_Expected):
             Path(_runfile("STICK_EXPAND")),
             Path(_runfile("PDK_DESCRIPTORS")),
         )
-        variant = diagram.variant_files(block, pdk, drawn_p, work, drawn.name)
+        variant = diagram.variant_files(block, pdk, drawn_p, work, schematic.name)
         text = work / "parameters.txtpb"
         text.write_text(
             f"# proto-message: {variant.message}\n"
@@ -1711,7 +1721,7 @@ class LoweringTest(_Expected):
         words = [
             "draw",
             f"--block={diagram_.block}",
-            f"--variant={drawn.name}",
+            f"--variant={schematic.name}",
             f"--pdk={pdk_name}",
             f"--descriptors={descriptors}",
             f"--pdks={pdk_name}",
@@ -2429,6 +2439,29 @@ class LoweringTest(_Expected):
         self.assertNotEqual(free, text)
         found = self.assertLoweredAlike(self.line("stated", free))
         self.assertEqual(found.status, 0, found)
+        first = lowering_pb2.LoweringRequest.FromString(found.requests[0]).first
+        self.assertEqual(
+            [m.WhichOneof("kind") for m in first.stated].count("no_end_pads"), 1
+        )
+
+    def test_a_refused_lowering_was_given_the_statement_and_writes_no_file(
+        self,
+    ) -> None:
+        # conflict_stated.stk, its gap between the rows held at 0, which the
+        # lowering refuses: its first request carries the `no_end_pads` that
+        # the drawing states before the lowering, and the program, run
+        # whole, writes none of its files. A run draws afresh, so a refusal
+        # leaves nothing of the drawing, as the Python's drawing step left
+        # its layout as it was given (`Layout.transaction`, whose cases went
+        # from stick's diagram_test). Run outside the comparison, the
+        # stand-in keeping each request (draw_runs.written), so that no
+        # expectation records it.
+        argv = self.line("conflict_stated")
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        found, left = draw_runs.written(_program(), argv, self.work, {}, into)
+        self.assertEqual(found.status, 1, found)
+        self.assertIn(b"contradictory geometry constraints", found.stderr)
+        self.assertEqual([f for f, kept in left.items() if kept is not None], [])
         first = lowering_pb2.LoweringRequest.FromString(found.requests[0]).first
         self.assertEqual(
             [m.WhichOneof("kind") for m in first.stated].count("no_end_pads"), 1
@@ -3410,6 +3443,82 @@ class LoweringTest(_Expected):
         lowered, chose = diagram.drawn_before_refusal(recorded)
         self.assertIsNotNone(lowered)
         self.assertIsNotNone(chose)
+
+    def test_the_lowering_is_given_the_edges_and_pins_and_a_refusal_writes_none(
+        self,
+    ) -> None:
+        # pinned.stk, its drain's pin's place stated by the parameters, its
+        # expansion abutting its top and bottom edges, as a diagram's `abut`
+        # gives them: the first request carries both, whole; and with
+        # `finish` refused, two markers of the fill exclusion 10 um apart
+        # (`crowded`), in its words and, by its record, at its stage, so that
+        # no refusal before `finish` passes, the program, run whole, writes
+        # none of its files, so that neither stays of a refused drawing, as
+        # the Python's drawing step kept neither (`Layout.transaction`, whose
+        # cases went from stick's diagram_test). Run outside the comparison,
+        # the stand-in keeping each request (draw_runs.written), so that no
+        # expectation records it.
+        given = layout_test_pb2.Pinned(
+            pins=[parameters_pb2.EdgePin(port="d", at=nm(560))]
+        )
+        argv = self.line("pinned", schematic_at=(pinned, given))
+
+        def abutted(expanded: Any) -> None:
+            self.assertEqual([p.port for p in expanded.pins_at], ["d"])
+            expanded.abut[:] = ["top", "bottom"]
+
+        self.expansion(abutted)
+        live, runs = self.live(argv)
+        self.assertEqual(live.status, 0, live)
+        request = live.requests[-1]
+        changed = {request: _changed(runs[request], self.ndmy(100_000, 120_000))}
+        into = Path(tempfile.mkdtemp(dir=self.work))
+        found, left = draw_runs.written(_program(), argv, self.work, changed, into)
+        self.assertEqual(found.status, 1, found)
+        said = found.stderr.decode().splitlines()
+        self.assertEqual(
+            said[0],
+            "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can't "
+            "be drawn from its stick diagram, pinned.stk (step draw): nothing that "
+            "reads the layout can be built until it can.",
+        )
+        self.assertIn(
+            "  ndmy at (100, 50)-(110, 60) um of the cell's own and ndmy at "
+            "(120, 50)-(130, 60) um of the cell's own face each other 10 um apart, "
+            "under ndmy's space, 20 um, which fill exclusions keep wherever they "
+            "don't merge, a notch within one too",
+            said,
+        )
+        self.assertEqual([f for f, kept in left.items() if kept is not None], [])
+        # Its stage, by the record that a caller in a tool's or a test's
+        # process asks for (`--failure`), run into a directory of its own:
+        # `finish`'s refusal, of no class, in the same words.
+        recorded = Path(tempfile.mkdtemp(dir=self.work)) / "recorded"
+        recorded.mkdir()
+        failure = self.work / "failure.binpb"
+        again = draw_runs.lowered(
+            _program(),
+            [
+                *draw_runs.written_into(argv, recorded),
+                b"--failure=" + os.fsencode(failure),
+            ],
+            self.work,
+            changed,
+            flag=None,
+        )
+        self.assertEqual((again.status, again.stderr), (found.status, found.stderr))
+        record = DrawFailure.FromString(failure.read_bytes())
+        self.assertEqual(
+            (record.kind, record.stage, record.refusal_class),
+            (DrawFailure.REFUSED, DrawFailure.FINISH, ""),
+        )
+        placed = lowering_pb2.LoweringRequest.FromString(found.requests[0]).first.placed
+        self.assertEqual(
+            list(placed.abutting), [circuit_pb2.Port.TOP, circuit_pb2.Port.BOTTOM]
+        )
+        self.assertEqual(
+            list(placed.pin_positions), [lowering_pb2.PinPosition(port="d", at=560)]
+        )
 
     def test_a_crowded_fill_exclusion_is_found_alike(self) -> None:
         # transistor.stk on gf180mcuD, two markers of the fill exclusion

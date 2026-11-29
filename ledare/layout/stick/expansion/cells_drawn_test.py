@@ -5,9 +5,9 @@ expanded by `stick_expand` and drawn in a `Layout` of its block given those
 cells, as the build's steps drew a parent, of what only the Python's step
 holds: the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's
 `dac`: a comparator XC, latch.txtpb's cell, over two arrays XP and XN,
-half.txtpb's, mirror images), a crossed `meet` refused, leaving the layout
-exactly as it was given (`Layout.transaction`). Its arrays grouped and placed
-again alike are held in Rust (`draw/lowering_cases/expansion_e1_tests.rs`,
+half.txtpb's, mirror images), a crossed `meet` refused at its place. Its
+arrays grouped and placed again alike are held in Rust
+(`draw/lowering_cases/expansion_e1_tests.rs`,
 `grouped_arrays_are_placed_again_alike`). What the drawing draws of them, the
 meets checked on the drawn cell and the arrays' exclusion over the gap between
 them, draw/'s drawers_test holds of the drawing program (`CellsDrawnTest`;
@@ -37,7 +37,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, layout_state, statements_pb2
+from ledare.layout import cell_pb2, statements_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.layout import Layout, LayoutError
 from ledare.layout.rows.declarations_pb2 import Declarations
@@ -175,15 +175,13 @@ def drawn(
     found: Chain,
     expanded: expansion_pb2.Expanded | None = None,
     moved: list[bool] | None = None,
-    given: list[tuple[Layout, object]] | None = None,
 ) -> Layout:
     """`found`'s rows placed again in a layout of `block` given the
     children's cells `libraries`, as the drawing step places them, and
     drawn there from `expanded`, `found`'s where None, by `diagram.draw`,
     the diagram `text`, named diagram.stk. Into `moved`, where given,
     whether the lowering moved each instance from where the rows first
-    placed it; into `given`, where given, the layout as it was given to
-    `draw`, with its every field (`layout_state.state`)."""
+    placed it."""
     layout = Layout(
         block,
         pdk_lib.load(PDK),
@@ -195,8 +193,6 @@ def drawn(
     )
     assert diagram.rows_of(native) == found.rows
     first = {i.name: i.transform for i in layout.cell.instances}
-    if given is not None:
-        given.append((layout, layout_state.state(layout)))
     with tempfile.TemporaryDirectory() as temporary:
         path = Path(temporary) / "diagram.stk"
         path.write_text(text)
@@ -287,7 +283,7 @@ def _dac(*, clean: bool = False) -> tuple[Block, list[cell_pb2.Library]]:
 
 
 class DacTest(unittest.TestCase):
-    def test_a_refused_meet_leaves_the_layout_as_it_was_given(self) -> None:
+    def test_a_crossed_meet_is_refused_at_its_place(self) -> None:
         # A meet whose pins don't touch, the comparator's topp input over
         # the right array's top plate, is refused at its place; draw/'s
         # drawers_test holds the drawing program to the same.
@@ -296,20 +292,13 @@ class DacTest(unittest.TestCase):
         crossed = expansion_pb2.Expanded()
         crossed.CopyFrom(found.expanded)
         crossed.meets[0].b[:] = ["arrays.XN.top"]
-        given: list[tuple[Layout, object]] = []
         with self.assertRaisesRegex(
             LayoutError,
             rf"fixture: diagram\.stk:{_MEET_LINE}:9: meet\(.*\): its pins don't meet "
             r"on 'topp' in the drawn cell: arrays\.XN\.top is on 'topn'; "
             r"comparator\.XC\.inp touches no pin of the other set",
         ):
-            drawn(_DAC, block, libraries, found, crossed, given=given)
-        # Refused after the lowering, the meet leaves the layout exactly as
-        # it was given, every field of it: the drawing step drew the
-        # routing, its statements and its marks on a copy of the layout
-        # (`Layout.transaction`).
-        ((layout, before),) = given
-        self.assertEqual(layout_state.state(layout), before)
+            drawn(_DAC, block, libraries, found, crossed)
 
 
 def main() -> None:
