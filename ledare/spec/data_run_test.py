@@ -49,8 +49,8 @@ from ledare.spec.measurements.operating_point_pb2 import (
     OperatingPointParameters,
     OperatingPointResult,
 )
-from ledare.spec.measurements.protocol import pack, unpack
-from ledare.spec.measurements.roles_pb2 import Net
+from ledare.spec.measurements.protocol import ProtocolError, pack, unpack
+from ledare.spec.measurements.roles_pb2 import Net, Probe
 
 _OPERATING_POINT = "ledare.spec.measurements.operating_point"
 
@@ -378,6 +378,41 @@ class DataRunTest(unittest.TestCase):
         # A condition at which the test calls none.
         with self.assertRaisesRegex(ValueError, "test_supply calls 0 instances"):
             data_run.call(found, self.block, "test_supply", self.pdk, supply_scale=2.0)
+
+    def test_with_parameters_rebuilds_fixture_view_for_rebound_probes(self) -> None:
+        found = _found()
+        requests = data_run.call(found, self.block, "test_supply", self.pdk)
+        (request,) = requests.requests
+        # Add an internal net to the fixture's DUT module so we can rebind a
+        # probe onto a call whose bench bound none.
+        fixture = requests.fixtures[request.fixture]
+        top = next(
+            m for m in fixture.testbench.modules if m.name == fixture.testbench.top
+        )
+        dut_mod_name = next(i.module for i in top.netlist.instances if i.name == "DUT")
+        dut_mod = next(m for m in fixture.testbench.modules if m.name == dut_mod_name)
+        dut_mod.netlist.nets.append("mid")
+
+        parameters = data_run.parameters_of(requests, OperatingPointParameters)
+        parameters.probes.append(Probe(name="DUT.mid"))
+        rebound = data_run.with_parameters(requests, parameters)
+        view = rebound.views[request.fixture]
+        self.assertEqual(
+            [(p.path, list(p.inside), p.net) for p in view.probes],
+            [("DUT.mid", ["DUT"], "mid")],
+        )
+
+        # Clearing the probe drops it from the rebuilt view.
+        del parameters.probes[:]
+        cleared = data_run.with_parameters(rebound, parameters)
+        self.assertEqual(list(cleared.views[request.fixture].probes), [])
+
+        # Rebinding an invalid probe is refused immediately by the resolver.
+        parameters.probes.append(Probe(name="DUT.missing"))
+        with self.assertRaisesRegex(
+            ProtocolError, "has no instance 'missing' or net 'missing'"
+        ):
+            data_run.with_parameters(requests, parameters)
 
     def test_a_call_answered_alone_is_held_to_what_ngspice_read_back(self) -> None:
         """Of the extracted inverter, whose finger takes Ledare's estimate

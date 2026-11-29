@@ -39,6 +39,7 @@ from ledare.spec.conditions import Condition
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.decode import fixture_view, packed_bound_probes
 from ledare.spec.measurements.protocol import condition_proto
 
 # The comparator's spec of data, by its path in the runfiles, which a test
@@ -126,6 +127,9 @@ def call(
         pdk=requests.pdk,
         requests=[picked],
         fixtures={picked.fixture: requests.fixtures[picked.fixture]},
+        views={picked.fixture: requests.views[picked.fixture]}
+        if picked.fixture in requests.views
+        else {},
     )
 
 
@@ -151,15 +155,23 @@ def on_fixture_of(
     requests: protocol_pb2.Requests, of: protocol_pb2.Requests
 ) -> protocol_pb2.Requests:
     """`requests`, one call (`call`), its instance's parameters, on the
-    fixture and at the condition of `of`, another call of the bench."""
+    fixture and at the condition of `of`, another call of the bench, with
+    its bound probes resolved freshly against `of`'s fixture and PDK."""
     (request,) = requests.requests
     (other,) = of.requests
     moved = protocol_pb2.Request()
     moved.CopyFrom(request)
     moved.fixture = other.fixture
     moved.plan.condition.CopyFrom(other.plan.condition)
+    pdk = of.pdk if of.HasField("pdk") else None
+    view = fixture_view(
+        of.fixtures[other.fixture],
+        pdk,
+        packed_bound_probes(moved.parameters),
+    )
     return protocol_pb2.Requests(
         pdk=of.pdk,
         requests=[moved],
         fixtures={other.fixture: of.fixtures[other.fixture]},
+        views={other.fixture: view},
     )

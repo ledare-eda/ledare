@@ -18,7 +18,7 @@ use session_rust_proto::ledare::sim::{Output, SessionRequest, SessionResult, Wav
 use sha2::{Digest, Sha256};
 use spec_format::{FileDescriptorSet, MeasurementType};
 
-use crate::lookup::StagePlans;
+use crate::lookup::{StagePlans, fixture_view};
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::results::{Results, Unread, member_result};
 use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
@@ -114,9 +114,10 @@ fn first() -> First {
             ..Default::default()
         };
         for request in &found.requests.clone() {
-            found
-                .fixtures
-                .insert(request.fixture.clone(), bench_fixture());
+            let fixture = bench_fixture();
+            let view = fixture_view(&fixture, None, &[]).expect("a view");
+            found.fixtures.insert(request.fixture.clone(), fixture);
+            found.views.insert(request.fixture.clone(), view);
         }
         found
     };
@@ -354,6 +355,8 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let scan = &calls["scan"];
     assert!(scan.fixtures.contains_key("bench_tt"));
+    assert_eq!(scan.views["bench_tt"].ground, "gnd");
+    assert_eq!(scan.views["bench_tt"].sources[0].name, "VDD");
     let Some(Call::Advance(advance)) = &scan.requests[0].call else {
         panic!("no advance");
     };
@@ -427,6 +430,8 @@ fn each_call_is_extracted_or_refused_with_why() {
     // On the PDK, on which a fixture's SPICE text is read, where a probe
     // finds its net.
     assert_eq!(calls["probe"].pdk.as_option(), Some(&pdk()));
+    assert_eq!(calls["probe"].views["bench_tt"].ground, "gnd");
+    assert_eq!(calls["scan"].views["bench_tt"].ground, "gnd");
     let Some(Call::Extract(extract)) = &calls["scan"].requests[0].call else {
         panic!("no extraction");
     };

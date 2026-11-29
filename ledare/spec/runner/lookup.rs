@@ -197,9 +197,10 @@ pub fn probed(package: &Package, probe: &str, pdk: Option<&Pdk>) -> Result<Probe
     })
 }
 
-/// Extracts the fixture's testbench nets (excluding ground), ground port name,
-/// and voltage source names from `package`.
-fn base_lookup(package: &Package) -> Result<BaseLookup, String> {
+/// Extracts `package`'s top module's single GROUND port name and netlist body.
+fn top_netlist(
+    package: &Package,
+) -> Result<(String, &circuit_rust_proto::ledare::Netlist), String> {
     if package.top.is_empty() {
         return Err("a fixture without its testbench".to_string());
     }
@@ -221,6 +222,108 @@ fn base_lookup(package: &Package) -> Result<BaseLookup, String> {
     let Some(module::Body::Netlist(netlist)) = &top.body else {
         return Err(format!("testbench {} has no netlist", top.name));
     };
+    Ok((ground, netlist))
+}
+
+/// Extracts the fixture's testbench view without probes: all top-module nets,
+/// its single GROUND port name, and its voltage sources with their terminals
+/// and values.
+pub fn base_fixture_view(fixture: &protocol::Fixture) -> Result<protocol::FixtureView, String> {
+    let package = fixture
+        .testbench
+        .as_option()
+        .ok_or_else(|| "a fixture without its testbench".to_string())?;
+    let (ground, netlist) = top_netlist(package)?;
+    let mut sources = Vec::new();
+    for device in &netlist.devices {
+        match &device.kind {
+            Some(device::Kind::VoltageSource(source)) => {
+                sources.push(protocol::Source {
+                    name: device.name.clone(),
+                    p: source.p.clone(),
+                    n: source.n.clone(),
+                    value: source.value.clone(),
+                    ..Default::default()
+                });
+            }
+            Some(
+                device::Kind::Mosfet(_)
+                | device::Kind::PdkResistor(_)
+                | device::Kind::PdkCapacitor(_)
+                | device::Kind::PdkDiode(_)
+                | device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_),
+            )
+            | None => {}
+        }
+    }
+    Ok(protocol::FixtureView {
+        nets: netlist.nets.clone(),
+        ground,
+        sources,
+        probes: Vec::new(),
+        ..Default::default()
+    })
+}
+
+/// Inserts `probe` into `view.probes`, maintaining unique paths sorted by
+/// `path`.
+pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Probe) {
+    match view
+        .probes
+        .binary_search_by(|existing| existing.path.cmp(&probe.path))
+    {
+        Ok(_) => {}
+        Err(position) => view.probes.insert(position, probe),
+    }
+}
+
+/// Builds a [`protocol::FixtureView`] for `fixture` on `pdk` with every probe
+/// in `probes` resolved (deduplicated and sorted by `path`).
+pub fn fixture_view(
+    fixture: &protocol::Fixture,
+    pdk: Option<&Pdk>,
+    probes: &[String],
+) -> Result<protocol::FixtureView, String> {
+    let mut view = base_fixture_view(fixture)?;
+    if probes.is_empty() {
+        return Ok(view);
+    }
+    let package = fixture
+        .testbench
+        .as_option()
+        .ok_or_else(|| "a fixture without its testbench".to_string())?;
+    let vocabulary = external_spice::vocabulary(pdk)?;
+    let mut nodes_cache: HashMap<String, HashSet<String>> = HashMap::new();
+    let unique: BTreeSet<&str> = probes.iter().map(String::as_str).collect();
+    view.probes.reserve(unique.len());
+    for probe in unique {
+        let found = probed_with(package, probe, |module, spice| {
+            if let Some(cached) = nodes_cache.get(module) {
+                return Ok(cached.clone());
+            }
+            let parsed = spice_nodes(module, spice, &vocabulary)?;
+            nodes_cache.insert(module.to_string(), parsed.clone());
+            Ok(parsed)
+        })?;
+        view.probes.push(protocol::Probe {
+            path: probe.to_string(),
+            inside: found.inside,
+            net: found.net,
+            ..Default::default()
+        });
+    }
+    Ok(view)
+}
+
+/// Extracts the fixture's testbench nets (excluding ground), ground port name,
+/// and voltage source names from `package`.
+fn base_lookup(package: &Package) -> Result<BaseLookup, String> {
+    let (ground, netlist) = top_netlist(package)?;
     let nets: Vec<String> = netlist
         .nets
         .iter()
@@ -322,6 +425,61 @@ impl LookupCache {
         LookupCache::default()
     }
 
+    /// Resolves `probe` against `fixture` (named `fixture_name` within type
+    /// `type_name`), on `pdk`, reusing cached vocabularies, external-SPICE node
+    /// sets and resolved probes.
+    pub fn resolve_probe(
+        &mut self,
+        type_name: &str,
+        fixture_name: &str,
+        fixture: &protocol::Fixture,
+        pdk: Option<&Pdk>,
+        probe: &str,
+    ) -> Result<ResolvedProbe, String> {
+        let probe_key = (
+            type_name.to_string(),
+            fixture_name.to_string(),
+            probe.to_string(),
+        );
+        if let Some(found) = self.probes.get(&probe_key) {
+            return Ok(found.clone());
+        }
+        let package = fixture
+            .testbench
+            .as_option()
+            .ok_or_else(|| "a fixture without its testbench".to_string())?;
+        let vocabulary = match self.vocabularies.get(type_name) {
+            Some(found) => found.clone(),
+            None => {
+                let built = external_spice::vocabulary(pdk)?;
+                self.vocabularies
+                    .insert(type_name.to_string(), built.clone());
+                built
+            }
+        };
+        let found = probed_with(package, probe, |module, spice| {
+            let nodes_key = (
+                type_name.to_string(),
+                fixture_name.to_string(),
+                module.to_string(),
+            );
+            if let Some(cached) = self.spice_nodes.get(&nodes_key) {
+                return Ok(cached.clone());
+            }
+            let parsed = spice_nodes(module, spice, &vocabulary)?;
+            self.spice_nodes.insert(nodes_key, parsed.clone());
+            Ok(parsed)
+        })?;
+        let entry = ResolvedProbe {
+            path: probe.to_string(),
+            inside: found.inside,
+            net: found.net,
+            vector: found.vector,
+        };
+        self.probes.insert(probe_key, entry.clone());
+        Ok(entry)
+    }
+
     /// Builds a [`Lookup`] for `fixture` (named `fixture_name` within type
     /// `type_name`), on `pdk`, with `probes`, reusing cached base lookups,
     /// external-SPICE node sets and resolved probes.
@@ -354,51 +512,13 @@ impl LookupCache {
                 probes: Vec::new(),
             });
         }
-        let vocabulary = match self.vocabularies.get(type_name) {
-            Some(found) => found.clone(),
-            None => {
-                let built = external_spice::vocabulary(pdk)?;
-                self.vocabularies
-                    .insert(type_name.to_string(), built.clone());
-                built
-            }
-        };
         let mut seen = BTreeSet::new();
         let mut resolved = Vec::with_capacity(probes.len());
         for probe in probes {
             if !seen.insert(probe.as_str()) {
                 continue;
             }
-            let probe_key = (
-                type_name.to_string(),
-                fixture_name.to_string(),
-                probe.clone(),
-            );
-            if let Some(found) = self.probes.get(&probe_key) {
-                resolved.push(found.clone());
-                continue;
-            }
-            let found = probed_with(package, probe, |module, spice| {
-                let nodes_key = (
-                    type_name.to_string(),
-                    fixture_name.to_string(),
-                    module.to_string(),
-                );
-                if let Some(cached) = self.spice_nodes.get(&nodes_key) {
-                    return Ok(cached.clone());
-                }
-                let parsed = spice_nodes(module, spice, &vocabulary)?;
-                self.spice_nodes.insert(nodes_key, parsed.clone());
-                Ok(parsed)
-            })?;
-            let entry = ResolvedProbe {
-                path: probe.clone(),
-                inside: found.inside,
-                net: found.net,
-                vector: found.vector,
-            };
-            self.probes.insert(probe_key, entry.clone());
-            resolved.push(entry);
+            resolved.push(self.resolve_probe(type_name, fixture_name, fixture, pdk, probe)?);
         }
         Ok(Lookup {
             nets: base.nets,

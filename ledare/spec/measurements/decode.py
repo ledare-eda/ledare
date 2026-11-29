@@ -1,11 +1,14 @@
-"""Standalone Python interface to the runner's Rust raw-plot decoder and
-probe walk (`ledare/spec/runner/results.rs` and `lookup.rs`), used by
-`data_run.answered_alone`, `measured.py`, and tests without pulling the
-decoder into measurement types' own programs."""
+"""Standalone Python interface to the runner's Rust raw-plot decoder,
+fixture-view builder and probe walk (`ledare/spec/runner/results.rs` and
+`lookup.rs`), used by `data_run.answered_alone`, `measured.py`, and tests
+without pulling the decoder into measurement types' own programs."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+
+from google.protobuf import symbol_database
+from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
@@ -13,7 +16,30 @@ from ledare.sim import session_pb2
 from ledare.sim.simulator import Probed
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import _decode, protocol_pb2
+from ledare.spec.measurements.measurement_type import Role, roles
 from ledare.spec.measurements.protocol import ProtocolError
+
+
+def bound_probes(parameters: Message) -> list[str]:
+    """Every `ledare.Probe.name` bound by `parameters`' probe roles."""
+    found: list[str] = []
+    for name, (role, repeated) in roles(type(parameters)).items():
+        if role is not Role.PROBE:
+            continue
+        if repeated:
+            found.extend(item.name for item in getattr(parameters, name))
+        elif parameters.HasField(name):
+            found.append(getattr(parameters, name).name)
+    return found
+
+
+def packed_bound_probes(packed: protocol_pb2.Packed) -> list[str]:
+    """Every `ledare.Probe.name` bound by `packed` parameters, unpacked
+    through the protobuf symbol database."""
+    if not packed.type_name:
+        return []
+    kind = symbol_database.Default().GetSymbol(packed.type_name)
+    return bound_probes(kind.FromString(packed.payload))
 
 
 def simulation_result(
@@ -57,3 +83,23 @@ def probed(
     except ValueError as error:
         raise ProtocolError(str(error)) from None
     return Probed(tuple(inside), net, vector)
+
+
+def fixture_view(
+    fixture: protocol_pb2.Fixture,
+    pdk: pdk_pb2.Pdk | None = None,
+    probes: Sequence[str] = (),
+) -> protocol_pb2.FixtureView:
+    """Builds the `FixtureView` of `fixture` (on `pdk`, for external SPICE
+    modules) with every probe path in `probes` resolved through the runner's
+    Rust walk; raises `ProtocolError` where the fixture is invalid or any probe
+    fails to resolve."""
+    try:
+        raw = _decode.fixture_view(
+            fixture.SerializeToString(deterministic=True),
+            pdk.SerializeToString(deterministic=True) if pdk is not None else None,
+            list(probes),
+        )
+    except ValueError as error:
+        raise ProtocolError(str(error)) from None
+    return protocol_pb2.FixtureView.FromString(raw)

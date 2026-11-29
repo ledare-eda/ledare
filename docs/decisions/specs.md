@@ -3526,8 +3526,11 @@ built of the block's target, which names the hooks' file: a cycle).
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes each
 type's calls, a file of `Requests` a type, each fixture once, by its testbench's
-name; each type's program answers its calls with its plans in an action of its
-own (`LedareMeasurementCalls`), and the framework's deck compiler compiles each
+name, with each fixture's view (`FixtureView` on `Requests.views`: top-module
+nets, ground, voltage sources, and the resolved `ledare.Probe` roles bound by
+that type's calls, refusing invalid probes before any type runs); each type's
+program answers its calls with its plans in an action of its own
+(`LedareMeasurementCalls`), and the framework's deck compiler compiles each
 type's round's plans into `PlannedSimulation`s in an action of its own
 (`LedareMeasurementCompile`); and a call is named
 `<test>/<index>/<measure>/<sample>`, as the Python check named its entries, at
@@ -4785,26 +4788,27 @@ kept by its id (`extracted.binpb`, a `Responses`).** So a request of the
 runner's was the Python check's to the byte, and a session's group, which the
 merge makes of a stage's requests, too, but the loop's; the sign-off checks'
 pools are the same rounds, merge and solver actions. A plan's identity is the
-hash of the first round's calls, as a sign-off check's plan's is its catalog's,
-and a round whose type has no calls answers both the type's action and its deck
-compilation without starting Python (`answer`), as the planning tool copies a
-complete round. The runner holds a search to its type's `max_stages`, from its
-description, where its advance plans a stage past them, apart from the pool's
-stages and the program's own guard. A solver action's key holds its pool's
-paths, so another pool's actions can't share it: the runner's pool is the Python
-pool's rule, `spec_simulations`, under its name, `<check>_simulations`, and with
-its directories (`stage_<n>_plan`, `requests_<n>`, `results_<n>`), so that its
-solver actions' keys were the Python's for the same requests, and the switch
-reran only the sessions whose requests changed, the loop's 15 of each OTA check.
-That holds only where everything else of each solver action is the same too: the
-package and the pool's name, the configuration, each stage's directories' and
-each request's paths, each request's bytes, the paths and contents of the copies
-of the models, the kernel's closure and the action's environment. *Rejected:*
-the runner's pool simulating every session under its own name (each of the OTA's
-twelve checks' sessions again, for no figure); the types called inside the
-runner's action (their calls cached apart from each other's and the runner's, as
-for planning); merging or copying a round in the runner (the merge's bytes are
-in every solver action's key, which one implementation keeps).
+hash of the first round's calls (including their `FixtureView` entries), as a
+sign-off check's plan's is its catalog's, and a round whose type has no calls
+answers both the type's action and its deck compilation without starting Python
+(`answer`), as the planning tool copies a complete round. The runner holds a
+search to its type's `max_stages`, from its description, where its advance plans
+a stage past them, apart from the pool's stages and the program's own guard. A
+solver action's key holds its pool's paths, so another pool's actions can't
+share it: the runner's pool is the Python pool's rule, `spec_simulations`, under
+its name, `<check>_simulations`, and with its directories (`stage_<n>_plan`,
+`requests_<n>`, `results_<n>`), so that its solver actions' keys were the
+Python's for the same requests, and the switch reran only the sessions whose
+requests changed, the loop's 15 of each OTA check. That holds only where
+everything else of each solver action is the same too: the package and the
+pool's name, the configuration, each stage's directories' and each request's
+paths, each request's bytes, the paths and contents of the copies of the models,
+the kernel's closure and the action's environment. *Rejected:* the runner's pool
+simulating every session under its own name (each of the OTA's twelve checks'
+sessions again, for no figure); the types called inside the runner's action
+(their calls cached apart from each other's and the runner's, as for planning);
+merging or copying a round in the runner (the merge's bytes are in every solver
+action's key, which one implementation keeps).
 
 **Every session's result reaches a search's advance or an extraction after what
 it read back of each finger's stress is held to the estimate, by the

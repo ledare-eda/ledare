@@ -31,14 +31,17 @@ from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.dut import block as dut_block
+from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.comparator_cycles_pb2 import (
     ComparatorCycle,
     ComparatorCyclesParameters,
     ComparatorCyclesResult,
 )
+from ledare.spec.measurements.protocol import ProtocolError, pack
 from ledare.spec.measurements.regeneration_offset import RegenerationOffset
 from ledare.spec.measurements.regeneration_offset_pb2 import RegenerationOffsetResult
+from ledare.spec.measurements.roles_pb2 import Probe
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
@@ -296,6 +299,112 @@ class CurrentFactorGradientTest(_Case):
         self.check_gradients(
             _gradients("current_factor", ("nmos", "pmos"), CURRENT_FACTOR_GRADIENT)
         )
+
+
+class OnFixtureOfTest(unittest.TestCase):
+    """`bench_calls.on_fixture_of` resolves the moved call's bound probes
+    freshly against the destination fixture and PDK rather than copying
+    `inside`/`net` from the source fixture's view."""
+
+    @staticmethod
+    def _fixture(name: str, modules: list[circuit_pb2.Module]) -> protocol_pb2.Fixture:
+        top = circuit_pb2.Module(
+            name=name,
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)],
+            netlist=circuit_pb2.Netlist(
+                nets=["gnd"],
+                instances=[
+                    circuit_pb2.Instance(name="DUT", module=modules[0].name),
+                ],
+            ),
+        )
+        return protocol_pb2.Fixture(
+            testbench=circuit_pb2.Package(top=name, modules=[top, *modules])
+        )
+
+    def test_resolves_bound_probes_on_destination_fixture(self) -> None:
+        # Source DUT holds a flat net named "X1.mid" directly inside DUT.
+        src_dut = circuit_pb2.Module(
+            name="src_dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(nets=["X1.mid"]),
+        )
+        # Destination DUT places child instance X1 holding net "mid".
+        dst_child = circuit_pb2.Module(
+            name="dst_child",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(nets=["mid"]),
+        )
+        dst_dut = circuit_pb2.Module(
+            name="dst_dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(
+                instances=[circuit_pb2.Instance(name="X1", module="dst_child")]
+            ),
+        )
+        # Missing-probe destination has neither X1 nor X1.mid.
+        empty_dut = circuit_pb2.Module(
+            name="empty_dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(),
+        )
+
+        params = ComparatorCyclesParameters(precharged=[Probe(name="DUT.X1.mid")])
+        source_req = protocol_pb2.Requests(
+            requests=[
+                protocol_pb2.Request(
+                    id="src_call",
+                    parameters=pack(params),
+                    fixture="src_tb",
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+            fixtures={"src_tb": self._fixture("src_tb", [src_dut])},
+            views={
+                "src_tb": protocol_pb2.FixtureView(
+                    nets=["gnd"],
+                    ground="gnd",
+                    probes=[
+                        protocol_pb2.Probe(
+                            path="DUT.X1.mid", inside=["DUT"], net="X1.mid"
+                        )
+                    ],
+                )
+            },
+        )
+        dest_req = protocol_pb2.Requests(
+            requests=[
+                protocol_pb2.Request(
+                    id="dst_call",
+                    fixture="dst_tb",
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+            fixtures={"dst_tb": self._fixture("dst_tb", [dst_dut, dst_child])},
+            views={"dst_tb": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")},
+        )
+        moved = bench_calls.on_fixture_of(source_req, dest_req)
+        self.assertEqual(
+            [(p.path, list(p.inside), p.net) for p in moved.views["dst_tb"].probes],
+            [("DUT.X1.mid", ["DUT", "X1"], "mid")],
+        )
+
+        missing_req = protocol_pb2.Requests(
+            requests=[
+                protocol_pb2.Request(
+                    id="empty_call",
+                    fixture="empty_tb",
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+            fixtures={"empty_tb": self._fixture("empty_tb", [empty_dut])},
+            views={"empty_tb": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")},
+        )
+        with self.assertRaisesRegex(
+            ProtocolError, "has no instance 'X1' or net 'X1.mid'"
+        ):
+            bench_calls.on_fixture_of(source_req, missing_req)
 
 
 if __name__ == "__main__":

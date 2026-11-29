@@ -11,7 +11,10 @@ use circuit_rust_proto::ledare::{
 use preparation_rust_proto::ledare::spec::PreparedSession;
 use session_rust_proto::ledare::sim::{SessionResult, Waveform};
 
-use crate::lookup::{Lookup, LookupCache, Probed, StagePlans, probed};
+use crate::lookup::{
+    Lookup, LookupCache, Probed, StagePlans, base_fixture_view, fixture_view, insert_view_probe,
+    probed,
+};
 use crate::protocol::{self, response::Outcome};
 use crate::results::{NOISE_PLOT_PREFIX, decode_analysis, raw_analyses, simulation_result};
 
@@ -755,4 +758,80 @@ fn duplicate_raw_vectors_and_sweep_pick_last_column() {
     assert_eq!(decoded.sweep.real, vec![100.0, 200.0]);
     assert_eq!(decoded.voltages[0].values.real, vec![20.0, 21.0]);
     assert_eq!(decoded.currents[0].values.real, vec![-1e-3, -2e-3]);
+}
+
+#[test]
+fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
+    let package = bench_with_dut("vss", "top_extracted", vec![extracted_multilevel()]);
+    let fixture = fixture_of(package);
+    let view = fixture_view(
+        &fixture,
+        None,
+        &[
+            "DUT.X1.X2.tail".to_string(),
+            "DUT.mid".to_string(),
+            "DUT.X1.R1.b".to_string(),
+            "DUT.mid".to_string(),
+        ],
+    )
+    .expect("fixture view");
+    assert_eq!(view.nets, vec!["vss", "in", "out"]);
+    assert_eq!(view.ground, "vss");
+    // Only voltage sources, never current sources.
+    assert_eq!(view.sources.len(), 1);
+    assert_eq!(view.sources[0].name, "IN");
+    assert_eq!(view.sources[0].p, "in");
+    assert_eq!(view.sources[0].n, "vss");
+    assert_eq!(view.sources[0].value.dc, 1.0);
+    // Deduplicated and sorted by path.
+    let probes: Vec<(&str, Vec<&str>, &str)> = view
+        .probes
+        .iter()
+        .map(|p| {
+            (
+                p.path.as_str(),
+                p.inside.iter().map(String::as_str).collect(),
+                p.net.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        probes,
+        vec![
+            ("DUT.X1.R1.b", vec!["DUT", "X1"], "R1.b"),
+            ("DUT.X1.X2.tail", vec!["DUT", "X1", "X2"], "tail"),
+            ("DUT.mid", vec!["DUT"], "mid"),
+        ]
+    );
+
+    // Incremental insertion preserves sorted uniqueness.
+    let mut incremental = base_fixture_view(&fixture).expect("base view");
+    assert!(incremental.probes.is_empty());
+    for probe in view.probes.iter().rev().cloned() {
+        insert_view_probe(&mut incremental, probe);
+    }
+    insert_view_probe(&mut incremental, view.probes[0].clone());
+    assert_eq!(incremental, view);
+}
+
+#[test]
+fn fixture_view_refuses_invalid_probe_or_missing_ground() {
+    let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
+    let missing = fixture_view(&fixture, None, &["DUT.nope".to_string()])
+        .expect_err("missing probe must be refused");
+    assert!(
+        missing.contains("has no instance 'nope' or net 'nope'"),
+        "{missing}"
+    );
+    let port = fixture_view(&fixture, None, &["DUT.a".to_string()])
+        .expect_err("port probe must be refused");
+    assert!(port.contains("'a' is a port of halves"), "{port}");
+    let top_net = fixture_view(&fixture, None, &["out".to_string()])
+        .expect_err("top-level net probe must be refused");
+    assert!(top_net.contains("not inside an instance"), "{top_net}");
+
+    let mut no_ground = bench_with_dut("gnd", "halves", vec![schematic_halves()]);
+    no_ground.modules.last_mut().expect("top").ports.clear();
+    let err = base_fixture_view(&fixture_of(no_ground)).expect_err("no ground");
+    assert!(err.contains("must have one GROUND port"), "{err}");
 }

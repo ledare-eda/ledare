@@ -10,6 +10,8 @@ the library's types on its fixtures)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from google.protobuf.message import Message
 
 from ledare import units
@@ -20,10 +22,15 @@ from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
+from ledare.spec.measurements.decode import (
+    bound_probes,
+    fixture_view,
+    simulation_result,
+)
 from ledare.spec.measurements.figure_pb2 import Figure
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
+    ProtocolError,
     condition_proto,
     fixture_proto,
     pack,
@@ -39,16 +46,32 @@ def library_program(kind: str) -> str:
 
 
 def _call(
-    kind: str, testbench: Block, pdk: pdk_lib.Pdk, request: protocol_pb2.Request
+    kind: str,
+    testbench: Block,
+    pdk: pdk_lib.Pdk,
+    request: protocol_pb2.Request,
+    *,
+    probes: Sequence[str] = (),
 ) -> protocol_pb2.Response:
     """The response of the program `kind`, a library type's name or a
     program's runfiles path, to `request`, of `testbench` as the
     fixture, with `plan` and `advance` responses compiled through the deck
     compiler."""
     path = kind if "/" in kind else library_program(kind)
+    fixture = fixture_proto(testbench)
+    # Temporary fallback until MR 2 switches `Fixture` from `Block` to
+    # `FixtureView` and removes this block: `library_test.py`'s
+    # `test_a_probe_names_an_instance_and_a_net_inside_it` sends invalid probes
+    # through `planned(...)` to exercise `Fixture.probe`'s refusal, which still
+    # runs inside the type's program in MR 1.
+    try:
+        view = fixture_view(fixture, pdk.descriptor, probes)
+    except ProtocolError:
+        view = fixture_view(fixture, pdk.descriptor, ())
     requests = protocol_pb2.Requests(
         pdk=pdk.descriptor,
-        fixtures={_FIXTURE: fixture_proto(testbench)},
+        fixtures={_FIXTURE: fixture},
+        views={_FIXTURE: view},
         requests=[request],
     )
     responses = run(program(path), requests)
@@ -80,6 +103,7 @@ def planned(
             fixture=_FIXTURE,
             plan=protocol_pb2.Plan(condition=condition_proto(condition)),
         ),
+        probes=bound_probes(parameters),
     )
 
 
@@ -120,6 +144,7 @@ def _executed(
     returning the final state, simulation results and packed result."""
     if condition is None:
         (condition,) = nominal.resolve(pdk)
+    probes = bound_probes(parameters)
     fixture = fixture_proto(testbench)
     plan = planned(kind, parameters, testbench, pdk, condition)
     assert plan.WhichOneof("outcome") == "planned", plan
@@ -143,6 +168,7 @@ def _executed(
                     stage=number,
                 ),
             ),
+            probes=probes,
         )
         outcome = advanced.WhichOneof("outcome")
         assert outcome in ("planned", "done"), advanced
@@ -165,6 +191,7 @@ def _executed(
                 state=state if state.type_name else None, results=results
             ),
         ),
+        probes=probes,
     )
     assert extracted.WhichOneof("outcome") == "result", extracted
     return state, results, extracted.result
@@ -210,6 +237,7 @@ def shown(
                 result=extracted,
             ),
         ),
+        probes=bound_probes(parameters),
     )
     assert response.WhichOneof("outcome") == "figure", response
     return extracted, response.figure
