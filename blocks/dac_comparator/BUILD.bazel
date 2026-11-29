@@ -67,3 +67,19 @@ alias(
     actual = ":dac_comparator_sky130A_gds_view",
     visibility = ["//framework_tests:__pkg__"],
 )
+
+# Multi-level extracted SPICE exposed only to framework_tests's
+# probed_parity_test (framework_tests/README.md).
+alias(
+    name = "dac_comparator_gf180mcuD_extracted_for_framework_tests",
+    testonly = True,
+    actual = ":dac_comparator_gf180mcuD_extracted.spice",
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+alias(
+    name = "dac_comparator_sky130A_extracted_for_framework_tests",
+    testonly = True,
+    actual = ":dac_comparator_sky130A_extracted.spice",
+    visibility = ["//framework_tests:__pkg__"],
+)

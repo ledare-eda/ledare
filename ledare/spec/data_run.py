@@ -42,8 +42,9 @@ from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
 from ledare.spec.measurements.compile import compile_bytes
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.measurement_type import MeasurementType
-from ledare.spec.measurements.protocol import pack, simulation_result, unpack
+from ledare.spec.measurements.protocol import pack, unpack
 from ledare.spec.preparation_pb2 import WorkflowState
 
 # A type's class, which makes an instance of it without arguments, as its
@@ -134,12 +135,14 @@ def answered(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[byte
     ]
 
 
-def compiled(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[bytes]:
-    """Each type's compiled responses to its planning or advance calls of
-    `calls`, as bytes, in the types' names' order: answered by a fresh
-    instance of its class (`program.respond`) and compiled by the deck
-    compiler (`compile_bytes`); none of a type that has no calls."""
-    out: list[bytes] = []
+def _plan_and_compile(
+    types: Mapping[str, Made], calls: Mapping[str, bytes]
+) -> tuple[list[bytes], list[bytes]]:
+    """Each type's plan responses (`program.respond`) and compiled responses
+    (`compile_bytes`) to its planning or advance calls, in the types' names'
+    order; none of a type that has no calls."""
+    plans_out: list[bytes] = []
+    compiled_out: list[bytes] = []
     for name in sorted(calls):
         if not calls[name]:
             continue
@@ -147,8 +150,18 @@ def compiled(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[byte
         plans_bytes = program.respond(
             types[name](), protocol_pb2.Requests.FromString(requests_bytes)
         ).SerializeToString(deterministic=True)
-        out.append(compile_bytes(requests_bytes, plans_bytes))
-    return out
+        plans_out.append(plans_bytes)
+        compiled_out.append(compile_bytes(requests_bytes, plans_bytes))
+    return plans_out, compiled_out
+
+
+def compiled(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[bytes]:
+    """Each type's compiled responses to its planning or advance calls of
+    `calls`, as bytes, in the types' names' order: answered by a fresh
+    instance of its class (`program.respond`) and compiled by the deck
+    compiler (`compile_bytes`); none of a type that has no calls."""
+    _, compiled_out = _plan_and_compile(types, calls)
+    return compiled_out
 
 
 def _runner_of(
@@ -234,14 +247,18 @@ def answered_alone(
     by_id = {request.id: request for request in requests.requests}
 
     def simulated(
+        request: protocol_pb2.Request,
         response: protocol_pb2.Response,
     ) -> list[protocol_pb2.SimulationResult]:
-        """The results of `response`'s planned simulations, in their order."""
+        """The decoded results of `response`'s planned simulations, in their
+        order."""
         stressed = [
             simulation.stressed
             for simulation in response.planned.simulations
             if simulation.HasField("stressed")
         ]
+        fixture = requests.fixtures[request.fixture]
+        descriptor = requests.pdk if requests.HasField("pdk") else None
         results = []
         for simulation in response.planned.simulations:
             result = session_cache.execute(
@@ -261,7 +278,15 @@ def answered_alone(
                 lambda: stress_estimates.coefficients(pdk),
                 response.id,
             )
-            results.append(simulation_result(simulation.session, result))
+            results.append(
+                simulation_result(
+                    simulation.session,
+                    result,
+                    fixture,
+                    descriptor,
+                    simulation.probes,
+                )
+            )
         return results
 
     def called(request: protocol_pb2.Request) -> protocol_pb2.Response:
@@ -278,7 +303,7 @@ def answered_alone(
         if response.WhichOneof("outcome") != "planned":
             continue
         request = by_id[response.id]
-        results = simulated(response)
+        results = simulated(request, response)
         stage = 1
         state: WorkflowState | None = None
         # A search's stages, each advanced from the one before.
@@ -297,7 +322,7 @@ def answered_alone(
                 )
             )
             if response.WhichOneof("outcome") == "planned":
-                results = simulated(response)
+                results = simulated(request, response)
                 stage += 1
             elif response.WhichOneof("outcome") == "done":
                 state = response.done
@@ -479,14 +504,22 @@ def run(
     ngspice, environment = _ngspice()
     roots = {False: pdk_lib.models_root(pdk), True: pdk_lib.mismatch_root(pdk)}
     results: dict[bool, list[str]] = {False: [], True: []}
+    stage_plans: list[tuple[int, bytes]] = []
     previous: bytes | None = None
     for stage in range(stages + 1):
         if previous is not None:
             # A search's advances of its last stage.
-            calls = runner.advance(previous, first, results[False], results[True])
-        plan, requests = runner.gather(
-            first, compiled(types, calls), previous, stage == stages
-        )
+            calls = runner.advance(
+                previous,
+                first,
+                results[False],
+                results[True],
+                [(s, b) for s, b in stage_plans if s == stage],
+            )
+        round_plans, round_compiled = _plan_and_compile(types, calls)
+        if stage < stages:
+            stage_plans.extend((stage + 1, b) for b in round_plans)
+        plan, requests = runner.gather(first, round_compiled, previous, stage == stages)
         manifest = directory / f"stage_{stage}_plan.binpb"
         manifest.write_bytes(plan)
         request_dir = directory / f"stage_{stage}_plan_requests"
@@ -510,7 +543,7 @@ def run(
             results[dealt].append(str(out))
     assert previous is not None
     extractions, refused = runner.extract(
-        previous, first, results[False], results[True]
+        previous, first, results[False], results[True], stage_plans
     )
     return spec_report_pb2.SpecReport.FromString(
         runner.report(

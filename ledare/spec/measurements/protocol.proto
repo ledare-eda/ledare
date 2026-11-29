@@ -206,6 +206,10 @@ message PlannedSimulation {
   // each finger's stress, as an invocation keeps it of every stage; unset
   // where they have no instances of the PDK's MOSFET classes' cells.
   ledare.spec.StressedSession stressed = 3;
+  // The probes that the simulation saves, as the type planned them
+  // (`Simulation.probes`), so that standalone callers decoding its results
+  // know which probes to look up.
+  repeated string probes = 4;
 }
 
 // A simulation's results, in the order of its plan's simulations.
@@ -214,15 +218,51 @@ message SimulationResult {
   repeated AnalysisResult analyses = 1;
 }
 
+// One analysis's decoded results, by the fixture's names rather than
+// ngspice's: written by the runner's decoder from ngspice's binary raw plot
+// (ledare/spec/runner/results.rs) and read lazily by `Result`.
 message AnalysisResult {
-  // As the planned session names the analysis (`PreparedSession.commands`
-  // and `plot_prefixes`).
-  string command = 1;
-  string plot_prefix = 2;
-  // Its raw plot, as the solver wrote it: the output of the session's
-  // request named `<seed>_<index>.raw`, for the session's seed and the
-  // analysis's index.
-  bytes raw = 3;
+  // The swept variable: time, frequency or the swept source's value; one
+  // point of an operating point. Carries imaginary values too on a complex
+  // plot so `Result.x` matches `np.real(real + 1j * imag)` bit-for-bit.
+  Series sweep = 1;
+  // Each net of the fixture's own, but ground, that the deck saved; empty for
+  // a Noise analysis.
+  repeated Named voltages = 2;
+  // Each voltage source of the fixture's own that the deck saved; empty for a
+  // Noise analysis.
+  repeated Named currents = 3;
+  // Each probe that the simulation saved; empty for a Noise analysis.
+  repeated ProbedResult probes = 4;
+  // Of a Noise analysis: output noise spectral density in V/sqrt(Hz).
+  Series output_noise = 5;
+  // Of a Noise analysis: input-referred noise spectral density in V/sqrt(Hz).
+  Series input_noise = 6;
+  // The fixture's ground net name, which has no vector in `voltages` and
+  // whose voltage `Result.v` gives as zeros of `sweep`'s length on every
+  // analysis, Noise included.
+  string ground = 7;
+}
+
+message Named {
+  // The net's or voltage source's name.
+  string name = 1;
+  Series values = 2;
+}
+
+message ProbedResult {
+  // The instances that hold the probed net, outermost first (e.g. ["DUT",
+  // "X1"]), preserving the boundary between instances and a dotted net name.
+  repeated string inside = 1;
+  // The net's name inside the innermost instance (e.g. "mid" or "R1.b").
+  string net = 2;
+  Series values = 3;
+}
+
+message Series {
+  repeated double real = 1;
+  // Of an AC analysis; empty otherwise.
+  repeated double imaginary = 2;
 }
 
 // A message, by its type's full name and its bytes.

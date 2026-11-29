@@ -30,11 +30,12 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel, rawfile
+from ledare.sim import kernel
 from ledare.sim.simulator import Result, Tran, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, Simulation
@@ -42,11 +43,12 @@ from ledare.spec.measurements.protocol import (
     condition_proto,
     fixture_proto,
     pack,
-    simulation_result,
+    results_of,
     unpack,
 )
 from ledare.spec.measurements.protocol import planned as lower_planned
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.preparation_pb2 import WorkflowState
 
 _PDK = pdk_lib.load("gf180mcuD")
 _PROGRAM = "_main/blocks/buck_stage/converter_period_program"
@@ -186,8 +188,10 @@ def _planned(
 
 def _simulate_planned(
     planned: protocol_pb2.Planned,
+    testbench: Block,
 ) -> list[protocol_pb2.SimulationResult]:
     ngspice, environment = _ngspice()
+    fixture = fixture_proto(testbench)
     return [
         simulation_result(
             simulation.session,
@@ -198,6 +202,9 @@ def _simulate_planned(
                 environment,
                 timeout=60,
             ),
+            fixture,
+            _PDK.descriptor,
+            simulation.probes,
         )
         for simulation in planned.simulations
     ]
@@ -211,7 +218,7 @@ def _run_program(
     bench = _converter() if testbench is None else testbench
     planned = _planned(parameters, testbench=bench)
     assert planned.WhichOneof("outcome") == "planned", planned
-    results = _simulate_planned(planned.planned)
+    results = _simulate_planned(planned.planned, bench)
     extracted = _call(
         protocol_pb2.Request(
             id="extract",
@@ -232,15 +239,7 @@ def _run_program(
         testbench=bench,
     )
     assert shown.WhichOneof("outcome") == "figure", shown
-    plot = rawfile.read(results[0].analyses[0].raw)[0]
-    tran = Result(
-        Tran(
-            value_in(parameters.step, "s"),
-            parameters.periods * value_in(parameters.period, "s"),
-            max_step_s=value_in(parameters.max_step, "s"),
-        ),
-        plot,
-    )
+    tran = results_of(results, WorkflowState()).sessions[0][0]
     return unpack(extracted.result, ConverterPeriodResult), shown.figure, tran
 
 
@@ -615,6 +614,9 @@ class ConverterPeriodTest(unittest.TestCase):
                 environment,
                 timeout=60,
             ),
+            fixture_proto(bench),
+            _PDK.descriptor,
+            sim.probes,
         )
         one_params = _parameters(periods=1)
         extracted_one = _call(
@@ -638,10 +640,7 @@ class ConverterPeriodTest(unittest.TestCase):
         )
         assert shown_one_resp.WhichOneof("outcome") == "figure", shown_one_resp
         shown_one = shown_one_resp.figure
-        tran_one = Result(
-            Tran(_EDGE, _T, max_step_s=_EDGE),
-            rawfile.read(sim_res.analyses[0].raw)[0],
-        )
+        tran_one = results_of([sim_res], WorkflowState()).sessions[0][0]
         expected_one_x, expected_one_y = _expected_period_min_neg(tran_one, 1, _T)
         self.assertTrue(shown_one.HasField("open_x"))
         self.assertEqual(shown_one.open_x.low, 0.0)

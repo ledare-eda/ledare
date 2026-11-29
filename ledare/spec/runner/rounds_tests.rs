@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use buffa::{Message, MessageField};
+use buffa::{EnumValue, Message, MessageField};
+use circuit_rust_proto::ledare::{
+    Device, Module, Netlist, Package, Port, SourceValue, VoltageSource, device, module, port,
+};
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedSession, StressedSession, WorkflowState,
@@ -15,6 +18,7 @@ use session_rust_proto::ledare::sim::{Output, SessionRequest, SessionResult, Wav
 use sha2::{Digest, Sha256};
 use spec_format::{FileDescriptorSet, MeasurementType};
 
+use crate::lookup::StagePlans;
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::results::{Results, Unread, member_result};
 use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
@@ -39,6 +43,46 @@ fn types() -> Vec<MeasurementType> {
 fn pdk() -> Pdk {
     Pdk {
         name: "test".to_string(),
+        ..Default::default()
+    }
+}
+
+/// A minimal valid testbench fixture with net `vdd`, ground `gnd` and voltage
+/// source `VDD`.
+fn bench_fixture() -> protocol::Fixture {
+    protocol::Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench".to_string(),
+            modules: vec![Module {
+                name: "bench".to_string(),
+                kind: EnumValue::from(module::Kind::TESTBENCH),
+                ports: vec![Port {
+                    name: "gnd".to_string(),
+                    direction: EnumValue::from(port::Direction::INOUT),
+                    role: EnumValue::from(port::Role::GROUND),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "vdd".to_string()],
+                    devices: vec![Device {
+                        name: "VDD".to_string(),
+                        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                            p: "vdd".to_string(),
+                            n: "gnd".to_string(),
+                            value: MessageField::some(SourceValue {
+                                dc: 1.8,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -72,7 +116,7 @@ fn first() -> First {
         for request in &found.requests.clone() {
             found
                 .fixtures
-                .insert(request.fixture.clone(), protocol::Fixture::default());
+                .insert(request.fixture.clone(), bench_fixture());
         }
         found
     };
@@ -238,18 +282,51 @@ fn merged(round: &crate::rounds::Round) -> Preparation {
     plan
 }
 
-/// A directory of the results of `requests`' sessions, each `raw` at its
-/// seed, and the results' reader.
+/// A valid binary Operating Point raw plot with `v(vdd) = vdd` and
+/// `i(vvdd) = current`.
+fn op_raw(vdd: f64, current: f64) -> Vec<u8> {
+    let header = "Title: * test\nDate: now\nPlotname: Operating Point\nFlags: real\nNo. Variables: 2\nNo. Points: 1\nVariables:\n\t0\tv(vdd)\tvoltage\n\t1\ti(vvdd)\tcurrent\nBinary:\n";
+    let mut bytes = header.as_bytes().to_vec();
+    bytes.extend_from_slice(&vdd.to_le_bytes());
+    bytes.extend_from_slice(&current.to_le_bytes());
+    bytes
+}
+
+/// Builds a `StagePlans` for stage `stage` from a round's `responses` map.
+fn stage_plans(stage: u32, given: &BTreeMap<String, protocol::Response>) -> StagePlans {
+    let mut plans = StagePlans::new();
+    let responses = protocol::Responses {
+        responses: given
+            .iter()
+            .map(|(id, response)| {
+                let mut entry = response.clone();
+                entry.id = id.clone();
+                entry
+            })
+            .collect(),
+        ..Default::default()
+    };
+    plans.add(stage, &responses).expect("plans");
+    plans
+}
+
+/// A directory of the results of `requests`' sessions, each an Operating Point
+/// raw plot at its seed, and the results' reader.
 fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
     let directory =
         std::env::temp_dir().join(format!("rounds_tests_{name}_{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a directory");
-    for session in plan.invocations.iter().flat_map(|i| &i.sessions) {
+    for (index, session) in plan
+        .invocations
+        .iter()
+        .flat_map(|i| &i.sessions)
+        .enumerate()
+    {
         let result = SessionResult {
             request_digest: session.digest.clone(),
             waveforms: vec![Waveform {
                 name: format!("{}_0.raw", session.seed),
-                raw: session.digest.as_bytes().to_vec(),
+                raw: op_raw(1.5 + 0.25 * index as f64, -1e-3),
                 ..Default::default()
             }],
             ..Default::default()
@@ -267,10 +344,13 @@ fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
 #[test]
 fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     let first = first();
-    let round = gathered(None, &first, &types(), &responses(), false).expect("a round");
+    let stage1_responses = responses();
+    let round = gathered(None, &first, &types(), &stage1_responses, false).expect("a round");
     let previous = merged(&round);
+    let plans = stage_plans(1, &stage1_responses);
     let (directory, mut found) = results("advance", &previous);
-    let calls = advances(&previous, &first, &mut found, &BTreeMap::new()).expect("advances");
+    let calls =
+        advances(&previous, &first, &plans, &mut found, &BTreeMap::new()).expect("advances");
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let scan = &calls["scan"];
     assert!(scan.fixtures.contains_key("bench_tt"));
@@ -282,7 +362,14 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
         advance.condition.as_option().map(|c| c.corner.as_str()),
         Some("tt")
     );
-    assert_eq!(advance.results[0].analyses[0].command, "op");
+    let decoded = &advance.results[0].analyses[0];
+    assert_eq!(decoded.ground, "gnd");
+    assert_eq!(decoded.voltages.len(), 1);
+    assert_eq!(decoded.voltages[0].name, "vdd");
+    assert_eq!(decoded.voltages[0].values.real, vec![1.75]);
+    assert_eq!(decoded.currents.len(), 1);
+    assert_eq!(decoded.currents[0].name, "VDD");
+    assert_eq!(decoded.currents[0].values.real, vec![-1e-3]);
     // Its second stage.
     let next = BTreeMap::from([(
         "t/0/s/0".to_string(),
@@ -322,18 +409,20 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
 #[test]
 fn each_call_is_extracted_or_refused_with_why() {
     let first = first();
-    let mut plan = gathered(None, &first, &types(), &responses(), false)
+    let stage1_responses = responses();
+    let mut plan = gathered(None, &first, &types(), &stage1_responses, false)
         .expect("a round")
         .plan;
     for invocation in &mut plan.invocations {
         invocation.complete = true;
     }
+    let plans = stage_plans(1, &stage1_responses);
     let (directory, mut found) = results("extract", &plan);
     // The second probe's result is missing.
     let mut missing = plan.clone();
     missing.invocations[2].sessions[0].digest = "f".repeat(64);
     let (calls, refused) =
-        extractions(&missing, &first, &mut found, &BTreeMap::new()).expect("extractions");
+        extractions(&missing, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
     // On the PDK, on which a fixture's SPICE text is read, where a probe
     // finds its net.
@@ -344,6 +433,11 @@ fn each_call_is_extracted_or_refused_with_why() {
     assert_eq!(
         extract.state.as_option().map(|s| s.type_name.as_str()),
         Some("test.State")
+    );
+    assert_eq!(extract.results[0].analyses[0].voltages[0].name, "vdd");
+    assert_eq!(
+        extract.results[0].analyses[0].voltages[0].values.real,
+        vec![1.75]
     );
     assert_eq!(refused.responses.len(), 1);
     assert_eq!(refused.responses[0].id, "t/1/a/0");
@@ -372,24 +466,26 @@ fn each_call_is_extracted_or_refused_with_why() {
     std::fs::remove_dir_all(directory).expect("removed");
 }
 
-/// The first round's plan, every call complete, and a directory of its
-/// results.
-fn complete(name: &str) -> (First, Preparation, PathBuf) {
+/// The first round's plan, every call complete, its stage plans, and a
+/// directory of its results.
+fn complete(name: &str) -> (First, StagePlans, Preparation, PathBuf) {
     let first = first();
-    let mut plan = gathered(None, &first, &types(), &responses(), false)
+    let stage1_responses = responses();
+    let mut plan = gathered(None, &first, &types(), &stage1_responses, false)
         .expect("a round")
         .plan;
     for invocation in &mut plan.invocations {
         invocation.complete = true;
     }
+    let plans = stage_plans(1, &stage1_responses);
     let (directory, _) = results(name, &plan);
-    (first, plan, directory)
+    (first, plans, plan, directory)
 }
 
 #[test]
 fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     // A directory where the probes' result is, which no data puts there.
-    let (first, plan, directory) = complete("unread");
+    let (first, plans, plan, directory) = complete("unread");
     let digest = plan.invocations[0].sessions[0].digest.clone();
     let path = directory.join(format!("{digest}.binpb"));
     std::fs::remove_file(&path).expect("removed");
@@ -397,7 +493,7 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
     assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
     let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
-    let why = extractions(&plan, &first, &mut found, &BTreeMap::new())
+    let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
         .expect_err("the action fails, refusing no call");
     assert!(
         why.starts_with(&format!("t/0/a/0: {}: ", path.display())),
@@ -407,13 +503,13 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
 
     // A result that can't be read, of the scan; of a user whom permissions
     // don't hold, as root, it reads.
-    let (first, plan, directory) = complete("unreadable");
+    let (first, plans, plan, directory) = complete("unreadable");
     let digest = plan.invocations[1].sessions[0].digest.clone();
     let path = directory.join(format!("{digest}.binpb"));
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("its mode");
     if std::fs::read(&path).is_err() {
         let mut found = Results::new(vec![directory.clone()], Vec::new(), &plan.combined);
-        let why = extractions(&plan, &first, &mut found, &BTreeMap::new())
+        let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
             .expect_err("the action fails, refusing no call");
         assert!(
             why.starts_with(&format!("t/0/s/0: {}: ", path.display())),

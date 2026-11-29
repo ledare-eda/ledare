@@ -19,12 +19,14 @@
 //! files check, so that its action has an output.
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
-//!         --block=<BlockUnderTest> [--results=<dir>]...
-//!         [--mismatch-results=<dir>]... --requests=<name>=<path>...
+//!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
+//!         [--results=<dir>]... [--mismatch-results=<dir>]...
+//!         --requests=<name>=<path>...
 //!
 //! writes each type's advances of a search's last stage, after the round
-//! that `--previous` merged, from the first round's calls (`--first`) and
-//! the pool's results, or an empty file where it has none.
+//! that `--previous` merged, from the first round's calls (`--first`), the
+//! stage's plans (`--plans`) and the pool's results, or an empty file where
+//! it has none.
 //!
 //!     spec_runner gather --first=<name>=<requests>...
 //!         --type=<name>=<description>... --responses=<name>=<path>...
@@ -37,12 +39,13 @@
 //! without starting it.
 //!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
-//!         --block=<BlockUnderTest> [--results=<dir>]...
-//!         [--mismatch-results=<dir>]... --requests=<name>=<path>...
-//!         --refused=<path>
+//!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
+//!         [--results=<dir>]... [--mismatch-results=<dir>]...
+//!         --requests=<name>=<path>... --refused=<path>
 //!
-//! writes each type's extractions from the pool's last plan and results,
-//! and the calls refused, with why, as `Responses`.
+//! writes each type's extractions from the pool's last plan, each simulated
+//! stage's plans (`--plans`) and results, and the calls refused, with why,
+//! as `Responses`.
 //!
 //!     spec_runner collect --responses=<path>... --out=<path>
 //!
@@ -74,6 +77,7 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::MeasurementType;
 use spec_runner::figures::Extracted;
 use spec_runner::load::{Block, Loaded, Text, loaded};
+use spec_runner::lookup::StagePlans;
 use spec_runner::plan::{Check, plan};
 use spec_runner::readback::coefficients as cells;
 use spec_runner::report::{Shard, report};
@@ -304,13 +308,33 @@ fn write_calls(
     Ok(())
 }
 
+/// Each stage's planned responses that `--plans=<stage>=<path>` names,
+/// indexed by 1-based stage (`PreparedInvocation.stages`).
+fn stage_plans(flags: &Flags) -> Result<StagePlans, String> {
+    let mut plans = StagePlans::new();
+    for value in flags.all("--plans") {
+        let (stage, path) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--plans={value} isn't --plans=<stage>=<path>"))?;
+        let stage: u32 = stage
+            .parse()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or_else(|| format!("--plans={value}: stage is a positive integer"))?;
+        let responses: protocol::Responses = decoded(path)?;
+        plans.add(stage, &responses)?;
+    }
+    Ok(plans)
+}
+
 /// `advance`: a round's advances of a search's last stage.
 fn advance_command(flags: &Flags) -> Result<(), String> {
     let previous: Preparation = decoded(flags.one("--previous")?)?;
     let block: BlockUnderTest = decoded(flags.one("--block")?)?;
     let first = first(flags)?;
+    let plans = stage_plans(flags)?;
     let mut results = results(flags, &previous);
-    let calls = advances(&previous, &first, &mut results, &cells(&block))?;
+    let calls = advances(&previous, &first, &plans, &mut results, &cells(&block))?;
     write_calls(&flags.named("--requests")?, calls)
 }
 
@@ -361,8 +385,9 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
     let plan: Preparation = decoded(flags.one("--plan")?)?;
     let block: BlockUnderTest = decoded(flags.one("--block")?)?;
     let first = first(flags)?;
+    let plans = stage_plans(flags)?;
     let mut results = results(flags, &plan);
-    let (calls, refused) = extractions(&plan, &first, &mut results, &cells(&block))?;
+    let (calls, refused) = extractions(&plan, &first, &plans, &mut results, &cells(&block))?;
     write_calls(&flags.named("--requests")?, calls)?;
     write(flags.one("--refused")?, &refused.encode_to_vec())
 }
@@ -427,6 +452,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     };
     let pools = [
         "--first",
+        "--plans",
         "--block",
         "--results",
         "--mismatch-results",

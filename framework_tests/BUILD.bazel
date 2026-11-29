@@ -10,6 +10,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
+load(":pool_first.bzl", "pool_first_requests")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
@@ -3763,4 +3764,74 @@ spec_view_actions_test(
 spec_view_actions_test(
     name = "strongarm_sky130A_spec_view_actions_test",
     target_under_test = "//blocks/strongarm:strongarm_sky130A_spec_view",
+)
+
+# First-round `Requests` of real schematic and post-layout pools (built by
+# `LedareRunnerPlan` without simulating), for `probed_parity_test`.
+_PROBED_POOLS = {
+    "buffer_sky130A_postlayout": "//blocks/buffer:buffer_sky130A_postlayout_simulations",
+    "buffer_sky130A_schematic": "//blocks/buffer:buffer_sky130A_simulations",
+    "double_tail_gf180mcuD_postlayout": "//blocks/double_tail:double_tail_gf180mcuD_postlayout_simulations",
+    "double_tail_sky130A_postlayout": "//blocks/double_tail:double_tail_sky130A_postlayout_simulations",
+    "double_tail_sky130A_schematic": "//blocks/double_tail:double_tail_sky130A_simulations",
+    "resistor_preamp_sky130A_postlayout": "//blocks/resistor_preamp:resistor_preamp_sky130A_postlayout_simulations",
+    "resistor_preamp_sky130A_schematic": "//blocks/resistor_preamp:resistor_preamp_sky130A_simulations",
+    "strongarm_sky130A_postlayout": "//blocks/strongarm:strongarm_sky130A_postlayout_simulations",
+    "strongarm_sky130A_schematic": "//blocks/strongarm:strongarm_sky130A_simulations",
+}
+
+[
+    pool_first_requests(
+        name = "probed_first_" + name,
+        testonly = True,
+        pool = pool,
+    )
+    for name, pool in _PROBED_POOLS.items()
+]
+
+# Holds the runner's Rust probe walk (`decode.probed`) to Python's
+# `ledare.sim.simulator.probed` on real blocks' fixtures, schematic and
+# post-layout extracted, across sky130A and gf180mcuD.
+py_test(
+    name = "probed_parity_test",
+    size = "small",
+    srcs = ["probed_parity_test.py"],
+    data = [":probed_first_" + name for name in sorted(_PROBED_POOLS)] + [
+        "//blocks/dac_comparator:dac_comparator_gf180mcuD_extracted_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_gf180mcuD_schematic_circuit.binpb",
+        "//blocks/dac_comparator:dac_comparator_sky130A_extracted_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_sky130A_schematic_circuit.binpb",
+    ],
+    env = {
+        "DAC_COMPARATOR_GF180MCUD_SCHEMATIC": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_schematic_circuit.binpb)",
+        "DAC_COMPARATOR_GF180MCUD_SPICE": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_extracted_for_framework_tests)",
+        "DAC_COMPARATOR_SKY130A_SCHEMATIC": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_schematic_circuit.binpb)",
+        "DAC_COMPARATOR_SKY130A_SPICE": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_extracted_for_framework_tests)",
+        "POOL_FIRST_FILES": " ".join([
+            "$(rlocationpaths :probed_first_" + name + ")"
+            for name in sorted(_PROBED_POOLS)
+        ]),
+    },
+    deps = [
+        "//blocks/strongarm:decision_threshold_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+        "//ledare/sim:simulator",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:comparator_cycles_py_pb2",
+        "//ledare/spec/measurements:comparator_offset_py_pb2",
+        "//ledare/spec/measurements:decode",
+        "//ledare/spec/measurements:differential_low_pass_response_py_pb2",
+        "//ledare/spec/measurements:energy_per_cycle_py_pb2",
+        "//ledare/spec/measurements:input_recovery_py_pb2",
+        "//ledare/spec/measurements:logic_transfer_py_pb2",
+        "//ledare/spec/measurements:operating_point_py_pb2",
+        "//ledare/spec/measurements:propagation_delay_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:regeneration_offset_py_pb2",
+        "//ledare/spec/measurements:swept_offset_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )

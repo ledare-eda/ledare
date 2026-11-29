@@ -1772,32 +1772,33 @@ refuses one on a panel that places its field on no axis and gives no value.
 Sibling limits from multiple lines of one `each(...)` expectation that share
 identical bounds on one field and axis collapse into one sibling line. The call
 is the protocol's `Show`, beside plan, advance and extract, made by the view's
-rule (`_view_figures`) from the pool's last plan, first round, results and
-extractions, of a type whose description says that it shows, so that building a
-check runs nothing more and no simulation reruns; a type without `show`
-describes itself as before. A curve's `kind` (`CurveKind`: line by default,
-`POINTS` for discrete samples) lets a figure draw discrete measurements such as
-a DAC's codes or a capacitor array's weights without segments suggesting values
-between them, while keeping line curves' serialized bytes unchanged when unset;
-discrete point series are never thinned by the view (so a type uses `POINTS`
-only for series few enough to read as points). A figure places every quantity
-(singular or collection) of its type's result on an axis, or its type's test
-lists it, with why, as a rate that is no position on a figure against time,
-which a marker gives as its value instead (`Marker.value`), or an input-referred
-noise of a figure of the output's; and where a line judges a field that its
-figure doesn't place, or an expression of fields, the page says so in a sentence
-under the figure, so that a sibling's limit is never the only limit on it
-unexplained (the Miller OTA's unity-gain and phase-margin lines showed only
-`dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every report and
-sign-off check would rerun at each change of a figure, and carry its curves);
-the view reading the curves by each type's name (the type's knowledge in the
-view, twice); a show call in the pool (a check would run it whether a view is
-built or not); limits drawn on expressions of fields (a statistic's bound is no
-point of the figure); a rate's limit drawn as a slope (a slope's angle reads as
-no value); a separate `Points` message beside `Curve` (duplicates coordinates
-and forces every consumer to encode, thin and merge two parallel lists);
-per-member keys or indices before a collection on `FieldPlace` (unneeded when
-all members share one axis and would make a single collection's placed path
+rule (`_view_figures`) from the pool's last plan, first round, simulated stages'
+plans (`RunnerPoolInfo.plans`), results (decoded with `raw_plot` as `extract`
+decodes them) and extractions, of a type whose description says that it shows,
+so that building a check runs nothing more and no simulation reruns; a type
+without `show` describes itself as before. A curve's `kind` (`CurveKind`: line
+by default, `POINTS` for discrete samples) lets a figure draw discrete
+measurements such as a DAC's codes or a capacitor array's weights without
+segments suggesting values between them, while keeping line curves' serialized
+bytes unchanged when unset; discrete point series are never thinned by the view
+(so a type uses `POINTS` only for series few enough to read as points). A figure
+places every quantity (singular or collection) of its type's result on an axis,
+or its type's test lists it, with why, as a rate that is no position on a figure
+against time, which a marker gives as its value instead (`Marker.value`), or an
+input-referred noise of a figure of the output's; and where a line judges a
+field that its figure doesn't place, or an expression of fields, the page says
+so in a sentence under the figure, so that a sibling's limit is never the only
+limit on it unexplained (the Miller OTA's unity-gain and phase-margin lines
+showed only `dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every
+report and sign-off check would rerun at each change of a figure, and carry its
+curves); the view reading the curves by each type's name (the type's knowledge
+in the view, twice); a show call in the pool (a check would run it whether a
+view is built or not); limits drawn on expressions of fields (a statistic's
+bound is no point of the figure); a rate's limit drawn as a slope (a slope's
+angle reads as no value); a separate `Points` message beside `Curve` (duplicates
+coordinates and forces every consumer to encode, thin and merge two parallel
+lists); per-member keys or indices before a collection on `FieldPlace` (unneeded
+when all members share one axis and would make a single collection's placed path
 ambiguous); drawing every collection member's marker at once (clutters a panel
 with 8 or 13 overlapping labels); two free collections in `FieldPlace` such as
 unindexed `outputs.settling` (two free collections cannot be keyed by one
@@ -1881,44 +1882,51 @@ from process globals or runfiles (and carrying no `//ledare/pdk:cell_devices` in
 its runfiles, which `compile_cell_devices_test` holds), so that solver actions
 and merging run as they do and deck compilation is cached apart from each type
 and ready to port to Rust without touching any type
-(proposals/measurement_api.md, step 1). An extraction's request holds the last
-stage's results, each analysis's raw plot with its command and its plot's
-prefix, which the runner takes from the session's result by the seed and the
-index that the planned session names (`simulation_result`), and the program
-checks the result as a bench's reading is checked: a message of the type's
-result type whose quantities are of their fields' dimensions. What ngspice read
-back of Ledare's estimate of each finger's stress (`PreparedSession.read_back`)
-the runner holds to the estimate before it gives an extraction its results, as
-`data_of` holds it today: a type's program reads no PDK's coefficients, and
-gives an extraction only its analyses' plots. An error names files by their
-paths in the runfiles, as a report's does, and an OSError or a MemoryError fails
-the program, so that a response is the same wherever it runs and Bazel caches no
-fault of a machine. A search's advance names the stage that its results are of,
-from 1, and the program refuses one from past the type's `max_stages`, or one
-that plans a stage past it, naming the type, the request and the stages; the
-runner holds a search to its `max_stages` too, apart from the pools' capacity,
-as `plan_stage` holds a measurement to its own and to the stages that a pool
-allocates. The macro makes `name_program`, the program, of the type's module,
-which ends with `program.serve(TheType())`; `name_library`, which tests import;
-`name_py_pb2`; and the description and the purity test (below). A type's program
-carries conditions, `//ledare/spec:conditions`, and not the spec library, which
-`programs_spec_test` holds, so that an edit of spec.py reruns no type's actions.
-A type is tested as its program, which harness.py runs without the runner
-(compiling plans through `compile_responses`), and a type that a bench's
-measurement is ported to is held to the bench's requests to the byte and its
-readers' figures to the bit, or the port's MR names what moved. Until
-measurement_api.md's step 1, this entry rejected: the type's analyses as the
-response, which the runner lowers (a program of the netlister's own beside the
-types', until it is ported). *Rejected:* Python embedded in the runner through
-PyO3 (the proposal's); a run per instance (a Python's start and its imports
-each); compiling decks inside each type's program (couples every type's action
-cache to the netlister and keeps deck compilation inside every type's closure);
-the session's whole result given to an extraction (a Monte Carlo session's holds
-every seed's, of which the plan's session names the instance's, and a test that
-gives a type a bench's results gives the plots that it reads, as the AC analysis
-of the OTA's loop without its operating point); `google.protobuf.Any` for the
-parameters and the result (`Packed` holds the same, a type's name and its bytes,
-as a plan's `WorkflowState` does).
+(proposals/measurement_api.md, step 1). An advance's or extraction's request
+holds the last stage's decoded results (`AnalysisResult` of `sweep`, `voltages`,
+`currents`, `probes`, `output_noise`, `input_noise` and `ground`), which the
+runner decodes from each analysis's raw plot with `raw_plot` given the fixture's
+nets, ground, voltage sources and the stage's planned probes
+(`spec_decode::results::simulation_result`) after taking each analysis's bytes
+from the session's result by the seed and index that the planned session names,
+and `Result` converts each requested series to a read-only NumPy array lazily on
+read; the program checks the result as a bench's reading is checked: a message
+of the type's result type whose quantities are of their fields' dimensions. What
+ngspice read back of Ledare's estimate of each finger's stress
+(`PreparedSession.read_back`) the runner holds to the estimate before it decodes
+and gives an advance or extraction its results, as `data_of` holds it today: a
+type's program reads neither a PDK's coefficients nor ngspice's raw plots. An
+error names files by their paths in the runfiles, as a report's does, and an
+OSError or a MemoryError fails the program, so that a response is the same
+wherever it runs and Bazel caches no fault of a machine. A search's advance
+names the stage that its results are of, from 1, and the program refuses one
+from past the type's `max_stages`, or one that plans a stage past it, naming the
+type, the request and the stages; the runner holds a search to its `max_stages`
+too, apart from the pools' capacity, as `plan_stage` holds a measurement to its
+own and to the stages that a pool allocates. The macro makes `name_program`, the
+program, of the type's module, which ends with `program.serve(TheType())`;
+`name_library`, which tests import; `name_py_pb2`; and the description and the
+purity test (below). A type's program carries conditions,
+`//ledare/spec:conditions`, and not the spec library, which `programs_spec_test`
+holds, so that an edit of spec.py reruns no type's actions. A type is tested as
+its program, which harness.py launches and reads responses from without the
+runner (tests and standalone callers compile plans through `compile_responses`
+and decode solver results through `decode.simulation_result` before giving
+`harness.py` decoded requests), and a type that a bench's measurement is ported
+to is held to the bench's requests to the byte and its readers' figures to the
+bit, or the port's MR names what moved. Until measurement_api.md's step 1, this
+entry rejected: the type's analyses as the response, which the runner lowers (a
+program of the netlister's own beside the types', until it is ported).
+*Rejected:* Python embedded in the runner through PyO3 (the proposal's); a run
+per instance (a Python's start and its imports each); compiling decks inside
+each type's program (couples every type's action cache to the netlister and
+keeps deck compilation inside every type's closure); the session's whole result
+given to an extraction (a Monte Carlo session's holds every seed's, of which the
+plan's session names the instance's, and a test that gives a type a bench's
+results gives the plots that it reads, as the AC analysis of the OTA's loop
+without its operating point); `google.protobuf.Any` for the parameters and the
+result (`Packed` holds the same, a type's name and its bytes, as a plan's
+`WorkflowState` does).
 
 **A measurement type holds no state between calls: a call's outcome is its
 request's alone, and nothing of the type's instance, its class or its module
@@ -4803,19 +4811,26 @@ it read back of each finger's stress is held to the estimate, by the
 coefficients that `ledare/spec/dut` writes, as `data_of` holds it
 (`readback.rs`, a port of ledare/sim/readback.py's `checked` in its words, which
 the sign-off checks' reading keeps, so that a change to the one is a change to
-the other); a session that fails it fails an advance's round, as a sign-off
-check's pool's planning fails, and refuses its call's extraction, which keeps
-the error by its id, which the report records as the test's; and a result that
-the filesystem fails to give, as too many open files or an I/O error, or
-anything but a file in its place, fails the action wherever it is read, as
-block.py's `raise_transient` fails dut's, so that Bazel caches no refusal of the
-machine's.** A result missing, of another request or that doesn't decode is the
-data's, a refusal (`Unread` of results.rs). A type's program reads no PDK's
-coefficients and gives an extraction only its analyses' plots ("A measurement
-type is a program of its own, ..."), so the check is the runner's. *Rejected:*
-the read-back held in a Python program of the framework's beside the types' (a
-Python start each round, for arithmetic); held after the extraction (a type
-would read results that its netlist's stress didn't give).
+the other), and after each analysis's raw plot is decoded with `raw_plot`
+(`spec_decode`: `results.rs` and `lookup.rs`) by the fixture's nets, ground,
+voltage sources and the stage's planned probes (`--plans`, from each simulated
+round's uncompiled `<type>_plans.binpb`, keeping the lookup out of every plan
+and first-round call); a session that fails either fails an advance's round, as
+a sign-off check's pool's planning fails, and refuses its call's extraction,
+which keeps the error by its id, which the report records as the test's; and a
+result that the filesystem fails to give, as too many open files or an I/O
+error, or anything but a file in its place, fails the action wherever it is
+read, as block.py's `raise_transient` fails dut's, so that Bazel caches no
+refusal of the machine's.** A result missing, of another request, that doesn't
+decode, or that lacks an expected vector, plot prefix or resolvable probe is the
+data's, a refusal (`Unread::Data` of results.rs). A type's program reads neither
+a PDK's coefficients nor ngspice's raw plots ("A measurement type is a program
+of its own, ..."), so both checks and decoding are the runner's; the spec views'
+curves (`ledare/view/spec/curves.rs`) still read raw plot bytes directly via
+`results::raw_analyses`. *Rejected:* the read-back held in a Python program of
+the framework's beside the types' (a Python start each round, for arithmetic);
+held after the extraction (a type would read results that its netlist's stress
+didn't give).
 
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
@@ -4916,45 +4931,46 @@ and its sessions simulated through the run's session cache; on the block under
 test that a check's `dut` program writes, built in process
 (`dut.block_under_test`).** ledare/spec/data_run.py runs a check's rounds as its
 actions run them: the first round's calls (`plan`), each planning or advance
-round's plans compiled (`compiled`) and gathered (`gather`), but a round whose
-previous plan is complete, copied as the planning tool copies it
-(`preparation_merge::copy::copied`), each search's advances (`advance`), each
-round's merged sessions simulated under their requests' names, as the solver
-actions write them, each call's extraction (`extract`) and the report
-(`report`), as many rounds as its types' longest search; of the tests that the
-sweep names (`test_<name>`), or all; the sweep runs no other spec, as a block's
-is data ("A block's bench and spec are data, ...", above). A sweep knows a spec
-of data by its reference, `ledare.spec.data_spec:<file>`, and is given the
-module of the gradients that every spec assumes (`--process`), as a check of
-data is (LedareBlockInfo's `process`); the spec of data's file names each type's
-module (`DataSpec.Type.module`, from `LedareMeasurementInfo`'s `module`). Its
-block under test records none of a check's cases of the block's code, the
-determinism and places cases, which a sweep of a Python spec didn't run either;
-and it carries of the variant's layout, which the sweep draws in process, only
-what the tests that it runs read (`data_run.layout_reads`, from the spec): its
-size where an expectation reads `layout().area` or `layout().width`, and its
-fingers' places where a test measures the gradients' cases, or, after layout,
-Monte Carlo samples, which deal its mismatch by its units, as a Python spec's
-run drew the layout only where a test asked, so that a `schematic_only` sweep of
-tests that read none needs no layout that draws
-(`//blocks/ota:ota_sweep_data_test`). A check's `dut` program gives its cells
-for both, unchanged. So a variant's report is what the spec check of its
-parameters writes, and a sweep of the OTA's spec of data recorded every variant
-as the sweep of its Python spec did, to the byte, through layout
-(proposals/done/measurements.md, step 5, (d2)). The extension links the runner's
-crate, as no check's program imports it, so that an edit of the runner reruns
-sweeps' tests alone; and the session cache makes a round's results the kernel's
-bytes, as a sweep's Python spec's were. *Rejected:* the runner's programs as
-subprocesses, `spec_runner` and each type's program (the check's rules and the
-sweep would each build their command lines, which the sweep's `volts` column was
-rejected for, and each step and each type's calls would start a process, a dozen
-for each report); the sweep's own Bazel actions (a nested build, rejected for
-its sessions, "A sweep's variants share their sessions' results within a run,
-..."); the rounds ported to Python (two implementations of what the runner
-does); the steps in `_hooks`, which the checks' programs import (every edit of
-the runner would rerun every check that reads a spec's hooks); the cases
-recorded (a sweep's Python spec's report had none, and a sweep checks a
-variant's parameters, not its block's code).
+round's plans retained for decoding (`advance` and `extract` pass each simulated
+stage's uncompiled plans to the runner's decoder), compiled (`compiled`) and
+gathered (`gather`), but a round whose previous plan is complete, copied as the
+planning tool copies it (`preparation_merge::copy::copied`), each search's
+advances (`advance`), each round's merged sessions simulated under their
+requests' names, as the solver actions write them, each call's extraction
+(`extract`) and the report (`report`), as many rounds as its types' longest
+search; of the tests that the sweep names (`test_<name>`), or all; the sweep
+runs no other spec, as a block's is data ("A block's bench and spec are data,
+...", above). A sweep knows a spec of data by its reference,
+`ledare.spec.data_spec:<file>`, and is given the module of the gradients that
+every spec assumes (`--process`), as a check of data is (LedareBlockInfo's
+`process`); the spec of data's file names each type's module
+(`DataSpec.Type.module`, from `LedareMeasurementInfo`'s `module`). Its block
+under test records none of a check's cases of the block's code, the determinism
+and places cases, which a sweep of a Python spec didn't run either; and it
+carries of the variant's layout, which the sweep draws in process, only what the
+tests that it runs read (`data_run.layout_reads`, from the spec): its size where
+an expectation reads `layout().area` or `layout().width`, and its fingers'
+places where a test measures the gradients' cases, or, after layout, Monte Carlo
+samples, which deal its mismatch by its units, as a Python spec's run drew the
+layout only where a test asked, so that a `schematic_only` sweep of tests that
+read none needs no layout that draws (`//blocks/ota:ota_sweep_data_test`). A
+check's `dut` program gives its cells for both, unchanged. So a variant's report
+is what the spec check of its parameters writes, and a sweep of the OTA's spec
+of data recorded every variant as the sweep of its Python spec did, to the byte,
+through layout (proposals/done/measurements.md, step 5, (d2)). The extension
+links the runner's crate, as no check's program imports it, so that an edit of
+the runner reruns sweeps' tests alone; and the session cache makes a round's
+results the kernel's bytes, as a sweep's Python spec's were. *Rejected:* the
+runner's programs as subprocesses, `spec_runner` and each type's program (the
+check's rules and the sweep would each build their command lines, which the
+sweep's `volts` column was rejected for, and each step and each type's calls
+would start a process, a dozen for each report); the sweep's own Bazel actions
+(a nested build, rejected for its sessions, "A sweep's variants share their
+sessions' results within a run, ..."); the rounds ported to Python (two
+implementations of what the runner does); the steps in `_hooks`, which the
+checks' programs import (every edit of the runner would rerun every check that
+reads a spec's hooks); the cases recorded (a sweep's Python spec's report had
+none, and a sweep checks a variant's parameters, not its block's code).
 
 **A block's test or script that measures beyond its spec runs its bench's
 instances as its spec's tests call them, `data_run.calls`, at the conditions
@@ -4969,16 +4985,18 @@ its plans through `compile_bytes`, simulates each of its simulations alone
 through the run's session cache, with the models that its session takes, holds
 each session to what ngspice read back of Ledare's estimate of each finger's
 stress, by the PDK's coefficients, as the pool holds it before a measurement
-reads it, through the pool's own check (`preparation.check_read_back`), and
-extracts its result with another, or gives the error that the type or deck
-compiler gives; of a search, each stage after its plan's is an advance of the
-one before, from its results and its state, by another fresh instance, compiled
-through `compile_bytes`, at the plan's condition, until an advance ends it, as
-the runner advances it, and its result is extracted from its last stage's
-results and its end's state, so that a script finds a search's result at one
-condition as a check finds it at each. `call` picks a test's one call at the
-nominal corner and temperature, a supply's scale, a sample and the block's own
-axes, `parameters_of` and `with_parameters` read and change its parameters, and
+reads it, through the pool's own check (`preparation.check_read_back`), decodes
+each simulation's raw plots through `decode.simulation_result` (the runner's
+Rust decoder, given the call's fixture and planned probes), and extracts its
+result with another, or gives the error that the type, deck compiler or decoder
+gives; of a search, each stage after its plan's is an advance of the one before,
+from its results and its state, by another fresh instance, compiled through
+`compile_bytes`, at the plan's condition, until an advance ends it, as the
+runner advances it, and its result is extracted from its last stage's results
+and its end's state, so that a script finds a search's result at one condition
+as a check finds it at each. `call` picks a test's one call at the nominal
+corner and temperature, a supply's scale, a sample and the block's own axes,
+`parameters_of` and `with_parameters` read and change its parameters, and
 `measured` gives its result or raises its error, which the current DAC's bench
 tests used first and the mirror bank's and the StrongARM's since; the StrongARM
 picks its call itself, at a condition's own temperature and gradient, which its

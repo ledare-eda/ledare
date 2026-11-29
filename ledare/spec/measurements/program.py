@@ -43,6 +43,7 @@ from typing import Any
 
 from google.protobuf.message import Message
 
+from ledare.circuit import circuit_pb2
 from ledare.descriptor_set import add_files
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -194,6 +195,16 @@ def _max_stages(measurement_type: MeasurementType[Any, Any]) -> int:
     return found
 
 
+def _ground(fixture: Fixture) -> str:
+    """The single ground port name of `fixture`'s testbench, or "" if none."""
+    grounds = [
+        port.name
+        for port in fixture.testbench.module.ports
+        if port.role == circuit_pb2.Port.GROUND
+    ]
+    return grounds[0] if len(grounds) == 1 else ""
+
+
 def _respond(
     measurement_type: MeasurementType[Any, Any],
     request: protocol_pb2.Request,
@@ -228,7 +239,7 @@ def _respond(
                     parameters,
                     fixture,
                     condition,
-                    results_of(advance.results, advance.state),
+                    results_of(advance.results, advance.state, ground=_ground(fixture)),
                 )
                 if isinstance(step, Done):
                     response.done.CopyFrom(state_proto(step.state))
@@ -247,7 +258,7 @@ def _respond(
                 result = measurement_type.extract(
                     parameters,
                     fixture,
-                    results_of(extract.results, extract.state),
+                    results_of(extract.results, extract.state, ground=_ground(fixture)),
                 )
                 response.result.CopyFrom(pack(_checked(measurement_type, result)))
             case "show":
@@ -257,7 +268,10 @@ def _respond(
                 show = request.show
                 result = unpack(show.result, measurement_type.result)
                 shown = shows(
-                    parameters, fixture, results_of(show.results, show.state), result
+                    parameters,
+                    fixture,
+                    results_of(show.results, show.state, ground=_ground(fixture)),
+                    result,
                 )
                 if not isinstance(shown, figure.Figure):
                     raise ProtocolError(

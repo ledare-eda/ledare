@@ -25,6 +25,7 @@ mod _runner {
     use spec_format::{COUPLING, FileDescriptorSet, LAYOUT, MeasurementType, read_spec, tree};
     use spec_runner::figures::Extracted;
     use spec_runner::load::{Block, Loaded, Text, loaded};
+    use spec_runner::lookup::StagePlans;
     use spec_runner::plan::{Check, plan};
     use spec_runner::readback::coefficients;
     use spec_runner::report::{Check as Reported, Shard, report};
@@ -165,6 +166,20 @@ mod _runner {
             );
         }
         First::new(found).map_err(refused)
+    }
+
+    /// A pool's per-stage planned responses, `(stage_1based, Responses bytes)`,
+    /// as `StagePlans` reads them.
+    fn stage_plans(given: &[(u32, Bytes)]) -> PyResult<StagePlans> {
+        let mut plans = StagePlans::new();
+        for (stage, bytes) in given {
+            let responses = decoded::<protocol::Responses>(
+                bytes.as_bytes(),
+                &format!("stage {stage}'s plans"),
+            )?;
+            plans.add(*stage, &responses).map_err(refused)?;
+        }
+        Ok(plans)
     }
 
     /// A pool's results, as `plan` names its sessions of several.
@@ -360,9 +375,10 @@ mod _runner {
         }
 
         /// The advances of a search's last stage after `previous`, the
-        /// merged plan of the round before, from `first` and the pool's
-        /// results, by each type's name, as `spec_runner advance` writes
-        /// them; none of a type that has none.
+        /// merged plan of the round before, from `first`, `plans` (each
+        /// `(stage_1based, Responses bytes)`) and the pool's results, by each
+        /// type's name, as `spec_runner advance` writes them; none of a type
+        /// that has none.
         fn advance<'py>(
             &self,
             py: Python<'py>,
@@ -370,13 +386,16 @@ mod _runner {
             first: BTreeMap<String, Bytes>,
             found: Vec<String>,
             mismatch: Vec<String>,
+            plans: Vec<(u32, Bytes)>,
         ) -> PyResult<Named<'py>> {
             let previous = decoded::<Preparation>(previous, "the previous plan")?;
             let first = self::first(&first)?;
+            let plans = stage_plans(&plans)?;
             let mut read = results(&previous, &found, &mismatch);
             let calls = advances(
                 &previous,
                 &first,
+                &plans,
                 &mut read,
                 &coefficients(&self.loaded.block),
             )
@@ -385,9 +404,9 @@ mod _runner {
         }
 
         /// Each call's extraction from `plan`, the pool's last merged plan,
-        /// and its results, as `spec_runner extract` writes them: each
-        /// type's calls by its name, and the calls refused, with why, a
-        /// `Responses`' bytes.
+        /// `plans` (each `(stage_1based, Responses bytes)`) and its results,
+        /// as `spec_runner extract` writes them: each type's calls by its
+        /// name, and the calls refused, with why, a `Responses`' bytes.
         fn extract<'py>(
             &self,
             py: Python<'py>,
@@ -395,13 +414,20 @@ mod _runner {
             first: BTreeMap<String, Bytes>,
             found: Vec<String>,
             mismatch: Vec<String>,
+            plans: Vec<(u32, Bytes)>,
         ) -> PyResult<(Named<'py>, Bytes<'py>)> {
             let plan = decoded::<Preparation>(plan, "the last plan")?;
             let first = self::first(&first)?;
+            let plans = stage_plans(&plans)?;
             let mut read = results(&plan, &found, &mismatch);
-            let (calls, refused_calls) =
-                extractions(&plan, &first, &mut read, &coefficients(&self.loaded.block))
-                    .map_err(refused)?;
+            let (calls, refused_calls) = extractions(
+                &plan,
+                &first,
+                &plans,
+                &mut read,
+                &coefficients(&self.loaded.block),
+            )
+            .map_err(refused)?;
             Ok((
                 encoded(py, calls),
                 PyBytes::new(py, &refused_calls.encode_to_vec()),

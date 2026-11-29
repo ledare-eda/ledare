@@ -441,17 +441,19 @@ Bazel analyses the pool, which is why they are rules. The pool's first action
 writes the block under test with `<check>_block_under_test`, a program of the
 block's code without its layout's (`<block>_schematic`) and its PDK's descriptor
 (ledare/spec/dut), which `ledare_block` makes beside each check; the runner,
-`spec_runner`, plans each round and extracts each call's figures, each type's
-program answers its calls in an action of its own (`LedareMeasurementCalls`),
-the framework's deck compiler compiles each type's round's plans into solver
-requests in an action of its own (`LedareMeasurementCompile`, taking
-`--read-back=show` and the PDK's compiled `<pdk>_cell_devices.binpb`), and
-`spec_runner report` writes each shard's report. The block under test's program
-carries neither scipy, whose quantiles bound a Monte Carlo statistic, as the
-expectation core holds them, nor the PDK's files, which the block's
-`name_planner_imports_test` and `name_check_imports_test` hold (see "A spec
-check's simulations and reports are rules that read the block's LedareBlockInfo,
-..." in
+`spec_runner`, plans each round, decodes each simulated stage's raw plots with
+`raw_plot` (using the fixture and each simulated round's uncompiled plans via
+`--plans`) for searches' advances and for extractions, and extracts each call's
+figures, each type's program answers its calls in an action of its own
+(`LedareMeasurementCalls`), the framework's deck compiler compiles each type's
+round's plans into solver requests in an action of its own
+(`LedareMeasurementCompile`, taking `--read-back=show` and the PDK's compiled
+`<pdk>_cell_devices.binpb`), and `spec_runner report` writes each shard's
+report. The block under test's program carries neither scipy, whose quantiles
+bound a Monte Carlo statistic, as the expectation core holds them, nor the PDK's
+files, which the block's `name_planner_imports_test` and
+`name_check_imports_test` hold (see "A spec check's simulations and reports are
+rules that read the block's LedareBlockInfo, ..." in
 [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
 Judge a test alone without adding BUILD targets:

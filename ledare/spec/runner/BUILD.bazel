@@ -97,8 +97,46 @@ rust_library(
     ],
 )
 
+# The crate `spec_decode`: the fixture/probe lookup (`lookup.rs`, walking
+# circuits and extracted SPICE text as `probed` does) and the raw-plot decoder
+# (`results.rs`, reading ngspice's raw plots with `raw_plot` into decoded
+# `protocol::SimulationResult` messages). Apart from `spec_runner` so that
+# standalone Python callers (the decode extension for `data_run`, `measured.py`,
+# and tests) link only the decoder.
+rust_library(
+    name = "decode",
+    srcs = [
+        "decode.rs",
+        "decode_tests.rs",
+        "lookup.rs",
+        "results.rs",
+    ],
+    crate_name = "spec_decode",
+    crate_root = "decode.rs",
+    deps = [
+        ":preparation_rust_proto",
+        ":protocol_rust_proto",
+        ":session_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/sim:raw_plot",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "decode_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":decode",
+)
+
 # The crate `spec_runner`: plans, rounds, extractions, expectations and
-# reports, on `spec_fixtures`' modules.
+# reports, on `spec_fixtures`' and `spec_decode`'s modules.
 rust_library(
     name = "runner",
     srcs = [
@@ -112,13 +150,13 @@ rust_library(
         "readback_tests.rs",
         "report.rs",
         "report_tests.rs",
-        "results.rs",
         "rounds.rs",
         "rounds_tests.rs",
         "tests.rs",
     ],
     crate_name = "spec_runner",
     deps = [
+        ":decode",
         ":dut_rust_proto",
         ":fixtures",
         ":preparation_rust_proto",

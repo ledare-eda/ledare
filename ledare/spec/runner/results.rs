@@ -3,20 +3,27 @@
 //! models, from the directories that the solver's actions wrote, and of a
 //! request that a session of several simulated, its own of its session's
 //! (`member_result` of ledare/sim/simulator.py); and a planned simulation's
-//! results as a type's call takes them (`simulation_result` of
-//! ledare/spec/measurements/protocol.py). A result that the data doesn't
-//! give is apart from one that the filesystem failed to read (`Unread`).
+//! results decoded with `raw_plot` into `protocol::SimulationResult`
+//! (`simulation_result`), given the simulation's [`Lookup`]. A result that the
+//! data doesn't give is apart from one that the filesystem failed to read
+//! (`Unread`).
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use preparation_rust_proto::ledare::spec::{CombinedSession, PreparedSession};
 use session_rust_proto::ledare::sim::{SessionResult, Waveform};
 
+use crate::lookup::Lookup;
 use crate::protocol;
+
+/// The `plot_prefix` of a `Noise` analysis (`Noise.plot_prefix` in
+/// `ledare/sim/simulator.py`), whose plot holds `onoise_spectrum` and
+/// `inoise_spectrum` rather than fixture voltages, currents or probes.
+pub const NOISE_PLOT_PREFIX: &str = "noise spectral density curves";
 
 /// Why a result isn't given: of the data, a result missing, of another
 /// request or that doesn't decode, or what it read back, which a call's
@@ -186,14 +193,24 @@ pub fn outputs(result: &SessionResult) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The results of the simulation that `session` plans, from `result`, its
-/// request's: of each of its analyses, the output that its request names
-/// for its seed and the analysis's index, as `simulation_result` takes it;
-/// or why they aren't there, in its words.
-pub fn simulation_result(
+/// One analysis's raw binary plot extracted from a solver [`SessionResult`],
+/// used apart from the decoded measurement protocol by tools that render every
+/// saved vector directly (such as the spec view's saved-vectors tab in
+/// `ledare/view/spec/curves.rs`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawAnalysis {
+    pub command: String,
+    pub plot_prefix: String,
+    pub raw: Vec<u8>,
+}
+
+/// The raw plot bytes of each analysis that `session` plans, from `result`:
+/// the output named `<seed>_<index>.raw` for the session's seed and each
+/// analysis's index.
+pub fn raw_analyses(
     session: &PreparedSession,
     result: &SessionResult,
-) -> Result<protocol::SimulationResult, String> {
+) -> Result<Vec<RawAnalysis>, String> {
     if result.request_digest != session.digest {
         return Err(format!(
             "the result of {}, where {}'s is expected",
@@ -204,7 +221,7 @@ pub fn simulation_result(
         return Err("a session whose commands and plots don't pair".to_string());
     }
     let raw = outputs(result);
-    let mut found = protocol::SimulationResult::default();
+    let mut found = Vec::with_capacity(session.commands.len());
     for (index, (command, prefix)) in session
         .commands
         .iter()
@@ -215,12 +232,184 @@ pub fn simulation_result(
         let Some(bytes) = raw.get(&name) else {
             return Err(format!("{} has no output {name}", session.digest));
         };
-        found.analyses.push(protocol::AnalysisResult {
+        found.push(RawAnalysis {
             command: command.clone(),
             plot_prefix: prefix.clone(),
             raw: bytes.clone(),
+        });
+    }
+    Ok(found)
+}
+
+/// The variable at `index` in `plot` as a [`protocol::Series`]: real only for
+/// real plots, real and imaginary for complex plots.
+fn series(plot: &raw_plot::Plot, index: usize) -> protocol::Series {
+    match plot.vector(index) {
+        raw_plot::Vector::Real(real) => protocol::Series {
+            real,
+            imaginary: Vec::new(),
+            ..Default::default()
+        },
+        raw_plot::Vector::Complex(values) => {
+            let mut real = Vec::with_capacity(values.len());
+            let mut imaginary = Vec::with_capacity(values.len());
+            for (re, im) in values {
+                real.push(re);
+                imaginary.push(im);
+            }
+            protocol::Series {
+                real,
+                imaginary,
+                ..Default::default()
+            }
+        }
+    }
+}
+
+/// The last variable index in `plot` matching `name` (case-insensitively),
+/// reproducing `rawfile.py`'s dict-overwrite semantics (`vectors[name] = ...`)
+/// without altering `raw_plot::Plot::index` for its other callers.
+fn last_index(plot: &raw_plot::Plot, name: &str) -> Option<usize> {
+    let lower = name.to_ascii_lowercase();
+    plot.variables.iter().rposition(|v| v.name == lower)
+}
+
+fn missing_vector_error(plot: &raw_plot::Plot, vector: &str, command: &str) -> String {
+    let known: Vec<&str> = plot.variables.iter().map(|v| v.name.as_str()).collect();
+    format!(
+        "the result of {} has no vector {} (it has: {})",
+        python_format::repr(command),
+        python_format::repr(vector),
+        known.join(", ")
+    )
+}
+
+fn required_series(
+    plot: &raw_plot::Plot,
+    vector: &str,
+    command: &str,
+) -> Result<protocol::Series, String> {
+    let Some(index) = last_index(plot, vector) else {
+        return Err(missing_vector_error(plot, vector, command));
+    };
+    Ok(series(plot, index))
+}
+
+/// Decodes one analysis's raw plot `raw` (of `command` and expected
+/// `plot_prefix`) using `lookup`:
+///
+/// - Checks that `raw` parses as a single plot whose lowercased name starts
+///   with `plot_prefix` and has at least one variable.
+/// - Takes `sweep` from the last variable sharing `plot.variables[0].name`,
+///   matching `rawfile.py` + `simulator.Result.x`, and preserves both real and
+///   imaginary components on complex plots.
+/// - For a `Noise` analysis (`plot_prefix == NOISE_PLOT_PREFIX`), decodes
+///   `sweep`, `output_noise` (`onoise_spectrum`) and `input_noise`
+///   (`inoise_spectrum`) and sets `ground = lookup.ground`, leaving
+///   `voltages`, `currents` and `probes` empty.
+/// - For `Op`, `Dc`, `Ac` and `Tran`, decodes `sweep`, every net in
+///   `lookup.nets`, every voltage source in `lookup.sources`, and every probe
+///   in `lookup.probes`, setting `ground = lookup.ground`. The deck compiler
+///   (`ledare/sim/simulator.py`) writes `_saved(...)` straight onto its main
+///   `save` line with no 500-character filter (`_saves` filters only the extra
+///   noise-total and operating-point capture vectors, which are not decoded
+///   here), so every vector in `lookup` is required regardless of length and
+///   refused if missing, while any extra vectors in the plot are omitted.
+pub fn decode_analysis(
+    command: &str,
+    plot_prefix: &str,
+    raw: &[u8],
+    lookup: &Lookup,
+) -> Result<protocol::AnalysisResult, String> {
+    let plots = raw_plot::read(raw).map_err(|error| {
+        format!(
+            "the result of {} doesn't decode as a raw plot: {error}",
+            python_format::repr(command)
+        )
+    })?;
+    if plots.len() != 1 || !plots[0].name.to_ascii_lowercase().starts_with(plot_prefix) {
+        return Err(format!(
+            "the result of {} isn't one plot of {}",
+            python_format::repr(command),
+            python_format::repr(plot_prefix)
+        ));
+    }
+    let plot = &plots[0];
+    if plot.variables.is_empty() {
+        return Err(format!(
+            "the result of {} has no variables",
+            python_format::repr(command)
+        ));
+    }
+    let sweep_index = last_index(plot, &plot.variables[0].name).unwrap_or(0);
+    let sweep = series(plot, sweep_index);
+    if plot_prefix == NOISE_PLOT_PREFIX {
+        let output_noise = required_series(plot, "onoise_spectrum", command)?;
+        let input_noise = required_series(plot, "inoise_spectrum", command)?;
+        return Ok(protocol::AnalysisResult {
+            sweep: MessageField::some(sweep),
+            output_noise: MessageField::some(output_noise),
+            input_noise: MessageField::some(input_noise),
+            ground: lookup.ground.clone(),
             ..Default::default()
         });
+    }
+    let mut voltages = Vec::with_capacity(lookup.nets.len());
+    for net in &lookup.nets {
+        let vector_name = format!("v({net})");
+        let values = required_series(plot, &vector_name, command)?;
+        voltages.push(protocol::Named {
+            name: net.clone(),
+            values: MessageField::some(values),
+            ..Default::default()
+        });
+    }
+    let mut currents = Vec::with_capacity(lookup.sources.len());
+    for source in &lookup.sources {
+        let vector_name = format!("i(v{source})");
+        let values = required_series(plot, &vector_name, command)?;
+        currents.push(protocol::Named {
+            name: source.clone(),
+            values: MessageField::some(values),
+            ..Default::default()
+        });
+    }
+    let mut probes = Vec::with_capacity(lookup.probes.len());
+    for probe in &lookup.probes {
+        let values = required_series(plot, &probe.vector, command)?;
+        probes.push(protocol::ProbedResult {
+            inside: probe.inside.clone(),
+            net: probe.net.clone(),
+            values: MessageField::some(values),
+            ..Default::default()
+        });
+    }
+    Ok(protocol::AnalysisResult {
+        sweep: MessageField::some(sweep),
+        voltages,
+        currents,
+        probes,
+        ground: lookup.ground.clone(),
+        ..Default::default()
+    })
+}
+
+/// The decoded results of the simulation that `session` plans, from `result`,
+/// its request's, decoded with `raw_plot` using `lookup`.
+pub fn simulation_result(
+    session: &PreparedSession,
+    result: &SessionResult,
+    lookup: &Lookup,
+) -> Result<protocol::SimulationResult, String> {
+    let analyses = raw_analyses(session, result)?;
+    let mut found = protocol::SimulationResult::default();
+    for analysis in &analyses {
+        found.analyses.push(decode_analysis(
+            &analysis.command,
+            &analysis.plot_prefix,
+            &analysis.raw,
+            lookup,
+        )?);
     }
     Ok(found)
 }

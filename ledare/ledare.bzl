@@ -2009,6 +2009,12 @@ def _view_figures(ctx, check, pool):
         found.name: ctx.actions.declare_file(prefix + found.name + "_requests.binpb")
         for found in data.types
     }
+    plan_args = [
+        "--plans=%d=%s" % (s + 1, file.path)
+        for s, files in enumerate(runner.plans)
+        for file in files
+    ]
+    plan_files = [file for files in runner.plans for file in files]
     single_cpu_action(
         ctx,
         runner = ctx.attr._figure_requests[DefaultInfo].files_to_run,
@@ -2016,7 +2022,7 @@ def _view_figures(ctx, check, pool):
             "--plan=" + simulations.manifest.path,
             "--block=" + runner.block_under_test.path,
             "--extracted=" + runner.extracted.path,
-        ] + ["--first=%s=%s" % (name, file.path) for name, file in runner.first.items()] + [
+        ] + ["--first=%s=%s" % (name, file.path) for name, file in runner.first.items()] + plan_args + [
             "--results=" + found.path
             for found in simulations.results
         ] + [
@@ -2027,7 +2033,7 @@ def _view_figures(ctx, check, pool):
             for found in data.types
         ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
         inputs = [simulations.manifest, runner.block_under_test, runner.extracted] +
-                 runner.first.values() + simulations.results + simulations.mismatch_results +
+                 runner.first.values() + plan_files + simulations.results + simulations.mismatch_results +
                  [found.description for found in data.types],
         outputs = requests.values(),
         mnemonic = "LedareFigureRequests",

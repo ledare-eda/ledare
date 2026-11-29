@@ -446,18 +446,23 @@ amplifier_swing --requests=<file> --responses=<file>
   compiles those plans against the requests' fixtures, PDK and conditions into
   the solver requests and sessions that planning records (`Planned.simulations`,
   each a `PlannedSimulation`).
-- An **advance** gives a search's condition, its state, its last stage's results
-  and that stage's number, from 1, and its response the next stage's plans, or
-  its end (`done`), which the deck compiler passes through unchanged.
-- An **extract** gives the last stage's results, each analysis's raw plot, and
-  its response the result.
+- An **advance** gives a search's condition, its state, its last stage's decoded
+  results (each `AnalysisResult` holding its sweep, voltages, currents, probes,
+  noise spectra and ground by fixture names, read lazily into read-only NumPy
+  arrays by `Result`) and that stage's number, from 1, and its response the next
+  stage's plans, or its end (`done`), which the deck compiler passes through
+  unchanged.
+- An **extract** gives the last stage's decoded results, and its response the
+  result.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any
 compilation error to its own call. `protocol.py` makes a request's messages of
-today's Python: `fixture_proto(testbench)`, `condition_proto(condition)`,
-`pack(parameters)`, `simulation_proto(simulation)` and the results of a planned
-simulation from the solver's (`simulation_result`).
+today's Python (`fixture_proto(testbench)`, `condition_proto(condition)`,
+`pack(parameters)`, `simulation_proto(simulation)`), and
+`decode.simulation_result` (binding the runner's Rust decoder) decodes a planned
+simulation's raw solver results into a decoded `SimulationResult` for standalone
+callers (`measured.py`, `data_run.answered_alone` and tests).
 
 ## Testing a type
 

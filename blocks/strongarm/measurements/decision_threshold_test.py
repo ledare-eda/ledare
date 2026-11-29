@@ -36,6 +36,7 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
@@ -43,7 +44,6 @@ from ledare.spec.measurements.protocol import (
     fixture_proto,
     pack,
     results_of,
-    simulation_result,
     state_proto,
     unpack,
 )
@@ -141,6 +141,7 @@ def _call_program(
 
 def _simulate(
     planned: protocol_pb2.Planned,
+    fixture: protocol_pb2.Fixture,
 ) -> list[protocol_pb2.SimulationResult]:
     ngspice, environment = _ngspice()
     return [
@@ -153,6 +154,9 @@ def _simulate(
                 environment,
                 timeout=60,
             ),
+            fixture,
+            _PDK.descriptor,
+            sim.probes,
         )
         for sim in planned.simulations
     ]
@@ -165,6 +169,7 @@ def _run_staged_program(
     `parameters` on `testbench` through `decision_threshold_program`, as the
     runner and spec view actions call it."""
     (condition,) = nominal.resolve(_PDK)
+    fixture = fixture_proto(testbench)
     plan_resp = _call_program(
         testbench,
         protocol_pb2.Request(
@@ -176,7 +181,7 @@ def _run_staged_program(
     )
     assert plan_resp.WhichOneof("outcome") == "planned", plan_resp
     stage = plan_resp.planned
-    sim_results = _simulate(stage)
+    sim_results = _simulate(stage, fixture)
     state = stage.state
     stage_number = 1
     while stage.HasField("state"):
@@ -200,7 +205,7 @@ def _run_staged_program(
             state = adv_resp.done
             break
         stage = adv_resp.planned
-        sim_results = _simulate(stage)
+        sim_results = _simulate(stage, fixture)
         state = stage.state
         stage_number += 1
     ext_resp = _call_program(
@@ -299,7 +304,7 @@ def _synthetic_transient(
     neg_dc: float = _COMMON,
     eval_input_shift: float = 0.0,
 ) -> protocol_pb2.SimulationResult:
-    """Builds a binary ngspice transient rawfile with 1 + _EDGE_POINTS cycles
+    """Builds a decoded transient `SimulationResult` with 1 + _EDGE_POINTS cycles
     whose `(v(inp) - v(inn)) - (pos_dc - neg_dc)` is `cycle_inputs[k]` at each
     clock rising edge and `cycle_inputs[k] + eval_input_shift` at evaluation
     end, and whose `v(outp) - v(outn)` is `0.0` at each rising edge and
@@ -324,29 +329,25 @@ def _synthetic_transient(
     inn_v.append(inn_v[-1])
     outp_v.append(outp_v[-1])
     outn_v.append(0.0)
-    n_points = len(times)
-    header = (
-        "Title: synthetic\n"
-        "Date: Thu Jan  1 00:00:00 1970\n"
-        "Plotname: Transient Analysis\n"
-        "Flags: real\n"
-        "No. Variables: 5\n"
-        f"No. Points: {n_points}\n"
-        "Variables:\n"
-        "\t0\ttime\ttime\n"
-        "\t1\tv(inp)\tvoltage\n"
-        "\t2\tv(inn)\tvoltage\n"
-        "\t3\tv(outp)\tvoltage\n"
-        "\t4\tv(outn)\tvoltage\n"
-        "Binary:\n"
-    ).encode("ascii")
-    table = np.column_stack([times, inp_v, inn_v, outp_v, outn_v]).astype("<f8")
     return protocol_pb2.SimulationResult(
         analyses=[
             protocol_pb2.AnalysisResult(
-                command=f"tran {_T / 400} {(1 + _EDGE_POINTS) * _T}",
-                plot_prefix="transient analysis",
-                raw=header + table.tobytes(),
+                sweep=protocol_pb2.Series(real=times),
+                voltages=[
+                    protocol_pb2.Named(
+                        name="inp", values=protocol_pb2.Series(real=inp_v)
+                    ),
+                    protocol_pb2.Named(
+                        name="inn", values=protocol_pb2.Series(real=inn_v)
+                    ),
+                    protocol_pb2.Named(
+                        name="outp", values=protocol_pb2.Series(real=outp_v)
+                    ),
+                    protocol_pb2.Named(
+                        name="outn", values=protocol_pb2.Series(real=outn_v)
+                    ),
+                ],
+                ground="vss",
             )
         ]
     )
@@ -993,7 +994,7 @@ class DecisionThresholdShowTest(unittest.TestCase):
             ),
         )
         self.assertEqual(plan_resp.WhichOneof("outcome"), "planned", plan_resp)
-        sim_results = _simulate(plan_resp.planned)
+        sim_results = _simulate(plan_resp.planned, fixture_proto(testbench))
         adv_resp = _call_program(
             testbench,
             protocol_pb2.Request(

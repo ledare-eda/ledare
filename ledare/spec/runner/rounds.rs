@@ -17,10 +17,12 @@
 use std::collections::BTreeMap;
 
 use buffa::{Message, MessageField};
+use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
 use sha2::{Digest, Sha256};
 use spec_format::MeasurementType;
 
+use crate::lookup::{LookupCache, StagePlans};
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback::{self, Coefficients};
 use crate::results::{Results, Unread, outputs, simulation_result};
@@ -123,19 +125,40 @@ impl First {
             _ => Err(format!("{id}'s first call is no plan")),
         }
     }
+
+    /// Call `id`'s type name, fixture name, fixture message and PDK.
+    fn fixture(&self, id: &str) -> Result<(&str, &str, &protocol::Fixture, Option<&Pdk>), String> {
+        let (name, request) = self.call(id)?;
+        let given = &self.calls[name];
+        let fixture = given
+            .fixtures
+            .get(&request.fixture)
+            .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
+        Ok((name, &request.fixture, fixture, given.pdk.as_option()))
+    }
 }
 
-/// The results of `invocation`'s last stage's sessions, each held first to
-/// what it read back of each finger's stress, by `cells`, as `data_of`
-/// holds them; or why they can't be given, in `data_of`'s words: the
-/// data's, or the machine's, which no call's refusal may hold.
+/// The decoded results of `invocation`'s last stage's sessions, each held
+/// first to what it read back of each finger's stress, by `cells`, as
+/// `data_of` holds them, and decoded with `raw_plot` using the simulation's
+/// fixture and planned probes (`plans`); or why they can't be given, in
+/// `data_of`'s words: the data's, or the machine's, which no call's refusal
+/// may hold.
 pub fn stage_results(
     invocation: &PreparedInvocation,
+    first: &First,
+    plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
+    lookups: &mut LookupCache,
 ) -> Result<Vec<protocol::SimulationResult>, Unread> {
-    let mut found = Vec::new();
-    for session in &invocation.sessions {
+    let (type_name, fixture_name, fixture, pdk) =
+        first.fixture(&invocation.id).map_err(Unread::Data)?;
+    let sim_probes = plans
+        .probes_for(&invocation.id, invocation.stages, invocation.sessions.len())
+        .map_err(Unread::Data)?;
+    let mut found = Vec::with_capacity(invocation.sessions.len());
+    for (session, probes) in invocation.sessions.iter().zip(sim_probes) {
         let result = results.result(&session.digest, session.mismatch_models)?;
         if !session.read_back.is_empty() {
             let scales: Vec<f64> = invocation
@@ -164,29 +187,35 @@ pub fn stage_results(
                 return Err(Unread::Data(why));
             }
         }
-        found.push(simulation_result(session, &result).map_err(Unread::Data)?);
+        let lookup = lookups
+            .lookup(type_name, fixture_name, fixture, pdk, probes)
+            .map_err(Unread::Data)?;
+        found.push(simulation_result(session, &result, &lookup).map_err(Unread::Data)?);
     }
     Ok(found)
 }
 
 /// The round after `previous`'s calls: of each of its invocations that
 /// isn't complete, a search's, an advance of its last stage, at its
-/// condition, from its state and its last stage's results, by each type's
-/// name, each with the PDK; none of a type that has none. Fails where a
-/// result can't be read, or doesn't read back what its netlist states, as
-/// a Python pool's planning fails.
+/// condition, from its state and its last stage's decoded results, by each
+/// type's name, each with the PDK; none of a type that has none. Fails where
+/// a result can't be read, doesn't decode, or doesn't read back what its
+/// netlist states, as a Python pool's planning fails.
 pub fn advances(
     previous: &Preparation,
     first: &First,
+    plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
 ) -> Result<BTreeMap<String, protocol::Requests>, String> {
     let mut calls = BTreeMap::new();
+    let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
         let advance = protocol::Advance {
             condition: MessageField::from(first.condition(&invocation.id)?),
             state: invocation.state.clone(),
-            results: stage_results(invocation, results, cells).map_err(|why| why.to_string())?,
+            results: stage_results(invocation, first, plans, results, cells, &mut lookups)
+                .map_err(|why| why.to_string())?,
             stage: invocation.stages,
             ..Default::default()
         };
@@ -434,16 +463,18 @@ fn planned<'r>(
 pub fn extractions(
     plan: &Preparation,
     first: &First,
+    plans: &StagePlans,
     results: &mut Results,
     cells: &BTreeMap<String, Coefficients>,
 ) -> Result<(BTreeMap<String, protocol::Requests>, protocol::Responses), String> {
     let mut calls = BTreeMap::new();
     let mut refused = protocol::Responses::default();
+    let mut lookups = LookupCache::new();
     for invocation in &plan.invocations {
         if !invocation.complete {
             return Err(format!("{}: {EXCEEDED}", invocation.id));
         }
-        match stage_results(invocation, results, cells) {
+        match stage_results(invocation, first, plans, results, cells, &mut lookups) {
             Ok(found) => {
                 let state = MessageField::from(
                     invocation

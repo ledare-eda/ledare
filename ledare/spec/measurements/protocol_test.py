@@ -8,6 +8,8 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
+import numpy as np
+
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -38,6 +40,7 @@ from ledare.spec.conditions import (
     temperatures,
 )
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.measurement_type import Simulation, drive
 from ledare.spec.measurements.protocol import (
     ProtocolError,
@@ -47,12 +50,12 @@ from ledare.spec.measurements.protocol import (
     fixture_proto,
     pack,
     planned,
+    results_of,
     simulation_of,
     simulation_proto,
-    simulation_result,
     unpack,
 )
-from ledare.spec.preparation_pb2 import PreparedSession
+from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
 
 
 def _pdk() -> Pdk:
@@ -263,28 +266,220 @@ class PackedTest(unittest.TestCase):
             unpack(packed, PreparedSession)
 
 
+def _raw_plot(
+    name: str,
+    flags: str,
+    variables: list[tuple[str, str]],
+    values: list[float],
+    points: int,
+) -> bytes:
+    header = (
+        f"Title: * test\nDate: now\nPlotname: {name}\nFlags: {flags}\n"
+        f"No. Variables: {len(variables)}\nNo. Points: {points}\nVariables:\n"
+        + "".join(f"\t{i}\t{var}\t{kind}\n" for i, (var, kind) in enumerate(variables))
+        + "Binary:\n"
+    ).encode("ascii")
+    return header + np.asarray(values, dtype="<f8").tobytes()
+
+
 class SimulationResultTest(unittest.TestCase):
-    def test_it_is_the_seeds_analyses(self) -> None:
+    def _bench(self, ground_name: str = "gnd") -> protocol_pb2.Fixture:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DD", parts.vsource(1.8), p="vdd", n=ground_name)
+        return fixture_proto(netlist.build("bench", [ground(ground_name)]))
+
+    def test_it_decodes_the_seeds_analyses_and_refuses_bad_results(self) -> None:
+        fixture = self._bench("vss")
+        op_raw = _raw_plot(
+            "Operating Point",
+            "real",
+            [("v(vdd)", "voltage"), ("i(vdd)", "current")],
+            [1.8, -1e-3],
+            1,
+        )
+        ac_raw = _raw_plot(
+            "AC Analysis",
+            "complex",
+            [
+                ("frequency", "frequency"),
+                ("v(vdd)", "voltage"),
+                ("i(vdd)", "current"),
+            ],
+            [1e3, 0.0, 1.0, -0.5, -1e-3, 2e-4],
+            1,
+        )
         session = PreparedSession(
-            digest="abc", seed=3, commands=["op", "ac"], plot_prefixes=["o", "a"]
+            digest="abc",
+            seed=3,
+            commands=["op", "ac"],
+            plot_prefixes=["operating point", "ac analysis"],
         )
         result = session_pb2.SessionResult(
             request_digest="abc",
             waveforms=[
-                session_pb2.Waveform(name=name, raw=name.encode())
-                for name in ("3_1.raw", "4_0.raw", "3_0.raw", "readback_3")
+                session_pb2.Waveform(name="3_1.raw", raw=ac_raw),
+                session_pb2.Waveform(name="4_0.raw", raw=op_raw),
+                session_pb2.Waveform(name="3_0.raw", raw=op_raw),
+                session_pb2.Waveform(name="readback_3", raw=b"ok"),
             ],
         )
-        found = simulation_result(session, result)
-        self.assertEqual(
-            [(a.command, a.plot_prefix, a.raw) for a in found.analyses],
-            [("op", "o", b"3_0.raw"), ("ac", "a", b"3_1.raw")],
-        )
+        found = simulation_result(session, result, fixture)
+        self.assertEqual(len(found.analyses), 2)
+        op, ac = results_of([found], WorkflowState()).sessions[0]
+        self.assertEqual(op.scalar_v("vdd"), 1.8)
+        self.assertEqual(op.scalar_i("DD"), -1e-3)
+        # Ground has no voltage vector and returns read-only zeros of sweep length.
+        self.assertEqual(found.analyses[0].ground, "vss")
+        self.assertNotIn("vss", [n.name for n in found.analyses[0].voltages])
+        gnd = op.v("vss")
+        self.assertEqual(gnd.tolist(), [0.0])
+        self.assertFalse(gnd.flags.writeable)
+        self.assertFalse(op.x.flags.writeable)
+        self.assertFalse(op.v("vdd").flags.writeable)
+        self.assertFalse(op.i("DD").flags.writeable)
+        # Unsaved net / probe / noise raises KeyError.
+        with self.assertRaises(KeyError):
+            op.v("missing")
+        with self.assertRaises(KeyError):
+            op.v("mid", inside=["DUT"])
+        with self.assertRaises(KeyError):
+            _ = op.onoise
+        # Complex AC values preserve exact real and imaginary parts.
+        self.assertEqual(ac.x.tolist(), [1e3])
+        self.assertEqual(ac.v("vdd").tolist(), [1.0 - 0.5j])
+        self.assertEqual(ac.i("DD").tolist(), [-1e-3 + 2e-4j])
+        self.assertEqual(ac.v("vss").tolist(), [0.0])
+
+        # Wrong digest and missing waveform refused.
         with self.assertRaisesRegex(ProtocolError, "where abc's is expected"):
-            simulation_result(session, session_pb2.SessionResult(request_digest="x"))
+            simulation_result(
+                session, session_pb2.SessionResult(request_digest="x"), fixture
+            )
         del result.waveforms[0]
         with self.assertRaisesRegex(ProtocolError, "has no output 3_1.raw"):
-            simulation_result(session, result)
+            simulation_result(session, result, fixture)
+
+    def test_noise_analysis_decodes_spectra_and_refuses_voltages(self) -> None:
+        fixture = self._bench()
+        noise_raw = _raw_plot(
+            "Noise Spectral Density Curves",
+            "real",
+            [
+                ("frequency", "frequency"),
+                ("onoise_spectrum", "voltage"),
+                ("inoise_spectrum", "voltage"),
+            ],
+            [10.0, 2e-9, 1e-9, 100.0, 4e-9, 3e-9],
+            2,
+        )
+        session = PreparedSession(
+            digest="n1",
+            seed=0,
+            commands=["noise ..."],
+            plot_prefixes=[Noise.plot_prefix],
+        )
+        result = session_pb2.SessionResult(
+            request_digest="n1",
+            waveforms=[session_pb2.Waveform(name="0_0.raw", raw=noise_raw)],
+        )
+        found = simulation_result(session, result, fixture)
+        (analysis,) = found.analyses
+        self.assertEqual(list(analysis.voltages), [])
+        self.assertEqual(list(analysis.currents), [])
+        self.assertEqual(list(analysis.probes), [])
+        self.assertEqual(analysis.ground, "gnd")
+        (noise,) = results_of([found], WorkflowState()).sessions[0]
+        self.assertEqual(noise.x.tolist(), [10.0, 100.0])
+        self.assertEqual(noise.onoise.tolist(), [2e-9, 4e-9])
+        self.assertEqual(noise.inoise.tolist(), [1e-9, 3e-9])
+        self.assertFalse(noise.onoise.flags.writeable)
+        self.assertFalse(noise.inoise.flags.writeable)
+        # Ground returns sweep-length read-only zeros on Noise analyses too,
+        # matching case variants of the declared ground.
+        for name in ("gnd", "GND"):
+            zeros = noise.v(name)
+            self.assertEqual(zeros.tolist(), [0.0, 0.0])
+            self.assertFalse(zeros.flags.writeable)
+        with self.assertRaises(KeyError):
+            noise.v("gnd", inside=("DUT",))
+        with self.assertRaises(KeyError):
+            noise.v("vdd")
+        with self.assertRaises(KeyError):
+            noise.i("DD")
+
+        # Custom ground name and fallback `ground=` both work on Noise results.
+        vss_found = simulation_result(session, result, self._bench("vss"))
+        self.assertEqual(vss_found.analyses[0].ground, "vss")
+        (vss_noise,) = results_of([vss_found], WorkflowState()).sessions[0]
+        self.assertEqual(vss_noise.v("vss").tolist(), [0.0, 0.0])
+        self.assertEqual(vss_noise.v("VSS").tolist(), [0.0, 0.0])
+        with self.assertRaises(KeyError):
+            vss_noise.v("gnd")
+
+        no_ground_msg = protocol_pb2.SimulationResult()
+        no_ground_msg.CopyFrom(found)
+        no_ground_msg.analyses[0].ground = ""
+        (fallback_noise,) = results_of(
+            [no_ground_msg], WorkflowState(), ground="gnd"
+        ).sessions[0]
+        self.assertEqual(fallback_noise.v("gnd").tolist(), [0.0, 0.0])
+        self.assertEqual(fallback_noise.v("GND").tolist(), [0.0, 0.0])
+
+    def test_missing_lookup_vector_is_refused(self) -> None:
+        fixture = self._bench()
+        # Missing i(vdd) which the fixture's voltage source DD requires.
+        incomplete = _raw_plot(
+            "Operating Point", "real", [("v(vdd)", "voltage")], [1.8], 1
+        )
+        session = PreparedSession(
+            digest="m1",
+            seed=0,
+            commands=["op"],
+            plot_prefixes=[Op.plot_prefix],
+        )
+        result = session_pb2.SessionResult(
+            request_digest="m1",
+            waveforms=[session_pb2.Waveform(name="0_0.raw", raw=incomplete)],
+        )
+        with self.assertRaisesRegex(ProtocolError, "has no vector 'i\\(vDD\\)'"):
+            simulation_result(session, result, fixture)
+
+    def test_decoded_result_case_insensitive_and_probe_boundary(self) -> None:
+        analysis = protocol_pb2.AnalysisResult(
+            sweep=protocol_pb2.Series(real=[0.0]),
+            voltages=[
+                protocol_pb2.Named(name="out", values=protocol_pb2.Series(real=[1.25]))
+            ],
+            currents=[
+                protocol_pb2.Named(name="VDD", values=protocol_pb2.Series(real=[-2e-3]))
+            ],
+            probes=[
+                protocol_pb2.ProbedResult(
+                    inside=["DUT", "X1"],
+                    net="mid",
+                    values=protocol_pb2.Series(real=[0.6]),
+                ),
+                protocol_pb2.ProbedResult(
+                    inside=["DUT"],
+                    net="R1.b",
+                    values=protocol_pb2.Series(real=[0.9]),
+                ),
+            ],
+            ground="vss",
+        )
+        (result,) = results_of(
+            [protocol_pb2.SimulationResult(analyses=[analysis])], WorkflowState()
+        ).sessions[0]
+        self.assertEqual(result.v("OUT").tolist(), [1.25])
+        self.assertEqual(result.i("vdd").tolist(), [-2e-3])
+        self.assertEqual(result.v("VSS").tolist(), [0.0])
+        self.assertEqual(result.v("MID", inside=("dut", "x1")).tolist(), [0.6])
+        self.assertEqual(result.v("r1.B", inside=("dut",)).tolist(), [0.9])
+        # Boundary between `inside` instances and dotted net names is kept.
+        with self.assertRaises(KeyError):
+            result.v("X1.mid", inside=("DUT",))
+        with self.assertRaises(KeyError):
+            result.v("b", inside=("DUT", "R1"))
 
 
 class SimulationPlanTest(unittest.TestCase):

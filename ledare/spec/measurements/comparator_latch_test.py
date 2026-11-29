@@ -51,6 +51,7 @@ from ledare.spec.measurements.comparator_offset_pb2 import (
     ComparatorOffsetResult,
 )
 from ledare.spec.measurements.compile import compile_responses
+from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measured import library_program, measured, shown
@@ -60,7 +61,6 @@ from ledare.spec.measurements.protocol import (
     fixture_proto,
     pack,
     results_of,
-    simulation_result,
     unpack,
 )
 from ledare.spec.measurements.regeneration_offset_pb2 import (
@@ -318,6 +318,9 @@ class LatchTest(unittest.TestCase):
                             environment,
                             timeout=60,
                         ),
+                        fixture,
+                        _PDK.descriptor,
+                        sim.probes,
                     )
                     for sim in plan.planned.simulations
                 ]
