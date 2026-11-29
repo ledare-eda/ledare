@@ -1101,24 +1101,6 @@ rust_test(
     ],
 )
 
-# Their parity gate: each case's requests on each PDK held byte for byte to
-# those that its Python test made, as
-# //framework_tests:rows_capacitor_units_requests_record recorded them at a
-# base (routing/lowering/cases/gate.rs says how). Manual: it reads a
-# recording that no build makes. Step 17 deletes it with the recorder.
-rust_binary(
-    name = "capacitor_units_parity",
-    testonly = True,
-    srcs = ["capacitor_units_parity.rs"],
-    data = _DATA + _PROGRAM_DATA,
-    env = _ENV | _PROGRAM_ENV,
-    tags = ["manual"],
-    deps = [
-        ":capacitor_units_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # routing/lowering/plate_reach_check_test.py's tests, built in Rust
 # (plate_reach_check.rs): their requests on each PDK, of plate_reach_case.py's
 # case laid as the lowering's cases lay it, on a layout of no rows of the

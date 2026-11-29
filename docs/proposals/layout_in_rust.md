@@ -2249,8 +2249,10 @@ Each MR's hand-in bar, for its review's findings:
     lowered by the drawing's own lowering and applied, the drawn cell written as
     a GDS by the layout's own writer, the Python's bytes, and checked by the DRC
     package's program, with a parity gate of its own, `:capacitor_units_parity`,
-    and a recorder of its own, `rows_capacitor_units_requests_record`. Where
-    each kind lives:
+    and a recorder of its own, `rows_capacitor_units_requests_record` (both
+    retired in step 17 piece 2 after a final 9/9 parity pass; the Rust
+    `:capacitor_units_cases` and `:capacitor_units_test` stay). Where each kind
+    lives:
 
     - a request written by hand, or a layout of no rows:
       routing/lowering/cases/, the lowering's package's `cases_test`, of the
@@ -2496,7 +2498,7 @@ Each MR's hand-in bar, for its review's findings:
       `case_drawing.py` with `case_drawing_test.py` (until external callers in
       `ledare/layout`, `ledare/layout/routing/lowering`, and
       `framework_tests:stick_paths_requests_record` finish clearing) and
-      `script_rows.py` (matching agent, kept until step 17's recorders go).
+      `script_rows.py` (retired in step 17 piece 2 below).
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
@@ -3075,6 +3077,28 @@ Each MR's hand-in bar, for its review's findings:
       targets, and `framework_tests:double_tail_procedural_test` (with
       `//ledare/layout/stick/cases:draw_dependency_test` holding the package's
       layering exception).
+    - **Done in step 17 piece 2 (Python script-mode drawing and
+      `capacitor_units` parity gate):** deleted Python-`Layout` drawing from
+      `ledare/layout/procedural/script_layout.py` (`Drawn`, `placed`,
+      `drawn_on`, `drawn_all_from`, `drawn_from`), keeping the host-step helpers
+      (`ScriptError`, `Outputs`, `Written`, `name_of`, `_hosted`, `evaluated`,
+      `planned`) run by `ledare/layout/drawers/script_drawer.py` and
+      `script_edits.py`; trimmed direct dead deps (including `//ledare/layout`
+      and `//ledare/layout/routing`, switching to `//ledare/layout:child_cells`)
+      from `//ledare/layout/procedural:script`,
+      `//ledare/layout/drawers:script_drawer`, and
+      `//ledare/layout/drawers:script_edits` (leaving `:diagram_drawer` for
+      piece 3); and deleted `ledare/layout/stick/cases/script_rows.py`
+      (`:script_rows`),
+      `framework_tests/rows_capacitor_units_requests_record.py`
+      (`:rows_capacitor_units_requests_record`), and
+      `ledare/layout/draw/lowering_cases/capacitor_units_parity.rs`
+      (`:capacitor_units_parity`) after a final 9/9 byte-for-byte parity pass at
+      `e2c812379`. The Rust
+      `//ledare/layout/draw/lowering_cases:capacitor_units_cases` and
+      `:capacitor_units_test` stay (as does `gate.rs` until L1 lands);
+      `ledare/layout/layout.py` and its remaining Python-`Layout` API tests
+      belong to MR 10.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to

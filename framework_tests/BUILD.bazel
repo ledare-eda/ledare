@@ -1200,39 +1200,6 @@ py_binary(
     ],
 )
 
-# The lowering requests of rows/capacitor_units_check_test.py's tests on each
-# PDK, each test run as the base's module wrote it, given by its path, its
-# DRC left out, as it hands the lowering nothing, composing with a base
-# recording for `//ledare/layout/draw/lowering_cases:capacitor_units_parity`.
-# Its deps are what the base's module imports. Manual; step 17 deletes it with
-# `lowering_requests_record`.
-py_binary(
-    name = "rows_capacitor_units_requests_record",
-    testonly = True,
-    srcs = ["rows_capacitor_units_requests_record.py"],
-    data = ["//ledare/layout/routing/lowering/program:lower"],
-    tags = ["manual"],
-    deps = [
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:gds",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:graph_texts",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/routing/lowering:recording",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/stick/cases:script_rows",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/signoff/drc:drc_check",
-    ],
-)
-
 # Rows with derived gaps draw the cells that they draw stated
 # (decisions/routing.md, "A gap between native rows is pinned, or
 # at least a value, ..."): each block's and variant's layout whose rows'

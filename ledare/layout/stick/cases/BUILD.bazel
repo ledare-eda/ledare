@@ -1021,32 +1021,6 @@ py_library(
     ],
 )
 
-# A procedural layout of rows alone placed on a test's layout, apart from
-# case_drawing, so that a test that places only a diagram's rows doesn't
-# carry the procedural layouts' host. Its data is the host and what
-# case_drawing's data gives `fixture_goldens.stick` from the runfiles
-# (`_unconfigured`).
-py_library(
-    name = "script_rows",
-    testonly = True,
-    srcs = ["script_rows.py"],
-    data = [
-        ":cases_descriptors",
-        "//ledare/layout/procedural:script_layout",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    deps = [
-        ":cases_py_pb2",
-        ":fixture_goldens",
-        "//ledare/layout",
-        "//ledare/layout/procedural:script",
-        "//ledare/layout/stick:diagram",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # What `case_drawing.picture` writes of a picture of rows, and what it
 # refuses as rows/testing.py's `rows_of` and `ring` refused it.
 py_test(

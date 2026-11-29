@@ -191,8 +191,8 @@ class Diagram:
     pdks: tuple[str, ...]
     block: str
     # A procedural layout's script in place of the diagram, which the
-    # drawing step draws by its script mode, a function of its own
-    # (ledare/layout/procedural/script_layout.py, `drawn_on`).
+    # drawing program draws in its script mode (ledare/layout/draw/, run by
+    # ledare/layout/drawers/script_drawer.py).
     script: bool = False
     # The subcell whose derived source `path` is, by its def's name, if it
     # is one (stick_format.md, "Subcells"), which its diagnostics name, as
