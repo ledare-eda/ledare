@@ -3321,6 +3321,16 @@ Each MR's hand-in bar, for its review's findings:
         with two-line `usage:` / `block_golden: error:` stderr and exit 2);
         updated `block_golden_tests.rs` and `golden_tests.rs`, and added the
         `block_golden` bullet to `docs/decisions/layout_library.md`.
+      - **19e-L3, done:** replaced `ledare/layout/extraction/extract_main.rs`
+        (`extract_program`)'s hand-rolled argparse loop with `@crates//:lexopt`
+        (strict `--flag=value` only, keeping all eight path flags as raw
+        `OsString` bytes and validating UTF-8 on every occurrence of `--pdk`;
+        keeping `-h`/`--help` refused with exit 2 along with `--flag value`,
+        prefix abbreviations, `--`, short options, positionals, missing required
+        flags, and missing/both `--pdk`/`--descriptor` in two-line `usage:` /
+        `extract_program: error:` wording); updated `extract_main.rs`'s unit
+        tests and added the `extract_program` bullet to
+        `docs/decisions/layout_library.md`.
 
 ### Follow-ups
 

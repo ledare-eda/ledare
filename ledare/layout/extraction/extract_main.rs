@@ -24,20 +24,23 @@
 //! which is kept; else in a temporary directory of the owner's alone,
 //! removed after, whose logs it prints where a tool fails, as extract.py
 //! printed them. The GDS is resolved as Python's `Path.resolve` resolves
-//! it, and Magic's wrapper made absolute, not resolved. What it fails with
-//! it writes to stderr, `<class>: <words>`, the class by its traceback's
-//! name, and exits 1; a command line that it doesn't read, its usage,
-//! exiting 2.
+//! it, and Magic's wrapper made absolute, not resolved. Options are parsed with
+//! `lexopt` strictly as `--flag=value` (no space-separated values, `--`, short
+//! options, `-h`/`--help`, or prefix abbreviations); path options keep raw
+//! `OsString` bytes while `--pdk` validates UTF-8 on every occurrence. What it
+//! fails with at runtime it writes to stderr, `<class>: <words>`, the class by
+//! its traceback's name, and exits 1; a command line that it doesn't read
+//! writes two-line `usage:` / `extract_program: error:` stderr and exits 2.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 use buffa::Message;
 use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
 use extraction::extract::{self, Schematic, Stop, Tools};
+use lexopt::Arg;
 use pdk_rust_proto::ledare::Pdk;
 
 /// The program's own path in its runfiles, by which it tells its runfiles
@@ -47,67 +50,80 @@ const OWN: &str = "_main/ledare/layout/extraction/extract_program";
 /// eda.py's ToolError, as a traceback names it.
 const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
-const USAGE: &str = "usage: extract_program --gds GDS [--cells CELLS] [--dummies DUMMIES] \
-                     [--circuit CIRCUIT] (--pdk PDK | --descriptor DESCRIPTOR) --magic MAGIC --out \
-                     OUT [--workdir WORKDIR]";
+const USAGE: &str = "usage: extract_program --gds=GDS [--cells=CELLS] [--dummies=DUMMIES] \
+                     [--circuit=CIRCUIT] (--pdk=PDK | --descriptor=DESCRIPTOR) --magic=MAGIC \
+                     --out=OUT [--workdir=WORKDIR]";
 
-const KNOWN: [&str; 9] = [
-    "gds",
-    "cells",
-    "dummies",
-    "circuit",
-    "pdk",
-    "descriptor",
-    "magic",
-    "out",
-    "workdir",
-];
 const REQUIRED: [&str; 3] = ["gds", "magic", "out"];
 
-/// The options of `argv`, each `--name=value` or `--name value`, a value
-/// any bytes, each given once, by name; why not, in argparse's words.
+fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
+    parser
+        .try_raw_args()
+        .and_then(|raw| raw.peek().map(|arg| arg == "--"))
+        .unwrap_or(false)
+}
+
+/// Parses `argv` (program name excluded) on `lexopt` strictly as
+/// `--flag=value`. Path flags keep raw `OsString` bytes; `--pdk` validates
+/// UTF-8 on every occurrence.
 fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, String> {
-    let mut given = argv.iter();
+    let mut parser = lexopt::Parser::from_args(argv);
     let mut options = BTreeMap::new();
-    while let Some(argument) = given.next() {
-        let bytes = argument.as_bytes();
-        let (name, value) = match bytes.iter().position(|&b| b == b'=') {
-            Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
-            None => {
-                let value = given
-                    .next()
-                    .filter(|value| !value.as_bytes().starts_with(b"-"))
-                    .ok_or_else(|| {
-                        format!(
-                            "argument {}: expected one argument",
-                            String::from_utf8_lossy(bytes)
-                        )
-                    })?;
-                (bytes, value.clone())
+    loop {
+        if next_is_double_dash(&mut parser) {
+            return Err("unexpected argument \"--\"".to_string());
+        }
+        match parser.next() {
+            Ok(None) => break,
+            Ok(Some(Arg::Long(long_name))) => {
+                let key = match long_name {
+                    "gds" => "gds",
+                    "cells" => "cells",
+                    "dummies" => "dummies",
+                    "circuit" => "circuit",
+                    "pdk" => "pdk",
+                    "descriptor" => "descriptor",
+                    "magic" => "magic",
+                    "out" => "out",
+                    "workdir" => "workdir",
+                    other => {
+                        return Err(format!("unexpected option {:?}", format!("--{other}")));
+                    }
+                };
+                let Some(value) = parser.optional_value() else {
+                    return Err(format!("--{key} requires --{key}=<value>"));
+                };
+                if key == "pdk" && value.to_str().is_none() {
+                    return Err(format!(
+                        "--pdk value is not UTF-8: {:?}",
+                        value.to_string_lossy()
+                    ));
+                }
+                options.insert(key, value);
             }
-        };
-        let option = name
-            .strip_prefix(b"--")
-            .and_then(|name| KNOWN.iter().find(|known| known.as_bytes() == name))
-            .ok_or_else(|| format!("unrecognized arguments: {}", String::from_utf8_lossy(bytes)))?;
-        options.insert(*option, value);
+            Ok(Some(Arg::Short(ch))) => {
+                return Err(format!("unexpected option {:?}", format!("-{ch}")));
+            }
+            Ok(Some(Arg::Value(raw))) => {
+                return Err(format!("unexpected argument {:?}", raw.to_string_lossy()));
+            }
+            Err(error) => return Err(error.to_string()),
+        }
     }
-    let missing: Vec<String> = (REQUIRED.iter())
+    let missing: Vec<String> = REQUIRED
+        .iter()
         .filter(|name| !options.contains_key(*name))
         .map(|name| format!("--{name}"))
         .collect();
     if !missing.is_empty() {
-        return Err(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        ));
+        return Err(format!("missing {}", missing.join(", ")));
     }
     match (
         options.contains_key("pdk"),
         options.contains_key("descriptor"),
     ) {
-        (false, false) => Err("one of the arguments --pdk --descriptor is required".to_string()),
-        (true, true) => Err("argument --descriptor: not allowed with argument --pdk".to_string()),
+        (false, false) => Err("missing --pdk or --descriptor".to_string()),
+        (true, true) => Err("--descriptor cannot be combined with --pdk".to_string()),
         _ => Ok(options),
     }
 }
@@ -246,13 +262,17 @@ fn logged(stop: Stop, place: &Workdir) -> Stop {
     stop
 }
 
+fn format_usage_error(usage: &str) -> String {
+    let clean = usage.replace('\n', "\\n").replace('\r', "\\r");
+    format!("{USAGE}\nextract_program: error: {clean}")
+}
+
 fn main() {
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
     let given = match arguments(&argv) {
         Ok(given) => given,
         Err(usage) => {
-            eprintln!("{USAGE}");
-            eprintln!("extract_program: error: {usage}");
+            eprintln!("{}", format_usage_error(&usage));
             std::process::exit(2);
         }
     };
@@ -268,6 +288,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
     fn given(words: &[&[u8]]) -> Result<BTreeMap<&'static str, OsString>, String> {
         arguments(
@@ -279,32 +300,37 @@ mod tests {
     }
 
     #[test]
-    fn its_options_are_read_as_the_system_gave_them() {
-        let all: [&[u8]; 6] = [
+    fn its_options_are_read_strictly_as_flag_equals_value_with_raw_paths() {
+        let all: [&[u8]; 5] = [
             b"--gds=bad-\xff.gds",
-            b"--cells=c",
-            b"--circuit",
-            b"p",
+            b"--cells=c-\xfe.binpb",
+            b"--circuit=p",
             b"--magic=m",
-            b"--out=o",
+            b"--out=o-\xfd.spice",
         ];
         let mut with_pdk = all.to_vec();
         with_pdk.push(b"--pdk=sky130A");
         let found = given(&with_pdk).expect("read");
         assert_eq!(found["gds"].as_bytes(), b"bad-\xff.gds");
+        assert_eq!(found["cells"].as_bytes(), b"c-\xfe.binpb");
+        assert_eq!(found["out"].as_bytes(), b"o-\xfd.spice");
         assert_eq!(found["circuit"], "p");
-        assert_eq!(
-            given(&all),
-            Err("one of the arguments --pdk --descriptor is required".to_string())
-        );
-        assert_eq!(
-            given(&[b"--gds=g"]),
-            Err("the following arguments are required: --magic, --out".to_string())
-        );
-        assert_eq!(
-            given(&[b"--spice=s"]),
-            Err("unrecognized arguments: --spice=s".to_string())
-        );
+        // Values starting with `-`, holding spaces, or empty work when attached with `=`.
+        let found = given(&[
+            b"--gds=-1",
+            b"--magic=-a b",
+            b"--out=",
+            b"--descriptor=d-\xff.binpb",
+            b"--workdir=w-\xff",
+            b"--dummies=u-\xff.binpb",
+        ])
+        .expect("read");
+        assert_eq!(found["gds"], "-1");
+        assert_eq!(found["magic"], "-a b");
+        assert_eq!(found["out"], "");
+        assert_eq!(found["descriptor"].as_bytes(), b"d-\xff.binpb");
+        assert_eq!(found["workdir"].as_bytes(), b"w-\xff");
+        assert_eq!(found["dummies"].as_bytes(), b"u-\xff.binpb");
         // The cells, the dummies and the circuit, each optional.
         let found = given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk=p"]).expect("read");
         assert!(
@@ -312,20 +338,213 @@ mod tests {
                 .iter()
                 .all(|name| !found.contains_key(name))
         );
+        // Repeated valid `--pdk` keeps the last value.
         let found = given(&[
             b"--gds=g",
             b"--magic=m",
             b"--out=o",
-            b"--pdk=p",
-            b"--dummies=d",
+            b"--pdk=gf180mcuD",
+            b"--pdk=sky130A",
         ])
         .expect("read");
-        assert_eq!(found["dummies"], "d");
-        let mut both = with_pdk.clone();
+        assert_eq!(found["pdk"], "sky130A");
+    }
+
+    #[test]
+    fn invalid_arguments_help_double_dash_and_non_utf8_pdk_are_refused() {
+        let base: [&[u8]; 4] = [b"--gds=g", b"--magic=m", b"--out=o", b"--pdk=sky130A"];
+        // Missing required flags and `--pdk`/`--descriptor` exclusivity.
+        assert_eq!(
+            given(&[b"--gds=g", b"--magic=m", b"--out=o"]),
+            Err("missing --pdk or --descriptor".to_string())
+        );
+        assert_eq!(
+            given(&[b"--gds=g"]),
+            Err("missing --magic, --out".to_string())
+        );
+        assert_eq!(given(&[]), Err("missing --gds, --magic, --out".to_string()));
+        let mut both = base.to_vec();
         both.push(b"--descriptor=d");
         assert_eq!(
             given(&both),
-            Err("argument --descriptor: not allowed with argument --pdk".to_string())
+            Err("--descriptor cannot be combined with --pdk".to_string())
         );
+
+        // Space-separated values and bare flags are refused.
+        assert_eq!(
+            given(&[
+                b"--gds=g",
+                b"--circuit",
+                b"p",
+                b"--magic=m",
+                b"--out=o",
+                b"--pdk=p"
+            ]),
+            Err("--circuit requires --circuit=<value>".to_string())
+        );
+        assert_eq!(
+            given(&[b"--gds", b"-1", b"--magic=m", b"--out=o", b"--pdk=p"]),
+            Err("--gds requires --gds=<value>".to_string())
+        );
+        assert_eq!(
+            given(&[
+                b"--gds=g",
+                b"--magic=m",
+                b"--out=o",
+                b"--pdk=p",
+                b"--workdir"
+            ]),
+            Err("--workdir requires --workdir=<value>".to_string())
+        );
+
+        // Unknown flags, abbreviations, short options, positionals, `--`, and
+        // `-h`/`--help` (all forms) are refused.
+        assert_eq!(
+            given(&[b"--spice=s"]),
+            Err("unexpected option \"--spice\"".to_string())
+        );
+        assert_eq!(
+            given(&[b"--gd=g"]),
+            Err("unexpected option \"--gd\"".to_string())
+        );
+        assert_eq!(given(&[b"-g"]), Err("unexpected option \"-g\"".to_string()));
+        assert_eq!(
+            given(&[b"extra"]),
+            Err("unexpected argument \"extra\"".to_string())
+        );
+        let mut trailing_dd = base.to_vec();
+        trailing_dd.push(b"--");
+        assert_eq!(
+            given(&trailing_dd),
+            Err("unexpected argument \"--\"".to_string())
+        );
+        assert_eq!(
+            given(&[b"--", b"--gds=g"]),
+            Err("unexpected argument \"--\"".to_string())
+        );
+        for help in [
+            &b"-h"[..],
+            &b"--help"[..],
+            &b"-h=x"[..],
+            &b"--help=x"[..],
+            &b"-hx"[..],
+            &b"-hh"[..],
+        ] {
+            let err = given(&[help]).expect_err("help refused");
+            assert!(
+                err.starts_with("unexpected option "),
+                "help={help:?}, err={err:?}"
+            );
+        }
+
+        // Non-UTF-8 `--pdk` is refused on every occurrence, including when a
+        // later valid `--pdk` follows, formatted lossily inside `{:?}`.
+        for bad_case in [
+            vec![
+                &b"--gds=g"[..],
+                &b"--magic=m"[..],
+                &b"--out=o"[..],
+                &b"--pdk=sky\xff"[..],
+            ],
+            vec![
+                &b"--gds=g"[..],
+                &b"--magic=m"[..],
+                &b"--out=o"[..],
+                &b"--pdk=sky\xff"[..],
+                &b"--pdk=sky130A"[..],
+            ],
+        ] {
+            assert_eq!(
+                given(&bad_case),
+                Err("--pdk value is not UTF-8: \"sky\u{fffd}\"".to_string())
+            );
+        }
+        assert_eq!(
+            given(&[b"pos_\xff"]),
+            Err("unexpected argument \"pos_\u{fffd}\"".to_string())
+        );
+
+        // Literal newline vs literal `\n` in unexpected arguments format distinctly
+        // on two lines.
+        let err_nl = format_usage_error(&given(&[b"bad\narg"]).unwrap_err());
+        let err_bs = format_usage_error(&given(&[b"bad\\narg"]).unwrap_err());
+        assert_eq!(err_nl.lines().count(), 2, "{err_nl:?}");
+        assert_eq!(err_bs.lines().count(), 2, "{err_bs:?}");
+        assert_ne!(err_nl, err_bs);
+    }
+
+    #[test]
+    fn process_exit_codes_and_streams_match_the_contract() {
+        use std::process::Command;
+
+        let binary =
+            std::env::var_os("EXTRACT_PROGRAM").expect("EXTRACT_PROGRAM set by BUILD.bazel");
+        let run_proc = |args: &[&[u8]]| {
+            Command::new(&binary)
+                .args(args.iter().map(|arg| OsString::from_vec(arg.to_vec())))
+                .output()
+                .expect("spawn extract_program")
+        };
+
+        // Parser refusals exit 2, write nothing to stdout, and write the
+        // two-line usage and error to stderr whole.
+        for (args, expected_error) in [
+            (vec![&b"--help"[..]], "unexpected option \"--help\""),
+            (vec![&b"-h"[..]], "unexpected option \"-h\""),
+            (vec![&b"--spice=s"[..]], "unexpected option \"--spice\""),
+            (
+                vec![
+                    &b"--gds"[..],
+                    &b"g"[..],
+                    &b"--magic=m"[..],
+                    &b"--out=o"[..],
+                    &b"--pdk=sky130A"[..],
+                ],
+                "--gds requires --gds=<value>",
+            ),
+            (
+                vec![
+                    &b"--gds=g"[..],
+                    &b"--magic=m"[..],
+                    &b"--out=o"[..],
+                    &b"--pdk=sky\xff"[..],
+                ],
+                "--pdk value is not UTF-8: \"sky\u{fffd}\"",
+            ),
+        ] {
+            let output = run_proc(&args);
+            assert_eq!(output.status.code(), Some(2), "args={args:?}");
+            assert!(
+                output.stdout.is_empty(),
+                "args={args:?}, stdout={:?}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr),
+                format!("{USAGE}\nextract_program: error: {expected_error}\n"),
+                "args={args:?}"
+            );
+        }
+
+        // A runtime error (missing descriptor file) exits 1 with `<class>: <words>`
+        // on stderr and nothing on stdout.
+        let missing = std::env::var_os("TEST_TMPDIR")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join("missing_extract_descriptor.binpb");
+        let descriptor_arg = format!("--descriptor={}", missing.display());
+        let output = run_proc(&[
+            b"--gds=g.gds",
+            b"--magic=m",
+            b"--out=o.spice",
+            descriptor_arg.as_bytes(),
+        ]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(
+            output.stdout.is_empty(),
+            "stdout={:?}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.starts_with("FileNotFoundError: "), "{stderr:?}");
     }
 }

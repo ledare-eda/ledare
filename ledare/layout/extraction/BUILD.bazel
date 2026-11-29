@@ -104,6 +104,7 @@ rust_binary(
         "//ledare/layout/devices:turned_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
+        "@crates//:lexopt",
     ],
 )
 
@@ -112,6 +113,8 @@ rust_test(
     name = "extract_program_test",
     size = "small",
     crate = ":extract_program",
+    data = [":extract_program"],
+    env = {"EXTRACT_PROGRAM": "$(rootpath :extract_program)"},
 )
 
 # Each transistor's diffusion of a layout, as the crate figures it, for the
