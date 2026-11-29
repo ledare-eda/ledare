@@ -358,6 +358,6 @@ pub fn banner(arguments: &Arguments, words: &str) -> String {
          layout can be built until it can.\n{words}",
         arguments.printed("--block"),
         arguments.printed("--pdk"),
-        printed(arguments.step()),
+        arguments.step(),
     )
 }

@@ -3198,11 +3198,26 @@ Each MR's hand-in bar, for its review's findings:
       `declarations_tests.rs` and `text_tests.rs`, and updated
       `docs/decisions/rows.md`.
 
-    - **19c-4 (planned, owned by the Neon agent, in progress):** move
-      `ledare/layout/stick/stick_arguments.rs` and
-      `ledare/layout/draw/draw_arguments.rs` (which `draw` delegates to) onto
-      `lexopt`, retire the remaining `compat/python_text` callers (`draw`,
-      `model/child_cells.rs`, `stick_failures.rs`), and delete
+    - **19c-4a, done (`stick_arguments` and `draw_arguments` on `lexopt`):**
+      rebuilt `ledare/layout/stick/stick_arguments.rs` on `@crates//:lexopt`
+      (strict `--flag=value` only, no `--`, abbreviations, or `-h`/`--help`,
+      native Rust error wording matching 19d-1 with lossy U+FFFD in refusals,
+      standard signed ASCII `i64` validation on every occurrence of
+      `--subcell-depth`, UTF-8 validation on every occurrence of `--block`,
+      `--variant`, `--pdk`, and `--pdks` as parsed so later repeats cannot mask
+      invalid data and `draw --read` never writes lossy `Read` fields, retaining
+      every occurrence per flag via `Arguments::all`), dropped `stick_steps`'s
+      duplicate `int_of`, updated `ledare/layout/draw/draw_arguments.rs` to
+      validate every occurrence of `LIMITS` and format refusals with lossy
+      U+FFFD, dropped `//ledare/layout/compat:python_text_rust` from both parser
+      targets, updated `stick_arguments_tests.rs`, `stick_steps_tests.rs`,
+      `draw_arguments_tests.rs`, `draw_test.py` (removing
+      `test_every_decimal_digit_is_an_ints`) and `draw_test_expected.txtpb`, and
+      extended the native-Rust-programs decision in
+      `docs/decisions/layout_library.md`.
+
+    - **19c-4b (planned, next):** retire the remaining `compat/python_text`
+      callers (`draw`, `model/child_cells.rs`, `stick_failures.rs`) and delete
       `compat/python_text` and `python_words`.
 
     - **19d, sign-off's own CPython quirks:**

@@ -1,11 +1,10 @@
-// Tests of the crate `draw_arguments`: the command line read as
-// stick_layout.py's parser and its `run` read a `draw` step's, the
-// program's own flags among it, each refusal in its words, which
-// draw_test.py holds to the Python's own (stick/stick_arguments.rs holds
-// the parser's reading itself).
+// Tests of the crate `draw_arguments`: the drawing program's command line
+// parsed on `stick_arguments` (`lexopt`, `--flag=value` only) with `draw`'s
+// own flags and lowering limit checks.
 
 use super::*;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStringExt;
 
 fn words(given: &[&str]) -> Vec<OsString> {
     given.iter().map(OsString::from).collect()
@@ -33,13 +32,16 @@ fn usage(argv: Vec<OsString>) -> String {
 fn the_parsers_refusals_are_the_programs() {
     assert_eq!(
         usage(line(&["--subcell=2"])),
-        "ambiguous option: --subcell=2 could match --subcells, --subcell-cells, --subcell-depth"
+        "unexpected option \"--subcell\""
+    );
+    assert_eq!(
+        usage(line(&["--conflict-limit", "50000"])),
+        "--conflict-limit requires --conflict-limit=<value>"
     );
 }
 
 #[test]
-fn the_programs_own_flags_are_taken_whole_alone() {
-    // No abbreviation names the program's own flags.
+fn the_programs_own_flags_are_taken_whole_with_equals() {
     assert_eq!(
         parse(&line(&["--read=r"])).expect("parsed").get("--read"),
         Some(OsStr::new("r"))
@@ -50,9 +52,10 @@ fn the_programs_own_flags_are_taken_whole_alone() {
             .get("--placed"),
         Some(OsStr::new("p"))
     );
+    assert_eq!(usage(line(&["--place=p"])), "unexpected option \"--place\"");
     assert_eq!(
-        usage(line(&["--place=p"])),
-        "unrecognized arguments: --place=p"
+        usage(line(&["--placed", "p"])),
+        "--placed requires --placed=<value>"
     );
 }
 
@@ -125,12 +128,9 @@ fn exit(argv: Vec<OsString>) -> String {
 
 #[test]
 fn the_lowerings_limits_are_taken_as_the_lowering_takes_them() {
-    // Each whole, as `--name=value` or `--name value`, as the lowering's
-    // program takes it, the last of none repeated.
     let found = parse(&line(&[
         "--work-limit=2.5",
-        "--conflict-limit",
-        "50000",
+        "--conflict-limit=50000",
         "--budget=1e2",
         "--workers=4",
     ]))
@@ -167,28 +167,34 @@ fn a_limit_that_the_lowering_wouldnt_take_is_refused_in_the_programs_words() {
         let (flag, value) = given.split_once('=').expect("a flag and its value");
         assert_eq!(
             exit(line(&[given])),
-            format!("draw: {flag}='{value}': the lowering takes {takes}"),
+            format!("draw: {flag}={value:?}: the lowering takes {takes}"),
             "{given}"
         );
     }
+    // Non-UTF-8 limit value formats with lossy U+FFFD (not \udcXX).
+    let mut bad_utf8 = line(&[]);
+    bad_utf8.push(OsString::from_vec(b"--work-limit=\xff".to_vec()));
+    let err = exit(bad_utf8);
+    assert_eq!(
+        err,
+        format!("draw: --work-limit=\"\u{fffd}\": the lowering takes {double}")
+    );
+    assert!(!err.contains("\\udc"), "{err}");
+    // Every occurrence of a repeated limit flag is validated: an invalid first
+    // value is refused even when followed by a valid value.
+    assert_eq!(
+        exit(line(&["--work-limit=bad", "--work-limit=2.0"])),
+        format!("draw: --work-limit=\"bad\": the lowering takes {double}")
+    );
 }
 
 #[test]
 fn a_limit_given_twice_is_refused_in_the_programs_words() {
     for flag in LIMITS {
-        // Each form, and both, as the parser would take the last.
-        for given in [
-            vec![format!("{flag}=1"), format!("{flag}=2")],
-            vec![flag.to_string(), "1".to_string(), format!("{flag}=2")],
-        ] {
-            let given: Vec<&str> = given.iter().map(String::as_str).collect();
-            assert_eq!(
-                exit(line(&given)),
-                format!(
-                    "draw: {flag} is given 2 times: each of the lowering's limits is given once"
-                ),
-                "{given:?}"
-            );
-        }
+        assert_eq!(
+            exit(line(&[&format!("{flag}=1"), &format!("{flag}=2")])),
+            format!("draw: {flag} is given 2 times: each of the lowering's limits is given once"),
+            "{flag}"
+        );
     }
 }

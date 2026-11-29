@@ -53,7 +53,7 @@
 //! banner that names the block, its PDK and what it can't be drawn from;
 //! and an error that the Python didn't catch, which ended it in a
 //! traceback, as the input that failed, the error's class and its words.
-//! A command line that `argparse` refused exits 2, after its usage. Given
+//! A command line that stick_arguments refuses exits 2, after its usage. Given
 //! `--failure=<path>`, which a caller in a tool's or a test's process
 //! gives and no build line does, it writes there the failure's record
 //! (draw_failure.proto), of the step that failed among its parts; and
@@ -510,9 +510,9 @@ fn failure_parts(failure: &Failure) -> DrawFailure {
 /// What the step read, as read.proto holds it.
 fn read_of(arguments: &Arguments, inputs: &Inputs) -> Read {
     Read {
-        block: arguments.printed("--block"),
-        pdk: arguments.printed("--pdk"),
-        variant: arguments.printed("--variant"),
+        block: arguments.utf8("--block").unwrap_or_default().to_string(),
+        pdk: arguments.utf8("--pdk").unwrap_or_default().to_string(),
+        variant: arguments.utf8("--variant").unwrap_or_default().to_string(),
         script: matches!(inputs.source, Source::Script(_)),
         source: inputs.source.name(),
         part: inputs

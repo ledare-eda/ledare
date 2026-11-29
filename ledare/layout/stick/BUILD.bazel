@@ -365,11 +365,10 @@ rust_test(
     ],
 )
 
-# stick_layout's command line, as `argparse` read it for stick_layout.py's
-# parser, which the programs that take its steps' places read alike: the
-# drawing program's `draw` (//ledare/layout/draw:draw_arguments_rust) and
-# `stick_steps`'s declarations and expansion (proposals/layout_in_rust.md,
-# step 8c).
+# stick_layout's command line, parsed on `lexopt` (`--flag=value` only, no
+# abbreviations or `-h`/`--help`), shared by the drawing program's `draw`
+# (//ledare/layout/draw:draw_arguments_rust) and `stick_steps`'s declarations
+# and expansion (proposals/layout_in_rust.md, steps 8c and 19c-4).
 rust_library(
     name = "stick_arguments_rust",
     srcs = [
@@ -379,8 +378,7 @@ rust_library(
     crate_name = "stick_arguments",
     visibility = [":after_stick"],
     deps = [
-        "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_text_rust",
+        "@crates//:lexopt",
     ],
 )
 

@@ -44,11 +44,10 @@ use part_rust_proto::ledare::stick::Part;
 use python_format::is_space;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
-use std::num::IntErrorKind;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use stick_arguments::{Arguments, Refused};
+use stick_arguments::Arguments;
 use stick_failures::{Failure, decode, os_line, raised};
 
 #[cfg(test)]
@@ -69,25 +68,14 @@ pub fn run_with(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    // Pass `most = 0` so `stick_arguments::parse_within` does not read
-    // `PYTHONINTMAXSTRDIGITS` or enforce a 4300-digit cap; `int_of` below
-    // enforces standard signed ASCII `i64` parsing.
-    let arguments = match stick_arguments::parse_within(argv, &[], 0) {
+    let arguments = match stick_arguments::parse(argv, &[]) {
         Ok(arguments) => arguments,
         Err(refused) => {
             let _ = err.write_all(refused.words().as_bytes());
             return refused.status();
         }
     };
-    let depth = match int_of(arguments.get("--subcell-depth")) {
-        Ok(depth) => depth,
-        Err(words) => {
-            let refused = Refused::Usage(format!("argument --subcell-depth: {words}"));
-            let _ = err.write_all(refused.words().as_bytes());
-            return refused.status();
-        }
-    };
-    match steps(&arguments, depth) {
+    match steps(&arguments, arguments.subcell_depth()) {
         Ok(printed) => write_stdout(&printed, out, err),
         Err(failure) => {
             let words = match failure {
@@ -121,14 +109,18 @@ fn exit(words: String) -> Failure {
     Failure::Exit(words)
 }
 
-/// Validates a data argument (a label or name that becomes output data, not
-/// a file path) as UTF-8, refusing non-UTF-8 bytes so lossy U+FFFD mapping
-/// cannot collide distinct values.
+/// Validates every occurrence of a data argument (a label or name that becomes
+/// output data, not a file path) as UTF-8, refusing non-UTF-8 bytes so lossy
+/// U+FFFD mapping cannot collide distinct values and a later valid value cannot
+/// mask an earlier invalid one.
 fn utf8_data<'a>(arguments: &'a Arguments, flag: &str) -> Result<&'a str, Failure> {
-    let value = arguments.get(flag).unwrap_or_default();
-    value
-        .to_str()
-        .ok_or_else(|| Failure::Unread(format!("{flag} is not UTF-8")))
+    let mut last = "";
+    for value in arguments.all(flag) {
+        last = value
+            .to_str()
+            .ok_or_else(|| Failure::Unread(format!("{flag} is not UTF-8")))?;
+    }
+    Ok(last)
 }
 
 /// Formats an I/O failure on `path` (for input `given`) using the paths as
@@ -235,8 +227,8 @@ fn banner(
 /// stick_layout's `run` of the declarations or the expansion step, its
 /// refusals in their order.
 fn steps(arguments: &Arguments, depth: i64) -> Result<String, Failure> {
-    let step = String::from_utf8_lossy(arguments.step());
-    if arguments.step() == b"draw" {
+    let step = arguments.step();
+    if step == "draw" {
         return Err(exit(
             "stick_layout draw: the drawing program draws a layout \
              (//ledare/layout/draw:draw), as the build's actions run it"
@@ -272,7 +264,7 @@ fn steps(arguments: &Arguments, depth: i64) -> Result<String, Failure> {
              it alone"
         )));
     }
-    let declarations = arguments.step() == b"declarations";
+    let declarations = step == "declarations";
     if part_given && declarations {
         return Err(exit(
             "stick_layout declarations: the front end reads the whole diagram, and writes each \
@@ -292,7 +284,7 @@ fn steps(arguments: &Arguments, depth: i64) -> Result<String, Failure> {
     let parameters_text = arguments.get("--parameters-text").unwrap_or_default();
     let message = header(parameters_text).map_err(|failure| match failure {
         Failure::Refused(words) => {
-            Failure::Refused(banner(block, pdk, &step, part.as_ref(), &diagram, &words))
+            Failure::Refused(banner(block, pdk, step, part.as_ref(), &diagram, &words))
         }
         other => other,
     })?;
@@ -315,9 +307,8 @@ fn steps(arguments: &Arguments, depth: i64) -> Result<String, Failure> {
             &OsString::from_vec(variant.join(OsStr::new(":")).into_vec()),
         ),
     ];
-    let refuse = |words: String| {
-        Failure::Refused(banner(block, pdk, &step, part.as_ref(), &diagram, &words))
-    };
+    let refuse =
+        |words: String| Failure::Refused(banner(block, pdk, step, part.as_ref(), &diagram, &words));
     if declarations {
         let given = arguments.required(&["--stick-declarations", "--output", "--statements"])?;
         let subcells = subcells(arguments)?;
@@ -384,22 +375,6 @@ fn flag(name: &str, value: &OsStr) -> OsString {
 /// normalization).
 fn path_arg(arguments: &Arguments, name: &str) -> OsString {
     arguments.get(name).unwrap_or_default().to_os_string()
-}
-
-/// Parses `--subcell-depth` as a standard signed ASCII `i64` (1 when omitted),
-/// without Unicode `Nd` digits, PEP 515 `_`, or the 4300-digit cap; refuses
-/// non-UTF-8 values and values out of range for `i64`.
-fn int_of(given: Option<&OsStr>) -> Result<i64, String> {
-    let Some(given) = given else {
-        return Ok(1);
-    };
-    let text = given.to_str().ok_or_else(|| "not UTF-8".to_string())?;
-    text.parse::<i64>().map_err(|error| match error.kind() {
-        IntErrorKind::PosOverflow | IntErrorKind::NegOverflow => {
-            format!("value '{text}' is out of range")
-        }
-        _ => format!("invalid integer value '{text}': {error}"),
-    })
 }
 
 /// The directories that the front end writes of the diagram's subcells,

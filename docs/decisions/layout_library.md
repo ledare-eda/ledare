@@ -837,6 +837,18 @@ checks (unending churn for behavior no block build depends on).
   `i64` (refusing out-of-range values), report UTF-8 decode failures in Rust's
   `Utf8Error` wording, and sort `called_parts` entries by `OsStr`
   (`file_name()`).
+- **`draw` and shared `stick_layout` arguments**
+  (`ledare/layout/stick/stick_arguments.rs`,
+  `ledare/layout/draw/draw_arguments.rs`; step 19c-4a): parse arguments on
+  `@crates//:lexopt` strictly as `--flag=value` (no space-separated values,
+  `--`, short options, abbreviations, or `-h`/`--help`), using native Rust
+  refusal wording (not `argparse`'s) with lossy U+FFFD for non-UTF-8 bytes;
+  validate every occurrence of `--subcell-depth` as a signed ASCII `i64` and
+  every occurrence of the data flags (`--block`, `--variant`, `--pdk`, `--pdks`)
+  as UTF-8 as parsed (so a later valid value cannot mask an earlier invalid one
+  and `draw --read` never writes lossy `Read.block`/`Read.pdk`/`Read.variant`);
+  retain every value per flag so `draw_arguments` validates every occurrence of
+  `LIMITS` and refuses duplicates without rescanning raw `argv`.
 - **`exceptions_extract`** (`ledare/exceptions/cli.rs`; step 19e-L1): parses
   arguments on `@crates//:lexopt` strictly as `--flag=value`, keeping
   `@<argfile>` expansion and `-h`/`--help` printing usage and exiting 0, while
