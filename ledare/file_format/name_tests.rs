@@ -31,3 +31,15 @@ fn a_name_is_a_canonical_identifier_and_no_keyword() {
         assert!(!is_name(text), "{text}");
     }
 }
+
+#[test]
+fn an_identifier_is_underscore_or_xid_start_then_xid_continue() {
+    for text in [
+        "_", "_spare", "pair", "row2", "ström", "if", "None", "Ⅻx", "\u{1c89}", "ﬁx",
+    ] {
+        assert!(is_identifier(text), "{text}");
+    }
+    for text in ["", "2rows", "pair.a", "load-side", "a b", "²x", "R²"] {
+        assert!(!is_identifier(text), "{text}");
+    }
+}

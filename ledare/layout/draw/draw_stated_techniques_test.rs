@@ -1044,7 +1044,11 @@ fn with_inverter(tag: &str) -> (Drawing, Inputs, Rect, Rect) {
         }],
         ..Default::default()
     };
-    let children = Children::new([Child::new(inv_lib, inv_bytes, b"//test:inverter".to_vec())]);
+    let children = Children::new([Child::new(
+        inv_lib,
+        inv_bytes,
+        "//test:inverter".to_string(),
+    )]);
     let inputs = Inputs {
         source: Source::Diagram(PathBuf::from("stated_pair.stk")),
         part: None,

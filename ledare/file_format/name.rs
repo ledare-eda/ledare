@@ -13,19 +13,23 @@ const KEYWORDS: [&str; 35] = [
     "with", "yield",
 ];
 
-/// Whether `text` is a name as Python reads one, in its canonical form: an
-/// identifier, a character of Unicode's `XID_Start` or `_`, then characters
-/// of `XID_Continue`; in Unicode's normal form NFKC, as Python normalizes
-/// an identifier that it reads, so that `ﬁx`, which it reads as `fix`, is
-/// none; and no keyword. A stick diagram's label is one, as Ruff's parser
-/// reads it.
-pub fn is_name(text: &str) -> bool {
+/// Whether `text` is a Unicode identifier: `_` or an `XID_Start` character,
+/// followed by `XID_Continue` characters.
+pub fn is_identifier(text: &str) -> bool {
     let mut chars = text.chars();
-    let identifier = chars
+    chars
         .next()
         .is_some_and(|c| c == '_' || unicode_ident::is_xid_start(c))
-        && chars.all(unicode_ident::is_xid_continue);
-    identifier && text.nfkc().eq(text.chars()) && !KEYWORDS.contains(&text)
+        && chars.all(unicode_ident::is_xid_continue)
+}
+
+/// Whether `text` is a name as Python reads one, in its canonical form: an
+/// identifier (`is_identifier`); in Unicode's normal form NFKC, as Python
+/// normalizes an identifier that it reads, so that `ﬁx`, which it reads as
+/// `fix`, is none; and no keyword. A stick diagram's label is one, as Ruff's
+/// parser reads it.
+pub fn is_name(text: &str) -> bool {
+    is_identifier(text) && text.nfkc().eq(text.chars()) && !KEYWORDS.contains(&text)
 }
 
 #[cfg(test)]

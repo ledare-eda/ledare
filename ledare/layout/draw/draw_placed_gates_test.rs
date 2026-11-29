@@ -422,7 +422,7 @@ fn place_parent(
     let carried_cells: Vec<Library> = children_libs.iter().map(|(l, _, _)| l.clone()).collect();
     let child_items: Vec<Child> = children_libs
         .into_iter()
-        .map(|(lib, bytes, label)| Child::new(lib, bytes, label.into_bytes()))
+        .map(|(lib, bytes, label)| Child::new(lib, bytes, label))
         .collect();
     let mut inputs = Inputs {
         source: Source::Diagram(PathBuf::from(format!("{tag}.stk"))),

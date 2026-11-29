@@ -71,9 +71,8 @@ enum Cells {
 /// A child's cells: the library that its own layout drew, and what drew
 /// them, which a refusal names.
 pub struct Child {
-    /// The source, as the bytes of Python's str of it, which may be of no
-    /// UTF-8, as an argument of no UTF-8 is to Python.
-    source: Vec<u8>,
+    /// What drew the cells (UTF-8, validated at input).
+    source: String,
     top: String,
     pdk: String,
     /// Its library's key, None for one that equals no other.
@@ -83,8 +82,8 @@ pub struct Child {
 
 impl Child {
     /// The cells of `library`, decoded of `bytes` (`Tree::decoded`), from
-    /// `source`, the bytes of its text.
-    pub fn new(library: Library, bytes: Vec<u8>, source: Vec<u8>) -> Child {
+    /// `source`.
+    pub fn new(library: Library, bytes: Vec<u8>, source: String) -> Child {
         use buffa::Message;
         let key = library_key::key(library_key::Schema::cells(), &library.encode_to_vec())
             .map(|key| Key(key.into()));
@@ -97,9 +96,9 @@ impl Child {
         }
     }
 
-    /// What drew the cells, as the Python printed it.
-    pub fn source(&self) -> String {
-        python_text::printed(&self.source)
+    /// What drew the cells.
+    pub fn source(&self) -> &str {
+        &self.source
     }
 
     /// The module that the library lays out, its top.
@@ -161,7 +160,7 @@ impl Children {
         // The children kept, by their sources and their libraries' keys;
         // and the libraries kept, by their keys, whose first child
         // `of_module` finds.
-        let mut kept: HashSet<(Vec<u8>, Key)> = HashSet::new();
+        let mut kept: HashSet<(String, Key)> = HashSet::new();
         let mut libraries: HashSet<Key> = HashSet::new();
         let mut modules: HashMap<String, Vec<usize>> = HashMap::new();
         for child in given {
@@ -234,7 +233,7 @@ impl Children {
             ));
         };
         if found.len() > 1 {
-            let sources: Vec<String> = found.iter().map(|&at| self.children[at].source()).collect();
+            let sources: Vec<&str> = found.iter().map(|&at| self.children[at].source()).collect();
             return Err(format!(
                 "{name}: the cells given of its module, {module}, differ, from {}, and a layout \
                  holds one cell of a name: two different cells are named {module}",

@@ -369,7 +369,7 @@ fn place_drawing(
     let carried_subcells = subcells.clone();
     let child_items: Vec<Child> = children
         .into_iter()
-        .map(|(lib, bytes, label)| Child::new(lib, bytes, label.into_bytes()))
+        .map(|(lib, bytes, label)| Child::new(lib, bytes, label))
         .collect();
     let mut inputs = Inputs {
         source: Source::Diagram(PathBuf::from(format!("{tag}.stk"))),

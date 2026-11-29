@@ -721,7 +721,7 @@ impl ChainFixture {
         Children::new([Child::new(
             self.unit_lib.clone(),
             self.unit_bytes.clone(),
-            b"//test:unit".to_vec(),
+            "//test:unit".to_string(),
         )])
     }
 
@@ -1829,7 +1829,7 @@ fn stub_children(stub_bytes: &[u8]) -> Children {
     Children::new([Child::new(
         lib,
         stub_bytes.to_vec(),
-        b"//test:stub".to_vec(),
+        "//test:stub".to_string(),
     )])
 }
 
@@ -3201,7 +3201,7 @@ fn an_area_reaching_a_blocks_fill_in_a_subcell_names_the_block() {
         Children::new([Child::new(
             cap_lib.clone(),
             cap_bytes.clone(),
-            b"//test:capacitor".to_vec(),
+            "//test:capacitor".to_string(),
         )])
     };
 

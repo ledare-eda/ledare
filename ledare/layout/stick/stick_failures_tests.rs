@@ -46,9 +46,9 @@ fn a_directory_given_as_the_diagram_is_read_as_its_one_derived_source() {
     );
     let file = at.join("block.stk");
     assert_eq!(diagram_of(file.as_os_str()), Ok(file.clone()));
-    // As `pathlib` holds it: a file named with a slash after it is the file.
+    // Paths are kept as given without `pathlib` normalization (trailing `/` stays).
     let slashed = os(format!("{}/", file.display()));
-    assert_eq!(diagram_of(&slashed), Ok(file));
+    assert_eq!(diagram_of(&slashed), Ok(PathBuf::from(&slashed)));
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn the_parameters_message_is_read_from_its_texts_header() {
     assert_eq!(
         header(text.as_os_str(), "p.txtpb"),
         Err(Failure::Refused(
-            "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte".to_string()
+            "p.txtpb: invalid utf-8 sequence of 1 bytes from index 0".to_string()
         ))
     );
 }
@@ -201,16 +201,34 @@ fn a_diagram_under_a_directory_that_cant_be_searched_is_its_permission_error() {
 }
 
 #[test]
-fn the_current_directorys_derived_source_is_named_as_pathlib_names_it() {
-    // `Path(".") / "layout"` is `layout`, not `./layout` (Sol's review of
-    // !1455).
+fn the_current_directorys_derived_source_keeps_the_given_prefix() {
     let at = directory("current");
     std::fs::write(at.join("layout"), b"").expect("written");
     let before = std::env::current_dir().expect("a directory");
     std::env::set_current_dir(&at).expect("entered");
     let found = diagram_of(OsStr::new("."));
     std::env::set_current_dir(before).expect("left");
-    assert_eq!(found, Ok(PathBuf::from("layout")));
+    assert_eq!(found, Ok(PathBuf::from("./layout")));
+}
+
+#[test]
+fn non_utf8_paths_open_directly_and_format_with_lossy_fffd() {
+    let at = directory("non_utf8");
+    let present = at.join(OsStr::from_bytes(b"ok_\xff.binpb"));
+    std::fs::write(&present, b"hello").expect("written");
+    assert_eq!(read_bytes(present.as_os_str()), Ok(b"hello".to_vec()));
+    let source = Source::Diagram(present);
+    assert_eq!(source.raw_name(), OsStr::from_bytes(b"ok_\xff.binpb"));
+    assert!(source.raw_name().to_str().is_none());
+    assert_eq!(source.name(), "ok_\u{fffd}.binpb");
+    let under_non_utf8 = Source::Diagram(at.join(OsStr::from_bytes(b"dir_\xff")).join("block.stk"));
+    assert_eq!(under_non_utf8.raw_name().to_str(), Some("block.stk"));
+
+    let missing = at.join(OsStr::from_bytes(b"missing_\xff.binpb"));
+    let err = read_bytes(missing.as_os_str()).expect_err("missing");
+    let said = err.said();
+    assert!(said.contains("missing_\u{fffd}.binpb"), "{said}");
+    assert!(!said.contains("\\udc"), "{said}");
 }
 
 #[test]

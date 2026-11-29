@@ -1,48 +1,12 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
-# The helpers that reproduce Python, its hashes and its text, and
-# the registry of the mirrored value types' methods (proposals/
-# layout_in_rust.md, "The directory structure"): crates that a crate at any
-# level of the layout may link, and that judge nothing, emptied as Python
-# goes. The formats, floats and portable hypot that Ledare's other packages
-# read too are //ledare's (python_format, python_float, python_str,
-# portable_hypot).
+# The helpers that reproduce Python's hashes and the registry of the mirrored
+# value types' methods (proposals/layout_in_rust.md, "The directory
+# structure"): crates that a crate at any level of the layout may link, and
+# that judge nothing, emptied as Python goes. The formats, floats and portable
+# hypot that Ledare's other packages read too are //ledare's (python_format,
+# python_float, python_str, portable_hypot).
 package(default_visibility = ["//ledare:users"])
-
-# Python's text of a program's arguments and files, as a Rust program that
-# takes the place of a Python one reads and writes them: the crate
-# `python_text`, of an argument's bytes as Python's str of them, its repr and
-# its printing, `int()` and its limit of digits, a decoding's error,
-# `pathlib`'s paths and what CPython refuses to start of. Apart from
-# `python_format`, which `_core` links, so that its changes rerun nothing of
-# `_core`'s. A crate that judges nothing (proposals/layout_in_rust.md,
-# Decided 16), which sign-off's tests' program reads the limit by too.
-rust_library(
-    name = "python_text_rust",
-    srcs = [
-        "python_text.rs",
-        "python_text_tests.rs",
-        "python_words.rs",
-    ],
-    crate_name = "python_text",
-    visibility = [
-        "//ledare/layout:__subpackages__",
-        "//ledare/signoff/reading_tests:__pkg__",
-    ],
-    deps = [
-        "//ledare:python_format_rust",
-        "@crates//:unicode-ident",
-    ],
-)
-
-rust_test(
-    name = "python_text_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_text_rust",
-)
 
 # Python's hashes of ints, bools and tuples, by which `_core`'s value types
 # hash as their dataclasses did: the crate `python_hash`.

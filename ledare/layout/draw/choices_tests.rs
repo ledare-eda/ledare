@@ -57,14 +57,16 @@ fn a_join_is_written_with_its_cuts_or_not_at_all() {
 fn a_label_is_read_by_pythons_classes_of_characters() {
     // Python's `\w` and `\d`, not Rust's: a numeral that is no decimal
     // digit starts a label, and a combining mark ends a word, so that a
-    // label with one isn't read as a label; `cuts` written within a word
-    // isn't the keyword. Each the Python's join.
+    // `Ⅻ` (Nl, alphanumeric, not ASCII digit, valid XID_Start) and `कि`
+    // (Devanagari combining vowel sign, alphanumeric and XID_Continue) both
+    // match as labelled joins; `²` is not an identifier; `cuts` written within
+    // a word isn't the keyword.
     let cuts = "cuts = \"two_x\"";
     let joined = |written: &str| {
         join(written.as_bytes(), Some(&origin(written, written)), cuts).expect("decodes")
     };
     assert_eq!(joined("Ⅻx := via(a)"), "Ⅻx := via(a, cuts = \"two_x\")");
-    assert_eq!(joined("कि := via(a)"), "");
+    assert_eq!(joined("कि := via(a)"), "कि := via(a, cuts = \"two_x\")");
     assert_eq!(joined("²x := via(a)"), "");
     assert_eq!(
         joined("via(a, xcuts = 1)"),
@@ -81,17 +83,16 @@ fn a_place_is_its_line_and_its_column_in_characters() {
 }
 
 #[test]
-fn a_place_within_a_character_is_refused_as_python_decodes_it() {
+fn a_place_within_a_character_is_refused_with_rust_utf8_error() {
     // `Ᲊ`'s three bytes from byte 5, a place after the first: the line's
     // text before it ends the character unfinished, and a join's text that
-    // starts within it starts with no character, each refused in the
-    // words of Python's strict decoding (Sol's review of !1346, where the
-    // program replaced the bytes and wrote the choices).
+    // starts within it starts with no character, each refused in Rust's
+    // `Utf8Error` wording.
     let text = "x := \u{1c89}\n".as_bytes();
     assert_eq!(
         line_column(text, 6),
         Err(Undecoded(
-            "'utf-8' codec can't decode byte 0xe1 in position 5: unexpected end of data".into()
+            "incomplete utf-8 byte sequence from index 5".into()
         ))
     );
     let within = Origin {
@@ -102,25 +103,26 @@ fn a_place_within_a_character_is_refused_as_python_decodes_it() {
     assert_eq!(
         join(text, Some(&within), "cuts = \"one\""),
         Err(Undecoded(
-            "'utf-8' codec can't decode byte 0xb2 in position 0: invalid start byte".into()
+            "invalid utf-8 sequence of 1 bytes from index 0".into()
         ))
     );
 }
 
 #[test]
-fn a_join_is_of_an_identifier_by_python_3_12s_unicode() {
-    // `Ᲊ`, U+1C89, an identifier by a newer Unicode than Python 3.12's
-    // 15.0.0, which has no such character: no join of it, as the Python
-    // gives none, though Stick's front end reads it (Sol's review of !1346,
-    // where the program wrote `via(Ᲊ, ...)`).
+fn a_join_uses_unicode_identifiers() {
+    // `file_format::is_identifier` uses `unicode_ident`'s Unicode tables, so
+    // `Ᲊ` (U+1C89, `XID_Start`) is accepted as an identifier.
     let cuts = "cuts = \"two_x\"";
     let joined = |written: &str| {
         join(written.as_bytes(), Some(&origin(written, written)), cuts).expect("decodes")
     };
     assert_eq!(joined("d_col"), "via(d_col, cuts = \"two_x\")");
     assert_eq!(joined("ström"), "via(ström, cuts = \"two_x\")");
-    assert_eq!(joined("\u{1c89}"), "");
-    assert_eq!(joined("\u{1c89} := via(a)"), "");
+    assert_eq!(joined("\u{1c89}"), "via(\u{1c89}, cuts = \"two_x\")");
+    assert_eq!(
+        joined("\u{1c89} := via(a)"),
+        "\u{1c89} := via(a, cuts = \"two_x\")"
+    );
     assert_eq!(joined("2d"), "");
 }
 

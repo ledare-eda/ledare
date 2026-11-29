@@ -44,7 +44,6 @@ use geometry::{Rect, Transform};
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::Declarations;
-use python_text::printed_os;
 use tech::Tech;
 
 /// Output flags written from `Checked.written.files` in finishing mode, in the
@@ -86,15 +85,22 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
             ),
             None => {
                 if index + 1 >= argv.len() || argv[index + 1].as_bytes().starts_with(b"--") {
-                    return Err(format!("missing value for {}", printed_os(&argv[index])));
+                    return Err(format!(
+                        "missing value for {}",
+                        argv[index].to_string_lossy()
+                    ));
                 }
                 index += 1;
                 (raw, argv[index].clone())
             }
         };
         index += 1;
-        let flag = std::str::from_utf8(flag_bytes)
-            .map_err(|_| format!("unknown flag {}", printed_os(OsStr::from_bytes(flag_bytes))))?;
+        let flag = std::str::from_utf8(flag_bytes).map_err(|_| {
+            format!(
+                "unknown flag {}",
+                OsStr::from_bytes(flag_bytes).to_string_lossy()
+            )
+        })?;
         match flag {
             "--placed" => args.placed = Some(value),
             "--circuit-in" => args.circuit_in = Some(value),
@@ -362,14 +368,14 @@ fn load_connectivity_children(
         let Some(bar) = raw.iter().position(|&b| b == b'|') else {
             return Err(Failure::Unread(format!(
                 "--child-cells={}: expected <target>|<path>",
-                printed_os(spec)
+                spec.to_string_lossy()
             )));
         };
         let path = OsStr::from_bytes(&raw[bar + 1..]);
-        let bytes = std::fs::read(python_text::path(path))
-            .map_err(|error| Failure::Unread(format!("{}: {error}", printed_os(path))))?;
+        let bytes = std::fs::read(std::path::Path::new(path))
+            .map_err(|error| Failure::Unread(format!("{}: {error}", path.to_string_lossy())))?;
         let tree = cell_tree::Tree::read(bytes.clone())
-            .map_err(|refusal| Failure::Unread(format!("{}: {refusal}", printed_os(path))))?;
+            .map_err(|refusal| Failure::Unread(format!("{}: {refusal}", path.to_string_lossy())))?;
         let top = tree.library().top.clone();
         if let Some((existing, _)) = loaded.get(&top) {
             if *existing != bytes {
@@ -646,8 +652,8 @@ fn main() -> ExitCode {
             transistor_rows: drawing.cell.transistor_rows,
             ..Default::default()
         };
-        if let Err(error) = std::fs::write(python_text::path(path), records.encode_to_vec()) {
-            eprintln!("finish_placed: {}: {error}", printed_os(path));
+        if let Err(error) = std::fs::write(std::path::Path::new(path), records.encode_to_vec()) {
+            eprintln!("finish_placed: {}: {error}", path.to_string_lossy());
             return ExitCode::from(1);
         }
         return ExitCode::SUCCESS;
@@ -716,9 +722,9 @@ fn main() -> ExitCode {
     if let Some(written) = checked.written {
         for (flag, bytes) in &written.files {
             if let Some(path) = args.outputs.get(*flag)
-                && let Err(error) = std::fs::write(python_text::path(path), bytes)
+                && let Err(error) = std::fs::write(std::path::Path::new(path), bytes)
             {
-                eprintln!("finish_placed: {}: {error}", printed_os(path));
+                eprintln!("finish_placed: {}: {error}", path.to_string_lossy());
                 return ExitCode::from(1);
             }
         }

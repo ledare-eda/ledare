@@ -121,7 +121,7 @@ pub fn build(pdk: &str, leg: i64, held: bool, stated: Vec<Statement>, tight: boo
     placed.inputs.children = child_cells::Children::new(vec![child_cells::Child::new(
         library,
         bytes,
-        laid.child.top.clone().into_bytes(),
+        laid.child.top.clone(),
     )]);
     placed.drawing.cell.placements.push(Placement {
         name: "X".into(),

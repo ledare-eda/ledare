@@ -312,7 +312,7 @@ fn tree_of_empty() -> Tree {
 /// A child of `library`'s, as `--child-cells` gives one.
 fn child(library: Library) -> child_cells::Child {
     let bytes = library.encode_to_vec();
-    child_cells::Child::new(library, bytes, b"//t's layout".to_vec())
+    child_cells::Child::new(library, bytes, "//t's layout".to_string())
 }
 
 fn library(top: &str, names: &[&str]) -> Library {

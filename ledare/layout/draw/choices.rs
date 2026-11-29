@@ -8,12 +8,10 @@
 //! and its `text_of`, the message in protobuf's text format, as Python's
 //! writes it (the crate `reports`), after the header that names it.
 //!
-//! The Python's patterns are written out by hand, each over Python's
-//! classes of characters, of its own Unicode tables: `\w` what `str.isalnum`
-//! counts, or `_` (`python_text::is_word`), `\d` a decimal digit
-//! (`python_text::decimal`), `\s` Python's whitespace
-//! (`python_format::is_space`); and an identifier as Python 3.12's
-//! `str.isidentifier` reads one, by its Unicode (`python_text::is_identifier`).
+//! Word characters use `char::is_alphanumeric() || '_'`, leading-digit checks
+//! use ASCII digits, whitespace uses `python_format::is_space`, and
+//! identifiers use `file_format::is_identifier` (`_` or `XID_Start` followed
+//! by `XID_Continue`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -80,16 +78,15 @@ fn cuts_of(way: i32) -> &'static str {
 #[derive(Debug, PartialEq)]
 pub struct Undecoded(pub String);
 
-/// `text`'s bytes from `start` to `end`, as Python's slice of them reads,
-/// decoded strictly, as `bytes.decode` decodes them: refused in its words
-/// where they aren't UTF-8 (`python_text::decode_error`).
+/// `text`'s bytes from `start` to `end`, decoded strictly as UTF-8, reporting
+/// invalid bytes in Rust's `Utf8Error` wording.
 fn decoded(text: &[u8], start: usize, end: usize) -> Result<String, Undecoded> {
     let end = end.min(text.len());
     let start = start.min(end);
     let slice = &text[start..end];
     std::str::from_utf8(slice)
         .map(str::to_owned)
-        .map_err(|_| Undecoded(python_text::decode_error(slice).unwrap_or_default()))
+        .map_err(|error| Undecoded(error.to_string()))
 }
 
 /// The line and the column, each from 1, the column in characters, of the
@@ -106,18 +103,14 @@ pub(crate) fn line_column(text: &[u8], offset: usize) -> Result<(u32, u32), Unde
     Ok((line as u32, column as u32))
 }
 
-/// Whether `c` is a character of Python's `\w`: one that `str.isalnum`
-/// counts, or `_`, which leaves out the combining marks that Rust's
-/// `is_alphanumeric` counts.
+/// Whether `c` is a word character (alphanumeric or `_`).
 fn is_word(c: char) -> bool {
-    python_text::is_word(c)
+    c.is_alphanumeric() || c == '_'
 }
 
-/// Whether `c` is one of Python's `\d`, a decimal digit (general category
-/// Nd), which leaves out the numerals that Rust's `is_numeric` counts, as
-/// `Ⅻ`, which may start an identifier.
+/// Whether `c` is an ASCII digit.
 fn is_digit(c: char) -> bool {
-    python_text::decimal(c).is_some()
+    c.is_ascii_digit()
 }
 
 /// A call's text, `text`, on one line, as a message quotes it: each run of
@@ -243,7 +236,7 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
         return Ok(String::new());
     };
     let written = one_line(&decoded(text, origin.start as usize, origin.end as usize)?);
-    if python_text::is_identifier(&written) {
+    if file_format::is_identifier(&written) {
         return Ok(format!("via({written}, {cuts})"));
     }
     let Some(call) = call(&written) else {
@@ -254,7 +247,7 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
     }
     if call
         .label
-        .is_some_and(|label| !python_text::is_identifier(label))
+        .is_some_and(|label| !file_format::is_identifier(label))
     {
         return Ok(String::new());
     }

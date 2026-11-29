@@ -61,9 +61,11 @@
 //! chose and drew (`--choices`, `--drawn`), as a drawing writes them, and
 //! where the choices can't be said, what it drew.
 //!
-//! The command line is read as OS strings, each as Python's str of its
-//! bytes, and each word printed as Python printed it to stderr, a byte of
-//! no UTF-8 as its lone surrogate (`python_text`).
+//! Command-line paths are opened directly by `OsStr` without `pathlib`
+//! normalization; non-UTF-8 paths are formatted with lossy U+FFFD in
+//! diagnostic messages only, and non-UTF-8 data arguments (`--block`,
+//! `--variant`, `--pdk`, `--pdks`, `--child-cells` target) are refused as not
+//! UTF-8.
 
 use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
@@ -78,10 +80,10 @@ use draw_rows::row_cells::RowCell as RowCell_;
 use draw_rows::{Drawing, Object};
 use draw_state::Held;
 use expansion_rust_proto::ledare::stick::Expanded;
-use python_text::printed_os;
 use read_rust_proto::ledare::draw::{Read, read};
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
 
 /// `words` written to stderr, as they are.
@@ -103,7 +105,11 @@ fn main() -> ExitCode {
         Err(failure) => return failed(&arguments, Stage::READ, failure),
     };
     if let Some(path) = arguments.get("--read") {
-        return written(path, &read_of(&arguments, &inputs).encode_to_vec());
+        let read = match read_of(&arguments, &inputs) {
+            Ok(read) => read,
+            Err(failure) => return failed(&arguments, Stage::READ, failure),
+        };
+        return written(path, &read.encode_to_vec());
     }
     let block = arguments.printed("--block");
     let rows = arguments.get("--rows").unwrap_or_default();
@@ -243,7 +249,7 @@ fn main() -> ExitCode {
             if let Some(path) = arguments.get("--choices")
                 && let Ok(text) = chosen(&inputs, &lowered.choices, &expanded, &name)
             {
-                let _ = std::fs::write(python_text::path(path), text.as_bytes());
+                let _ = std::fs::write(Path::new(path), text.as_bytes());
             }
             drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
         }
@@ -330,12 +336,10 @@ fn main() -> ExitCode {
 }
 
 /// `bytes` written to the file that the step's own flag names, `path`, as
-/// `pathlib` names it: where it can't be, the OSError that ended the
-/// Python's step in a traceback, of its class and in its words, `[Errno
-/// <n>] <strerror>: '<path>'` (`draw_inputs::os_unread`), at `stage`, the
-/// step that writes it.
+/// given: where it can't be, the OSError of its class and words
+/// (`draw_inputs::os_unread`), at `stage`, the step that writes it.
 fn files_written(arguments: &Arguments, stage: Stage, path: &OsStr, bytes: &[u8]) -> ExitCode {
-    match std::fs::write(python_text::path(path), bytes) {
+    match std::fs::write(Path::new(path), bytes) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => failed(arguments, stage, draw_inputs::os_unread(path, path, &error)),
     }
@@ -353,7 +357,7 @@ fn drawn_for_the_record(
     if let Some(path) = arguments.get("--drawn")
         && inputs.part.is_none()
     {
-        let _ = std::fs::write(python_text::path(path), drawn.encode_to_vec());
+        let _ = std::fs::write(Path::new(path), drawn.encode_to_vec());
     }
 }
 
@@ -378,7 +382,7 @@ fn chosen(
     let text = std::fs::read(inputs.source.path()).map_err(|error| {
         Unchosen::Unread(format!(
             "draw: {}: {error}",
-            printed_os(inputs.source.path().as_os_str())
+            inputs.source.path().as_os_str().to_string_lossy()
         ))
     })?;
     let subcell = inputs.part.as_ref().map_or("", |part| part.name.as_str());
@@ -392,7 +396,7 @@ fn written(path: &OsStr, bytes: &[u8]) -> ExitCode {
     match std::fs::write(path, bytes) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("draw: {}: {error}", printed_os(path));
+            eprintln!("draw: {}: {error}", path.to_string_lossy());
             ExitCode::from(1)
         }
     }
@@ -426,7 +430,7 @@ fn failed(arguments: &Arguments, stage: Stage, failure: impl Into<Refusal>) -> E
     if let Some(path) = arguments.get("--failure")
         && let Err(error) = std::fs::write(path, failure_record(&refusal, stage).encode_to_vec())
     {
-        eprintln!("draw: {}: {error}", printed_os(path));
+        eprintln!("draw: {}: {error}", path.to_string_lossy());
     }
     match refusal.failure {
         Failure::Exit(words) => {
@@ -508,13 +512,23 @@ fn failure_parts(failure: &Failure) -> DrawFailure {
 }
 
 /// What the step read, as read.proto holds it.
-fn read_of(arguments: &Arguments, inputs: &Inputs) -> Read {
-    Read {
+///
+/// `Read.source` is serialized data, so a non-UTF-8 source basename is refused
+/// instead of silently mapped to lossy U+FFFD, while non-`--read` paths keep
+/// raw `OsStr` file I/O.
+fn read_of(arguments: &Arguments, inputs: &Inputs) -> Result<Read, Failure> {
+    let source = inputs
+        .source
+        .raw_name()
+        .to_str()
+        .ok_or_else(|| Failure::Unread("source name is not UTF-8".to_string()))?
+        .to_string();
+    Ok(Read {
         block: arguments.utf8("--block").unwrap_or_default().to_string(),
         pdk: arguments.utf8("--pdk").unwrap_or_default().to_string(),
         variant: arguments.utf8("--variant").unwrap_or_default().to_string(),
         script: matches!(inputs.source, Source::Script(_)),
-        source: inputs.source.name(),
+        source,
         part: inputs
             .part
             .as_ref()
@@ -526,7 +540,7 @@ fn read_of(arguments: &Arguments, inputs: &Inputs) -> Read {
             .children
             .iter()
             .map(|child| read::Child {
-                source: child.source(),
+                source: child.source().to_string(),
                 top: child.top().to_string(),
                 pdk: child.pdk().to_string(),
                 ..Default::default()
@@ -550,7 +564,7 @@ fn read_of(arguments: &Arguments, inputs: &Inputs) -> Read {
             })
             .collect(),
         ..Default::default()
-    }
+    })
 }
 
 /// Each message of `held`, decoded.

@@ -296,13 +296,12 @@ fn the_rows_are_checked_against_the_builds_as_the_python_checked_them() {
     );
     let other = file("other.binpb", b"\x0a\x00");
     let given = format!("{}/./other.binpb", other.parent().unwrap().display());
-    let held = other.display().to_string();
-    // The diagram's step names the file as given, the script's as
-    // `pathlib` holds it, each a RuntimeError of the file.
+    // Both diagram and script forms name the path as given without `pathlib`
+    // normalization.
     assert_eq!(
         same_rows(Form::Diagram, "//b:b", OsStr::new(&given), &placed).map_err(|f| f.said()),
         Err(format!(
-            "{held}: RuntimeError: //b:b: its rows placed again differ from those that \
+            "{given}: RuntimeError: //b:b: its rows placed again differ from those that \
              place_rows placed and Stick's expansion read ({given}): the two place them \
              through the same Rust, so this is a fault of Ledare's"
         ))
@@ -310,7 +309,7 @@ fn the_rows_are_checked_against_the_builds_as_the_python_checked_them() {
     assert_eq!(
         same_rows(Form::Script, "//b:b", OsStr::new(&given), &placed).map_err(|f| f.said()),
         Err(format!(
-            "{held}: RuntimeError: //b:b: the rows that the host placed ({held}) differ from \
+            "{given}: RuntimeError: //b:b: the rows that the host placed ({given}) differ from \
              those placed again: the two place them through the same Rust, so this is a fault \
              of Ledare's"
         ))

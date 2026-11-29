@@ -26,7 +26,6 @@ use cell_rust_proto::ledare::{Geometry, Placement as PlacementMessage, Shape, sh
 use draw_inputs::{Failure, Inputs, Raised, Source, read_bytes, unread};
 use draw_state::{Held, Key, Named, Native, Own, Record, Rows, StatementKey, Statements};
 use placement_rust_proto::ledare::rows::{Count, Declarations, PlaceRequest, Placed};
-use python_text::{path as python_path, printed_os};
 use rows_placing::{Failed, Form, Placement, place, read, unplaced};
 use statements::{Stated, Value};
 use std::ffi::OsStr;
@@ -170,11 +169,9 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
     Ok(drawing)
 }
 
-/// Fails as the Python's step failed, where the rows that `placed` holds
-/// aren't the bytes of the file `given`, the rows that the build placed:
-/// a RuntimeError in the words of the diagram's step (`_same_rows`), which
-/// names the file as given, or of the script's (`drawn_on`), which names
-/// it as `pathlib` holds it.
+/// Fails where the rows that `placed` holds aren't the bytes of the file
+/// `given`, the rows that the build placed: a RuntimeError naming `given` as
+/// given (with lossy U+FFFD for non-UTF-8 bytes).
 fn same_rows(form: Form, block: &str, given: &OsStr, placed: &Placed) -> Result<(), Failure> {
     let rows = placed
         .rows
@@ -184,17 +181,16 @@ fn same_rows(form: Form, block: &str, given: &OsStr, placed: &Placed) -> Result<
     if rows == read_bytes(given)? {
         return Ok(());
     }
+    let named = given.to_string_lossy();
     let words = match form {
         Form::Diagram => format!(
             "{block}: its rows placed again differ from those that place_rows placed and \
-             Stick's expansion read ({}): the two place them through the same Rust, so this \
-             is a fault of Ledare's",
-            printed_os(given)
+             Stick's expansion read ({named}): the two place them through the same Rust, so this \
+             is a fault of Ledare's"
         ),
         Form::Script => format!(
-            "{block}: the rows that the host placed ({}) differ from those placed again: the \
-             two place them through the same Rust, so this is a fault of Ledare's",
-            printed_os(&python_path(given))
+            "{block}: the rows that the host placed ({named}) differ from those placed again: the \
+             two place them through the same Rust, so this is a fault of Ledare's"
         ),
     };
     Err(unread(given, "RuntimeError", words))

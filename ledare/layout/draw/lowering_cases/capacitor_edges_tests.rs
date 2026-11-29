@@ -267,7 +267,7 @@ fn finish_checks_placed_child_shapes_under_a_parent_plate() {
     placed.inputs.children = child_cells::Children::new(vec![child_cells::Child::new(
         library,
         bytes,
-        b"edge_pin".to_vec(),
+        "edge_pin".to_string(),
     )]);
     // Placed at the plate's lower left corner, and moved 5 um right.
     placed.drawing.cell.placements.push(Placement {

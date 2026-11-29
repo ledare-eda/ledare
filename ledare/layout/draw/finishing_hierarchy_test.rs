@@ -278,7 +278,7 @@ fn placed_parent_with_pass_through(
         children: Children::new([Child::new(
             child_library.clone(),
             child_bytes.to_vec(),
-            b"the test's child".to_vec(),
+            "the test's child".to_string(),
         )]),
         subcells: Vec::new(),
         declarations,

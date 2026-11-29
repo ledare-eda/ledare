@@ -366,12 +366,18 @@ class DrawTest(_Expected):
             ),
             [*self.line(), _words(f"--diagram={derived}")[0]],
             self.line(f"--choices={self.at('choices.txtpb')}", "--subcell-depth=2"),
-            # Paths as `pathlib` holds them, a slash after a file's name.
-            self.line(f"--parameters={self.at('parameters.binpb')}/"),
         ]
         for argv in lines:
             with self.subTest(argv=argv[-1]):
                 self.assertAlike(argv, read=True)
+        # Paths are opened as given without `pathlib` normalization: a trailing
+        # slash on a regular file fails with NotADirectoryError.
+        slashed = self.assertAlike(
+            self.line(f"--parameters={self.at('parameters.binpb')}/"), read=False
+        )
+        self.assertEqual(
+            slashed.failed and slashed.failed[0], "NotADirectoryError", slashed
+        )
         # The children kept once, the subcells sorted by name.
         found = draw_runs.read(_program(), self.line(*children), self.work)
         assert found.read is not None
@@ -475,9 +481,14 @@ class DrawTest(_Expected):
 
     def test_a_word_of_no_utf8_reads_as_pythons_str_of_it(self) -> None:
         base = self.line()
+        # Non-UTF-8 file paths open directly by `OsStr` without lossy mapping.
+        odd_params = os.fsencode(self.work) + b"/params_\xff.binpb"
+        Path(os.fsdecode(odd_params)).write_bytes(
+            (self.work / "parameters.binpb").read_bytes()
+        )
         lines = [
             [*base, b"--choices=\xff"],
-            [*base, b"--child-cells=//\xe2\x82|" + os.fsencode(self.at("inv.binpb"))],
+            [*base, b"--parameters=" + odd_params],
         ]
         for argv in lines:
             with self.subTest(argv=argv[-1]):
@@ -498,6 +509,20 @@ class DrawTest(_Expected):
                 self.assertEqual(found.status, 2, found)
                 self.assertIn(b"not UTF-8", found.stderr)
                 self.assertNotIn(b"\\udc", found.stderr)
+        # Non-UTF-8 `--child-cells` targets are refused during input reading
+        # with a plain "not UTF-8" error.
+        found = self.assertAlike(
+            [
+                *base,
+                b"--child-cells=//\xe2\x82|" + os.fsencode(self.at("inv.binpb")),
+            ],
+            read=False,
+        )
+        self.assertEqual(
+            (found.status, found.stderr),
+            (1, b"draw: --child-cells target is not UTF-8\n"),
+            found,
+        )
         parser_refused = [
             [*base, b"--subcell-depth=\xff"],
             [*base, b"--\xff"],
@@ -515,7 +540,67 @@ class DrawTest(_Expected):
         ]
         for argv in refused:
             with self.subTest(argv=argv[-1]):
-                self.assertAlike(argv, read=False)
+                found = self.assertAlike(argv, read=False)
+                self.assertIn("\ufffd".encode(), found.stderr)
+                self.assertNotIn(b"\\udc", found.stderr)
+
+    def test_a_non_utf8_source_basename_is_refused_by_read_only(self) -> None:
+        # `Read.source` is serialized data: a non-UTF-8 source basename must be
+        # refused by `--read` rather than colliding with a valid U+FFFD basename
+        # via lossy mapping, while raw `OsStr` file I/O still works for both
+        # non-UTF-8 parent directories (with UTF-8 basenames) and non-`--read`
+        # runs (such as `--placed`).
+        raw_diagram = os.fsencode(self.work) + b"/block_\xff.stk"
+        raw_script = os.fsencode(self.work) + b"/block_\xff.stk.star"
+        fffd_diagram = self.work / "block_\ufffd.stk"
+        raw_dir = Path(os.fsdecode(os.fsencode(self.work) + b"/dir_\xff"))
+        raw_dir.mkdir()
+        dir_diagram = os.fsencode(raw_dir) + b"/block.stk"
+        for path in (
+            Path(os.fsdecode(raw_diagram)),
+            Path(os.fsdecode(raw_script)),
+            fffd_diagram,
+            Path(os.fsdecode(dir_diagram)),
+        ):
+            path.write_bytes(b"")
+
+        diagram_bad = [*self.line(), b"--diagram=" + raw_diagram]
+        script_bad = [*self.line(script=True), b"--script=" + raw_script]
+        for label, argv in (("diagram", diagram_bad), ("script", script_bad)):
+            with self.subTest(read_refused=label):
+                found = self.assertAlike(argv, read=False)
+                self.assertEqual(
+                    (found.status, found.stderr),
+                    (1, b"draw: source name is not UTF-8\n"),
+                    found,
+                )
+
+        # Valid UTF-8 U+FFFD basename and non-UTF-8 parent directory with UTF-8
+        # basename both serialize cleanly without colliding with `block_\xff.stk`.
+        with self.subTest(read_accepted="fffd"):
+            found = self.assertAlike(
+                [*self.line(), f"--diagram={fffd_diagram}".encode()], read=True
+            )
+            assert found.read is not None
+            self.assertEqual(found.read.source, "block_\ufffd.stk")
+        with self.subTest(read_accepted="non_utf8_dir"):
+            found = self.assertAlike(
+                [*self.line(), b"--diagram=" + dir_diagram], read=True
+            )
+            assert found.read is not None
+            self.assertEqual(found.read.source, "block.stk")
+
+        # Without `--read`, raw `OsStr` paths still open and place cleanly.
+        self.inverter()
+        for label, is_script, argv in (
+            ("diagram", False, diagram_bad),
+            ("script", True, script_bad),
+        ):
+            with self.subTest(placed=label):
+                self.placed_rows(script=is_script, part=False)
+                found = draw_runs.placed(_program(), argv, self.work)
+                self.assertEqual((found.status, found.stderr), (0, b""), found)
+                self.assertIsNotNone(found.placed)
 
     def test_abbreviations_and_dashes_are_read_alike(self) -> None:
         base = self.line()
@@ -656,7 +741,7 @@ class DrawTest(_Expected):
         self.text("x: 3\n")
         self.assertAlike(self.line(), read=False)
         self.assertAlike(self.line(script=True), read=False)
-        # A Path's, as `pathlib` writes it, of a script's.
+        # A path with `//./` is kept as given without `pathlib` normalization.
         self.assertAlike(
             self.line(
                 f"--parameters-text={self.work}//./parameters.txtpb", script=True
@@ -1017,15 +1102,14 @@ class DrawTest(_Expected):
 
     def test_rows_that_differ_from_the_builds_are_a_fault_alike(self) -> None:
         self.inverter()
-        # Rows of other bytes, given by a path that `pathlib` holds without
-        # its `.`: the diagram's step names it as given, the script's as
-        # held.
+        # Rows of other bytes, given with `/./`: paths are kept as given
+        # without `pathlib` normalization in both diagram and script forms.
         (self.work / "rows.binpb").write_bytes(b"\x0a\x00")
         rows = f"{self.work}/./rows.binpb"
         for name, (argv, _, _) in self.forms().items():
             with self.subTest(name):
                 given = [*argv, os.fsencode(f"--rows={rows}")]
-                found = self.assertPlacedAlike(given, failing=held(rows))
+                found = self.assertPlacedAlike(given, failing=rows)
                 self.assertEqual(
                     found.failed and found.failed[0], "RuntimeError", found
                 )
@@ -3767,10 +3851,9 @@ class LoweringTest(_Expected):
                 )
                 for flag in draw_runs.WRITTEN:
                     self.assertIsInstance(left[flag], bytes, flag)
-        # Its g column labelled `Ᲊ`, U+1C89, which Stick's front end reads
-        # as an identifier, by a newer Unicode than Python 3.12's: the via
-        # at it given no join in its choices, alike (Sol's review of !1346,
-        # where the program wrote one).
+        # Its g column labelled `Ᲊ`, U+1C89, which Stick's front end
+        # (`file_format::is_identifier`) reads as an identifier: choices uses
+        # the same identifier rule, so the via at it gets its join.
         with self.subTest("newer identifier"):
             text = _fixture("transistor").read_text().replace("g_col", "\u1c89")
             left = self.assertWrittenAlike(self.line("transistor", written=text))
@@ -3845,7 +3928,7 @@ class LoweringTest(_Expected):
         self.expansion(within)
         found, rust = self.whole(argv)
         self.assertEqual(found.status, 1, found)
-        self.assertIn(b"'utf-8' codec can't decode", found.stderr)
+        self.assertIn(b"incomplete utf-8 byte sequence from index", found.stderr)
         for flag in ("--cells", "--drawing", "--drawn-circuit", "--circuit"):
             self.assertIsInstance(rust[flag], bytes, flag)
         for flag in ("--choices", "--drawn", "--lowered-rows"):
@@ -3924,7 +4007,12 @@ class LoweringTest(_Expected):
         self.expansion(split)
         found, _ = self.whole(argv, given)
         self.assertEqual(found.status, 1, found)
-        self.assertIn(b"'utf-8' codec can't decode byte 0xe1", found.stderr)
+        choice_at = inside[room.choice] - 1
+        line_start = written.rfind(b"\n", 0, choice_at) + 1
+        self.assertIn(
+            f"incomplete utf-8 byte sequence from index {choice_at - line_start}".encode(),
+            found.stderr,
+        )
 
     def test_a_subcells_own_drawing_writes_its_files_alike(self) -> None:
         # nested.stk on gf180mcuD, its subcell `held` drawn alone as its

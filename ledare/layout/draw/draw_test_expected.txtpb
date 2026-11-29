@@ -185,6 +185,44 @@ cases {
   said: "\'no module named \"m\\\'é\"\'"
 }
 cases {
+  name: "__main__.DrawTest.test_a_non_utf8_source_basename_is_refused_by_read_only#0"
+  status: 1
+  stdout {}
+  stderr { whole: "draw: source name is not UTF-8\n" }
+}
+cases {
+  name: "__main__.DrawTest.test_a_non_utf8_source_basename_is_refused_by_read_only#1"
+  status: 1
+  stdout {}
+  stderr { whole: "draw: source name is not UTF-8\n" }
+}
+cases {
+  name: "__main__.DrawTest.test_a_non_utf8_source_basename_is_refused_by_read_only#2"
+  stdout {}
+  stderr {}
+  read {
+    block: "//blocks/b:b"
+    pdk: "sky130A"
+    variant: "default"
+    source: "block_�.stk"
+    parameters: "test.Params"
+    top: "top"
+  }
+}
+cases {
+  name: "__main__.DrawTest.test_a_non_utf8_source_basename_is_refused_by_read_only#3"
+  stdout {}
+  stderr {}
+  read {
+    block: "//blocks/b:b"
+    pdk: "sky130A"
+    variant: "default"
+    source: "block.stk"
+    parameters: "test.Params"
+    top: "top"
+  }
+}
+cases {
   name: "__main__.DrawTest.test_a_placements_fault_ends_as_the_pythons#0"
   status: 1
   stdout {}
@@ -361,7 +399,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/subcells/level_1/ring: the part of \'rung\', in ring\'s directory\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/subcells//level_1/ring: the part of \'rung\', in ring\'s directory\n"
   }
 }
 cases {
@@ -398,7 +436,6 @@ cases {
     source: "block.stk"
     parameters: "test.Params"
     top: "top"
-    children { source: "//\\udce2\\udc82\'s layout" top: "inv" pdk: "sky130A" }
   }
 }
 cases {
@@ -453,6 +490,12 @@ cases {
 }
 cases {
   name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#7"
+  status: 1
+  stdout {}
+  stderr { whole: "draw: --child-cells target is not UTF-8\n" }
+}
+cases {
+  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#8"
   status: 2
   stdout {}
   stderr {
@@ -462,7 +505,7 @@ cases {
   }
 }
 cases {
-  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#8"
+  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#9"
   status: 2
   stdout {}
   stderr {
@@ -472,7 +515,7 @@ cases {
   }
 }
 cases {
-  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#9"
+  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#10"
   status: 2
   stdout {}
   stderr {
@@ -482,23 +525,23 @@ cases {
   }
 }
 cases {
-  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#10"
-  status: 1
-  stdout {}
-  stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n--child-cells=no bar \\udcff: give a child\'s target and its cells, <target>|<path>\n"
-  }
-}
-cases {
   name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#11"
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/nowhere\\udcff: FileNotFoundError: [Errno 2] No such file or directory: \'<tmp>/tmp*/nowhere\\udcff\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n--child-cells=no bar \357\277\275: give a child\'s target and its cells, <target>|<path>\n"
+  }
+}
+cases {
+  name: "__main__.DrawTest.test_a_word_of_no_utf8_reads_as_pythons_str_of_it#12"
+  status: 1
+  stdout {}
+  stderr {
+    whole: "draw: <tmp>/tmp*/nowhere\357\277\275: FileNotFoundError: [Errno 2] No such file or directory: \'<tmp>/tmp*/nowhere\357\277\275\'\n"
   }
   failed_class: "FileNotFoundError"
-  failed_input: "<tmp>/tmp*/nowhere\\udcff"
-  said: "[Errno 2] No such file or directory: \'<tmp>/tmp*/nowhere\\udcff\'"
+  failed_input: "<tmp>/tmp*/nowhere�"
+  said: "[Errno 2] No such file or directory: \'<tmp>/tmp*/nowhere�\'"
 }
 cases {
   name: "__main__.DrawTest.test_abbreviations_and_dashes_are_read_alike#0"
@@ -2579,16 +2622,14 @@ cases {
 }
 cases {
   name: "__main__.DrawTest.test_every_form_reads_alike#8"
+  status: 1
   stdout {}
-  stderr {}
-  read {
-    block: "//blocks/b:b"
-    pdk: "sky130A"
-    variant: "default"
-    source: "block.stk"
-    parameters: "test.Params"
-    top: "top"
+  stderr {
+    whole: "draw: <tmp>/tmp*/parameters.binpb/: NotADirectoryError: [Errno 20] Not a directory: \'<tmp>/tmp*/parameters.binpb/\'\n"
   }
+  failed_class: "NotADirectoryError"
+  failed_input: "<tmp>/tmp*/parameters.binpb/"
+  said: "[Errno 20] Not a directory: \'<tmp>/tmp*/parameters.binpb/\'"
 }
 cases {
   name: "__main__.DrawTest.test_every_refusal_is_alike#0"
@@ -3017,10 +3058,10 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/rows.binpb: RuntimeError: //blocks/b:b: its rows placed again differ from those that place_rows placed and Stick\'s expansion read (<tmp>/tmp*/./rows.binpb): the two place them through the same Rust, so this is a fault of Ledare\'s\n"
+    whole: "draw: <tmp>/tmp*/./rows.binpb: RuntimeError: //blocks/b:b: its rows placed again differ from those that place_rows placed and Stick\'s expansion read (<tmp>/tmp*/./rows.binpb): the two place them through the same Rust, so this is a fault of Ledare\'s\n"
   }
   failed_class: "RuntimeError"
-  failed_input: "<tmp>/tmp*/rows.binpb"
+  failed_input: "<tmp>/tmp*/./rows.binpb"
   said: "//blocks/b:b: its rows placed again differ from those that place_rows placed and Stick\'s expansion read (<tmp>/tmp*/./rows.binpb): the two place them through the same Rust, so this is a fault of Ledare\'s"
 }
 cases {
@@ -3028,21 +3069,21 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/rows.binpb: RuntimeError: //blocks/b:b: the rows that the host placed (<tmp>/tmp*/rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s\n"
+    whole: "draw: <tmp>/tmp*/./rows.binpb: RuntimeError: //blocks/b:b: the rows that the host placed (<tmp>/tmp*/./rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s\n"
   }
   failed_class: "RuntimeError"
-  failed_input: "<tmp>/tmp*/rows.binpb"
-  said: "//blocks/b:b: the rows that the host placed (<tmp>/tmp*/rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s"
+  failed_input: "<tmp>/tmp*/./rows.binpb"
+  said: "//blocks/b:b: the rows that the host placed (<tmp>/tmp*/./rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s"
 }
 cases {
   name: "__main__.DrawTest.test_rows_that_differ_from_the_builds_are_a_fault_alike#2"
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/rows.binpb: RuntimeError: //blocks/b:b: its rows placed again differ from those that place_rows placed and Stick\'s expansion read (<tmp>/tmp*/./rows.binpb): the two place them through the same Rust, so this is a fault of Ledare\'s\n"
+    whole: "draw: <tmp>/tmp*/./rows.binpb: RuntimeError: //blocks/b:b: its rows placed again differ from those that place_rows placed and Stick\'s expansion read (<tmp>/tmp*/./rows.binpb): the two place them through the same Rust, so this is a fault of Ledare\'s\n"
   }
   failed_class: "RuntimeError"
-  failed_input: "<tmp>/tmp*/rows.binpb"
+  failed_input: "<tmp>/tmp*/./rows.binpb"
   said: "//blocks/b:b: its rows placed again differ from those that place_rows placed and Stick\'s expansion read (<tmp>/tmp*/./rows.binpb): the two place them through the same Rust, so this is a fault of Ledare\'s"
 }
 cases {
@@ -3050,11 +3091,11 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/rows.binpb: RuntimeError: //blocks/b:b: the rows that the host placed (<tmp>/tmp*/rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s\n"
+    whole: "draw: <tmp>/tmp*/./rows.binpb: RuntimeError: //blocks/b:b: the rows that the host placed (<tmp>/tmp*/./rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s\n"
   }
   failed_class: "RuntimeError"
-  failed_input: "<tmp>/tmp*/rows.binpb"
-  said: "//blocks/b:b: the rows that the host placed (<tmp>/tmp*/rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s"
+  failed_input: "<tmp>/tmp*/./rows.binpb"
+  said: "//blocks/b:b: the rows that the host placed (<tmp>/tmp*/./rows.binpb) differ from those placed again: the two place them through the same Rust, so this is a fault of Ledare\'s"
 }
 cases {
   name: "__main__.DrawTest.test_rows_that_differ_from_the_builds_are_a_fault_alike#4"
@@ -12095,7 +12136,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/parameters.txtpb has no `# proto-message:` header\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*//./parameters.txtpb has no `# proto-message:` header\n"
   }
 }
 cases {
@@ -12111,7 +12152,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n\'utf-8\' codec can\'t decode byte 0xff in position 0: invalid start byte\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/parameters.txtpb: invalid utf-8 sequence of 1 bytes from index 0\n"
   }
 }
 cases {
@@ -12119,7 +12160,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n\'utf-8\' codec can\'t decode byte 0xff in position 0: invalid start byte\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/parameters.txtpb: invalid utf-8 sequence of 1 bytes from index 0\n"
   }
 }
 cases {
@@ -12127,7 +12168,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n\'utf-8\' codec can\'t decode bytes in position 29-30: unexpected end of data\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/parameters.txtpb: incomplete utf-8 byte sequence from index 29\n"
   }
 }
 cases {
@@ -12135,7 +12176,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n\'utf-8\' codec can\'t decode bytes in position 29-30: unexpected end of data\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n<tmp>/tmp*/parameters.txtpb: incomplete utf-8 byte sequence from index 29\n"
   }
 }
 cases {
@@ -13827,7 +13868,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\n\'utf-8\' codec can\'t decode byte 0xe1 in position 54: unexpected end of data\n"
+    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nincomplete utf-8 byte sequence from index 54\n"
   }
   requests: "459b0cd6ef14197f6afffb12b1fed7f8be51cbded366be0f0aac387486293cd6"
   requests: "8c7bc1df385c69e33fda73af168b218f36956de86a93e554da49064da31638a0"
@@ -13942,7 +13983,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\n\'utf-8\' codec can\'t decode byte 0xe1 in position 16: unexpected end of data\n"
+    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nincomplete utf-8 byte sequence from index 16\n"
   }
   requests: "459b0cd6ef14197f6afffb12b1fed7f8be51cbded366be0f0aac387486293cd6"
   requests: "8c7bc1df385c69e33fda73af168b218f36956de86a93e554da49064da31638a0"
@@ -16289,8 +16330,8 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "e374d13193dec016c1828e086f1398f60689dfb00fbcebfd47b08382a697e573"
-    size: 10370
+    sha256: "b3daaa484f78d834e70ebeb0fa0839bd9d82b7e872dfb6c83fdf5271c602f3e1"
+    size: 10409
   }
   written {
     flag: "--drawn"

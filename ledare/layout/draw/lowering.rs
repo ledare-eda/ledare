@@ -1386,7 +1386,7 @@ fn os_words(error: &std::io::Error, path: &std::path::Path) -> String {
         .unwrap_or(&text);
     format!(
         "[Errno {code}] {strerror}: {}",
-        python_text::repr(path.as_os_str().as_bytes())
+        python_format::repr(&path.to_string_lossy())
     )
 }
 
@@ -1585,7 +1585,7 @@ fn failed(
     let words = |failure: &failures::Failure,
                  room: Option<Asked<'_>>,
                  kept: &RefCell<Option<RoomFound>>| {
-        match std::fs::read(python_text::path(said.path)) {
+        match std::fs::read(std::path::Path::new(said.path)) {
             Ok(read) => *source.borrow_mut() = Some(read),
             Err(error) => return Refusal::from(os_unread(said.path, said.path, &error)),
         }
