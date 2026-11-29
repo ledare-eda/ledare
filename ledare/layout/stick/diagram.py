@@ -1013,7 +1013,7 @@ def _room_words(
 ) -> str | None:
     """The room between the rows or the frames that a conflict needs
     (`Room`) said by the diagram's gap statements, in place of
-    `Layout.place_rows`' and `place_frames`' gaps: each gap that must widen
+    `rows'` and `frames'` gaps: each gap that must widen
     that a statement pins, an `exact_gap`, at that statement's place, which
     the rows' declarations hold (`StatedGap.source`), quoted whole, with the
     least at which the conflict's rows hold and where it stands placed, to

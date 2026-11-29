@@ -197,7 +197,7 @@ class RoomTest(unittest.TestCase):
             str(noted),
             f"{error}\n(a note)\nMore room between the rows would let them all "
             "hold, at the least upper to lower 445 nm (placed 160): "
-            "Layout.place_rows's gaps=[445] nm, top to bottom.",
+            "rows' gaps=[445] nm, top to bottom.",
         )
 
 

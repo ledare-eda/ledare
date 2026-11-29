@@ -303,7 +303,7 @@ _BARE_CONFLICT_REFUSAL = (
     "  tail above taps as placed, pinned: $row.tail <= 2.75 um\n"
     "More room between the rows would let them all hold, at the least upper to "
     "tail 375 nm (placed 240) and tail to taps 425 nm (placed 160): "
-    "Layout.place_rows's gaps=[375, 425] nm, top to bottom."
+    "rows' gaps=[375, 425] nm, top to bottom."
 )
 
 # Exact located work-limit refusal raised when finding the room of the same
@@ -370,7 +370,7 @@ class RoomTest(unittest.TestCase):
                         "\nMore room between the rows would let them all hold, at "
                         f"the least upper to tail {least[0]} nm (placed {placed[0]}) "
                         f"and tail to taps {least[1]} nm (placed {placed[1]}): "
-                        f"Layout.place_rows's gaps=[{least[0]}, {least[1]}] nm, top "
+                        f"rows' gaps=[{least[0]}, {least[1]}] nm, top "
                         "to bottom."
                     ),
                     str(error),

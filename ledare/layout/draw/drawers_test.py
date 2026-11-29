@@ -250,7 +250,7 @@ class DiagramDrawerTest(unittest.TestCase):
         self.assertNotIn(": the order of ", said)
         # The room that it needs, said by the diagram's statement that pins
         # the gap, at its line, the least that would hold and where it
-        # stands placed, in place of Layout.place_rows' gaps.
+        # stands placed, in place of rows' gaps.
         self.assertIn(
             "More room between the rows would let them all hold, at the least these, "
             "which the diagram pins nearer: raise each, or remove it to let the "
@@ -261,7 +261,7 @@ class DiagramDrawerTest(unittest.TestCase):
             "        ^^^^^^^^^^^^^^^^^^^^^^^^\n",
             said + "\n",
         )
-        self.assertNotIn("Layout.place_rows", said)
+        self.assertNotIn("rows' gaps=", said)
 
     def test_a_wrapped_gap_statement_is_quoted_whole(self) -> None:
         """The conflict's diagram with its `exact_gap`'s length a formula of

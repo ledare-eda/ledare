@@ -1112,9 +1112,9 @@ fn wider(named: String, least: i64, placed: i64, pinned: bool) -> String {
 }
 
 /// The room as an error says it (metric.py's `Room.describe`): each gap
-/// that it widens, as it needs it and as placed, and every gap as
-/// `Layout.place_rows` takes it, or, where frames stand side by side, as
-/// `Layout.place_frames` and each frame take them (`_framed`); or, where
+/// that it widens, as it needs it and as placed, and every gap as the
+/// rows' gaps take it, or, where frames stand side by side, as the frames'
+/// gaps and each frame take them (`_framed`); or, where
 /// no gaps would do, its conflict, its routing objects named by `locate`;
 /// or, where the solve couldn't determine the gaps, why. Its conflict is
 /// one that can be written, as a room's decoding refuses another
@@ -1170,7 +1170,7 @@ pub fn room_describe(room: &Room, locate: Locate<'_>) -> String {
     }
     let stated: Vec<String> = gaps.iter().map(|g| g.least.to_string()).collect();
     format!(
-        "{head} would let them all hold, at the least {}: Layout.place_rows's gaps=[{}] nm, \
+        "{head} would let them all hold, at the least {}: rows' gaps=[{}] nm, \
          top to bottom.",
         and_listed(&widened),
         stated.join(", ")
@@ -1178,8 +1178,8 @@ pub fn room_describe(room: &Room, locate: Locate<'_>) -> String {
 }
 
 /// `room_describe` where frames stand side by side (`Room._framed`): the
-/// gaps between the rows of each frame and between the frames, each as
-/// `Layout.place_frames` and the frames take them.
+/// gaps between the rows of each frame and between the frames, each as the
+/// frames' gaps and each frame take them.
 fn framed(room: &Room, locate: Locate<'_>) -> String {
     let gaps = room.gaps.as_deref().unwrap_or_default();
     let rows: Vec<_> = gaps.iter().filter(|g| g.least > g.placed).collect();
@@ -1254,7 +1254,7 @@ fn framed(room: &Room, locate: Locate<'_>) -> String {
         )
     };
     format!(
-        "{head} would let them all hold, at the least {}: Layout.place_frames's gaps=[{}] nm, \
+        "{head} would let them all hold, at the least {}: frames' gaps=[{}] nm, \
          left to right{own}.",
         and_listed(&widened),
         between.join(", ")
@@ -1995,8 +1995,8 @@ fn string_ends(text: &[u8], quote: &[u8]) -> Vec<usize> {
 }
 
 /// The room said by the diagram's gap statements, which the rows'
-/// declarations `declared` hold, in place of `Layout.place_rows`' and
-/// `place_frames`' gaps, of the diagram's text `source`, named `name`,
+/// declarations `declared` hold, in place of `rows'` and `frames'` gaps,
+/// of the diagram's text `source`, named `name`,
 /// written by its `writer` (diagram.py's `_room_words`): each gap that must
 /// widen that a statement pins, at that statement's place, quoted whole,
 /// with the least at which the conflict's rows hold and as placed; then,

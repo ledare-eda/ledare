@@ -588,7 +588,7 @@ diagram, on the gaps that were found for it by trial, pinned (0, 1060, 1210, 790
 and 1060 nm), but for its quad's rows 1100 nm apart:
 
 ```text
-More room between the rows would let them all hold, at the least quad1 to quad2 1205 nm (placed 1100): Layout.place_rows's gaps=[160, 1060, 1205, 790, 1060] nm, top to bottom.
+More room between the rows would let them all hold, at the least quad1 to quad2 1205 nm (placed 1100): rows' gaps=[160, 1060, 1205, 790, 1060] nm, top to bottom.
 ```
 
 The conflict above it is short by 0.055 um, but other constraints need more. The
@@ -632,22 +632,23 @@ frames' span is the least, then their width, then each row as near its aligned
 row as it can be, then each frame as far left; a conflict along the rows (x)
 gives a room too, as it may relate frames. Where a gap between frames that the
 layout pins needs more room, the error says so, beside each frame's rows' gaps;
-the stick cases' TOP on sky130A with its gaps pinned at 2000 and 1000 nm
-(frames_test's `frames_top_narrow`), where the rules stand the frames 1375 nm
-apart, too near for out's column beside the capacitor's plate (on gf180mcuD they
-stand them 1630 nm apart, which holds it):
+the stick cases' TOP on sky130A with its frame gaps pinned at 2000 and 1000 nm
+(frames_test's `frames_top_narrow`), where 1000 nm is too near for out's column
+beside the capacitor's plate, gives this room summary (`Room.describe` /
+`room_describe`):
 
 ```text
-More room between the rows and the frames would let them all hold, at the least power to load 405 nm (placed 65), input to ground 405 nm (placed 65), power2 to source 405 nm (placed 65), source to driver 1370 nm (placed 370), driver to ground2 405 nm (placed 65) and frames second to compensation 1515 nm (placed 1375, pinned): Layout.place_frames's gaps=[2000, 1515] nm, left to right, and the frames' own, top to bottom: first's gaps=[405, 370, 405]; second's gaps=[405, 1370, 405]; compensation's gaps=[1200] nm.
+More room between the rows and the frames would let them all hold, at the least power to load 405 nm (placed 65), input to ground 405 nm (placed 65), power2 to source 405 nm (placed 65), source to driver 1370 nm (placed 370), driver to ground2 405 nm (placed 65) and frames second to compensation 1515 nm (placed 1000, pinned): frames' gaps=[2000, 1515] nm, left to right, and the frames' own, top to bottom: first's gaps=[405, 370, 405]; second's gaps=[405, 1370, 405]; compensation's gaps=[840] nm.
 ```
 
 Stated so (the rows' gaps may stay `auto`, which `draw` widens), or `auto`, from
-which the lowering derives them, the frames hold the routing. A stick diagram's
-error says the same room by the diagram's gap statements, each that pins a gap
-too near at its line (proposals/done/stick_blocks.md, 6d). Finding the room is a
-request of its own, which builds the failed lowering's constraints again and
-solves them, only once the error's message or its `room` is asked for; where
-finding it fails, the message says so after the conflict:
+which the lowering derives them, the frames hold the routing. That plain list is
+the room summary's output; where a stick diagram pins a gap too near with a gap
+statement, its error replaces the list with the statement at its line
+(proposals/done/stick_blocks.md, 6d). Finding the room is a request of its own,
+which builds the failed lowering's constraints again and solves them, only once
+the error's message or its `room` is asked for; where finding it fails, the
+message says so after the conflict:
 `The room between the rows that they need couldn't be found:`, then the
 failure's class and words, `LayoutError: ...` for a refusal of the request that
 the room's builds or its solve meet, which more room wouldn't cure; but a work

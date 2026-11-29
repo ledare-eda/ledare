@@ -722,8 +722,8 @@ class FailureWordsTest(unittest.TestCase):
                         met["quoted"] = met.get("quoted", 0) + 1
                     for words in [
                         "could not be determined",
-                        "Layout.place_frames's gaps",
-                        "Layout.place_rows's gaps",
+                        "frames' gaps",
+                        "rows' gaps",
                         "whatever the gaps between the rows and the frames",
                         "whatever the gaps, every",
                         "wouldn't let them all hold.",
@@ -740,8 +740,8 @@ class FailureWordsTest(unittest.TestCase):
             "stated by a script",
             "quoted",
             "could not be determined",
-            "Layout.place_frames's gaps",
-            "Layout.place_rows's gaps",
+            "frames' gaps",
+            "rows' gaps",
             "whatever the gaps between the rows and the frames",
             "whatever the gaps, every",
             "wouldn't let them all hold.",

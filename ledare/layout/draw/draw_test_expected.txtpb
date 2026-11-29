@@ -12936,9 +12936,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "85915b1d01782efe14a8a6ceb42672d1a31495cdf8c0dbc2745f0368a3a0a657"
-    size: 2018
-    last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): Layout.place_rows\'s gaps=[515] nm, top to bottom."
+    sha256: "da6c6061c9e4de5bb5dc00bca6a0c4bd92a6eaeb3f8b28c1e17827e9c7675c0c"
+    size: 2004
+    last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): rows\' gaps=[515] nm, top to bottom."
   }
   requests: "6fe1ebfe57036270cb23f554853af72ec7e9acaecd767aaa247f608c340841ac"
   requests: "4637077ef6a625f1fb9dac44bc525e707dba871cd6d57ae2cfde36ee9efcf908"
@@ -13565,9 +13565,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "85915b1d01782efe14a8a6ceb42672d1a31495cdf8c0dbc2745f0368a3a0a657"
-    size: 2018
-    last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): Layout.place_rows\'s gaps=[515] nm, top to bottom."
+    sha256: "da6c6061c9e4de5bb5dc00bca6a0c4bd92a6eaeb3f8b28c1e17827e9c7675c0c"
+    size: 2004
+    last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): rows\' gaps=[515] nm, top to bottom."
   }
   requests: "6fe1ebfe57036270cb23f554853af72ec7e9acaecd767aaa247f608c340841ac"
   requests: "78d0e73672835cb412ce1a10cea3cb7d2d4285bdd560988064d3f02cde4f6bd9"

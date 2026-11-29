@@ -20,7 +20,7 @@ use stick_cases::{StickPrepared, at_gaps, row_gaps};
 const PRE_ROUTING_REFUSAL: &str = "\
 landing_track_255c70439c80: the routing needs the rows further apart, but shapes, pins, blocks or \
 passives drawn before the routing would no longer stand where the rows are: draw them after it, \
-or pin the gaps (place_rows's gaps as numbers, or place_frames's and its frames')";
+or pin the gaps at values that leave enough room";
 
 fn m4_block_shape() -> Shape {
     Shape {
