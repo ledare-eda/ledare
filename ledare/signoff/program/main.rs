@@ -1,6 +1,6 @@
 //! `signoff`, the sign-off checks' program, the program of a layout's
 //! `:<block>_<pdk>_signoff_report` action (ledare/layout/layout.bzl), in
-//! Rust (proposals/layout_in_rust.md, step 15g6):
+//! Rust (proposals/done/layout_in_rust.md, step 15g6):
 //!
 //!     signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
 //!         --answers=<path> --report=<path>

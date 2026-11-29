@@ -11,7 +11,7 @@ load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # rows/ comes after gds/, model/, devices/ and statements/ in the
-# proposal's order (proposals/layout_in_rust.md, "Its rules", 1): every
+# proposal's order (proposals/done/layout_in_rust.md, "Its rules", 1): every
 # directory after it may depend on it, and those before it may not, which
 # its visibility says (`users`, them negated); and it depends on none of the
 # directories after it, nor on the package root's `Layout` or extension,
@@ -94,7 +94,7 @@ py_library(
 # the rows in its Python, from what a cell records, as the rows' crate draws
 # them (redrawing.py): a transistor row from its plan, a tap row moved, a
 # guard ring's columns and the least gap between two rows. Only mos_test
-# reads it since step 15j deleted that Python; proposals/layout_in_rust.md's
+# reads it since step 15j deleted that Python; proposals/done/layout_in_rust.md's
 # follow-ups remove it. Apart from :placement, so that its other users
 # don't carry it.
 py_library(

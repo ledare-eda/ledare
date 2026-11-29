@@ -9,7 +9,7 @@ package(default_visibility = ["//ledare:users"])
 # where a pivot rounds to zero, so that a figure is as accurate as the
 # Python's and its bits are the same in every run and on every machine (decisions/verification.md, "Resistances between
 # terminals come from a sparse factorization of the net's network.";
-# docs/proposals/layout_in_rust.md, step 16a, which chose the crate by
+# docs/proposals/done/layout_in_rust.md, step 16a, which chose the crate by
 # trial). The checks that solve resistor networks, the electromigration
 # mesh, the symmetry check's and matching's wiring, call it once they move
 # to Rust.

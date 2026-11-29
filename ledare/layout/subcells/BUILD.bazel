@@ -1,7 +1,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
-# A subcell's crates (proposals/layout_in_rust.md, "The directory
+# A subcell's crates (proposals/done/layout_in_rust.md, "The directory
 # structure"): the flatten of a stick diagram's subcells, each a function of
 # plain data, which subcells.py calls through ledare.layout._core.
 #

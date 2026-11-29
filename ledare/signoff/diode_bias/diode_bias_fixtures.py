@@ -1,5 +1,5 @@
 """The diode bias check's fixtures (fixture_files.py,
-proposals/layout_in_rust.md, step 16j): the readings of Ledare's own blocks
+proposals/done/layout_in_rust.md, step 16j): the readings of Ledare's own blocks
 of diodes, an inverter whose input two diodes protect and a chain of two
 (`protected_inverter`, `protected_chain`), an input of diodes alone and an
 NMOS that a P+ diode protects (`protected_input`, `protected_nmos`), at

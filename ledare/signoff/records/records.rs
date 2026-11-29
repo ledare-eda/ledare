@@ -1,6 +1,6 @@
 //! What the sign-off report records of a layout's cells, read of the cells'
 //! message as a tree (`cell_tree::Tree`), with no Python
-//! (proposals/layout_in_rust.md, step 15g1): the statements of the rows'
+//! (proposals/done/layout_in_rust.md, step 15g1): the statements of the rows'
 //! least figures and of gaps alike, each by its drawing's path; the G13
 //! findings; the least-width lines, stated and not; and the end pads, each
 //! cut that a `no_end_pads` statement excepts, each outcome of the end-pad

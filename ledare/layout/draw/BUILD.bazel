@@ -8,7 +8,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # `Layout` and the drawing program, for diagrams and scripts
-# (proposals/layout_in_rust.md, steps 5 and 6, and "The directory
+# (proposals/done/layout_in_rust.md, steps 5 and 6, and "The directory
 # structure"): first `Layout`'s own state, a Rust value that Python's
 # `Layout` holds through ledare.layout._core until the drawing program is
 # Rust, its binding a scaffold that gives Python no more than its tests call
@@ -84,7 +84,7 @@ rust_library(
 # `Layout.finish`'s order of checks and records, as data: each check with
 # the facts that it runs on, read when it is reached; the problems kept in
 # their order; connectivity only where none was found; the refusal in
-# `finish`'s words; then the records (proposals/layout_in_rust.md, step 5).
+# `finish`'s words; then the records (proposals/done/layout_in_rust.md, step 5).
 rust_library(
     name = "finish_order_rust",
     srcs = [
@@ -117,7 +117,7 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-# The drawing program (proposals/layout_in_rust.md, step 6), which the
+# The drawing program (proposals/done/layout_in_rust.md, step 6), which the
 # build's drawing steps run in place of stick_layout.py's `draw` step since
 # step 7b (ledare/layout/layout.bzl), held by draw_test to its recorded
 # expectations, which its comparison with that step recorded until the
@@ -232,7 +232,7 @@ rust_library(
     ],
 )
 
-# The drawing program's routing lowering (proposals/layout_in_rust.md, step
+# The drawing program's routing lowering (proposals/done/layout_in_rust.md, step
 # 6c): what the Python drawing's `draw` did once the rows were placed, up to
 # applying what the lowering drew, each request handed to the lowering's
 # program, found in the runfiles, as lowered.py hands it.
@@ -291,7 +291,7 @@ descriptor_set(
 
 # What a stick diagram's lowering chose, in the diagram's names, which the
 # drawing program writes beside the cell (`--choices`; diagram_choices.py;
-# proposals/layout_in_rust.md, step 6d-4c).
+# proposals/done/layout_in_rust.md, step 6d-4c).
 rust_library(
     name = "draw_choices_rust",
     srcs = [
@@ -323,7 +323,7 @@ rust_test(
     crate = ":draw_choices_rust",
 )
 
-# The drawing program's `finish` (proposals/layout_in_rust.md, step 6d):
+# The drawing program's `finish` (proposals/done/layout_in_rust.md, step 6d):
 # `Layout.finish`'s checks over step 5's state in `finish_order`'s order,
 # each `_Finishing`'s step, on the drawn cell and the trees of the cells
 # that it places, the checks' logic `finish/`'s crates'.
@@ -1220,7 +1220,7 @@ rust_binary(
 # it as a process on the cases, as data, linking nothing of draw/'s, which
 # stick/cases' draw_dependency_test holds: no target there but a test
 # depends on it, nor on any other target of draw/, through any attribute
-# (proposals/layout_in_rust.md, "Its rules", 4).
+# (proposals/done/layout_in_rust.md, "Its rules", 4).
 filegroup(
     name = "draw_for_tests",
     testonly = True,
@@ -1595,7 +1595,7 @@ py_test(
 # expands its `open_layers` statements (`draw_lowering::applied::open_layers`)
 # and finishes it through `draw_finishing::checked` without rerunning row
 # placement or routing lowering, for test-only sign-off fixtures
-# (finish_placed.rs; proposals/layout_in_rust.md, step 17).
+# (finish_placed.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
     name = "finish_placed",
     testonly = True,
@@ -1672,7 +1672,7 @@ rust_test(
 # rings, row dummies/butted/sharing marks, connectivity shorts, unlanded m1
 # least area) over a `ledare.draw.Placed` message and its `Declarations`
 # without Python's `Layout` or finish bindings
-# (check_placed_rows.rs; proposals/layout_in_rust.md, step 17).
+# (check_placed_rows.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
     name = "check_placed_rows",
     testonly = True,

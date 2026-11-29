@@ -1,7 +1,7 @@
 """DRC of a layout as its build action checks it, for a sweep and tests: the
 DRC package's configured decks run in process (`runner.check`), then the
 run's report adapted for Ledare by the action's own adapter, the Rust
-program `drc_adapt` (adapter.rs, proposals/layout_in_rust.md, step 15i), run
+program `drc_adapt` (adapter.rs, proposals/done/layout_in_rust.md, step 15i), run
 as a process on files (programs.py). The action itself runs the package's
 program, `//drc:check`, and the adapter (layout.bzl's `layout_drc`)."""
 

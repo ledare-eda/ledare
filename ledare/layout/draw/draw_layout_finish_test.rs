@@ -17,7 +17,7 @@
 //! `ExternalGds` cases insert their `Placement` records directly on `Drawing`
 //! with matching GDS bytes produced by `cell_gds::write`.
 //!
-//! Moved from `ledare/layout/layout_test.py` (`docs/proposals/layout_in_rust.md`
+//! Moved from `ledare/layout/layout_test.py` (`docs/proposals/done/layout_in_rust.md`
 //! step 17).
 
 use std::collections::BTreeSet;

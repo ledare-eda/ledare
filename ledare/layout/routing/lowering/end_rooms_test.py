@@ -4,7 +4,7 @@ drew, by the cell's named cuts, and a statement of no vias covers every
 cut. The lowering's cases of the rooms of the end pads that it keeps at
 its vias' cuts where G13 would draw them (decisions/routing.md, "The
 lowering keeps the room of the end pad ...") are the drawing's lowering
-cases' (draw/lowering_cases/end_rooms_tests.rs; proposals/layout_in_rust.md,
+cases' (draw/lowering_cases/end_rooms_tests.rs; proposals/done/layout_in_rust.md,
 step 17), and the rooms' shapes are the crate `via_rows`' (`end_room`,
 via_rows_tests.rs)."""
 

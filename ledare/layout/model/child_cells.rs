@@ -14,7 +14,7 @@
 //!
 //! The Python's lookup by a generator's identity and its parameters, which
 //! no program has, isn't here: a program finds a child by its module, as a
-//! row of cells does (proposals/layout_in_rust.md, step 2).
+//! row of cells does (proposals/done/layout_in_rust.md, step 2).
 //!
 //! Two children are the same where their sources are and their libraries
 //! are equal as messages, as Python's protobuf compares them: by their

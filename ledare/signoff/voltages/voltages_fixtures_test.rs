@@ -1,5 +1,5 @@
 //! The voltage check's crate on what the build writes of Python
-//! (proposals/layout_in_rust.md, step 16j): the junctions that a block's
+//! (proposals/done/layout_in_rust.md, step 16j): the junctions that a block's
 //! modules state forward-biased, each by the check's item, a placed block's
 //! by its instance's path, of the circuit as the schematic builds it
 //! (voltages_fixtures.py's `stating`), which the test holds the findings

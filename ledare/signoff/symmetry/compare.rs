@@ -9,7 +9,7 @@
 //! The capacitances are summed (`parasitics`); the resistances are
 //! solved (`networks`), on sign-off's sparse LU. Each count, name, order and
 //! refusal is the one that mirror.py's comparison gave, which this crate
-//! replaced (proposals/layout_in_rust.md, step 16h), and every block's
+//! replaced (proposals/done/layout_in_rust.md, step 16h), and every block's
 //! symmetry reports are held to main's bytes by each MR that edits it.
 
 use std::collections::{BTreeSet, HashMap, HashSet};

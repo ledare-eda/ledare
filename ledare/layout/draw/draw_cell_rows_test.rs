@@ -2,7 +2,7 @@
 //! `rows_placing::placement`, `draw_rows::placed`, `draw_lowering::lowered`,
 //! `draw_lowering::applied::{applied, placed_again}`, and
 //! `draw_finishing::checked` (moved from `ledare/layout/cell_rows_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17):
+//! `docs/proposals/done/layout_in_rust.md` step 17):
 //!
 //! - cells stand where the rows' placement puts them, mirrored and turned;
 //! - cells move with the rows placed again, in the drawing and in its

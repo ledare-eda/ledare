@@ -1,5 +1,5 @@
 //! What a lowering drew applied to the drawing program's state, and what
-//! the Python drawing's `draw` did after it before `finish` (proposals/
+//! the Python drawing's `draw` did after it before `finish` (proposals/done/
 //! layout_in_rust.md, step 6c-2): `Layout.apply`'s twelve steps, in the
 //! order of step 5's `apply`, the cell's writes into the cells file's
 //! `Geometry` message (`CellWriter`, the program's `CellWrites`); then

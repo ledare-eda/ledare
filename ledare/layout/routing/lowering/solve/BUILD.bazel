@@ -4,7 +4,7 @@ load("//ledare/layout/routing/lowering:rust.bzl", "rust_binary", "rust_library",
 load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_test")
 
 # The lowering's solves, third of its directories (directories.bzl;
-# proposals/layout_in_rust.md, step 9): CP-SAT, its C++ and its crate, the
+# proposals/done/layout_in_rust.md, step 9): CP-SAT, its C++ and its crate, the
 # metric solve, the differences, the constraints and the traces, and the
 # tools that replay a trace and update the metric's expectations, which the
 # passes and the program read.

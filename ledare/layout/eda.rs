@@ -7,7 +7,7 @@
 //! own, its output in a log there; and Tcl's quoting of a word, its loading
 //! of a GDS's top cell and the cell that it loaded (`tcl_string`,
 //! `load_top_cell`, `loaded_cell`). The extraction with parasitics runs
-//! them too when it moves (proposals/layout_in_rust.md, step 11).
+//! them too when it moves (proposals/done/layout_in_rust.md, step 11).
 //!
 //! A tool runs in this process's environment, with the variables that
 //! Python's runfiles give a process that it starts (`EnvVars`), of the

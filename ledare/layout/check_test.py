@@ -108,7 +108,7 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
 
 
 # The tests' cells' procedural scripts (`testdata/check_*.stk.star`), drawn
-# through `script_layout` + `draw` (proposals/layout_in_rust.md, step 17).
+# through `script_layout` + `draw` (proposals/done/layout_in_rust.md, step 17).
 _TESTDATA = Path(__file__).parent / "testdata"
 _CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
 _SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"

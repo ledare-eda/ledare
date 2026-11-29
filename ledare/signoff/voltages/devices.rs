@@ -1,7 +1,7 @@
 //! The block's devices as the pool's checks read them, of the voltage
 //! check's crate (voltages.rs), which they share without its report's
 //! schema, so that an edit of that schema reruns none of the others'
-//! actions (proposals/layout_in_rust.md, step 16e): the crate
+//! actions (proposals/done/layout_in_rust.md, step 16e): the crate
 //! `signoff_devices`. Each device of a block at every level, in
 //! operating_point.py's `flat_devices` order, named as voltages.py's
 //! `placed` names its terminals' nets (`placed`, `flat_devices`); a

@@ -2,7 +2,7 @@
 //! `:<block>_<pdk>_poly_currents_report` action (ledare/ledare.bzl), which
 //! poly_currents_main.py was, and its guideline's, of the
 //! `:<block>_<pdk>_narrow_poly_report` action, which narrow_poly_main.py
-//! was (proposals/layout_in_rust.md, step 16g): this program built of each
+//! was (proposals/done/layout_in_rust.md, step 16g): this program built of each
 //! hazard, `HAZARD`, its field of `Signoff` (BUILD.bazel's `rustc_env`):
 //!
 //!     poly_currents_report report --cells=<path> --circuit=<path>

@@ -1,5 +1,5 @@
 //! The cells' message read as a tree of cells in Rust, with no Python
-//! (proposals/layout_in_rust.md, step 2, "children's cells"): a library
+//! (proposals/done/layout_in_rust.md, step 2, "children's cells"): a library
 //! (cell.proto's `Library`, which a layout's action writes) made into its top
 //! cell and the cells that it places, each once, as cell.py's `from_library`
 //! made them, with `walk` and `flat` as `Cell.walk` and `Cell.flat` give them,

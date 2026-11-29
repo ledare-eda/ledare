@@ -2,7 +2,7 @@
 (expectation.proto), case by case, which the test holds the program to:
 each recorded while the test compared the program with the Python's drawing
 step, and held alike of both, until that step went
-(proposals/layout_in_rust.md, Follow-ups, "draw_test, as recorded
+(proposals/done/layout_in_rust.md, Follow-ups, "draw_test, as recorded
 expectations").
 
 Each run of the program that draw_test makes is recorded (`expectation`),

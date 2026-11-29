@@ -20,7 +20,7 @@ so does a matched group, of lines, or of filled pads.
 
 The room that the passes add metal in is the crate `relaxed_room`
 (finish/relaxed_room.rs), which this module calls through
-ledare.layout._core (proposals/layout_in_rust.md, step 4): what stops an
+ledare.layout._core (proposals/done/layout_in_rust.md, step 4): what stops an
 addition (`_blocker`), how far a shape can (`_reach`), the drawn space
 (`drawn_space`) and a MIM plate's reading (`near_plate`, `_plate_breaks`).
 `Room` reads itself into it once, and `_Near` is its index, which gives

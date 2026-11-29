@@ -5,7 +5,7 @@ Python's leaves, the crate leaves it too; and its tables of Python's Unicode
 by which it lowers a capital sigma (python_casing.rs), as the interpreter
 reads them. The crate gives both through a test's program of its own,
 python_lower_probe.rs, as no binding of the crate's stands (guidelines_test.py
-held them through one until proposals/layout_in_rust.md's step 16i-15i)."""
+held them through one until proposals/done/layout_in_rust.md's step 16i-15i)."""
 
 from __future__ import annotations
 

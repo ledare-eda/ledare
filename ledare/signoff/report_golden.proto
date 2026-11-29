@@ -1,7 +1,7 @@
 // The reports that the checks' fixtures must give, a golden file of a
 // check's package (report_goldens.py): each report that a check's program
 // wrote of a fixture, by the fixture's name, as its tests read them before
-// the checks' Python was deleted (proposals/layout_in_rust.md, steps 15j
+// the checks' Python was deleted (proposals/done/layout_in_rust.md, steps 15j
 // and 16j).
 
 syntax = "proto3";

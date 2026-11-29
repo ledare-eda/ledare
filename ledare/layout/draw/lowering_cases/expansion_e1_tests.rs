@@ -1,5 +1,5 @@
 //! Tests for the expansion cases moved to Rust in MR E1
-//! (`proposals/layout_in_rust.md`, step 17):
+//! (`proposals/done/layout_in_rust.md`, step 17):
 //!
 //! - `strap_span_drawn_test.py`: strap and wire pins over three contacts under
 //!   `Request.Completion::REVERSED` via `draw_lowering::lowered_from`, child

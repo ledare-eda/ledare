@@ -1,5 +1,5 @@
 //! What the tests of the checks that read the electromigration check's pool
-//! share of their verdicts (pool_reading.py; proposals/layout_in_rust.md,
+//! share of their verdicts (pool_reading.py; proposals/done/layout_in_rust.md,
 //! step 16i): what the target lists for a check (`read`), the verdict on a
 //! target's opt-out, the electromigration check's, which each of the others
 //! follows (`OPT_OUT`, `opt_out_problem`), and the verdict where the opt-out

@@ -1,7 +1,7 @@
 //! Runs the unfinished-placement checks of `rows_check_test` over a
 //! `ledare.draw.Placed` message and its `ledare.rows.Declarations` without
 //! Python's `Layout`, `connectivity`, or `techniques` bindings
-//! (proposals/layout_in_rust.md, step 17):
+//! (proposals/done/layout_in_rust.md, step 17):
 //!
 //! - off-grid shapes (`tech.grid()`);
 //! - guard rings (`techniques::rings::unringed`);

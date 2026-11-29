@@ -2,7 +2,7 @@
 the tests' program run as a process (signoff/reading_tests/processes.py),
 its `matching` mode on the report and what the target lists, and its
 `counts` mode, which says which rules fall short, so that the tests
-import no judge of their own (proposals/layout_in_rust.md, step 16i-15f).
+import no judge of their own (proposals/done/layout_in_rust.md, step 16i-15f).
 What the program raised, the tests meet raised, in its class and words."""
 
 from __future__ import annotations

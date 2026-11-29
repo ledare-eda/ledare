@@ -1,5 +1,5 @@
 //! The package's guideline findings judged by what a block declines, as
-//! guidelines.py judged them (proposals/layout_in_rust.md, step 16i): a
+//! guidelines.py judged them (proposals/done/layout_in_rust.md, step 16i): a
 //! DRC report's findings by guideline ID (`grouped`), their output counts
 //! (`output_counts`) and places (`places`); why a block keeps a finding's
 //! least-width line or an end without a pad, as it states or G13's end-pad

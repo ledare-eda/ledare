@@ -2,7 +2,7 @@
 (`stick_declarations`, `place_rows`, `draw --placed`, `finish_placed`), for
 sign-off fixtures that edit placed drawings with hand-drawn shapes, pins,
 statements or child cells before finishing without Python's `Layout`
-(proposals/layout_in_rust.md, step 17)."""
+(proposals/done/layout_in_rust.md, step 17)."""
 
 from __future__ import annotations
 

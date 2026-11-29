@@ -18,11 +18,11 @@ electromigration check's pool at each DC state that the block's spec
 declares, and no activity (poly_currents.rs's `ACTIVITIES_UNCHECKED`).
 
 The checks are the crate `signoff_poly_currents`'s (poly_currents.rs,
-proposals/layout_in_rust.md, step 16g), which their program runs of each
+proposals/done/layout_in_rust.md, step 16g), which their program runs of each
 hazard (poly_currents_report.rs), the program of each action, which a sweep
 and a test run as a process (poly_currents_program.py). The report
 (`PolyCurrentsReport`, poly_currents_report.proto) says what ran. The
-test's verdict is poly_currents_reading.py's, a library apart. This module
+test's verdict is poly_currents_reading.rs's, a library apart. This module
 keeps the hazards' names and their figures' fields."""
 
 from __future__ import annotations

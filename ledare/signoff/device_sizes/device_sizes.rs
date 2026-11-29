@@ -4,7 +4,7 @@
 //! allows, from the circuit, ..."). The sign-off program runs it on a block's
 //! circuit by the PDK's answer and its models' bins; its tests of circuits read
 //! this package's fixtures (device_sizes_fixtures_test.rs;
-//! proposals/layout_in_rust.md, step 15j).
+//! proposals/done/layout_in_rust.md, step 15j).
 //!
 //! A transistor's finger width and length must lie within a bin of its cell's
 //! models (ledare/pdk/model_bins.proto), where ngspice finds a model for it,

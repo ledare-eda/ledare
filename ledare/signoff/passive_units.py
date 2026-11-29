@@ -9,7 +9,7 @@ capacitor of the module from the top plate's net to its bottom plate's.
 `units` finds every unit of a cell and of the cells placed in it, flat,
 where it is in the cell, from the cell as drawn, not from what the code
 that drew it says it drew, so that the matching test, which measures them
-(ledare/signoff/matching/matching.py), doesn't trust the code it checks.
+(ledare/signoff/matching/report.rs), doesn't trust the code it checks.
 
 A unit is an error if no device of its module is on its nets, or more
 than one is: parallel devices on the same nets can't be told apart, but
@@ -24,7 +24,7 @@ The units are the crate `passive_units`' (passive_units.rs), which `units`
 calls through an extension of its own, `ledare.signoff._passive_units`,
 with what it reads of the cell (`placed`), so that the matching test, which
 reads them here, loads no sign-off check's crate; the routing over
-resistors reads the crate within its own (proposals/layout_in_rust.md, step
+resistors reads the crate within its own (proposals/done/layout_in_rust.md, step
 15c).
 """
 

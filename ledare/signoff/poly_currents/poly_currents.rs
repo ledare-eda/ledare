@@ -1,5 +1,5 @@
 //! The poly checks (poly_currents.py's `measure_target`), in Rust
-//! (proposals/layout_in_rust.md, step 16g): the crate
+//! (proposals/done/layout_in_rust.md, step 16g): the crate
 //! `signoff_poly_currents`, which the checks' program runs of each hazard,
 //! `poly_currents`, the most current per um of a run's width, and
 //! `narrow_poly`, a guideline, the least width of a run whose DC drop is

@@ -3,7 +3,7 @@
 // `bazel run //ledare/layout/draw:draw_test -- --update`): each run's outcome
 // as the test's comparison with the Python's drawing step saw it, so that
 // the test holds the program to it once the Python drawing goes
-// (proposals/layout_in_rust.md, Follow-ups, "draw_test, as recorded
+// (proposals/done/layout_in_rust.md, Follow-ups, "draw_test, as recorded
 // expectations"). Each sha256 is of the bytes exactly as the program wrote
 // or sent them. In a run's words, which are text, the paths of the test's
 // own temporary files and of its runfiles are written as `<tmp>` and

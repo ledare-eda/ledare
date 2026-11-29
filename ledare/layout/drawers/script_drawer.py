@@ -16,7 +16,7 @@ layout, given level 1's parts and cells; as the build draws them
 
 The drawers stand after stick/ and procedural/, whose steps they run, and
 depend on no target of draw/, whose program their callers give them
-(proposals/layout_in_rust.md, "Where today's files go").
+(proposals/done/layout_in_rust.md, "Where today's files go").
 """
 
 from __future__ import annotations

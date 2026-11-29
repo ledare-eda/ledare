@@ -7,7 +7,7 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 package(default_visibility = ["//ledare:users"])
 
 # The extraction in Rust, beside extraction.py, which it replaces step by
-# step (docs/proposals/layout_in_rust.md, step 11c): the flattening of the
+# step (docs/proposals/done/layout_in_rust.md, step 11c): the flattening of the
 # layout's GDS that Magic reads, the same bytes as extraction.py's `_flat`
 # wrote with gdstk (flat.rs), and the extraction (extract.rs), the same
 # netlist as extraction.py's but its diffusions (step 11c-2).

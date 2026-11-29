@@ -9,7 +9,7 @@ package(default_visibility = ["//ledare:users"])
 # converted by the gdsii crate, which only its module `stream` names, so
 # that another crate can take its place (decisions/layout_library.md,
 # "GDS's records are framed, and its reals converted, by the gdsii crate,
-# ..."; docs/proposals/layout_in_rust.md, steps 0a and 0b). It knows
+# ..."; docs/proposals/done/layout_in_rust.md, steps 0a and 0b). It knows
 # nothing of Ledare's cells.
 rust_library(
     name = "gds",

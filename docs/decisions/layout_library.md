@@ -57,8 +57,8 @@ drawing program and the host validate statements through `statements::stating`
 and its variants (`stating_but_images`).
 
 Then `geometry`'s values, `Rect` and `Transform`, and `cell`'s `Shape` and `Pin`
-(proposals/layout_in_rust.md, step 2): they are the extension's types, whose
-logic is the crate `geometry`'s alone ("A value type's data may be in both
+(proposals/done/layout_in_rust.md, step 2): they are the extension's types,
+whose logic is the crate `geometry`'s alone ("A value type's data may be in both
 languages, ..."). Then `Instance`, a cell placed in another, the extension's
 object: its name, cell and transform its Rust's, each exactly of its type, a
 str, cell.py's `Cell` and a `Transform`, made and set so, each refused otherwise
@@ -414,33 +414,33 @@ what Python's don't, such as which stage changes data that other stages read).
 **The drawing program draws into the cells file's message, buffa's generated
 `Geometry`, with step 5's state beside it, and gives a crate that reads the cell
 what it reads, converted at the call, as sign-off's checks are given the cell
-tree's (`cell_tree::rect`).** The program (proposals/layout_in_rust.md, step 6)
-holds what the Python's `Layout` held: the statements stated, what the layout
-states of itself and the rows as placed (`draw_state`'s `Statements`, `Own` and
-`Rows`), whose objects are its own (`draw_rows::Object`): a statement as the
-statements' crate holds it, the rows by the declarations that they were placed
-of, and a message as its bytes, which it reads decoded. The cell is the message
-that the step writes, so that writing it is encoding it, its records written by
-`cell_records` (step 2), and no model of a cell stands between what is drawn and
-what is written: the rows' shapes go into it as the placement gave them, each
-`GENERATED`, as `Layout._draw_native` added them. Each run draws afresh, so no
-write is staged. When `finish` refuses a layout, `draw` skips the normal layout
-outputs, the finished cell and its GDS, which it writes once `finish` succeeds,
-each in turn until one fails to write; a tool may request diagnostic files of a
-refusal (the failure's record, `--failure`, and what the lowering chose and
-drew, `--choices` and `--drawn`), and `--checked` can also write the drawing's
-state where `finish` stopped, its geometry among it. A shape's rect is inline in
-its message (buffa's `Inline`), so a shape allocates nothing of its own. On the
-blocks' 55 layouts whose rows it places, the program, optimized as the build's
-tools are, reads its inputs, places the rows and writes its state in 1.7 s in
-all, where the Python placed them in 2.0 s and its processes took 13.3 s; on the
-largest, the buck stage on sky130A, 22,519 shapes, in 0.19 s at a peak of 35 MB,
-where the Python's process took 0.43 s and 93 MB. *Rejected:* an owned model of
-a cell in model/ (a second form of what the cells file defines, held to the
-message by a conversion each way, which every reader of the cell would read); a
-cell generic over the extension's `CellBase` and the message (a trait that every
-reader of a cell's lists goes through, kept for the extension's sake, which step
-8 deletes with the Python drivers).
+tree's (`cell_tree::rect`).** The program (proposals/done/layout_in_rust.md,
+step 6) holds what the Python's `Layout` held: the statements stated, what the
+layout states of itself and the rows as placed (`draw_state`'s `Statements`,
+`Own` and `Rows`), whose objects are its own (`draw_rows::Object`): a statement
+as the statements' crate holds it, the rows by the declarations that they were
+placed of, and a message as its bytes, which it reads decoded. The cell is the
+message that the step writes, so that writing it is encoding it, its records
+written by `cell_records` (step 2), and no model of a cell stands between what
+is drawn and what is written: the rows' shapes go into it as the placement gave
+them, each `GENERATED`, as `Layout._draw_native` added them. Each run draws
+afresh, so no write is staged. When `finish` refuses a layout, `draw` skips the
+normal layout outputs, the finished cell and its GDS, which it writes once
+`finish` succeeds, each in turn until one fails to write; a tool may request
+diagnostic files of a refusal (the failure's record, `--failure`, and what the
+lowering chose and drew, `--choices` and `--drawn`), and `--checked` can also
+write the drawing's state where `finish` stopped, its geometry among it. A
+shape's rect is inline in its message (buffa's `Inline`), so a shape allocates
+nothing of its own. On the blocks' 55 layouts whose rows it places, the program,
+optimized as the build's tools are, reads its inputs, places the rows and writes
+its state in 1.7 s in all, where the Python placed them in 2.0 s and its
+processes took 13.3 s; on the largest, the buck stage on sky130A, 22,519 shapes,
+in 0.19 s at a peak of 35 MB, where the Python's process took 0.43 s and 93 MB.
+*Rejected:* an owned model of a cell in model/ (a second form of what the cells
+file defines, held to the message by a conversion each way, which every reader
+of the cell would read); a cell generic over the extension's `CellBase` and the
+message (a trait that every reader of a cell's lists goes through, kept for the
+extension's sake, which step 8 deletes with the Python drivers).
 
 **A layout's reference netlist, the SPICE that LVS reads, is written by an
 action of its own, of the circuit as the drawing drew it, so that one writer of
@@ -451,11 +451,11 @@ quarter), and `LedareReferenceNetlist` (ledare/sim/reference_netlist.py) writes
 it by `spice_writer.subcircuits`, as `dummies.netlist` writes it in a test's or
 a tool's process, the sweep's LVS among them. The SPICE is the layout's `spice`
 at the place where it stood, byte for byte, so that LVS and every reader of it
-read what they read (proposals/layout_in_rust.md, step 6d-4a). *Rejected:* the
-drawing program writing SPICE itself (a second writer of SPICE, in Rust, each of
-whose rules spice_writer.py's would hold, which the simulations' netlister
-shares); the program running Python's writer (the Python dependency that the
-program exists to drop).
+read what they read (proposals/done/layout_in_rust.md, step 6d-4a). *Rejected:*
+the drawing program writing SPICE itself (a second writer of SPICE, in Rust,
+each of whose rules spice_writer.py's would hold, which the simulations'
+netlister shares); the program running Python's writer (the Python dependency
+that the program exists to drop).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
@@ -651,7 +651,7 @@ the test holds it to that; where Python raises, by the error's words
 types, `_core`'s `Rect` and `Transform` holding `geometry::Rect` and
 `geometry::Transform`, whose methods are their one implementation, and its
 `Shape` and `Pin` holding Python's strs and their `Rect`, which geometry.py and
-cell.py give under their names (proposals/layout_in_rust.md, step 2). Their
+cell.py give under their names (proposals/done/layout_in_rust.md, step 2). Their
 Python is the frozen dataclasses' that they replace: made by their fields,
 positional or by name, with their defaults, which their signatures give
 (`inspect.signature`); frozen; equal and hashed by the fields that the
@@ -1528,8 +1528,8 @@ drawer takes the drawing program and Stick's programs by their paths from its
 caller (`Programs`, a reference's `draw=`), so it needs no target of draw/.
 stick/cases, a package of tests, draws through the drawers almost everywhere
 (its fixtures' `drawn`, `edited` and golden entries, `case_drawing.layout`), and
-the directories' rule 4 (proposals/layout_in_rust.md, "Its rules") lets it run
-the drawing program but take no other target of draw/; in their own package
+the directories' rule 4 (proposals/done/layout_in_rust.md, "Its rules") lets it
+run the drawing program but take no other target of draw/; in their own package
 after stick/ and procedural/, every user takes the drawers, stick/cases among
 them, with rule 4 as it is. *Rejected:* the drawers in draw/, as the proposal's
 table first had them, their users in stick/ moved there first (about 25 of
@@ -2756,8 +2756,8 @@ conductor was the point).
 **Cells drawn elsewhere are read and written on gds/, holding what gdstk held of
 them where it read the format as the format means, the format where it misread
 it, and what no file should hold is refused.** Blocks will supply GDS of their
-own (proposals/layout_in_rust.md, Decided 10), so `cell_gds` reads each one's
-GDS with the crate `gds` and writes its structure, with the cells that it
+own (proposals/done/layout_in_rust.md, Decided 10), so `cell_gds` reads each
+one's GDS with the crate `gds` and writes its structure, with the cells that it
 places, before Ledare's cells, after gds.py's checks in its words: a GDS named
 otherwise than its cell, a file without the cell, a cell that it places named
 like another. What each holds is what gdstk 0.9.62 held, reading the file at 1
@@ -2834,8 +2834,8 @@ recorded feature).
 crates.io, which only ledare/layout/gds's module `stream` names, so that another
 crate can take its place there; the format's grammar, and the records' writing,
 are Ledare's.** The format's subtleties are to be someone else's work
-(proposals/layout_in_rust.md, Decided 10): gdsii reads each record's length and
-header, checks that its payload fits its data type, and converts the 8-byte
+(proposals/done/layout_in_rust.md, Decided 10): gdsii reads each record's length
+and header, checks that its payload fits its data type, and converts the 8-byte
 reals, base 16 with a 56-bit fraction, to and from `f64`. Its event parser and
 writer, which step 0a used, lose what the format allows, as !1153's review
 found: FORMAT, MASK and ENDMASKS dropped, FONTS's and REFLIBS's fields of 44
@@ -2859,8 +2859,8 @@ points is written as several XY records, as gdstk and KLayout write it.
 dependencies); `laykit`, `gdsdk`, `vcad-gdsii` and `gdsr` (younger still, and
 `gdsr` says that it isn't for production) and `gds` (of 2016); gdsii's event
 parser and writer (above); `@crates` (the union of features, as for starlark);
-the framing and the reals Ledare's own too (proposals/layout_in_rust.md, "Not
-chosen": the reals' encoding is where a writer of one's own goes wrong).
+the framing and the reals Ledare's own too (proposals/done/layout_in_rust.md,
+"Not chosen": the reals' encoding is where a writer of one's own goes wrong).
 
 **A GDS file is read into Ledare's own values, `gds::Library`, which hold each
 structure once and every record that the format has, and `gds::check` names what
@@ -2980,8 +2980,9 @@ with every reactive property declared on the component so an enclosing host
 Alpine component shares none.
 
 - **The data:** each structure once, with its placements, arrays included, which
-  the script draws through (proposals/layout_in_rust.md, Decided 14). Geometry
-  is in database units, and each layer's properties are values, never pixels.
+  the script draws through (proposals/done/layout_in_rust.md, Decided 14).
+  Geometry is in database units, and each layer's properties are values, never
+  pixels.
 - **Decided in Rust:** what the script would otherwise decide, so the script
   only draws what the data says. That covers each structure's bounds and the
   layers in it or below, which the script culls by, each placement's matrix,
@@ -3137,7 +3138,7 @@ Alpine component shares none.
 On a block's layout, the view draws as KLayout's render does, as far as the
 comparison's files tell, though its stipples at another phase, the origin's. A
 magnification or angle marked absolute is composed like any other, and a round
-path end is drawn square. *Rejected:* see proposals/layout_in_rust.md, "Not
+path end is drawn square. *Rejected:* see proposals/done/layout_in_rust.md, "Not
 chosen": every shape flat; inline SVG; an enlarged image. Also rejected:
 maintaining a second separate HTML/JS UI shell for bare GDS files beside the
 unified layout viewer (duplicated zoom/scroll/layer chrome and diverged UX,
@@ -3708,44 +3709,44 @@ process through the drawing program, as the layout's drawer runs it
 (`Drawer.draw`), recognises each layout's fingers, and hands what it drew, each
 entry's Drawing or the error that kept it from being drawn, to that program
 (`--entries`, golden/drawn_entries.proto), which compares, writes, dumps and
-words them as for a block's own (proposals/layout_in_rust.md, step 12c). The
-error's words are block_golden.py's (`failed`), which the Python makes of the
-Python error. What is chosen when BUILD files load stays there: the test's name,
-size, shards and tag, the golden file, which a glob finds, and the processes,
-whose PDKs' descriptors a test that draws depends on, and which must be the
-block's. A block's own golden test has a macro of its own (`_block_golden_test`,
-which `ledare_block` and `ledare_variant` call), and `layout_golden_test` makes
-the others, as they read different things: the block's own the files of layout
-actions that only the macros that make them name, and needs neither the block's
-code nor a PDK; the others the target's layout generator and parameters, with
-the code and the PDKs that draw them. One rule, `_golden_arguments`, writes
-both's arguments, in two modes, so that a test's arguments are still written in
-one place. golden.rs reads a golden file in the forms that its `text` writes
-alone, those that golden.py, which wrote the files first, wrote: each value as
-`text` spells it, each field in its order, where it may be absent, as older
-golden files left the description's and the parts' hashes out, and whitespace
-and comments as Python's reader takes them, as framework_tests' golden files,
-formatted across lines, hold them; it refuses another form by name, and one that
-Python refuses too in Python's words, and compares two entries as Python's
-protobuf does, a float by its bits, so that -0.0 isn't 0.0. block_golden.rs
-reads the layout action's three files as every Rust reader of the build's files
-does (pdks_and_tools.md), its two refusals named. *Rejected:* golden.rs reading
-every form that Python's text format reads (a port of protobuf's lenient reader,
-whose numbers and escapes a review found read otherwise, for forms that no
-golden file holds and none writes); a block's own golden test left a py_test
-until every golden test could move (it only reads, and every block runs it); a
-block's own golden test drawing the layout again, as it did (half a minute for
-the folded cascode, after its layout action had drawn it); one macro for every
-golden test, as there was while every golden test drew (a block's own would take
-its layouts' targets, which a package's other goldens have none of, and depend
-on what it doesn't read); the arguments in the test's `args`, which the macro
-formats from what the block's BUILD file states, as they were (a variant's
-golden would have to name its block's layout generator and files, which only the
-block's BUILD file states); the processes from the provider alone (a test's
-dependencies are chosen when BUILD files load); a golden test given another
-layout generator or a library's parameters than its target's, for a layout that
-a block kept beside its own, as there was (such a layout is a variant's now,
-with every check).
+words them as for a block's own (proposals/done/layout_in_rust.md, step 12c).
+The error's words are block_golden.py's (`failed`), which the Python makes of
+the Python error. What is chosen when BUILD files load stays there: the test's
+name, size, shards and tag, the golden file, which a glob finds, and the
+processes, whose PDKs' descriptors a test that draws depends on, and which must
+be the block's. A block's own golden test has a macro of its own
+(`_block_golden_test`, which `ledare_block` and `ledare_variant` call), and
+`layout_golden_test` makes the others, as they read different things: the
+block's own the files of layout actions that only the macros that make them
+name, and needs neither the block's code nor a PDK; the others the target's
+layout generator and parameters, with the code and the PDKs that draw them. One
+rule, `_golden_arguments`, writes both's arguments, in two modes, so that a
+test's arguments are still written in one place. golden.rs reads a golden file
+in the forms that its `text` writes alone, those that golden.py, which wrote the
+files first, wrote: each value as `text` spells it, each field in its order,
+where it may be absent, as older golden files left the description's and the
+parts' hashes out, and whitespace and comments as Python's reader takes them, as
+framework_tests' golden files, formatted across lines, hold them; it refuses
+another form by name, and one that Python refuses too in Python's words, and
+compares two entries as Python's protobuf does, a float by its bits, so that
+-0.0 isn't 0.0. block_golden.rs reads the layout action's three files as every
+Rust reader of the build's files does (pdks_and_tools.md), its two refusals
+named. *Rejected:* golden.rs reading every form that Python's text format reads
+(a port of protobuf's lenient reader, whose numbers and escapes a review found
+read otherwise, for forms that no golden file holds and none writes); a block's
+own golden test left a py_test until every golden test could move (it only
+reads, and every block runs it); a block's own golden test drawing the layout
+again, as it did (half a minute for the folded cascode, after its layout action
+had drawn it); one macro for every golden test, as there was while every golden
+test drew (a block's own would take its layouts' targets, which a package's
+other goldens have none of, and depend on what it doesn't read); the arguments
+in the test's `args`, which the macro formats from what the block's BUILD file
+states, as they were (a variant's golden would have to name its block's layout
+generator and files, which only the block's BUILD file states); the processes
+from the provider alone (a test's dependencies are chosen when BUILD files
+load); a golden test given another layout generator or a library's parameters
+than its target's, for a layout that a block kept beside its own, as there was
+(such a layout is a variant's now, with every check).
 
 **The stick-diagram and procedural layouts' size variants are Ledare's tests, of
 three changes.** What a layout draws at sizes that no block declares is a cheap
@@ -3890,8 +3891,8 @@ file, which its comparison with the Python's drawing step recorded until that
 step went.** Each run of the program that draw_test makes (draw/draw_runs.py) is
 recorded (draw/draw_expected.py, expectation.proto) and held, after its test, to
 its expectation in draw_test_expected.txtpb, named after the test and its place
-among the test's runs (proposals/layout_in_rust.md, Follow-ups, "draw_test, as
-recorded expectations"). While the Python's step stood, each run was compared
+among the test's runs (proposals/done/layout_in_rust.md, Follow-ups, "draw_test,
+as recorded expectations"). While the Python's step stood, each run was compared
 with it case by case and recorded so, and its comparison went with it, the file
 unchanged but for its comparison's own tests; each case's assertions hold the
 program alone, in its words. Where a case changes what the lowering's program

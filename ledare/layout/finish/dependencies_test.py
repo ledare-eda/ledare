@@ -1,5 +1,5 @@
 """finish/'s crates depend on nothing that the proposal's order places below
-it (proposals/layout_in_rust.md, "Its rules", 1): no target of the
+it (proposals/done/layout_in_rust.md, "Its rules", 1): no target of the
 directories after it, draw, fill, extraction, golden and view, nor the
 package root's `Layout` or extension (`_core`), which draw/ takes in time.
 Visibility checks who depends on finish/, not what it depends on, so this

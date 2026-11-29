@@ -107,7 +107,7 @@ rust_test(
 # The check's program, of blocks' `<block>_<pdk>_diode_bias_report` actions
 # (see `_layout_checks` in ledare/ledare.bzl), which diode_bias_main.py was,
 # one for every block and PDK, which each action gives its PDK's files
-# (proposals/layout_in_rust.md, step 16d): diode_bias_report.rs.
+# (proposals/done/layout_in_rust.md, step 16d): diode_bias_report.rs.
 rust_binary(
     name = "diode_bias_report",
     srcs = ["diode_bias_report.rs"],
@@ -308,7 +308,7 @@ check_fixtures(
 )
 
 # The diode bias test's verdict in Rust, the crate `diode_bias_reading`
-# (diode_bias_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+# (diode_bias_reading.rs), a judge's (proposals/done/layout_in_rust.md, step 16i).
 rust_library(
     name = "diode_bias_reading_rust",
     srcs = [

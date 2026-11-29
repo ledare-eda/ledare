@@ -1,5 +1,5 @@
 //! The checks of a layout's passives and matched devices' cuts read of the
-//! cells (proposals/layout_in_rust.md, step 15g4): the matched cuts, of the
+//! cells (proposals/done/layout_in_rust.md, step 15g4): the matched cuts, of the
 //! matched transistors' fingers and resistors' strips, their cuts' enclosures
 //! held to the PDK's figures, the judgements that the package's deck compares
 //! and the cells' statements that keep their least enclosures (the crate

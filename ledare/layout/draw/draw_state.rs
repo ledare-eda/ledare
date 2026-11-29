@@ -1,5 +1,5 @@
 //! `Layout`'s own state, which Python's `Layout` holds
-//! (proposals/layout_in_rust.md, step 5): the statements that the layout
+//! (proposals/done/layout_in_rust.md, step 5): the statements that the layout
 //! states (`Layout.state`), in the order stated, each once, as layout.py's
 //! list and its `in` kept them; and what the layout states of itself and
 //! what its routing lowerings brought (`Own`), the edges as `Edge`s, values

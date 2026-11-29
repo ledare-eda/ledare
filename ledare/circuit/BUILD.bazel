@@ -35,7 +35,7 @@ py_library(
     deps = ["//ledare/pdk:pdk_py_pb2"],
 )
 
-# The grammar in Rust (external_spice.rs, proposals/layout_in_rust.md, step
+# The grammar in Rust (external_spice.rs, proposals/done/layout_in_rust.md, step
 # 11b), which the extraction in Rust reads Magic's netlist by and writes
 # its text with; held to the Python by the parity test and aspect.
 rust_library(
@@ -67,7 +67,7 @@ rust_test(
 # ledare/layout's names.py reads them: of its cards, of the external SPICE
 # crate's or of the symmetry check's readings, and of the schematic's
 # Package, so beside the grammar, which the extraction and the symmetry
-# check both depend on (proposals/layout_in_rust.md, step 11c).
+# check both depend on (proposals/done/layout_in_rust.md, step 11c).
 rust_library(
     name = "net_names_rust",
     srcs = [
@@ -366,7 +366,7 @@ py_test(
 # package (`existing_rules`, so that one added is guarded too), reach nothing
 # of ledare/layout or ledare/signoff, which read the circuit: what they
 # share, Python's formats, `float` and digits, stands at //ledare, below
-# every directory (proposals/layout_in_rust.md, "Where today's files go").
+# every directory (proposals/done/layout_in_rust.md, "Where today's files go").
 # Last in the file, as `existing_rules` sees only the rules above it.
 no_target_test(
     name = "crates_test",
@@ -376,5 +376,5 @@ no_target_test(
         "ledare/signoff",
     ],
     programs = circuit_crates(),
-    why = "ledare/circuit is below ledare/layout and ledare/signoff, which read it: a crate that both read stands at //ledare (proposals/layout_in_rust.md, \"Where today's files go\")",
+    why = "ledare/circuit is below ledare/layout and ledare/signoff, which read it: a crate that both read stands at //ledare (proposals/done/layout_in_rust.md, \"Where today's files go\")",
 )

@@ -1,6 +1,6 @@
 //! First 36 lowering tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (lines 765–1347, MR E2;
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 //!
 //! Each `run_*` function both runs the lowering and holds every assertion of
 //! the corresponding Python test, so `expansion_e2_test` executes the exact

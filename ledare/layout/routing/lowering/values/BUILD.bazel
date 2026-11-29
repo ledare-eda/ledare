@@ -2,7 +2,7 @@ load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
 
 # The lowering's values, second of its directories (directories.bzl;
-# proposals/layout_in_rust.md, step 9): its exact arithmetic and order, the
+# proposals/done/layout_in_rust.md, step 9): its exact arithmetic and order, the
 # shapes, the routing IR, the work and its conflicts, the certificates, the
 # results, the request, the rows lowered, the placing, the failures, and the
 # messages, which the solves, the rules, the passes and the program read.

@@ -4,7 +4,7 @@ load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TE
 load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test")
 
 # The lowering's rules, fourth of its directories (directories.bzl;
-# proposals/layout_in_rust.md, step 9): the spacings, the raster, the
+# proposals/done/layout_in_rust.md, step 9): the spacings, the raster, the
 # cuts' room, the cuts and the vias' choices, which the passes and the
 # program read.
 package(default_visibility = [":users"])

@@ -27,7 +27,7 @@ py_test(
 
 # The same rules in Rust, as klayout_report.py reads them, which the sign-off
 # table and the tests' answers program read (klayout_report.rs,
-# proposals/layout_in_rust.md, step 16i).
+# proposals/done/layout_in_rust.md, step 16i).
 rust_library(
     name = "klayout_report_rust",
     srcs = [
@@ -38,7 +38,7 @@ rust_library(
     crate_root = "klayout_report.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     # Its readers alone: the sign-off table's program, and the tests'
-    # answers program (signoff/answers_tests; proposals/layout_in_rust.md,
+    # answers program (signoff/answers_tests; proposals/done/layout_in_rust.md,
     # 16i-12).
     visibility = [
         "//ledare/signoff:__pkg__",
@@ -175,7 +175,7 @@ buffa_rust_library(
 
 # DRC's report adapted for Ledare, of the DRC package's report of a run of
 # its decks and the layout's cells, in Rust (adapter.rs,
-# proposals/layout_in_rust.md, step 15i).
+# proposals/done/layout_in_rust.md, step 15i).
 rust_library(
     name = "adapter_rust",
     srcs = [

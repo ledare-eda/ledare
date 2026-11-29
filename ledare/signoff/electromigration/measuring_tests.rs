@@ -950,7 +950,7 @@ use electromigration_report_rust_proto::ledare::ElectromigrationReport;
 // What measure_test.py held measure.py's `measure_entering` to, of cells of
 // its own on gf180mcuD and what enters their regions, the crate's
 // measuring that it called through the extension, which went with it
-// (proposals/layout_in_rust.md, step 16j); and the cell of poly_test.py
+// (proposals/done/layout_in_rust.md, step 16j); and the cell of poly_test.py
 // whose metal alone leaves a piece without a way out.
 
 /// The typical corner and the nominal supply at 125 °C, as a condition's
@@ -1865,7 +1865,7 @@ fn metal_that_poly_alone_joins_has_no_way_out() {
 
 // What solving_test.py held solving.py's `Feeds`, `components`, `exits`
 // and `factor` to, and network_test.py's two cases of flows, through the
-// extension, which went with solving.py (proposals/layout_in_rust.md, step
+// extension, which went with solving.py (proposals/done/layout_in_rust.md, step
 // 16j): the crate's own, each cut's and cross-section's current read as the
 // check reads it (`Solved::currents`).
 

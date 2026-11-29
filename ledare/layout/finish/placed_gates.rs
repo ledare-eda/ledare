@@ -1,7 +1,7 @@
 //! The matched groups of the blocks that a layout places, each MOSFET
 //! member with its gates where the layout puts them and its terminals' nets
 //! in the layout's names, of placed_gates.py, which calls it through
-//! ledare.layout._core for `Layout.finish` (proposals/layout_in_rust.md,
+//! ledare.layout._core for `Layout.finish` (proposals/done/layout_in_rust.md,
 //! step 3): `finish` checks a statement of the same metal by its members'
 //! paths against them and G13 keeps its metal off them (decisions/
 //! routing.md, "A statement of the same metal over a matched group's gates,

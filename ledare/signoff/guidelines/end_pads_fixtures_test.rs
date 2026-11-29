@@ -3,7 +3,7 @@
 //! ..."), as the DMF.5 marker's reader reads them (`stated_pad_why`,
 //! `measured_pad_blocker`, `unflagged_ends`), on the program's reports of
 //! the fixtures (end_pads_fixtures.py), as excepted_end_pads_test.py read
-//! them in process until step 16i-15f of proposals/layout_in_rust.md: the
+//! them in process until step 16i-15f of proposals/done/layout_in_rust.md: the
 //! ends of one cut that a flattened subcell and its placer each judged,
 //! each recorded with its drawing, a statement explaining its own
 //! drawing's end alone; and an end that no pass judged among the assembled

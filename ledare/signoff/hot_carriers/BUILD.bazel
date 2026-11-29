@@ -182,7 +182,7 @@ py_library(
 
 # The planner of the check's pool of channels, a program of its own apart
 # from the report's, which holds none of its measuring
-# (proposals/layout_in_rust.md, step 16b): what blocks'
+# (proposals/done/layout_in_rust.md, step 16b): what blocks'
 # `<block>_<pdk>_hot_carriers_simulations` run.
 py_library(
     name = "hot_carriers_plan",
@@ -360,7 +360,7 @@ rust_test(
 )
 
 # The hot carrier test's verdict in Rust, the crate `hot_carriers_reading`
-# (hot_carriers_reading.rs), a judge's (proposals/layout_in_rust.md, step
+# (hot_carriers_reading.rs), a judge's (proposals/done/layout_in_rust.md, step
 # 16i).
 rust_library(
     name = "hot_carriers_reading_rust",
@@ -438,14 +438,14 @@ py_test(
 
 # The planner carries none of the report's measuring, its program's module,
 # so that the report's program can move to Rust while the planning stays
-# Python (proposals/layout_in_rust.md, step 16b); and the check's test does
+# Python (proposals/done/layout_in_rust.md, step 16b); and the check's test does
 # carry it, so that the test can tell.
 no_dependency_test(
     name = "plan_imports_test",
     size = "small",
     forbidden = ["ledare/signoff/hot_carriers/hot_carriers_program.py"],
     programs = [":hot_carriers_plan_run"],
-    why = "The hot carrier check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
+    why = "The hot carrier check's planner is a program of its own, apart from its report's (proposals/done/layout_in_rust.md, step 16b)",
 )
 
 no_dependency_test(

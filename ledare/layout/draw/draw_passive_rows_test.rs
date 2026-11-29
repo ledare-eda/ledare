@@ -2,7 +2,7 @@
 //! `rows_placing::placement`, `draw_rows::placed`, `rows::messages::place`,
 //! `draw_lowering::lowered`, and `draw_lowering::applied::placed_again`
 //! (moved from `ledare/layout/passive_rows_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17):
+//! `docs/proposals/done/layout_in_rust.md` step 17):
 //!
 //! - a mirrored pair of resistors is turned by the nets at its ends (including
 //!   `Resistors.flipped` for `written_round` and `mirrored_loads`);

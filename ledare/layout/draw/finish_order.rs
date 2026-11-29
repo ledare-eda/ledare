@@ -1,5 +1,5 @@
 //! `Layout.finish`'s order of checks and records, as data
-//! (proposals/layout_in_rust.md, step 5): each check (`CHECKS`) with the
+//! (proposals/done/layout_in_rust.md, step 5): each check (`CHECKS`) with the
 //! facts that it runs on, which the caller gives when the check is reached,
 //! in the order that `finish` read them, each condition's facts in turn,
 //! stopping at the first that doesn't hold; the problems that the checks

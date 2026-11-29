@@ -1,6 +1,6 @@
 //! The voltage check's program, of a block's `:<block>_<pdk>_voltages_report`
 //! action (ledare/ledare.bzl), which voltages_main.py was
-//! (proposals/layout_in_rust.md, step 16d):
+//! (proposals/done/layout_in_rust.md, step 16d):
 //!
 //!     voltages_report report --circuit=<path> --pdk=gf180mcuD
 //!         --descriptor=<path> --block=<label> --readings=<path>

@@ -14,7 +14,7 @@ block, at the depth that the reference gives (`drawn_by_program`).
 
 The drawers stand after stick/ and procedural/, whose steps they run, and
 depend on no target of draw/, whose program their callers give them
-(proposals/layout_in_rust.md, "Where today's files go").
+(proposals/done/layout_in_rust.md, "Where today's files go").
 """
 
 from __future__ import annotations

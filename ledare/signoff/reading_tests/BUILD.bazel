@@ -69,7 +69,7 @@ buffa_rust_library(
 )
 
 # What the tests' programs share, reading.py's and answers_reading.py's in
-# Rust, the crate `tests_program` (program.rs; proposals/layout_in_rust.md,
+# Rust, the crate `tests_program` (program.rs; proposals/done/layout_in_rust.md,
 # steps 16i-11, 16i-12, 19c-1, 19d-1 and 19e): its programs' command-line
 # table, read by the sign-off programs' `--option=value` parser
 # (//ledare/signoff/command, with `@<rlocation>` argument files expanded before
@@ -125,7 +125,7 @@ rust_test(
 )
 
 # The tests' program of a layout's checks, reading.py's in Rust, the crate
-# `reading_program` (reading.rs; proposals/layout_in_rust.md, step 16i-11):
+# `reading_program` (reading.rs; proposals/done/layout_in_rust.md, step 16i-11):
 # the checks that it judges, of the tests' programs' shared code
 # (`tests_program`), a judge's, which no action's program may contain.
 rust_library(
@@ -245,7 +245,7 @@ py_test(
 
 # The tests' programs run as processes, as a block's test runs them, for
 # Ledare's tests that ran reading.py's or answers_reading.py's `main` in
-# process (processes.py; proposals/layout_in_rust.md, step 16i-15d).
+# process (processes.py; proposals/done/layout_in_rust.md, step 16i-15d).
 py_library(
     name = "processes",
     testonly = True,

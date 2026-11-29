@@ -2,7 +2,7 @@
 //! `:<block>_<pdk>_resistor_currents_report` action (ledare/ledare.bzl),
 //! which resistor_currents_main.py was, and its guideline's, of the
 //! `preferred_resistor_currents` action, which
-//! preferred_resistor_currents_main.py was (proposals/layout_in_rust.md,
+//! preferred_resistor_currents_main.py was (proposals/done/layout_in_rust.md,
 //! step 16e): this program built of each hazard, `HAZARD`, its field of
 //! `Signoff` (BUILD.bazel's `rustc_env`):
 //!

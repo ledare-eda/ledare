@@ -1,6 +1,6 @@
 //! The hot carrier check on its fixtures (hot_carriers_fixtures.py), held to
 //! what hot_carriers_test.py held the check to in process before its Python
-//! was deleted (proposals/layout_in_rust.md, step 16j): a child's statement
+//! was deleted (proposals/done/layout_in_rust.md, step 16j): a child's statement
 //! of an aging-critical device where it is placed, of the circuit as the
 //! schematic builds it; and the program's reports, each as its action runs
 //! it: each finding of the cycling inverter resting on both of Ledare's

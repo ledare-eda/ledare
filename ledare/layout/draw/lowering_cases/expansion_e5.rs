@@ -1,6 +1,6 @@
 //! Final 12 tests ported from `ledare/layout/stick/expansion/lowered_test.py`
 //! (9 remaining `LoweredTest` tests + 3 `SubcellReservedTest` tests; MR E5,
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 //!
 //! All 12 cases send their lowering requests exclusively through production
 //! `draw_lowering::lowered`, which E5's parity gate held at its merge.

@@ -1,4 +1,4 @@
-//! The routing lowering of the drawing program (proposals/layout_in_rust.md,
+//! The routing lowering of the drawing program (proposals/done/layout_in_rust.md,
 //! step 6c): what the Python drawing's `draw` did once the rows were placed, up to
 //! applying what the lowering drew. The cell's edges that abut and its
 //! pins' places are stated, as `Layout.abut` and `Layout.pins_at` state

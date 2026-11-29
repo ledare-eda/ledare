@@ -255,10 +255,10 @@ package writes as a build's action: its Rust tests read the fixtures' cells as
 the program does, the part of the program's reports of them that its checks
 write is a golden file of the package, and a test of a verdict reads a fixture's
 report.** A check's crate is in Rust, and the cells that its tests need are
-drawn by Ledare's Python API, the layout's (proposals/layout_in_rust.md, step
-15j). The package's generator, a `testonly` py_binary, draws them and writes, as
-a genrule's outputs, each fixture's cells, circuit and descriptor, the PDKs'
-catalogues, and the reports that the sign-off program writes of them
+drawn by Ledare's Python API, the layout's (proposals/done/layout_in_rust.md,
+step 15j). The package's generator, a `testonly` py_binary, draws them and
+writes, as a genrule's outputs, each fixture's cells, circuit and descriptor,
+the PDKs' catalogues, and the reports that the sign-off program writes of them
 (signoff/fixture_files.py, signoff/check_fixtures.bzl). The check's Rust tests
 read them through `signoff_cells::Cells` (signoff/fixture_reading.rs), and
 compute what they hold the check to apart from it, through the crates that
@@ -305,9 +305,9 @@ program carried the drawing and the measuring).
 program reads, its readings above all, and the reports that its own program
 writes of them, which its Rust tests read and a golden test holds whole, through
 the same means as the sign-off checks'.** Each such check has a program of its
-own (proposals/layout_in_rust.md, step 16j). Its package's generator writes, of
-each fixture (signoff/fixture_files.py's `PoolFixture`), the circuit, the
-descriptor, the readings (signoff/readings.proto), made up in its Python as
+own (proposals/done/layout_in_rust.md, step 16j). Its package's generator
+writes, of each fixture (signoff/fixture_files.py's `PoolFixture`), the circuit,
+the descriptor, the readings (signoff/readings.proto), made up in its Python as
 readings.py records them or simulated in process as a sweep reads them, once,
 recorded (signoff/recordings.py, `testdata/<case>_<pdk>.readings.txtpb`), which
 the generator reads in their place, so that a fixture's inputs, and so its
@@ -569,7 +569,7 @@ check's report or its code reruns its own check's actions and the tests and
 sweep that read reports, no other check's action, no layout and no spec check;
 and its pool's planning only where the pool's planner carries the edited code,
 as each planner is a program apart from its report's
-(proposals/layout_in_rust.md, step 16b; "The symmetry, matching and
+(proposals/done/layout_in_rust.md, step 16b; "The symmetry, matching and
 electromigration checks' simulations, reports and arguments are rules ..."). An
 edit of code or a message that only the report's program carries reruns no
 planning (the electromigration and hot carrier planners' `plan_imports_test`
@@ -615,7 +615,7 @@ one pair of rules, `_pool_report` and `_pool_arguments`, by the check's key, and
 one that plans a pool its planner (`planner`), a program apart, and what it
 reads beside the circuit, the block's spec and the pool. Each reads the spec and
 the pools through its readings (signoff/readings.proto;
-proposals/layout_in_rust.md, step 16c): one action of the pool's,
+proposals/done/layout_in_rust.md, step 16c): one action of the pool's,
 `name_<pdk>_electromigration_readings` (`_pool_readings`;
 signoff/pool_readings.py, a program with the block's code), reads the pool once,
 and the hot carrier check's pool of channels, at the conditions that their
@@ -742,9 +742,9 @@ the voltage check's (four copies of the opt-out's verdict, two of the program
 and two pairs of rules, which differed only in their names); the
 electromigration check's program on signoff/pool.py (it reads what no other
 reader does, its own set of answers, and, until step 16b of
-proposals/layout_in_rust.md, it planned the pool too, so that an edit of how a
-reader reads the pool would have rerun every block's planning); one readings
-file for every check (an edit of what one check reads, a voltage or the
+proposals/done/layout_in_rust.md, it planned the pool too, so that an edit of
+how a reader reads the pool would have rerun every block's planning); one
+readings file for every check (an edit of what one check reads, a voltage or the
 steering, would rerun every check's report), or a readings action for each (the
 pool bound and read eight times); its measuring on signoff/pool_measuring.py
 (its `declare` records the steered states too, every PDK gives its limits, its
@@ -957,7 +957,7 @@ supplied decks.
 (`drc_adapt`, signoff/drc/adapter.rs).** The run is the package's own program,
 its top the GDS's one (drc/docs/decisions.md), so its native databases keep the
 package's names, `klayout_drc.lyrdb`; the adapter writes Ledare's DrcReport, as
-drc_check.py's `adapt` did (proposals/layout_in_rust.md, step 15i), and
+drc_check.py's `adapt` did (proposals/done/layout_in_rust.md, step 15i), and
 publishes the databases in Ledare's names, `drc.lyrdb`, which the DRC test and
 the table read. An edit of the adapter reruns it alone, never the decks. A sweep
 and the tests run the decks in process and the adapter as a process
@@ -1179,7 +1179,7 @@ LedareBlockInfo, ..."); the readings, `name_<pdk>_symmetry_readings`
 signoff/symmetry/read.py with the block's code, which reads the extracted
 netlist, the spec and the pool, refuses a netlist that doesn't name its nets as
 the schematic does, and writes what the report reads (SymmetryReadings in
-signoff/symmetry/symmetry_readings.proto; proposals/layout_in_rust.md, step
+signoff/symmetry/symmetry_readings.proto; proposals/done/layout_in_rust.md, step
 16c): the netlist as `external_spice.parse` gives it, what the spec says of its
 typical DC state, and the calibration reduced (calibration.py's `reduce`); the
 report, `name_<pdk>_symmetry_report`, takes the check's Rust program,
@@ -1187,10 +1187,10 @@ signoff/symmetry:symmetry_report, one for every block and PDK, which the action
 gives the PDK's descriptor, which reads the readings and the circuit, the
 netlist as the readings' cards, and carries none of the block's code, the
 calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
-so that Bazel keys it on its readings' bytes (proposals/layout_in_rust.md, step
-16h). The planner's calibration runs the report's program, its matched groups'
-comparison alone, its comparisons thrown away, to find which simulations the
-comparisons of the crate `signoff_symmetry` will ask for ("The symmetry
+so that Bazel keys it on its readings' bytes (proposals/done/layout_in_rust.md,
+step 16h). The planner's calibration runs the report's program, its matched
+groups' comparison alone, its comparisons thrown away, to find which simulations
+the comparisons of the crate `signoff_symmetry` will ask for ("The symmetry
 calibration is planned by the group comparison itself, ..."), so that the
 planner carries the report's program, which no other check's planner does. The
 electromigration check's pool and the hot carrier check's are planned alike, by
@@ -2137,7 +2137,7 @@ a hole as the shapes have it.** The figures (`_diffusions`, now
 ledare/layout/extraction/diffusions.rs) read gdstk's booleans of the diffusion,
 poly, tap and contact shapes: a union, an intersection, a difference, and their
 polygons. Every such shape of the 217 flattened layouts is rectilinear on whole
-nm, 316 of gf180mcuD's gates with their pads not rectangles (proposals/
+nm, 316 of gf180mcuD's gates with their pads not rectangles (proposals/done/
 layout_in_rust.md, step 11c-2), so a region is horizontal slabs of x-intervals
 (extraction/regions.rs): each boolean is exact, slab by slab, and gdstk's
 polygons are the region's connected pieces, slabs joined where their intervals
@@ -2352,8 +2352,8 @@ doesn't need, and long wires would still be many nodes).
 
 The same factorization solves the electromigration check's mesh of a net's drawn
 metal and matching's wiring. All three checks have moved to Rust
-(proposals/layout_in_rust.md, Decided 8 and step 16), and factor with faer, a
-crate from crates.io, through `//ledare/signoff/sparse`, the only crate that
+(proposals/done/layout_in_rust.md, Decided 8 and step 16), and factor with faer,
+a crate from crates.io, through `//ledare/signoff/sparse`, the only crate that
 names it. That crate factors each matrix as `P A Q = L U` with faer's simplicial
 LU, on one thread, and without faer's default features (no rayon): its rows
 pivoted by the largest magnitude of each column, its columns in the order that
@@ -2457,7 +2457,7 @@ ms, where faer's default cutoff took 1.27 s. *Rejected:*
 - An LU of the crate's own, which divides where a reciprocal overflows and
   prefers the diagonal on a tie, as SuperLU does: beyond on 19, at the same
   cost, but a solver of Ledare's own, which Decided 08 of
-  proposals/layout_in_rust.md rules out (the repo owner's choice).
+  proposals/done/layout_in_rust.md rules out (the repo owner's choice).
 - LDLᵀ, which no square root costs: a factor without pivoting, which isn't
   SuperLU's arithmetic either.
 - faer's supernodal LU: its dense kernels are chosen by the processor as it
@@ -2542,8 +2542,9 @@ states the largest difference that it found and the bound that it holds them to:
 this one, or a tighter or looser one where its figures call for it, as Open
 question 2 of the proposal leaves the tolerance to the port. Every finding, pass
 or fail, must be the same, and no difference lets one change
-(proposals/layout_in_rust.md, Decided 8). The comparison is of the figures as
-numbers, not of the reports' text, which prints more digits than the tolerance.
+(proposals/done/layout_in_rust.md, Decided 8). The comparison is of the figures
+as numbers, not of the reports' text, which prints more digits than the
+tolerance.
 
 *Rejected by the original trial* (their numbers from the same systems, six
 trials at once, against SciPy's under the same load), which chose the Cholesky
@@ -2741,9 +2742,9 @@ request of callbacks that record each request and return a placeholder
 the currents and the extracted connectivity, never on sigma, so the comparison's
 own rules for members that are off or in parallel choose them, and the planner
 asks what the report's comparison, the crate's, will ask, there being one
-comparison (proposals/layout_in_rust.md, Decided 16). The planner refuses what
-the groups' comparison refuses, and no more, as when it compared the groups in
-Python: the symmetry intents' refusal and the pairs' comparison's, which the
+comparison (proposals/done/layout_in_rust.md, Decided 16). The planner refuses
+what the groups' comparison refuses, and no more, as when it compared the groups
+in Python: the symmetry intents' refusal and the pairs' comparison's, which the
 report makes before the groups', are the report's, so that of a drain cut from
 its pin the pool simulates the spread that the groups ask for and the report
 says why the pairs can't be compared (mirror_test.py's `PlannerTest`). One
@@ -3135,7 +3136,7 @@ builds its circuit with Rust programs that run no Python, and the origins read
 the other blocks' generators, which that action doesn't get); the report's
 action importing the block's code, as before (it reran on every edit of the
 code, and it keeps the check's program from moving to Rust,
-proposals/layout_in_rust.md, step 16g).
+proposals/done/layout_in_rust.md, step 16g).
 
 **Shortfalls are listed by PDK, `matching` and item, a group and a rule,
 `M1/M2: dummies`, and the matching test is strict both ways.** In the form of
@@ -3744,7 +3745,7 @@ furthest apart.
   comparisons' own. The crate holds its own `TIES`, 1e-6, as it reads none of
   the electromigration crate's. mirror_bank on gf180mcuD names M0 against M4 on
   ibias by it, where mirror.py's last bits named M2 against M4, both 32.584 % of
-  the limit and 9e-20 V apart (proposals/layout_in_rust.md, step 16h).
+  the limit and 9e-20 V apart (proposals/done/layout_in_rust.md, step 16h).
 - **The same wiring's net** (signoff/matching/wiring.rs's `same_wiring`) is the
   first, in the order of the nets that the members share, of those whose spread
   is tied with the largest by `TIES`, or both within `NOISE` of nought, a net
@@ -3762,7 +3763,7 @@ furthest apart.
 
 A solve moves a figure by up to about 5e-8 of its net's largest: faer's Cholesky
 against SciPy's LU on every block's reports, the largest a drop along a gate's
-poly (proposals/layout_in_rust.md, step 16g). The tie is 20 times that, so
+poly (proposals/done/layout_in_rust.md, step 16g). The tie is 20 times that, so
 another solver, or another order of its arithmetic, names the same; and far
 below anything physical. The floor of a net's rounding is the tolerance that a
 port starts from (above, 1e-7 of the net's largest), within which a port may
@@ -4276,10 +4277,10 @@ that comes after it, so that each is tested on its own, in `<module>_test.py`,
 on fixtures of Ledare's own (signoff/electromigration/testing.py). A name that
 another module uses is public, and one that only its own uses is private. The
 report action's program, signoff/electromigration/electromigration_report.rs, a
-Rust program (proposals/layout_in_rust.md, step 16g), and the pool's planner's
-command line, signoff/electromigration/plan.py (step 16b), are apart, so that
-`python -m` runs no module that `signoff/electromigration/__init__.py` imports;
-so is the test's verdict, the crate `electromigration_reading`
+Rust program (proposals/done/layout_in_rust.md, step 16g), and the pool's
+planner's command line, signoff/electromigration/plan.py (step 16b), are apart,
+so that `python -m` runs no module that `signoff/electromigration/__init__.py`
+imports; so is the test's verdict, the crate `electromigration_reading`
 (signoff/electromigration/electromigration_reading.rs), which the tests' program
 (signoff/reading_tests) links and no action's does ("No action's program
 contains a test's judging code"). `signoff/electromigration/__init__.py`
@@ -5641,9 +5642,9 @@ and the markdown can't show a field that contradicts them, so no other test
 would see a wrong one: the port's reviews found more than a dozen such defects
 that only this check saw. A family's change extends its block of `consistent`
 with what its structure holds. *Rejected:* the table kept in Python, running the
-judges' programs as processes (proposals/layout_in_rust.md, Decided 18 until
-2026-11-26: the programs don't exist yet, and each judge would need a mode for
-the table); the words rendered from the structure alone (the families' own
+judges' programs as processes (proposals/done/layout_in_rust.md, Decided 18
+until 2026-11-26: the programs don't exist yet, and each judge would need a mode
+for the table); the words rendered from the structure alone (the families' own
 sentences, as matching's waivers or the voltages' transients, would each need a
 structure that only the table reads, and a slip would move the markdown); the
 view parsing the markdown, as the approved mock did (its regular expressions

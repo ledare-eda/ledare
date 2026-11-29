@@ -1,5 +1,5 @@
 //! The hot carrier test's verdict on its check's report, from the report
-//! alone (hot_carriers_reading.py; proposals/layout_in_rust.md, step 16i):
+//! alone (hot_carriers_reading.py; proposals/done/layout_in_rust.md, step 16i):
 //! its target's opt-out (`judge`, through `pool_reading`), what kept the
 //! check from measuring, what the target takes of Ledare's estimates of the
 //! figures, a decline or its own figure (`as_taken`), and each finding over

@@ -7,7 +7,7 @@ package(default_visibility = ["//ledare:users"])
 
 # The package's guideline findings judged by what a block declines, in Rust,
 # the crate `guidelines` (guidelines.rs), a judge's
-# (proposals/layout_in_rust.md, step 16i). The DRC report's own crate is
+# (proposals/done/layout_in_rust.md, step 16i). The DRC report's own crate is
 # `report_rust_proto`, as the sign-off report's is, so it is named apart.
 rust_library(
     name = "guidelines_rust",

@@ -1,6 +1,6 @@
 //! How every check of a hazard names a device in its items, as a block
 //! lists it in `known_violations`, as items.py named it
-//! (proposals/layout_in_rust.md, step 14a): a crate of its own, which
+//! (proposals/done/layout_in_rust.md, step 14a): a crate of its own, which
 //! depends on nothing, with a binding of its own, `ledare.signoff._items`,
 //! so that the sign-off checks' program and the programs of the checks that
 //! read the pool, which carry neither the catalogue nor the sign-off

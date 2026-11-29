@@ -1,7 +1,7 @@
 //! The page's data as the script reads it: compact JSON serialized through
 //! `serde` and [`view_common::json::to_script_json`]. Arrays, not objects,
 //! keep it compact, as the page's size is near its GDS's
-//! (docs/proposals/layout_in_rust.md, "One file, no server"):
+//! (docs/proposals/done/layout_in_rust.md, "One file, no server"):
 //!
 //! ```text
 //! {"unit": µm per database unit, "style": name, "extent": [x0, y0, x1, y1] or null,

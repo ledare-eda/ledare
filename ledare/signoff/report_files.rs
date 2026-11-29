@@ -1,4 +1,4 @@
-//! The files of the tests of a layout's checks (proposals/layout_in_rust.md,
+//! The files of the tests of a layout's checks (proposals/done/layout_in_rust.md,
 //! steps 16i-10 and 19d-2): the reports that their actions wrote and the files
 //! that their arguments name, by their paths in the runfiles (`runfile`, via
 //! `@rules_rust//rust/runfiles`); where a test writes what it read, for people

@@ -19,7 +19,7 @@ of the limits that it is given, in their order, replays a given run of a
 request by its bytes, a test's change of what the lowering's program returned,
 and hands any other request to the lowering's program itself, keeping the run
 that it returned (`runs`), so that a test changes a result that the lowering's
-program returned live (proposals/layout_in_rust.md, "draw_test, as recorded
+program returned live (proposals/done/layout_in_rust.md, "draw_test, as recorded
 expectations")."""
 
 from __future__ import annotations

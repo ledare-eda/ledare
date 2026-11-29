@@ -1,5 +1,5 @@
 //! A net's resistor network, built from a flat cell's shapes and pins, as
-//! network.py's `networks` built it (proposals/layout_in_rust.md, step 16g):
+//! network.py's `networks` built it (proposals/done/layout_in_rust.md, step 16g):
 //! each piece of its metal on each layer meshed on its own edges and its
 //! cuts' (mesh.rs), each face between two cells an edge; each cut, or
 //! compact array of cuts, a resistor; the nodes where currents enter, the

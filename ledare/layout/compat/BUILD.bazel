@@ -1,7 +1,7 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 # The helpers that reproduce Python's hashes and the registry of the mirrored
-# value types' methods (proposals/layout_in_rust.md, "The directory
+# value types' methods (proposals/done/layout_in_rust.md, "The directory
 # structure"): crates that a crate at any level of the layout may link, and
 # that judge nothing, emptied as Python goes. The formats, floats and portable
 # hypot that Ledare's other packages read too are //ledare's (python_format,

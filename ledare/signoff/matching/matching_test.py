@@ -625,7 +625,7 @@ def _mirrored_routes(pdk: Pdk) -> tuple[Block, Cell]:
     gates on g and h, each net's contacts joined by m1 straps 0.4 um wide,
     2 um down to a run to its pin: s's pin 0.3 um right of MA's source, and
     d's routes those of s reflected in y, the review's cell
-    (proposals/layout_in_rust.md, step 16g, !1398)."""
+    (proposals/done/layout_in_rust.md, step 16g, !1398)."""
     netlist = Netlist()
     core = pdk.device_class("core")
     for name, gate in (("MA", "g"), ("MB", "h")):

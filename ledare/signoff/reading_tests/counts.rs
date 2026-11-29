@@ -1,5 +1,5 @@
 //! The shortfalls of a check's report that a sweep counts (`reading
-//! counts`; proposals/layout_in_rust.md, Decided 18), as the target's
+//! counts`; proposals/done/layout_in_rust.md, Decided 18), as the target's
 //! `known_violations` keys them, nothing listed, an entry each that the
 //! target would list to accept them all, of the checks whose tests this
 //! program and the voltage test hold:

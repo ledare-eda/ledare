@@ -7,7 +7,7 @@
 //!
 //! The extraction's flattening reads them (ledare/layout/extraction). The
 //! fill holds its own copies (layout/fill/fill.rs), which it takes from this
-//! crate when it next changes (proposals/layout_in_rust.md, Follow-ups,
+//! crate when it next changes (proposals/done/layout_in_rust.md, What stays open,
 //! "The fill's copies of gdstk's reading").
 
 use std::collections::HashMap;

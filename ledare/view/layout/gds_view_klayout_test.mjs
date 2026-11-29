@@ -1,7 +1,7 @@
-// The view's klayout style held to KLayout's render (docs/proposals/
+// The view's klayout style held to KLayout's render (docs/proposals/done/
 // layout_in_rust.md, step 0d): the script draws each comparison page on a
 // canvas that draws pixels (@napi-rs/canvas), and its pixels are compared
-// with the PNG that ledare/layout/render.py, KLayout's own view, wrote of
+// with the PNG that ledare/view/layout/render.py, KLayout's own view, wrote of
 // the same file, at the same window and size (BUILD.bazel's klayout_*).
 //
 // The files are write_testdata.py's comparison(): rectangles on several

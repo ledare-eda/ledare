@@ -3,7 +3,7 @@
 // its children's opt out of, as listing.rs reads them, which the tests'
 // program writes for the Python that reads them, the qualification table,
 // the sweep and the children test (`reading arguments`,
-// ledare/signoff/reading_tests/arguments.rs; proposals/layout_in_rust.md,
+// ledare/signoff/reading_tests/arguments.rs; proposals/done/layout_in_rust.md,
 // step 16i-14), each in the order that its arguments give it.
 
 syntax = "proto3";

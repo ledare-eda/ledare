@@ -1,6 +1,6 @@
 //! The electromigration check's program, of a block's
 //! `:<block>_<pdk>_electromigration_report` action (ledare/ledare.bzl),
-//! which main.py was (proposals/layout_in_rust.md, step 16g):
+//! which main.py was (proposals/done/layout_in_rust.md, step 16g):
 //!
 //!     electromigration_report report --cells=<path> --circuit=<path>
 //!         --pdk=gf180mcuD --descriptor=<path> --block=<label>

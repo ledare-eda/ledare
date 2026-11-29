@@ -1,6 +1,6 @@
 //! The worst of a net's currents, cross-section by cross-section and cut by
 //! cut (worst.py's `record` and `Names`), as the Python kept them, bit for
-//! bit (proposals/layout_in_rust.md, step 16g): of each row's figures, a
+//! bit (proposals/done/layout_in_rust.md, step 16g): of each row's figures, a
 //! column for each state, condition, set of resistances, exit and figure,
 //! the first within rounding of the most, kept where it is more than what
 //! was kept beyond rounding (`record`), which the verdicts read; and apart,

@@ -1,5 +1,5 @@
 """statements/' crates depend on nothing that the proposal's order places
-below it (proposals/layout_in_rust.md, "Its rules", 1): no target of the
+below it (proposals/done/layout_in_rust.md, "Its rules", 1): no target of the
 directories after it, which is every directory of the layout's library in
 the order but gds/, model/ and devices/, nor the package root's `Layout` or
 extension (`_core`), which link it.

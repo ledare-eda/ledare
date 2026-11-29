@@ -139,7 +139,7 @@ rust_test(
 # The check's program, of blocks' `<block>_<pdk>_voltages_report` actions
 # (see `_layout_checks` in ledare/ledare.bzl), which voltages_main.py was,
 # one for every block and PDK, which each action gives its PDK's files
-# (proposals/layout_in_rust.md, step 16d): voltages_report.rs.
+# (proposals/done/layout_in_rust.md, step 16d): voltages_report.rs.
 rust_binary(
     name = "voltages_report",
     srcs = ["voltages_report.rs"],
@@ -399,7 +399,7 @@ rust_test(
 )
 
 # The voltage test's verdict in Rust, the crate `voltages_reading`
-# (voltages_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i):
+# (voltages_reading.rs), a judge's (proposals/done/layout_in_rust.md, step 16i):
 # so far, the report as its target holds it (`hold`).
 rust_library(
     name = "voltages_reading_rust",

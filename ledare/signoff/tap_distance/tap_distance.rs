@@ -4,7 +4,7 @@
 //! space to an n-well, as the crate `taps` measures it, in the sign-off
 //! report's findings. The sign-off program runs it on a cell's fingers and
 //! taps (signoff/cells, `Cells::tap_distance`); its tests of cells read this
-//! package's fixtures (tap_distance_fixtures_test.rs; proposals/
+//! package's fixtures (tap_distance_fixtures_test.rs; proposals/done/
 //! layout_in_rust.md, step 15j).
 //!
 //! The cell is read flat, the cells that it places with it, so that every

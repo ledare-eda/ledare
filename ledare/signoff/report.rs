@@ -1,7 +1,7 @@
 //! A layout's sign-off report on a PDK (`SignoffReport` in
 //! ledare/signoff/report.proto), begun with every hazard that the PDK's
 //! catalogue answers as unchecked, with its reason, before any check adds
-//! its findings (proposals/layout_in_rust.md, step 14a): the crate of the
+//! its findings (proposals/done/layout_in_rust.md, step 14a): the crate of the
 //! sign-off report action's program, which begins its report so
 //! (signoff/program/program.rs), as report.py began it until step 15j
 //! deleted it. The hazards are the crate `signoff_hazards`', found from the

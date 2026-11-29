@@ -1,5 +1,5 @@
 // What the parity of external SPICE's grammar in Rust and in Python
-// compares (external_spice_parity.py, proposals/layout_in_rust.md, step
+// compares (external_spice_parity.py, proposals/done/layout_in_rust.md, step
 // 11b): texts to parse and values to read, and what each language made of
 // them, the probe program's (external_spice_probe.rs) and the Python's, each
 // written alike so that the two compare as messages.

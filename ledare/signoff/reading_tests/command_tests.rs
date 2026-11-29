@@ -1,5 +1,5 @@
 //! Tests for `tests_program::command`'s native Rust `--option=value` parser
-//! (proposals/layout_in_rust.md, step 19d-1).
+//! (proposals/done/layout_in_rust.md, step 19d-1).
 
 use super::*;
 

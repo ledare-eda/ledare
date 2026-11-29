@@ -1,4 +1,4 @@
-//! The files that `draw` writes of the finished cell (proposals/
+//! The files that `draw` writes of the finished cell (proposals/done/
 //! layout_in_rust.md, steps 6d-4b and 6d-4d), as generate.py's `write` and
 //! `write_cells` write them, in their order: of the block's own layout,
 //! the GDS of the library, as gds.py's `write_library` writes it (the

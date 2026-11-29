@@ -2,7 +2,7 @@
 //! <word>...`. A subcell level's template runs it beside each subcell's
 //! drawing, on the drawing's own words, so that the layout's comparison
 //! of the drawing program with the Python reads the line that the drawing
-//! ran (ledare/layout/layout.bzl, `_subcells_level`; proposals/
+//! ran (ledare/layout/layout.bzl, `_subcells_level`; proposals/done/
 //! layout_in_rust.md, step 7). Each word is written as its bytes are, and
 //! no word of a command line holds a newline.
 

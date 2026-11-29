@@ -1,6 +1,6 @@
 //! The figures of a wire's or a cut's current over an activity's period
 //! (figures.py's `over_periods`), and what a net carries over a period
-//! (`period_carried`), as the Python found them (proposals/layout_in_rust.md,
+//! (`period_carried`), as the Python found them (proposals/done/layout_in_rust.md,
 //! step 16g): its time average's size; its average over the direction with
 //! the higher peak; its larger direction's average; and its RMS, each exact
 //! for a current linear between the transient's times. Its products and

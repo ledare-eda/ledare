@@ -1,7 +1,7 @@
 //! The matching check's rules, each with the lowest level of a matched group
 //! that asks for it, and how the check names its groups and figures, as
 //! matching_rules.py gives them, for the matching test's verdict
-//! (matching_reading.rs; proposals/layout_in_rust.md, step 16i): `RULES`,
+//! (matching_reading.rs; proposals/done/layout_in_rust.md, step 16i): `RULES`,
 //! `level_rules`, `meets`, `group_name`, `normal_name`, `three_digits` and
 //! `in_words`. It judges nothing, as matching_rules.py doesn't, so that the
 //! check's program may share it with the verdict (decisions/verification.md,

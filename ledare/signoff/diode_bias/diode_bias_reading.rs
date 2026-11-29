@@ -1,5 +1,5 @@
 //! The diode bias test's verdict on its check's report, from the report alone
-//! (diode_bias_reading.py; proposals/layout_in_rust.md, step 16i): its
+//! (diode_bias_reading.py; proposals/done/layout_in_rust.md, step 16i): its
 //! target's opt-out (`judge`, through `pool_reading`), what kept the check
 //! from measuring, what is wrong with what the target takes of Ledare's
 //! estimate of the figure, each diode held to the block's own figure where

@@ -1,5 +1,5 @@
 //! The routing's cases that placed rows from declarations and lowered a
-//! graph on them through lowered.py, built in Rust (proposals/
+//! graph on them through lowered.py, built in Rust (proposals/done/
 //! layout_in_rust.md, step 17): each case's requests, in the order that its
 //! Python test made them, of the same inputs. The rows are placed by the
 //! drawing's own placement (draw_rows' `placed`), as `Layout.

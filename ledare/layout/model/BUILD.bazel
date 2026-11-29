@@ -7,7 +7,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-# The cell model's crates (proposals/layout_in_rust.md, step 2, and "The
+# The cell model's crates (proposals/done/layout_in_rust.md, step 2, and "The
 # directory structure"): each a function of plain data, which cell.py calls
 # through ledare.layout._core until the model is Rust whole.
 #
@@ -296,7 +296,7 @@ rust_test(
 # nets a subcell's cell owns, data about a cell's hierarchy, which Stick's
 # front end finds and `stick_declarations` writes, and the rows' placement
 # and the drawing read. Here, before every reader, so that rows/ reaches no
-# directory after it (proposals/layout_in_rust.md, step 9).
+# directory after it (proposals/done/layout_in_rust.md, step 9).
 proto_library(
     name = "part_proto",
     srcs = ["part.proto"],
@@ -324,7 +324,7 @@ py_proto_library(
 # host, which may depend on neither Stick's front end nor its expansion,
 # shares one implementation of the rules. Here, beside a subcell's part
 # (part.proto), before every reader: the statements, Stick's front end and
-# the procedural host (proposals/layout_in_rust.md, step 9).
+# the procedural host (proposals/done/layout_in_rust.md, step 9).
 rust_library(
     name = "cuts_rust",
     srcs = [
@@ -350,7 +350,7 @@ rust_test(
 # statements' checks, the rows' placement, the routing lowering, Stick's
 # expansion and the procedural host read, and placed.py calls through
 # `_core`. Here, before every reader, as the statements come before the
-# rows in the proposal's order (proposals/layout_in_rust.md, step 9).
+# rows in the proposal's order (proposals/done/layout_in_rust.md, step 9).
 rust_library(
     name = "row_gaps_rust",
     srcs = [
@@ -556,7 +556,7 @@ rust_test(
 # relaxed strips' unions, the crate `outlines`', and with the cells drawn
 # elsewhere read on gds/ and written as gdstk held them (cell_gds_externals.rs).
 # Beside gds/, which knows nothing of Ledare's cells
-# (proposals/layout_in_rust.md, step 2, "a cell as GDS").
+# (proposals/done/layout_in_rust.md, step 2, "a cell as GDS").
 rust_library(
     name = "cell_gds_rust",
     srcs = [

@@ -1,6 +1,6 @@
 //! The resistor current check's measuring and its guideline's, the current
 //! that the PDK prefers (resistor_currents.py's docstring says what they
-//! hold and why), in Rust (proposals/layout_in_rust.md, step 16e): the
+//! hold and why), in Rust (proposals/done/layout_in_rust.md, step 16e): the
 //! crate `signoff_resistor_currents`, which the check's extension,
 //! `ledare.signoff.resistor_currents._resistor_currents`, binds for
 //! resistor_currents.py, and the checks' programs run, and which gives

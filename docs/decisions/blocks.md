@@ -232,8 +232,8 @@ layout's targets, as either would check another layout (diagram_drawer.py,
 `DiagramLayout.edited`; references.py, `refused`). `finish` doesn't check the
 shapes that it adds: the fixture's own checks, DRC's among them, read them. It
 goes when a block may give its layout as a GDS, which Ledare then reads and
-checks (proposals/layout_in_rust.md, Decided 10): a fixture's GDS would then
-carry such shapes whole. *Rejected:* keeping the fixture's layout in Python
+checks (proposals/done/layout_in_rust.md, Decided 10): a fixture's GDS would
+then carry such shapes whole. *Rejected:* keeping the fixture's layout in Python
 (Python layout generators are deleted, layout_in_rust.md, Decided 5); the
 fixture's cells given whole as data, written by a test-only program (it would
 write by hand every record that `finish` writes and the checks read, per PDK);
@@ -501,13 +501,13 @@ layout. A layout of Python's was code of the block's own, `layout_py_srcs` and
 `layout_deps`, in `name_code` alone, which the split kept out of the checks'
 programs (measured where the lowering was Python that solved with SciPy, about
 1,300 actions of a sign-off rebuild, SciPy's 1,538 files in each), until step 1
-of proposals/layout_in_rust.md deleted it: the two libraries now hold the same
-files and differ in their children's targets alone. *Rejected:* `name` without
-the layout, with `name_layout` beside it (every parent, test and binary that
-draws would name a second target, where the programs that draw nothing are a few
-of Ledare's); the planners on `name`, as they were (each carried the routing,
-scipy and HiGHS, and an edit of its block's layout code reran every planning
-action of the block).
+of proposals/done/layout_in_rust.md deleted it: the two libraries now hold the
+same files and differ in their children's targets alone. *Rejected:* `name`
+without the layout, with `name_layout` beside it (every parent, test and binary
+that draws would name a second target, where the programs that draw nothing are
+a few of Ledare's); the planners on `name`, as they were (each carried the
+routing, scipy and HiGHS, and an edit of its block's layout code reran every
+planning action of the block).
 
 **A block's layout is its stick diagram or its procedural layout, one of them:
 `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the framework's
@@ -516,9 +516,9 @@ its children and its subcells too, the levels of which `subcell_depth` bounds,
 and no layout is Python (proposals/done/stick_blocks.md, step 3;
 proposals/done/procedural_layouts.md, step 4; proposals/done/stick_hierarchy.md,
 steps 5 and 11, and Phase 3; the repo owner's direction on !685;
-proposals/layout_in_rust.md, Decided 5 and step 1).** `ledare_block`'s `layout`
-names the diagram or the script in the block's package, told apart by its
-extension, as `schematic` tells its kinds apart, and its BUILD file fails to
+proposals/done/layout_in_rust.md, Decided 5 and step 1).** `ledare_block`'s
+`layout` names the diagram or the script in the block's package, told apart by
+its extension, as `schematic` tells its kinds apart, and its BUILD file fails to
 load for a file of neither; its `name` fails at analysis, saying why, where it
 names a diagram and a script both (`_block`, ledare/ledare.bzl). A diagram
 places the children that its BUILD names in `children`, in rows of cells
@@ -550,8 +550,8 @@ a call of a top-level function ..."); a level that no subcell reaches expands to
 no action, so a deeper block costs only its analysis. A block draws only what
 its diagram or its script can say, and what neither can is a gap of theirs to
 close, as diode rows were, the last that Ledare's fixtures drew in Python
-(proposals/layout_in_rust.md, step 1); the layers that a block leaves open for
-its parents, its diagram or its script states (`leave_open`, routing.md, "A
+(proposals/done/layout_in_rust.md, step 1); the layers that a block leaves open
+for its parents, its diagram or its script states (`leave_open`, routing.md, "A
 stick diagram states the layers that its block leaves open, ..." and "A layout
 in code is a procedural layout: ..."). LedareBlockInfo says the layout is a
 diagram or a script: its `layout` is the file's short path, so every rule that
@@ -584,18 +584,18 @@ purity test's exceptions; and every ancestor solved the child's lowering again);
 a diagram beside a layout of Python's (two ways of one cell to keep in step,
 which no first-ported block needs); a layout of Python's beside the two,
 `layout_py` with `layout_py_srcs`, which drew in the build's process on `Layout`
-(deleted at step 1 of proposals/layout_in_rust.md, so that what a block's build
-runs to draw is no Python of the block's and `Layout`'s own drawing API need
-never be ported, its Decided 1 and 5); the block's proto target named in its
-BUILD (a second name of what its code's dependencies state); `diagram_variants`,
-which listed a block's variants for its edit tool (each variant's own build
-checks it, "A block on a stick diagram has `name_stick_edit`, ..."); the
-subcells listed in the BUILD, as targets of their own (`ledare_subcell`), or the
-levels found from the diagram (an editor of a block's layout would edit BUILD
-files, and the build needs no list: it learns the subcells at execution, and
-only their levels' number at analysis, which the diagram can't give before it is
-read); `subcell_depth` by variant (a variant draws its block's diagram, whose
-calls are its block's).
+(deleted at step 1 of proposals/done/layout_in_rust.md, so that what a block's
+build runs to draw is no Python of the block's and `Layout`'s own drawing API
+need never be ported, its Decided 1 and 5); the block's proto target named in
+its BUILD (a second name of what its code's dependencies state);
+`diagram_variants`, which listed a block's variants for its edit tool (each
+variant's own build checks it, "A block on a stick diagram has
+`name_stick_edit`, ..."); the subcells listed in the BUILD, as targets of their
+own (`ledare_subcell`), or the levels found from the diagram (an editor of a
+block's layout would edit BUILD files, and the build needs no list: it learns
+the subcells at execution, and only their levels' number at analysis, which the
+diagram can't give before it is read); `subcell_depth` by variant (a variant
+draws its block's diagram, whose calls are its block's).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each
@@ -1031,20 +1031,20 @@ procedural layout, one of them: ...", above). Layout generators of Python's,
 first written with glayout, the only primitive library covering both SKY130 and
 GF180MCU, which is Python, and then on Ledare's own `Layout` (layout_library.md,
 "Ledare draws layouts itself, and layouts are data"), were deleted at step 1 of
-proposals/layout_in_rust.md, once every block and fixture drew from a diagram or
-a script. A schematic in code is a script, `<block>.schi.star`, Starlark that a
-Rust host evaluates in a build action (schematics.md, "A schematic in code is a
-script, ..."): it is pure by construction, needs neither the numerics, which are
-the measurement types', nor the layout library, and lets Ledare's programs build
-a block's circuit without its Python. A second language gives a block with a
-script two mental models, which weighs little: its BUILD file and the dicts of
-its parameters and requirements are Starlark already, and a schematic in code is
-the exception. A drawn schematic is a file, `<block>.schi`, its ports, its
-drawing, its parts and its intents in Python's syntax with none of Python's
-meaning, which a Rust front end reads and types and writes the declarations of
-in a build action, so that no Python of the block's stands between its
-parameters and its circuit (schematics.md, "A drawn schematic is a file,
-`<block>.schi`, ..."), the user's decision of 2026-11-19
+proposals/done/layout_in_rust.md, once every block and fixture drew from a
+diagram or a script. A schematic in code is a script, `<block>.schi.star`,
+Starlark that a Rust host evaluates in a build action (schematics.md, "A
+schematic in code is a script, ..."): it is pure by construction, needs neither
+the numerics, which are the measurement types', nor the layout library, and lets
+Ledare's programs build a block's circuit without its Python. A second language
+gives a block with a script two mental models, which weighs little: its BUILD
+file and the dicts of its parameters and requirements are Starlark already, and
+a schematic in code is the exception. A drawn schematic is a file,
+`<block>.schi`, its ports, its drawing, its parts and its intents in Python's
+syntax with none of Python's meaning, which a Rust front end reads and types and
+writes the declarations of in a build action, so that no Python of the block's
+stands between its parameters and its circuit (schematics.md, "A drawn schematic
+is a file, `<block>.schi`, ..."), the user's decision of 2026-11-19
 (proposals/done/schematic_format.md, "The user's decisions", 01), which ported
 all thirteen drawn blocks (its steps 5 and 7). Python also brings numpy and
 scipy for the types' extractions. A block's bench and spec are data,

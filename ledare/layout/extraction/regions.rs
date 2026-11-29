@@ -1,7 +1,7 @@
 //! Rectilinear regions on whole units, as the diffusions' figures read
 //! gdstk's booleans of the flat layout's polygons (extraction.py's
 //! `_diffusions`), which on these shapes, every one rectilinear on whole
-//! nm, are exact (proposals/layout_in_rust.md, step 11c-2).
+//! nm, are exact (proposals/done/layout_in_rust.md, step 11c-2).
 //!
 //! A region is horizontal slabs, each a span in y and its x-intervals,
 //! disjoint and apart, sorted (`Region`): a union, an intersection and a

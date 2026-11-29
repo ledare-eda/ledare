@@ -4,7 +4,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 # The routing's cases that placed rows from declarations and lowered a graph
-# on them through lowered.py, built in Rust (proposals/layout_in_rust.md,
+# on them through lowered.py, built in Rust (proposals/done/layout_in_rust.md,
 # step 17): their rows placed by the drawing's own placement and their
 # requests built by the drawing's own code, so below the drawing, as no part
 # of the routing may depend on it; run by the lowering's cases'
@@ -247,7 +247,7 @@ _STICK_ENV = _STICK_RUN_ENV | _PINS_CASES_ENV
 
 # The Stick lowering cases moved from `ledare/layout/stick/cases/`
 # (`passives_test.py`, `frames_test.py`, `room_test.py`, `shapes_before_test.py`,
-# `requests_test.py`; proposals/layout_in_rust.md, step 17): kept in their own
+# `requests_test.py`; proposals/done/layout_in_rust.md, step 17): kept in their own
 # library depending on `:rows_cases`, reusing its `Placed`, `descriptor`,
 # `layerless`, `rect_of` and `declared` helpers.
 rust_library(
@@ -526,7 +526,7 @@ rust_test(
 # statement naming the given vias, writing its finished `Library` (`--cells`)
 # and `Package` (`--circuit`) for `//ledare/signoff/redundant_cuts` so that
 # sign-off fixtures carry no Python `Layout` or `segment_cases.py`
-# (three_vias_fixture.rs; proposals/layout_in_rust.md, step 17).
+# (three_vias_fixture.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
     name = "three_vias_fixture",
     testonly = True,
@@ -563,7 +563,7 @@ rust_test(
 
 # The Stick expansion fixtures and encoded rows fixtures used by E1's cases
 # (`strap_span_drawn_test`, `cells_drawn_test`, `meets_test`,
-# `subcells_rows_test`; proposals/layout_in_rust.md, step 17).
+# `subcells_rows_test`; proposals/done/layout_in_rust.md, step 17).
 _EXPANSION_E1_DATA = [
     "//ledare/layout/stick:stick_declarations",
     "//ledare/layout/stick:stick_expand",
@@ -720,7 +720,7 @@ rust_test(
 )
 
 # The Stick expansion programs, descriptors and fixtures for `lowered_test.py`
-# cases moved to Rust (proposals/layout_in_rust.md, step 17, MRs E2-E5).
+# cases moved to Rust (proposals/done/layout_in_rust.md, step 17, MRs E2-E5).
 _EXPANSION_DATA = [
     "//ledare/layout/stick:stick_declarations",
     "//ledare/layout/stick:stick_expand",

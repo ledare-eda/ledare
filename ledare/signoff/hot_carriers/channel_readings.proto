@@ -1,7 +1,7 @@
 // What the hot carrier check reads of the block's spec and its pools, its
 // readings (channel_readings.py), which the pool's readings action writes
 // (ledare/signoff/pool_readings.py) and the check's report reads in place of
-// them (proposals/layout_in_rust.md, step 16c).
+// them (proposals/done/layout_in_rust.md, step 16c).
 syntax = "proto3";
 
 package ledare;

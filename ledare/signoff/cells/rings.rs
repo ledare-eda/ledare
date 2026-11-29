@@ -1,5 +1,5 @@
 //! The checks of what the cells draw of their own and record of their rings, on
-//! their crates, read of the cells' tree (proposals/layout_in_rust.md, step
+//! their crates, read of the cells' tree (proposals/done/layout_in_rust.md, step
 //! 15g5): the guard rings (the crate `guard_rings`; its Python, guard_rings.py,
 //! deleted with step 15j), each ring's checks asked in turn of the cell's
 //! shapes flat, each net as `Nets` names it, and of the rules that `Cells`

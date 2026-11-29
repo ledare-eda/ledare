@@ -1,5 +1,5 @@
 //! The page's data: what the script draws, decided here, from a GDS file's
-//! values alone (docs/proposals/layout_in_rust.md, "The GDS view").
+//! values alone (docs/proposals/done/layout_in_rust.md, "The GDS view").
 //!
 //! The data holds the file's hierarchy, each structure once with the
 //! placements of the structures that it references, through which the

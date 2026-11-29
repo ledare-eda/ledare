@@ -3,7 +3,7 @@ drawing program's Rust binaries (`stick_declarations`, `place_rows`,
 `stick_expand`, `draw`, `finish_placed`), built on the shared
 `ledare.layout.placed_rows_testing` runner for sign-off fixtures and tests
 that read placed rows or draw testdata diagrams without Python's `Layout`
-(proposals/layout_in_rust.md, step 17).
+(proposals/done/layout_in_rust.md, step 17).
 
 The programs and their descriptor sets are this library's data, found in the
 runfiles by their paths, so that a fixture generator or test that uses it

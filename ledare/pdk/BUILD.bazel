@@ -512,7 +512,7 @@ proto_library(
 )
 
 # The PDK's sign-off answers in Rust, which sign-off's checks read as they
-# move (proposals/layout_in_rust.md, step 14a).
+# move (proposals/done/layout_in_rust.md, step 14a).
 buffa_rust_library(
     name = "signoff_rust_proto",
     proto = ":signoff_proto",

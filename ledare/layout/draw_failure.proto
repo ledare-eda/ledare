@@ -5,7 +5,7 @@
 // parts and reads no words. The program prints its words for people as
 // before; this is what a program reads. In the package's root, as the
 // program that writes it, draw/'s, and the drawers that read it, drawers/'s,
-// both depend on it (proposals/layout_in_rust.md, step 7c-1; Sol's review of
+// both depend on it (proposals/done/layout_in_rust.md, step 7c-1; Sol's review of
 // !1379).
 
 syntax = "proto3";
@@ -48,7 +48,7 @@ message DrawFailure {
   // diagram's names (draw/failure_words.rs), what they were made from, so
   // that a caller reads the lowering's failure as the Python's drawing raised
   // it (lowered.py's `_failed`), each part apart; unset of any other failure
-  // (proposals/layout_in_rust.md, step 8's follow-ups, "The tests of the
+  // (proposals/done/layout_in_rust.md, step 8's follow-ups, "The tests of the
   // Python drawing's own state"). The lowering's failure, as a result gives
   // one: a conflict as the room's request asks of it, of no kind and no
   // notes (`ConstraintError.of`), or on gaps that may widen led by what no

@@ -569,7 +569,7 @@ fn a_solution_past_a_double_is_infinite_where_it_is() {
 
 /// Whether each of `found`'s figures is within 1e-7 of the largest of the
 /// exact ones, or no farther from its exact figure than mirror.py's, the
-/// MR's tolerance (proposals/layout_in_rust.md, 16h-2).
+/// MR's tolerance (proposals/done/layout_in_rust.md, 16h-2).
 fn within(found: &[f64], base: &[f64], exact: &[f64]) -> bool {
     let largest = exact.iter().fold(0.0f64, |m, x| m.max(x.abs()));
     found.len() == exact.len()

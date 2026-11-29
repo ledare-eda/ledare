@@ -33,7 +33,7 @@
 //! the golden file as Python's `read_text` reads it.
 //! block_golden.py's drawing half, `--layout` with its parameters, changes
 //! and children's layouts, draws in its process and stays Python, for the
-//! size variants' tests (proposals/layout_in_rust.md, step 12c): given them,
+//! size variants' tests (proposals/done/layout_in_rust.md, step 12c): given them,
 //! this refuses them, and takes what it drew by `--entries`.
 
 use std::ffi::{OsStr, OsString};

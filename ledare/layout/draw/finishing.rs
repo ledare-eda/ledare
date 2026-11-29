@@ -1,4 +1,4 @@
-//! The drawing program's `finish` (proposals/layout_in_rust.md, step 6d):
+//! The drawing program's `finish` (proposals/done/layout_in_rust.md, step 6d):
 //! `Layout.finish`'s checks over step 5's state, in the order of its crate
 //! (`finish_order`), each the Python's `_Finishing`'s step, its own code
 //! for it, on the drawn cell and the cells that it places, as the program

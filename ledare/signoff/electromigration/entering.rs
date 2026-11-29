@@ -1,6 +1,6 @@
 //! Where each device of a block lets its terminals' currents into its
 //! cell's nets (entering.py's `inlets_of`), found once, as the Python found
-//! it, in its order (proposals/layout_in_rust.md, step 16g): a MOSFET's by
+//! it, in its order (proposals/done/layout_in_rust.md, step 16g): a MOSFET's by
 //! its fingers, at their sources and drains, at the poly over their
 //! channels and at the tap of its bulk's net nearest each; a resistor's by
 //! its strips, at their heads, and its body's at the tap nearest each; a

@@ -1,6 +1,6 @@
 //! Next 35 cells, `most_gap` and `unordered` tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E4;
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 //!
 //! All 34 lowering cases send their requests exclusively through production
 //! `draw_lowering::lowered`, which E4's parity gate held at its merge; the 1

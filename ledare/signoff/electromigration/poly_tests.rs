@@ -459,7 +459,7 @@ fn feeds_that_overflow_before_they_cancel() {
 }
 
 // What poly_test.py's PolyTest held poly.py's `measure_poly_entering` to,
-// of cells of its own, through the extension (proposals/layout_in_rust.md,
+// of cells of its own, through the extension (proposals/done/layout_in_rust.md,
 // step 16j): the crate's own. Its drawn cells' cases are poly_currents.rs's
 // tests', and check_tests.rs's of a gate's faces.
 

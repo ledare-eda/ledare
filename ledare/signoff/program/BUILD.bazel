@@ -7,7 +7,7 @@ package(default_visibility = ["//ledare:users"])
 
 # The sign-off checks' program in Rust (program.rs), which writes a
 # layout's sign-off report, and a circuit's alone, as main.py wrote them
-# (proposals/layout_in_rust.md, step 15g6).
+# (proposals/done/layout_in_rust.md, step 15g6).
 rust_library(
     name = "program_rust",
     srcs = [

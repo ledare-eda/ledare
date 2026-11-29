@@ -2,7 +2,7 @@
 drawing program as a process, a test-only data dependency
 (`//ledare/layout/draw:draw_for_tests`), and nothing of the package depends
 on anything else of ledare/layout/draw, through any attribute, a static
-link and a build's tool among them (proposals/layout_in_rust.md, "Its
+link and a build's tool among them (proposals/done/layout_in_rust.md, "Its
 rules", 4)."""
 
 visibility("private")
@@ -111,5 +111,5 @@ def draw_dependency_tests(name):
         size = "small",
         others = sorted([":" + r["name"] for r in rules if not r["kind"].endswith("_test")]),
         tests = sorted([":" + r["name"] for r in rules if r["kind"].endswith("_test")]),
-        why = "stick/cases' tests may run the drawing program as a process, a test-only data dependency (//ledare/layout/draw:draw_for_tests), but nothing of the package links or carries anything else of ledare/layout/draw, through any attribute (proposals/layout_in_rust.md, \"Its rules\", 4)",
+        why = "stick/cases' tests may run the drawing program as a process, a test-only data dependency (//ledare/layout/draw:draw_for_tests), but nothing of the package links or carries anything else of ledare/layout/draw, through any attribute (proposals/done/layout_in_rust.md, \"Its rules\", 4)",
     )

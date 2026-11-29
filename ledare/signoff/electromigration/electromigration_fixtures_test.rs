@@ -6,7 +6,7 @@
 //! (check.rs), which the check's program reports as `steering` and
 //! `steered`, held to what check_test.py held them to through
 //! electromigration's extension before its functions went
-//! (proposals/layout_in_rust.md, step 16j).
+//! (proposals/done/layout_in_rust.md, step 16j).
 
 use circuit_rust_proto::ledare::{Package, device, module};
 use readings_rust_proto::ledare::PoolReadings;

@@ -1,6 +1,6 @@
 //! LVS of a block's layout against its schematic, as LVS's program runs it
 //! (lvs_main.rs), which lvs_check.py's `lvs_report`, mim_sizes.py and
-//! eda.py's extraction for LVS were (proposals/layout_in_rust.md, step
+//! eda.py's extraction for LVS were (proposals/done/layout_in_rust.md, step
 //! 11a): Magic's extraction of the GDS's top cell for LVS, its diodes'
 //! sizes made the netlists' (`extract`, `in_netlist_units`); netgen's
 //! comparison of it with the subcircuit of the cell's name in the

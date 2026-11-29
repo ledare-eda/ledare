@@ -1,6 +1,6 @@
 //! The resistor current test's verdict on its check's report, and its
 //! guideline's, the current that the PDK prefers, from the report alone
-//! (resistor_currents_reading.py; proposals/layout_in_rust.md, step 16i): its
+//! (resistor_currents_reading.py; proposals/done/layout_in_rust.md, step 16i): its
 //! target's opt-out (`judge`, through `pool_reading`), what kept the check
 //! from measuring, and each resistor over its figure against what the target
 //! lists (`known_problems`); and the report for people (`summary`). A judge's

@@ -1,5 +1,5 @@
 //! The source's distance to its taps (the source taps' Python's `sources`,
-//! `findings` and `held`) read of the cells' tree (proposals/layout_in_rust.md,
+//! `findings` and `held`) read of the cells' tree (proposals/done/layout_in_rust.md,
 //! step 15g5b): each of the top's own fingers whose source is off its body,
 //! by its region and the nearest tap of its region, against the least
 //! distance at which the rows stack a tap row beside its row, of the rows

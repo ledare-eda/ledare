@@ -10,7 +10,7 @@
 //!   `draw_lowering::applied::open_layers`, validates `fill_exclusions` via
 //!   `draw_lowering::applied::said`, and finishes through
 //!   `draw_finishing::checked` without rerunning row placement or routing
-//!   lowering (proposals/layout_in_rust.md, step 17).
+//!   lowering (proposals/done/layout_in_rust.md, step 17).
 //!
 //! Test-only binary for sign-off fixtures that place rows via
 //! `stick_declarations` -> `place_rows` -> `draw --placed`, and either read

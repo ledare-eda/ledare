@@ -1,7 +1,7 @@
 //! What a block's arguments say it takes of Ledare's estimates, its own
 //! figures for its devices' transients and the checks that its listings
 //! and its children's opt out of (`reading arguments`;
-//! proposals/layout_in_rust.md, step 16i-14), read as listing.py's
+//! proposals/done/layout_in_rust.md, step 16i-14), read as listing.py's
 //! `declined`, `overridden`, `transient_figures`, `listed` and
 //! `listed_children` read them, for the Python that reads them, the
 //! qualification table, the sweep and the children test, which run this

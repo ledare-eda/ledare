@@ -9,7 +9,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 package(default_visibility = ["//ledare:users"])
 
 # LVS of a block's layout against its schematic in Rust (lvs.rs,
-# proposals/layout_in_rust.md, step 11a): Magic's extraction for LVS, its
+# proposals/done/layout_in_rust.md, step 11a): Magic's extraction for LVS, its
 # diodes in the netlists' units, netgen's comparison, and the MIM
 # capacitors' sizes that LVS compares itself, as netgen's setups take the
 # MIM cells for black boxes; without the other checks' code or reports, so

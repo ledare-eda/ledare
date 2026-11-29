@@ -2,7 +2,7 @@
 // of the block's spec, which the pool's readings action writes, one file for
 // each check (ledare/signoff/pool_readings.py), and the check reads in place
 // of the pool and the spec (ledare/signoff/readings.py), as a sweep builds it
-// in process (proposals/layout_in_rust.md, step 16c). Each field names the
+// in process (proposals/done/layout_in_rust.md, step 16c). Each field names the
 // Python function whose result it holds; a check's file holds the fields that
 // it reads, the others empty. Every double is the value that the function
 // gives, written exactly.

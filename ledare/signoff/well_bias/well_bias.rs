@@ -4,7 +4,7 @@
 //! stated forward-biased junction's ring. The sign-off program runs it on a
 //! block's circuit, and on the second rings that its cells record
 //! (signoff/cells, `Cells::well_bias_rings`); its tests read this package's
-//! fixtures (well_bias_fixtures_test.rs; proposals/layout_in_rust.md, step
+//! fixtures (well_bias_fixtures_test.rs; proposals/done/layout_in_rust.md, step
 //! 15j).
 //!
 //! GF180MCU's LU.9 and LU.10 put n-well taps on the highest potential and the

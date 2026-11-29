@@ -1,6 +1,6 @@
 //! The matching check's reading of a cell, as its rules see it
 //! (matching_measures.py's `Measured`), of the cells' message as a tree
-//! (`cell_tree::Tree`), with no Python (proposals/layout_in_rust.md, step
+//! (`cell_tree::Tree`), with no Python (proposals/done/layout_in_rust.md, step
 //! 16g): its fingers (the crate `tree_fingers`), its resistors' strips and
 //! capacitors' plates where the PDK's layout rules are given (the sign-off
 //! cells' `passive_units_of`), its dummies, its shapes by kind, each

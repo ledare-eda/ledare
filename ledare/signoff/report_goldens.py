@@ -10,7 +10,7 @@ reports `testdata/<check>_pool_reports_golden.txtpb`
 change of what the program writes of the check fails the test with the two
 files' differences; run with `--update` through `bazel run`, it writes the
 golden file into the source tree, which the MR then shows as a diff
-(proposals/layout_in_rust.md, steps 15j and 16j).
+(proposals/done/layout_in_rust.md, steps 15j and 16j).
 
 The reports are sign-off reports unless a type is given for their hazards:
 a pool check's report is named `<fixture>:<hazard>`, as check_fixtures.bzl

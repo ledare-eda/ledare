@@ -2,7 +2,7 @@
 to them (draw_runs.py), each run held to its recorded expectation
 (draw_expected.py, draw_test_expected.txtpb), which the comparison with the
 Python's drawing step held alike of it until that step went
-(proposals/layout_in_rust.md, "draw_test, as recorded expectations"): what it
+(proposals/done/layout_in_rust.md, "draw_test, as recorded expectations"): what it
 reads of its arguments and inputs, a diagram's and a script's, a block's and
 a subcell's, its children's cells and its subcells, and each refusal, its
 exit status and its whole output, or of a traceback its class, the input
@@ -2834,7 +2834,7 @@ class LoweringTest(_Expected):
         # Each said whole after the drawing step's whole banner, of its
         # diagram, the pinned gap's and the one whose room is found at once:
         # what room_test held of stick_layout's `main`, of a limit met
-        # finding the room, until step 8c-2 of proposals/layout_in_rust.md,
+        # finding the room, until step 8c-2 of proposals/done/layout_in_rust.md,
         # as stick/cases may not depend on draw/; and that limit, which
         # names its pairs, located at the diagram's places.
         for name, said in words.items():
@@ -4509,7 +4509,7 @@ class SubcellDrawingTest(_Expected):
     ledare/layout/stick's fixtures: its part, "half", owns the transistor
     M1, and the ports that it names cross its cut (moved from stick's
     diagram_test, which drew it by the Python's drawing step, at 3c-3 of
-    proposals/layout_in_rust.md's follow-ups): it reads none of the block's
+    proposals/done/layout_in_rust.md's follow-ups): it reads none of the block's
     pins' places nor its edges, and exports against its part's ports."""
 
     def setUp(self) -> None:

@@ -4,7 +4,7 @@ load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TE
 load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_test")
 
 # The lowering's program, last of its directories (directories.bzl;
-# proposals/layout_in_rust.md, step 9): the realization, the assembly and
+# proposals/done/layout_in_rust.md, step 9): the realization, the assembly and
 # the passes in their order, and the binaries, `lower`, which the drawing
 # runs on each request, and `array_conformance`, which checks the arrays'
 # rule against the decks.

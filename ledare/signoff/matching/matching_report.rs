@@ -1,6 +1,6 @@
 //! The matching check's program, of a block's
 //! `:<block>_<pdk>_matching_report` action (ledare/ledare.bzl), which
-//! matching.py's `report` command was (proposals/layout_in_rust.md, step
+//! matching.py's `report` command was (proposals/done/layout_in_rust.md, step
 //! 16g):
 //!
 //!     matching_report report --pdk=<pdk> --descriptor=<path>

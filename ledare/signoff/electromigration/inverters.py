@@ -12,7 +12,7 @@ column above its hottest and the MIM top plate's figures
 (`estimated_column`, `estimated_plate`). A library of its own, apart from
 testing.py, which holds the electromigration check's verdict (`judge`),
 so that a fixtures' generator, an action's program, may draw them
-(proposals/layout_in_rust.md, step 16j); testing.py gives them too."""
+(proposals/done/layout_in_rust.md, step 16j); testing.py gives them too."""
 
 from __future__ import annotations
 

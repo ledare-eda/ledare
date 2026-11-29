@@ -1,7 +1,7 @@
 """The sign-off checks of a layout's cells and circuit, and of a circuit
 alone, measured by the action's program, `signoff` in Rust
 (signoff/program), run as a process on files (`programs.run`), for the
-checks' tests and the sweep (proposals/layout_in_rust.md, step 15g6b): the
+checks' tests and the sweep (proposals/done/layout_in_rust.md, step 15g6b): the
 same report as the action writes, by the answers that a caller gives, by
 default the PDK's whole catalogue with Ledare's estimates filled in, as the
 action's answers file holds it (`checked_answers`). The fill stays Python

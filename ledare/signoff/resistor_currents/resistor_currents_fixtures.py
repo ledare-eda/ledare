@@ -1,5 +1,5 @@
 """The resistor currents' fixtures (fixture_files.py,
-proposals/layout_in_rust.md, step 16j): the readings of the loaded inverter
+proposals/done/layout_in_rust.md, step 16j): the readings of the loaded inverter
 on gf180mcuD (signoff/testing.py) and of a block without a resistor, and
 the PDK's sign-off file that they are measured by, as
 resistor_currents_test.py measured them in process before the check's

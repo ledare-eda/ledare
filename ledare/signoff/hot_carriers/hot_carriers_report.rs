@@ -1,6 +1,6 @@
 //! The hot carrier check's program, of a block's
 //! `:<block>_<pdk>_hot_carriers_report` action (ledare/ledare.bzl), which
-//! hot_carriers_main.py was (proposals/layout_in_rust.md, step 16f), its
+//! hot_carriers_main.py was (proposals/done/layout_in_rust.md, step 16f), its
 //! Python's command line, pool.py's `main` with the check's own readings:
 //!
 //!     hot_carriers_report report --circuit=<path> --pdk=gf180mcuD

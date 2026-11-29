@@ -11,7 +11,7 @@
 //!
 //! Every name, count, order, limit's expression and refusal is the one that
 //! mirror.py's comparison of the groups gave, which this crate replaced
-//! (proposals/layout_in_rust.md, step 16h); the potentials are solved
+//! (proposals/done/layout_in_rust.md, step 16h); the potentials are solved
 //! (`networks`), on sign-off's sparse LU, and their means are NumPy's
 //! (`signoff_numpy::sum`).
 //!

@@ -1,7 +1,7 @@
 // What Python holds that the voltage check's crate copies, as the build
 // writes it of Python (voltages_constants.py), which a Rust test holds the
 // crate's constants to (voltages_fixtures_test.rs), so that an edit of
-// either side fails there (proposals/layout_in_rust.md, step 16j: the test
+// either side fails there (proposals/done/layout_in_rust.md, step 16j: the test
 // that the binding's constants are Python's, which the binding went with).
 
 syntax = "proto3";

@@ -4,7 +4,7 @@
 //! `draw_lowering::lowered`, `draw_lowering::applied::applied`, and
 //! `draw_finishing::checked` (moved from
 //! `ledare/layout/stated_techniques_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17).
+//! `docs/proposals/done/layout_in_rust.md` step 17).
 
 use std::convert::Infallible;
 use std::path::PathBuf;

@@ -1,6 +1,6 @@
 //! The verdicts and words of the tests whose verdicts read the PDK's
 //! sign-off answers, as answers_reading.py judged and wrote them
-//! (proposals/layout_in_rust.md, step 16i): DRC's, which tells a hazard's
+//! (proposals/done/layout_in_rust.md, step 16i): DRC's, which tells a hazard's
 //! rules from DRC's own by the PDK's answers (`drc_finding`,
 //! `drc_findings`, `drc_problems`, `describe_drc_rule`,
 //! `describe_antenna`), and the sign-off checks' (`describe_finding`,

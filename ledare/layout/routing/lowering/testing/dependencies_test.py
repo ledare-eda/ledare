@@ -1,5 +1,5 @@
 """A lowering directory depends on nothing that its order places after it
-(directories.bzl; proposals/layout_in_rust.md, "Its rules", 1): its crates,
+(directories.bzl; proposals/done/layout_in_rust.md, "Its rules", 1): its crates,
 binaries and C++ libraries, all their dependencies, and its tests, what
 they name through the directory's own targets, to the first target beyond
 it, depend on no lowering directory after it, nothing of

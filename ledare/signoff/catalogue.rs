@@ -1,5 +1,5 @@
 //! The hazards of a PDK's catalogue (`Signoff` in ledare/pdk/signoff.proto)
-//! judged, as catalogue.py judged them (proposals/layout_in_rust.md, step
+//! judged, as catalogue.py judged them (proposals/done/layout_in_rust.md, step
 //! 16i): the hazards that the catalogue answers by a deck (`decked`), the
 //! rules that an answer claims (`claims`), and what a catalogue leaves
 //! unanswered (`unanswered`), which signoff/pdk_catalogues_test.rs holds

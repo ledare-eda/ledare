@@ -1,7 +1,7 @@
 //! The foundry's fill kept out of a cell's MIM capacitors and of the areas
 //! that its block states fill-sensitive, and out of nothing else, which
 //! fill/fill_exclusion.py calls through ledare.layout._core for
-//! `Layout.finish` (proposals/layout_in_rust.md, step 3;
+//! `Layout.finish` (proposals/done/layout_in_rust.md, step 3;
 //! decisions/layout_library.md, "A block states where the foundry's fill is
 //! kept out, ...").
 //!

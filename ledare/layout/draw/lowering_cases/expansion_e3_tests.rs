@@ -1,6 +1,6 @@
 //! Tests for the next 39 order, symmetry, image-gap and statement cases ported
 //! from `ledare/layout/stick/expansion/lowered_test.py` (MR E3;
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 
 use expansion_cases::expansion_e3;
 

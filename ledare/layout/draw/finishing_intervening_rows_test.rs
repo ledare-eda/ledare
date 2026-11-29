@@ -1,6 +1,6 @@
 //! Intervening-row checks in `draw_finishing::checked` on real placed rows
 //! (moved from `ledare/layout/intervening_rows_test.py`'s `FinishTest`,
-//! `docs/proposals/layout_in_rust.md` step 17):
+//! `docs/proposals/done/layout_in_rust.md` step 17):
 //!
 //! - an NMOS input near an 85 um MIM capacitor, turned either way (`sd="up"`,
 //!   `sd="down"`) and mirrored (`MN | MN`), is refused with `(DCF.11b)` naming

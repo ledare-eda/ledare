@@ -1,7 +1,7 @@
 //! The high-voltage wells' check on its fixtures
 //! (high_voltage_wells_fixtures.py), held to what high_voltage_wells_test.py
 //! held the check to in process before its Python was deleted
-//! (proposals/layout_in_rust.md, step 16j): the wells of cells that Ledare
+//! (proposals/done/layout_in_rust.md, step 16j): the wells of cells that Ledare
 //! draws, found as the check's program finds them in the layout action's
 //! library (the crate's `Library`), each on the net that its taps tie it to,
 //! a finished well that no tap ties though its drawing named a net, and the

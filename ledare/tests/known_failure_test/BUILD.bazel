@@ -1178,7 +1178,7 @@ layout_action_test(
 
 # The symmetry check's readings, a build action of the block's code that
 # reads the extracted netlist, the spec and the calibration's pool, and its
-# report, which reads the readings alone (proposals/layout_in_rust.md, step
+# report, which reads the readings alone (proposals/done/layout_in_rust.md, step
 # 16c).
 layout_action_test(
     name = "mismatched_symmetry_report_test",

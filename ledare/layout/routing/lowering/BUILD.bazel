@@ -558,7 +558,7 @@ py_library(
 )
 
 # The routing's cases that the Python's tests lowered through lowered.py,
-# built in Rust (cases/cases.rs; proposals/layout_in_rust.md, step 17): each
+# built in Rust (cases/cases.rs; proposals/done/layout_in_rust.md, step 17): each
 # case's requests, in the order that its Python test made them, of the same
 # inputs. A test's library, which no action's program links, beside the
 # Python as the lowering's package's own, as no directory of the lowering

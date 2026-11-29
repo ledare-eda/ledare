@@ -1,5 +1,5 @@
 """The parity of external SPICE's grammar in Rust with external_spice.py's
-(proposals/layout_in_rust.md, step 11b): on each extraction, its extracted
+(proposals/done/layout_in_rust.md, step 11b): on each extraction, its extracted
 netlist and mutations of it parsed by both, with and without the names that
 Magic makes up, and its values read by both, with its PDK's vocabulary
 (ledare/circuit/external_spice_parity.py), which fails on a difference.

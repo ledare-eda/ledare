@@ -833,7 +833,7 @@ _LISTING = {
 
 # Per-method visit inventory (44 methods, 15,246,640 calls). Every path
 # retains its count from before `Rect`'s and `Transform`'s copies went, with
-# the types (proposals/layout_in_rust.md, step 2).
+# the types (proposals/done/layout_in_rust.md, step 2).
 VISITS = {
     "spacing::Obstacle::clears": 5_062_176,
     "joined::Shape::key_order": 20_736,

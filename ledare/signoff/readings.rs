@@ -1,6 +1,6 @@
 //! What a check that reads the electromigration check's pool reads of it and
 //! of the block's spec, its readings (readings.proto's `PoolReadings`), as
-//! readings.py's `Readings` reads them, in Rust (proposals/layout_in_rust.md,
+//! readings.py's `Readings` reads them, in Rust (proposals/done/layout_in_rust.md,
 //! step 16d): the crate `signoff_readings`, which the checks' crates that
 //! move from Python read, the voltage check's first. What the spec declares
 //! and refuses; the conditions of its use, held to the check's limits

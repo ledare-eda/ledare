@@ -1,6 +1,6 @@
 //! Checks that a layout's shapes connect as their nets say, of
 //! connectivity.py, which calls them through ledare.layout._core for
-//! `Layout.finish` (proposals/layout_in_rust.md, step 3).
+//! `Layout.finish` (proposals/done/layout_in_rust.md, step 3).
 //!
 //! Every shape on a conductor belongs to a net. Shapes on one layer that
 //! touch are connected, and a cut (contact or via) connects the conductors

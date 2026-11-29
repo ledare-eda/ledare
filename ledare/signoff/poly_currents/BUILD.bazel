@@ -37,7 +37,7 @@ buffa_rust_library(
 # check's pool simulates, poly meshed in each net's network by the poly
 # checks' crate (electromigration/poly.rs): the current per um of a run's
 # width, and the guideline beside it, the width of a run whose drop is
-# critical (proposals/layout_in_rust.md, step 16g).
+# critical (proposals/done/layout_in_rust.md, step 16g).
 rust_library(
     name = "poly_currents_rust",
     srcs = [
@@ -171,7 +171,7 @@ py_library(
 )
 
 # The poly checks' tests' verdict in Rust, the crate `poly_currents_reading`
-# (poly_currents_reading.rs), a judge's (proposals/layout_in_rust.md, step
+# (poly_currents_reading.rs), a judge's (proposals/done/layout_in_rust.md, step
 # 16i), which marks a report as the verdict sees it, for a caller in Rust
 # too, the sign-off table's. It orders a net's runs by CPython's list sort,
 # the voltage judge's (`voltages_reading::python_sort`).

@@ -1,6 +1,6 @@
 //! The MIM capacitors and resistors that a layout draws turned a quarter, and
 //! what LVS and the extraction make of them, which turned.py calls through
-//! ledare.layout._core (proposals/layout_in_rust.md, step 3;
+//! ledare.layout._core (proposals/done/layout_in_rust.md, step 3;
 //! decisions/layout_library.md, "A cell records each MIM capacitor and
 //! resistor that it turns a quarter, ..."; turned.py's docstring says why
 //! each is read so).

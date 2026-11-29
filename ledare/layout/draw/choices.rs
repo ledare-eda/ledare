@@ -1,6 +1,6 @@
 //! What a stick diagram's lowering chose, in the diagram's names, as the
 //! drawing step writes it beside the cell (`--choices`;
-//! proposals/layout_in_rust.md, step 6d-4c): diagram_choices.py's
+//! proposals/done/layout_in_rust.md, step 6d-4c): diagram_choices.py's
 //! `reported`, each of the lowering's records of its open choices with
 //! each name in it at its place in the diagram, as the expansion's
 //! provenance and index place the graph's names, the rows' objects and the

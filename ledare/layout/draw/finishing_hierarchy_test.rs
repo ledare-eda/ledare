@@ -1,7 +1,7 @@
 //! Tests `draw_finishing::cells::flat_by_instance` and end-to-end production
 //! `pass_through` pin copying on scoped shapes (moved from
 //! `ledare/layout/hierarchy_test.py`'s `OwnShapesByDrawingTest`,
-//! `docs/proposals/layout_in_rust.md` step 17):
+//! `docs/proposals/done/layout_in_rust.md` step 17):
 //!
 //! - a cell's own shape with `scope = ""` stands at `""`, while a shape
 //!   carrying `scope = "X1"` stands at `"X1"`;

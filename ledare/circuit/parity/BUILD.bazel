@@ -301,5 +301,5 @@ no_target_test(
         "ledare/signoff",
     ],
     programs = circuit_crates(),
-    why = "ledare/circuit is below ledare/layout and ledare/signoff, which read it (proposals/layout_in_rust.md, \"Where today's files go\")",
+    why = "ledare/circuit is below ledare/layout and ledare/signoff, which read it (proposals/done/layout_in_rust.md, \"Where today's files go\")",
 )

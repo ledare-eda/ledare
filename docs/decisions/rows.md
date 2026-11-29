@@ -1145,8 +1145,8 @@ records of the rows in Rust, its crate `signoff_cells` calling the crate's
 `building::redrawn`, `building::shifted`, `rings::recorded` and
 `stacking::least_gap` itself (signoff/cells/sources.rs), and redrawing.py, their
 Python wrappers, serves only mos_test since step 15j deleted source_taps.py,
-until proposals/layout_in_rust.md's follow-up removes it; the stacking and the
-rows' taps have no Python, as the placement calls them whole. native.py also
+until proposals/done/layout_in_rust.md's follow-up removes it; the stacking and
+the rows' taps have no Python, as the placement calls them whole. native.py also
 holds the transistor row as planned, `MosRow`, a value in both languages
 (layout_library.md, "A value type's data may be in both languages, ..."), and
 rows/testing.py the tests' seams (`place`, `place_frames`, `parse_row`). The
@@ -1300,7 +1300,7 @@ serves Python's and Stick's errors too).
 the type that Python took, an unset one its default, refused otherwise in
 rows/from_message.py's words and order.** The rows step (rows/placing.rs) reads
 Stick's front end's message so before it places the rows, and so does the
-drawing program (proposals/layout_in_rust.md, step 6), by the same crate
+drawing program (proposals/done/layout_in_rust.md, step 6), by the same crate
 (`rows_placing`, draw/draw_rows.rs), before it places them again. Its order is
 from_message.py's: the gaps between the frames first; then one frame of no name,
 `place_rows`'s, its rows each read and then made by its constructor's checks,
