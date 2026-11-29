@@ -51,10 +51,11 @@ techniques.py's `cleared_rows`, in the crate `statements` (`state_problem` and
 `cleared_rows`, state.rs), which `Layout.state` and `Snapshot.state` called
 through `_core` until step 17, on what the check reads of the layout as data,
 the circuit's package and module, the rules, the rows' names, frames and kinds,
-and on the circuit's symmetry, `circuit::symmetry::partial`'s. Now
-`uncleared_rows` reaches `statements::cleared_rows` through `_core`, and the
-drawing program and the host validate statements through `statements::stating`
-and its variants (`stating_but_images`).
+and on the circuit's symmetry, `circuit::symmetry::partial`'s. Now the crate
+`techniques`' `uncleared_rows`, which `finish` runs, calls
+`statements::cleared_rows`, and the drawing program and the host validate
+statements through `statements::stating` and its variants
+(`stating_but_images`).
 
 Then `geometry`'s values, `Rect` and `Transform`, and `cell`'s `Shape` and `Pin`
 (proposals/done/layout_in_rust.md, step 2): they are the extension's types,

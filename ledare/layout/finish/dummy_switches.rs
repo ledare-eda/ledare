@@ -1,6 +1,6 @@
 //! The check that the dummy switches that a cell's schematic states stand
 //! beside their switches (`stray_dummy_switches`; techniques.py's
-//! docstring says what it checks and why): each group of a dummy's
+//! docstring at 1f13ff108 says what it checks and why): each group of a dummy's
 //! fingers joined one to the next by diffusion of its node (`groups`) has
 //! a finger beside one of its switch's, with diffusion of the node between
 //! them (`joined`).
@@ -159,7 +159,7 @@ fn groups(ordered: &[Rect], node: &Node) -> Vec<Vec<usize>> {
 }
 
 /// How the dummy switches `statements` stand apart from their switches,
-/// from the cell's own `shapes` (`stray_dummy_switches`; see techniques.py):
+/// from the cell's own `shapes` (`stray_dummy_switches`; see techniques.py at 1f13ff108):
 /// each group of a dummy's fingers beside no finger of its switch, with
 /// diffusion of the node between them, and a dummy or a switch with no
 /// fingers in the cell. The fingers are the channels of each device of

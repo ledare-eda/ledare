@@ -1036,7 +1036,7 @@ rust_test(
 # `unmarked_sharing`, `stray_dummy_switches`) through `rows_placing::placement`,
 # `draw_rows::placed`, `rows::declarations::parse_row`, and
 # `draw_finishing::checked` (moved from ledare/layout/techniques_test.py's
-# `DummiesTest` finish tests, `DummySwitchesTest`, and `MarksTest`).
+# `DummiesTest`, `DummySwitchesTest`, and `MarksTest`).
 rust_test(
     name = "draw_techniques_test",
     size = "small",
@@ -1713,6 +1713,7 @@ rust_test(
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
     ],
     env = {
         "CHECK_PLACED_ROWS": "$(rlocationpath :check_placed_rows)",
@@ -1720,12 +1721,14 @@ rust_test(
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "PLACE_ROWS": "$(rlocationpath //ledare/layout/rows:place_rows)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
         "STICK_DECLARATIONS": "$(rlocationpath //ledare/layout/stick:stick_declarations)",
     },
     deps = [
         ":draw_placed_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",

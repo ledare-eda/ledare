@@ -421,8 +421,8 @@ rust_test(
     ],
 )
 
-# The checks of the techniques that a cell's rows state, of techniques.py,
-# which `Layout.finish` runs on every cell with rows: the rows' dummies,
+# The checks of the techniques that a cell's rows state, which `finish`
+# runs on every cell with rows: the rows' dummies,
 # butted taps and marks, found by their bands of diffusion and taps; and
 # the metal that a cell's statements state, rows kept clear, nets kept apart
 # and wires drawn wide (stated_metal.rs), which read the statements' crate,
@@ -464,9 +464,9 @@ rust_library(
     ],
 )
 
-# Each refusal and corner of techniques.py's Python on the same rows and
-# metal, in its words, on each PDK's rules; techniques_test.py,
-# stated_techniques_test.py and `finish` test the calls from Python.
+# Each refusal and corner of techniques.py's old Python on the same rows
+# and metal, in its words, on each PDK's rules; //ledare/layout/draw's
+# tests hold `finish`'s calls on placed and drawn rows.
 rust_test(
     name = "techniques_rust_test",
     size = "small",

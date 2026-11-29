@@ -1,5 +1,5 @@
 //! The checks of the metal that a cell's statements state, the stated
-//! metal (techniques.py's docstrings say what each checks and why): rows
+//! metal (techniques.py's docstrings at 1f13ff108 say what each checks and why): rows
 //! kept clear of other nets' metal (`uncleared_rows`), nets kept apart
 //! (`unspaced_nets`) and nets' wires drawn wide (`narrow_wires`), with the
 //! kind of a row's declaration that the statements' checks read
@@ -143,7 +143,7 @@ pub enum Part {
 /// the top down), break `statements`: for each, the nets that aren't its
 /// rows' own whose `metal` on any of `layers` crosses its span; or the
 /// rows that it can't name, as the statements' `cleared_rows` words it
-/// after the statement's own (`uncleared_rows`; see techniques.py). The
+/// after the statement's own (`uncleared_rows`; see techniques.py at 1f13ff108). The
 /// rows are found in `shapes`, the cell's own, of which their layers and
 /// rectangles are read alone. Each problem is its parts (`Part`).
 /// `words(k, how)` asks statement `k`'s words where and as the Python read
@@ -310,7 +310,7 @@ fn of_nets<'a>(
 /// How the cell's `shapes` break `statements`, each of nets kept apart:
 /// on each metal from "m2" up, every shape of a net of one set at least
 /// `times` the layer's least spacing from every shape of a net of the
-/// other (`unspaced_nets`; see techniques.py). `words(k)` gives statement
+/// other (`unspaced_nets`; see techniques.py at 1f13ff108). `words(k)` gives statement
 /// `k`'s words.
 pub fn unspaced_nets<E>(
     tech: &Tech,
@@ -622,7 +622,7 @@ fn array_pad<E>(
 /// How the cell's `shapes` break `statements`, each of nets' wires drawn
 /// wide: on each metal from "m2" up, or each that a statement names, each
 /// wire of a stated net `nm` wide or wider, a pad none (`narrow_wires`;
-/// see techniques.py). `words(k)` gives statement `k`'s words, and
+/// see techniques.py at 1f13ff108). `words(k)` gives statement `k`'s words, and
 /// `checked(k)` raises where statement `k` fails its own check, which the
 /// Python's `sized_layers` read it by, as the statements' typed record, as
 /// each statement's turn comes.

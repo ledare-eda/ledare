@@ -4,8 +4,7 @@
 //! reaches: each statement's words asked only where a problem names it, a
 //! layer that isn't a metal, an edge past 64 bits, the kinds of the rows'
 //! declarations, and the grid's reads, counted, of many shapes.
-//! stated_techniques_test.py and techniques_test.py test the calls from
-//! Python.
+//! draw_stated_techniques_test tests them through `finish`.
 
 use std::cell::Cell as Counted;
 use std::convert::Infallible;
@@ -3564,4 +3563,55 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             answer: Ok(&[]),
         },
     ]
+}
+
+#[test]
+fn a_pad_at_the_matched_figure_is_a_pad_and_past_it_a_wire() {
+    // The old techniques_test.py's `ArrayPadTest`: a width's check counts metal no
+    // bigger than an array's cuts and the PDK's figure for a matched
+    // device's cuts, 0.12 um, as their pad, not a wire; metal past it is a
+    // wire.
+    let tech = tech("gf180mcuD");
+    let metal_of = |layer: &'static str, rect: Rect| Metal {
+        layer,
+        rect,
+        net: "n",
+        relaxed_strip: false,
+        layer_read: true,
+        net_read: true,
+    };
+    let cuts = [
+        metal_of("via1", Rect::new(0, 0, 260, 260)),
+        metal_of("via1", Rect::new(520, 0, 780, 260)),
+    ];
+    let words = r#"width("n", 1000, layers="m2")"#;
+    let found = |grown: i64| {
+        let mut shapes = cuts.to_vec();
+        shapes.push(metal_of(
+            "m2",
+            Rect::new(-grown, -grown, 780 + grown, 260 + grown),
+        ));
+        let statement = Widened {
+            nets: vec!["n".to_owned()],
+            nm: 1000,
+            layers: vec!["m2".to_owned()],
+        };
+        narrow_wires(&tech, &shapes, &[statement], &mut |_| Ok(()), &mut |_| {
+            Ok::<_, Infallible>(words.to_owned())
+        })
+        .expect("no refusal")
+    };
+    // At the figure, the pad of its cuts, so that the net has no wire on m2
+    // for the width to size.
+    assert_eq!(
+        found(120),
+        vec![format!("{words}: n has no wire on m2 to size")]
+    );
+    // Past it, a wire, 0.52 um wide.
+    assert_eq!(
+        found(130),
+        vec![format!(
+            "{words}: n's m2 at (-0.13, -0.13)-(0.91, 0.39) um is 0.52 um wide, less than 1 um"
+        )]
+    );
 }

@@ -7490,18 +7490,19 @@ the rest of it, which connectivity alone would pass. A tap of another type is
 counted, and leaves the ring open of the right one. The checks that find the
 rows by their bands of diffusion and taps read the cell without the ring's
 columns, which span its rows (`techniques::rings::without_columns`, held by
-`layout/finish/rings_tests.rs`). `techniques_test`'s rings, NMOS and PMOS, pass,
-and fall short with a column taken out, stopped short of a tap row, or drawn
-over with the other implant or an n-well, and with a column's metal beside the
-row taken out or cut below the ring's top tap, the cuts under it too, its tap
-closed. That a block rings its rows is its choice: DFM.9 orders layouts and
-avoids only a single tap, which the rows' tap rows, spanning the rows, never
-draw, so no check holds a row without a ring. *Rejected:* reading the ring from
-its declaration alone (a ring that routing or a shape drawn by hand broke would
-pass); paths between cells side by side only (they pass a ring whose pieces meet
-at a corner's point, which is no ring of diffusion); holding every device to a
-ring (DFM.9 asks for none, and a ring costs area that no spec rewards, as the
-blocks' measurements in proposals/done/pdk_rules.md, G6, show).
+`layout/finish/rings_tests.rs`). `check_placed_rows_test`'s rings
+(`layout/draw`), NMOS and PMOS, on both PDKs, pass, and fall short with a column
+taken out, stopped short of a tap row, or drawn over with the other implant or
+an n-well, and with a column's metal beside the row taken out or cut below the
+ring's top tap, the cuts under it too, its tap closed. That a block rings its
+rows is its choice: DFM.9 orders layouts and avoids only a single tap, which the
+rows' tap rows, spanning the rows, never draw, so no check holds a row without a
+ring. *Rejected:* reading the ring from its declaration alone (a ring that
+routing or a shape drawn by hand broke would pass); paths between cells side by
+side only (they pass a ring whose pieces meet at a corner's point, which is no
+ring of diffusion); holding every device to a ring (DFM.9 asks for none, and a
+ring costs area that no spec rewards, as the blocks' measurements in
+proposals/done/pdk_rules.md, G6, show).
 
 **A stated guard ring holds as many contacts as fit in each of its sides, its
 metal closed and as wide as the finished cell leaves room for, and leaves no

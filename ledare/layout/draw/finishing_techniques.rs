@@ -623,7 +623,7 @@ impl Finishing<'_, '_> {
     }
 
     /// How the guard rings differ, in `shapes`, from what their statements
-    /// state (`techniques.unringed`).
+    /// state (`techniques::rings::unringed`).
     fn unringed(&self, view: &RowsView, shapes: &[Flat]) -> Result<Vec<String>, Stop> {
         if view.placed.rings.is_empty() {
             return Ok(Vec::new());
@@ -832,7 +832,7 @@ impl Finishing<'_, '_> {
     }
 
     /// The spacings stated or kept, on the drawn metals from "m2" up
-    /// (`techniques.unspaced_nets`).
+    /// (`techniques::stated_metal::unspaced_nets`).
     fn spaced(&self) -> Result<Vec<String>, Stop> {
         let tech = &self.inputs.tech;
         let drawn = self.drawn_shapes()?;
@@ -862,7 +862,7 @@ impl Finishing<'_, '_> {
     }
 
     /// The widths stated or drawn, on the cell's own shapes
-    /// (`techniques.narrow_wires`).
+    /// (`techniques::stated_metal::narrow_wires`).
     fn widened(&self) -> Result<Vec<String>, Stop> {
         let tech = &self.inputs.tech;
         let widened: Vec<statements::Widened> = self

@@ -1,5 +1,5 @@
-//! The checks of native rows' guard rings (techniques.py's docstrings say
-//! what each checks and why): each ring's tap and metal closed around the
+//! The checks of native rows' guard rings (techniques.py's docstrings at
+//! 1f13ff108 say what each checks and why): each ring's tap and metal closed around the
 //! rows of transistors that it surrounds, its tap of their region's type
 //! (`unringed`), and the cell's shapes but for the rings' columns, which
 //! the checks that find the rows by their bands read (`without_columns`).
@@ -81,7 +81,7 @@ fn overlaps(rect: &Rect, found: &[Rect]) -> bool {
 
 /// How the guard rings `rings` of the native rows `rows` differ, in the
 /// cell's `shapes`, from what their statements state (`unringed`; see
-/// techniques.py). Read from the drawn tap and metal: a shape's layer and
+/// techniques.py at 1f13ff108). Read from the drawn tap and metal: a shape's layer and
 /// net compared with names alone, as the Python compared them, so that one
 /// that isn't read is of none. `shown(name)` gives a ring's or a row's name
 /// as Python's `repr` writes it; what it raises is the check's.

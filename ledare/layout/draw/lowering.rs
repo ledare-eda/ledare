@@ -879,7 +879,7 @@ fn declared_rows(declarations: &Declarations) -> HashMap<String, &DeclaredRow> {
 }
 
 /// The rows as placed, as the statements' checks read them: each its
-/// name, its frame's and its kind (techniques.py's `row_kind`).
+/// name, its frame's and its kind (`techniques::stated_metal::row_kind`).
 fn state_rows(drawing: &Drawing) -> Result<Vec<StateRow>, Failure> {
     use placement_rust_proto::ledare::rows::declared_row::Row as R;
     let placed = placed(drawing)?;

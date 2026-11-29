@@ -247,10 +247,12 @@ py_library(
     ],
 )
 
-# Checks of the techniques that a cell's native rows state, or that
-# authored routing states on them (Layout.state), from what was drawn: the
-# rows' dummies, shields, rows kept clear, nets kept a distance apart and
-# wires drawn wide.
+# The gates that a statement of the same metal reads of a cell's drawings
+# (`drawn_gates`, the crate `techniques`'), which subcells_test holds a
+# subcell's gates to, and the statements that callers import from here,
+# statements.py's, re-exported. The checks of the techniques that a cell's
+# rows state are the crate `techniques`' (//ledare/layout/finish), which
+# `finish` runs.
 py_library(
     name = "techniques",
     srcs = ["techniques.py"],
@@ -259,7 +261,6 @@ py_library(
         ":fingers",
         ":statements",
         "//ledare/layout/devices",
-        "//ledare/layout/rows:placement",
     ],
 )
 
@@ -1827,9 +1828,10 @@ py_test(
     ],
 )
 
-# Native row technique unit and PyO3 boundary tests (`techniques_test.py`).
-# The `Layout.finish` dummy checks, `DummySwitchesTest`, and `MarksTest`
-# live in `//ledare/layout/draw:draw_techniques_test`.
+# `drawn_gates`' boundary, and the rows' butted taps, shields and guard
+# rings as placed (`techniques_test.py`). The checks of the drawn cell are
+# tested in Rust: //ledare/layout/finish:techniques_rust_test, and on placed
+# rows //ledare/layout/draw:check_placed_rows_test and draw_techniques_test.
 py_test(
     name = "techniques_test",
     size = "small",

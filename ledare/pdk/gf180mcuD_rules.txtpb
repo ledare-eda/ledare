@@ -859,7 +859,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: no gate of the rows crosses a step: they share diffusion between groups of two finger widths only where a row\'s \"~\" marks them, stepped between their gates, a diffusion end\'s length from the wider and poly\'s space to diffusion from the narrower (`mos_row`), which Layout.finish checks (`techniques.unmarked_sharing`); a block\'s own `Layout.add` could draw otherwise"
+      answer: "Has: no gate of the rows crosses a step: they share diffusion between groups of two finger widths only where a row\'s \"~\" marks them, stepped between their gates, a diffusion end\'s length from the wider and poly\'s space to diffusion from the narrower (`mos_row`), which Layout.finish checks (`techniques::unmarked_sharing`); a block\'s own `Layout.add` could draw otherwise"
     }
     check {
       answer: "Has: the package guideline deck reports a COMP width step under a Poly2 gate or on its edge, the figure's step; it reports none past the gate, where the manual states no distance."
@@ -1182,7 +1182,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: where a row\'s \"~\" marks neighbours of two widths, their shared region steps a diffusion end\'s length (`Dimensions.end`, 0.44 um) from the wider gate, 10 % longer by default (tech.rs\'s `Tech::relaxed_step_end`, 0.44 um to 0.485 um on gf180mcuD), and poly\'s space to diffusion (PL.5b\'s 0.1 um, drawn at 0.11 um) from the narrower, the wider gate the further from the step, as the manual\'s layout c; Layout.finish checks both distances at the least (`techniques.unmarked_sharing`); `least_spaces(layers=\"diff\")`, stated before the rows, keeps a block\'s steps at the least with its reason, which the sign-off\'s \"Relaxed step gate end\" rates Not OK"
+      answer: "Has: where a row\'s \"~\" marks neighbours of two widths, their shared region steps a diffusion end\'s length (`Dimensions.end`, 0.44 um) from the wider gate, 10 % longer by default (tech.rs\'s `Tech::relaxed_step_end`, 0.44 um to 0.485 um on gf180mcuD), and poly\'s space to diffusion (PL.5b\'s 0.1 um, drawn at 0.11 um) from the narrower, the wider gate the further from the step, as the manual\'s layout c; Layout.finish checks both distances at the least (`techniques::unmarked_sharing`); `least_spaces(layers=\"diff\")`, stated before the rows, keeps a block\'s steps at the least with its reason, which the sign-off\'s \"Relaxed step gate end\" rates Not OK"
     }
     check {
       answer: "Has in part: the package guideline deck reports closer gate spacing at the wider active region for sheared and constant-width jogged gates on rectangular COMP. The package also reads the W1/W2 words as straight gate pairs across stepped COMP, including heads and both-edge steps, or one jogged pair across separate COMPs. Both axes are checked. The rows draw Ledare's farther-apart figure, the low end of the PDK's 5.3 item 2 range (`relaxed_step_percent`). The ledger records unpictured topologies."
@@ -10852,7 +10852,7 @@ rules {
     key: "drm_05_2.rst:81:prose"
     name: "other_gate_topologies"
     whole {
-      unchecked: "Held by construction: Ledare draws no branched gate, each gate a straight rectangle across its row\'s diffusion, and its rows draw every step of a run of several widths with the wider gate further from it, Ledare\'s figure, the low end of 5.3 item 2\'s range (tech.rs\'s `Tech::relaxed_step_end`; rows/building_tests.rs), so each pair of widths along the run stands as layout c; `Layout.finish` holds each step at the PDK\'s least (`techniques.unmarked_sharing`)."
+      unchecked: "Held by construction: Ledare draws no branched gate, each gate a straight rectangle across its row\'s diffusion, and its rows draw every step of a run of several widths with the wider gate further from it, Ledare\'s figure, the low end of 5.3 item 2\'s range (tech.rs\'s `Tech::relaxed_step_end`; rows/building_tests.rs), so each pair of widths along the run stands as layout c; `Layout.finish` holds each step at the PDK\'s least (`techniques::unmarked_sharing`)."
     }
   }
 }

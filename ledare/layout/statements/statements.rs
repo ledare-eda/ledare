@@ -91,7 +91,7 @@ pub const UNDER_COVERING: [&str; 3] = ["diff", "tap", "poly"];
 /// Whether a shape on `layer` of `net` counts over a matched member's
 /// gates (`counts_over_gate`): one predicate for the routing lowering's
 /// keep-off before its solve and at its drawing, and for `finish`'s check
-/// of the same metal (techniques.py's `covered_gates`). Under the same
+/// of the same metal (matched_gates.rs's `covered_gates`). Under the same
 /// metal, `own` None, every shape on a conductor of [`COVERING`], of any
 /// net, the members' own included, as the matching test's same metal reads
 /// them. Under no unrelated conductors, a shape of a net other than the

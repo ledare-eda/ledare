@@ -146,7 +146,7 @@ fn a_via_at_a_terminal_has_no_widths_array_there() {
 }
 
 /// How the cell's shapes break `stated`, as the check of the whole cell
-/// finds it (techniques.py's `narrow_wires`; draw/finishing_techniques.rs's
+/// finds it (stated_metal.rs's `narrow_wires`; draw/finishing_techniques.rs's
 /// `widened`, of this one statement): the shapes of the layers that it
 /// sizes and of the cuts that join them read.
 fn narrow_wires(shared: &Shared, stated: &Widened) -> Vec<String> {

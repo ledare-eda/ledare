@@ -1230,7 +1230,7 @@ To layout.md's "What the library decides" (deleted with the rows engine in
 | Stage | Time | What it gives |
 | -- | -- | -- |
 | Plan validation | milliseconds | each shield's and spacing's nets have columns; a shield's net is a supply or ground with a rail in each shielded column's extent; images |
-| `finish` (`techniques.py`), from the drawn cell | milliseconds | each column of a shielded net has `m3` of its shield a pitch to each side over its length; each spacing holds between the nets' `m3` shapes where they overlap in y |
+| `finish` (the crates `techniques` and `statements`), from the drawn cell | milliseconds | each column of a shielded net has `m3` of its shield a pitch to each side over its length; each spacing holds between the nets' `m3` shapes where they overlap in y |
 | `layout().coupling` after extraction | milliseconds, after extraction | each sensitive net's coupling, aggressor by aggressor, and the spec's weighted bound against regressions |
 | The spec's benches | minutes | the kickback (the double tail); a step's kick and settling (the mirror bank, step 6) |
 

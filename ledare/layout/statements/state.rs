@@ -6,8 +6,8 @@
 //! and techniques.py's `cleared_rows`, which `uncleared_rows` calls too,
 //! ported line by line, each with its Python's name without its leading
 //! `_`, which each function's documentation names, its checks in the
-//! Python's order, in its words. Python keeps no copy: techniques.py's
-//! `cleared_rows` calls this one.
+//! Python's order, in its words. Python keeps no copy, and since
+//! techniques.py's `cleared_rows` went, no Python calls it.
 //!
 //! [`state_problem`] takes what the Python read of the layout as data
 //! ([`Layout`]): the circuit's package and module, the rules, whether the
@@ -144,7 +144,7 @@ pub enum RowKind {
 }
 
 impl RowKind {
-    /// The kind that `word` names, as techniques.py's `row_kind` writes
+    /// The kind that `word` names, as stated_metal.rs's `row_kind` writes
     /// it; None of another word.
     pub fn named(word: &str) -> Option<RowKind> {
         Some(match word {

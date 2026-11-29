@@ -2,7 +2,7 @@
 //! `_state_problem` gave it: each of its refusals in its words, in its
 //! order, of a differential pair on sky130A whose rows are placed or not,
 //! with the statements stated before and those of the call as typed
-//! records (`Typed`); and techniques.py's `cleared_rows`, each of its
+//! records (`Typed`); and `cleared_rows`, which `uncleared_rows` calls, each of its
 //! refusals.
 
 use buffa::{EnumValue, Message};
@@ -1361,4 +1361,43 @@ fn what_the_check_raises_is_said_as_the_python_raised_it() {
         let words = error.to_string();
         assert_eq!(said(Raised::Rules(error)), traceback(class, &words));
     }
+}
+
+#[test]
+fn a_clearances_rows_are_read_as_given() {
+    // The old techniques_test.py's `ClearedRowsTest`, on its rows: the first
+    // and last rows that a statement names, a refusal of its rows' kind, and
+    // what the statement's own check would refuse, which `cleared_rows`
+    // doesn't make: a row named twice, a blank name, which it names as no
+    // row, and no rows, Python's IndexError. The words are the problem's
+    // own; the wrapper wrote the statement's (`clear("", "pair")`) before
+    // them.
+    let placed = [
+        row("top", "", RowKind::Taps),
+        row("pair", "", RowKind::Transistors),
+        row("bottom", "", RowKind::Taps),
+        row("loads", "", RowKind::Resistors),
+    ];
+    let read = |rows: &[&str]| {
+        let Stated::Cleared(statement) = cleared(rows) else {
+            unreachable!()
+        };
+        cleared_rows(&statement, &placed)
+    };
+    assert_eq!(read(&["bottom", "pair"]), Ok(Ok((1, 2))));
+    assert_eq!(
+        read(&["loads"]),
+        Ok(Err(
+            "loads is a row of resistors; it keeps rows of transistors and taps clear".to_owned()
+        ))
+    );
+    assert_eq!(read(&["pair", "pair"]), Ok(Ok((1, 1))));
+    assert_eq!(
+        read(&["", "pair"]),
+        Ok(Err(
+            "no row named ; the rows are top, pair, bottom, loads".to_owned()
+        ))
+    );
+    assert_eq!(read(&[]), Err(NoRows));
+    assert_eq!(NoRows::WORDS, "list index out of range");
 }

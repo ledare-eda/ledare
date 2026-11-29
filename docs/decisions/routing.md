@@ -6204,12 +6204,12 @@ pins that the rows mark as a matched device's metal (`NativeRows.matched`):
   as many cuts as another via there: its region is wider by twice the figure's
   excess over the layers' own enclosure, along the wires and across a track, so
   that its pads reach past the wire by the excess, and the width's check counts
-  them as pads (`techniques._array_pad`), as it counts a pad no bigger than its
-  cuts and the figure for every via1, the cell not saying which via is a matched
-  device's; across a tap row's rail, whose metal holds the pads, it is at most
-  as tall as the rail, which the rows draw as much taller on a matched net
-  (rows.md): the Miller OTA's rail vias keep their two rows of cuts, which its
-  current needs;
+  them as pads (`techniques::stated_metal`'s `array_pad`), as it counts a pad no
+  bigger than its cuts and the figure for every via1, the cell not saying which
+  via is a matched device's; across a tap row's rail, whose metal holds the
+  pads, it is at most as tall as the rail, which the rows draw as much taller on
+  a matched net (rows.md): the Miller OTA's rail vias keep their two rows of
+  cuts, which its current needs;
 - the cuts that it fills keep the figure from each conductor's shapes: narrower
   across than the cut and the figure each side, a track or the strap, they stand
   on the one cut's line (`on_line`), and the metal that encloses them by the
@@ -6445,10 +6445,11 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   routing that stands over one: where it moves with the gate, a conflict of the
   solve's at once, a row that none holds, naming the shape, the gate and the
   statement; else where the drawing stands the rows. `finish` checks the drawn
-  cell, the placed blocks' metal included (`techniques.covered_gates`), by the
-  same predicate (`statements::counts_over_gate`). This is the one side of an
-  obstacle that the lowering chooses, as it chooses a coordinate: no run crosses
-  another row or changes its layer or its order.
+  cell, the placed blocks' metal included
+  (`techniques::matched_gates::covered_gates`), by the same predicate
+  (`statements::counts_over_gate`). This is the one side of an obstacle that the
+  lowering chooses, as it chooses a coordinate: no run crosses another row or
+  changes its layer or its order.
 - **Its conflicts.** Before the solve, an option that the differences rule out
   is left out, and a choice left one option takes it, whose differences rule out
   others', in rounds, as a unit propagates in a satisfiability solver. A choice
@@ -6553,7 +6554,7 @@ each gate.
   hold ("The metric solve runs CP-SAT, ...").
 - **`expand`** checks the members as for `"none"`, and explain lists what
   crosses their rows; **`finish`** checks the drawn cell's shares
-  (`techniques.unequal_metal`).
+  (`techniques::matched_gates::unequal_metal`).
 - **Its conflicts** are the solve's to narrow: the shares' rows and the places
   that the differences leave each shape, each row whole, its binaries as terms
   (`metric.BINARY`).
@@ -8123,12 +8124,13 @@ the statements' check refuses what a layout states; the lowering states each
 statement on the layout, as the drawing program does, puts it into the IR and
 refuses what needs the placed rows or the PDK's figures; `finish` and sign-off
 check the drawn cell, from its shapes and its placed blocks'
-(`techniques.unshielded_columns`, `uncleared_rows`, ...), so that a statement
-holds whoever drew the cell: a layout that draws pins over the cell's height
-after its routing can't state clear the rows that its routing keeps clear.
-stick_format.md, "Intents, and where each statement is checked", assigns each
-check. Where `resolve` is stricter than the statements' check it says so there:
-two identical `least_spaces` are refused, which that check lets pass.
+(`statements::unshielded_columns`, `techniques::stated_metal::uncleared_rows`,
+...), so that a statement holds whoever drew the cell: a layout that draws pins
+over the cell's height after its routing can't state clear the rows that its
+routing keeps clear. stick_format.md, "Intents, and where each statement is
+checked", assigns each check. Where `resolve` is stricter than the statements'
+check it says so there: two identical `least_spaces` are refused, which that
+check lets pass.
 
 The techniques keep the rows engine's meanings where it had them (a supply or
 ground as the shield, a row's own nets its devices' terminals and bulks and its
@@ -8923,28 +8925,28 @@ hold what such a check leaves open. A safety check refuses what might break what
 nothing later holds, and accepts only where the order proves it safe, so that an
 unknown order refuses, saying what would prove it: `clear`, whose rows the
 lowering doesn't keep other nets out of, and which `finish` holds only over a
-row's diffusion (techniques.py), not over its own tracks. What `clear` proves,
-per cleared row: of a column of another net, or a wire or a strap of another net
-on the row's lines, where a place that it compares is involved, a column's or a
-band's end of its joins' or the row's ends, and of every column and wire
-wherever it stands, involved or not, that the bound relations prove it disjoint
-from the row, its rightmost possible extent left of the row's left end or its
-leftmost right of its right end, every link of the proof a bound relation, the
-links between columns included, which are the pairs whose metal overlaps in
-height (`Bound::Columns`), never two columns' places in the list; else it
-refuses, naming the column whose `unordered` leaves the order unknown, a partial
-overlap and a band whose end one entry names with the row's too, or, for a
-column or a wire that nothing involves, what of it the bound relations don't
-place: a column's place, a wire's joins, or its free end, by its images. A
-wire's extent there is its joins' and its free ends': a free end stands at
-T(image), a symmetry statement's transform of the image that it gives the end, a
-column of the image track that the statement doesn't pair, the wire's own other
-end or the partner wire's. The order knows places as written, so it proves where
-T(image) stands against the row only where T maps the row's bounds onto
-themselves across x: under `mirror_y`, which keeps x, the image column itself
-must be proven outside the row, on the side of the wire's joins; under
-`mirror_x`, or a `half_turn` about the frame's own axis that pairs the row with
-itself, which mirror x about the axis, about which the row's ends are each
+row's diffusion (`techniques::stated_metal::uncleared_rows`), not over its own
+tracks. What `clear` proves, per cleared row: of a column of another net, or a
+wire or a strap of another net on the row's lines, where a place that it
+compares is involved, a column's or a band's end of its joins' or the row's
+ends, and of every column and wire wherever it stands, involved or not, that the
+bound relations prove it disjoint from the row, its rightmost possible extent
+left of the row's left end or its leftmost right of its right end, every link of
+the proof a bound relation, the links between columns included, which are the
+pairs whose metal overlaps in height (`Bound::Columns`), never two columns'
+places in the list; else it refuses, naming the column whose `unordered` leaves
+the order unknown, a partial overlap and a band whose end one entry names with
+the row's too, or, for a column or a wire that nothing involves, what of it the
+bound relations don't place: a column's place, a wire's joins, or its free end,
+by its images. A wire's extent there is its joins' and its free ends': a free
+end stands at T(image), a symmetry statement's transform of the image that it
+gives the end, a column of the image track that the statement doesn't pair, the
+wire's own other end or the partner wire's. The order knows places as written,
+so it proves where T(image) stands against the row only where T maps the row's
+bounds onto themselves across x: under `mirror_y`, which keeps x, the image
+column itself must be proven outside the row, on the side of the wire's joins;
+under `mirror_x`, or a `half_turn` about the frame's own axis that pairs the row
+with itself, which mirror x about the axis, about which the row's ends are each
 other's images, the image column must be proven outside the row on the opposite
 side. Anything else proves nothing: a `half_turn` about two sets, which may turn
 off the axis, one that pairs the row with another row, whose width may differ,

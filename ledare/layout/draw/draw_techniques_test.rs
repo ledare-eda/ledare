@@ -1482,3 +1482,286 @@ fn finish_checks_the_marks() {
         ]
     );
 }
+
+// --- DummiesTest (the check's own cases) --------------------------------------
+//
+// The old techniques_test.py's `DummiesTest`, ported: the quad placed with `placed`
+// dummies at each end of each of its rows of transistors, held to its
+// declarations stating `declared`, as `finish`'s rows' techniques read it.
+
+/// The quad's declarations, each row of transistors stating `dummies`.
+fn quad_rows(dummies: i64) -> Declarations {
+    single_frame(vec![
+        tap_row("line2", "vdd"),
+        transistors_row("line3", "M3 | M4", "up", Some(dummies)),
+        transistors_row("line4", "M1 M2 | M1 M2", "up", Some(dummies)),
+        transistors_row("line5", "M2 M1 | M2 M1", "up", Some(dummies)),
+        transistors_row("line6", "M0 | M0", "up", Some(dummies)),
+        tap_row("line7", "vss"),
+    ])
+}
+
+/// The quad on `env_var`'s PDK at the tap distance of the techniques'
+/// fixtures, placed with `placed` dummies, its declarations stating
+/// `declared`: the drawing and its inputs.
+fn quad_with(env_var: &str, placed: i64, declared: i64, tag: &str) -> (Drawing, Inputs, Placed) {
+    let (mut drawing, inputs, rows) =
+        place_drawing(fixture_tech(env_var), quad_package, quad_rows(placed), tag);
+    mutate_declarations(&mut drawing, |decls| {
+        for row in &mut decls.frames[0].rows {
+            if let Some(declared_row::Row::Transistors(t)) = &mut row.row {
+                t.dummies = int_value(declared);
+            }
+        }
+    });
+    (drawing, inputs, rows)
+}
+
+/// The quad's row `k`, from the top down, as a problem names it: its
+/// declaration stating `dummies`, and none where it states none.
+fn quad_row(k: usize, dummies: i64) -> String {
+    let (row, name) = [
+        ("M3 | M4", "line3"),
+        ("M1 M2 | M1 M2", "line4"),
+        ("M2 M1 | M2 M1", "line5"),
+        ("M0 | M0", "line6"),
+    ][k - 1];
+    let stated = match dummies {
+        0 => String::new(),
+        n => format!(", dummies={n}"),
+    };
+    format!("rows[{k}], row(\"{row}\", sd=\"up\"{stated}, name=\"{name}\")")
+}
+
+/// The marks' check's problem of the quad's row `k`, whose band has
+/// `fingers` within its dummies, where its devices' places have 2 or 8.
+fn unchecked_marks(k: usize, dummies: i64, fingers: usize) -> String {
+    let places = [2, 8, 8, 2][k - 1];
+    format!(
+        "{}: its band has {fingers} fingers within its dummies, where its devices' places \
+         have {places}, so the diffusion between them can't be checked against its marks",
+        quad_row(k, dummies)
+    )
+}
+
+/// The dummy check's problem of the quad's row `k` at its `end` end, where
+/// `which` finger, at `x` um, with its gate and the diffusion beside it
+/// (`found`), isn't the end finger, of a device with its gate and the
+/// diffusion beside it (`end_finger`).
+fn not_the_end_finger(
+    (k, dummies, end): (usize, i64, &str),
+    which: &str,
+    x: &str,
+    found: (&str, &str),
+    end_finger: (&str, &str, &str),
+) -> String {
+    let stated = match dummies {
+        1 => "1 dummy".to_owned(),
+        n => format!("{n} dummies"),
+    };
+    format!(
+        "{}: at its {end} end, {which}, at x = {x} um, has its gate on {} and diffusion of {} \
+         beside it, so it isn't the end finger, {}'s, with its gate on {} and diffusion of {} \
+         beside it: the row has other than {stated} at that end",
+        quad_row(k, dummies),
+        found.0,
+        found.1,
+        end_finger.0,
+        end_finger.1,
+        end_finger.2,
+    )
+}
+
+/// The rows' techniques' problems of the quad placed with `placed` dummies,
+/// against its declarations stating `declared`: the dummy check's, then
+/// the marks' check's, the butted taps' being none.
+fn quad_problems(placed: i64, declared: i64, tag: &str) -> Vec<String> {
+    let (mut drawing, mut inputs, _) = quad_with("SKY130A", placed, declared, tag);
+    finish_step(&mut drawing, &mut inputs, "rows_techniques")
+}
+
+#[test]
+fn rows_have_their_declarations_dummies() {
+    // The whole step's problems none: each of its checks found the rows.
+    for env_var in ["GF180MCUD", "SKY130A"] {
+        for count in [1, 2] {
+            let tag = format!("quad_{env_var}_{count}");
+            let (mut drawing, mut inputs, _) = quad_with(env_var, count, count, &tag);
+            let found = finish_step(&mut drawing, &mut inputs, "rows_techniques");
+            assert_eq!(found, Vec::<String>::new(), "{tag}");
+        }
+    }
+}
+
+#[test]
+fn rows_without_the_dummies_that_their_declarations_state() {
+    // Rows placed without dummies, and with one at each end, against their
+    // declarations with two: the outermost finger is the pair's, whose gate
+    // isn't the bulk, or the dummy's next one in, which is the end finger;
+    // a row of a finger each side of its axis has too few. Each row's marks
+    // can't be checked, as its band holds other than its places' fingers.
+    let gate = |k: usize, end: &str, x: &str, net: &str, bulk: &str| {
+        format!(
+            "{}: at its {end} end, the finger at x = {x} um has its gate on {net}, not the \
+             bulk, {bulk}",
+            quad_row(k, 2)
+        )
+    };
+    let few = |k: usize, end: &str| {
+        format!(
+            "{}: at its {end} end, it has 2 fingers, too few for 2 dummies and an end finger",
+            quad_row(k, 2)
+        )
+    };
+    let pairs = [
+        gate(2, "left", "-2.18", "i1", "vss"),
+        gate(2, "right", "1.88", "i2", "vss"),
+        gate(3, "left", "-2.18", "i2", "vss"),
+        gate(3, "right", "1.88", "i1", "vss"),
+    ];
+    let mut none = vec![few(1, "left"), few(1, "right")];
+    none.extend(pairs.iter().cloned());
+    none.extend([few(4, "left"), few(4, "right")]);
+    none.extend(
+        [0, 4, 4, 0]
+            .iter()
+            .enumerate()
+            .map(|(k, &f)| unchecked_marks(k + 1, 2, f)),
+    );
+    assert_eq!(quad_problems(0, 2, "quad_fewer_0"), none);
+    let mut one = vec![
+        gate(1, "left", "-0.29", "b", "vdd"),
+        gate(1, "right", "0.14", "b", "vdd"),
+    ];
+    one.extend(pairs.iter().cloned());
+    one.extend([
+        gate(4, "left", "-0.29", "bias", "vss"),
+        gate(4, "right", "0.14", "bias", "vss"),
+    ]);
+    one.extend(
+        [0, 6, 6, 0]
+            .iter()
+            .enumerate()
+            .map(|(k, &f)| unchecked_marks(k + 1, 2, f)),
+    );
+    assert_eq!(quad_problems(1, 2, "quad_fewer_1"), one);
+    // The left dummies of the pair's upper row a gap apart from its end
+    // finger: the diffusion between the inner dummy and the end finger
+    // taken out, so that the dummy's diffusion stops short of the end
+    // finger's (the Python's case moved the dummies 2 um left, which in the
+    // drawing takes them out of the row's place).
+    let (mut drawing, mut inputs, rows) = quad_with("SKY130A", 2, 2, "quad_gap");
+    let band = rows
+        .rows
+        .as_option()
+        .and_then(|r| r.rows.iter().find(|row| row.name == "line4"))
+        .and_then(|r| r.envelope.as_option())
+        .map(|a| (a.y0, a.y1))
+        .expect("line4's band");
+    let mut channels: Vec<i64> = drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net.is_empty())
+        .map(|s| rect_of(s.rect.as_option()))
+        .filter(|r| band.0 <= r.y0 && r.y0 < band.1)
+        .map(|r| r.x0)
+        .collect();
+    channels.sort_unstable();
+    // The end finger's channel, the third from the left.
+    let end_finger = channels[2];
+    drawing.cell.shapes.retain(|s| {
+        let r = rect_of(s.rect.as_option());
+        !(s.layer == "diff"
+            && !s.net.is_empty()
+            && r.x1 == end_finger
+            && band.0 <= r.y0
+            && r.y0 < band.1)
+    });
+    let found = finish_step(&mut drawing, &mut inputs, "rows_techniques");
+    // The dummy check's one problem, the whole step's: the rows found, and
+    // the band's fingers its places' and dummies'.
+    assert_eq!(
+        found,
+        vec![format!(
+            "{}: at its left end, the dummy at x = -2.76 um shares no diffusion with the end \
+             finger at x = -2.18 um",
+            quad_row(2, 2)
+        )]
+    );
+}
+
+#[test]
+fn rows_with_more_dummies_than_their_declarations_state() {
+    // Rows placed with two dummies at each end against their declarations
+    // with one, and with one against their declarations without any: the
+    // finger next in from the stated dummies, or the outer finger, is a
+    // dummy, whose gate is the bulk, not the end device's. Each row's marks
+    // can't be checked, as its band holds other than its places' fingers.
+    let ends = |declared: i64, which: &str, xs: (&str, &str, &str, &str)| {
+        let (narrow_left, narrow_right, wide_left, wide_right) = xs;
+        let mut found = vec![
+            not_the_end_finger(
+                (1, declared, "left"),
+                which,
+                narrow_left,
+                ("vdd", "o1"),
+                ("M3", "b", "o1 and vdd"),
+            ),
+            not_the_end_finger(
+                (1, declared, "right"),
+                which,
+                narrow_right,
+                ("vdd", "o2"),
+                ("M4", "b", "o2 and vdd"),
+            ),
+        ];
+        for (k, left, right) in [
+            (2, ("M1", "i1", "o1"), ("M2", "i2", "o2")),
+            (3, ("M2", "i2", "o2"), ("M1", "i1", "o1")),
+        ] {
+            for (end, x, (device, gate, net)) in
+                [("left", wide_left, left), ("right", wide_right, right)]
+            {
+                found.push(not_the_end_finger(
+                    (k, declared, end),
+                    which,
+                    x,
+                    ("vss", "t"),
+                    (device, gate, &format!("{net} and t")),
+                ));
+            }
+        }
+        for (end, x) in [("left", narrow_left), ("right", narrow_right)] {
+            found.push(not_the_end_finger(
+                (4, declared, end),
+                which,
+                x,
+                ("vss", "vss"),
+                ("M0", "bias", "t and vss"),
+            ));
+        }
+        found.extend(
+            [4, 10, 10, 4]
+                .iter()
+                .enumerate()
+                .map(|(k, &f)| unchecked_marks(k + 1, declared, f)),
+        );
+        found
+    };
+    assert_eq!(
+        quad_problems(2, 1, "quad_more_2_1"),
+        ends(
+            1,
+            "the finger next in from its 1 dummy",
+            ("-0.74", "0.59", "-2.76", "2.46")
+        )
+    );
+    assert_eq!(
+        quad_problems(1, 0, "quad_more_1_0"),
+        ends(0, "its outer finger", ("-0.83", "0.68", "-2.76", "2.46"))
+    );
+    // Without dummies, placed and stated: each row's outer fingers are its
+    // end devices', and the whole step's problems none.
+    assert_eq!(quad_problems(0, 0, "quad_none"), Vec::<String>::new());
+}

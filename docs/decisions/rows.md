@@ -162,7 +162,7 @@ netgen setups delete those and compare W and L, so LVS doesn't see the step. The
 matching test reads a step as the wider finger's diffusion end, whose band of
 diffusion stops there, and the narrower finger's diffusion as running on, as its
 band does. `finish` checks the drawn cell against the marks
-(`techniques.unmarked_sharing`): a step only where a `~` stands, at those
+(`techniques::unmarked_sharing`): a step only where a `~` stands, at those
 distances; shared diffusion where a `~` stands; and none where a `/` does, as no
 deck knows the marks. A group narrower than both its neighbours, a `~` on each
 side, as a dummy switch between two switches on its node (`M1 ~ MD1 ~ M2`),
@@ -551,7 +551,7 @@ side, of the two implants, put each one's taps' implant beside the other's, in
 pieces that both PDKs' decks found too narrow (NP.1, NP.2, PP.1, PP.2; nsdm.1,
 nsdm.2) on the inverter; a tap row between them leaves each band whole. The rows
 report the taps (`mos.Row.butts`) apart from their diffusion, and the wells, the
-implants and the tap rows span them (`mos.Row.extent`). `techniques.unbutted`
+implants and the tap rows span them (`mos.Row.extent`). `techniques::unbutted`
 holds the drawn cell to the statements in `finish`, as `undummied` holds the
 dummies: a tap at each outer end on the bulk of a row stated butted, none
 touching a row that isn't, and none touching a region on another net, which a
@@ -665,8 +665,8 @@ rings surround).
   would be no ring of DFM.9's.
 - **Checked.** `finish` holds each ring's drawn tap closed around its rows'
   diffusion, of their region's type, and its metal closed around them too, on
-  its own (`techniques.unringed`; verification.md, "A guard ring's tap is closed
-  around the rows that it surrounds, ...").
+  its own (`techniques::rings::unringed`; verification.md, "A guard ring's tap
+  is closed around the rows that it surrounds, ...").
 
 A layout that states no ring draws what it drew before: no golden moved but the
 low-offset OTA's on sky130A, which states its rings there. rows_check_test's
@@ -1479,7 +1479,7 @@ does the schematic's. The places of a block's fingers for simulations under a
 gradient (`places.py`) leave dummies out: the schematic has none to shift before
 layout, and after it the device in a dummy's channel must be that dummy, on its
 nets, and stays as it is, off. `finish` checks them from the drawn cell
-(`techniques.undummied`): each row of transistors has as many at each outer end
+(`techniques::undummied`): each row of transistors has as many at each outer end
 of its band as its declaration states, none where it states none: the outermost
 fingers, their gates on the row's bulk, their diffusion of one net, the
 innermost sharing it with the next finger in, which is the end device's, with
