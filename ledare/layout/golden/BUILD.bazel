@@ -18,11 +18,11 @@ descriptor_set(
     deps = ["//ledare/layout:golden_proto"],
 )
 
-# Golden hashes of what layout code draws, as golden.py gives them, for the
-# tests that read what was drawn (golden.rs): each entry's facts and hashes,
-# the golden file's text and its reading, how two files' entries differ, a
-# Drawing written for a diff, and a test's run, in golden.py's words. The
-# programs that read golden files are its users, here and below.
+# Golden hashes of what layout code draws, for every golden test (golden.rs):
+# each entry's facts and hashes, the golden file's text and its reading, how
+# two files' entries differ, a Drawing written for a diff, and a test's run,
+# in the words that golden.py gave. The programs that read golden files are
+# its users, here and below.
 rust_library(
     name = "golden_rust",
     srcs = [
@@ -141,37 +141,6 @@ rust_test(
     # bytes and $TMPDIR read as Python's tempfile reads it.
     data = [":golden_update"],
     env = {"GOLDEN_UPDATE": "$(rootpath :golden_update)"},
-)
-
-# The canonical form of what layout code draws, in Python, and the hashes
-# that a golden file records of it (golden.py), which golden_test holds to
-# the cases that draw_finishing's tests are to hold before it goes
-# (proposals/layout_in_rust.md, step 12c). The golden tests' runner is
-# block_golden.rs, through the crate `golden`.
-py_library(
-    name = "golden",
-    srcs = ["golden.py"],
-    visibility = ["//visibility:private"],
-    deps = [
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:golden_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "golden_test",
-    size = "small",
-    srcs = ["golden_test.py"],
-    deps = [
-        ":golden",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:golden_py_pb2",
-        "//tools/python:protobuf",
-    ],
 )
 
 # The cases that the package root's testdata/cornered.txtpb records

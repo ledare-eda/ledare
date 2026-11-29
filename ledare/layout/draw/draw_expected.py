@@ -30,8 +30,8 @@ never writes it. Run with `--update` through `bazel run`, as
 `golden_update` runs the tests tagged `layout_golden`, the test writes the
 golden file into the source tree once every test has run and passed
 (`Recorder.finish`), so that each expectation is what the test's
-assertions held of the program. It takes golden.py's flags (`--golden`,
-`--source`, `--target`, `--update`, `--written`).
+assertions held of the program. It takes the golden tests' flags
+(`--golden`, `--source`, `--target`, `--update`, `--written`).
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from ledare.layout.draw import draw_runs, expectation_pb2, placed_pb2
 from ledare.layout.draw.draw_runs import Left, Outcome
 from ledare.layout.draw.read_pb2 import Read
 
-# Updates every golden file at once; golden.py's `UPDATE_ALL`.
+# Updates every golden file at once; golden.rs's `UPDATE_ALL`.
 UPDATE_ALL = "bazel run //ledare/layout:golden_update"
 
 HEADER = """\
@@ -257,7 +257,7 @@ def expectation(
 
 
 def parser() -> argparse.ArgumentParser:
-    """golden.py's flags, which `golden_update` gives a test tagged
+    """The golden tests' flags, which `golden_update` gives a test tagged
     `layout_golden`."""
     found = argparse.ArgumentParser(add_help=False)
     found.add_argument("--golden", help="the golden file, by its rlocation path")

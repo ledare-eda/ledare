@@ -4,7 +4,7 @@
 //! the GDS of the library, as gds.py's `write_library` writes it (the
 //! crate `cell_gds`); the cells, a Library of the drawn cell and of every
 //! cell that it reaches, as cell.py's `_library_bytes` writes it; the
-//! golden test's Drawing of it (golden.py's `cell_drawing`); and of the
+//! golden test's Drawing of it, in its canonical form; and of the
 //! block's own layout the circuit as drawn (`dummies.drawn`), of which an
 //! action of its own writes LVS's netlist, and the circuit.
 //!
@@ -62,16 +62,16 @@ fn serialized<M: Message>(message: &M) -> Vec<u8> {
     message.encode_to_vec()
 }
 
-/// A rectangle's message's corners, as golden.py's `_rect` reads them.
+/// A rectangle's message's corners, a key that a sort compares in turn.
 fn corners(rect: Option<&cell_rust_proto::ledare::Rect>) -> (i64, i64, i64, i64) {
     let r = cell_tree::rect(rect);
     (r.x0, r.y0, r.x1, r.y1)
 }
 
-/// `cell`, a cell's message, in golden.py's canonical form (`_canonical`):
-/// whole, its repeated fields whose order means nothing sorted, each by its
-/// key (`_SORTED`), a subcell scope's records by their bytes
-/// (`_SCOPE_SORTED`), and its shapes without their sources.
+/// `cell`, a cell's message, in the golden tests' canonical form, which
+/// they hash: whole, its repeated fields whose order means nothing sorted,
+/// each by its key, a record by its bytes, a subcell scope's records by
+/// their bytes, and its shapes without their sources (finishing_tests.rs).
 pub(crate) fn canonical(mut cell: Cell) -> Cell {
     match &mut cell.body {
         Some(cell::Body::ExternalGds(external)) => {
@@ -518,8 +518,8 @@ impl<'t> Finishing<'_, 't> {
         Ok(cell_library::cell(&name, &drawn, &records))
     }
 
-    /// The golden test's Drawing of the finished cell (golden.py's
-    /// `cell_drawing`): refused where a cell places a subcell's, each by its
+    /// The golden test's Drawing of the finished cell, in its canonical
+    /// form: refused where a cell places a subcell's, each by its
     /// path; each cell of `found` in its canonical form, by name; what was
     /// drawn of each device, by name; the cell's box; and its rows'
     /// description.

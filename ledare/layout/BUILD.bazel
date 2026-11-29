@@ -844,9 +844,9 @@ py_test(
     ],
 )
 
-# Golden hashes of what layout code draws: their format, the canonical form
-# of a layout that is hashed, and the tests' driver (golden.py); the main
-# module of the size variants' golden tests (block_golden.py); and a tool
+# Golden hashes of what layout code draws: their format, and the tests'
+# runner and its crate (golden/); the main module of the size variants'
+# golden tests (block_golden.py); and a tool
 # that updates every golden file at once. See "Changing what layout
 # code draws" in docs/layout.md.
 proto_library(

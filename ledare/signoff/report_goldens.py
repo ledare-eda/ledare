@@ -64,9 +64,8 @@ from ledare.pdk import signoff_pb2
 from ledare.signoff import hazards as hazards_lib
 from ledare.signoff import report_golden_pb2, report_pb2
 
-# Updates every golden file at once. A second copy of golden.py's until
-# golden.py leaves; ledare/layout/golden/golden.rs's `UPDATE_ALL` is the
-# command's owner.
+# Updates every golden file at once: a copy of
+# ledare/layout/golden/golden.rs's `UPDATE_ALL`, the command's owner.
 UPDATE_ALL = "bazel run //ledare/layout:golden_update"
 
 HEADER = """\
@@ -107,9 +106,9 @@ def _located(rlocation: str) -> Path:
 
 
 def parser() -> argparse.ArgumentParser:
-    """The golden updater's flags and the reports by name. A second copy of
-    golden.py's parser until golden.py leaves, without `--dump` (for
-    Drawings), which nothing passes here."""
+    """The golden updater's flags and the reports by name: the golden tests'
+    flags (block_golden.py's `parser`), without `--dump` (for Drawings),
+    which nothing passes here."""
     p = argparse.ArgumentParser()
     p.add_argument("--golden", default="", help="the golden file's rlocation")
     p.add_argument("--source", required=True, help="its path in the workspace")

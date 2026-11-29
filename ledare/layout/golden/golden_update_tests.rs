@@ -298,7 +298,7 @@ fn stops_at_an_update_that_records_nothing() {
         "{} recorded no file it wrote in --written:\n",
         TESTS[1]
     )));
-    assert!(out.contains("golden.parser()"));
+    assert!(out.contains("block_golden.parser()"));
     assert!(out.contains(&format!("Formatted 1 file:\n  {}\n", WRITTEN[0])));
     assert!(!out.contains("Updated"));
 }
@@ -317,7 +317,7 @@ fn names_a_test_whose_runner_refuses_written() {
         "{} failed to update. If it refused --written (unrecognized arguments):\n",
         TESTS[0]
     )));
-    assert!(out.contains("golden.parser()"));
+    assert!(out.contains("block_golden.parser()"));
     assert!(!out.contains("Formatted"));
 }
 

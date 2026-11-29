@@ -4,7 +4,7 @@ Bazel shards a test by setting ``TEST_TOTAL_SHARDS`` and
 ``TEST_SHARD_INDEX``, and treats it as shard-aware only if it touches
 ``TEST_SHARD_STATUS_FILE``. A test that draws or runs many items deals
 them round-robin to the shards (`Shard.select`), before evaluating any of
-them: the golden tests' entries (ledare/layout/golden/golden.py) and the
+them: the golden tests' entries (ledare/layout/block_golden.py) and the
 draws of tests that shard by their items.
 """
 

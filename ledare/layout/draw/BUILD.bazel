@@ -435,10 +435,23 @@ rust_library(
 # The checks' readings of the program's state, against Python's words;
 # draw_test.py holds what they find to the Python's on the same command
 # lines.
+# cell.proto's descriptors and its imports', which draw_finishing's test
+# reads to set each field of a Geometry as its descriptor lists them, so
+# also one added later, and hold the canonical form to keeping it.
+descriptor_set(
+    name = "cell_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/layout:cell_proto"],
+)
+
 rust_test(
     name = "draw_finishing_rust_test",
     size = "small",
     crate = ":draw_finishing_rust",
+    data = [":cell_descriptors"],
+    env = {"CELL_DESCRIPTORS": "$(rootpath :cell_descriptors)"},
+    deps = ["@crates//:buffa-descriptor"],
 )
 
 # Standalone test of `draw_finishing::checked`'s passive device count checks
@@ -656,6 +669,7 @@ rust_test(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:golden_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:cell_gds_rust",

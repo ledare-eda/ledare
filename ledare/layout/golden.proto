@@ -7,7 +7,7 @@
 // form, a Drawing, and compares the SHA-256 of what the Drawing draws, and
 // that of its rows' description, with the golden file's, a textproto
 // GoldenFile beside the test. See "Changing what layout code draws" in
-// docs/layout.md, and ledare/layout/golden.py.
+// docs/layout.md, and ledare/layout/golden/golden.rs.
 
 syntax = "proto3";
 
@@ -106,13 +106,13 @@ message Drawing {
   // G13 added some), its placements by name, its pins by (net, layer, x0,
   // y0, x1, y1), its dummies (which a cell without dummies doesn't write, so
   // that its bytes are as they were before cells reported them) by name, and
-  // the other repeated fields whose order means nothing, which golden.py
-  // names (`_SORTED`: the records and statements that the fill, the checks
+  // the other repeated fields whose order means nothing, which `canonical`
+  // names (finishing_files.rs: records and statements that the fill, checks
   // and the sign-off read, such as `tap_rows` and `g13_outcomes`), by their
   // bytes as `Drawn.sha256` says them; a repeated field that it doesn't name,
   // and those inside the records, keep their order. A cell drawn elsewhere
-  // (ExternalGds) has its pins sorted the same way. Rows drawn on their own
-  // are one cell without a name. A block's cells are named after the hash of
+  // (ExternalGds) has its pins sorted the same way. A block's cells are
+  // named after the hash of
   // their schematic's circuit, so a change to a schematic that draws the
   // same shapes changes the Drawing all the same.
   repeated Cell cells = 1;

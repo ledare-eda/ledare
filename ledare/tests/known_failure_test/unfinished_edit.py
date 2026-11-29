@@ -100,8 +100,9 @@ def _well(geometry: cell_pb2.Geometry, reach: int, grid: int) -> cell_pb2.Shape:
 
 
 def _shape_key(shape: cell_pb2.Shape) -> tuple[str, str, int, int, int, int, bool, str]:
-    """`golden.py`'s `_SORTED["shapes"]` key, in its exact order: every field
-    of `cell_pb2.Shape` except `source`, which the canonical form clears."""
+    """The canonical form's shape key (draw/finishing_files.rs's
+    `canonical`), in its exact order: every field of `cell_pb2.Shape` except
+    `source`, which the canonical form clears."""
     r = shape.rect
     return (
         shape.layer,

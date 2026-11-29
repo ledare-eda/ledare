@@ -3297,6 +3297,82 @@ fn an_area_reaching_a_blocks_fill_in_a_subcell_names_the_block() {
     );
 }
 
+#[test]
+fn the_drawings_devices_are_sorted_by_name() {
+    // Two capacitors in two rows, C2's first: what was drawn of each is in
+    // the order drawn, and the Drawing that the golden test hashes
+    // (`--drawing`) holds them by name.
+    for &pdk_env in PDKS {
+        let tech = tech_of(pdk_env);
+        let port = |name: &str| {
+            port_msg(
+                name,
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            )
+        };
+        let pkg = Package {
+            top: "pair".into(),
+            modules: vec![Module {
+                name: "pair".into(),
+                kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+                ports: ["a", "b", "c", "d"].map(port).to_vec(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+                    devices: vec![
+                        mim_capacitor_device(&tech, "C1", "a", "b", 6_000),
+                        mim_capacitor_device(&tech, "C2", "c", "d", 6_000),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let inputs = Inputs {
+            source: Source::Diagram(PathBuf::from("pair.stk")),
+            part: None,
+            message: "Empty".into(),
+            parameters: empty_parameters(),
+            tech: Tech::new(tech.pdk().clone()).expect("tech"),
+            package: pkg,
+            children: Children::new([]),
+            subcells: Vec::new(),
+            declarations: frame_decls(
+                vec![
+                    capacitors_row("second", "C2", "left"),
+                    capacitors_row("first", "C1", "left"),
+                ],
+                Vec::new(),
+            ),
+            statements: Statements::default(),
+        };
+        let (mut drawing, mut inputs, _, placed) =
+            place_inputs(inputs, &format!("sorted_devices_{pdk_env}"));
+        for row in &placed.rows.as_option().expect("rows").rows {
+            for c in &row.contacts {
+                let s = c.shape.as_option().expect("cap contact");
+                add_pin(&mut drawing, &s.net, &s.layer, rect_of(s.rect.as_option()));
+            }
+        }
+        let res = finish_ok(&mut drawing, &mut inputs);
+        assert_eq!(
+            drawing.own.drawn.entries(),
+            &[("C2".to_string(), 1), ("C1".to_string(), 1)],
+            "{pdk_env}"
+        );
+        let golden = GoldenDrawing::decode_from_slice(written_file(&res, "--drawing"))
+            .expect("decode golden drawing");
+        let devices: Vec<(&str, i32)> = golden
+            .devices
+            .iter()
+            .map(|d| (d.device.as_str(), d.count))
+            .collect();
+        assert_eq!(devices, [("C1", 1), ("C2", 1)], "{pdk_env}");
+    }
+}
+
 // --- DrawnTest (1 test) ------------------------------------------------------
 
 #[test]

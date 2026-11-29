@@ -1,17 +1,17 @@
-//! Golden hashes of what layout code draws (golden.proto), as golden.py
-//! gives them, for the tests that read what was drawn rather than draw it:
+//! Golden hashes of what layout code draws (golden.proto), for every golden
+//! test, of what it read or drew:
 //! each entry's facts and hashes (`golden`), the golden file's text
 //! (`text`) and its reading (`parse`), how two files' entries differ
 //! (`differences`, `tally`), a Drawing written for a diff (`dumped`), and a
-//! test's run (`run`), each in golden.py's words, so that a test's report
-//! and the files that it writes are golden.py's.
+//! test's run (`run`), each in the words that golden.py, which they
+//! replaced, gave, so that a test's report and its files kept them.
 //!
 //! A message is hashed as Python's protobuf serializes it deterministically,
 //! which is buffa's encoding of the messages of golden.proto and cell.proto,
 //! none of which holds a map. The golden file is written in Python's text
 //! format, an entry a line (`text_format.MessageToString(as_one_line=True)`),
-//! and read in the forms that golden.py writes alone (`parse`): its
-//! fields in their order, each value as golden.py spells it, between
+//! and read in the forms that its writer writes alone (`parse`): its
+//! fields in their order, each value as `text` spells it, between
 //! whitespace and comments, as Python's `text_format.Parse` reads them.
 //! Another form is refused by name, where Python may read it; a refusal
 //! that Python shares is in its words and at its place (`ParseError`).
@@ -253,7 +253,7 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 /// The hashes of a Drawing's pins, its geometry and the rest of what it
-/// holds, as golden.py's `_component_hashes` projects them: each in the
+/// holds, each projection of it (`components`): each in the
 /// cells' order and hierarchy, the placements in both the pins' and the
 /// geometry's, a cell drawn elsewhere's GDS opaque geometry and its pins
 /// hashed as a drawn cell's are.
@@ -318,7 +318,7 @@ fn components(drawn: &Drawing) -> (String, String, String) {
     )
 }
 
-/// `entry` as its golden file has it (golden.py's `golden`): the hashes of
+/// `entry` as its golden file has it: the hashes of
 /// what its Drawing draws, whole and in its parts, and of its description,
 /// and facts about what it draws; or its error.
 pub fn golden(entry: &Entry) -> Golden {
@@ -470,8 +470,8 @@ pub fn one_line(entry: &Golden) -> String {
     out.trim_end_matches(python_format::is_space).to_string()
 }
 
-/// A golden file of `entries`, one a line, from the test `target`
-/// (golden.py's `text`).
+/// A golden file of `entries`, one a line, from the test `target`, as
+/// Python's `text_format` writes each.
 pub fn text(entries: &[Golden], target: &str) -> String {
     let mut lines: Vec<String> = [
         "# proto-file: ledare/layout/golden.proto",
@@ -673,10 +673,10 @@ impl Tokenizer {
         ))
     }
 
-    /// The refusal, at the current token, of `what`, a form that golden.py
-    /// doesn't write, which the reader doesn't read, whether Python would.
+    /// The refusal, at the current token, of `what`, a form that no golden
+    /// file holds, which the reader doesn't read, whether Python would.
     fn unwritten(&self, what: impl fmt::Display) -> ParseError {
-        self.error(format!("golden.py doesn't write {what}"))
+        self.error(format!("a golden file doesn't hold {what}"))
     }
 
     fn consume(&mut self, token: &str) -> Result<(), ParseError> {
@@ -700,7 +700,7 @@ impl Tokenizer {
         Ok(token)
     }
 
-    /// A string, in one pair of double quotes, as golden.py writes it
+    /// A string, in one pair of double quotes, as `text` writes it
     /// (`written_text`).
     fn string(&mut self) -> Result<String, ParseError> {
         let text: Vec<char> = self.token.chars().collect();
@@ -712,7 +712,7 @@ impl Tokenizer {
         }
         if text[0] == '\'' {
             return Err(self.unwritten(format!(
-                "the string {}: it writes a string in double quotes",
+                "the string {}: it holds a string in double quotes",
                 self.token
             )));
         }
@@ -727,13 +727,13 @@ impl Tokenizer {
         self.next_token();
         if self.token.starts_with(['"', '\'']) {
             return Err(self.unwritten(
-                "a string in parts, one after another: it writes a string in one pair of quotes",
+                "a string in parts, one after another: it holds a string in one pair of quotes",
             ));
         }
         Ok(value)
     }
 
-    /// An int32 as golden.py writes one, in decimal as Python's `str`
+    /// An int32 as `text` writes one, in decimal as Python's `str`
     /// writes it; one past 32 bits refused in Python's words, which its
     /// decimal is.
     fn integer(&mut self) -> Result<i32, ParseError> {
@@ -745,7 +745,7 @@ impl Tokenizer {
                 && digits.bytes().all(|b| b.is_ascii_digit()));
         if !decimal {
             return Err(self.unwritten(format!(
-                "the integer {token}: it writes one in decimal, as Python's str does"
+                "the integer {token}: it holds one in decimal, as Python's str writes it"
             )));
         }
         let value = token
@@ -755,7 +755,7 @@ impl Tokenizer {
         Ok(value)
     }
 
-    /// A double as golden.py writes one, as Python's `repr` writes it: the
+    /// A double as `text` writes one, as Python's `repr` writes it: the
     /// token that `repr` writes of the value that it reads as, which Python
     /// reads as the same.
     fn float(&mut self) -> Result<f64, ParseError> {
@@ -763,7 +763,7 @@ impl Tokenizer {
             .filter(|value| python_format::float_repr(*value) == self.token)
         else {
             return Err(self.unwritten(format!(
-                "the float {}: it writes one as Python's repr does",
+                "the float {}: it holds one as Python's repr writes it",
                 self.token
             )));
         };
@@ -772,7 +772,7 @@ impl Tokenizer {
     }
 }
 
-/// A string's text, between its quotes, as golden.py writes it (`escaped`),
+/// A string's text, between its quotes, as `text` writes it (`escaped`),
 /// each character as `escaped` writes it: as it is, or a tab, a line feed
 /// and a return as `\t`, `\n` and `\r`, another control character or DEL
 /// in three octal digits, and a quote, an apostrophe and a backslash after
@@ -788,7 +788,7 @@ fn written_text(inner: &str) -> Result<String, String> {
             match chars.get(k) {
                 None => {
                     return Err(
-                        "a backslash at a string's end: it writes a backslash as \\\\".to_string(),
+                        "a backslash at a string's end: it holds a backslash as \\\\".to_string(),
                     );
                 }
                 Some('t') => '\t',
@@ -806,7 +806,7 @@ fn written_text(inner: &str) -> Result<String, String> {
                 }
                 Some(other) => {
                     return Err(format!(
-                        "the escape \\{other}: it escapes a tab, a line feed and a return as \
+                        "the escape \\{other}: it holds a tab, a line feed and a return as \
                          \\t, \\n and \\r, another control character in three octal digits, and \
                          a quote, an apostrophe and a backslash after a backslash"
                     ));
@@ -821,9 +821,9 @@ fn written_text(inner: &str) -> Result<String, String> {
         if spelled != written {
             let character = python_format::repr(&c.to_string());
             return Err(if k - start == 1 {
-                format!("{character} unescaped: it writes it as {written}")
+                format!("{character} unescaped: it holds it as {written}")
             } else {
-                format!("{spelled} for {character}: it writes it as {written}")
+                format!("{spelled} for {character}: it holds it as {written}")
             });
         }
         text.push(c);
@@ -981,7 +981,7 @@ fn message_type(full_name: &str, name: &str) -> &'static str {
     }
 }
 
-/// A field of `message` in the forms that golden.py writes: after the
+/// A field of `message` in the forms that `text` writes: after the
 /// fields before it in the message's order, a repeated one again;
 /// `name: value`, or a message's `name { ... }`; and nothing between it and
 /// the next but whitespace and comments. Python's refusals of a field that
@@ -1017,7 +1017,7 @@ fn merge_field(tokenizer: &mut Tokenizer, message: &mut Parsed) -> Result<(), Pa
         && !message.set(field)
     {
         return Err(tokenizer.error_before(format!(
-            "golden.py doesn't write {name} after {}: it writes {}'s fields in their order, \
+            "a golden file doesn't hold {name} after {}: it holds {}'s fields in their order, \
              each once",
             declared[last].name, message.full_name
         )));
@@ -1026,7 +1026,7 @@ fn merge_field(tokenizer: &mut Tokenizer, message: &mut Parsed) -> Result<(), Pa
     if matches!(field.kind, Kind::Message) {
         if tokenizer.token == ":" {
             return Err(tokenizer.unwritten(format!(
-                "a colon after {name}: it writes a message's fields after its name, in braces"
+                "a colon after {name}: it holds a message's fields after its name, in braces"
             )));
         }
     } else {
@@ -1057,7 +1057,7 @@ fn merge_value(
         Kind::Message => {
             if tokenizer.token == "<" {
                 return Err(tokenizer.unwritten(format!(
-                    "< after {}: it writes a message's fields in braces",
+                    "< after {}: it holds a message's fields in braces",
                     field.name
                 )));
             }
@@ -1139,9 +1139,9 @@ fn built_golden(parsed: &Parsed) -> Golden {
     }
 }
 
-/// The entries of a golden file's text (golden.py's `parse`), in the forms
-/// that golden.py writes (`text`), each field of each entry where it may
-/// be absent, as one that older versions of golden.py didn't write, and
+/// The entries of a golden file's text, in the forms that `text` writes,
+/// each field of each entry where it may be absent, as one that older
+/// versions of golden.py, which wrote the files first, didn't write, and
 /// read as Python's `text_format.Parse` reads a `GoldenFile` of them; the
 /// ParseError of another form, by name, or in Python's words where Python
 /// refuses it too.
@@ -1173,7 +1173,7 @@ fn shown(error: &str) -> String {
     shortened(&error.replace('\n', "\\n"))
 }
 
-/// How error `new` differs from `old` (golden.py's `_errors`).
+/// How error `new` differs from `old`.
 fn errors(old: &str, new: &str) -> String {
     let (a, b) = (shown(old), shown(new));
     if a != b {
@@ -1275,7 +1275,7 @@ fn components_change(a: &Drawn, b: &Drawn) -> String {
     format!("{only}{} differ", changed.join(" and "))
 }
 
-/// How `new` differs from `old`, for people (golden.py's `_change`).
+/// How `new` differs from `old`, for people.
 fn change(old: &Golden, new: &Golden) -> String {
     match (drawn_of(old), drawn_of(new)) {
         (Some(a), Some(b)) => {
@@ -1321,8 +1321,8 @@ fn change(old: &Golden, new: &Golden) -> String {
     }
 }
 
-/// Each entry that differs between `old` and `new`, and how (golden.py's
-/// `differences`).
+/// Each entry that differs between `old` and `new`, and how; that they
+/// are in another order, where none does.
 pub fn differences(old: &[Golden], new: &[Golden]) -> Vec<String> {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for e in old {
@@ -1378,7 +1378,7 @@ fn entries_text(count: usize) -> String {
 }
 
 /// How many of the entries `new` are new or changed, of how many, which
-/// stopped drawing, and how many are no longer drawn (golden.py's `tally`).
+/// stopped drawing, and how many are no longer drawn.
 pub fn tally(old: &[Golden], new: &[Golden]) -> String {
     let new_names: HashSet<&str> = new.iter().map(|e| e.name.as_str()).collect();
     let gone = old
@@ -1424,9 +1424,9 @@ static POOL: LazyLock<Arc<DescriptorPool>> = LazyLock::new(|| {
     Arc::new(DescriptorPool::decode(DESCRIPTORS).expect("golden.proto's descriptors decode"))
 });
 
-/// `drawing` in Python's text format as golden.py's `dumped` writes it: a
+/// `drawing` in Python's text format, for a diff of two (`--dump`): a
 /// field a line, each message that holds no repeated message, at any depth,
-/// on a line of its own (`_one_line`), so that a diff of two shows each
+/// on a line of its own, so that a diff of two shows each
 /// shape, pin, placement, device and rectangle that changed whole.
 pub fn dumped(drawing: &Drawing) -> String {
     let pool = Arc::clone(&POOL);
@@ -1457,9 +1457,9 @@ fn flat(message: &dyn ReflectMessage) -> bool {
     kept
 }
 
-/// `message`, indented by `indent`, as Python's printer with golden.py's
-/// `_one_line` formatter prints it: on one line where it is flat, else a
-/// field a line.
+/// `message`, indented by `indent`, as Python's printer prints it with a
+/// formatter of flat messages: on one line where it is flat, else a field
+/// a line.
 fn printed(message: &dyn ReflectMessage, indent: usize, out: &mut String) {
     if flat(message) {
         let _ = writeln!(out, "{:indent$}{}", "", one_line_of(message).trim_end());
@@ -1559,7 +1559,7 @@ fn scalar(kind: SingularKind, value: ValueRef<'_>) -> String {
     }
 }
 
-/// The arguments that every golden test takes (golden.py's `parser`).
+/// The arguments that every golden test takes (block_golden.py's `parser`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Args {
     pub golden: String,
@@ -1610,7 +1610,7 @@ fn made(path: &Path) -> Result<(), Raised> {
 }
 
 /// Writes each drawn entry's Drawing into `directory`, a textproto named
-/// after the entry (golden.py's `_dump`); the ValueError of two entries
+/// after the entry; the ValueError of two entries
 /// whose names give one file.
 fn dump(entries: &[Entry], directory: &Path, out: &mut String) -> Result<(), Raised> {
     let mut files: Vec<(String, &Entry)> = Vec::new();
@@ -1669,9 +1669,9 @@ fn test_outputs(target: &str, shard: &Shard) -> String {
     directory + "/test.outputs"
 }
 
-/// A test's run (golden.py's `run`): compares the entries that `entries`
-/// makes with the golden file, whose text `golden_text` reads, or writes it
-/// with `--update`, as golden.py words each, into `out`; the exit status.
+/// A test's run: compares the entries that `entries` makes with the
+/// golden file, whose text `golden_text` reads, or writes it with
+/// `--update`, wording each into `out`; the exit status.
 /// A golden file that can't be parsed fails the test, and `--update` writes
 /// it anew. Of a shard, the entries are its own, and so are the golden
 /// file's that they are compared with.

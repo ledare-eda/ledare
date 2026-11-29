@@ -13,8 +13,8 @@
 //! checked in, so that a file whose entries didn't change shows no diff. An
 //! update that fails, or that records no file in `--written`, stops the
 //! tool, naming its test, and the tool still formats those written before
-//! it. So a runner of a test tagged "layout_golden" takes golden.py's flags
-//! (`golden.parser()`), `--written` among them, or records the files it
+//! it. So a runner of a test tagged "layout_golden" takes block_golden.py's
+//! flags (`parser`), `--written` among them, or records the files it
 //! writes as they do.
 //!
 //! The build goes on past a test that fails to build (`--keep_going`), as a
@@ -692,8 +692,9 @@ fn built(path: &Path, targets: &[String]) -> Result<Built, Raised> {
 }
 
 /// What a test's runner needs, for golden_update to know what it wrote.
-const RUNNER: &str = "  a golden test's runner takes golden.py's flags (golden.parser()),\n  and \
-                      with --update --written=<file> appends each path it writes to it";
+const RUNNER: &str = "  a golden test's runner takes block_golden.py's flags \
+                      (block_golden.parser()),\n  and with --update --written=<file> appends each \
+                      path it writes to it";
 
 /// The lines of the file at `path` that aren't blank; none if there is no
 /// file; what Python raised of one that can't be read or isn't UTF-8.
