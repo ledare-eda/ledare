@@ -7,8 +7,8 @@ load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 # on them through lowered.py, built in Rust (proposals/layout_in_rust.md,
 # step 17): their rows placed by the drawing's own placement and their
 # requests built by the drawing's own code, so below the drawing, as no part
-# of the routing may depend on it; run and held to the base's recordings by
-# the lowering's cases' (//ledare/layout/routing/lowering:lowering_cases).
+# of the routing may depend on it; run by the lowering's cases'
+# (//ledare/layout/routing/lowering:lowering_cases).
 # Test-only targets alone (tests and the test-only sign-off fixture generator
 # `three_vias_fixture`); no production action's program links them.
 package(default_visibility = ["//visibility:private"])
@@ -213,25 +213,6 @@ rust_test(
     ],
 )
 
-# The parity gate of these cases: each one's requests held byte for byte to
-# those that its Python test made, as the recorder of the lowering's
-# requests (//framework_tests:lowering_requests_record) recorded them at a
-# base, its entries' directory given (routing/lowering/cases/gate.rs says
-# how). Manual: it reads a recording that no build makes. Step 17 deletes it
-# with the recorder.
-rust_binary(
-    name = "rows_cases_parity",
-    testonly = True,
-    srcs = ["parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _PINS_CASES,
-    env = _ENV | _PROGRAM_ENV | _PINS_CASES_ENV,
-    tags = ["manual"],
-    deps = [
-        ":rows_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # Stick's `CaseParameters` as a Rust crate for `stick_cases`, built from
 # cases.proto alone.
 buffa_rust_library(
@@ -362,22 +343,6 @@ rust_test(
     ],
 )
 
-# The parity gate of the Stick lowering cases: each of the 25 ported cases'
-# requests held byte for byte to those that its Python test made at the base.
-# Manual: reads a recording that no build makes.
-rust_binary(
-    name = "stick_cases_parity",
-    testonly = True,
-    srcs = ["stick_cases_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _STICK_DATA,
-    env = _ENV | _PROGRAM_ENV | _STICK_ENV,
-    tags = ["manual"],
-    deps = [
-        ":stick_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # Dumps the reported `Choices` of the lowerings that the `StatedBackTest` cases
 # state back, Stick's five and requests_test.py's seven, and sides_test.py's two
 # (routing/lowering's `lowering_cases::sides`), as binary `PinsCases`, consumed
@@ -474,24 +439,6 @@ rust_test(
     ],
 )
 
-# Their parity gate: each case's requests held byte for byte to those that
-# its Python test made, as the recorder of the lowering's requests recorded
-# them at a base (routing/lowering/cases/gate.rs says how). Manual: it
-# reads a recording that no build makes. Step 17 deletes it with the
-# recorder.
-rust_binary(
-    name = "contact_cuts_parity",
-    testonly = True,
-    srcs = ["contact_cuts_parity.rs"],
-    data = _DATA + _PROGRAM_DATA,
-    env = _ENV | _PROGRAM_ENV,
-    tags = ["manual"],
-    deps = [
-        ":contact_cuts_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # The authors' graphs that lowered_graphs.rs reads, by the variables
 # GRAPH_<NAME>.
 _GRAPHS = [
@@ -572,24 +519,6 @@ rust_test(
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "@crates//:buffa",
-    ],
-)
-
-# Their parity gate: each case's requests held byte for byte to those that
-# its Python test made, as the recorder of the lowering's requests recorded
-# them at a base (routing/lowering/cases/gate.rs says how). Manual: it
-# reads a recording that no build makes. Step 17 deletes it with the
-# recorder.
-rust_binary(
-    name = "lowered_graphs_parity",
-    testonly = True,
-    srcs = ["lowered_graphs_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _GRAPHS_DATA,
-    env = _ENV | _PROGRAM_ENV | _GRAPHS_ENV,
-    tags = ["manual"],
-    deps = [
-        ":lowered_graphs_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )
 
@@ -732,22 +661,6 @@ rust_test(
     ],
 )
 
-# The parity gate of `strap_span_drawn_test.py` built in Rust: each of its
-# cases' requests held byte for byte to those that its Python test made at the
-# base. Manual: reads a recording that no build makes.
-rust_binary(
-    name = "expansion_e1_parity",
-    testonly = True,
-    srcs = ["expansion_e1_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_E1_DATA,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_E1_ENV,
-    tags = ["manual"],
-    deps = [
-        ":expansion_e1_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # The renamings of the test that the lowering draws a graph the same
 # whatever its objects are called (renaming.rs, routing/renaming.py's
 # `reversing` and `renamed_statements` built in Rust), and the specimens'
@@ -887,22 +800,6 @@ rust_test(
     deps = [":expansion_cases"],
 )
 
-# Byte-for-byte parity gate of E2's 36 `lowered_test.py` cases against
-# `//framework_tests:lowering_requests_record`. Manual: reads a recording that
-# no build makes.
-rust_binary(
-    name = "expansion_e2_parity",
-    testonly = True,
-    srcs = ["expansion_e2_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
-    tags = ["manual"],
-    deps = [
-        ":expansion_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # Next 39 order, symmetry, image-gap and statement tests ported from
 # `lowered_test.py` (MR E3).
 rust_test(
@@ -918,22 +815,6 @@ rust_test(
     deps = [":expansion_cases"],
 )
 
-# Byte-for-byte parity gate of E3's 37 lowering cases from `lowered_test.py`
-# against `//framework_tests:lowering_requests_record`. Manual: reads a
-# recording that no build makes.
-rust_binary(
-    name = "expansion_e3_parity",
-    testonly = True,
-    srcs = ["expansion_e3_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
-    tags = ["manual"],
-    deps = [
-        ":expansion_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # Next 35 cells, most_gap and unordered tests ported from `lowered_test.py`
 # (MR E4).
 rust_test(
@@ -947,22 +828,6 @@ rust_test(
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
-)
-
-# Byte-for-byte parity gate of E4's 34 lowering cases from `lowered_test.py`
-# against `//framework_tests:lowering_requests_record`. Manual: reads a
-# recording that no build makes.
-rust_binary(
-    name = "expansion_e4_parity",
-    testonly = True,
-    srcs = ["expansion_e4_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
-    tags = ["manual"],
-    deps = [
-        ":expansion_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
 )
 
 # lowering.proto's messages' descriptors, with those of what it imports, by
@@ -1152,25 +1017,6 @@ rust_test(
     ],
 )
 
-# Their parity gate: each case's requests on each PDK held byte for byte to
-# those that its Python test made at a base, as
-# //framework_tests:plate_reach_check_requests_record recorded them, run at a
-# head that holds it of the base's two modules extracted to files, as its
-# source says (routing/lowering/cases/gate.rs says how). Manual: it reads a
-# recording that no build makes. Step 17 deletes it with the recorder.
-rust_binary(
-    name = "plate_reach_check_parity",
-    testonly = True,
-    srcs = ["plate_reach_check_parity.rs"],
-    data = _DATA + _PROGRAM_DATA,
-    env = _ENV | _PROGRAM_ENV,
-    tags = ["manual"],
-    deps = [
-        ":plate_reach_check_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # routing/lowering/notch_check_test.py's test, built in Rust
 # (notch_check_tests.rs, of rows_cases' notch specimen): the specimen
 # finished on each PDK, its GDS checked by the DRC package's program, and by
@@ -1211,25 +1057,6 @@ rust_test(
     ],
 )
 
-# Its parity gate: its request on each PDK held byte for byte to the one
-# that its Python test made at a base, as
-# //framework_tests:notch_check_requests_record recorded it, run at a head
-# that holds it of the base's two modules extracted to files, as its source
-# says (routing/lowering/cases/gate.rs says how). Manual: it reads a
-# recording that no build makes. Step 17 deletes it with the recorder.
-rust_binary(
-    name = "notch_check_parity",
-    testonly = True,
-    srcs = ["notch_check_parity.rs"],
-    data = _DATA + _PROGRAM_DATA,
-    env = _ENV | _PROGRAM_ENV,
-    tags = ["manual"],
-    deps = [
-        ":rows_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
-)
-
 # Final 12 strap-pin, width, lone-terminal and subcell-reserved tests ported
 # from `lowered_test.py` (MR E5).
 rust_test(
@@ -1243,28 +1070,6 @@ rust_test(
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
-)
-
-# Byte-for-byte parity gate of E5's 12 lowering cases from `lowered_test.py`
-# against `//framework_tests:lowering_requests_record`. Manual: reads a
-# recording that no build makes. To regenerate the baseline at E4's head:
-#   bazel run //framework_tests:lowering_requests_record -- \
-#       --output=scratch/e4_baseline \
-#       --module=ledare.layout.stick.expansion.lowered_test
-# Then run:
-#   bazel run //ledare/layout/draw/lowering_cases:expansion_e5_parity -- \
-#       scratch/e4_baseline
-rust_binary(
-    name = "expansion_e5_parity",
-    testonly = True,
-    srcs = ["expansion_e5_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
-    tags = ["manual"],
-    deps = [
-        ":expansion_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
-    ],
 )
 
 _MATCHED_GATES_DATA = [
@@ -1341,28 +1146,5 @@ rust_test(
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/statements:statements_rust",
         "//ledare/signoff/matching:matching_measures_rust",
-    ],
-)
-
-# Byte-for-byte parity gate of all 17 recorded cases from
-# `matched_gates_test.py` against `//framework_tests:lowering_requests_record`.
-# Manual: reads a recording that no build makes. To regenerate the baseline
-# before 17k-1:
-#   bazel run //framework_tests:lowering_requests_record -- \
-#       --output=scratch/17k_baseline \
-#       --module=ledare.layout.routing.lowering.matched_gates_test
-# Then run:
-#   bazel run //ledare/layout/draw/lowering_cases:matched_gates_parity -- \
-#       scratch/17k_baseline
-rust_binary(
-    name = "matched_gates_parity",
-    testonly = True,
-    srcs = ["matched_gates_parity.rs"],
-    data = _DATA + _PROGRAM_DATA + _MATCHED_GATES_DATA,
-    env = _ENV | _PROGRAM_ENV | _MATCHED_GATES_ENV,
-    tags = ["manual"],
-    deps = [
-        ":matched_gates_cases",
-        "//ledare/layout/routing/lowering:lowering_cases",
     ],
 )

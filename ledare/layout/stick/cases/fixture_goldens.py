@@ -121,9 +121,9 @@ def _runfile(rlocation: str) -> Path:
 
 def written(name: str, text: str, directory: Path) -> str:
     """`text`, a copy of a case's diagram that a test changes, written in
-    `directory` as `name` and drawn as a case's diagram of that name
-    (`case_drawing.variant`), as `configured` takes the cases' own: the
-    name, which the variant names."""
+    `directory` as `name` and drawn as a case's diagram of that name, as
+    `configured` takes the cases' own: the name, which a variant of the case
+    names."""
     path = directory / name
     path.write_text(text)
     _FILES.diagrams[name] = path

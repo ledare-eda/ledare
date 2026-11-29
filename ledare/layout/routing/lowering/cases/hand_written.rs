@@ -443,8 +443,8 @@ pub fn waiver(members: &[&str]) -> lowering::Request {
 /// `test_a_graph_that_repeats_a_name_is_refused_in_the_conversions_words`
 /// holds it of the Python's caller on the transition specimen, which
 /// raises a LayoutError, as it holds the graph's other repeated names; the
-/// lowering's crates held the others alone. A case of its own, which the
-/// parity gate holds to no recording.
+/// lowering's crates held the others alone. A case of its own, which no
+/// recording held.
 pub fn repeated_accesses() -> lowering::Request {
     let mut request = crate::request_testing::first("gf180mcuD");
     let access = graph::NativeAccess {

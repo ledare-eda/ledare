@@ -3,7 +3,7 @@
 //! `proposals/layout_in_rust.md`, step 17).
 //!
 //! The 36 cases whose requests come exclusively from production
-//! `draw_lowering::lowered` are listed in `cases()` for `expansion_e3_parity`;
+//! `draw_lowering::lowered` are listed in `cases()`, as E3's parity gate held them;
 //! the 1 direct `NeededRoom` query case (`image_gaps` room comparison) is
 //! returned separately by `direct_room_cases()`; and the 2 pure `stick_expand`
 //! cases (`half_turn_swapped_refused` and `centroids_*`) run in

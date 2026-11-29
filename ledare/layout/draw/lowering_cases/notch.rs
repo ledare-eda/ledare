@@ -52,7 +52,7 @@ pub const FILLED: &str = id!("test_the_fill_closes_the_notches_beside_the_run_be
 pub const UNFILLED: &str = id!("test_finish_names_the_notches_that_nothing_fills");
 
 /// The PDKs that the fill's test runs on, in its order, and that
-/// notch_check_test.py's recorder recorded its test on.
+/// notch_check_test.py's recorder recorded its test on, in step 17.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
 /// The id of notch_check_test.py's test on `pdk`, as its recorder named it.

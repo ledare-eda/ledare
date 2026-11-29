@@ -1,10 +1,7 @@
 //! The routing's cases built in Rust (lowering_cases), each run through the
 //! lowering's program and held to what its Python test held of what the
-//! program gave, its refusal's words whole; and the parity gate's check of
-//! its cases' ids.
+//! program gave, its refusal's words whole.
 
-#[path = "gate_tests.rs"]
-mod gate;
 #[path = "hand_written_tests.rs"]
 mod hand_written;
 #[path = "no_rows_tests.rs"]

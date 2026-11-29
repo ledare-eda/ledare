@@ -7,9 +7,9 @@
 //! and `draw_inputs::read`, its rows placed by `rows_placing::placement` and
 //! `draw_rows::placed`, its lowering driven through production
 //! `draw_lowering::lowered` (wrapped in `lowering_cases::record_lowered_requests`
-//! so the parity gate compares the exact requests production sends) and
-//! `draw_lowering::applied::applied`, and held byte-for-byte to the base Python
-//! recordings by `lowering_cases::gate::run`.
+//! so that the exact requests production sends are kept) and
+//! `draw_lowering::applied::applied`; the E-phases' parity gates held the
+//! requests byte-for-byte to the base Python recordings at their merges.
 
 #![allow(
     dead_code,
@@ -55,32 +55,32 @@ pub const EXPANSION_MESSAGE: &str = "ledare.stick_expansion_test.ExpansionTestPa
 pub const EXPANSION_PDKS: &str = "gf180mcuD,sky130A";
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
-/// All E2 cases by base Python test ID, for `expansion_e2_parity`.
+/// All E2 cases by base Python test ID, as E2's parity gate held them.
 pub fn e2_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e2::cases()
 }
 
 /// All E3 drawer-captured lowering cases by base Python test ID (excluding
-/// direct `NeededRoom` queries), for `expansion_e3_parity`.
+/// direct `NeededRoom` queries), as E3's parity gate held them.
 pub fn e3_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e3::cases()
 }
 
 /// E3 direct `NeededRoom` query case(s) built via `snapshot_of` + `request::first`
 /// rather than captured from `draw_lowering::lowered`, counted and reported
-/// separately by `expansion_e3_parity`.
+/// separately by E3's parity gate.
 pub fn e3_direct_room_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e3::direct_room_cases()
 }
 
-/// All E4 drawer-captured lowering cases by base Python test ID, for
-/// `expansion_e4_parity`.
+/// All E4 drawer-captured lowering cases by base Python test ID, as E4's
+/// parity gate held them.
 pub fn e4_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e4::cases()
 }
 
 /// All E5 drawer-captured lowering cases (9 remaining `LoweredTest` + 3
-/// `SubcellReservedTest`) by base Python test ID, for `expansion_e5_parity`.
+/// `SubcellReservedTest`) by base Python test ID, as E5's parity gate held them.
 pub fn e5_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
     expansion_e5::cases()
 }

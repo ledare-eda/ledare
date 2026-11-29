@@ -3,8 +3,8 @@
 //! `proposals/layout_in_rust.md`, step 17).
 //!
 //! All 12 cases send their lowering requests exclusively through production
-//! `draw_lowering::lowered` and are listed in `cases()` for
-//! `expansion_e5_parity`.
+//! `draw_lowering::lowered` and are listed in `cases()`, as E5's parity gate
+//! held them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

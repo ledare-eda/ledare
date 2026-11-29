@@ -4,8 +4,8 @@
 //!
 //! Each `run_*` function both runs the lowering (appending its
 //! `LoweringRequest`s to `recorded`) and holds every assertion of the
-//! corresponding Python test, so `expansion_e2_test` and `expansion_e2_parity`
-//! execute the exact same sequence.
+//! corresponding Python test, so `expansion_e2_test` executes the exact
+//! sequence that E2's parity gate held.
 
 use std::collections::BTreeSet;
 

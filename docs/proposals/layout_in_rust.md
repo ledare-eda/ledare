@@ -2272,23 +2272,24 @@ Each MR's hand-in bar, for its review's findings:
     Each MR holds its built requests byte for byte to those that its Python
     tests made at its base, as the recorder records them, by a parity gate per
     package that a reviewer reruns (`:cases_parity` and `:rows_cases_parity`,
-    their commands in cases/gate.rs). A recording holds the cases whose Python
-    tests its base still had, so a run that passes reads one recorded before any
-    of its cases' tests went, or several merged into one directory, each entry a
-    file of its own: at 17g, the rows gate's 78 cases those of `5d24e49cf`'s
-    recording with `PathsTest`'s, which `routing_paths_requests_record` records
-    run at 17g's head, given its base's requests_test.py and request_checks.py
-    by their paths, and the lowering's gate's 36 those of `ac2eeca8e`'s. Of a
-    later base's alone, such as `787f8d263`'s, the gate finds the cases whose
-    tests had gone unrecorded, and ends 1. Since 17h, each gate's program also
-    names the tests that it ports, whole modules and classes or tests by their
-    ids, and the gate ends 1 where a recorded entry of one is no case, so that a
-    case left out of its `cases` fails it too. Recorded requests are not checked
-    in in their place: a recording of the package's tests, its rules cleared, is
-    about 1.5 million lines of text, a MIM row's request alone 15,000, its
-    placed shapes and the rows' copies of them, which no reader could review nor
-    regenerate once the Python is gone. 16i-17a, done: the requests written by
-    hand (assembled_test.py, reading_test.py, past_64_bits_test.py and
+    their commands in cases/gate.rs, until L1 deleted them). A recording holds
+    the cases whose Python tests its base still had, so a run that passes reads
+    one recorded before any of its cases' tests went, or several merged into one
+    directory, each entry a file of its own: at 17g, the rows gate's 78 cases
+    those of `5d24e49cf`'s recording with `PathsTest`'s, which
+    `routing_paths_requests_record` records run at 17g's head, given its base's
+    requests_test.py and request_checks.py by their paths, and the lowering's
+    gate's 36 those of `ac2eeca8e`'s. Of a later base's alone, such as
+    `787f8d263`'s, the gate finds the cases whose tests had gone unrecorded, and
+    ends 1. Since 17h, each gate's program also names the tests that it ports,
+    whole modules and classes or tests by their ids, and the gate ends 1 where a
+    recorded entry of one is no case, so that a case left out of its `cases`
+    fails it too. Recorded requests are not checked in in their place: a
+    recording of the package's tests, its rules cleared, is about 1.5 million
+    lines of text, a MIM row's request alone 15,000, its placed shapes and the
+    rows' copies of them, which no reader could review nor regenerate once the
+    Python is gone. 16i-17a, done: the requests written by hand
+    (assembled_test.py, reading_test.py, past_64_bits_test.py and
     matched_gates_test.py's waiver), and the layouts of no rows
     (arrays_before_test.py and own_net_test.py). 17b, done: the layouts of rows
     placed from declarations (matched_vias_test.py, widths_test.py,
@@ -2404,15 +2405,31 @@ Each MR's hand-in bar, for its review's findings:
     `test_the_way_there_refuses_a_within_by_its_points_at_an_end_or_on_layers`,
     of graph_messages.py's `_within_message` alone, which refuses before any
     request reaches the program; the program's half moved. This step deletes
-    them with what they test. `//framework_tests:lowering_requests_record`,
-    which records the requests that lowered.py hands the lowering's program,
-    goes with it, with `routing_paths_requests_record` and
-    `stick_paths_requests_record`, which record the requests of the base's test
-    modules on request_checks.py and the lowering's test library, and the parity
-    gates with them: it would record nothing, as the drawing program hands its
-    own, and nothing checked in reads a recording (decisions/routing.md, "The
-    lowering's recording holds each request whole, ..."); a recording of the
-    program's requests, should one be wanted, is a change of its own.
+    them with what they test. The recorders of the lowering's requests, the
+    parity gates and what only they read went once every case had moved (L1,
+    done), after the capacitor units' recorder and gate, which went with
+    script_rows.py (!1682): `//framework_tests:lowering_requests_record`, which
+    recorded the requests that lowered.py hands the lowering's program, with the
+    lowering's and the Stick cases' test libraries that it ran;
+    `routing_paths_requests_record` and `stick_paths_requests_record`, which
+    recorded the requests of the base's test modules on request_checks.py, which
+    keeps a lowering's arguments (`Lowering`) and the rows' checks
+    (`RowsOfChecks`), with `case_drawing.drawn`, which only the second drew
+    through; `plate_reach_check_requests_record` and
+    `notch_check_requests_record`; every gate, with gate.rs; and recording.py
+    and the recording's format, lowering_corpus.proto. Five gates ran a last
+    time at L1's base, `e2c812379`, each against its port's recording:
+    `cases_parity`, `rows_cases_parity`, `plate_reach_check_parity`,
+    `notch_check_parity` and `capacitor_units_parity`. The other ten, whose
+    Python modules were gone by then, last ran at the merges of the MRs that
+    ported them, which L1's MR names. The requests of the Python tests that stay
+    go unrecorded: room_of_test.py's three, which lower its case through
+    lowered.py's runners (`lower_with`, `lower`), its first request and its
+    room's request, which room_of.rs builds and holds, test lowered.py itself
+    and go with it (L4). None would record anything else, as the drawing program
+    hands its own (decisions/routing.md, "No recording of the lowering's
+    requests is kept, ..."); a recording of the program's requests, should one
+    be wanted, is a change of its own.
 
     - **Done in `ledare/layout/stick/cases` (25 lowering cases moved to
       `ledare/layout/draw/lowering_cases:stick_cases_test`):** moved the 25
