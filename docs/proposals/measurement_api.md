@@ -534,25 +534,47 @@ numpy, protobuf's runtime and Python's standard library are allowed. What "the
 API" is: what a type imports to be a type, and the framework Python that a
 type's program carries to read and write the protocol.
 
-**Its package.** `ledare/spec/measurements/api`, a Bazel package of its own,
-whose library is public: any package may depend on it and declare a measurement
-type, Ledare's library, a block, a test's fixture or a scratch package. The
-package isn't a measure of visibility. It is there so that the allowlist test
-below can say "the API's own" as "a target of this package": today's package,
-`//ledare/spec/measurements`, holds the API beside the library's 16 types, the
-deck compilation (protocol.py), the harness and measured.py, which the test
-would have to name one by one. The API moves rather than the types, as every
-bench's `deps` names a type by its label,
-`//ledare/spec/measurements:open_loop_response`, and step 3 edits every type's
-imports anyway. The protocol's `.proto` files stay where they are, as a
-`proto_library` is allowed anywhere (Decided 6 says when they may move).
+**Its package.** `ledare/spec/measurements` itself, as it is the public API
+(Decided 10): its library is public, and any package may depend on it and
+declare a measurement type, Ledare's library, a block, a test's fixture or a
+scratch package. What isn't the API leaves it for packages below it, so that the
+allowlist test below can say "the API's own" as "a target of this package":
+
+- **`ledare/spec/measurements/library`:** Ledare's 16 types, their `.proto`
+  files and descriptions, and the shared modules gain.py and comparator.py.
+- **`ledare/spec/measurements/framework`:** what runs a type and isn't the API,
+  the deck compiler's Python (compile.py and protocol.py's part of it, until
+  step 5 deletes them) and measured.py, which simulates.
+
+The API keeps the package's labels:
+`//ledare/spec/measurements:harness_library`, the protocol's `proto_library`s
+(protocol, roles, figure, description), whose `.proto` paths ten of the blocks'
+type `.proto` files import, and the macro's measurement.bzl. The library's types
+take new labels, `//ledare/spec/measurements/library:open_loop_response` and the
+like, which 25 BUILD files outside the package name 156 times, 14 of the files
+blocks' (54 bare labels, 89 `_description`, 7 `_library` and 6 `_py_pb2`, the 16
+types' declared targets and those that their macro makes); 13 Python import
+statements of them change, the shared comparator.py's among them, and two
+strings that name a type's module (ledare/sweep/sweep_test.py's, and
+ledare/lint/purity_test.py's mocked import). Their `.proto` files move with them
+and keep their `package ledare.measurements;`: a request packs its parameters by
+the message's full name (`Packed.type_name`), not by its file, so no request's
+bytes change and no pool's identity does. A description's bytes do, as its
+descriptors name their files, which reruns the planning and report actions that
+read it and no simulation. The move lands in step 3's MR that edits the types'
+imports, which edits the same files (Decided 10).
 
 **Declaring a type is public too.** Today it isn't: measurement.bzl's load
 visibility is `USERS` (ledare/users.bzl), a list of package trees, and
 `ledare_measurement` gives every program it makes a dependency on
 `//ledare/spec/measurements`. Step 3 makes the macro's load visibility public
-and has it depend on the API's package instead, so that a type declared anywhere
-gets the API and nothing of the types' package.
+and has it depend on the API's library alone, so that a type declared anywhere
+gets the API and nothing of the library's or the framework's packages. Two more
+of what a declaration reaches are `//ledare:users`' alone today, and become
+public with it: the purity test that the macro makes in the caller's package
+depends on `//ledare/lint:purity`, and a type's `.proto` imports roles.proto,
+whose `:roles_proto` has the package's default visibility. Step 3's gate builds
+a type declared outside `USERS` and runs its generated purity test.
 
 **What is in it,** and what each file imports of Ledare today:
 
@@ -563,9 +585,12 @@ gets the API and nothing of the types' package.
 | figure.py | ledare/quantity/quantity.py (`value_in`, 3 calls in `check`: that a placed field converts to its axis's unit, and a marker's value against its result's quantity, twice) | moves into the API whole, `check` with it, as the quantity library is allowed |
 | ledare/analysis.py | none: 160 lines of numpy, which 13 of the types' files import | moves into the API's package, as what Ledare's types share of reading a waveform |
 
-harness.py and measured.py aren't the API: a type's test carries them, not its
-program, and measured.py simulates. gain.py and comparator.py are the library's
-types' own code, in the types' package.
+harness.py is the API too, the part that a type's test carries: it runs a type's
+program on a file of requests, and imports nothing of Ledare's but the
+protocol's messages, so the allowlist test holds its library as it holds the
+API's. measured.py isn't, as it simulates, and goes to the framework's package.
+gain.py and comparator.py are the library's types' own code, in the library's
+package.
 
 **The quantities.** The types keep the quantity library, by the lead's decision
 (Decided 7): a measurement handles units, and the library is how Ledare does it.
@@ -581,11 +606,12 @@ the crate, its protos and its registry.
 **How the build holds it,** in `bazel test //...`, by two tests:
 
 - **The API's allowlist, taken at analysis.** An aspect follows every attribute
-  from the API's library, as `no_target_test` of ledare/dependency_test.bzl
-  does, and the test passes only where every target of the main repository in
-  that closure is a `proto_library`, its `py_proto_library`, a target of the
-  API's package, a target of the package `//ledare/quantity`, or build tooling
-  that the test names one by one with its reason. `bazel query` of
+  from the API's library and from the harness's (`:harness_library`, which a
+  type's test carries), as `no_target_test` of ledare/dependency_test.bzl does,
+  and the test passes only where every target of the main repository in that
+  closure is a `proto_library`, its `py_proto_library`, a target of the API's
+  package, a target of the package `//ledare/quantity`, or build tooling that
+  the test names one by one with its reason. `bazel query` of
   `deps(//ledare/quantity)` finds three such rules in the main repository:
   `//tools/python:protobuf`, the alias of protobuf's runtime;
   `//tools/proto:binary_proto`, which compiles the registry to binary; and
@@ -900,11 +926,14 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    compilation's inputs, which the runner writes and the deck compiler joins by
    the call's id; and the purity test's allowlist narrowed. `plan` and `advance`
    lose their condition in the 26 types and the interface (Decided 1). The API
-   moves into its package, `ledare/spec/measurements/api`, with its allowlist
-   test and that test's `expected` self-test (Decided 7): measurement_type.py,
-   the program's loop, figure.py and ledare/analysis.py, on the quantity
-   library. measurement.bzl's load visibility becomes public, and the macro
-   depends on the API's package in place of `//ledare/spec/measurements`.
+   becomes the package `ledare/spec/measurements` alone, with its allowlist test
+   and that test's `expected` self-test (Decided 7): measurement_type.py, the
+   program's loop, figure.py, the harness and ledare/analysis.py, on the
+   quantity library; the library's types and shared modules move to
+   `ledare/spec/measurements/library`, and the deck compiler's Python and
+   measured.py to `ledare/spec/measurements/framework` (Decided 10), in the MR
+   that edits the types' imports. measurement.bzl's load visibility becomes
+   public, and the macro depends on the API's library alone.
    `programs_spec_test` stays on the generated programs, narrowed. The first
    round's inputs change here, and so each spec pool's identity, which stays the
    hash of all of them, the compilation's inputs included: once for each MR that
@@ -915,9 +944,10 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    Gate: the solver gate, its plans compared without their identity; every
    report the same bytes; the API's allowlist test and its self-test, and the
    programs' check, green in `bazel test //...`; a type declared in a package
-   outside `USERS` builds; and `bazel query` shows, among a type's program's
-   Python of the main repository, only the type's own files, the library's
-   shared modules, the API's and quantity.py.
+   outside `USERS` builds, and its generated purity test passes; and
+   `bazel query` shows, among a type's program's Python of the main repository,
+   only the type's own files, the library's shared modules, the API's and
+   quantity.py.
 
 4. **The deck compiler in Rust.** A crate in ledare/sim, behind the deck
    compiler's files: the netlister, the SPICE writer, the deck, the mismatch
@@ -1450,132 +1480,148 @@ stands, and its "Python for block code, ..." but for the clause above.
 ## Decided
 
 The lead's decisions of 2026-11-29, on the six questions that this proposal
-asked, and three more of the same day.
+asked, and four more of the same day.
 
-1. **`plan` and `advance` take no condition: `plan(parameters, fixture)` and
-   `advance(parameters, fixture, results)`.** None of the 26 types reads a field
-   of the condition that it is given. Without it, a plan depends on what its
-   bench states alone, as `extract` does already, and a type that needs a
-   corner's value gets a parameter for it, which the bench's expression
-   evaluates at each condition. It edits the 26 types' signatures and the
-   interface's decision (step 3). *Rejected:* the condition kept, as data (a
-   type could plan otherwise at a corner without its bench saying so).
+01. **`plan` and `advance` take no condition: `plan(parameters, fixture)` and
+    `advance(parameters, fixture, results)`.** None of the 26 types reads a
+    field of the condition that it is given. Without it, a plan depends on what
+    its bench states alone, as `extract` does already, and a type that needs a
+    corner's value gets a parameter for it, which the bench's expression
+    evaluates at each condition. It edits the 26 types' signatures and the
+    interface's decision (step 3). *Rejected:* the condition kept, as data (a
+    type could plan otherwise at a corner without its bench saying so).
 
-2. **A source's value is circuit.proto's `SourceValue`, in the plan and in the
-   view.** A drive is then the message that the deck compiler writes into the
-   testbench, and a source's value in the view the one that the fixture's
-   element holds. A type's program carries circuit.proto's generated messages,
-   and no circuit code, which Decided 7 allows. *Rejected:* a message of the
-   protocol's own (the deck compiler would convert, and a test would hold the
-   two alike, for a name).
+02. **A source's value is circuit.proto's `SourceValue`, in the plan and in the
+    view.** A drive is then the message that the deck compiler writes into the
+    testbench, and a source's value in the view the one that the fixture's
+    element holds. A type's program carries circuit.proto's generated messages,
+    and no circuit code, which Decided 7 allows. *Rejected:* a message of the
+    protocol's own (the deck compiler would convert, and a test would hold the
+    two alike, for a name).
 
-3. **The deck compilation stays its own program and action, for each type and
-   round, until step 4 measures the Rust.** It keeps the types' caches apart,
-   and step 4 revisits it with the Rust deck compiler's times. *Rejected, for
-   now:* the deck compilation inside `spec_runner gather` (a round has an action
-   fewer for each type, and any type's change of plan compiles the whole round
-   again; cheap or not is what step 4 measures).
+03. **The deck compilation stays its own program and action, for each type and
+    round, until step 4 measures the Rust.** It keeps the types' caches apart,
+    and step 4 revisits it with the Rust deck compiler's times. *Rejected, for
+    now:* the deck compilation inside `spec_runner gather` (a round has an
+    action fewer for each type, and any type's change of plan compiles the whole
+    round again; cheap or not is what step 4 measures).
 
-4. **A Monte Carlo sample's dealt values aren't held to CPython's bits:
-   re-simulation is accepted rather than reproducing CPython's quirks.** The
-   lead's words: "accept resimulation rather than keeping weirdness". The Rust
-   deck compiler uses an inverse normal of Rust's own, no translation of
-   CPython's `NormalDist.inv_cdf`, so it needs no notice of CPython's; one
-   written independently has no obligation, and a third-party crate's keeps its
-   own licence's. The Monte Carlo calls whose `alterparam` lines then differ
-   simulate once more, a named exception to the solver gate, which this decision
-   grants; step 4's gate is every other request the same bytes, and its MR
-   reports, by pool, how many Monte Carlo requests changed and which reported
-   figures moved, and by how much, from the re-run. The exception holds wherever
-   a pool's deck compilation becomes Rust: the spec checks' pools at step 4, and
-   the symmetry calibration's at step 7. The rest of the dealing's definition is
-   kept, the BLAKE2b hash, the exactly rounded sum and the rounding to 12
-   significant digits, as none of it needs CPython's code: the sum is an
-   independently written, correctly rounded one, whose parity with `math.fsum`
-   on Ledare's inputs step 4's comparison of the decks shows, and a difference
-   there falls under this decision too. Were one of them to need a translation,
-   the same principle would apply. The principle isn't extended to a deck's
-   float spelling, which is cpython_shaped_helpers.md's Open question 1, and
-   whose change would simulate every pool again. *Rejected:* a translation of
-   CPython's inverse normal (a quirk kept, under its licence's notice, to spare
-   one re-simulation); the port held to the Python's `alterparam` text, the
-   translation made only where it differs (the same quirk, kept by a test).
+04. **A Monte Carlo sample's dealt values aren't held to CPython's bits:
+    re-simulation is accepted rather than reproducing CPython's quirks.** The
+    lead's words: "accept resimulation rather than keeping weirdness". The Rust
+    deck compiler uses an inverse normal of Rust's own, no translation of
+    CPython's `NormalDist.inv_cdf`, so it needs no notice of CPython's; one
+    written independently has no obligation, and a third-party crate's keeps its
+    own licence's. The Monte Carlo calls whose `alterparam` lines then differ
+    simulate once more, a named exception to the solver gate, which this
+    decision grants; step 4's gate is every other request the same bytes, and
+    its MR reports, by pool, how many Monte Carlo requests changed and which
+    reported figures moved, and by how much, from the re-run. The exception
+    holds wherever a pool's deck compilation becomes Rust: the spec checks'
+    pools at step 4, and the symmetry calibration's at step 7. The rest of the
+    dealing's definition is kept, the BLAKE2b hash, the exactly rounded sum and
+    the rounding to 12 significant digits, as none of it needs CPython's code:
+    the sum is an independently written, correctly rounded one, whose parity
+    with `math.fsum` on Ledare's inputs step 4's comparison of the decks shows,
+    and a difference there falls under this decision too. Were one of them to
+    need a translation, the same principle would apply. The principle isn't
+    extended to a deck's float spelling, which is cpython_shaped_helpers.md's
+    Open question 1, and whose change would simulate every pool again.
+    *Rejected:* a translation of CPython's inverse normal (a quirk kept, under
+    its licence's notice, to spare one re-simulation); the port held to the
+    Python's `alterparam` text, the translation made only where it differs (the
+    same quirk, kept by a test).
 
-5. **Sign-off's own measurements don't become measurement types; step 7 ports
-   them to Rust, with their planners and their readings' actions.** They are
-   Ledare's code, not a block author's, so layout_in_rust's Decided 1 doesn't
-   hold them in Python, and its Decided 16 ends for them at step 7. As types
-   they would need an API that a block's types have no use for: a measurement
-   that gives its own fixtures, a condition for each simulation, and device
-   currents. *Rejected:* moving them onto the deck compilation and the decoding
-   in Python first (Python written to be thrown away at their port); an API for
-   a measurement's own fixtures (above).
+05. **Sign-off's own measurements don't become measurement types; step 7 ports
+    them to Rust, with their planners and their readings' actions.** They are
+    Ledare's code, not a block author's, so layout_in_rust's Decided 1 doesn't
+    hold them in Python, and its Decided 16 ends for them at step 7. As types
+    they would need an API that a block's types have no use for: a measurement
+    that gives its own fixtures, a condition for each simulation, and device
+    currents. *Rejected:* moving them onto the deck compilation and the decoding
+    in Python first (Python written to be thrown away at their port); an API for
+    a measurement's own fixtures (above).
 
-6. **The plan's, the fixture's and the condition's messages stay in
-   ledare/spec/measurements until step 4, and move with the crate if it lives in
-   ledare/sim.** Moving them renames their packages, in Rust and in Python, and
-   changes no byte on the wire, so it waits for the step that decides where the
-   deck compilation lives. *Rejected:* moving them now (two renames if step 4
-   chooses otherwise).
+06. **The plan's, the fixture's and the condition's messages stay in
+    ledare/spec/measurements until step 4, and move with the crate if it lives
+    in ledare/sim.** Moving them renames their packages, in Rust and in Python,
+    and changes no byte on the wire, so it waits for the step that decides where
+    the deck compilation lives. *Rejected:* moving them now (two renames if step
+    4 chooses otherwise).
 
-7. **The measurement API is self-contained: its Python uses nothing of Ledare's
-   but proto-generated messages and the quantity library, and anyone may declare
-   a measurement.** The lead's words: "numpy is ok. I just want it to use
-   nothing else in Ledare"; "Anyone should be able to declare measurements.";
-   and, of quantities, "I'd rather allow using the Quantity Python library.
-   Quantity is a pretty important thing to be able to handle units properly, and
-   I guess measurements need this." So the API may use `//ledare/quantity`:
-   quantity.py, its `_quantity` extension, the crate, its protos and its
-   registry. numpy, protobuf's runtime and Python's standard library are
-   allowed. The API is measurement_type.py and the framework Python that a
-   type's program carries to read and write the protocol, so that a type's
-   program carries only the type's own code, the API, the quantity library,
-   proto messages and numpy. Its library is public, and so is the macro that
-   declares a type. It is enforced by a transitive allowlist test, taken at
-   analysis through every attribute, in `bazel test //...`: every target of the
-   main repository in the API's closure is a `proto_library`, its
-   `py_proto_library`, the API's own, of the package `//ledare/quantity`, or
-   build tooling that the test names with its reason; it fails if the quantity
-   library gains a dependency on another package of Ledare's, and has an
-   `expected` self-test. `programs_spec_test` stays beside it, on the generated
-   programs. It lands at step 3 ([The Python API](#the-python-api)). *Rejected:*
-   proto messages alone, with the runner giving each parameter in its field's
-   unit (it would rewrite the types' 159 `value_in` calls, and leave results,
-   and standalone callers that edit a call's parameters, without the library's
-   conversions); a forbidden list for the API, `no_target_test` or
-   `no_dependency_test` naming ledare/sim, ledare/schematic and ledare/circuit
-   (it lets in any Ledare library that it doesn't name); restricted visibility
-   of the API's library (it would limit who may declare a measurement, and
-   anyone should be able to; and visibility bounds who uses a target, not what
-   the target uses).
+07. **The measurement API is self-contained: its Python uses nothing of Ledare's
+    but proto-generated messages and the quantity library, and anyone may
+    declare a measurement.** The lead's words: "numpy is ok. I just want it to
+    use nothing else in Ledare"; "Anyone should be able to declare
+    measurements."; and, of quantities, "I'd rather allow using the Quantity
+    Python library. Quantity is a pretty important thing to be able to handle
+    units properly, and I guess measurements need this." So the API may use
+    `//ledare/quantity`: quantity.py, its `_quantity` extension, the crate, its
+    protos and its registry. numpy, protobuf's runtime and Python's standard
+    library are allowed. The API is measurement_type.py and the framework Python
+    that a type's program carries to read and write the protocol, so that a
+    type's program carries only the type's own code, the API, the quantity
+    library, proto messages and numpy. Its library is public, and so is the
+    macro that declares a type. It is enforced by a transitive allowlist test,
+    taken at analysis through every attribute, in `bazel test //...`: every
+    target of the main repository in the API's closure is a `proto_library`, its
+    `py_proto_library`, the API's own, of the package `//ledare/quantity`, or
+    build tooling that the test names with its reason; it fails if the quantity
+    library gains a dependency on another package of Ledare's, and has an
+    `expected` self-test. `programs_spec_test` stays beside it, on the generated
+    programs. It lands at step 3 ([The Python API](#the-python-api)).
+    *Rejected:* proto messages alone, with the runner giving each parameter in
+    its field's unit (it would rewrite the types' 159 `value_in` calls, and
+    leave results, and standalone callers that edit a call's parameters, without
+    the library's conversions); a forbidden list for the API, `no_target_test`
+    or `no_dependency_test` naming ledare/sim, ledare/schematic and
+    ledare/circuit (it lets in any Ledare library that it doesn't name);
+    restricted visibility of the API's library (it would limit who may declare a
+    measurement, and anyone should be able to; and visibility bounds who uses a
+    target, not what the target uses).
 
-8. **Sign-off's test fixtures' Python specs become `.spec` files where that is
-   possible without major hassle.** inverters.py, electromigration_fixtures.py,
-   diode_bias_fixtures.py and signoff/testing.py declare Python `Spec` classes
-   with `@operating_point` and `@activity`, which the Python planners read
-   today; a Rust planner reads hooks from `spec_fixtures`, which reads a `.spec`
-   file. As data, a fixture goes through the path that a block's spec goes
-   through, and spec.py's hooks lose users. Step 6 lists each fixture: which
-   convert, which can't and why, and how those exceptions give the Rust planners
-   their testbenches. *Rejected:* every fixture converted whatever it costs (a
-   fixture that states what a `.spec` can't, as a spec that is wrong on purpose,
-   would bend the format for a test); none converted, the Rust planners' tests
-   given testbenches another way throughout (two ways to a testbench, and the
-   Python specs kept for good).
+08. **Sign-off's test fixtures' Python specs become `.spec` files where that is
+    possible without major hassle.** inverters.py, electromigration_fixtures.py,
+    diode_bias_fixtures.py and signoff/testing.py declare Python `Spec` classes
+    with `@operating_point` and `@activity`, which the Python planners read
+    today; a Rust planner reads hooks from `spec_fixtures`, which reads a
+    `.spec` file. As data, a fixture goes through the path that a block's spec
+    goes through, and spec.py's hooks lose users. Step 6 lists each fixture:
+    which convert, which can't and why, and how those exceptions give the Rust
+    planners their testbenches. *Rejected:* every fixture converted whatever it
+    costs (a fixture that states what a `.spec` can't, as a spec that is wrong
+    on purpose, would bend the format for a test); none converted, the Rust
+    planners' tests given testbenches another way throughout (two ways to a
+    testbench, and the Python specs kept for good).
 
-9. **The step is called deck compilation, not lowering.** The lead's words:
-   "Would it be possible to not call it 'lowering'? That is overloaded with the
-   layout concept", which is docs/lowering.md's and routing.md's "The lowering".
-   In the simulation's sense it is "deck compilation", its program and crate
-   "the deck compiler", and the verb "compile". What is new is named so from the
-   start: the program, the crate, the messages, the rule and its action's
-   mnemonic. The Python's existing names, `Lowered`, `_Simulator.lowered`,
-   `Simulation.lowered` and `lowered_from`, keep theirs until steps 5 and 8
-   delete them, and a decision's entry that says "lowered" in this sense gets
-   its new wording when its step edits it. *Rejected:* renaming the existing
-   Python now (churn in code that is to be deleted); keeping the word (two
-   meanings in one repository, of which the layout's is the older and the
-   documented one).
+09. **The step is called deck compilation, not lowering.** The lead's words:
+    "Would it be possible to not call it 'lowering'? That is overloaded with the
+    layout concept", which is docs/lowering.md's and routing.md's "The
+    lowering". In the simulation's sense it is "deck compilation", its program
+    and crate "the deck compiler", and the verb "compile". What is new is named
+    so from the start: the program, the crate, the messages, the rule and its
+    action's mnemonic. The Python's existing names, `Lowered`,
+    `_Simulator.lowered`, `Simulation.lowered` and `lowered_from`, keep theirs
+    until steps 5 and 8 delete them, and a decision's entry that says "lowered"
+    in this sense gets its new wording when its step edits it. *Rejected:*
+    renaming the existing Python now (churn in code that is to be deleted);
+    keeping the word (two meanings in one repository, of which the layout's is
+    the older and the documented one).
+
+10. **The API is the package `ledare/spec/measurements`, and what isn't the API
+    moves below it:** Ledare's types to `ledare/spec/measurements/library`, and
+    the deck compiler's Python and measured.py to
+    `ledare/spec/measurements/framework`. The lead's words: "Since this is
+    actually a public API, how about `ledare/spec/measurements` and instead put
+    the non-API stuff (everything else) under a package/subdirectory under it?"
+    A type's author then imports the API by the package's own name, and the
+    protocol's messages, the harness and the macro keep their labels. The types'
+    `.proto` files keep their package, so no request and no pool's identity
+    changes; the move lands in the step 3 MR that edits the types' imports.
+    *Rejected:* the API in a package below, `ledare/spec/measurements/api`,
+    beside the types (the types' labels would stay, 156 references in 25 BUILD
+    files outside the package, but the public API would sit under a subdirectory
+    while Ledare's own types held the package's name).
 
 ## Not chosen
 
