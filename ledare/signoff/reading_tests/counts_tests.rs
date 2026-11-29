@@ -511,7 +511,7 @@ fn the_mode_writes_its_keys() {
     assert!(
         String::from_utf8(ended.stderr)
             .unwrap()
-            .ends_with("reading counts: error: the following arguments are required: --check\n")
+            .ends_with("reading counts: error: missing --check\n")
     );
     // reading.py's own commands' usage names no `counts`.
     let ended = crate::run(&argv(&["nothing".to_string()]));

@@ -32,10 +32,9 @@
 //!     [--estimate-figure=...]
 //! ```
 //!
-//! Its command line is reading.py's, all twelve of its commands, as
-//! argparse reads it (`command`), and an argument `@<rlocation>` a file of
-//! arguments, one a line, by its path in the runfiles, as
-//! ledare/arguments.py's `parse` reads it. Each command judges its report
+//! Its command line takes one of the twelve subcommands followed by exact
+//! `--option=value` flags (`command`, step 19d-1), with `@<rlocation>`
+//! argument files expanded one argument per line before parsing. Each command judges its report
 //! (`checks`): `lvs`, `electromigration`, `poly_currents`, `narrow_poly` and
 //! `hot_carriers` (step 16i-11a), `symmetry` and `matching` (16i-11b), and
 //! `voltages`, `resistor_currents`, `preferred_resistor_currents`,
@@ -48,12 +47,12 @@
 //! textproto to Bazel's undeclared outputs, with netgen's LVS report, and
 //! exits 1 if the layout doesn't pass. What the Python raised, it raises in
 //! the class and the words of the last line of Python's traceback, `<class>:
-//! <words>`, exiting 1, after what the Python printed before it; what
-//! argparse refused, it refuses in argparse's words, exiting 2; its stdout
-//! behaves as Rust's does. What every tests' program shares, its command line,
-//! its files and its standard streams, is the crate `tests_program`'s
-//! (program.rs), which holds no check, so that an edit of a check of this
-//! program's changes no other program's bytes.
+//! <words>`, exiting 1, after what the Python printed before it; a refused
+//! command line prints single-line usage and exits 2 (`lexopt`, step 19d-1);
+//! its stdout behaves as Rust's does. What every tests' program shares, its
+//! command line, its files and its standard streams, is the crate
+//! `tests_program`'s (program.rs), which holds no check, so that an edit of a
+//! check of this program's changes no other program's bytes.
 //!
 //! Where it departs from reading.py, it refuses: the help of `-h`; an
 //! argument, or a file of arguments, that isn't UTF-8; and a file of

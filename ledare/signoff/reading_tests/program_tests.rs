@@ -106,3 +106,89 @@ fn ended_reports_verdict_and_raised_error() {
         }
     );
 }
+
+/// `command_line` expands `@<path>` argument files (one argument per line)
+/// before parsing with the native `--option=value` parser, refuses bare `@`
+/// and nested `@`, and refuses `-h`/`--help` with exit status 2.
+#[test]
+fn command_line_expands_at_argument_files_and_parses_options() {
+    let root =
+        std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let dir = root.join("command_line_at_file");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let argfile = dir.join("args.txt");
+    std::fs::write(
+        &argfile,
+        "symmetry\n--report=r.binpb\n--listed=a|1\n--listed=b|2\n",
+    )
+    .unwrap();
+
+    let none = |_: &str| String::new();
+    let argv = [OsString::from(format!("@{}", argfile.display()))];
+    let parsed = command_line(
+        "reading",
+        command::READING,
+        &command::COMMANDS,
+        &none,
+        &argv,
+    )
+    .expect("parsed");
+    assert_eq!(parsed.command, "symmetry");
+    assert_eq!(parsed.one("--report"), "r.binpb");
+    assert_eq!(parsed.all("--listed"), ["a|1", "b|2"]);
+
+    // Bare `@` is refused with exit status 2.
+    let err = command_line(
+        "reading",
+        command::READING,
+        &command::COMMANDS,
+        &none,
+        &[OsString::from("@")],
+    )
+    .unwrap_err();
+    assert_eq!(err.status, 2);
+    assert!(
+        String::from_utf8_lossy(&err.stderr).contains("@ names no file of arguments"),
+        "{err:?}"
+    );
+
+    // Nested `@` inside an argument file is refused with exit status 2.
+    let nested = dir.join("nested.txt");
+    std::fs::write(&nested, "lvs\n@other\n").unwrap();
+    let err = command_line(
+        "reading",
+        command::READING,
+        &command::COMMANDS,
+        &none,
+        &[OsString::from(format!("@{}", nested.display()))],
+    )
+    .unwrap_err();
+    assert_eq!(err.status, 2);
+    assert!(
+        String::from_utf8_lossy(&err.stderr).contains("a file of arguments names no other"),
+        "{err:?}"
+    );
+
+    // `-h` inside an argument file is refused with usage and exit status 2,
+    // and `COLUMNS` never wraps the single-line usage.
+    let _narrow = EnvGuard::set(&[("COLUMNS", "20")]);
+    let help_file = dir.join("help.txt");
+    std::fs::write(&help_file, "lvs\n-h\n").unwrap();
+    let err = command_line(
+        "reading",
+        command::READING,
+        &command::COMMANDS,
+        &none,
+        &[OsString::from(format!("@{}", help_file.display()))],
+    )
+    .unwrap_err();
+    assert_eq!(err.status, 2);
+    let stderr = String::from_utf8_lossy(&err.stderr);
+    assert_eq!(
+        stderr,
+        "usage: reading lvs [-h] --report=REPORT --netgen_report=NETGEN_REPORT\n\
+         reading lvs: error: -h prints no help in this program: its usage is above\n"
+    );
+    assert_eq!(stderr.lines().count(), 2, "{stderr}");
+}

@@ -1,13 +1,13 @@
 //! What the tests' programs share (proposals/layout_in_rust.md, steps 16i-11,
-//! 16i-12 and 19c-1), reading.py's and answers_reading.py's in Rust, the crate
-//! `tests_program`: a command line as argparse reads it (`command`), of a
-//! program's parsers, its files of arguments read in place as the sign-off
-//! table reads its (the crate `argument_files`); the files that a test reads and
-//! writes, and its words (`files`); and running the program on Rust's UTF-8
-//! standard streams (`main_with`), ignoring CPython's startup and text-I/O
-//! environment variables (decisions/layout_library.md, "The Rust programs
-//! behave as Rust programs: ..."). It holds no check, so that an edit of one
-//! program's check changes no other program's bytes.
+//! 16i-12, 19c-1 and 19d-1), reading.py's and answers_reading.py's in Rust, the
+//! crate `tests_program`: a `lexopt`-based `--option=value` command-line parser
+//! (`command`), its `@<rlocation>` files of arguments expanded in place before
+//! parsing (the crate `argument_files`); the files that a test reads and writes,
+//! and its words (`files`); and running the program on Rust's UTF-8 standard
+//! streams (`main_with`), ignoring CPython's startup and text-I/O environment
+//! variables (decisions/layout_library.md, "The Rust programs behave as Rust
+//! programs: ..."). It holds no check, so that an edit of one program's check
+//! changes no other program's bytes.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -67,8 +67,8 @@ pub fn command_line(
             Some(text) => given.push(text.to_string()),
             None => {
                 return Err(refuse(format!(
-                    "an argument isn't UTF-8: {}",
-                    python_os::fs_words(argument.as_encoded_bytes())
+                    "an argument isn't UTF-8: {:?}",
+                    argument.to_string_lossy()
                 )));
             }
         }
