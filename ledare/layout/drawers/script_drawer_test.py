@@ -1,8 +1,8 @@
 """A block's procedural layout drawn in the test's process as a tool draws
-it (script_layout.py, `ScriptLayout`): the host's program run on the
+it (script_drawer.py, `ScriptLayout`): the host's program run on the
 variant's files, and the drawing step's script mode, on one transistor
 below the tap of its source and body, which copies no block, and the
-scripts of drawing/:
+scripts of procedural/drawing/:
 
 - what the host writes is read alone, without the drawing (`written`),
   each row's offset placed at its row's word;
@@ -16,8 +16,8 @@ places and what it reads back of the program's drawing among it, being
 draw/'s drawers_test's, which may take the program (7c-2b of
 proposals/layout_in_rust.md).
 
-    script_test --host=<rlocation> --descriptors=<rlocation>
-        --script=<rlocation> ...
+    script_drawer_test --host=<rlocation> --descriptors=<rlocation>
+        --scripts="<rlocation> ..."
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from typing import Any
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2
+from ledare.layout.drawers import script_drawer
 from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.procedural import script_layout
 from ledare.layout.procedural.script_fixtures import BLOCK, PIN_NM, stated
@@ -68,11 +69,11 @@ class _Files:
 
 def _layout(
     name: str, schematic: Generator[Any] = stated
-) -> script_layout.ScriptLayout:
+) -> script_drawer.ScriptLayout:
     """The script drawing/`name`.stk.star as the block's procedural layout,
     laying out `schematic`, its parameters read by layout_test.proto's
     descriptors."""
-    return script_layout.ScriptLayout(
+    return script_drawer.ScriptLayout(
         schematic,
         diagram.Diagram(
             _Files.scripts[name],
@@ -182,7 +183,7 @@ class ReferenceTest(unittest.TestCase):
             "block=//blocks/x:x;script=x.stk.star;descriptors=p.binpb;"
             "pdks=gf180mcuD,sky130A;host=script_layout;draw=drw;subcell_depth=2"
         )
-        found = script_layout.ScriptLayout.of(reference, lambda p: Path("/r") / p)
+        found = script_drawer.ScriptLayout.of(reference, lambda p: Path("/r") / p)
         self.assertIs(found.schematic, drawn)
         self.assertEqual(
             found.script,
@@ -203,24 +204,24 @@ class ReferenceTest(unittest.TestCase):
 
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
-            script_layout.ScriptLayout.of(
+            script_drawer.ScriptLayout.of(
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
                 "block=b;script=s;host=h;subcell_depth=1"
             )
         with self.assertRaisesRegex(ValueError, "lacks draw, subcell_depth"):
-            script_layout.ScriptLayout.of(
+            script_drawer.ScriptLayout.of(
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
                 "block=b;script=s;descriptors=d;pdks=p;host=h"
             )
         with self.assertRaisesRegex(ValueError, "subcell_depth=two is no number"):
-            script_layout.ScriptLayout.of(
+            script_drawer.ScriptLayout.of(
                 "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
                 "block=b;script=s;descriptors=d;pdks=p;host=h;draw=w;subcell_depth=two"
             )
         with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):
-            script_layout.ScriptLayout.of("script:colour=red")
+            script_drawer.ScriptLayout.of("script:colour=red")
         with self.assertRaisesRegex(ValueError, "is no procedural layout's"):
-            script_layout.ScriptLayout.of("stick:block=b")
+            script_drawer.ScriptLayout.of("stick:block=b")
 
     def test_the_hosts_errors_name_the_script_by_its_path(self) -> None:
         """The host names the script as the build's action names it, its
@@ -239,12 +240,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     for flag in ("--host", "--descriptors"):
         parser.add_argument(flag, required=True)
-    parser.add_argument("--script", action="append", default=[])
+    # The scripts, procedural/drawing/'s, by their rlocation paths, one
+    # argument (`$(rlocationpaths)` of their filegroup).
+    parser.add_argument("--scripts", required=True)
     args, rest = parser.parse_known_args()
     _Files.host = _runfile(args.host)
     _Files.descriptors = _runfile(args.descriptors)
     _Files.scripts = {
-        Path(f).name.removesuffix(".stk.star"): _runfile(f) for f in args.script
+        Path(f).name.removesuffix(".stk.star"): _runfile(f)
+        for f in args.scripts.split()
     }
     unittest.main(argv=[sys.argv[0], *rest])
 

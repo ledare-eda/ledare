@@ -2,8 +2,9 @@
 stage (blocks/buck_stage), which draws from its own diagram,
 buck_stage.stk: the counterparts on Stick of what its pictures' test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), from the diagram or from a copy changed in memory:
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram
+or from a copy changed in memory:
 
 - MN's row in its guard ring of the substrate's taps, and on gf180mcuD
   that ring in a second ring of n-well taps, which its parameters choose
@@ -54,6 +55,7 @@ from blocks.buck_stage.buck_stage import buck_stage
 from blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from tools.python.shard import Shard
@@ -108,7 +110,7 @@ def _text() -> str:
     return _Files.diagram.read_text()
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -116,7 +118,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "buck_stage.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         buck_stage,
         diagram.Diagram(
             path, _Files.descriptors, tuple(buck_stage_parameters.PROCESSES), _BLOCK
@@ -126,7 +128,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str) -> diagram.DrawnLayout:
+def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
     return _layout().draw(params(name), pdks.load(name))
 

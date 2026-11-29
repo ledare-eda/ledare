@@ -2,8 +2,9 @@
 preamplifier (blocks/preamp), which draws from its own diagram, preamp.stk:
 the counterparts on Stick of what its picture's test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), from the diagram or from a copy changed in memory:
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram
+or from a copy changed in memory:
 
 - its rows, the loads, the quad's two rows and the tail with the bias
   diode between the supplies' taps, placed natively, which draw none of
@@ -51,6 +52,7 @@ from python.runfiles import runfiles
 from blocks.preamp import preamp_parameters
 from blocks.preamp.preamp import preamp
 from blocks.preamp.preamp_pb2 import PreampParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
@@ -93,7 +95,7 @@ def _changed(old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -101,7 +103,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "preamp.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         preamp,
         diagram.Diagram(path, _Files.descriptors, (_PDK,), _BLOCK),
         _Files.programs,
@@ -109,12 +111,12 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn() -> diagram.DrawnLayout:
+def _drawn() -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram."""
     return _layout().draw(params(), pdks.load(_PDK))
 
 
-def _gaps(layout: diagram.DrawnLayout) -> tuple[int, ...]:
+def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
     """The gaps between the rows' envelopes, top to bottom, in nm."""
     native = layout.rows
     assert native is not None
@@ -207,7 +209,7 @@ class PreampGapsTest(unittest.TestCase):
                 # The drawing program's refusal, whose record holds the
                 # lowering's conflict and the room that its words say, each
                 # apart (draw_failure.proto).
-                with self.assertRaises(diagram.DrawingRefused) as caught:
+                with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
                     _layout(pinned).drawn(params(), pdks.load(_PDK))
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
@@ -272,7 +274,7 @@ class PreampGapsTest(unittest.TestCase):
         pinned = _changed("    statements = [\n", "    statements = [\n" + stated)
         # The drawing program's refusal, with the room that its record
         # holds, as above.
-        with self.assertRaises(diagram.DrawingRefused) as caught:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             _layout(pinned).drawn(params(), pdks.load(_PDK))
         room = caught.exception.room
         assert room is not None and room.gaps is not None

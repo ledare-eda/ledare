@@ -32,6 +32,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows import placed_pb2
@@ -40,7 +42,6 @@ from ledare.layout.statements import alike
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.diagram import DiagramError
-from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
 
@@ -299,7 +300,7 @@ def _placed(
             declared = Declarations.FromString(declared_path.read_bytes())
             placing(declared)
             declared_path.write_bytes(declared.SerializeToString())
-        parameters_text = diagram.parameters_text(
+        parameters_text = diagram_drawer.parameters_text(
             variant, parameters, work / "parameters.txtpb"
         )
         rows_path = work / "rows.binpb"
@@ -352,19 +353,19 @@ def _draw(
     pdk: str,
     change: Change | None = None,
     placing: Placing | None = None,
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     fixture = fixture_goldens.case("frames", name)
     if change is None and placing is None:
         return fixture.drawn(pdk)
     return fixture.edited(pdk, _edits(change, placing))
 
 
-def _rows(drawing: diagram.DrawnLayout) -> placed_pb2.Rows:
+def _rows(drawing: diagram_drawer.DrawnLayout) -> placed_pb2.Rows:
     assert drawing.lowered_rows is not None
     return drawing.lowered_rows
 
 
-def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
+def _points(drawing: diagram_drawer.DrawnLayout) -> dict[str, tuple[int, int]]:
     return {name: (x, y) for name, x, y in drawing.lowered.points}
 
 
@@ -449,17 +450,17 @@ def _between_frames(expanded: expansion_pb2.Expanded) -> None:
             segment.width = 2000
 
 
-def _wide(placing: Placing | None = None) -> diagram.DrawnLayout:
+def _wide(placing: Placing | None = None) -> diagram_drawer.DrawnLayout:
     """WIDE drawn on gf180mcuD with what stands between its frames
     (`_between_frames`), its declarations as ``placing`` changes them."""
     return _draw("wide gaps=auto", "gf180mcuD", change=_between_frames, placing=placing)
 
 
-def _refused(placing: Placing) -> diagram.DrawingRefused:
+def _refused(placing: Placing) -> diagram_drawer.DrawingRefused:
     """`_wide` with ``placing``, which the lowering refuses: its refusal."""
     try:
         _wide(placing)
-    except diagram.DrawingRefused as error:
+    except diagram_drawer.DrawingRefused as error:
         assert isinstance(error.lowering, ConstraintError), type(error.lowering)
         return error
     raise AssertionError("wide drew")
@@ -586,7 +587,7 @@ class LowerTest(unittest.TestCase):
             _gaps(_rows(drawing)), (tuple(frames), tuple(g for r in rows for g in r))
         )
         nearer = [frames[0], frames[1] - drawing.tech.grid]
-        with self.assertRaises(diagram.DrawingRefused) as caught:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             _wide(_pinned(nearer, rows))
         self.assertIsInstance(caught.exception.lowering, ConstraintError)
         self.assertEqual(str(caught.exception), _WIDE_NEARER_REFUSAL)
@@ -618,7 +619,7 @@ class FreeGapsTest(unittest.TestCase):
         gap = (first.rows[0], first.rows[1])
         across = (last.name, top.name)
         fixture = fixture_goldens.case("frames", "wide gaps=auto")
-        with self.assertRaises(diagram.DrawingRefused) as caught:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             fixture.edited(
                 "gf180mcuD",
                 TestEdits(statements=(alike(gap, across, why="the test's subject"),)),
@@ -725,7 +726,7 @@ class GapStatementsTest(unittest.TestCase):
             fixture = fixture_goldens.case("frames", "top gaps=2000_2500").with_diagram(
                 name
             )
-            with self.assertRaises(diagram.DrawingRefused) as raised:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                 fixture.drawn("sky130A")
         self.assertIsInstance(raised.exception.lowering, ConstraintError)
         found = raised.exception.room

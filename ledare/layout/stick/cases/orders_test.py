@@ -29,6 +29,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ledare.layout import statements_pb2
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits, drawn_with_test_edits
 from ledare.layout.geometry import Rect, union_area
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_messages
@@ -40,9 +42,7 @@ from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import Ordered, order
 from ledare.layout.statements_messages import message_of, statement_of_message
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.edited_steps import TestEdits, drawn_with_test_edits
 from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
 
@@ -67,7 +67,7 @@ sys.stdout.buffer.write(result_path.read_bytes())
 
 def _program(
     change: Change | None = None, pdk: str = "gf180mcuD"
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """The latch drawn on ``pdk`` by the drawing program, its expansion as
     ``change`` changes it."""
     fixture = fixture_goldens.case("crossings", "latch")
@@ -83,7 +83,7 @@ def _program(
 
 def _drawer_with_stand_in(
     fixture: fixture_goldens.Fixture, files: Path, wrapper: Path
-) -> diagram.DiagramLayout:
+) -> diagram_drawer.DiagramLayout:
     """`fixture`'s drawer with its drawing program wrapped to resolve `lower`
     from the stand-in runfiles directory `files`."""
     programs = fixture_goldens.programs()
@@ -94,7 +94,7 @@ def _drawer_with_stand_in(
     )
 
 
-def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
+def _points(drawing: diagram_drawer.DrawnLayout) -> dict[str, tuple[int, int]]:
     """Where the lowering put each of the graph's points, by name."""
     return {name: (x, y) for name, x, y in drawing.lowered.points}
 
@@ -277,7 +277,7 @@ class OrderOptionsTest(unittest.TestCase):
         relation = _RELATIONS[taken.direction]
         low, high = taken.items
         other = order(high, low, relation, layers=taken.layers)
-        with self.assertRaises(diagram.DrawingRefused) as caught:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             _program(_stating(other))
         self.assertIsInstance(caught.exception.lowering, ConstraintError)
         self.assertEqual(str(caught.exception), _REVERSED_ORDER_REFUSAL)
@@ -336,7 +336,7 @@ class OrderOptionsTest(unittest.TestCase):
                 files, [sys.executable, script, record_dir, result_path]
             )
             drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
-            with self.assertRaises(diagram.DrawingRefused) as caught:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
                 drawer.drawn(fixture.on("gf180mcuD"), fixture.pdk("gf180mcuD"))
             requests = lower_stand_in.recorded_requests(record_dir)
         self.assertEqual([r.WhichOneof("request") for r in requests], ["first"])
@@ -362,7 +362,7 @@ class OrderOptionsTest(unittest.TestCase):
             record_dir = work / "recorded"
             lower_stand_in.proxy(files, record_dir)
             drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
-            with self.assertRaises(diagram.DrawingRefused) as caught:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
                 drawn_with_test_edits(
                     drawer,
                     fixture.on("gf180mcuD"),
@@ -391,7 +391,7 @@ class OrderOptionsTest(unittest.TestCase):
             record_dir = work / "recorded"
             lower_stand_in.proxy(files, record_dir)
             drawer = _drawer_with_stand_in(fixture, files, work / "draw.sh")
-            with self.assertRaises(diagram.DrawingRefused) as caught:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
                 drawn_with_test_edits(
                     drawer,
                     fixture.on("gf180mcuD"),

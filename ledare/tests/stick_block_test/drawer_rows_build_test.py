@@ -1,11 +1,12 @@
-"""The rows that the block's drawer places in a test's process (diagram.py's
-`placed_rows`, the rows' extension), drawn through the block's own reference
-at each variant's parameters, are the build's own: byte for byte the rows
-that its build's rows step, place_rows, wrote (`drawn_<pdk>_stick`'s
-`drawn_<pdk>_stick_rows.binpb`), on both PDKs. stick/rows_parity.py holds
-the drawer's rows step to place_rows on the drawer's own inputs; this holds
-it end to end, the inputs that the drawer writes among it. Each drawing is
-stopped once its rows are placed, before the expansion.
+"""The rows that the block's drawer places in a test's process
+(diagram_drawer.py's `placed_rows`, the rows' extension), drawn through the
+block's own reference at each variant's parameters, are the build's own:
+byte for byte the rows that its build's rows step, place_rows, wrote
+(`drawn_<pdk>_stick`'s `drawn_<pdk>_stick_rows.binpb`), on both PDKs.
+drawers/rows_parity.py holds the drawer's rows step to place_rows on the
+drawer's own inputs; this holds it end to end, the inputs that the drawer
+writes among it. Each drawing is stopped once its rows are placed, before
+the expansion.
 
     drawer_rows_build_test <rlocation of drawn_drawn_golden's arguments>
         --pdk=<pdk> <rlocations of drawn_<pdk>_stick> ...
@@ -23,7 +24,8 @@ from python.runfiles import runfiles
 
 from ledare import parameters
 from ledare.layout import references
-from ledare.layout.stick import diagram, rows_parity
+from ledare.layout.drawers import diagram_drawer, rows_parity
+from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 
 _ARGUMENTS: list[str] = []
@@ -60,7 +62,7 @@ class DrawerRowsBuildTest(unittest.TestCase):
         lines = _runfile(_ARGUMENTS[0]).read_text().splitlines()
         (reference,) = [a.removeprefix("--layout=") for a in lines if "--layout=" in a]
         layout = references.resolve(reference, _runfile)
-        assert isinstance(layout, diagram.DiagramLayout), layout
+        assert isinstance(layout, diagram_drawer.DiagramLayout), layout
         given_files: dict[str, list[str]] = {}
         for argument in _ARGUMENTS[1:]:
             if argument.startswith("--pdk="):

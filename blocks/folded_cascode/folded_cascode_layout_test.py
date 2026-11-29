@@ -30,6 +30,7 @@ from blocks.folded_cascode.folded_cascode import folded_cascode
 from blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -50,7 +51,7 @@ class _Files:
     action drew, and what draws the diagram in the test's process."""
 
     cells: Path
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def params() -> FoldedCascodeParameters:
@@ -142,7 +143,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.cells = _runfile(args.cells)
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         folded_cascode,
         diagram.Diagram(
             _runfile(args.diagram),

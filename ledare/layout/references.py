@@ -1,8 +1,8 @@
 """What draws a block's layout in a tool's or a test's process, from the
 reference to it that the build gives: a block's stick diagram, drawn by the
-framework's steps in the process (ledare/layout/stick/diagram.py,
+framework's steps in the process (ledare/layout/drawers/diagram_drawer.py,
 `DiagramLayout`), whose reference starts `stick:`; or a block's procedural
-layout, drawn so too (ledare/layout/procedural/script_layout.py,
+layout, drawn so too (ledare/layout/drawers/script_drawer.py,
 `ScriptLayout`), whose reference starts `script:` (ledare/ledare.bzl,
 `_drawer_reference`).
 
@@ -20,8 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ledare.layout.child_cells import Drawer
-from ledare.layout.procedural import script_layout
-from ledare.layout.stick import diagram
+from ledare.layout.drawers import diagram_drawer, script_drawer
 
 
 def resolve(reference: str, locate: Callable[[str], Path] = Path) -> Drawer:
@@ -35,14 +34,14 @@ def resolve(reference: str, locate: Callable[[str], Path] = Path) -> Drawer:
 
 @functools.cache
 def _resolved(reference: str, locate: Callable[[str], Path]) -> Drawer:
-    if reference.startswith(diagram.PREFIX):
-        return diagram.DiagramLayout.of(reference, locate)
-    if reference.startswith(script_layout.PREFIX):
-        return script_layout.ScriptLayout.of(reference, locate)
+    if reference.startswith(diagram_drawer.PREFIX):
+        return diagram_drawer.DiagramLayout.of(reference, locate)
+    if reference.startswith(script_drawer.PREFIX):
+        return script_drawer.ScriptLayout.of(reference, locate)
     raise ValueError(
         f"{reference} is no layout's reference: a block's layout is its stick "
-        f"diagram, `{diagram.PREFIX}...`, or its procedural layout, "
-        f"`{script_layout.PREFIX}...`"
+        f"diagram, `{diagram_drawer.PREFIX}...`, or its procedural layout, "
+        f"`{script_drawer.PREFIX}...`"
     )
 
 
@@ -50,9 +49,13 @@ def refused(reference: str, block: str, pdk: str) -> str | None:
     """Why a tool refuses to draw `block`'s layout, which `reference` names,
     on `pdk` in its process, or None: where one of Ledare's fixtures edits
     what its diagram drew by a program of its own, which only its layout
-    action runs (`diagram.edited`), so that the drawing would be another
-    layout. A tool that checks a layout asks before it draws any."""
-    return diagram.edited_refusal(block, pdk) if diagram.edited(reference) else None
+    action runs (`diagram_drawer.edited`), so that the drawing would be
+    another layout. A tool that checks a layout asks before it draws any."""
+    return (
+        diagram_drawer.edited_refusal(block, pdk)
+        if diagram_drawer.edited(reference)
+        else None
+    )
 
 
 def resolver(locate: Callable[[str], Path] = Path) -> Callable[[str], Drawer]:

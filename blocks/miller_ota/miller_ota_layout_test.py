@@ -34,6 +34,7 @@ from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
@@ -67,7 +68,7 @@ class _Files:
     cells: dict[str, Path] = {}
     declarations: dict[str, Path] = {}
     rows: dict[str, Path] = {}
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def params(pdk: str, extra: str = "") -> MillerOtaParameters:
@@ -97,13 +98,13 @@ def _built_rows(name: str) -> Rows:
 
 
 @cache
-def _drawn(name: str, extra: str = "") -> diagram.DrawnLayout:
+def _drawn(name: str, extra: str = "") -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram in the test's process on `name`, at
     its parameters with `extra` over them."""
     return _Files.layout.draw(params(name, extra), pdks.load(name))
 
 
-def _lowered_rows(layout: diagram.DrawnLayout) -> Rows:
+def _lowered_rows(layout: diagram_drawer.DrawnLayout) -> Rows:
     rows = layout.lowered_rows
     assert rows is not None
     return rows
@@ -335,7 +336,7 @@ def main(argv: list[str]) -> None:
                 _Files.declarations[pdk] = _runfile(rlocation)
             elif rlocation.endswith(f"/miller_ota_{pdk}_stick_rows.binpb"):
                 _Files.rows[pdk] = _runfile(rlocation)
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         miller_ota,
         diagram.Diagram(
             _runfile(args.diagram),

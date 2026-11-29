@@ -26,8 +26,8 @@ from __future__ import annotations
 import sys
 import unittest
 
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -38,7 +38,7 @@ _PDKS = ("gf180mcuD", "sky130A")
 _VIA = "a_down@t_a"
 
 
-def _drawing(pdk: str) -> diagram.DrawnLayout:
+def _drawing(pdk: str) -> diagram_drawer.DrawnLayout:
     """The case on ``pdk``, drawn and finished by the drawing program."""
     fixture = fixture_goldens.case("rings", "nmos_side").with_diagram(
         "rings_nmos_beyond.stk"
@@ -46,13 +46,13 @@ def _drawing(pdk: str) -> diagram.DrawnLayout:
     return fixture.drawn(pdk)
 
 
-def _pad(d: diagram.DrawnLayout) -> Rect:
+def _pad(d: diagram_drawer.DrawnLayout) -> Rect:
     """The via's m1 pad as the lowering drew it."""
     (pad,) = [s.rect for o, s in d.lowered.shapes if o == _VIA and s.layer == "m1"]
     return pad
 
 
-def _right_column(d: diagram.DrawnLayout, spread: bool) -> list[Rect]:
+def _right_column(d: diagram_drawer.DrawnLayout, spread: bool) -> list[Rect]:
     """The m1 pieces of the ring's right column, bottom up: as the drawing
     step first placed the rows (`d.placed`), or as they stand once the
     lowering spread them (`d.lowered_rows`)."""

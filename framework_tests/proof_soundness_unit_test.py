@@ -32,8 +32,9 @@ from unittest import mock
 
 from framework_tests import proof_soundness_test
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers.diagram_drawer import DrawingRefused
 from ledare.layout.routing.lowering import lower_stand_in
-from ledare.layout.stick.diagram import DiagramError, DrawingRefused
+from ledare.layout.stick.diagram import DiagramError
 from ledare.pdk import pdk as pdk_lib
 
 _INVERTER_ARGS = "@_main/framework_tests/inverter_proof_soundness_arguments.args"

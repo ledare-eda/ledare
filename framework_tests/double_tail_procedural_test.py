@@ -25,7 +25,7 @@ from python.runfiles import runfiles
 from blocks.double_tail import double_tail_procedural_parameters
 from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ledare.layout.procedural import script_layout
+from ledare.layout.drawers import script_drawer
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
@@ -36,7 +36,7 @@ _BLOCK = "//blocks/double_tail:double_tail_procedural"
 class _Files:
     """What draws the script, from the test's arguments."""
 
-    layout: script_layout.ScriptLayout
+    layout: script_drawer.ScriptLayout
     draw_bin: Path
 
 
@@ -89,7 +89,7 @@ if __name__ == "__main__":
     parser.add_argument("--draw", required=True)
     arguments, rest = parser.parse_known_args()
     _Files.draw_bin = _runfile(arguments.draw)
-    _Files.layout = script_layout.ScriptLayout(
+    _Files.layout = script_drawer.ScriptLayout(
         double_tail,
         diagram.Diagram(
             _runfile(arguments.script),

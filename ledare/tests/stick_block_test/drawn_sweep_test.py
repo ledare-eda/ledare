@@ -1,9 +1,9 @@
 """A sweep of //ledare/tests/stick_block_test:drawn, a diagram block,
 at widths that no target declares: the sweep draws each
 variant from the diagram by the framework's steps in its process, as its
-build's actions draw the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), through DRC, LVS and the spec after layout, which
-measures each variant's cell.
+build's actions draw the block (ledare/layout/drawers/diagram_drawer.py,
+`DiagramLayout`), through DRC, LVS and the spec after layout, which measures
+each variant's cell.
 
 Usage: drawn_sweep_test.py <the rlocation of drawn_sweep_arguments>
 """

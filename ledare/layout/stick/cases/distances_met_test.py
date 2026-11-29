@@ -36,13 +36,13 @@ import unittest
 from collections.abc import Callable, Sequence
 
 from ledare.layout.choices import Choices
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.derived_gaps import Drawing, compared, ways_taken
 from ledare.layout.routing.graph import Distance, Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from tools.python import sharded_unittest
 

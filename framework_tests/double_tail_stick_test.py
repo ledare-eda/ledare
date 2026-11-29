@@ -2,11 +2,11 @@
 tail (blocks/double_tail), which draws from its own diagram,
 double_tail.stk: the counterparts on Stick of what its pictures' test held
 (proposals/done/stick_blocks.md, "A port, steps 4 and 5"), each drawn in the
-test's process as a tool draws the block (ledare/layout/stick/diagram.py,
-`DiagramLayout`), from the diagram or from a copy changed in memory, on
-both PDKs, and in both its constructions, with the dummy switches, as the
-parameters choose them, and without, as a variant that clears
-`dummy_switches` draws it:
+test's process as a tool draws the block
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram
+or from a copy changed in memory, on both PDKs, and in both its
+constructions, with the dummy switches, as the parameters choose them, and
+without, as a variant that clears `dummy_switches` draws it:
 
 - the feedback's crossing, which its half turn holds: its turns T and U,
   and the free ends of outp's m4 on `high` and of outn's on `low`, stand
@@ -51,6 +51,7 @@ from python.runfiles import runfiles
 from blocks.double_tail import double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -84,7 +85,7 @@ def _text() -> str:
     return _Files.diagram.read_text()
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -92,7 +93,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "double_tail.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         double_tail,
         diagram.Diagram(path, _Files.descriptors, tuple(_PDKS), _BLOCK),
         _Files.programs,
@@ -109,7 +110,7 @@ def _parameters(pdk: str, dummies: bool) -> DoubleTailParameters:
 
 
 @functools.cache
-def _drawn(pdk: str, dummies: bool) -> diagram.DrawnLayout:
+def _drawn(pdk: str, dummies: bool) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `pdk`, with its dummy switches
     or without, with what the lowering drew."""
     return _layout().drawn(_parameters(pdk, dummies), pdks.load(pdk))

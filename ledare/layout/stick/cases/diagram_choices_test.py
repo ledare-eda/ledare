@@ -35,9 +35,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import unlike
 from ledare.layout.routing.lowering.messages import choices_message
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.choices_testing import (
@@ -67,14 +67,14 @@ _PINNED = (
 _FORMULA = "pinned = p().pinned\n"
 
 
-def _choices(drawing: diagram.DrawnLayout) -> DiagramChoices:
+def _choices(drawing: diagram_drawer.DrawnLayout) -> DiagramChoices:
     """The single block's choices as the drawing program wrote them."""
     (found,) = drawing.choices
     return found
 
 
 class _Checks(ChoicesChecks):
-    def assert_reported(self, drawing: diagram.DrawnLayout, text: str) -> None:
+    def assert_reported(self, drawing: diagram_drawer.DrawnLayout, text: str) -> None:
         """`drawing`'s choices the lowering's own records, field for field,
         each name in them placed in `text`, its diagram."""
         found = _choices(drawing)
@@ -86,14 +86,16 @@ class _Checks(ChoicesChecks):
         self.assertEqual([g.taken for g in found.frame_gaps], list(reported.frame_gaps))
         self.assert_placed(found, text)
 
-    def assert_same_cell(self, a: diagram.DrawnLayout, b: diagram.DrawnLayout) -> None:
+    def assert_same_cell(
+        self, a: diagram_drawer.DrawnLayout, b: diagram_drawer.DrawnLayout
+    ) -> None:
         """`a` and `b` draw the same cell, its shapes, pins and placements."""
         x, y = a.library, b.library
         if x != y:
             self.assertEqual(unlike(x, y), _SAME)
 
     def assert_gaps_stated(
-        self, again: diagram.DrawnLayout, found: DiagramChoices
+        self, again: diagram_drawer.DrawnLayout, found: DiagramChoices
     ) -> None:
         """`again`'s gaps between frames are `found`'s, each stated at its
         nm."""

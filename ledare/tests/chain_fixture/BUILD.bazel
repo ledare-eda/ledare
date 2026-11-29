@@ -172,6 +172,7 @@ py_library(
         ":chain_parameters",
         ":stage",
         "//ledare/layout:child_cells",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "@rules_python//python/runfiles",

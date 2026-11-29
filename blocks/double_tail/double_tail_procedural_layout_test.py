@@ -11,7 +11,7 @@ what it draws; that it draws the same whatever its objects are called is
 The rows are read from the cells that the actions drew, and the graph from
 the host's `Expanded`; the host's run and the mirror images are in the
 test's process, through `ScriptLayout`
-(ledare/layout/procedural/script_layout.py), as a tool runs it and the
+(ledare/layout/drawers/script_drawer.py), as a tool runs it and the
 inspection draws them, as what the lowering drew of each thing, which they
 compare, is in no action's output.
 
@@ -38,6 +38,7 @@ from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
+from ledare.layout.drawers import script_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.graph_pb2 import Graph
@@ -65,7 +66,7 @@ class _Files:
     cells: dict[tuple[str, str], Path] = {}
     circuits: dict[tuple[str, str], Path] = {}
     written: dict[str, script_layout.Written] = {}
-    layout: script_layout.ScriptLayout
+    layout: script_drawer.ScriptLayout
 
 
 def _top(block: str, pdk: str) -> cell_pb2.Cell:
@@ -351,7 +352,7 @@ if __name__ == "__main__":
     _Files.cells = _by_block_and_pdk(arguments.cells)
     _Files.circuits = _by_block_and_pdk(arguments.circuit)
     _Files.written = _written(arguments.layout_script)
-    _Files.layout = script_layout.ScriptLayout(
+    _Files.layout = script_drawer.ScriptLayout(
         double_tail,
         diagram.Diagram(
             _runfile(arguments.script),

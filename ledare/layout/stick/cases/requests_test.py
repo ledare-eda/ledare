@@ -21,6 +21,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering import request_checks
 from ledare.layout.rows import from_message
 from ledare.layout.rows import inputs as rows_inputs
@@ -36,7 +37,7 @@ from ledare.layout.tech import Tech
 def _native(family: str, name: str, pdk_name: str) -> NativeRows:
     """The case ``name`` of ``family`` on ``pdk_name`` placed directly
     through `rows/inputs.py` from `stick_declarations`'s declarations and
-    statements, matching `diagram.placed_rows` byte for byte."""
+    statements, matching `diagram_drawer.placed_rows` byte for byte."""
     fixture = fixture_goldens.case(family, name)
     pdk = fixture.pdk(pdk_name)
     parameters = fixture.on(pdk_name)
@@ -51,7 +52,7 @@ def _native(family: str, name: str, pdk_name: str) -> NativeRows:
         declared_path = work / "declarations.binpb"
         statements_path = work / "statements.binpb"
         diagram.declarations(programs, stick, variant, declared_path, statements_path)
-        placed = diagram.placed_rows(
+        placed = diagram_drawer.placed_rows(
             stick, variant, declared_path, statements_path, work / "rows.binpb", None
         )
         declared = from_message.declared(

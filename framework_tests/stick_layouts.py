@@ -5,12 +5,12 @@ diagram (step 3):
 
 - the rows placed from the diagram's declarations and the statements that
   they draw by, which `stick_declarations` writes for the variant, through
-  the build's rows step itself (ledare/layout/stick/diagram.py,
+  the build's rows step itself (ledare/layout/drawers/diagram_drawer.py,
   `placed_rows`), at the stage `placement`;
 - `stick_expand` on the placed rows (`rows.binpb`), at the stage `expansion`;
 - the drawing program (ledare/layout/draw) on the build's line of the
   block's own drawing, as a drawer in a tool's process runs it
-  (ledare/layout/stick/diagram.py, `drawn_by_program`), at the limits that
+  (ledare/layout/drawers/diagram_drawer.py, `drawn_by_program`), at the limits that
   the search gives, a build's where it gives none (`limit_words`): the
   graph lowered, what the lowering drew applied, what the expansion says of
   the cell done and the cell finished, its drawing read back from what the
@@ -54,6 +54,7 @@ from google.protobuf.message import Message
 from ledare.layout import dummies, gds
 from ledare.layout.cell import Shape
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
@@ -225,7 +226,7 @@ class Outcome:
     error: BaseException | None = None
     times: dict[str, float] = field(default_factory=dict)
     cpu: dict[str, float] = field(default_factory=dict)
-    layout: diagram_lib.DrawnLayout | None = None
+    layout: diagram_drawer.DrawnLayout | None = None
     graph: Graph | None = None
     pins: Mapping[str, Shape] = field(default_factory=dict)
     expansion: str = ""
@@ -349,14 +350,15 @@ def draw(
     draws; only through the expansion where not `lower`. Its expansion as
     text (`Outcome.expansion`) is the `Expanded` as text, or its
     diagnostics, or else the stage before it that failed and what it failed
-    with. The rows are placed by the build's rows step (`diagram.placed_rows`),
-    and the lowering and `finish` are the drawing program's
-    (`programs.draw`, `program_drawn`). `free`, `stick_expand`'s `--free`, and
-    `limits`, the lowering's solves', a build's where None, are the search's
-    alone (stick_draw_report.py): the harness's own draws never give
-    them. `deadline`, in seconds of wall-clock time, a tool's (`run_drawing`),
-    stops the program there, a failure at `lowering`: the harness's own
-    tests give none, which Bazel's timeouts bound."""
+    with. The rows are placed by the build's rows step
+    (`diagram_drawer.placed_rows`), and the lowering and `finish` are the
+    drawing program's (`programs.draw`, `program_drawn`). `free`,
+    `stick_expand`'s `--free`, and `limits`, the lowering's solves', a
+    build's where None, are the search's alone (stick_draw_report.py): the
+    harness's own draws never give them. `deadline`, in seconds of
+    wall-clock time, a tool's (`run_drawing`), stops the program there, a
+    failure at `lowering`: the harness's own tests give none, which Bazel's
+    timeouts bound."""
     outcome = Outcome(variant)
     params = parameters(variant)
     pdk = pdk_lib.load(variant.pdk)
@@ -381,7 +383,7 @@ def draw(
         start = time.perf_counter()
         cpu = _cpu()
         try:
-            placed = diagram_lib.placed_rows(
+            placed = diagram_drawer.placed_rows(
                 drawn_from,
                 files,
                 Path(variant.declarations),
@@ -420,7 +422,7 @@ def draw(
         if not lower:
             return outcome
         block = schematic(variant.block)(params, pdk)
-        tech = diagram_lib.drawn_tech(pdk, Path(variant.statements))
+        tech = diagram_drawer.drawn_tech(pdk, Path(variant.statements))
         start = time.perf_counter()
         cpu = _cpu()
         try:
@@ -457,7 +459,7 @@ def program_drawn(
     schematic `block`, rules `tech` and placed rows `placed` stand at
     `parameters`, and whose expansion's `Expanded` and rows are `work`'s, on
     the build's line of the block's own drawing, as a drawer in a tool's
-    process runs it (diagram.py's `drawn_by_program`), at `limits`, a build's
+    process runs it (diagram_drawer.py's `drawn_by_program`), at `limits`, a build's
     where None, stopped at `deadline` where given: its drawing read back from
     what the program wrote (`read_drawn`); or its refusal at the stage that
     its record names (`refused_stage`), of `finish` with what its lowering
@@ -484,10 +486,10 @@ def program_drawn(
     parts, level_one, written = work / "parts", work / "level_1_cells", work / "drawn"
     for made in (parts, level_one, written):
         made.mkdir()
-    text = diagram_lib.parameters_text(files, parameters, work / "parameters.txtpb")
+    text = diagram_drawer.parameters_text(files, parameters, work / "parameters.txtpb")
     line = [
         "draw",
-        *diagram_lib.drawing_variant(
+        *diagram_drawer.drawing_variant(
             drawn_from,
             files,
             text,
@@ -500,16 +502,16 @@ def program_drawn(
         f"--subcell-cells={level_one}",
         f"--rows={work / 'rows.binpb'}",
         f"--expanded={work / 'expanded.binpb'}",
-        *diagram_lib.block_outputs(written),
-        *diagram_lib.limit_words(limits),
+        *diagram_drawer.block_outputs(written),
+        *diagram_drawer.limit_words(limits),
     ]
     try:
-        diagram_lib.run_drawing(program, line, deadline)
-    except diagram_lib.DrawingStopped as stopped:
+        diagram_drawer.run_drawing(program, line, deadline)
+    except diagram_drawer.DrawingStopped as stopped:
         return outcome.failed(
             "lowering", f"over {stopped.deadline:g} s of wall-clock time", stopped
         )
-    except diagram_lib.DrawingRefused as refused:
+    except diagram_drawer.DrawingRefused as refused:
         outcome.limits = refused.limits
         stage = refused_stage(refused)
         # Refused once its lowering drew, which the Python's harness held
@@ -526,7 +528,7 @@ def program_drawn(
         )
         said = f"{type(refused.lowering).__name__}: {refused}"
         return outcome.failed(stage, _SOURCE_LINE.sub(r"\1", said), refused.lowering)
-    found = diagram_lib.read_drawn(
+    found = diagram_drawer.read_drawn(
         written,
         block,
         tech,
@@ -554,7 +556,7 @@ _STAGES = {
 }
 
 
-def refused_stage(refused: diagram_lib.DrawingRefused) -> str:
+def refused_stage(refused: diagram_drawer.DrawingRefused) -> str:
     """The stage at which the drawing program refused a layout, as
     `refused`, its record of the refusal, names its step (`_STAGES`); a
     RuntimeError, a fault of Ledare's, of another step, its inputs read,

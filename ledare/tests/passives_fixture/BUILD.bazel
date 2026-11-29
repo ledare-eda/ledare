@@ -212,6 +212,7 @@ _CHECK_SCRIPTS = [
             "//ledare/layout:gds",
             "//ledare/layout:magic_testing",
             "//ledare/layout:names",
+            "//ledare/layout/drawers:script_drawer",
             "//ledare/layout/procedural:script",
             "//ledare/layout/stick:diagram",
             "//ledare/pdk",

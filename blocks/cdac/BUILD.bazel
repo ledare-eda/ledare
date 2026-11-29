@@ -197,6 +197,7 @@ py_test(
     deps = [
         ":cdac",
         ":cdac_py_pb2",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",

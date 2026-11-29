@@ -28,6 +28,8 @@ from dataclasses import replace
 
 from ledare.layout.cell import Shape
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import graph as core
@@ -35,9 +37,7 @@ from ledare.layout.routing import graph_messages
 from ledare.layout.rows import placed_pb2
 from ledare.layout.statements import SingleCuts
 from ledare.layout.statements_messages import message_of
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -61,7 +61,7 @@ def _rail(rows: placed_pb2.Rows | None) -> Rect:
     return Rect(r.x0, r.y0, r.x1, r.y1)
 
 
-def _points(drawing: diagram.DrawnLayout) -> dict[str, tuple[int, int]]:
+def _points(drawing: diagram_drawer.DrawnLayout) -> dict[str, tuple[int, int]]:
     """Where the lowering put each of the graph's points, by name."""
     return {name: (x, y) for name, x, y in drawing.lowered.points}
 
@@ -251,7 +251,7 @@ class TrackLandingsTest(unittest.TestCase):
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(pdks.load("gf180mcuD").descriptor)
         descriptor.layout.rules.add(layer="via2", other="via1", space_nm=260)
-        with self.assertRaises(diagram.DrawingRefused) as raised:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _case("track").edited("gf180mcuD", TestEdits(), on=pdks.Pdk(descriptor))
         refused = raised.exception
         self.assertEqual(refused.stage, DrawFailure.LOWERING)
@@ -314,7 +314,7 @@ class TrackLandingsTest(unittest.TestCase):
                     expanded.graph.CopyFrom(graph_messages.message_of(updated))
                     return expanded
 
-                with self.assertRaises(diagram.DrawingRefused) as raised:
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                     track.edited("gf180mcuD", TestEdits(expanded=mutate))
                 refused = raised.exception
                 self.assertEqual(refused.stage, DrawFailure.LOWERING)

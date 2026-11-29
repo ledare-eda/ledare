@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -128,10 +127,9 @@ rust_binary(
 # A block's procedural layout drawn (script_layout.py): the drawing step's
 # script mode, which the Python's drawing step (//ledare/layout/draw:
 # draw_reference) calls, as the build's drawing program draws
-# (//ledare/layout/draw:draw),
-# and `ScriptLayout`, which runs the host's program on the variant's files
-# and the drawing in a tool's or a test's process. The host is given to it
-# by its path, never found by it.
+# (//ledare/layout/draw:draw), and the host's steps, which `ScriptLayout`
+# (//ledare/layout/drawers:script_drawer) runs on the variant's files in a
+# tool's or a test's process. The host is given by its path, never found.
 py_library(
     name = "script",
     srcs = ["script_layout.py"],
@@ -156,38 +154,17 @@ py_library(
     ],
 )
 
-# A procedural layout drawn by the build's steps in a test's process with
-# the test's edits of the program's data between them (edited_steps.py,
-# stick/edited_steps.py's `TestEdits`), its rows placed again from the host's
-# declarations as edited. Testonly, so that no block's build can depend on it.
-py_library(
-    name = "edited_steps",
-    testonly = True,
-    srcs = ["edited_steps.py"],
-    deps = [
-        ":script",
-        "//ledare/layout",
-        "//ledare/layout:errors",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:edited_steps",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
-    ],
-)
-
 # The descriptors of the parameters of ScriptLayout's test's schematics, as
 # a block on a script gets its code's (`name_parameters_descriptors`).
 descriptor_set(
     name = "stated_descriptors",
     testonly = True,
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/layout/drawers:__pkg__"],
     deps = ["//ledare/layout:layout_test_proto"],
 )
 
 # The blocks of the tests that draw a procedural layout in a test's
-# process, script_test's and draw/'s drawers_test's (script_fixtures.py),
+# process, drawers/'s script_drawer_test's and draw/'s drawers_test's (script_fixtures.py),
 # and the scripts that they draw, drawing/.
 py_library(
     name = "script_fixtures",
@@ -204,47 +181,9 @@ filegroup(
     name = "drawing_scripts",
     testonly = True,
     srcs = glob(["drawing/*.stk.star"]),
-    visibility = ["//ledare/layout/draw:__pkg__"],
-)
-
-# ScriptLayout run in the test's process, as a tool runs it, on one
-# transistor below its tap and the scripts of drawing/: what the host
-# writes, read alone, each row's offset at its row's word, the drawer's
-# cache, of a stand-in for the drawing program, the reference read and the
-# host's errors naming the script (script_test.py). What a drawer does
-# around the drawing program, the block drawn, its single cuts and pins,
-# the host's refusals and the lowering's conflicts at the script's places,
-# facing gate straps on one via and the frames, is draw/'s drawers_test's.
-# Small: its host's runs take a few seconds.
-py_test(
-    name = "script_test",
-    size = "small",
-    srcs = ["script_test.py"],
-    args = [
-        "--host=$(rlocationpath :script_layout)",
-        "--descriptors=$(rlocationpath :stated_descriptors)",
-    ] + [
-        "--script=$(rlocationpath %s)" % f
-        for f in glob(["drawing/*.stk.star"])
-    ],
-    data = glob(["drawing/*.stk.star"]) + [
-        ":script_layout",
-        ":stated_descriptors",
-    ],
-    deps = [
-        ":script",
-        ":script_fixtures",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/layout:errors",
-        "//ledare/layout:layout_test_py_pb2",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-        "//ledare/tests/script_layout_test:drawn",
-        "@rules_python//python/runfiles",
+    visibility = [
+        "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/drawers:__pkg__",
     ],
 )
 

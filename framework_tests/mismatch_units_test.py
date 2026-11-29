@@ -34,6 +34,7 @@ from blocks.preamp.preamp import preamp
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, ground
@@ -55,13 +56,13 @@ class _Files:
     """What draws the buffer, the inverter and the preamplifier from their
     diagrams, from the test's arguments."""
 
-    buffer: diagram.DiagramLayout
-    inverter: diagram.DiagramLayout
-    preamp: diagram.DiagramLayout
+    buffer: diagram_drawer.DiagramLayout
+    inverter: diagram_drawer.DiagramLayout
+    preamp: diagram_drawer.DiagramLayout
 
 
 def _identities(
-    layout: diagram.DiagramLayout,
+    layout: diagram_drawer.DiagramLayout,
     p: Message,
     children: Sequence[Drawer] = (),
 ) -> tuple[set[str], set[str]]:
@@ -150,7 +151,7 @@ def main(argv: list[str]) -> None:
         _runfile(args.draw),
     )
     path, descriptors = diagrams["buffer"]
-    _Files.buffer = diagram.DiagramLayout(
+    _Files.buffer = diagram_drawer.DiagramLayout(
         buffer,
         diagram.Diagram(
             _runfile(path),
@@ -161,7 +162,7 @@ def main(argv: list[str]) -> None:
         programs,
     )
     path, descriptors = diagrams["inverter"]
-    _Files.inverter = diagram.DiagramLayout(
+    _Files.inverter = diagram_drawer.DiagramLayout(
         inverter,
         diagram.Diagram(
             _runfile(path),
@@ -172,7 +173,7 @@ def main(argv: list[str]) -> None:
         programs,
     )
     path, descriptors = diagrams["preamp"]
-    _Files.preamp = diagram.DiagramLayout(
+    _Files.preamp = diagram_drawer.DiagramLayout(
         preamp,
         diagram.Diagram(
             _runfile(path),

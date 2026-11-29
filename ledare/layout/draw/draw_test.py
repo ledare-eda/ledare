@@ -44,6 +44,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import draw_expected, draw_runs, drawing_lines
 from ledare.layout.draw.draw_runs import Outcome, held
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing import graph_pb2
@@ -1704,7 +1705,7 @@ class LoweringTest(_Expected):
         declared, stated = work / "declarations.binpb", work / "statements.binpb"
         diagram.declarations(programs, diagram_, variant, declared, stated)
         rows = work / "rows.binpb"
-        diagram.placed_rows(diagram_, variant, declared, stated, rows, None)
+        diagram_drawer.placed_rows(diagram_, variant, declared, stated, rows, None)
         expanded = work / "expanded.binpb"
         diagram.expand(programs, diagram_, variant, rows, expanded)
         words = [
@@ -1742,7 +1743,7 @@ class LoweringTest(_Expected):
         """The block's own `draw` step's command line of fixtures/<fixture>.stk,
         whose subcells, `depth` levels of them, are drawn first, each level's
         by the drawing program as the build's template draws it
-        (`diagram.drawn_by_program`); and the directory of the level-1
+        (`diagram_drawer.drawn_by_program`); and the directory of the level-1
         subcells' cells that it reads, for a test to seed."""
         work = self.work
         pdk = pdk_lib.load(pdk_name)
@@ -1762,7 +1763,7 @@ class LoweringTest(_Expected):
             Path(_program()),
         )
         variant = diagram.variant_files(block, pdk, drawn_p, work, drawn.name)
-        diagram.drawn_by_program(
+        diagram_drawer.drawn_by_program(
             programs, diagram_, variant, block, pdk, None, drawn_p, work, depth
         )
         text = work / "parameters.txtpb"
@@ -2127,7 +2128,7 @@ class LoweringTest(_Expected):
             ChildCell.of_library(lib, f"//test:{lib.top}") for lib in libraries
         )
         rows = work / "rows.binpb"
-        diagram.placed_rows(diagram_, variant, declared, stated, rows, given)
+        diagram_drawer.placed_rows(diagram_, variant, declared, stated, rows, given)
         pins = {p.name: p.shape for p in Rows.FromString(rows.read_bytes()).pins}
         expanded = work / "expanded.binpb"
         diagram.expand(programs, diagram_, variant, rows, expanded)
@@ -3225,7 +3226,7 @@ class LoweringTest(_Expected):
                     ),
                 )
                 with self.assertRaises(OverflowError) as caught:
-                    diagram.run_drawing(
+                    diagram_drawer.run_drawing(
                         Path(_runfile("DRAW")), [os.fsdecode(w) for w in words]
                     )
                 self.assertEqual(str(caught.exception), found.said)
@@ -4250,11 +4251,13 @@ def cut_at_edges(p: layout_test_pb2.Stated, pdk: Pdk) -> str:
     """
 
 
-def _stated_drawer(name: str, schematic: Generator[Any]) -> diagram.DiagramLayout:
+def _stated_drawer(
+    name: str, schematic: Generator[Any]
+) -> diagram_drawer.DiagramLayout:
     """ledare/layout/stick's fixture `name`.stk as the drawn block's diagram,
     laying out `schematic`, one of stick/drawer_fixtures.py's, typed by its
     parameters' protos, drawn by the drawing program."""
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         schematic,
         diagram.Diagram(
             _fixture(name),
@@ -4314,7 +4317,7 @@ class SubcellDrawingTest(_Expected):
         part_path = work / "half.part"
         part_path.write_bytes(part.SerializeToString())
         rows = work / "rows.binpb"
-        diagram.placed_rows(
+        diagram_drawer.placed_rows(
             drawer.diagram, variant, declared, stated, rows, None, part=part_path
         )
         expanded = work / "expanded.binpb"

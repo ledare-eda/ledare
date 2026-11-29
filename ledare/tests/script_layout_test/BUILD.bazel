@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:defs.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
@@ -68,11 +69,19 @@ ledare_block(
         spec = "drawn.spec",
         types = [],
     ),
-    visibility = [
-        "//framework_tests:__pkg__",
-        "//ledare/layout/procedural:__pkg__",
-    ],
+    visibility = ["//framework_tests:__pkg__"],
     deps = [":drawn_py_pb2"],
+)
+
+# The block's schematic alone, its code without its layout, which the
+# drawers' tests take (//ledare/layout/drawers): `name_schematic_code` is
+# private to the package, and the block itself carries the drawing program
+# (`_draw`), which drawers/ may not take.
+py_library(
+    name = "drawn_schematic_alone",
+    testonly = True,
+    visibility = ["//ledare/layout/drawers:__pkg__"],
+    deps = [":drawn_schematic_code"],
 )
 
 # A declared variant of the block, which its script draws at the variant's
@@ -868,6 +877,7 @@ py_test(
     deps = [
         "//ledare:parameters_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
@@ -972,7 +982,7 @@ ledare_block(
 
 # Each block drawn in the test's process, as a sweep draws it, each level's
 # subcells first, the deepest first, and then the block (`ScriptLayout.drawn`,
-# script_layout.py's `drawn_by_program`), at the depth that its reference
+# script_drawer.py's `drawn_by_program`), at the depth that its reference
 # gives; and its
 # two golden files held alike, its build's and its drawing's in process,
 # as subcell_test's are.
@@ -1140,7 +1150,7 @@ layout_action_test(
 
 # Scripts with subcells at the block's schematic and parameters, drawn in
 # the test's process as a tool draws them (`ScriptLayout`, ledare/layout/
-# procedural/script_layout.py): drawn_cut.stk.star, the block's own
+# drawers/script_drawer.py): drawn_cut.stk.star, the block's own
 # construction drawn apart as a subcell, placed mirrored, and
 # drawn_nested.stk.star, the same subcell two levels deep, on both PDKs
 # (subcells_test.py), beside drawn's own script, and the plan's refusal of
@@ -1189,6 +1199,8 @@ py_test(
         "//ledare/layout:statements",
         "//ledare/layout:subcells",
         "//ledare/layout:techniques",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
@@ -1202,12 +1214,12 @@ py_test(
 )
 
 # A test of further scripts at the block's schematic draws each through
-# `ScriptLayout` (ledare/layout/procedural/script_layout.py) in its process: a
+# `ScriptLayout` (ledare/layout/drawers/script_drawer.py) in its process: a
 # `ScriptLayout(drawn, Diagram(<script>, <descriptors>, <pdks>, <label>,
 # script = True), <host>)`, given the script's file, this block's
 # descriptor set (`:drawn_parameters_descriptors`) and the host
 # (`//ledare/layout/procedural:script_layout`) by their rlocation paths, as
-# //ledare/layout/procedural:script_test draws its own.
+# //ledare/layout/drawers:script_drawer_test draws its own.
 
 # The descriptors of drawn's messages and the condition's, which its
 # spec of data is checked against (docs/bench_format.md).

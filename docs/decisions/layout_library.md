@@ -1371,6 +1371,26 @@ A test runs the primitives through each PDK's DRC and LVS over a range of sizes.
 glayout's convention of calling SKY130's `li` "met1", which shifts every metal
 by one.
 
+**The drawers are a package of their own, ledare/layout/drawers/, after stick/
+and procedural/, whose steps they run, and depend on no target of draw/.**
+`DiagramLayout` and `ScriptLayout`, which draw a block's layout in a tool's or a
+test's process, with `DrawnLayout`, `drawn_by_program`, `read_drawn`,
+`run_drawing`, the edited steps and rows_parity, live there; the steps that they
+run, diagram.py's and script_layout.py's, stay in stick/ and procedural/. A
+drawer takes the drawing program and Stick's programs by their paths from its
+caller (`Programs`, a reference's `draw=`), so it needs no target of draw/.
+stick/cases, a package of tests, draws through the drawers almost everywhere
+(its fixtures' `drawn`, `edited` and golden entries, `case_drawing.layout`), and
+the directories' rule 4 (proposals/layout_in_rust.md, "Its rules") lets it run
+the drawing program but take no other target of draw/; in their own package
+after stick/ and procedural/, every user takes the drawers, stick/cases among
+them, with rule 4 as it is. *Rejected:* the drawers in draw/, as the proposal's
+table first had them, their users in stick/ moved there first (about 25 of
+stick/cases' tests, its golden fixtures among them, against rule 4's
+"stick/cases stays"); widening rule 4 so that stick/cases may take draw/'s
+drawers (what stick/cases may take of draw/ is the program, as a process,
+alone).
+
 ## Techniques
 
 **Layout techniques are to be stated, not drawn, each with a rule, a check and

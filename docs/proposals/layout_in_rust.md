@@ -337,6 +337,9 @@ ledare/layout/
   finish/       what `finish` checks and completes: connectivity, pins, the
                 techniques, latch-up, the relaxed rules with their joins, end
                 pads and corners, the fill's exclusion
+  drawers/      `DiagramLayout` and `ScriptLayout`, a block's layout drawn in a
+                tool's or a test's process by stick/'s and procedural/'s steps
+                and the drawing program, whose path its caller gives it
   draw/         `Layout` and the drawing program, for diagrams and scripts
   fill/
   extraction/   the extraction, its rules and marks, parasitics, floating
@@ -389,7 +392,8 @@ of each module's docstring.
 | `subcells/` | subcells; the flatten |
 | `routing/graph/` | graph, graph_messages, orders, transforms, straight_runs, assistance, from `routing/`; the crate `straight_runs` waits in `routing/` for `graph_rust_proto` to be free to move, with graph.py's port (step 9) |
 | `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, placed_gates; fill_exclusion, from `fill/` |
-| `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
+| `drawers/` | new: a block's layout drawn in a tool's or a test's process, `DiagramLayout`, `DrawnLayout`, `drawn_by_program`, `read_drawn` and `run_drawing`, from `stick/`'s diagram, and `ScriptLayout`, from `procedural/`'s script_layout; `stick/`'s and `procedural/`'s edited_steps, and `stick/`'s rows_parity. It stands after `stick/` and `procedural/`, whose steps it runs, and takes no target of `draw/`, whose program its callers give it (layout_library.md, "The drawers are a package of their own, ...") |
+| `draw/` | layout, layout_state, generate, references, native_ports; lowered, from `routing/`. diagram.py's and script_layout.py's steps, which `drawers/` runs, stay in `stick/` and `procedural/`, with diagram_choices; step 17 deletes their Python drawing; stick_layout went at 8c |
 | `fill/` | its own files; the crate `eda`, from the root, with the next MR that changes the fill (step 9) |
 | `extraction/` | extracted, extracted_marks, extraction_rules (with its proto), parasitics, verified, extraction_check, names; places, beside extracted, its move settled at its port; extraction, extract and floating deleted at 11d-2b |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
@@ -853,28 +857,32 @@ These depend on no other step, start at once, and run beside Part A.
    rows placed in the process, so that `child_cells`, the sweep, the DUT's block
    and sign-off's fixtures take the program's cells; the program is given by the
    block's reference (`draw=`), as Stick's programs are, so that stick/ and
-   procedural/, which the drawers stand in until step 8 moves them to draw/,
-   carry no direct dependency on draw/, which they may not (they reach two of
-   its crates, `draw_state` and `finish_order`, only through the core extension,
+   procedural/, which the drawers stood in until they moved to drawers/
+   (Follow-ups, "The drawers' own package"), carry no direct dependency on
+   draw/, which they may not, nor does drawers/ (they reach two of its crates,
+   `draw_state` and `finish_order`, only through the core extension,
    ledare/layout's `core_extension`, which the Python `Layout` takes its own
-   state and `finish`'s order from since steps 5 and 6); a fixture's lines and
-   cells are held to the build's (ledare/layout/ drawer_lines.py), and every
-   declared layout's cells were, once; and the profile went with the Python
-   drawing (step 13). 7c-2a, done, the drawers' `draw` and `drawn` by the
-   program, as data: a `DrawnLayout` read back from what it wrote, its cell and
-   Library, the golden's Drawing, the choices, what the lowering drew in its own
-   types and the rows that it drew on, beside the rows placed in the process and
-   the `Expanded`; the tests and tools that read a drawing's cell, rows, block
-   or Drawing take it, the goldens drawn in a process among them, and those that
-   read the Python drawing's own state draw by it by name (`drawn_by_python`),
-   until "The tests of the Python drawing's own state" (Follow-ups) moves them.
-   A refusal stays a refusal, under the drawer's class, `DrawingRefused`, in the
-   same words, as 7c-1's `__call__` raises it: where the Python raised a
-   ConstraintError or an Unproven, the goldens drawn in a process name
-   `DrawingRefused`, every word after the class the same, and a test that reads
-   the ConstraintError's room draws by the Python by name. 7c-2b, the tests of
-   the Python drawing step, each run by the program or deleted where draw_test
-   or 7a's comparison holds its case, which its MR shows test by test:
+   state and `finish`'s order from since steps 5 and 6; and drawers/ reaches
+   fill/, after it in rule 1's list, only through the legacy `Layout`,
+   `//ledare/layout:layout`, which takes `fill:fill_exclusion`, until step 17's
+   MR 10 deletes layout.py); a fixture's lines and cells are held to the build's
+   (ledare/layout/ drawer_lines.py), and every declared layout's cells were,
+   once; and the profile went with the Python drawing (step 13). 7c-2a, done,
+   the drawers' `draw` and `drawn` by the program, as data: a `DrawnLayout` read
+   back from what it wrote, its cell and Library, the golden's Drawing, the
+   choices, what the lowering drew in its own types and the rows that it drew
+   on, beside the rows placed in the process and the `Expanded`; the tests and
+   tools that read a drawing's cell, rows, block or Drawing take it, the goldens
+   drawn in a process among them, and those that read the Python drawing's own
+   state draw by it by name (`drawn_by_python`), until "The tests of the Python
+   drawing's own state" (Follow-ups) moves them. A refusal stays a refusal,
+   under the drawer's class, `DrawingRefused`, in the same words, as 7c-1's
+   `__call__` raises it: where the Python raised a ConstraintError or an
+   Unproven, the goldens drawn in a process name `DrawingRefused`, every word
+   after the class the same, and a test that reads the ConstraintError's room
+   draws by the Python by name. 7c-2b, the tests of the Python drawing step,
+   each run by the program or deleted where draw_test or 7a's comparison holds
+   its case, which its MR shows test by test:
 
    - **Run the program on its files, keeping its words:** cut_diagnostics and
      parent_drawn_steps. stick_chain and power_switch_layout stay as they are
@@ -897,11 +905,12 @@ These depend on no other step, start at once, and run beside Part A.
      the program's refusals in their words, moves from diagram_test's `DrawTest`
      and its `ReferenceTest`'s four cases of the drawing in a process and from
      script_test's `DrawTest` to draw/'s drawers_test, beside draw_test, which
-     may take the program and where step 8 moves the drawers. What reads the
-     Python drawing's own state stays (Follow-ups): diagram_test's cases of its
-     transaction, of a subcell's own drawing (`Layout.part`) and of the
-     lowering's request of it, and the stick cases' tap_distance_test, whose
-     comparison reads `Fixture.drawn`.
+     may take the program. The drawers themselves went to drawers/, after stick/
+     and procedural/, which every package after it may take (Follow-ups, "The
+     drawers' own package"). What reads the Python drawing's own state stays
+     (Follow-ups): diagram_test's cases of its transaction, of a subcell's own
+     drawing (`Layout.part`) and of the lowering's request of it, and the stick
+     cases' tap_distance_test, whose comparison reads `Fixture.drawn`.
 
 8. **Delete** the Python drivers (diagram.py's drawing, stick_layout.py,
    script_layout.py, and the part of lowered.py that they call), the conversions
@@ -993,8 +1002,8 @@ These depend on no other step, start at once, and run beside Part A.
        program drew on, in the lowering's own types (`rows`), the placement's
        whole result (`placed`: its rings, its rows' boxes) and its counts by
        kind (`fingers`, `strips`, `plates`, `diodes`).
-     - **Held:** stick/rows_parity.py runs place_rows on the drawer's own inputs
-       and holds the two alike, byte for byte or in place_rows' words, in
+     - **Held:** drawers/rows_parity.py runs place_rows on the drawer's own
+       inputs and holds the two alike, byte for byte or in place_rows' words, in
        drawers_test and stick/cases' rows_parity_test, on both PDKs; the
        fixtures' build tests hold a drawer's rows to the rows files that the
        build wrote, a subcell's level among them (stick_block_test's and
@@ -1019,15 +1028,14 @@ These depend on no other step, start at once, and run beside Part A.
 
    What waits for "The tests of the Python drawing's own state" (Follow-ups) and
    step 17: diagram.py's and script_layout.py's Python drawing and lowered.py's
-   part of it, which those tests read; and the drawers' move to draw/, as their
-   users in stick/, which may not depend on draw/, must move first: stick/cases'
-   case_drawing and fixture_goldens, with the root package's stick-case tests
-   through them, diagram_test's and script_test's cache cases, and room_test's
-   `main`. While diagram.py and script_layout.py keep their Python drawing, both
-   import layout.py and routing/lowered.py at import time, so every test that
-   draws through `DiagramLayout` or `ScriptLayout` still loads layout.py until
-   that follow-up deletes their Python drawing; none makes a Python `Layout` at
-   draw time (8d).
+   part of it, which those tests read. The drawers went to a package of their
+   own, drawers/, after stick/ and procedural/, as stick/cases, which may not
+   depend on draw/, draws through them (Follow-ups, "The drawers' own package").
+   While diagram.py and script_layout.py keep their Python drawing, both import
+   layout.py and routing/lowered.py at import time, so every test that draws
+   through `DiagramLayout` or `ScriptLayout` still loads layout.py until that
+   follow-up deletes their Python drawing; none makes a Python `Layout` at draw
+   time (8d).
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -2736,14 +2744,16 @@ Each MR's hand-in bar, for its review's findings:
       `estimates_imports_test` and `spec_report_imports_test` from
       `//ledare/layout` to the layout's drawers, `stick:diagram` and
       `procedural:script`, which carry layout.py until their Python drawing goes
-      and stay after it. `cut_upright_test`, `cut_turned_test` and
-      `cell_tree_test` reach `//ledare/layout:layout` no more; the others reach
-      it only through those drivers (`stick:diagram`, or `references` and
-      `procedural:script`, or `procedural:edited_steps`), which their Python
-      drawing's deletion clears with no change of theirs, but drawers_test,
-      which keeps its own edge to it for 8d's guard until the guard goes with
-      the binding (below). The block tests stay as they are: since 8d they read
-      the program's drawing alone (`DrawnLayout`).
+      and stay after it (since "The drawers' own package", `diagram_drawer` and
+      `script_drawer` of `//ledare/layout/drawers`, which take those two with
+      them). `cut_upright_test`, `cut_turned_test` and `cell_tree_test` reach
+      `//ledare/layout:layout` no more; the others reach it only through those
+      drivers (`stick:diagram`, or `references` and `procedural:script`, or
+      `procedural:edited_steps`), which their Python drawing's deletion clears
+      with no change of theirs, but drawers_test, which keeps its own edge to it
+      for 8d's guard until the guard goes with the binding (below). The block
+      tests stay as they are: since 8d they read the program's drawing alone
+      (`DrawnLayout`).
     - **What goes with the binding** (`_core.DrawState`, which only layout.py,
       layout_state.py and layout_test call), in the MR that deletes layout.py:
       draw_state_test.py, whose 48 cases either the crates' Rust tests hold (the
@@ -3456,12 +3466,18 @@ is an MR of its own, at the point that it names.
       that it names, and the words of an OSError of a path as Python's `str()`
       writes them. `draw --placed` stays, as `ledare/signoff/placed_rows.py`
       uses it for the rows-only sign-off fixtures and tests.
-  - **The drawers' move to draw/**, last: `DiagramLayout` and `ScriptLayout`,
-    with `drawn_by_program`, `read_drawn` and `run_drawing`, which stand in
-    stick/ and procedural/ until their users there have moved, as those may not
-    depend on draw/ (step 8): stick/cases' case_drawing and fixture_goldens,
-    with the root package's stick-case tests through them, diagram_test's and
-    script_test's cache cases, and room_test's `main`.
+  - **Done, the drawers' own package:** `DiagramLayout` and `ScriptLayout`, with
+    `DrawnLayout`, `drawn_by_program`, `read_drawn` and `run_drawing`, the
+    edited steps and rows_parity, moved from stick/ and procedural/ to drawers/,
+    which stands after them in rule 1's order and takes no target of draw/, as
+    their callers give them the programs (layout_library.md, "The drawers are a
+    package of their own, ..."). stick/cases and every other user take them from
+    there; rule 4 is unchanged, so stick/cases still takes nothing of draw/ but
+    the program. diagram_test's and script_test's cases of the drawers, their
+    cache, `run_drawing`, the children's cells given and the references, moved
+    into drawers/'s own tests (diagram_drawer_test, script_drawer_test). What
+    stays in stick/ and procedural/ is the steps that the drawers run, and the
+    Python's drawing step, which step 17 deletes.
 
   Two fake drawers of tests, `_CapacitorRow` (subcells_test) and
   `_CountingLayout` (spec/dut's block_test), draw their cell with the Python

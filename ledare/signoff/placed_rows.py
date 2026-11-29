@@ -256,7 +256,7 @@ class DrawnLayout:
 @dataclass(frozen=True)
 class DiagramLayout:
     """A sign-off testdata diagram drawn through the Rust pipeline
-    (`of_block`), callable like `stick/diagram.py`'s `DiagramLayout` without
+    (`of_block`), callable like `drawers/diagram_drawer.py`'s `DiagramLayout` without
     loading Python's `Layout`.
 
     Cells are cached by the parameters, the `Pdk` object's identity (keeping

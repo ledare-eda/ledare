@@ -4,7 +4,7 @@
 tail's, that take the other side of each of its routes that depend on the
 parameters (`VARIANTS`), which those sizes don't reach: a procedural
 layout's branches by the sizes, at sizes that no target of it uses, each
-drawn through `ScriptLayout` (ledare/layout/procedural/script_layout.py)
+drawn through `ScriptLayout` (ledare/layout/drawers/script_drawer.py)
 and checked to take the branches that it is for, which the host's graph
 names. Some clear the dummy switches, as with them MD11's tail2 contacts
 end the PMOS row and the rail always has room for vdd_top's landing. The
@@ -33,7 +33,7 @@ from blocks.double_tail import double_tail_procedural_parameters
 from blocks.double_tail.double_tail import double_tail
 from ledare.layout import dummies, gds
 from ledare.layout.block_golden import CHANGES
-from ledare.layout.procedural import script_layout
+from ledare.layout.drawers import script_drawer
 from ledare.layout.routing.graph_pb2 import Graph
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
@@ -111,7 +111,7 @@ def runfile(name: str) -> Path:
 class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
     def test_variants_pass_drc_and_lvs(self) -> None:
         pdk = pdks.load(PDK)
-        layout = script_layout.ScriptLayout(
+        layout = script_drawer.ScriptLayout(
             double_tail,
             diagram.Diagram(
                 runfile(SCRIPT),

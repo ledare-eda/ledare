@@ -3,7 +3,7 @@ voltage divider (blocks/voltage_divider), which draws from its own
 diagram, voltage_divider.stk: the counterparts on Stick of what its
 pictures' test held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"),
 each drawn in the test's process as a tool draws the block
-(ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram or
 from a copy changed in memory, at each chain that its targets declare on
 each PDK:
 
@@ -53,6 +53,7 @@ from blocks.voltage_divider import (
 )
 from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -97,7 +98,7 @@ def _text() -> str:
     return _Files.diagram.read_text()
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -105,7 +106,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "voltage_divider.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         voltage_divider,
         diagram.Diagram(path, _Files.descriptors, tuple(_PDKS), _BLOCK),
         _Files.programs,
@@ -113,7 +114,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(target: str, pdk: str) -> diagram.DrawnLayout:
+def _drawn(target: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram at `target`'s parameters on `pdk`."""
     return _layout().draw(params(target, pdk), pdks.load(pdk))
 

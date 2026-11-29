@@ -1,5 +1,5 @@
 """The parent drawn from its diagram in the test's process, as a sweep draws
-it (ledare/layout/stick/diagram.py, `DiagramLayout`), its child's cells
+it (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), its child's cells
 drawn first (ledare.layout.child_cells.drawn): a cell drawn is drawn once
 for each set of the children's cells, and every call is checked, a cell
 drawn or not, so that a warm cache neither gives the cell drawn with other

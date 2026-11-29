@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ledare.layout import statements_messages
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import ProgramError
 from ledare.layout.routing import graph_messages
 from ledare.layout.routing.graph import Graph
@@ -88,7 +89,7 @@ class Asked:
 
 def _asked(family: str, name: str, pdk_name: str) -> Asked:
     """The case ``name`` of ``family`` on ``pdk_name`` through the build's
-    steps (`stick_declarations`, `diagram.placed_rows`, `stick_expand`, and
+    steps (`stick_declarations`, `diagram_drawer.placed_rows`, `stick_expand`, and
     `draw`), stopped at its first lowering request via `lower_stand_in`."""
     fixture = fixture_goldens.case(family, name)
     pdk = fixture.pdk(pdk_name)
@@ -106,7 +107,7 @@ def _asked(family: str, name: str, pdk_name: str) -> Asked:
         statements_path = work / "statements.binpb"
         diagram.declarations(programs, stick, variant, declared_path, statements_path)
         rows_path = work / "rows.binpb"
-        placed = diagram.placed_rows(
+        placed = diagram_drawer.placed_rows(
             stick, variant, declared_path, statements_path, rows_path, None
         )
         declared = from_message.declared(
@@ -143,14 +144,16 @@ def _asked(family: str, name: str, pdk_name: str) -> Asked:
         )
         drawn_dir = work / "drawn"
         drawn_dir.mkdir()
-        variant_words = diagram.drawing_variant(
+        variant_words = diagram_drawer.drawing_variant(
             stick,
             variant,
-            diagram.parameters_text(variant, parameters, work / "parameters.txtpb"),
+            diagram_drawer.parameters_text(
+                variant, parameters, work / "parameters.txtpb"
+            ),
             programs,
         )
         try:
-            diagram.run_drawing(
+            diagram_drawer.run_drawing(
                 wrapped,
                 [
                     "draw",
@@ -160,7 +163,7 @@ def _asked(family: str, name: str, pdk_name: str) -> Asked:
                     f"--statements={statements_path}",
                     f"--rows={rows_path}",
                     f"--expanded={expanded_path}",
-                    *diagram.block_outputs(drawn_dir),
+                    *diagram_drawer.block_outputs(drawn_dir),
                 ],
             )
         except ProgramError as error:
@@ -233,7 +236,7 @@ class MessagesTest(unittest.TestCase):
         # The rows that the placement gives the lowering (its result's
         # `ledare.rows.Rows`) are the lowering's rows of its placement as
         # the caller reads them (`lowered.rows_of`), match the build's rows
-        # step (`diagram.placed_rows`), and come back from their message as
+        # step (`diagram_drawer.placed_rows`), and come back from their message as
         # they were, every mapping in its order.
         for (name, pdk), asked in self.asked.items():
             with self.subTest(case=name, pdk=pdk):

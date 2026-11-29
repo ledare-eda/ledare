@@ -385,9 +385,10 @@ py_test(
 
 # `cut` drawn in the test's process, as a sweep draws it, its child drawn
 # first by the framework's steps (`--child-layout`), each subcell drawn
-# then, level by level, and the block last (ledare/layout/stick/diagram.py,
-# `DiagramLayout`, `drawn_by_program`), at the depth that its reference
-# gives: its entries are its build's, which cut_goldens_alike_test holds.
+# then, level by level, and the block last
+# (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`,
+# `drawn_by_program`), at the depth that its reference gives: its entries
+# are its build's, which cut_goldens_alike_test holds.
 layout_golden_test(
     name = "cut_drawn_golden",
     block = ":cut",
@@ -581,6 +582,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:child_cells",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
@@ -593,7 +595,7 @@ py_test(
 # The rows that `cut`'s drawer places in the test's process, its child drawn
 # first, each scope's byte for byte the rows that its build's rows step
 # wrote, its subcell's of level 1 and the block's own, on both PDKs
-# (drawer_rows_build_test.py; stick/rows_parity.py, `held_to_build`).
+# (drawer_rows_build_test.py; drawers/rows_parity.py, `held_to_build`).
 # Small: two draws of the block, each its child first.
 py_test(
     name = "drawer_rows_build_test",
@@ -616,8 +618,9 @@ py_test(
         "//ledare:parameters",
         "//ledare/layout:child_cells",
         "//ledare/layout:references",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:rows_parity",
         "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick:rows_parity",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -650,6 +653,7 @@ py_test(
         ],
         main = "cut_choices_test.py",
         deps = [
+            "//ledare/layout/drawers:diagram_drawer",
             ":%s" % block,
             "//ledare:parameters",
             "//ledare/layout:child_cells",

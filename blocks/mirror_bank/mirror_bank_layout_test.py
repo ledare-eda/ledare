@@ -33,6 +33,7 @@ from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, fingers
 from ledare.layout.cell import from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -57,7 +58,7 @@ class _Files:
     circuits: dict[str, Path] = {}
     expanded: dict[str, Path] = {}
     diagram: Path
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def params(name: str) -> MirrorBankParameters:
@@ -192,7 +193,7 @@ def main(argv: list[str]) -> None:
         (expanded,) = [r for r in rlocations if r.endswith("_stick_expanded.txt")]
         _Files.expanded[pdk] = _runfile(expanded)
     _Files.diagram = _runfile(args.diagram)
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         mirror_bank,
         diagram.Diagram(
             _Files.diagram,

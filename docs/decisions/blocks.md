@@ -227,7 +227,7 @@ refuses one to a block that isn't `testonly`; and a block's `name` outside
 carries it, and a variant takes its block's. A diagram's layout alone takes one,
 as its reference carries it (`edited=true`): the sweep refuses at once a sweep
 that checks a layout, and a drawing in a tool's process refuses, each naming the
-layout's targets, as either would check another layout (diagram.py,
+layout's targets, as either would check another layout (diagram_drawer.py,
 `DiagramLayout.edited`; references.py, `refused`). `finish` doesn't check the
 shapes that it adds: the fixture's own checks, DRC's among them, read them. It
 goes when a block may give its layout as a GDS, which Ledare then reads and

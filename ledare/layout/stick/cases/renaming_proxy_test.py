@@ -31,9 +31,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from ledare.layout.choices import SideTaken
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 
 PDK = ""
@@ -80,7 +80,7 @@ def _node_name(node: graph_pb2.Node) -> str:
 
 def _draw_with_renaming_proxy(
     fixture: fixture_goldens.Fixture, pdk_name: str
-) -> tuple[diagram.DrawnLayout, list[lowering_pb2.LoweringRequest]]:
+) -> tuple[diagram_drawer.DrawnLayout, list[lowering_pb2.LoweringRequest]]:
     generator = fixture.layout()
     assert generator.programs.draw is not None
     with tempfile.TemporaryDirectory() as directory:
@@ -104,8 +104,8 @@ def _draw_with_renaming_proxy(
 class RenamingProxyEndToEndTest(unittest.TestCase):
     def _assert_draw_contract_matches(
         self,
-        plain: diagram.DrawnLayout,
-        renamed: diagram.DrawnLayout,
+        plain: diagram_drawer.DrawnLayout,
+        renamed: diagram_drawer.DrawnLayout,
         requests: list[lowering_pb2.LoweringRequest],
     ) -> None:
         # Interception actually ran and reversed routing names.

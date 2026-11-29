@@ -5,7 +5,7 @@ which turns the first unit over: its m3 pins, where the diagram exports
 them, which a diagram parent reaches from outside the cell
 (voltage_divider_parent.stk); the widths that its parameters state; and
 the chains that its diagram refuses. Each is drawn in the test's process as a tool draws
-the block (ledare/layout/stick/diagram.py, `DiagramLayout`), in a fraction
+the block (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), in a fraction
 of a second. What its layout actions draw is pinned by the block's layout
 golden; the tests of Ledare on its diagram are
 //framework_tests:voltage_divider_stick_test.
@@ -37,6 +37,7 @@ from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
@@ -80,20 +81,20 @@ def params(target: str, pdk: str) -> VoltageDividerParameters:
     return _TARGETS[target](pdk)
 
 
-def _layout() -> diagram.DiagramLayout:
+def _layout() -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, afresh: a `DiagramLayout`
     keeps each cell that it draws."""
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         voltage_divider,
         diagram.Diagram(_Files.diagram, _Files.descriptors, tuple(_PDKS), _BLOCK),
         _Files.programs,
     )
 
 
-def _parent() -> diagram.DiagramLayout:
+def _parent() -> diagram_drawer.DiagramLayout:
     """What draws the test's parent of the divider from its diagram
     (voltage_divider_parent.stk)."""
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         parent,
         diagram.Diagram(
             _Files.parent, _Files.descriptors, tuple(_PDKS), f"{_BLOCK}'s parent"

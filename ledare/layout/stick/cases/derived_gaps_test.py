@@ -36,6 +36,8 @@ import unittest
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 
+from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.routing.derived_gaps import (
     Drawing,
     Gaps,
@@ -53,9 +55,7 @@ from ledare.layout.routing.derived_gaps import (
     ways_taken,
 )
 from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.edited_steps import TestEdits
 from tools.python import sharded_unittest
 
 
@@ -72,7 +72,7 @@ class DerivedGapsTest(unittest.TestCase):
     # where None.
     pdk: str | None = None
     baselines: dict[
-        tuple[str, str], tuple[diagram.DrawnLayout, list[tuple[str, object]]]
+        tuple[str, str], tuple[diagram_drawer.DrawnLayout, list[tuple[str, object]]]
     ]
     # Each baseline's drawings' levels that differ from their decide
     # passes' (`levels_unlike`), and how many of its lowerings' decide

@@ -2,7 +2,7 @@
 build wrote on each process (`built`), its built parameters there, from
 its parameters library (`parameters`), and its diagram and its stage's,
 drawn in the test's process as a sweep draws a variant
-(ledare/layout/stick/diagram.py, `DiagramLayout`), at those parameters or
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), at those parameters or
 at others (`draw`).
 
 The files' paths in the runfiles and the layouts' references are those
@@ -20,7 +20,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.layout import child_cells
-from ledare.layout.stick.diagram import DiagramLayout, DrawnLayout
+from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawnLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.tests.chain_fixture import built_files, chain_parameters
 from ledare.tests.chain_fixture.chain_fixture_pb2 import ChainParameters

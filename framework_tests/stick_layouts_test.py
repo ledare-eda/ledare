@@ -26,6 +26,7 @@ from python.runfiles import runfiles
 from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 
 # The test's arguments: each variant that the harness draws, by its block,
@@ -131,7 +132,7 @@ class StickLayoutsTest(unittest.TestCase):
         )
 
     def test_a_placement_refusal_fails_at_placement(self) -> None:
-        # `diagram.placed_rows` raises a DiagramError at `placement` (a
+        # `diagram_drawer.placed_rows` raises a DiagramError at `placement` (a
         # ValueError subclass) where the rows can't be placed; the harness
         # stops at `placement` without expanding or lowering.
         variant = stick_layouts.Variant(
@@ -147,7 +148,7 @@ class StickLayoutsTest(unittest.TestCase):
             mock.patch.object(
                 stick_layouts.pdk_lib, "load", return_value=cast(Any, None)
             ),
-            mock.patch.object(diagram, "placed_rows", side_effect=refused),
+            mock.patch.object(diagram_drawer, "placed_rows", side_effect=refused),
             mock.patch.object(
                 stick_layouts, "_expand", side_effect=AssertionError("expanded")
             ),
@@ -199,7 +200,7 @@ class RefusedStageTest(unittest.TestCase):
             (DrawFailure.FINISH, "finish"),
         ):
             with self.subTest(DrawFailure.Stage.Name(step)):
-                refused = diagram.DrawingRefused("refused", stage=step)
+                refused = diagram_drawer.DrawingRefused("refused", stage=step)
                 self.assertEqual(stick_layouts.refused_stage(refused), stage)
         for step in (
             DrawFailure.STAGE_UNSPECIFIED,
@@ -213,7 +214,7 @@ class RefusedStageTest(unittest.TestCase):
                     RuntimeError, f"at {DrawFailure.Stage.Name(step)}, which is no"
                 ):
                     stick_layouts.refused_stage(
-                        diagram.DrawingRefused("refused", stage=step)
+                        diagram_drawer.DrawingRefused("refused", stage=step)
                     )
 
     def drawn(
@@ -235,9 +236,9 @@ class RefusedStageTest(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as directory,
-            mock.patch.object(diagram, "parameters_text"),
-            mock.patch.object(diagram, "drawing_variant", return_value=[]),
-            mock.patch.object(diagram, "run_drawing", run),
+            mock.patch.object(diagram_drawer, "parameters_text"),
+            mock.patch.object(diagram_drawer, "drawing_variant", return_value=[]),
+            mock.patch.object(diagram_drawer, "run_drawing", run),
             mock.patch.object(
                 diagram, "drawn_before_refusal", return_value=(_DRAWN, _CHOSEN)
             ),
@@ -274,7 +275,7 @@ class RefusedStageTest(unittest.TestCase):
         ):
             with self.subTest(DrawFailure.Stage.Name(step)):
                 found, _ = self.drawn(
-                    diagram.DrawingRefused(
+                    diagram_drawer.DrawingRefused(
                         "refused", stage=step, refusal_class=refusal_class
                     )
                 )
@@ -283,7 +284,7 @@ class RefusedStageTest(unittest.TestCase):
                 self.assertIs(found.choices, _CHOSEN)
                 self.assertIsNone(found.layout)
         found, _ = self.drawn(
-            diagram.DrawingRefused(
+            diagram_drawer.DrawingRefused(
                 "refused", stage=DrawFailure.SAID, refusal_class="RowsError"
             )
         )
@@ -296,15 +297,15 @@ class RefusedStageTest(unittest.TestCase):
     def test_a_drawing_stopped_at_its_deadline_fails_at_the_lowering(self) -> None:
         # The tool's deadline handed to the program's run, and its stop a
         # failure at `lowering` in wall-clock seconds; a test's, none.
-        found, deadlines = self.drawn(diagram.DrawingStopped(3600.0), 3600.0)
+        found, deadlines = self.drawn(diagram_drawer.DrawingStopped(3600.0), 3600.0)
         self.assertEqual(
             (found.stage, found.failure),
             ("lowering", "over 3600 s of wall-clock time"),
         )
-        self.assertIsInstance(found.error, diagram.DrawingStopped)
+        self.assertIsInstance(found.error, diagram_drawer.DrawingStopped)
         self.assertEqual(deadlines, [3600.0])
         _, deadlines = self.drawn(
-            diagram.DrawingRefused("refused", stage=DrawFailure.SAID)
+            diagram_drawer.DrawingRefused("refused", stage=DrawFailure.SAID)
         )
         self.assertEqual(deadlines, [None])
         self.assertIsNone(

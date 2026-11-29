@@ -25,6 +25,7 @@ from python.runfiles import runfiles
 
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import measuring, report_pb2
@@ -48,11 +49,11 @@ def _runfile(rlocation: str) -> Path:
 class _Files:
     """What draws the diagram in the test's process, from its arguments."""
 
-    layout: diagram.DiagramLayout
+    layout: diagram_drawer.DiagramLayout
 
 
 def _tap_distances(
-    drawn: diagram.DrawnLayout, pdk: pdk_lib.Pdk
+    drawn: diagram_drawer.DrawnLayout, pdk: pdk_lib.Pdk
 ) -> list[report_pb2.SignoffFinding]:
     """The tap distance's findings of `drawn`, as the sign-off program
     writes them in its report; the check's error where it couldn't
@@ -108,7 +109,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--pdk-descriptors", required=True)
     p.add_argument("--draw", required=True)
     args, rest = p.parse_known_args(argv[1:])
-    _Files.layout = diagram.DiagramLayout(
+    _Files.layout = diagram_drawer.DiagramLayout(
         inverter,
         diagram.Diagram(
             _runfile(args.diagram),

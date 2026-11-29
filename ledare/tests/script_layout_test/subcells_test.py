@@ -1,5 +1,5 @@
 """Procedural layouts with subcells drawn in the test's process, as a tool
-draws them (ledare/layout/procedural/script_layout.py, `ScriptLayout`,
+draws them (ledare/layout/drawers/script_drawer.py, `ScriptLayout`,
 `drawn_by_program`), on both PDKs, at the block `drawn`'s schematic and
 parameters: the host's plan, each subcell's run and drawing, the deepest
 first, then the block's own layout, placing its level 1's cells, each
@@ -47,6 +47,7 @@ from python.runfiles import runfiles
 
 from ledare.layout import subcells, techniques
 from ledare.layout.cell import PartialSameMetalStatement
+from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.procedural import script_layout
@@ -124,11 +125,11 @@ def _layout(
     subcell_depth: int = 1,
     schematic: Generator[DrawnParameters] = drawn,
     script: Path | None = None,
-) -> script_layout.ScriptLayout:
+) -> script_drawer.ScriptLayout:
     """The script `name`.stk.star, or `script` where given, as the
     procedural layout of `schematic`'s block, at the block's
     `subcell_depth`."""
-    return script_layout.ScriptLayout(
+    return script_drawer.ScriptLayout(
         schematic,
         diagram.Diagram(
             script or _Files.scripts[name],
@@ -152,7 +153,7 @@ def _parameters(pdk: str) -> DrawnParameters:
 type _Pin = tuple[str, str, int, int, int, int]
 
 
-def _pins(layout: diagram.DrawnLayout) -> list[_Pin]:
+def _pins(layout: diagram_drawer.DrawnLayout) -> list[_Pin]:
     """The cell's pins, sorted."""
     return sorted(
         (p.net, p.layer, p.rect.x0, p.rect.y0, p.rect.x1, p.rect.y1)
@@ -160,7 +161,7 @@ def _pins(layout: diagram.DrawnLayout) -> list[_Pin]:
     )
 
 
-def _x(layout: diagram.DrawnLayout, net: str) -> int:
+def _x(layout: diagram_drawer.DrawnLayout, net: str) -> int:
     """The centre across of the cell's leftmost pin of `net`."""
     return min(p.rect.cx for p in layout.cell.pins if p.net == net)
 
@@ -213,7 +214,7 @@ class SubcellsTest(unittest.TestCase):
         self.assertIn("needs `subcell_depth = 2` on the block", str(raised.exception))
 
 
-def _split(part: str, whole: bool, depth: int) -> script_layout.ScriptLayout:
+def _split(part: str, whole: bool, depth: int) -> script_drawer.ScriptLayout:
     """split_group.stk.star with its constants rewritten: `unit`'s part at
     `part` ("" for none), the block's group whole where `whole`, `unit` at
     level `depth`, at that `subcell_depth`, as `split`'s layout."""
@@ -229,7 +230,7 @@ def _split(part: str, whole: bool, depth: int) -> script_layout.ScriptLayout:
     return _layout("split_group", depth, split, script)
 
 
-def _gates(layout: diagram.DrawnLayout, member: str) -> list[Rect]:
+def _gates(layout: diagram_drawer.DrawnLayout, member: str) -> list[Rect]:
     """`member`'s gates in the cell that the drawing program drew,
     recognised in the drawing that drew them, by the schematic's MOSFETs, as
     `finish` recognises them."""
@@ -241,7 +242,7 @@ def _gates(layout: diagram.DrawnLayout, member: str) -> list[Rect]:
     return found[member]
 
 
-def _columns(layout: diagram.DrawnLayout) -> list[Rect]:
+def _columns(layout: diagram_drawer.DrawnLayout) -> list[Rect]:
     """What the subcells draw of vss on m4: their columns across their rows,
     and the columns' vias' pads on their rails."""
     return [
@@ -251,7 +252,7 @@ def _columns(layout: diagram.DrawnLayout) -> list[Rect]:
     ]
 
 
-def _crossed(layout: diagram.DrawnLayout) -> bool:
+def _crossed(layout: diagram_drawer.DrawnLayout) -> bool:
     """Whether a column of vss on m4 stands over M1's or M2's gates."""
     gates = _gates(layout, "M1") + _gates(layout, "M2")
     return any(c.overlaps(g) for c in _columns(layout) for g in gates)
@@ -340,12 +341,12 @@ class SingleCutsTest(unittest.TestCase):
     columns by `vss_above`, and whose subcell `upper` lands its tap's rail
     on its ground column by `vss_landing`."""
 
-    def _drawn(self, *at: str) -> diagram.DrawnLayout:
+    def _drawn(self, *at: str) -> diagram_drawer.DrawnLayout:
         pdk = pdk_lib.load("gf180mcuD")
         return _layout("cut_across", schematic=cut_across).drawn(_across(pdk, *at), pdk)
 
     @staticmethod
-    def _stated(layout: diagram.DrawnLayout) -> dict[str, list[tuple[str, ...]]]:
+    def _stated(layout: diagram_drawer.DrawnLayout) -> dict[str, list[tuple[str, ...]]]:
         """The vias that each drawing's statements name, by its scope, ""
         for the block's own."""
         found = {"": [s.at for s in layout.cell.single_cuts]}

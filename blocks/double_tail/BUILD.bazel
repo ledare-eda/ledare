@@ -150,7 +150,7 @@ filegroup(
 
 # The arguments of a test or tool that draws the diagram in its process,
 # as a tool draws it at parameters that no target declares
-# (ledare/layout/stick/diagram.py, `DiagramLayout`): the diagram, the
+# (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`): the diagram, the
 # descriptor set of its block's parameters and Stick's programs, by their
 # rlocation paths.
 _DIAGRAM_ARGUMENTS = [
@@ -195,6 +195,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -301,7 +302,7 @@ ledare_block(
 
 # The script, for Ledare's tests in framework_tests that draw it at sizes
 # that no target declares, through `ScriptLayout`
-# (ledare/layout/procedural/script_layout.py).
+# (ledare/layout/drawers/script_drawer.py).
 filegroup(
     name = "double_tail_procedural_script",
     srcs = ["double_tail.stk.star"],
@@ -376,6 +377,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/routing:inspection",
@@ -508,6 +510,8 @@ py_binary(
         ":double_tail_py_pb2",
         "//ledare:parameters",
         "//ledare/layout:gds",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:inspection",
         "//ledare/layout/stick:diagram",

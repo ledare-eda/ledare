@@ -58,10 +58,12 @@ py_proto_library(
     # (stick_block_test's over_precise_script_test), draw_test.py, which
     # changes an expansion to hold the drawing program's reading of it to the
     # Python's, and fill_exclusion_test, which hands `draw --lowered` the
-    # authored graph `testdata/capacitor_over.txtpb`.
+    # authored graph `testdata/capacitor_over.txtpb`; and the drawers, which
+    # read a block's `Expanded` back beside its drawing.
     visibility = [
         ":users",
         "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/drawers:__pkg__",
         "//ledare/layout/fill:__pkg__",
         "//ledare/layout/procedural:__pkg__",
         "//ledare/tests/stick_block_test:__pkg__",

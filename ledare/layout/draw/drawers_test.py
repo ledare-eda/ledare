@@ -5,8 +5,8 @@ of proposals/layout_in_rust.md): what each does around the program, the
 steps that it runs in the process and their refusals, and what it reads
 back of the program's drawing (`DrawnLayout`), the program's refusals in
 their words among it; and its steps run with a test's edits of the
-program's data between them (stick/edited_steps.py,
-procedural/edited_steps.py). Moved from stick/'s diagram_test and procedural/'s
+program's data between them (drawers/diagram_edits.py,
+drawers/script_edits.py). Moved from stick/'s diagram_test and procedural/'s
 script_test, and from stick/expansion's strap_pins_drawn_test and
 pass_through_drawn_test, which may not depend on the program (7c-2b), on
 their fixtures: stick/'s diagrams (fixtures/), procedural/'s scripts
@@ -46,12 +46,19 @@ from ledare.layout.cell import Cell, Instance, Shape, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import placed_pb2
 from ledare.layout.draw_failure_pb2 import DrawFailure
+from ledare.layout.drawers import (
+    diagram_drawer,
+    diagram_edits,
+    rows_parity,
+    script_drawer,
+    script_edits,
+)
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
-from ledare.layout.procedural import edited_steps as script_edits
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.derived_gaps import placed
@@ -61,10 +68,8 @@ from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
 from ledare.layout.rows.placed_pb2 import Rows as PlacedRows
 from ledare.layout.statements import SingleCuts as StatedSingleCuts
 from ledare.layout.statements import single_cuts
-from ledare.layout.stick import diagram, rows_parity
+from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
-from ledare.layout.stick import edited_steps as diagram_edits
-from ledare.layout.stick.edited_steps import TestEdits
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
@@ -84,7 +89,7 @@ _PIN_NM = diagrams.PIN_NM
 _SIZED = {"gf180mcuD": _DRAWN, "sky130A": DrawnParameters(w=nm(1680), l=nm(150))}
 
 
-def _rows_of(drawn: diagram.DrawnLayout) -> LoweredRows:
+def _rows_of(drawn: diagram_drawer.DrawnLayout) -> LoweredRows:
     """The rows that the drawing program drew `drawn` on, in the lowering's
     own types (`DrawnLayout.rows`), of a layout that places rows."""
     rows = drawn.rows
@@ -122,7 +127,7 @@ class _Files:
 
 def _diagram(
     name: str, schematic: Generator[Any] = drawn, pdks: tuple[str, ...] = ("gf180mcuD",)
-) -> diagram.DiagramLayout:
+) -> diagram_drawer.DiagramLayout:
     """The fixture `name`.stk as the block's diagram, laying out
     `schematic`, typed by its parameters' protos, drawn by the program."""
     typed = (
@@ -133,7 +138,7 @@ def _diagram(
         diagrams.cut,
     )
     descriptors = _Files.stated if schematic in typed else _Files.parameters
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         schematic,
         diagram.Diagram(_Files.fixtures[name], descriptors, pdks, _BLOCK),
         _Files.programs,
@@ -142,11 +147,11 @@ def _diagram(
 
 def _script(
     name: str, schematic: Generator[Any] = scripts.stated
-) -> script_layout.ScriptLayout:
+) -> script_drawer.ScriptLayout:
     """The script drawing/`name`.stk.star as the block's procedural layout,
     laying out `schematic`, its parameters read by layout_test.proto's
     descriptors, drawn by the program."""
-    return script_layout.ScriptLayout(
+    return script_drawer.ScriptLayout(
         schematic,
         diagram.Diagram(
             _Files.scripts[name],
@@ -204,7 +209,7 @@ class DiagramDrawerTest(unittest.TestCase):
         the drains' track: each thing of the diagram's in the conflict is
         named with its place, and each place's line shown after it, a
         row's bound by its band's definition."""
-        with self.assertRaises(diagram.DrawingRefused) as raised:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _diagram("conflict").draw(_DRAWN, _gf180())
         said = str(raised.exception)
         for named in (
@@ -279,12 +284,12 @@ class DiagramDrawerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "wrapped.stk"
             path.write_text(text.replace(stated, wrapped))
-            layout = diagram.DiagramLayout(
+            layout = diagram_drawer.DiagramLayout(
                 drawn,
                 diagram.Diagram(path, _Files.parameters, ("gf180mcuD",), _BLOCK),
                 _Files.programs,
             )
-            with self.assertRaises(diagram.DrawingRefused) as raised:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                 layout.draw(_DRAWN, _gf180())
         self.assertIn(
             f"wrapped.stk:20:9: exact_gap(ground, m1, {length}): 515 nm "
@@ -407,7 +412,7 @@ class DiagramDrawerTest(unittest.TestCase):
         build's front end refuses it; and a diagram without subcells draws
         the same cell at a depth of 2, its levels empty."""
 
-        def at(name: str, depth: int) -> diagram.DiagramLayout:
+        def at(name: str, depth: int) -> diagram_drawer.DiagramLayout:
             layout = _diagram(name)
             reference = (
                 "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
@@ -419,7 +424,7 @@ class DiagramDrawerTest(unittest.TestCase):
                 f"draw={layout.programs.draw};"
                 f"subcell_depth={depth}"
             )
-            return diagram.DiagramLayout.of(reference)
+            return diagram_drawer.DiagramLayout.of(reference)
 
         self.assertEqual(at("nested", 2).subcell_depth, 2)
         with self.assertRaises(diagram.DiagramError) as caught:
@@ -485,7 +490,7 @@ class DiagramDrawerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
-            found = diagram.drawn_by_program(
+            found = diagram_drawer.drawn_by_program(
                 layout.programs,
                 layout.diagram,
                 variant,
@@ -535,7 +540,7 @@ class DiagramDrawerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
-            found = diagram.drawn_by_program(
+            found = diagram_drawer.drawn_by_program(
                 layout.programs,
                 layout.diagram,
                 variant,
@@ -562,7 +567,7 @@ class DiagramDrawerTest(unittest.TestCase):
             work = Path(directory)
             variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
             with self.assertRaises(diagram.DiagramError) as caught:
-                diagram.drawn_by_program(
+                diagram_drawer.drawn_by_program(
                     layout.programs,
                     layout.diagram,
                     variant,
@@ -646,7 +651,7 @@ class ScriptDrawerTest(unittest.TestCase):
         line is shown with the call of the function that made it, `called
         here`, the orders' among them, which the lowering's rows name as
         their source."""
-        with self.assertRaises(diagram.DrawingRefused) as raised:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _script("conflict").draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn(
@@ -769,7 +774,7 @@ class ScriptDrawerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "facing.stk.star"
             path.write_text(free)
-            unpaired = script_layout.ScriptLayout(
+            unpaired = script_drawer.ScriptLayout(
                 scripts.facing,
                 diagram.Diagram(
                     path, _Files.stated, ("gf180mcuD",), scripts.BLOCK, script=True
@@ -801,7 +806,7 @@ class ScriptDrawerTest(unittest.TestCase):
         the left one names its offset, which the report places among the
         script's places, at the call of `frame` that declared it, in the
         script's function, and the call of that function, `called here`."""
-        with self.assertRaises(diagram.DrawingRefused) as raised:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _script("frames_conflict", scripts.framed).draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn("  frame right right of frame left: $frame.right >= ", said)
@@ -818,17 +823,18 @@ class ScriptDrawerTest(unittest.TestCase):
 
 
 class DrawerRowsTest(unittest.TestCase):
-    """A drawer's rows step, in its process, of the rows' Rust (diagram.py's
-    `placed_rows`, the rows' extension), held to the build's, place_rows, on
-    the same inputs (stick/rows_parity.py): a plain diagram's, a diagram's
-    with a subcell, its level 1 and the block's own, a script's frames placed
-    again of a test's edits, which the drawing program holds to its own, and
-    the rows' refusal and the parameters', each in place_rows' words, the
-    rows' a DiagramError at the stage "placement", the parameters' a
-    LayoutError; and no Python `Layout` made by any drawing, a diagram's nor
-    a script's, as a tool draws it (`drawn_by_program`) nor with a test's
-    edits (`drawn_with_test_edits`), as step 17's tests that draw through
-    the drawers need none (proposals/layout_in_rust.md, step 8)."""
+    """A drawer's rows step, in its process, of the rows' Rust
+    (diagram_drawer.py's `placed_rows`, the rows' extension), held to the
+    build's, place_rows, on the same inputs (drawers/rows_parity.py): a
+    plain diagram's, a diagram's with a subcell, its level 1 and the block's
+    own, a script's frames placed again of a test's edits, which the drawing
+    program holds to its own, and the rows' refusal and the parameters',
+    each in place_rows' words, the rows' a DiagramError at the stage
+    "placement", the parameters' a LayoutError; and no Python `Layout` made
+    by any drawing, a diagram's nor a script's, as a tool draws it
+    (`drawn_by_program`) nor with a test's edits (`drawn_with_test_edits`),
+    as step 17's tests that draw through the drawers need none
+    (proposals/layout_in_rust.md, step 8)."""
 
     def test_no_drawing_makes_a_python_layout(self) -> None:
         def made(*args: Any, **kwargs: Any) -> None:
@@ -837,7 +843,7 @@ class DrawerRowsTest(unittest.TestCase):
         pdk = _gf180()
         stick, script = _diagram("transistor"), _script("railed")
         nested = dataclasses.replace(_diagram("nested_dropped"), subcell_depth=2)
-        draws: dict[str, Callable[[], diagram.DrawnLayout]] = {
+        draws: dict[str, Callable[[], diagram_drawer.DrawnLayout]] = {
             "a diagram": lambda: stick.drawn(_DRAWN, pdk),
             "a diagram with a subcell": lambda: nested.drawn(_DRAWN, pdk),
             "a diagram, edited": lambda: diagram_edits.drawn_with_test_edits(
@@ -946,7 +952,7 @@ class DrawerRowsTest(unittest.TestCase):
             "gf180mcuD's descriptor's temperature of a column of electromigration "
             "limits, in °C: a quantity without its value"
         )
-        run = diagram.placed_rows
+        run = diagram_drawer.placed_rows
         said: list[rows_parity.PlaceRowsRan] = []
 
         def both(
@@ -983,7 +989,7 @@ class DrawerRowsTest(unittest.TestCase):
             )
 
         with (
-            mock.patch.object(diagram, "placed_rows", both),
+            mock.patch.object(diagram_drawer, "placed_rows", both),
             self.assertRaises(LayoutError) as refused,
         ):
             _diagram("transistor").drawn(_DRAWN, broken)
@@ -1009,7 +1015,7 @@ class DrawnRowsTest(unittest.TestCase):
     placement places it, is refused either way (Sol's review of !1578)."""
 
     def test_rows_that_no_placement_places_are_refused(self) -> None:
-        run = diagram.run_drawing
+        run = diagram_drawer.run_drawing
         requested: list[bool] = []
 
         def moved(
@@ -1040,7 +1046,7 @@ class DrawnRowsTest(unittest.TestCase):
         ):
             with (
                 self.subTest(said=said),
-                mock.patch.object(diagram, "run_drawing", moved),
+                mock.patch.object(diagram_drawer, "run_drawing", moved),
                 self.assertRaisesRegex(LayoutError, said),
             ):
                 draw()
@@ -1048,9 +1054,9 @@ class DrawnRowsTest(unittest.TestCase):
 
 
 def _rows_step(
-    layout: diagram.DiagramLayout, valid: Message, given: Message, pdk: Pdk
+    layout: diagram_drawer.DiagramLayout, valid: Message, given: Message, pdk: Pdk
 ) -> placement_pb2.Placed:
-    """The drawer's rows step (`diagram.placed_rows`) of `layout`'s diagram,
+    """The drawer's rows step (`diagram_drawer.placed_rows`) of `layout`'s diagram,
     declared at the parameters `valid`, placed at `given`, as the build's
     rows step is given them, which the schematic's own generator, run first
     in a drawing, might refuse."""
@@ -1061,14 +1067,14 @@ def _rows_step(
         declared, stated = work / "declarations.binpb", work / "statements.binpb"
         diagram.declarations(layout.programs, layout.diagram, variant, declared, stated)
         variant.parameters.write_bytes(given.SerializeToString())
-        return diagram.placed_rows(
+        return diagram_drawer.placed_rows(
             layout.diagram, variant, declared, stated, work / "rows.binpb", None
         )
 
 
 class EditedStepsTest(unittest.TestCase):
     """The drawers' steps run with a test's edits of the program's data
-    between them (stick/edited_steps.py, procedural/edited_steps.py), for
+    between them (drawers/diagram_edits.py, drawers/script_edits.py), for
     the tests that patched the Python drawing's placement (framework_tests'
     derived_gaps_test): unedited, the drawer's own drawing, byte for byte;
     with the rows' gaps pinned in the declarations and a statement before
@@ -1104,7 +1110,7 @@ class EditedStepsTest(unittest.TestCase):
 
     def test_a_diagram_with_subcells_is_refused(self) -> None:
         layout = _diagram("nested_turned")
-        deeper = diagram.DiagramLayout(
+        deeper = diagram_drawer.DiagramLayout(
             layout.schematic, layout.diagram, layout.programs, subcell_depth=2
         )
         with self.assertRaisesRegex(LayoutError, "has no subcells"):
@@ -1118,7 +1124,7 @@ class EditedStepsTest(unittest.TestCase):
         # (`test_a_diagrams_gap_and_statement_are_drawn_as_edited`).
         edits = TestEdits(statements=(single_cuts("g", why="a test's"),))
         with self.assertRaisesRegex(
-            diagram.DrawingRefused,
+            diagram_drawer.DrawingRefused,
             r"^drawn_[0-9a-f]+: m1\.g\.gate\.0 is where a native row stood before a "
             r"lowering placed the rows again, wider: take the pins and objects from "
             r"layout\.native_rows, as the rows stand now$",
@@ -1127,7 +1133,7 @@ class EditedStepsTest(unittest.TestCase):
                 _diagram("transistor"), _DRAWN, _gf180(), edits
             )
         with self.assertRaisesRegex(
-            diagram.DrawingRefused,
+            diagram_drawer.DrawingRefused,
             r"^stated_[0-9a-f]+: m1\.g\.gate\.0 is where a native row stood before a "
             r"lowering placed the rows again, wider: take the pins and objects from "
             r"layout\.native_rows, as the rows stand now$",
@@ -1149,7 +1155,7 @@ class EditedStepsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "transistor.stk.star"
             path.write_text(text)
-            layout = script_layout.ScriptLayout(
+            layout = script_drawer.ScriptLayout(
                 scripts.stated,
                 diagram.Diagram(
                     path, _Files.stated, ("gf180mcuD",), scripts.BLOCK, script=True
@@ -1194,7 +1200,7 @@ class EditedStepsTest(unittest.TestCase):
         )
 
 
-def _one_cut(drawn: diagram.DrawnLayout) -> StatedSingleCuts:
+def _one_cut(drawn: diagram_drawer.DrawnLayout) -> StatedSingleCuts:
     """One cut at the vias of the first room that `drawn`'s lowering chose,
     which no statement gave, for a reason of the test's: a statement of
     the graph's vias, as a lowering's choices pinned are (routing/pins.py,
@@ -1252,7 +1258,7 @@ def _pass_through(pdk: Pdk) -> Block:
 
 def _fixture_drawn(
     name: str, block: Block, pdk_name: str, children: ChildCells | None = None
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """The expansion's fixture `name`.stk drawn by the drawing program as a
     drawer draws it in a tool's process (`drawn_by_program`), its block
     `block` on `pdk_name`, given the cells `children`, and finished."""
@@ -1269,7 +1275,7 @@ def _fixture_drawn(
             ("gf180mcuD", "sky130A"),
             "fixture",
         )
-        return diagram.drawn_by_program(
+        return diagram_drawer.drawn_by_program(
             _Files.programs, stick, variant, block, pdk, children, parameters, work
         )
 
@@ -1407,12 +1413,12 @@ def _expansion_drawn(
     children: ChildCells | None = None,
     edits: TestEdits | None = None,
     label: str = "fixture",
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """`block` on `pdk_name` drawn by the drawing program from the
     expansion's diagram at `path`, of the block `label`, given the cells
     `children`, as a drawer draws it in a test's process, its subcells
     first, with `edits` of the program's data where given
-    (stick/edited_steps.py), which draw none."""
+    (drawers/diagram_edits.py), which draw none."""
     parameters = diagram.parameters_of(
         _Files.expansion_descriptors, _EXPANSION_PARAMETERS, b""
     )
@@ -1424,10 +1430,10 @@ def _expansion_drawn(
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             variant = diagram.variant_files(block, pdk, parameters, work, "fixture")
-            return diagram.drawn_by_program(
+            return diagram_drawer.drawn_by_program(
                 _Files.programs, stick, variant, block, pdk, children, parameters, work
             )
-    drawer = diagram.DiagramLayout(
+    drawer = diagram_drawer.DiagramLayout(
         Generator("fixture", type(parameters), lambda given, pdk: block),
         stick,
         _Files.programs,
@@ -1474,7 +1480,7 @@ def _dac_drawn(
     libraries: list[cell_pb2.Library],
     block: Block,
     edits: TestEdits | None = None,
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """`block`, the DAC, on gf180mcuD, drawn by the drawing program from the
     diagram `text`, named diagram.stk, given the cells `libraries`, with
     `edits` of the program's data where given."""
@@ -1512,7 +1518,7 @@ class CellsDrawnTest(unittest.TestCase):
         # the right array's top plate, is refused at its place, by the
         # expansion's sayings' step.
         with self.assertRaisesRegex(
-            diagram.DrawingRefused,
+            diagram_drawer.DrawingRefused,
             rf"fixture: diagram\.stk:{_MEET_LINE}:9: meet\(.*\): its pins don't meet "
             r"on 'topp' in the drawn cell: arrays\.XN\.top is on 'topn'; "
             r"comparator\.XC\.inp touches no pin of the other set",
@@ -1546,7 +1552,7 @@ class CellsDrawnTest(unittest.TestCase):
             sets.append((list(vss.a), list(vss.b)))
             return expanded
 
-        with self.assertRaises(diagram.DrawingRefused) as refused:
+        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
             _dac_drawn(
                 expand,
                 libraries,
@@ -1607,11 +1613,13 @@ class CellsDrawnTest(unittest.TestCase):
         block, libraries = _dac("sky130A")
         meets = _Files.expanded_fixtures["meets"]
         children = _children(libraries)
-        with self.assertRaisesRegex(diagram.DrawingRefused, "has no pin") as finished:
+        with self.assertRaisesRegex(
+            diagram_drawer.DrawingRefused, "has no pin"
+        ) as finished:
             _expansion_drawn(meets, block, "sky130A", children, label="dac")
         self.assertEqual(finished.exception.stage, DrawFailure.FINISH)
         with self.assertRaisesRegex(
-            diagram.DrawingRefused,
+            diagram_drawer.DrawingRefused,
             r"dac: meets\.stk:16:9: meet\(.*\): its pins don't meet on 'topp' in "
             r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
             r"touches no pin of the other set",
@@ -1628,8 +1636,8 @@ class CellsDrawnTest(unittest.TestCase):
 
 
 def _before_finish(
-    draw: Callable[[], diagram.DrawnLayout],
-) -> tuple[diagram.DrawnLayout, list[Shape]]:
+    draw: Callable[[], diagram_drawer.DrawnLayout],
+) -> tuple[diagram_drawer.DrawnLayout, list[Shape]]:
     """What `draw` draws by the drawing program, a block without subcells,
     and its drawing as it stood before `finish`, as the program writes it on
     the same command line (`--lowered`): once what its lowering drew is
@@ -1638,7 +1646,7 @@ def _before_finish(
     cell's nets, as the drawing step reads them (applied.rs's
     `flat_shapes`)."""
     states: list[placed_pb2.Placed] = []
-    run = diagram.run_drawing
+    run = diagram_drawer.run_drawing
 
     def both(program: Path, line: Sequence[str], deadline: float | None = None) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1651,7 +1659,7 @@ def _before_finish(
             states.append(placed_pb2.Placed.FromString(written.read_bytes()))
         run(program, line, deadline)
 
-    with mock.patch.object(diagram, "run_drawing", both):
+    with mock.patch.object(diagram_drawer, "run_drawing", both):
         drawn = draw()
     (state,) = states
     at = {
@@ -1671,7 +1679,7 @@ def _before_finish(
 
 
 def _sound(
-    test: unittest.TestCase, drawn: diagram.DrawnLayout, before: list[Shape]
+    test: unittest.TestCase, drawn: diagram_drawer.DrawnLayout, before: list[Shape]
 ) -> None:
     """What `drawn`'s lowering drew no narrower than its layer's least width
     and no nearer another net's metal than the layout draws two nets' metal

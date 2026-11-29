@@ -12,28 +12,26 @@ library's parameters, as the layout action does, a block that draws from
 its stick diagram from the diagram that its arguments give, and a block
 that draws from its procedural layout from the script that they give, in
 the test's process as a tool draws it, by the build's steps, the drawing
-program's drawing among them (ledare/layout/stick/diagram.py's
-`DiagramLayout`, procedural/script_layout.py's `ScriptLayout`); then
-again with the gaps that the first drawing's lowering stood the rows at
-pinned in the rows' declarations (ledare/layout/routing/derived_gaps.py,
-`pinned_declarations`), and again with the rooms of its vias' cuts and
-its open orders and sides stated too as its lowering reported them
-pinned (`chosen`, routing/pins.py's `pinning`: `two_cuts`, and
-`single_cuts` at the vias that the solve took one cut at, but at those
-that the block states itself, `order`, and `side`), and with those rooms
-alone stated, the gaps and the orders left to the lowering, each by the
-same steps with the program's data edited between them
-(stick/edited_steps.py and procedural/edited_steps.py,
-`drawn_with_test_edits`, which places a script's rows again from the
-host's declarations); and compares the cells, byte for byte as the action
-writes them, the gaps where each placed the rows, and the orders that the
-lowerings took. And it holds the lowering of
-the first drawing to the wire length and the bounded edges' reach that its
-decide pass reached at its own point, but for the layouts that
-`LEVELS_UNLIKE` lists, which it holds to the list both ways, and each
-node to that pass's point, with no exception, as the program writes what
-its lowering drew (`--drawn`, `DrawnLayout.lowered`). No layout here has
-subcells, whose lowerings the program writes nothing of beside the
+program's drawing among them (drawers/diagram_drawer.py's `DiagramLayout`,
+drawers/script_drawer.py's `ScriptLayout`); then again with the gaps that
+the first drawing's lowering stood the rows at pinned in the rows'
+declarations (ledare/layout/routing/derived_gaps.py, `pinned_declarations`),
+and again with the rooms of its vias' cuts and its open orders and sides
+stated too as its lowering reported them pinned (`chosen`, routing/pins.py's
+`pinning`: `two_cuts`, and `single_cuts` at the vias that the solve took one
+cut at, but at those that the block states itself, `order`, and `side`), and
+with those rooms alone stated, the gaps and the orders left to the lowering,
+each by the same steps with the program's data edited between them
+(drawers/diagram_edits.py and drawers/script_edits.py,
+`drawn_with_test_edits`, which places a script's rows again from the host's
+declarations); and compares the cells, byte for byte as the action writes
+them, the gaps where each placed the rows, and the orders that the lowerings
+took. And it holds the lowering of the first drawing to the wire length and
+the bounded edges' reach that its decide pass reached at its own point, but
+for the layouts that `LEVELS_UNLIKE` lists, which it holds to the list both
+ways, and each node to that pass's point, with no exception, as the program
+writes what its lowering drew (`--drawn`, `DrawnLayout.lowered`). No layout
+here has subcells, whose lowerings the program writes nothing of beside the
 block's, and the edited drawings refuse them.
 
 It and the cases' derived_gaps_test, on Ledare's cases on Stick,
@@ -62,8 +60,13 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.layout.procedural import edited_steps as script_edits
-from ledare.layout.procedural import script_layout
+from ledare.layout.drawers import (
+    diagram_drawer,
+    diagram_edits,
+    script_drawer,
+    script_edits,
+)
+from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.routing.derived_gaps import (
     Drawing,
     chosen,
@@ -78,8 +81,6 @@ from ledare.layout.routing.derived_gaps import (
 )
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
-from ledare.layout.stick import edited_steps as diagram_edits
-from ledare.layout.stick.edited_steps import TestEdits
 from ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest
 
@@ -239,15 +240,15 @@ class _Diagrams:
     host: Path
 
 
-Drawer = diagram.DiagramLayout | script_layout.ScriptLayout
+Drawer = diagram_drawer.DiagramLayout | script_drawer.ScriptLayout
 
 
 def _edited(
     drawer: Drawer, params: Message, pdk: pdk_lib.Pdk, edits: TestEdits
-) -> diagram.DrawnLayout:
+) -> diagram_drawer.DrawnLayout:
     """``drawer``'s layout drawn by the build's steps with ``edits`` of the
     program's data between them (`drawn_with_test_edits`)."""
-    if isinstance(drawer, script_layout.ScriptLayout):
+    if isinstance(drawer, script_drawer.ScriptLayout):
         return script_edits.drawn_with_test_edits(drawer, params, pdk, edits)
     return diagram_edits.drawn_with_test_edits(drawer, params, pdk, edits)
 
@@ -260,8 +261,8 @@ def _drawer(target: Target) -> Drawer:
     if target.script:
         package, file, descriptors = _Diagrams.scripts[target.script]
         processes = importlib.import_module(target.parameters).PROCESSES
-        return script_layout.ScriptLayout(
-            diagram.schematic_generator(target.generator),
+        return script_drawer.ScriptLayout(
+            diagram_drawer.schematic_generator(target.generator),
             diagram.Diagram(
                 file,
                 descriptors,
@@ -275,8 +276,8 @@ def _drawer(target: Target) -> Drawer:
     assert target.diagram, f"{target.name}: no diagram or script draws it"
     file, descriptors = _Diagrams.files[target.diagram]
     processes = importlib.import_module(target.parameters).PROCESSES
-    return diagram.DiagramLayout(
-        diagram.schematic_generator(target.generator),
+    return diagram_drawer.DiagramLayout(
+        diagram_drawer.schematic_generator(target.generator),
         diagram.Diagram(
             file,
             descriptors,

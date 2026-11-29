@@ -34,6 +34,7 @@ from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
 from ledare.layout import cell_pb2, child_cells
 from ledare.layout.cell import from_library
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
@@ -69,8 +70,8 @@ class _Files:
     test's process, and each PDK's built cells, from the test's arguments."""
 
     cells: dict[str, Path] = {}
-    buffer: diagram.DiagramLayout
-    inverter: diagram.DiagramLayout
+    buffer: diagram_drawer.DiagramLayout
+    inverter: diagram_drawer.DiagramLayout
 
 
 def _params(pdk: str, k: float) -> BufferParameters:
@@ -188,12 +189,12 @@ def main(argv: list[str]) -> None:
     # The buffer's descriptors hold the inverter's parameters too, which
     # its own fields are, and type both diagrams.
     descriptors = _runfile(args.descriptors)
-    _Files.buffer = diagram.DiagramLayout(
+    _Files.buffer = diagram_drawer.DiagramLayout(
         buffer,
         diagram.Diagram(_runfile(args.buffer_diagram), descriptors, _PDKS, _BUFFER),
         programs,
     )
-    _Files.inverter = diagram.DiagramLayout(
+    _Files.inverter = diagram_drawer.DiagramLayout(
         inverter,
         diagram.Diagram(_runfile(args.inverter_diagram), descriptors, _PDKS, _INVERTER),
         programs,

@@ -4,7 +4,7 @@ own parameters and at inverter_x3's (blocks/buffer), with the well tap
 between its rows on sky130A: the counterparts on Stick of what its
 pictures' test held (proposals/done/stick_blocks.md, "A port, steps 4 and 5"),
 each drawn in the test's process as a tool draws the block
-(ledare/layout/stick/diagram.py, `DiagramLayout`), from the diagram or from
+(ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the diagram or from
 a copy changed in memory:
 
 - its rows, the PMOS and the NMOS between their taps, and the well tap
@@ -51,6 +51,7 @@ from blocks.buffer import inverter_x3_parameters
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
 from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
@@ -97,7 +98,7 @@ def _text() -> str:
     return _Files.diagram.read_text()
 
 
-def _layout(text: str | None = None) -> diagram.DiagramLayout:
+def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
     """What draws the block from its diagram, or from `text` in its place,
     saved under the diagram's name, which its diagnostics name."""
     path = _Files.diagram
@@ -105,7 +106,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
         directory = Path(tempfile.mkdtemp(dir=_Files.copies))
         path = directory / "inverter.stk"
         path.write_text(text)
-    return diagram.DiagramLayout(
+    return diagram_drawer.DiagramLayout(
         inverter,
         diagram.Diagram(path, _Files.descriptors, _PDKS, _BLOCK),
         _Files.programs,
@@ -113,7 +114,7 @@ def _layout(text: str | None = None) -> diagram.DiagramLayout:
 
 
 @functools.cache
-def _drawn(name: str, pdk: str) -> diagram.DrawnLayout:
+def _drawn(name: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The variant `name` drawn from the block's diagram on `pdk`."""
     return _layout().draw(_params(name, pdk), pdks.load(pdk))
 

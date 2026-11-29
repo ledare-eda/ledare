@@ -29,6 +29,7 @@ from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer import buffer
 from blocks.inverter.inverter import inverter
 from ledare.layout import child_cells
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import points_decided, points_unlike
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
@@ -48,8 +49,8 @@ class _Files:
     """What draws the buffer and the inverter from their diagrams, from the
     test's arguments."""
 
-    buffer: diagram.DiagramLayout
-    inverter: diagram.DiagramLayout
+    buffer: diagram_drawer.DiagramLayout
+    inverter: diagram_drawer.DiagramLayout
 
 
 class DecidedPointsTest(unittest.TestCase):
@@ -108,7 +109,7 @@ def main(argv: list[str]) -> None:
         setattr(
             _Files,
             attribute,
-            diagram.DiagramLayout(
+            diagram_drawer.DiagramLayout(
                 generator,
                 diagram.Diagram(
                     _runfile(path),

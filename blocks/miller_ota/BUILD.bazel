@@ -158,7 +158,7 @@ filegroup(
 # The cells that its layout actions drew from its diagram: their pins and
 # the edges that they reach, and the supplies' and out's wires as wide as
 # stated; and its diagram drawn in the test's process at other parameters,
-# as a tool draws it (ledare/layout/stick/diagram.py, `DiagramLayout`):
+# as a tool draws it (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`):
 # the gaps between the frames that the parameters state, the bottom rails
 # level, the rails as tall as stated, what the diagram refuses (stage_gap
 # on sky130A) and other sizes that it draws (miller_ota_layout_test.py).
@@ -208,6 +208,7 @@ py_test(
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",

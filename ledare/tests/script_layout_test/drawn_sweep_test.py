@@ -2,7 +2,7 @@
 its procedural layout, at sizes that no target declares: the sweep draws
 each variant from the script by the framework's steps in its process, as
 its build's actions draw the block (ledare/layout/procedural/
-script_layout.py, `ScriptLayout`), through DRC, LVS and the spec after
+script_drawer.py, `ScriptLayout`), through DRC, LVS and the spec after
 layout, which measures each variant's cell. Its two variants take the two
 branches of the script's choice by the sizes: four fingers a transistor,
 whose two drain contacts it collects, and two, whose one it reaches.

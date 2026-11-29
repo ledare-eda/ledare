@@ -1,0 +1,253 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = [":users"])
+
+# Who may take drawers/'s targets: the directories after it
+# (proposals/layout_in_rust.md, "Its rules", 1), stick/cases among them, a
+# package of tests that draws through the drawers, never stick/ nor
+# procedural/, whose steps the drawers run, nor those that they stand on.
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/finish/...",
+        "-//ledare/layout/gds/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/procedural/...",
+        "-//ledare/layout/routing/...",
+        "-//ledare/layout/rows/...",
+        "-//ledare/layout/statements/...",
+        "-//ledare/layout/stick",
+        "-//ledare/layout/stick/expansion/...",
+        "-//ledare/layout/stick/frontend/...",
+        "-//ledare/layout/stick/search/...",
+        "-//ledare/layout/subcells/...",
+        "//blocks/...",
+        "//framework_tests/...",
+        "//ledare/...",
+        "//scratch/...",
+    ],
+)
+
+# A block's stick diagram drawn in a tool's or a test's process
+# (`DiagramLayout`), by the build's steps (//ledare/layout/stick:diagram):
+# Stick's programs and the drawing program run as processes of their own,
+# each given to it by its path, never found by it, so that it depends on no
+# target of draw/ (decisions/routing.md, "A block's stick diagram is drawn
+# by a chain of build actions, ...").
+py_library(
+    name = "diagram_drawer",
+    srcs = ["diagram_drawer.py"],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout:errors",
+        "//ledare/layout:golden_py_pb2",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:choices_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A block's procedural layout drawn in a tool's or a test's process
+# (`ScriptLayout`), by the build's two steps
+# (//ledare/layout/procedural:script): the host and the drawing program, each
+# given to it by its path, never found by it.
+py_library(
+    name = "script_drawer",
+    srcs = ["script_drawer.py"],
+    deps = [
+        ":diagram_drawer",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing",
+        "//ledare/layout/rows:placed_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A block's diagram drawn by the build's steps in a test's process, with the
+# test's edits of the program's data between them, the rows' declarations
+# and the statements before the `Expanded`'s (diagram_edits.py), for the
+# tests that patched the Python drawing's own placement
+# (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+# state"). Testonly, so that no block's build can depend on it.
+py_library(
+    name = "diagram_edits",
+    testonly = True,
+    srcs = ["diagram_edits.py"],
+    deps = [
+        ":diagram_drawer",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/expansion:expansion_py_pb2",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A procedural layout drawn by the build's steps in a test's process with
+# the test's edits of the program's data between them (script_edits.py,
+# diagram_edits.py's `TestEdits`), its rows placed again from the host's
+# declarations as edited. Testonly, so that no block's build can depend on it.
+py_library(
+    name = "script_edits",
+    testonly = True,
+    srcs = ["script_edits.py"],
+    deps = [
+        ":diagram_drawer",
+        ":diagram_edits",
+        ":script_drawer",
+        "//ledare/layout",
+        "//ledare/layout:errors",
+        "//ledare/layout:statements_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
+# A drawer's rows step held to the build's, place_rows, on the same inputs
+# (rows_parity.py), for the tests that draw: draw/'s drawers_test, stick/cases'
+# rows_parity_test and the fixtures' drawer_rows_build_test.
+py_library(
+    name = "rows_parity",
+    testonly = True,
+    srcs = ["rows_parity.py"],
+    visibility = [
+        "//ledare/layout/draw:__pkg__",
+        "//ledare/layout/stick/cases:__pkg__",
+        "//ledare/tests/stick_block_test:__pkg__",
+        "//ledare/tests/subcell_test:__pkg__",
+    ],
+    deps = [
+        ":diagram_drawer",
+        "//ledare/layout:child_cells",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick:diagram",
+    ],
+)
+
+# The diagram drawer around the programs that it runs, on the schematic of
+# Ledare's own block drawn from its diagram and stick/fixtures/: its cache, of
+# a stand-in for the drawing program, what it raises of each way that the
+# program fails, the children's cells given to it, and the reference read
+# (diagram_drawer_test.py). What a drawer does around the drawing program
+# itself is draw/'s drawers_test's; the steps' own, stick/'s diagram_test's.
+# Small: its draws take about a second.
+py_test(
+    name = "diagram_drawer_test",
+    size = "small",
+    srcs = ["diagram_drawer_test.py"],
+    args = [
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--parameters-descriptors=$(rlocationpath //ledare/layout/stick:drawn_descriptors)",
+        "--fixtures=\"$(rlocationpaths //ledare/layout/stick:fixtures)\"",
+    ],
+    data = [
+        "//ledare/layout/stick:drawn_descriptors",
+        "//ledare/layout/stick:fixtures",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        ":diagram_drawer",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout:errors",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
+        "//ledare/layout/routing",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/tests/stick_block_test:drawn_py_pb2",
+        "//ledare/tests/stick_block_test:drawn_schematic_alone",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The script drawer run in the test's process, as a tool runs it, on one
+# transistor below its tap and procedural/drawing/'s scripts: what the host
+# writes, read alone, each row's offset at its row's word, the drawer's
+# cache, of a stand-in for the drawing program, the reference read and the
+# host's errors naming the script (script_drawer_test.py). What a drawer does
+# around the drawing program, the block drawn, its single cuts and pins, the
+# host's refusals and the lowering's conflicts at the script's places, facing
+# gate straps on one via and the frames, is draw/'s drawers_test's.
+# Small: its host's runs take a few seconds.
+py_test(
+    name = "script_drawer_test",
+    size = "small",
+    srcs = ["script_drawer_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--descriptors=$(rlocationpath //ledare/layout/procedural:stated_descriptors)",
+        "--scripts=\"$(rlocationpaths //ledare/layout/procedural:drawing_scripts)\"",
+    ],
+    data = [
+        "//ledare/layout/procedural:drawing_scripts",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/procedural:stated_descriptors",
+    ],
+    deps = [
+        ":script_drawer",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:errors",
+        "//ledare/layout:layout_test_py_pb2",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/procedural:script_fixtures",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/schematic",
+        "//ledare/tests/script_layout_test:drawn_schematic_alone",
+        "@rules_python//python/runfiles",
+    ],
+)
