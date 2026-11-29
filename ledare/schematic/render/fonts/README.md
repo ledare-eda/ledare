@@ -1,15 +1,16 @@
-# Checked-in fonts for schematic PNG rendering
+# Fonts for schematic PNG rendering
 
-`schematic_png` embeds these font files directly and never reads host system
-fonts, so PNG renders are reproducible across Linux and macOS machines and
-sandboxed Bazel workers.
+`schematic_png` embeds the Regular and Bold fonts from the `@roboto` Bazel
+repository. Bazel fetches the pinned release before compilation, so rendering
+uses the same fonts on Linux, macOS and sandboxed workers.
 
 - **Font family:** Roboto (unhinted TrueType)
 - **Upstream release:**
   [googlefonts/roboto-2 v2.138](https://github.com/googlefonts/roboto-2/releases/tag/v2.138)
   (`roboto-unhinted.zip`, SHA-256
   `70f64c718510a601fbcf752aafe644314dacaeb85474dc689c89787c4a72a728`)
-- **License:** Apache-2.0 (see [LICENSE](LICENSE))
+- **License:** Apache-2.0. The [Bazel declaration](roboto.BUILD.bazel) points to
+  the `LICENSE` file in the release archive.
 
 | File | SHA-256 |
 | -- | -- |
