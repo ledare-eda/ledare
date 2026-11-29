@@ -3238,10 +3238,13 @@ Each MR's hand-in bar, for its review's findings:
         `DEFAULT_MAX_DIGITS` / `LEAST_MAX_DIGITS` / `UNICODE_VERSION`, removed
         `//ledare/signoff:__pkg__` from `//ledare:python_digits_rust`'s
         visibility, and updated `docs/decisions/layout_library.md`.
-      - **19d-5:** switch `//ledare:python_float_rust`,
+      - **19d-5, done:** switched `//ledare:python_float_rust`,
         `//ledare/circuit:external_spice_rust` (and `external_spice.py`
-        `re.ASCII`), and `//ledare/circuit:net_names_rust` to ASCII digits and
-        delete `//ledare:python_digits_rust` and `unicode_digits.*`.
+        `re.ASCII`), and `//ledare/circuit:net_names_rust` (and `names.py`
+        `re.ASCII`) to ASCII digits (`0`–`9`), deleted `python_float::digit`,
+        `//ledare:python_digits_rust`, `python_digits.rs`, and
+        `unicode_digits.{rs,py,_test.py}`, and extended
+        `docs/decisions/layout_library.md`.
       - **19d-6 (approved, split into 19d-6a/6b if large):** retire
         `//ledare:python_str_rust` (`Bytes`, `code_points`, `repr`, `text`) from
         sign-off, switching `ledare/listing.rs`, the sign-off reading/judge

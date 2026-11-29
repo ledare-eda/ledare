@@ -119,8 +119,8 @@ pub fn inside(instance: &str, name: &str) -> String {
 /// The net of a node of an extracted netlist whose nets are `nets`: the
 /// node, if it is one of them, or the net whose resistor network it is a
 /// node of ("M1.d" for "M1.d.t2"), as names.py's `net` reads it by
-/// `^(.*)\.[a-z]\d+$`: its last dot followed by a lower-case letter and
-/// decimal digits to its end, or to a last newline, and no newline before.
+/// `^(.*)\.[a-z][0-9]+$`: its last dot followed by a lower-case letter and
+/// ASCII digits to its end, or to a last newline, and no newline before.
 pub fn net(node: &str, nets: &HashSet<String>) -> String {
     if nets.contains(node) {
         return node.to_string();
@@ -132,12 +132,10 @@ pub fn net(node: &str, nets: &HashSet<String>) -> String {
     let (head, tail) = (&body[..dot], &body[dot + 1..]);
     let mut rest = tail.chars();
     let lettered = rest.next().is_some_and(|c| c.is_ascii_lowercase());
-    let numbered: Vec<char> = rest.collect();
+    let digits = rest.as_str();
     if lettered
-        && !numbered.is_empty()
-        && numbered
-            .iter()
-            .all(|&c| python_digits::decimal(c).is_some())
+        && !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
         && !head.contains('\n')
     {
         head.to_string()

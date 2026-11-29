@@ -61,11 +61,9 @@ fn a_number_is_external_spice_s() {
     assert_eq!(number("12e-3", 0), Ok(0.012));
     assert_eq!(number("3p", -15), Ok(3.0 * 1e3));
     assert_eq!(number("1e+2u", 0), Ok(100.0 * 1e-6));
-    // Any decimal digit, as Python's `\d` and `float` read it.
-    assert_eq!(number("\u{663}", 0), Ok(3.0));
     assert_eq!(number(&"1".repeat(21), 0), Ok(111111111111111111111.0));
     for refused in [
-        "", "1.", ".5", "1e5", "1e+123", "x", "1E+5", "1k", "-1", "1 ",
+        "", "1.", ".5", "1e5", "1e+123", "x", "1E+5", "1k", "-1", "1 ", "\u{663}",
     ] {
         assert_eq!(
             number(refused, 0),
@@ -94,7 +92,7 @@ fn a_node_s_net_is_names_py_s() {
         ("a.b", "a.b"),
         ("a.b2\n", "a"),
         ("a\nb.c2", "a\nb.c2"),
-        ("a.b\u{663}", "a"),
+        ("a.b\u{663}", "a.b\u{663}"),
         ("a.b2.c3", "a.b2"),
         ("y", "y"),
     ] {

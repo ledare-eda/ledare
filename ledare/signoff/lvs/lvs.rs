@@ -220,8 +220,8 @@ const PREFIXES: [(&str, f64); 6] = [
 ];
 
 /// A value that Magic writes, a number with an SI prefix or none, its last
-/// character's case folded, as eda.py's `_number` reads it: of Python's
-/// `float`, which refuses, a ValueError.
+/// character's case folded, as eda.py's `_number` reads it: CPython's `float`
+/// grammar with ASCII digits only, ValueError on refusal.
 fn magic_number(value: &str) -> Result<f64, Raised> {
     let last = value
         .chars()

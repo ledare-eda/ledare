@@ -289,7 +289,8 @@ pub fn check_records(
     }
 }
 
-/// `text` as Python's `float` reads it; its ValueError else.
+/// `text` as CPython's `float` grammar reads it, with ASCII digits only; its
+/// ValueError else.
 pub fn float(text: &str) -> Result<f64, Raised> {
     python_float::parse(text).ok_or_else(|| Raised::new("ValueError", python_float::refusal(text)))
 }

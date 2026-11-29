@@ -36,7 +36,7 @@ from ledare.pdk import pdk_pb2
 PROGRAM = "_main/ledare/circuit/external_spice_probe"
 
 # Values that every probe reads beside a text's own: of the grammar, with
-# each suffix and Unicode's digits, and beside it.
+# each suffix, and beside it (including non-ASCII digits, which both refuse).
 NUMBERS = (
     "1",
     "5",

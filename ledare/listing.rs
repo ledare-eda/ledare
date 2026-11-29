@@ -410,8 +410,9 @@ pub fn overridden(arguments: &[&[u8]]) -> Result<Dict<Dict<Bytes>>, Bytes> {
     Ok(found)
 }
 
-/// `float(text)` of an argument's str, as Python's `float` reads it; its
-/// ValueError's words where it refuses it, as of a lone surrogate.
+/// `float(text)` of an argument's str, reading CPython's `float` grammar with
+/// ASCII digits only; its ValueError's words where it refuses it, as of a lone
+/// surrogate.
 fn float(text: &[u8]) -> Result<f64, Bytes> {
     let refused = || format!("could not convert string to float: {}", repr(text)).into_bytes();
     let text = self::text(text).ok_or_else(refused)?;

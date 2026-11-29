@@ -15,7 +15,7 @@
 //! Python's repr writes it; and the ValueError of a descriptor that lets a
 //! cell take a parameter of the netlister's own. A text of the grammar is
 //! printable ASCII and newlines, so that its names fold their case as
-//! ASCII's; a number read alone, as Python's `\d` reads Unicode's digits.
+//! ASCII's; a number read alone accepts ASCII digits (`0`–`9`) only.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -146,13 +146,13 @@ pub fn vocabulary(pdk: Option<&Pdk>) -> Result<Vocabulary, String> {
     Ok(found)
 }
 
-/// Where the number of `(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|u)?` that is
-/// the whole of `chars` ends its mantissa, its digits, and its suffix;
+/// Where the number of `([0-9]+)(?:\.([0-9]+))?(?:e[+-][0-9][0-9]?)?(f|p|u)?`
+/// that is the whole of `chars` ends its mantissa, its digits, and its suffix;
 /// None where it isn't one.
 fn number_parts(chars: &[char]) -> Option<(usize, usize, Option<char>)> {
     let digits = |at: usize| {
         let mut end = at;
-        while end < chars.len() && python_float::digit(chars[end]).is_some() {
+        while end < chars.len() && chars[end].is_ascii_digit() {
             end += 1;
         }
         end
@@ -199,9 +199,9 @@ fn power_of(suffix: Option<char>) -> i32 {
 }
 
 /// `value`, a number of the grammar, as Ledare reads it, in units of
-/// 10^`power`: its digits and its exponent as Python reads them, times the
-/// power of ten that its suffix leaves (external_spice.py's `number`); the
-/// SpiceError of what isn't one.
+/// 10^`power`: its ASCII digits and exponent, times the power of ten that its
+/// suffix leaves (external_spice.py's `number`); the SpiceError of what isn't
+/// one.
 pub fn number(value: &str, power: i32) -> Result<f64, SpiceError> {
     let refused = || SpiceError(format!("{} isn't a number", python_format::repr(value)));
     let chars: Vec<char> = value.chars().collect();
@@ -211,16 +211,9 @@ pub fn number(value: &str, power: i32) -> Result<f64, SpiceError> {
     if counted > DIGITS {
         return Err(refused());
     }
-    // The mantissa's digits as ASCII, as Python's `float` reads any decimal
-    // digit, and the scale as `float(f"1e{...}")` reads it.
-    let ascii: String = chars[..mantissa]
-        .iter()
-        .map(|&c| match python_float::digit(c) {
-            Some(digit) => char::from(b'0' + digit),
-            None => c,
-        })
-        .collect();
-    let read: f64 = ascii.parse().map_err(|_| refused())?;
+    // Every accepted character in `number_parts` is ASCII, so `mantissa` is
+    // both char and byte length.
+    let read: f64 = value[..mantissa].parse().map_err(|_| refused())?;
     let scale: f64 = format!("1e{}", i64::from(power_of(suffix)) - i64::from(power))
         .parse()
         .map_err(|_| refused())?;
