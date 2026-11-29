@@ -287,6 +287,13 @@ class DataRunTest(unittest.TestCase):
         types: dict[str, data_run.Made] = {"operating_point": _Noting}
         self.assertEqual(errors(data_run.answered(types, calls)), [])
         self.assertEqual(errors(data_run.answered(types, calls)), [])
+        compiled = data_run.compiled(types, calls)
+        self.assertEqual(errors(compiled), [])
+        for raw in compiled:
+            for response in protocol_pb2.Responses.FromString(raw).responses:
+                self.assertEqual(response.WhichOneof("outcome"), "planned")
+                self.assertEqual(len(response.planned.plans), 0)
+                self.assertGreater(len(response.planned.simulations), 0)
         # Where one instance answered both, the second would see it.
         shared = _Noting()
         requests = protocol_pb2.Requests.FromString(calls["operating_point"])

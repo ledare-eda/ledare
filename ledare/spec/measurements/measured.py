@@ -19,6 +19,7 @@ from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.figure_pb2 import Figure
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
@@ -42,16 +43,18 @@ def _call(
 ) -> protocol_pb2.Response:
     """The response of the program `kind`, a library type's name or a
     program's runfiles path, to `request`, of `testbench` as the
-    fixture."""
+    fixture, with `plan` and `advance` responses compiled through the deck
+    compiler."""
     path = kind if "/" in kind else library_program(kind)
-    (response,) = run(
-        program(path),
-        protocol_pb2.Requests(
-            pdk=pdk.descriptor,
-            fixtures={_FIXTURE: fixture_proto(testbench)},
-            requests=[request],
-        ),
-    ).responses
+    requests = protocol_pb2.Requests(
+        pdk=pdk.descriptor,
+        fixtures={_FIXTURE: fixture_proto(testbench)},
+        requests=[request],
+    )
+    responses = run(program(path), requests)
+    if request.WhichOneof("call") in ("plan", "advance"):
+        responses = compile_responses(requests, responses)
+    (response,) = responses.responses
     return response
 
 

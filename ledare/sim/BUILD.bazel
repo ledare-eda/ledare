@@ -306,15 +306,13 @@ py_library(
     srcs = ["tolerances.py"],
 )
 
+# The simulator library without ngspice or every PDK's cell-device file in its
+# runfiles, for programs that compile or describe decks with explicit inputs
+# (`//ledare/spec/measurements:compile`, `//ledare/spec:conditions`,
+# `//ledare/spec/measurements:measurements`).
 py_library(
-    name = "simulator",
+    name = "simulator_lib",
     srcs = ["simulator.py"],
-    # Every PDK's devices of its subcircuit cells, which the deck writer
-    # loads by its PDK's name (`cell_devices`).
-    data = [
-        "//ledare/pdk:cell_devices",
-        "//tools/ngspice",
-    ],
     deps = [
         ":gradient",
         ":kernel_lib",
@@ -337,6 +335,18 @@ py_library(
         "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],
+)
+
+py_library(
+    name = "simulator",
+    # Every PDK's devices of its subcircuit cells, which the deck writer
+    # loads by its PDK's name (`cell_devices`), and ngspice for callers that
+    # simulate directly.
+    data = [
+        "//ledare/pdk:cell_devices",
+        "//tools/ngspice",
+    ],
+    deps = [":simulator_lib"],
 )
 
 py_test(

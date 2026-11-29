@@ -63,6 +63,7 @@ from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
 )
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.differential_low_pass_response_pb2 import (
     DifferentialLowPassResponseParameters,
 )
@@ -323,22 +324,20 @@ def _simulated(
     (condition,) = nominal.resolve(_PDK)
     fixture = fixture_proto(testbench)
     path = program(f"_main/ledare/spec/measurements/{kind}_program")
-    planned = run(
-        path,
-        protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"fixture": fixture},
-            requests=[
-                protocol_pb2.Request(
-                    id=id,
-                    parameters=pack(parameters),
-                    fixture="fixture",
-                    plan=protocol_pb2.Plan(condition=condition_proto(condition)),
-                )
-                for id, parameters in instances.items()
-            ],
-        ),
-    ).responses
+    plan_requests = protocol_pb2.Requests(
+        pdk=_PDK.descriptor,
+        fixtures={"fixture": fixture},
+        requests=[
+            protocol_pb2.Request(
+                id=id,
+                parameters=pack(parameters),
+                fixture="fixture",
+                plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+            )
+            for id, parameters in instances.items()
+        ],
+    )
+    planned = compile_responses(plan_requests, run(path, plan_requests)).responses
     ngspice, environment = _ngspice()
     results = {
         response.id: [

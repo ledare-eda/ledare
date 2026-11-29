@@ -302,6 +302,46 @@ def _answered(ctx, found, requests, path):
     )
     return answered
 
+def _compiled(ctx, found, requests, plans, path):
+    """The deck compiler's responses to a type's round's plans.
+
+    Compiles each planned simulation in `plans` from `requests`'s fixtures,
+    PDK and conditions into a `PlannedSimulation`, passing `done` and `error`
+    responses through. The answering tool writes an empty responses file
+    without starting the deck compiler where `requests` is empty.
+
+    Args:
+      ctx: The pool's rule's context, with `_answer`, `_compiler` and
+        `cell_devices`.
+      found: The type's LedareMeasurementInfo.
+      requests: The File of the type's calls for this round.
+      plans: The File of the type's program's plan responses for this round.
+      path: The compiled responses' path in the rule's outputs.
+
+    Returns:
+      The File of the compiled responses.
+    """
+    compiled = ctx.actions.declare_file(path)
+    compiler = ctx.attr._compiler[DefaultInfo].files_to_run
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._answer[DefaultInfo].files_to_run,
+        args = [
+            compiler.executable.path,
+            "--requests=" + requests.path,
+            "--plans=" + plans.path,
+            "--responses=" + compiled.path,
+            "--read-back=show",
+            "--cell-devices=" + ctx.file.cell_devices.path,
+        ],
+        inputs = [requests, plans, ctx.file.cell_devices],
+        outputs = [compiled],
+        tools = [compiler],
+        mnemonic = "LedareMeasurementCompile",
+        progress_message = "Compiling %s decks for %%{label}" % found.name,
+    )
+    return compiled
+
 def _read_args(results, mismatch_results):
     """The runner's arguments that name a pool's results."""
     return ["--results=" + found.path for found in results] + [
@@ -349,15 +389,17 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
 
     What only Python builds of the block, written by the check's `dut`
     program, with what it takes of Ledare's estimates; each type's calls of
-    the first round, `spec_runner plan`'s, answered by its program; then
-    each round's plan and requests, gathered by the runner through the
-    planning tool, which copies a round whose previous plan is complete,
-    merged and simulated as a sign-off check's pool's, under the same
-    paths, and a search's advances between; and each call's extraction
-    from its last stage's results.
+    the first round, `spec_runner plan`'s, answered by its program with its
+    plans and compiled by the framework's deck compiler (`_compiler`,
+    `LedareMeasurementCompile`); then each round's plan and requests,
+    gathered by the runner through the planning tool, which copies a round
+    whose previous plan is complete, merged and simulated as a sign-off
+    check's pool's, under the same paths, and a search's advances between;
+    and each call's extraction from its last stage's results.
 
     Args:
-      ctx: The rule's context, with `dut`, `_runner` and `_answer`.
+      ctx: The rule's context, with `dut`, `cell_devices`, `_runner`,
+        `_compiler` and `_answer`.
       info: The block's LedareBlockInfo.
       of_data: The spec of data that it checks the block against, and the
         module of its gradients (`spec_data_of`).
@@ -467,11 +509,21 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
                 mnemonic = "LedareRunnerAdvance",
                 progress_message = "Advancing round %d of %%{label}" % stage,
             )
-        responses = {
+        plans = {
             found.name: _answered(
                 ctx,
                 found,
                 calls[found.name],
+                "%s/round_%d/%s_plans.binpb" % (ctx.label.name, stage, found.name),
+            )
+            for found in types
+        }
+        responses = {
+            found.name: _compiled(
+                ctx,
+                found,
+                calls[found.name],
+                plans[found.name],
                 "%s/round_%d/%s_responses.binpb" % (ctx.label.name, stage, found.name),
             )
             for found in types
@@ -587,6 +639,10 @@ spec_simulations = rule(
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The PDK's compiled file of the devices ngspice builds of each
+        # subcircuit cell (`<pdk>_cell_devices.binpb`), read by the deck
+        # compiler for Noise analyses.
+        "cell_devices": attr.label(allow_single_file = [".binpb"], mandatory = True),
         # The program that writes what only Python builds of the block
         # (ledare/spec/dut/dut.py), which imports the block's code without
         # its layout's and the PDK's descriptor and Ledare's estimates on
@@ -605,6 +661,11 @@ spec_simulations = rule(
         "pdk": attr.string(mandatory = True),
         "_answer": attr.label(
             default = "//ledare/spec/runner:answer",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_compiler": attr.label(
+            default = "//ledare/spec/measurements:compile",
             executable = True,
             cfg = "exec",
         ),

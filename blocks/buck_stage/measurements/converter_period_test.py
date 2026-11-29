@@ -34,6 +34,7 @@ from ledare.sim import kernel, rawfile
 from ledare.sim.simulator import Result, Tran, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, Simulation
@@ -153,16 +154,18 @@ def _call(
     request: protocol_pb2.Request, testbench: Block | None = None
 ) -> protocol_pb2.Response:
     """The program's response to `request`, on `testbench` (default: the ideal
-    converter)."""
+    converter), compiling `plan` and `advance` responses through the deck
+    compiler."""
     bench = _converter() if testbench is None else testbench
-    (response,) = run(
-        program(_PROGRAM),
-        protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"converter": fixture_proto(bench)},
-            requests=[request],
-        ),
-    ).responses
+    requests = protocol_pb2.Requests(
+        pdk=_PDK.descriptor,
+        fixtures={"converter": fixture_proto(bench)},
+        requests=[request],
+    )
+    responses = run(program(_PROGRAM), requests)
+    if request.WhichOneof("call") in ("plan", "advance"):
+        responses = compile_responses(requests, responses)
+    (response,) = responses.responses
     return response
 
 

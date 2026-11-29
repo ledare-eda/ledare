@@ -39,11 +39,14 @@ The runner plans a check as calls on its instances' types. `spec_runner plan`
 reads the bench and the spec, checks them, and writes each type's calls, one for
 each test, condition, measure and sample, `<test>/<index>/<measure>/<sample>`,
 on the block under test that the check's `dut` program wrote. Each type's
-program answers its calls with the simulations that it plans: as many
-independent requests as its kind of measurement needs, or a search's stages,
-each planned from the stage before
-([Adaptive measurements](#adaptive-measurements)). The runner gathers each
-round's simulations into the stage's plan and requests, which the pool merges
+program answers its calls with the simulations that it plans as data
+(`Planned.plans`): as many independent simulations as its kind of measurement
+needs, or a search's stages, each planned from the stage before
+([Adaptive measurements](#adaptive-measurements)). For each type and round, the
+framework's deck compiler (`//ledare/spec/measurements:compile`,
+`LedareMeasurementCompile`) compiles those plans into `PlannedSimulation`s,
+passing `done` and error responses through. The runner gathers each round's
+compiled simulations into the stage's plan and requests, which the pool merges
 and simulates, and after the last round each call's extraction gives its
 figures, which the report's actions hold to the spec's expectations
 ([decisions/specs.md](decisions/specs.md#the-runner), "The runner plans a spec
@@ -439,12 +442,16 @@ writes the block under test with `<check>_block_under_test`, a program of the
 block's code without its layout's (`<block>_schematic`) and its PDK's descriptor
 (ledare/spec/dut), which `ledare_block` makes beside each check; the runner,
 `spec_runner`, plans each round and extracts each call's figures, each type's
-program answers its calls in an action of its own, and `spec_runner report`
-writes each shard's report. The block under test's program carries neither
-scipy, whose quantiles bound a Monte Carlo statistic, as the expectation core
-holds them, nor the PDK's files, which the block's `name_planner_imports_test`
-and `name_check_imports_test` hold (see "A spec check's simulations and reports
-are rules that read the block's LedareBlockInfo, ..." in
+program answers its calls in an action of its own (`LedareMeasurementCalls`),
+the framework's deck compiler compiles each type's round's plans into solver
+requests in an action of its own (`LedareMeasurementCompile`, taking
+`--read-back=show` and the PDK's compiled `<pdk>_cell_devices.binpb`), and
+`spec_runner report` writes each shard's report. The block under test's program
+carries neither scipy, whose quantiles bound a Monte Carlo statistic, as the
+expectation core holds them, nor the PDK's files, which the block's
+`name_planner_imports_test` and `name_check_imports_test` hold (see "A spec
+check's simulations and reports are rules that read the block's LedareBlockInfo,
+..." in
 [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
 Judge a test alone without adding BUILD targets:
@@ -496,35 +503,44 @@ the manual tool `//ledare/spec/gate:pool_gate`. Building a multi-stage pool's
 later plans needs its earlier stages' simulations, so `list` can execute
 `LedareSimulate` actions on a cache miss.
 
-To check both the plans/requests and that no solver action runs again at the
+To check both the plans/requests and that no solver action's key changed at the
 changed commit (see
-[measurement_api.md, The steps](proposals/measurement_api.md#the-steps)), use a
-**dedicated** disk cache for the comparison rather than a shared cache that an
-earlier build may have populated (a changed action key can otherwise hit an
-unrelated entry left in a shared cache), keeping the same checkout path, Bazel
-version, `.bazelrc` and flags. The cache starts empty for each comparison, a new
-directory each time, as an earlier comparison's entries could hide a new action
-key in the same way:
+[measurement_api.md, The steps](proposals/measurement_api.md#the-steps)), run
+both `list` invocations in **one checkout, one Bazel output base, and with the
+same Bazel flags** (including `--remote_download_outputs=minimal`, which `list`
+sets):
+
+1. At the base commit, build all pools with `pool_gate list`. The shared disk
+   cache (`~/.cache/bazel-disk`) satisfies already-built layouts, extractions
+   and simulations as cache hits and populates this output base's local action
+   cache without a multi-hour cold rebuild.
+2. At the changed commit, in the same output base and with the same flags, run
+   `pool_gate list` with `--execution_log_json_file`. An action whose key is
+   unchanged is satisfied by the local action cache and is **absent** from the
+   execution log ([Measuring a pool](#measuring-a-pool)); any `LedareSimulate`
+   entry in the log — whether executed or a disk-cache hit — means a solver
+   action's key changed (or the download flags differed between the two runs).
 
 ```sh
-# A new, empty cache for this comparison alone:
-cache=$(mktemp -d /tmp/gate-cache.XXXXXX)
+# At the base commit, populating this output base's local action cache:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --timeout=7000 --output=/tmp/gate-before.txtpb
 
-# At the base commit, into it:
-timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
-  list --output=/tmp/gate-before.txtpb \
-  -- --disk_cache="$cache"
-
-# At the changed commit, against that same cache and checkout path:
-timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
-  list --output=/tmp/gate-after.txtpb \
-  -- --disk_cache="$cache" \
-  --execution_log_json_file=/tmp/gate-exec.json
+# At the changed commit, in the same checkout, output base and flags:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --timeout=7000 --output=/tmp/gate-after.txtpb \
+  -- --execution_log_json_file=/tmp/gate-exec.json
 
 # Compare the two listings:
 timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
   compare /tmp/gate-before.txtpb /tmp/gate-after.txtpb
 ```
+
+Where a comparison must also run without relying on the local action cache (for
+example, on a narrow subset of pools in a fresh output base), a dedicated empty
+`--disk_cache=<dir>` works as well; in that case `--execution_log_json_file`
+records `LedareSimulate` disk-cache hits too, so verify that every
+`LedareSimulate` entry in the log is a cache hit rather than executed.
 
 `list` finds every `spec_simulations`, `symmetry_simulations`,
 `electromigration_simulations` and `channel_simulations` target by rule kind
@@ -564,10 +580,12 @@ by `--allow-identity-changes=<scope>`:
   pools' Rust planners hash their own input);
 - individual rule names may also be given, comma-separated or repeated.
 
-For the no-solver-rerun check, note that `--execution_log_json_file` contains
-`LedareSimulate` entries for disk-cache hits as well as executed actions: verify
-that no `LedareSimulate` entry actually executed (every `LedareSimulate` record
-in the log is a cache hit), rather than counting all `LedareSimulate` records.
+For the no-solver-rerun check in one output base, verify that
+`--execution_log_json_file` holds **no `LedareSimulate` entry at all** (neither
+executed nor a disk-cache hit). When comparing across separate output bases with
+a dedicated empty `--disk_cache`, `--execution_log_json_file` records disk-cache
+hits as well as executed actions, so verify instead that every `LedareSimulate`
+record is a cache hit.
 
 ## Standalone execution
 

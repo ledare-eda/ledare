@@ -35,6 +35,7 @@ from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
@@ -126,14 +127,15 @@ def _parameters() -> DecisionThresholdParameters:
 def _call_program(
     testbench: Block, request: protocol_pb2.Request
 ) -> protocol_pb2.Response:
-    (response,) = run(
-        program(_PROGRAM),
-        protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"fixture": fixture_proto(testbench)},
-            requests=[request],
-        ),
-    ).responses
+    requests = protocol_pb2.Requests(
+        pdk=_PDK.descriptor,
+        fixtures={"fixture": fixture_proto(testbench)},
+        requests=[request],
+    )
+    responses = run(program(_PROGRAM), requests)
+    if request.WhichOneof("call") in ("plan", "advance"):
+        responses = compile_responses(requests, responses)
+    (response,) = responses.responses
     return response
 
 

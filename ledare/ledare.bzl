@@ -3357,6 +3357,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         lvs = lvs,
         models = "//ledare/pdk:" + pdk + "_models",
         mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
+        cell_devices = "//ledare/pdk:" + pdk + "_cell_devices_binpb",
         tags = ["manual"],
     )
     report = name + "_report"

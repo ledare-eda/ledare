@@ -28,6 +28,7 @@ from ledare.sim import kernel
 from ledare.sim.simulator import Ac, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture
 from ledare.spec.measurements.protocol import (
@@ -70,15 +71,17 @@ def _parameters() -> InputCapacitanceParameters:
 
 
 def _call(testbench: Block, request: protocol_pb2.Request) -> protocol_pb2.Response:
-    """The program's response to `request`, of `testbench` as the fixture."""
-    (response,) = run(
-        program(_PROGRAM),
-        protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"rc": fixture_proto(testbench)},
-            requests=[request],
-        ),
-    ).responses
+    """The program's response to `request`, of `testbench` as the fixture,
+    compiling `plan` and `advance` responses through the deck compiler."""
+    requests = protocol_pb2.Requests(
+        pdk=_PDK.descriptor,
+        fixtures={"rc": fixture_proto(testbench)},
+        requests=[request],
+    )
+    responses = run(program(_PROGRAM), requests)
+    if request.WhichOneof("call") in ("plan", "advance"):
+        responses = compile_responses(requests, responses)
+    (response,) = responses.responses
     return response
 
 

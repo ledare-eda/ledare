@@ -17,7 +17,16 @@ from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import session_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
-from ledare.sim.simulator import Op, _places, _stress_scales, _units
+from ledare.sim.simulator import (
+    Ac,
+    Dc,
+    Noise,
+    Op,
+    Tran,
+    _places,
+    _stress_scales,
+    _units,
+)
 from ledare.spec.bench import Simulation as BenchSimulation
 from ledare.spec.conditions import (
     Condition,
@@ -29,7 +38,7 @@ from ledare.spec.conditions import (
     temperatures,
 )
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.measurement_type import Simulation
+from ledare.spec.measurements.measurement_type import Simulation, drive
 from ledare.spec.measurements.protocol import (
     ProtocolError,
     condition_of,
@@ -38,6 +47,8 @@ from ledare.spec.measurements.protocol import (
     fixture_proto,
     pack,
     planned,
+    simulation_of,
+    simulation_proto,
     simulation_result,
     unpack,
 )
@@ -274,6 +285,62 @@ class SimulationResultTest(unittest.TestCase):
         del result.waveforms[0]
         with self.assertRaisesRegex(ProtocolError, "has no output 3_1.raw"):
             simulation_result(session, result)
+
+
+class SimulationPlanTest(unittest.TestCase):
+    def test_simulation_round_trips_every_analysis_probe_and_drive(self) -> None:
+        pulsed = parts.pulse(0.0, 1.8, rise_s=1e-9, width_s=1e-6, period_s=2e-6)
+        pwl = [(0.0, 0.25), (1e-9, 0.75)]
+        original = Simulation(
+            analyses=(
+                Op(),
+                Dc("VIN", -0.1, 1.0 / 3.0, 1e-3),
+                Ac(1.0 / 3.0, 1e9, 25),
+                Tran(1e-9, 1e-6),
+                Tran(1e-9, 1e-6, max_step_s=2e-10, method="trapezoidal"),
+                Tran(2e-9, 5e-6, max_step_s=5e-10, method="gear"),
+                Noise("out", "VIN", 10.0, 1e8, 15),
+            ),
+            probes=("X1.mid", "X1.X2.tail"),
+            drives=(
+                drive("VIN", 0.5, ac=1.0, transient=pulsed),
+                drive("VDD", 1.8, transient=pwl),
+            ),
+        )
+        encoded = simulation_proto(original).SerializeToString(deterministic=True)
+        decoded = simulation_of(protocol_pb2.Simulation.FromString(encoded))
+        self.assertEqual(decoded, original)
+
+    def test_op_with_sources_and_invalid_plans_are_refused(self) -> None:
+        with self.assertRaisesRegex(ProtocolError, "operating point with sources"):
+            simulation_proto(Simulation((Op(sources={"VIN": 0.5}),)))
+        with self.assertRaisesRegex(ProtocolError, "at least one analysis"):
+            simulation_proto(Simulation(()))
+        with self.assertRaisesRegex(ProtocolError, "outside uint32"):
+            simulation_proto(Simulation((Ac(1.0, 1e3, -1),)))
+        with self.assertRaisesRegex(ProtocolError, "at least one analysis"):
+            simulation_of(protocol_pb2.Simulation())
+        with self.assertRaisesRegex(ProtocolError, "an analysis with no kind"):
+            simulation_of(protocol_pb2.Simulation(analyses=[protocol_pb2.Analysis()]))
+        with self.assertRaisesRegex(ProtocolError, "unspecified or unknown"):
+            simulation_of(
+                protocol_pb2.Simulation(
+                    analyses=[
+                        protocol_pb2.Analysis(
+                            tran=protocol_pb2.Tran(
+                                step=Quantity(value=1e-9, unit="s"),
+                                stop=Quantity(value=1e-6, unit="s"),
+                            )
+                        )
+                    ]
+                )
+            )
+        with self.assertRaisesRegex(ProtocolError, "is unset"):
+            simulation_of(
+                protocol_pb2.Simulation(
+                    analyses=[protocol_pb2.Analysis(dc=protocol_pb2.Dc(source="VIN"))]
+                )
+            )
 
 
 if __name__ == "__main__":

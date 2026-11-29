@@ -264,6 +264,7 @@ py_test(
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:compile_library",
     ],
 )
 
@@ -413,6 +414,7 @@ py_test(
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:compile_library",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",

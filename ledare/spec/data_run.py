@@ -7,7 +7,8 @@ function that a command of `spec_runner` calls; each type's calls answered
 by `program.respond`, which its program's `serve` calls, a fresh instance of
 its class for each round's calls, as its program answers each file of calls
 with an instance of its own (decisions/specs.md, "A measurement type holds no
-state between calls, ..."); each round's
+state between calls, ..."), and each planning or advance round's plans
+compiled through the deck compiler's `compile_bytes`; each round's
 plan merged by the pool's merge tool, as `preparation.local` merges a
 Python pool's; and each session simulated through the run's session cache
 (`session_cache.execute`), so that a sweep's variants share their results,
@@ -40,6 +41,7 @@ from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
+from ledare.spec.measurements.compile import compile_bytes
 from ledare.spec.measurements.measurement_type import MeasurementType
 from ledare.spec.measurements.protocol import pack, simulation_result, unpack
 from ledare.spec.preparation_pb2 import WorkflowState
@@ -132,6 +134,23 @@ def answered(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[byte
     ]
 
 
+def compiled(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[bytes]:
+    """Each type's compiled responses to its planning or advance calls of
+    `calls`, as bytes, in the types' names' order: answered by a fresh
+    instance of its class (`program.respond`) and compiled by the deck
+    compiler (`compile_bytes`); none of a type that has no calls."""
+    out: list[bytes] = []
+    for name in sorted(calls):
+        if not calls[name]:
+            continue
+        requests_bytes = calls[name]
+        plans_bytes = program.respond(
+            types[name](), protocol_pb2.Requests.FromString(requests_bytes)
+        ).SerializeToString(deterministic=True)
+        out.append(compile_bytes(requests_bytes, plans_bytes))
+    return out
+
+
 def _runner_of(
     found: data_spec_pb2.DataSpec,
     block: dut_pb2.BlockUnderTest,
@@ -199,7 +218,17 @@ def answered_alone(
     kernel.SimulationError where a session fails, and
     readback.ReadbackError where ngspice simulated a finger otherwise than
     its netlist states, or read nothing back of it."""
-    planned = program.respond(made(), requests).responses
+
+    def _compile(batch: protocol_pb2.Requests) -> protocol_pb2.Responses:
+        plans = program.respond(made(), batch)
+        return protocol_pb2.Responses.FromString(
+            compile_bytes(
+                batch.SerializeToString(deterministic=True),
+                plans.SerializeToString(deterministic=True),
+            )
+        )
+
+    planned = _compile(requests).responses
     answered = {response.id: response for response in planned}
     ngspice, environment = _ngspice()
     by_id = {request.id: request for request in requests.requests}
@@ -236,13 +265,12 @@ def answered_alone(
         return results
 
     def called(request: protocol_pb2.Request) -> protocol_pb2.Response:
-        """The response to `request`, alone, by a fresh instance."""
-        (response,) = program.respond(
-            made(),
-            protocol_pb2.Requests(
-                pdk=requests.pdk, fixtures=requests.fixtures, requests=[request]
-            ),
-        ).responses
+        """The compiled response to an advance `request`, alone, by a fresh
+        instance."""
+        advance_requests = protocol_pb2.Requests(
+            pdk=requests.pdk, fixtures=requests.fixtures, requests=[request]
+        )
+        (response,) = _compile(advance_requests).responses
         return response
 
     extractions = []
@@ -457,7 +485,7 @@ def run(
             # A search's advances of its last stage.
             calls = runner.advance(previous, first, results[False], results[True])
         plan, requests = runner.gather(
-            first, answered(types, calls), previous, stage == stages
+            first, compiled(types, calls), previous, stage == stages
         )
         manifest = directory / f"stage_{stage}_plan.binpb"
         manifest.write_bytes(plan)
