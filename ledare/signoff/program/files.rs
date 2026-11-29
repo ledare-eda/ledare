@@ -1,12 +1,5 @@
-//! The program's files as main.py read and wrote them: a path of the
-//! command line as `pathlib.Path` took it, its bytes as Python decoded them
-//! (`os.fsdecode`), an error of the system's in the class and the words
-//! that Python raised, and a file of the program's runfiles, as pdk.py's
-//! `_runfile` found it by rules_python's runfiles library.
-//!
-//! The runfiles are found by python_runfiles.rs's port of rules_python's
-//! library (`Runfiles`, `rlocation`, `exists`), which the tests' files
-//! share (report_files.rs).
+//! The program's files (proposals/layout_in_rust.md, steps 15g6 and 19d-2):
+//! file reads/writes and runfiles lookup via `@rules_rust//rust/runfiles`.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -19,7 +12,6 @@ use crate::Raised;
 mod tests;
 
 pub use python_os::{fs_repr, fs_words, os_class, pathlib};
-pub use python_runfiles::Runfiles;
 
 /// Python's `OSError` of `error`, of the file at `path`, as `open` raises
 /// it (python_os.rs's, which the pool checks' programs share).
@@ -40,25 +32,177 @@ pub fn write(path: &OsStr, bytes: &[u8]) -> Result<(), Raised> {
     std::fs::write(&path, bytes).map_err(|e| os_error(&e, &path))
 }
 
-/// The file of the runfiles at `path`, a path under the runfiles' root,
-/// as pdk.py's `_runfile` located it, as a `Path` keeps it: where
-/// rules_python's `Rlocation` gives it (python_runfiles.rs's `located`),
-/// the manifest and the repository mapping read first, and missing where
-/// the runfiles don't have it or `Path.exists()` finds no file. `found`
-/// locates it where the program finds its own runfiles
-/// (`Runfiles::Found`).
-pub fn runfile(
-    runfiles: &Runfiles,
-    path: &OsStr,
-    found: impl FnOnce(&OsStr) -> Option<PathBuf>,
-) -> Result<PathBuf, Raised> {
-    python_runfiles::located(runfiles, path, python_runfiles::MAIN, found)?.ok_or_else(|| {
-        Raised::new(
-            "FileNotFoundError",
+fn missing(path: &OsStr) -> Raised {
+    Raised::new(
+        "FileNotFoundError",
+        format!(
+            "{} is not in the runfiles; is the PDK a dependency?",
+            fs_words(path.as_bytes())
+        ),
+    )
+}
+
+/// Rejects empty, backslash-rooted, or unnormalized runfiles paths (`.`, `..`,
+/// or `//`) so directory-based lookups cannot traverse out of the runfiles
+/// root.
+fn check_rlocation(path: &OsStr) -> Result<(), Raised> {
+    let bytes = path.as_bytes();
+    if bytes.is_empty() {
+        return Err(Raised::new("ValueError", "empty runfiles path"));
+    }
+    if bytes.starts_with(b"\\") {
+        return Err(Raised::new(
+            "ValueError",
             format!(
-                "{} is not in the runfiles; is the PDK a dependency?",
-                fs_words(path.as_bytes())
+                "path is absolute without a drive letter: \"{}\"",
+                path.to_string_lossy()
             ),
-        )
-    })
+        ));
+    }
+    let unnormalized = if let Some(rest) = bytes.strip_prefix(b"/") {
+        bytes.windows(2).any(|w| w == b"//")
+            || rest.split(|&b| b == b'/').any(|p| p == b"." || p == b"..")
+    } else {
+        bytes
+            .split(|&b| b == b'/')
+            .any(|p| p.is_empty() || p == b"." || p == b"..")
+    };
+    if unnormalized {
+        return Err(Raised::new(
+            "ValueError",
+            format!("path is not normalized: \"{}\"", path.to_string_lossy()),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether `path` exists on disk, ignoring ENOENT, EBADF, ENOTDIR, and ELOOP
+/// and reporting other stat errors (such as EACCES).
+fn exists(path: &Path) -> Result<bool, Raised> {
+    match std::fs::metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e)
+            if e.raw_os_error().is_none_or(|code| {
+                matches!(
+                    code,
+                    libc::ENOENT | libc::EBADF | libc::ENOTDIR | libc::ELOOP
+                )
+            }) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(os_error(&e, path)),
+    }
+}
+
+fn runfiles_error(error: runfiles::RunfilesError, path: &OsStr) -> Raised {
+    match error {
+        runfiles::RunfilesError::RunfilesDirNotFound => missing(path),
+        runfiles::RunfilesError::RunfilesManifestIoError(io_err)
+        | runfiles::RunfilesError::RunfilesDirIoError(io_err)
+        | runfiles::RunfilesError::RepoMappingIoError(io_err)
+        | runfiles::RunfilesError::RunfileIoError(io_err) => {
+            let class = io_err.raw_os_error().map(os_class).unwrap_or("OSError");
+            Raised::new(class, format!("runfiles: {io_err}"))
+        }
+        runfiles::RunfilesError::RunfilesManifestInvalidFormat => {
+            Raised::new("ValueError", "runfiles: manifest could not be parsed")
+        }
+        runfiles::RunfilesError::RepoMappingNotFound => Raised::new(
+            "FileNotFoundError",
+            "runfiles: repo mapping file was not found",
+        ),
+        runfiles::RunfilesError::RepoMappingInvalidFormat => Raised::new(
+            "ValueError",
+            "runfiles: repo mapping file could not be parsed",
+        ),
+        runfiles::RunfilesError::RunfileNotFound(missing_path) => Raised::new(
+            "FileNotFoundError",
+            format!("runfiles: {} was not found", missing_path.display()),
+        ),
+    }
+}
+
+fn create_runfiles() -> runfiles::Result<runfiles::Runfiles> {
+    if std::env::var_os("RUNFILES_MANIFEST_FILE")
+        .filter(|v| !v.is_empty())
+        .is_some()
+    {
+        return runfiles::Runfiles::create();
+    }
+    for name in ["RUNFILES_DIR", "TEST_SRCDIR"] {
+        if let Some(dir) = std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+        {
+            return runfiles::Runfiles::builder().directory(dir).build();
+        }
+    }
+    runfiles::Runfiles::create()
+}
+
+fn lookup_in(runfiles: &runfiles::Runfiles, path: &Path) -> Option<PathBuf> {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    if bytes.starts_with(b"/") {
+        return Some(path.to_path_buf());
+    }
+    let utf8_prefix = match std::str::from_utf8(bytes) {
+        Ok(whole) => whole,
+        Err(error) => {
+            let valid = &bytes[..error.valid_up_to()];
+            match valid.iter().rposition(|&b| b == b'/') {
+                Some(slash) => {
+                    std::str::from_utf8(&valid[..slash]).expect("ASCII '/' splits valid UTF-8")
+                }
+                None => return runfiles.rlocation(path),
+            }
+        }
+    };
+    let mut prefix = utf8_prefix;
+    loop {
+        if let Some(base) = runfiles.rlocation_from(prefix, "") {
+            let rest = &bytes[prefix.len()..];
+            return Some(match rest.strip_prefix(b"/") {
+                Some(tail) if !tail.is_empty() => base.join(OsStr::from_bytes(tail)),
+                _ => base,
+            });
+        }
+        prefix = &prefix[..prefix.rfind('/')?];
+    }
+}
+
+/// Locates `path` in the program's runfiles via `@rules_rust//rust/runfiles`.
+/// Absolute paths are validated and checked on disk without requiring runfiles.
+pub fn runfile(path: &OsStr) -> Result<PathBuf, Raised> {
+    runfile_with(path, create_runfiles)
+}
+
+fn runfile_with(
+    path: &OsStr,
+    create: impl FnOnce() -> runfiles::Result<runfiles::Runfiles>,
+) -> Result<PathBuf, Raised> {
+    if path.as_bytes().starts_with(b"/") {
+        check_rlocation(path)?;
+        let absolute = PathBuf::from(path);
+        return if exists(&absolute)? {
+            Ok(absolute)
+        } else {
+            Err(missing(path))
+        };
+    }
+    let runfiles = create().map_err(|e| runfiles_error(e, path))?;
+    runfile_in(&runfiles, path)
+}
+
+/// Locates `path` in an explicit `runfiles` instance.
+pub fn runfile_in(runfiles: &runfiles::Runfiles, path: &OsStr) -> Result<PathBuf, Raised> {
+    check_rlocation(path)?;
+    match lookup_in(runfiles, Path::new(path)) {
+        Some(located) if exists(&located)? => Ok(located),
+        _ => Err(missing(path)),
+    }
 }

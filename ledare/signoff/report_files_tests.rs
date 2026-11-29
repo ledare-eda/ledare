@@ -129,53 +129,96 @@ fn directory(name: &str) -> PathBuf {
     made
 }
 
-/// A file by rules_python's lookup, of a manifest that names its
-/// directory alone; what the lookup raised, in Python's class and words;
-/// and the FileNotFoundError of a file that the runfiles don't hold.
+/// Restores environment variables on drop (safe under `--test-threads=1`).
+struct EnvGuard {
+    saved: Vec<(&'static str, Option<OsString>)>,
+}
+
+impl EnvGuard {
+    fn set(vars: &[(&'static str, Option<&OsStr>)]) -> Self {
+        let mut saved = Vec::with_capacity(vars.len());
+        for &(name, value) in vars {
+            saved.push((name, std::env::var_os(name)));
+            // SAFETY: report_files_rust_test runs with `--test-threads=1`.
+            unsafe {
+                match value {
+                    Some(v) => std::env::set_var(name, v),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+        Self { saved }
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        for (name, previous) in self.saved.drain(..).rev() {
+            // SAFETY: report_files_rust_test runs with `--test-threads=1`.
+            unsafe {
+                match previous {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+}
+
+/// Runfiles lookup via `@rules_rust//rust/runfiles`: manifest (including
+/// directory-prefix entries), directory root, unnormalized path refusal,
+/// missing entries, and missing/non-UTF-8/corrupt-mapping manifest errors
+/// held to their whole messages.
 #[test]
-fn a_file_of_the_runfiles_is_found_as_report_files_py_finds_it() {
+fn a_file_of_the_runfiles_is_found_through_rules_rust_runfiles() {
     let at = directory("runfiles");
     let scratch = at.join("scratch");
     std::fs::create_dir_all(&scratch).unwrap();
     std::fs::write(scratch.join("review_report_manifest"), b"x").unwrap();
-    let manifest = at.join("MANIFEST");
-    std::fs::write(&manifest, format!("_main/dir {}\n", scratch.display())).unwrap();
-    let listed = Runfiles::Manifest(manifest.into_os_string());
+
+    // Manifest with a directory-prefix entry (TreeArtifact shape).
+    let manifest_text = format!("_main/dir {}\n", scratch.display());
+    let listed = runfiles::Runfiles::builder()
+        .manifest(&manifest_text)
+        .build()
+        .expect("manifest runfiles");
     assert_eq!(
-        runfile_of(&listed, "_main/dir/review_report_manifest"),
+        runfile_in(&listed, "_main/dir/review_report_manifest"),
         Ok(scratch.join("review_report_manifest"))
     );
     assert_eq!(
-        runfile_of(&listed, "_main/dir/missing"),
+        runfile_in(&listed, "_main/dir/missing"),
         Err((
             "FileNotFoundError",
             "_main/dir/missing is not in the runfiles".to_string()
         ))
     );
-    let gone = at.join("gone");
+
+    // Directory-based runfiles: unnormalized paths are refused; normal paths resolve.
+    let dir_runfiles = runfiles::Runfiles::builder()
+        .directory(&at)
+        .build()
+        .expect("directory runfiles");
     assert_eq!(
-        runfile_of(
-            &Runfiles::Manifest(gone.clone().into_os_string()),
-            "_main/x"
-        ),
-        Err((
-            "FileNotFoundError",
-            format!("[Errno 2] No such file or directory: '{}'", gone.display())
-        ))
-    );
-    // Of a directory, what isn't normalized refused, not joined.
-    let directory = Runfiles::Directory(at.clone().into_os_string());
-    assert_eq!(
-        runfile_of(&directory, "scratch/./review_report_manifest"),
+        runfile_in(&dir_runfiles, "scratch/./review_report_manifest"),
         Err((
             "ValueError",
             "path is not normalized: \"scratch/./review_report_manifest\"".to_string()
         ))
     );
     assert_eq!(
-        runfile_of(&directory, "scratch/review_report_manifest"),
+        runfile_in(&dir_runfiles, "scratch/../scratch/review_report_manifest"),
+        Err((
+            "ValueError",
+            "path is not normalized: \"scratch/../scratch/review_report_manifest\"".to_string()
+        ))
+    );
+    assert_eq!(
+        runfile_in(&dir_runfiles, "scratch/review_report_manifest"),
         Ok(scratch.join("review_report_manifest"))
     );
+
+    // Process runfiles: missing entry reports FileNotFoundError.
     assert_eq!(
         runfile("_main/no/such/file"),
         Err((
@@ -183,38 +226,307 @@ fn a_file_of_the_runfiles_is_found_as_report_files_py_finds_it() {
             "_main/no/such/file is not in the runfiles".to_string()
         ))
     );
+
+    // Missing RUNFILES_MANIFEST_FILE reports Rust io::Error wording whole.
+    let gone = at.join("gone");
+    {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", Some(gone.as_os_str())),
+            ("RUNFILES_DIR", None),
+        ]);
+        assert_eq!(
+            runfile("_main/x"),
+            Err((
+                "FileNotFoundError",
+                "runfiles: No such file or directory (os error 2)".to_string()
+            ))
+        );
+    }
+
+    // Non-UTF-8 RUNFILES_MANIFEST_FILE reports Rust UTF-8 io::Error wording whole.
+    let bad_utf8 = at.join("BAD_MANIFEST");
+    std::fs::write(&bad_utf8, b"_main/dir /tmp\nx \xff\n").unwrap();
+    {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", Some(bad_utf8.as_os_str())),
+            ("RUNFILES_DIR", None),
+        ]);
+        assert_eq!(
+            runfile("_main/x"),
+            Err((
+                "OSError",
+                "runfiles: stream did not contain valid UTF-8".to_string()
+            ))
+        );
+    }
+
+    // Corrupt _repo_mapping reports our wording whole.
+    let bad_repo_dir = at.join("bad_repo");
+    std::fs::create_dir_all(&bad_repo_dir).unwrap();
+    std::fs::write(bad_repo_dir.join("_repo_mapping"), "not_three_fields\n").unwrap();
+    {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", None),
+            ("RUNFILES_DIR", Some(bad_repo_dir.as_os_str())),
+        ]);
+        assert_eq!(
+            runfile("_main/x"),
+            Err((
+                "ValueError",
+                "runfiles: repo mapping file could not be parsed".to_string()
+            ))
+        );
+    }
+
+    // Every non-I/O RunfilesError variant maps to a short plain-English message whole.
+    assert_eq!(
+        runfiles_error(
+            runfiles::RunfilesError::RunfilesDirNotFound,
+            OsStr::new("_main/missing")
+        ),
+        (
+            "FileNotFoundError",
+            "_main/missing is not in the runfiles".to_string()
+        )
+    );
+    assert_eq!(
+        runfiles_error(
+            runfiles::RunfilesError::RunfilesManifestInvalidFormat,
+            OsStr::new("_main/x")
+        ),
+        (
+            "ValueError",
+            "runfiles: manifest could not be parsed".to_string()
+        )
+    );
+    assert_eq!(
+        runfiles_error(
+            runfiles::RunfilesError::RepoMappingNotFound,
+            OsStr::new("_main/x")
+        ),
+        (
+            "FileNotFoundError",
+            "runfiles: repo mapping file was not found".to_string()
+        )
+    );
+    assert_eq!(
+        runfiles_error(
+            runfiles::RunfilesError::RunfileNotFound(PathBuf::from("_main/y")),
+            OsStr::new("_main/x")
+        ),
+        (
+            "FileNotFoundError",
+            "runfiles: _main/y was not found".to_string()
+        )
+    );
 }
 
-/// The test's undeclared outputs as a `Path` keeps them, else a new
-/// directory of the temporary ones, `TEMP`'s where no `TMPDIR` is, that
-/// its maker alone may use; and a report written there, said.
+/// When `RUNFILES_DIR` is set and `RUNFILES_MANIFEST_FILE` is unset or empty,
+/// lookup uses directory mode even if a stale `MANIFEST` sits inside
+/// `RUNFILES_DIR` pointing at a former location.
+#[test]
+fn runfiles_dir_ignores_a_stale_manifest() {
+    let at = directory("stale_manifest");
+    let target = at.join("_main/ledare/pdk/sky130A.binpb");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::write(&target, b"pdk").unwrap();
+    std::fs::write(
+        at.join("MANIFEST"),
+        "_main/ledare/pdk/sky130A.binpb /nonexistent/former/location/sky130A.binpb\n",
+    )
+    .unwrap();
+    for manifest_val in [None, Some(OsStr::new(""))] {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", manifest_val),
+            ("RUNFILES_DIR", Some(at.as_os_str())),
+            ("TEST_SRCDIR", None),
+        ]);
+        assert_eq!(
+            runfile("_main/ledare/pdk/sky130A.binpb"),
+            Ok(target.clone())
+        );
+        assert_eq!(
+            rlocation(OsStr::new("_main/ledare/pdk/sky130A.binpb")),
+            Ok(Some(target.clone()))
+        );
+    }
+
+    // An invalid RUNFILES_DIR (missing path or regular file) falls through to a
+    // valid TEST_SRCDIR directory instead of masking it.
+    let missing_dir = at.join("does_not_exist");
+    let not_a_dir = at.join("regular_file");
+    std::fs::write(&not_a_dir, b"not a dir").unwrap();
+    for bad_dir in [&missing_dir, &not_a_dir] {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", None),
+            ("RUNFILES_DIR", Some(bad_dir.as_os_str())),
+            ("TEST_SRCDIR", Some(at.as_os_str())),
+        ]);
+        assert_eq!(
+            runfile("_main/ledare/pdk/sky130A.binpb"),
+            Ok(target.clone())
+        );
+        assert_eq!(
+            rlocation(OsStr::new("_main/ledare/pdk/sky130A.binpb")),
+            Ok(Some(target.clone()))
+        );
+    }
+}
+
+/// Directory-mode lookup applies `_repo_mapping` to the first (UTF-8) component
+/// even when a later path component contains non-UTF-8 bytes, and manifest-mode
+/// lookup never falls back to an unmapped alias entry.
+#[test]
+fn directory_lookup_applies_repo_mapping_to_non_utf8_paths() {
+    use std::os::unix::ffi::OsStrExt;
+    let at = directory("non_utf8_repo_map");
+    std::fs::write(at.join("_repo_mapping"), ",review_alias,review_canonical\n").unwrap();
+    let tree = at.join("review_canonical/tree");
+    std::fs::create_dir_all(&tree).unwrap();
+    let leaf = tree.join(OsStr::from_bytes(b"listed-\xff.binpb"));
+    if std::fs::write(&leaf, b"ok").is_err() {
+        return;
+    }
+    let mid_dir = at
+        .join("review_canonical")
+        .join(OsStr::from_bytes(b"bad-\xff"));
+    std::fs::create_dir_all(&mid_dir).unwrap();
+    let mid_leaf = mid_dir.join("leaf.binpb");
+    std::fs::write(&mid_leaf, b"ok").unwrap();
+
+    let _guard = EnvGuard::set(&[
+        ("RUNFILES_MANIFEST_FILE", None),
+        ("RUNFILES_DIR", Some(at.as_os_str())),
+        ("TEST_SRCDIR", None),
+    ]);
+    assert_eq!(
+        rlocation(OsStr::from_bytes(b"review_alias/tree/listed-\xff.binpb")),
+        Ok(Some(leaf))
+    );
+    assert_eq!(
+        rlocation(OsStr::from_bytes(b"review_alias/bad-\xff/leaf.binpb")),
+        Ok(Some(mid_leaf))
+    );
+    // A non-UTF-8 first component cannot be in `_repo_mapping`; directory mode
+    // joins it under the runfiles root directly.
+    assert_eq!(
+        rlocation(OsStr::from_bytes(b"bad-\xff/leaf.binpb")),
+        Ok(Some(at.join(OsStr::from_bytes(b"bad-\xff/leaf.binpb"))))
+    );
+
+    // Manifest mode with a mapped alias must never fall back to an unmapped
+    // alias entry when the mapped canonical entry is absent.
+    let unmapped_only = runfiles::Runfiles::builder()
+        .manifest("alias/tree /wrong-tree\nunmapped/tree /unmapped-tree\n")
+        .repo_mapping(",alias,canonical\n")
+        .build()
+        .expect("manifest runfiles");
+    assert_eq!(
+        lookup_in(
+            &unmapped_only,
+            Path::new(OsStr::from_bytes(b"alias/tree/bad-\xff"))
+        ),
+        None
+    );
+    assert_eq!(
+        lookup_in(
+            &unmapped_only,
+            Path::new(OsStr::from_bytes(b"unmapped/tree/bad-\xff"))
+        ),
+        Some(PathBuf::from(OsStr::from_bytes(b"/unmapped-tree/bad-\xff")))
+    );
+    assert_eq!(
+        lookup_in(
+            &unmapped_only,
+            Path::new(OsStr::from_bytes(b"bad-\xff/leaf.binpb"))
+        ),
+        None
+    );
+
+    let mapped = runfiles::Runfiles::builder()
+        .manifest("alias/tree /wrong-tree\ncanonical/tree /right-tree\n")
+        .repo_mapping(",alias,canonical\n")
+        .build()
+        .expect("manifest runfiles");
+    assert_eq!(
+        lookup_in(
+            &mapped,
+            Path::new(OsStr::from_bytes(b"alias/tree/bad-\xff"))
+        ),
+        Some(PathBuf::from(OsStr::from_bytes(b"/right-tree/bad-\xff")))
+    );
+}
+
+/// Absolute paths are validated and resolved directly without requiring a
+/// runfiles source.
+#[test]
+fn absolute_paths_need_no_runfiles() {
+    let at = directory("absolute_no_runfiles");
+    let file = at.join("listed.binpb");
+    std::fs::write(&file, b"ok").unwrap();
+    let no_runfiles = || Err(runfiles::RunfilesError::RunfilesDirNotFound);
+    assert_eq!(
+        rlocation_with(file.as_os_str(), no_runfiles),
+        Ok(Some(file.clone()))
+    );
+    assert_eq!(
+        runfile_with(file.to_str().unwrap(), no_runfiles),
+        Ok(file.clone())
+    );
+    let missing = at.join("missing.binpb");
+    assert_eq!(
+        runfile_with(missing.to_str().unwrap(), no_runfiles),
+        Err((
+            "FileNotFoundError",
+            format!("{} is not in the runfiles", missing.display())
+        ))
+    );
+    assert_eq!(
+        rlocation_with(OsStr::new("/tmp/../bad"), || {
+            panic!("must not create runfiles for absolute path")
+        }),
+        Err((
+            "ValueError",
+            "path is not normalized: \"/tmp/../bad\"".to_string()
+        ))
+    );
+    assert_eq!(
+        rlocation_with(OsStr::new("_main/relative"), no_runfiles),
+        Err((
+            "FileNotFoundError",
+            "_main/relative is not in the runfiles".to_string()
+        ))
+    );
+}
+
+/// `undeclared_outputs` returns `TEST_UNDECLARED_OUTPUTS_DIR` as given when
+/// set and non-empty; otherwise creates a private (`0o700`) directory under
+/// `TEST_TMPDIR` first, falling back to `std::env::temp_dir()`.
 #[test]
 fn the_undeclared_outputs_are_the_tests() {
     use std::os::unix::fs::PermissionsExt;
     let at = directory("outputs");
-    let cwd = || Ok(at.clone());
     let given = |set: Vec<(&'static str, OsString)>| {
         move |name: &str| set.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone())
     };
     let mut slashed = at.clone().into_os_string();
     slashed.push("//./");
-    // As bytes, which a `Path`'s comparison by its parts wouldn't tell.
+    // TEST_UNDECLARED_OUTPUTS_DIR is returned as given without pathlib normalization.
     assert_eq!(
-        undeclared_outputs_of(&given(vec![("TEST_UNDECLARED_OUTPUTS_DIR", slashed)]), &cwd)
-            .map(PathBuf::into_os_string),
-        Ok(at.clone().into_os_string())
+        undeclared_outputs_of(&given(vec![(
+            "TEST_UNDECLARED_OUTPUTS_DIR",
+            slashed.clone()
+        )]))
+        .map(PathBuf::into_os_string),
+        Ok(slashed)
     );
-    // As `os.environ.get(...)`'s truth reads it: "" is no directory.
-    let temp = at.join("temp");
+    // When TEST_UNDECLARED_OUTPUTS_DIR is empty, TEST_TMPDIR is used first.
+    let temp = at.join("test_tmpdir");
     std::fs::create_dir_all(&temp).unwrap();
-    let made = undeclared_outputs_of(
-        &given(vec![
-            ("TEST_UNDECLARED_OUTPUTS_DIR", "".into()),
-            ("TMPDIR", at.join("missing").into_os_string()),
-            ("TEMP", temp.clone().into_os_string()),
-        ]),
-        &cwd,
-    )
+    let made = undeclared_outputs_of(&given(vec![
+        ("TEST_UNDECLARED_OUTPUTS_DIR", "".into()),
+        ("TEST_TMPDIR", temp.clone().into_os_string()),
+    ]))
     .expect("made");
     assert_eq!(made.parent(), Some(temp.as_path()));
     let mode = std::fs::metadata(&made).unwrap().permissions().mode();
@@ -230,41 +542,56 @@ fn the_undeclared_outputs_are_the_tests() {
         String::from_utf8(said).expect("words"),
         format!("Report: {}\n", path.display())
     );
+    // When both TEST_UNDECLARED_OUTPUTS_DIR and TEST_TMPDIR are unset/empty,
+    // std::env::temp_dir() is used.
+    let fallback = undeclared_outputs_of(&given(vec![
+        ("TEST_UNDECLARED_OUTPUTS_DIR", "".into()),
+        ("TEST_TMPDIR", "".into()),
+    ]))
+    .expect("fallback");
+    let fallback_parent = std::env::temp_dir();
+    assert_eq!(fallback.parent(), Some(fallback_parent.as_path()));
+    let fallback_mode = std::fs::metadata(&fallback).unwrap().permissions().mode();
+    assert_eq!(fallback_mode & 0o777, 0o700, "{fallback_mode:o}");
+    let _ = std::fs::remove_dir(&fallback);
+
     // The test's own.
     let outputs = undeclared_outputs().expect("a directory");
     assert!(outputs.is_dir());
 }
 
-/// With no runfiles named, none, as `runfiles.Create` gives none, even of
-/// a file that is there.
+/// A manifest target is returned as given without `pathlib` normalization
+/// (a trailing slash on a regular file is not stripped, so it is not found).
 #[test]
-fn no_runfiles_hold_nothing() {
-    let at = directory("no_runfiles");
-    let there = at.join("report");
-    std::fs::write(&there, b"x").unwrap();
-    let named = there.to_str().unwrap().to_string();
-    assert_eq!(
-        runfile_of(&Runfiles::Found, &named),
-        Err((
-            "FileNotFoundError",
-            format!("{named} is not in the runfiles")
-        ))
-    );
-}
-
-/// A manifest's target of a trailing slash: the path that a `Path` keeps,
-/// as report_files.py's `runfile` gives it.
-#[test]
-fn a_file_is_the_path_that_a_path_keeps() {
+fn manifest_targets_are_not_pathlib_normalized() {
     let at = directory("slashed");
     let there = at.join("report.bin");
     std::fs::write(&there, b"x").unwrap();
-    let manifest = at.join("MANIFEST");
-    std::fs::write(&manifest, format!("_main/report {}/\n", there.display())).unwrap();
-    let listed = Runfiles::Manifest(manifest.into_os_string());
+    let dir = at.join("dir");
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest_text = format!(
+        "_main/report {}/\n_main/dir {}/\n",
+        there.display(),
+        dir.display()
+    );
+    let listed = runfiles::Runfiles::builder()
+        .manifest(&manifest_text)
+        .build()
+        .expect("manifest");
+    // Regular file with trailing slash fails metadata with ENOTDIR -> missing.
     assert_eq!(
-        runfile_of(&listed, "_main/report").map(PathBuf::into_os_string),
-        Ok(there.into_os_string())
+        runfile_in(&listed, "_main/report"),
+        Err((
+            "FileNotFoundError",
+            "_main/report is not in the runfiles".to_string()
+        ))
+    );
+    // Directory with trailing slash keeps its path as given.
+    let mut expected_dir = dir.into_os_string();
+    expected_dir.push("/");
+    assert_eq!(
+        runfile_in(&listed, "_main/dir").map(PathBuf::into_os_string),
+        Ok(expected_dir)
     );
 }
 

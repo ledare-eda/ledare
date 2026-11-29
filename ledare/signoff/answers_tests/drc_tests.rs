@@ -717,8 +717,8 @@ fn a_copy_s_errors_are_written_as_python_writes_them() {
     );
 }
 
-/// A manifest that isn't there raised as rules_python raises it, not in
-/// pdk.py's words of a PDK that the runfiles don't hold.
+/// A manifest that isn't there surfaces `@rules_rust//rust/runfiles`'s I/O
+/// error rather than reporting the PDK missing from runfiles.
 #[test]
 fn a_missing_manifest_is_its_own_error() {
     let at = directory("no_manifest");
@@ -728,7 +728,7 @@ fn a_missing_manifest_is_its_own_error() {
         raised,
         Raised::new(
             "FileNotFoundError",
-            format!("[Errno 2] No such file or directory: '{}'", gone.display())
+            "runfiles: No such file or directory (os error 2)"
         )
     );
 }

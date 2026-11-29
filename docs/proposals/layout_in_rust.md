@@ -3158,10 +3158,13 @@ Each MR's hand-in bar, for its review's findings:
         `tests_program_rust` and added `@crates//:lexopt`; removed the
         `command.rs` row from `third_party/licenses/README.md`; extended the
         native-Rust-programs decision in `docs/decisions/layout_library.md`.
-      - **19d-2:** replace `//ledare/signoff:python_runfiles_rust` with
-        `@rules_rust//rust/runfiles` and a small `mkdtemp` helper in
-        `report_files.rs` (using `TEST_TMPDIR` then `std::env::temp_dir()`),
-        deleting `python_runfiles_rust` and its two license rows.
+      - **19d-2, done:** replaced `//ledare/signoff:python_runfiles_rust` with
+        `@rules_rust//rust/runfiles` in `report_files.rs` and `program/files.rs`
+        (plus a small `mkdtemp` helper in `report_files.rs` using `TEST_TMPDIR`
+        then `std::env::temp_dir()`), deleted `python_runfiles.rs`,
+        `python_runfiles_tests.rs`, their targets, and their two rows in
+        `third_party/licenses/README.md`, and extended
+        `docs/decisions/layout_library.md`.
       - **19d-3a:** retire `python_os_rust` (`fs_words`, `fs_repr`, `pathlib`,
         `os_error`) from the judge, table, and DRC crates, switching to lossy
         U+FFFD in messages, non-UTF-8 refusal for data arguments, paths as given

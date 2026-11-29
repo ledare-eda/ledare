@@ -1,18 +1,17 @@
-//! The files of the tests of a layout's checks (as report_files.py read them;
-//! proposals/layout_in_rust.md, step 16i-10): the reports that their actions
-//! wrote and the files that their arguments name, by their paths in the
-//! runfiles (`runfile`); where a test writes what it read, for people
-//! (`undeclared_outputs`); a report as text, as Python's protobuf writes it
-//! (`text`, `write_report`); and the refusal of a report that names no
-//! cell (`unnamed`). What their files' lookups raise is Python's class and
-//! words (`Raised`), the runfiles found as rules_python's library finds
-//! them and a temporary directory made as `tempfile` makes one, by
-//! python_runfiles.rs's ports of them. The tests' two programs, the reading
-//! program (signoff/reading_tests) and the answers program, use it, and
-//! neither contains the other (decisions/verification.md, "The tests of a
-//! layout's checks whose verdicts read the PDK's sign-off answers have a
-//! program of their own, ..."); its binding went with report_files.py, which
-//! gave it (16i-15k).
+//! The files of the tests of a layout's checks (proposals/layout_in_rust.md,
+//! steps 16i-10 and 19d-2): the reports that their actions wrote and the files
+//! that their arguments name, by their paths in the runfiles (`runfile`, via
+//! `@rules_rust//rust/runfiles`); where a test writes what it read, for people
+//! (`undeclared_outputs`, creating a private `0o700` directory under
+//! `TEST_TMPDIR` or `std::env::temp_dir()` when `TEST_UNDECLARED_OUTPUTS_DIR`
+//! is unset); a report as text, as Python's protobuf writes it (`text`,
+//! `write_report`); and the refusal of a report that names no cell
+//! (`unnamed`). The tests' two programs, the reading program
+//! (signoff/reading_tests) and the answers program, use it, and neither
+//! contains the other (decisions/verification.md, "The tests of a layout's
+//! checks whose verdicts read the PDK's sign-off answers have a program of
+//! their own, ..."); its binding went with report_files.py, which gave it
+//! (16i-15k).
 //!
 //! A report is written by the descriptors of its own message, which its
 //! caller gives, the Python's of its message's files, a program's of those
@@ -23,65 +22,282 @@
 //! tests hold to Python's protobuf on messages of every kind of field.
 
 use std::ffi::{OsStr, OsString};
+use std::hash::{BuildHasher, Hasher};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use buffa::DecodeOptions;
 use buffa_descriptor::{DescriptorPool, DynamicMessage, MessageIndex};
-use python_runfiles::Runfiles;
 
 #[cfg(test)]
 #[path = "report_files_tests.rs"]
 mod tests;
 
-/// What a function of the crate raised, as Python raised it: its class, by
-/// the name that Python's traceback gives it, and its words.
+/// What a function of the crate raised, as `<class>: <words>`.
 pub type Raised = (&'static str, String);
 
-/// The file at `path`, its path in the runfiles (`runfile`), as
-/// report_files.py's `runfile` found it by rules_python's library
-/// (python_runfiles.rs's `located`), of the environment's runfiles, as a
-/// `Path` keeps it: what the lookup raised, and the FileNotFoundError where
-/// the runfiles don't hold it, or the environment names none, as
-/// `runfiles.Create` then gives none, of any path.
-pub fn runfile(path: &str) -> Result<PathBuf, Raised> {
-    runfile_of(&Runfiles::of(|name| std::env::var_os(name)), path)
+/// Rejects empty, backslash-rooted, or unnormalized runfiles paths (`.`, `..`,
+/// or `//`) so directory-based lookups cannot traverse out of the runfiles
+/// root.
+pub fn check_rlocation(path: &OsStr) -> Result<(), Raised> {
+    let bytes = path.as_bytes();
+    if bytes.is_empty() {
+        return Err(("ValueError", "empty runfiles path".to_string()));
+    }
+    if bytes.starts_with(b"\\") {
+        return Err((
+            "ValueError",
+            format!(
+                "path is absolute without a drive letter: \"{}\"",
+                path.to_string_lossy()
+            ),
+        ));
+    }
+    let unnormalized = if let Some(rest) = bytes.strip_prefix(b"/") {
+        bytes.windows(2).any(|w| w == b"//")
+            || rest.split(|&b| b == b'/').any(|p| p == b"." || p == b"..")
+    } else {
+        bytes
+            .split(|&b| b == b'/')
+            .any(|p| p.is_empty() || p == b"." || p == b"..")
+    };
+    if unnormalized {
+        return Err((
+            "ValueError",
+            format!("path is not normalized: \"{}\"", path.to_string_lossy()),
+        ));
+    }
+    Ok(())
 }
 
-/// `runfile` of `runfiles`.
-fn runfile_of(runfiles: &Runfiles, path: &str) -> Result<PathBuf, Raised> {
+/// Whether `path` exists on disk, ignoring ENOENT, EBADF, ENOTDIR, and ELOOP
+/// and reporting other stat errors (such as EACCES).
+pub fn exists(path: &Path) -> Result<bool, Raised> {
+    match std::fs::metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e)
+            if e.raw_os_error().is_none_or(|code| {
+                matches!(
+                    code,
+                    libc::ENOENT | libc::EBADF | libc::ENOTDIR | libc::ELOOP
+                )
+            }) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(python_os::os_error(&e, path)),
+    }
+}
+
+/// Maps a `@rules_rust//rust/runfiles` creation error to `(class, words)`.
+fn runfiles_error(error: runfiles::RunfilesError, path: &OsStr) -> Raised {
+    match error {
+        runfiles::RunfilesError::RunfilesDirNotFound => (
+            "FileNotFoundError",
+            format!("{} is not in the runfiles", path.to_string_lossy()),
+        ),
+        runfiles::RunfilesError::RunfilesManifestIoError(io_err)
+        | runfiles::RunfilesError::RunfilesDirIoError(io_err)
+        | runfiles::RunfilesError::RepoMappingIoError(io_err)
+        | runfiles::RunfilesError::RunfileIoError(io_err) => {
+            let class = io_err
+                .raw_os_error()
+                .map(python_os::os_class)
+                .unwrap_or("OSError");
+            (class, format!("runfiles: {io_err}"))
+        }
+        runfiles::RunfilesError::RunfilesManifestInvalidFormat => (
+            "ValueError",
+            "runfiles: manifest could not be parsed".to_string(),
+        ),
+        runfiles::RunfilesError::RepoMappingNotFound => (
+            "FileNotFoundError",
+            "runfiles: repo mapping file was not found".to_string(),
+        ),
+        runfiles::RunfilesError::RepoMappingInvalidFormat => (
+            "ValueError",
+            "runfiles: repo mapping file could not be parsed".to_string(),
+        ),
+        runfiles::RunfilesError::RunfileNotFound(missing_path) => (
+            "FileNotFoundError",
+            format!("runfiles: {} was not found", missing_path.display()),
+        ),
+    }
+}
+
+/// Creates the process's `Runfiles`, honoring `RUNFILES_MANIFEST_FILE` first,
+/// then using directory mode directly for an existing `RUNFILES_DIR` or
+/// `TEST_SRCDIR` directory so a stale `MANIFEST` inside it is not preferred
+/// over the directory itself, and falling back to `Runfiles::create()`
+/// otherwise.
+fn create_runfiles() -> runfiles::Result<runfiles::Runfiles> {
+    if std::env::var_os("RUNFILES_MANIFEST_FILE")
+        .filter(|v| !v.is_empty())
+        .is_some()
+    {
+        return runfiles::Runfiles::create();
+    }
+    for name in ["RUNFILES_DIR", "TEST_SRCDIR"] {
+        if let Some(dir) = std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+        {
+            return runfiles::Runfiles::builder().directory(dir).build();
+        }
+    }
+    runfiles::Runfiles::create()
+}
+
+/// Resolves `path` in `runfiles` in one pass over valid-UTF-8 component
+/// prefixes (applying `_repo_mapping` via `rlocation_from` even when a later
+/// component is non-UTF-8, and matching parent directory entries in a manifest
+/// such as Bazel TreeArtifacts). Only falls back to unmapped `rlocation` when
+/// the first component itself is non-UTF-8 (and thus cannot be in
+/// `_repo_mapping` or a manifest).
+fn lookup_in(runfiles: &runfiles::Runfiles, path: &Path) -> Option<PathBuf> {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    if bytes.starts_with(b"/") {
+        return Some(path.to_path_buf());
+    }
+    let utf8_prefix = match std::str::from_utf8(bytes) {
+        Ok(whole) => whole,
+        Err(error) => {
+            let valid = &bytes[..error.valid_up_to()];
+            match valid.iter().rposition(|&b| b == b'/') {
+                Some(slash) => {
+                    std::str::from_utf8(&valid[..slash]).expect("ASCII '/' splits valid UTF-8")
+                }
+                None => return runfiles.rlocation(path),
+            }
+        }
+    };
+    let mut prefix = utf8_prefix;
+    loop {
+        if let Some(base) = runfiles.rlocation_from(prefix, "") {
+            let rest = &bytes[prefix.len()..];
+            return Some(match rest.strip_prefix(b"/") {
+                Some(tail) if !tail.is_empty() => base.join(OsStr::from_bytes(tail)),
+                _ => base,
+            });
+        }
+        prefix = &prefix[..prefix.rfind('/')?];
+    }
+}
+
+/// Looks up `path` in the process's runfiles without checking whether the
+/// target exists on disk (used by callers that need to inspect `metadata`
+/// errors directly). Absolute paths are validated and returned without
+/// requiring a runfiles source.
+pub fn rlocation(path: &OsStr) -> Result<Option<PathBuf>, Raised> {
+    rlocation_with(path, create_runfiles)
+}
+
+fn rlocation_with(
+    path: &OsStr,
+    create: impl FnOnce() -> runfiles::Result<runfiles::Runfiles>,
+) -> Result<Option<PathBuf>, Raised> {
+    if path.as_bytes().starts_with(b"/") {
+        check_rlocation(path)?;
+        return Ok(Some(PathBuf::from(path)));
+    }
+    let runfiles = create().map_err(|e| runfiles_error(e, path))?;
+    check_rlocation(path)?;
+    Ok(lookup_in(&runfiles, Path::new(path)))
+}
+
+/// The file at `path`, its path in the runfiles (`runfile`), resolved through
+/// `@rules_rust//rust/runfiles`: returns `FileNotFoundError` when absent.
+/// Absolute paths are validated and checked on disk without requiring runfiles.
+pub fn runfile(path: &str) -> Result<PathBuf, Raised> {
+    runfile_with(path, create_runfiles)
+}
+
+fn runfile_with(
+    path: &str,
+    create: impl FnOnce() -> runfiles::Result<runfiles::Runfiles>,
+) -> Result<PathBuf, Raised> {
+    if path.starts_with('/') {
+        check_rlocation(OsStr::new(path))?;
+        let absolute = PathBuf::from(path);
+        return if exists(&absolute)? {
+            Ok(absolute)
+        } else {
+            Err((
+                "FileNotFoundError",
+                format!("{path} is not in the runfiles"),
+            ))
+        };
+    }
+    let runfiles = create().map_err(|e| runfiles_error(e, OsStr::new(path)))?;
+    runfile_in(&runfiles, path)
+}
+
+/// `runfile` resolved against an explicit `runfiles` instance.
+fn runfile_in(runfiles: &runfiles::Runfiles, path: &str) -> Result<PathBuf, Raised> {
     let missing = || {
         (
             "FileNotFoundError",
             format!("{path} is not in the runfiles"),
         )
     };
-    if matches!(runfiles, Runfiles::Found) {
-        return Err(missing());
+    check_rlocation(OsStr::new(path))?;
+    match lookup_in(runfiles, Path::new(path)) {
+        Some(located) if exists(&located)? => Ok(located),
+        _ => Err(missing()),
     }
-    python_runfiles::located(runfiles, OsStr::new(path), python_runfiles::MAIN, |_| None)?
-        .ok_or_else(missing)
 }
 
-/// Where a test writes its report for people (`undeclared_outputs`): its
-/// undeclared outputs, else a new directory of the system's temporary
-/// ones, as `tempfile.mkdtemp` makes one (python_runfiles.rs's `mkdtemp`), each
-/// as a `Path` keeps it; what making it raised.
+/// Creates a private (`0o700`) temporary directory under `base`.
+fn mkdtemp_in(base: &Path) -> Result<PathBuf, Raised> {
+    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
+    const MAX_ATTEMPTS: u64 = 10_000;
+    let state = std::collections::hash_map::RandomState::new();
+    for attempt in 0..MAX_ATTEMPTS {
+        let mut hasher = state.build_hasher();
+        hasher.write_u64(attempt);
+        let mut bits = hasher.finish();
+        let mut name = String::from("tmp");
+        for _ in 0..8 {
+            name.push(char::from(CHARS[(bits % CHARS.len() as u64) as usize]));
+            bits /= CHARS.len() as u64;
+        }
+        let path = base.join(&name);
+        match std::fs::DirBuilder::new().mode(0o700).create(&path) {
+            Ok(()) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(python_os::os_error(&e, &path)),
+        }
+    }
+    Err((
+        "FileExistsError",
+        format!("could not create temporary directory in {}", base.display()),
+    ))
+}
+
+/// Where a test writes its report for people (`undeclared_outputs`):
+/// `TEST_UNDECLARED_OUTPUTS_DIR` as given when set and non-empty, else a new
+/// private (`0o700`) directory under `TEST_TMPDIR` (when set and non-empty) or
+/// `std::env::temp_dir()`.
 pub fn undeclared_outputs() -> Result<PathBuf, Raised> {
-    undeclared_outputs_of(&|name| std::env::var_os(name), &std::env::current_dir)
+    undeclared_outputs_of(&|name| std::env::var_os(name))
 }
 
-/// `undeclared_outputs` of the environment's `variable` and the working
-/// directory, `cwd`.
-fn undeclared_outputs_of(
-    variable: &dyn Fn(&str) -> Option<OsString>,
-    cwd: &dyn Fn() -> std::io::Result<PathBuf>,
-) -> Result<PathBuf, Raised> {
-    let directory = match variable("TEST_UNDECLARED_OUTPUTS_DIR") {
-        Some(directory) if !directory.is_empty() => PathBuf::from(directory),
-        _ => python_runfiles::mkdtemp(variable, cwd)?,
-    };
-    Ok(python_os::pathlib(directory.as_os_str()))
+/// `undeclared_outputs` using `variable` for environment lookup.
+fn undeclared_outputs_of(variable: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, Raised> {
+    if let Some(directory) = variable("TEST_UNDECLARED_OUTPUTS_DIR").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(directory));
+    }
+    let base = variable("TEST_TMPDIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    mkdtemp_in(&base)
 }
 
 /// `message` as text, as Python's protobuf writes it

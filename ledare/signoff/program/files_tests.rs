@@ -96,99 +96,190 @@ fn a_system_error_is_python_s_class_and_words() {
     assert_eq!(raised.words, "[Errno 5] Input/output error: 'x'");
 }
 
-#[test]
-fn a_runfile_is_refused_as_rlocation_refuses_it() {
-    let found = |_: &OsStr| -> Option<PathBuf> { panic!("looked up a refused path") };
-    for path in [
-        "_main/ledare/pdk/subdir/../gf180mcuD.binpb",
-        "_main/ledare/pdk/...binpb",
-        "_main/ledare/pdk/subdir//missing.binpb",
-        "_main/ledare/pdk/./x.binpb",
-        "_main/ledare/pdk/x/.",
-    ] {
-        let raised = runfile(&Runfiles::Found, OsStr::new(path), found).unwrap_err();
-        assert_eq!(raised.class, "ValueError");
-        assert_eq!(raised.words, format!("path is not normalized: \"{path}\""));
+/// Restores environment variables on drop (safe under `--test-threads=1`).
+struct EnvGuard {
+    saved: Vec<(&'static str, Option<OsString>)>,
+}
+
+impl EnvGuard {
+    fn set(vars: &[(&'static str, Option<&OsStr>)]) -> Self {
+        let mut saved = Vec::with_capacity(vars.len());
+        for &(name, value) in vars {
+            saved.push((name, std::env::var_os(name)));
+            // SAFETY: program_rust_test runs with `--test-threads=1`.
+            unsafe {
+                match value {
+                    Some(v) => std::env::set_var(name, v),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+        Self { saved }
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        for (name, previous) in self.saved.drain(..).rev() {
+            // SAFETY: program_rust_test runs with `--test-threads=1`.
+            unsafe {
+                match previous {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
     }
 }
 
 #[test]
-fn a_runfile_is_found_where_rules_python_finds_it() {
+fn a_runfile_is_refused_when_not_normalized() {
+    let at = directory("unnormalized");
+    let dir = runfiles::Runfiles::builder()
+        .directory(&at)
+        .build()
+        .expect("directory runfiles");
+    for path in [
+        "_main/ledare/pdk/subdir/../gf180mcuD.binpb",
+        "_main/ledare/pdk/subdir//missing.binpb",
+        "_main/ledare/pdk/./x.binpb",
+        "_main/ledare/pdk/x/.",
+    ] {
+        let raised = runfile_in(&dir, OsStr::new(path)).unwrap_err();
+        assert_eq!(raised.class, "ValueError");
+        assert_eq!(raised.words, format!("path is not normalized: \"{path}\""));
+    }
+    // `...binpb` is a normal filename (not `..`), so it reports missing.
+    let raised = runfile_in(&dir, OsStr::new("_main/ledare/pdk/...binpb")).unwrap_err();
+    assert_eq!(
+        (raised.class.as_str(), raised.words.as_str()),
+        (
+            "FileNotFoundError",
+            "_main/ledare/pdk/...binpb is not in the runfiles; is the PDK a dependency?"
+        )
+    );
+}
+
+#[test]
+fn a_runfile_is_found_through_rules_rust_runfiles() {
     let at = directory("runfiles");
     let pdks = at.join("tree/_main/ledare/pdk");
     std::fs::create_dir_all(&pdks).unwrap();
     std::fs::write(pdks.join("x.binpb"), b"x").unwrap();
     let wanted = OsStr::new("_main/ledare/pdk/x.binpb");
-    let unused = |_: &OsStr| -> Option<PathBuf> { None };
     // Under the directory.
-    let directory = Runfiles::Directory(at.join("tree").into_os_string());
-    assert_eq!(
-        runfile(&directory, wanted, unused).unwrap(),
-        pdks.join("x.binpb")
-    );
-    let raised = runfile(&directory, OsStr::new("_main/ledare/pdk/y.binpb"), unused).unwrap_err();
+    let dir = runfiles::Runfiles::builder()
+        .directory(at.join("tree"))
+        .build()
+        .expect("directory runfiles");
+    assert_eq!(runfile_in(&dir, wanted).unwrap(), pdks.join("x.binpb"));
+    let raised = runfile_in(&dir, OsStr::new("_main/ledare/pdk/y.binpb")).unwrap_err();
     assert_eq!(raised.class, "FileNotFoundError");
     assert_eq!(
         raised.words,
         "_main/ledare/pdk/y.binpb is not in the runfiles; is the PDK a dependency?"
     );
     // By a manifest that names the file's directory, not the file, and a
-    // repository mapping, which `runfiles.Create` reads.
-    let manifest = at.join("MANIFEST");
-    let mapping = at.join("repo_mapping");
-    std::fs::write(&mapping, b",ledare,_main\n").unwrap();
-    std::fs::write(
-        &manifest,
-        format!(
-            "_repo_mapping {}\n_main/ledare/pdk {}\n",
-            mapping.display(),
-            pdks.display()
-        ),
-    )
-    .unwrap();
-    let listed = Runfiles::Manifest(manifest.clone().into_os_string());
+    // repository mapping.
+    let manifest_text = format!("_main/ledare/pdk {}\n", pdks.display());
+    let listed = runfiles::Runfiles::builder()
+        .manifest(&manifest_text)
+        .repo_mapping(",ledare,_main\n")
+        .build()
+        .expect("manifest runfiles");
+    assert_eq!(runfile_in(&listed, wanted).unwrap(), pdks.join("x.binpb"));
     assert_eq!(
-        runfile(&listed, wanted, unused).unwrap(),
+        runfile_in(&listed, OsStr::new("ledare/ledare/pdk/x.binpb")).unwrap(),
         pdks.join("x.binpb")
     );
-    // A name of characters past ASCII, its directories searched by
-    // characters.
-    let raised = runfile(&listed, OsStr::new("_main/ledare/é/ü"), unused).unwrap_err();
-    assert_eq!(raised.class, "FileNotFoundError");
-    // Escaped links, and a line of no target.
-    std::fs::write(
-        &manifest,
-        format!(" _main/ledare\\spdk/x.binpb {}/x.binpb\n", pdks.display()),
-    )
-    .unwrap();
-    assert_eq!(
-        runfile(&listed, OsStr::new("_main/ledare pdk/x.binpb"), unused).unwrap(),
-        pdks.join("x.binpb")
-    );
-    std::fs::write(&manifest, "no target\nalone\n").unwrap();
-    let raised = runfile(&listed, wanted, unused).unwrap_err();
+    // A name with non-ASCII components not present in the manifest.
+    let raised = runfile_in(&listed, OsStr::new("_main/ledare/é/ü")).unwrap_err();
     assert_eq!(
         (raised.class.as_str(), raised.words.as_str()),
         (
-            "ValueError",
-            "not enough values to unpack (expected 2, got 1)"
+            "FileNotFoundError",
+            "_main/ledare/é/ü is not in the runfiles; is the PDK a dependency?"
         )
     );
-    // A manifest that isn't there, opened as `open` opens it.
-    let gone = Runfiles::Manifest(at.join("gone//MANIFEST").into_os_string());
-    let raised = runfile(&gone, wanted, unused).unwrap_err();
-    assert_eq!(raised.class, "FileNotFoundError");
-    assert!(
-        raised.words.ends_with("gone//MANIFEST'"),
-        "{}",
-        raised.words
-    );
-    // Read before the path is refused, as `runfiles.Create` read it.
-    let refused = OsStr::new("_main/ledare/pdk/subdir/../x.binpb");
+    // Escaped spaces in manifest keys.
+    let escaped = runfiles::Runfiles::builder()
+        .manifest(format!(
+            " _main/ledare\\spdk/x.binpb {}/x.binpb\n",
+            pdks.display()
+        ))
+        .build()
+        .expect("escaped manifest");
     assert_eq!(
-        runfile(&gone, refused, unused).unwrap_err().class,
-        "FileNotFoundError"
+        runfile_in(&escaped, OsStr::new("_main/ledare pdk/x.binpb")).unwrap(),
+        pdks.join("x.binpb")
     );
+    // Missing manifest via RUNFILES_MANIFEST_FILE: read before path validation,
+    // holding Rust io::Error wording whole.
+    let gone = at.join("gone//MANIFEST");
+    {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", Some(gone.as_os_str())),
+            ("RUNFILES_DIR", None),
+        ]);
+        let raised = runfile(wanted).unwrap_err();
+        assert_eq!(
+            (raised.class.as_str(), raised.words.as_str()),
+            (
+                "FileNotFoundError",
+                "runfiles: No such file or directory (os error 2)"
+            )
+        );
+        let refused = OsStr::new("_main/ledare/pdk/subdir/../x.binpb");
+        assert_eq!(runfile(refused).unwrap_err().class, "FileNotFoundError");
+    }
+    // Non-UTF-8 manifest via RUNFILES_MANIFEST_FILE: holds Rust UTF-8 error whole.
+    let bad_utf8 = at.join("BAD_MANIFEST");
+    std::fs::write(&bad_utf8, b"_main/ledare/pdk /tmp\nx \xff\n").unwrap();
+    {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", Some(bad_utf8.as_os_str())),
+            ("RUNFILES_DIR", None),
+        ]);
+        let raised = runfile(wanted).unwrap_err();
+        assert_eq!(
+            (raised.class.as_str(), raised.words.as_str()),
+            ("OSError", "runfiles: stream did not contain valid UTF-8")
+        );
+    }
+    // Non-I/O RunfilesError variants hold our plain-English wordings whole.
+    for (error, expected_class, expected_words) in [
+        (
+            runfiles::RunfilesError::RunfilesDirNotFound,
+            "FileNotFoundError",
+            "_main/ledare/pdk/x.binpb is not in the runfiles; is the PDK a dependency?",
+        ),
+        (
+            runfiles::RunfilesError::RunfilesManifestInvalidFormat,
+            "ValueError",
+            "runfiles: manifest could not be parsed",
+        ),
+        (
+            runfiles::RunfilesError::RepoMappingNotFound,
+            "FileNotFoundError",
+            "runfiles: repo mapping file was not found",
+        ),
+        (
+            runfiles::RunfilesError::RepoMappingInvalidFormat,
+            "ValueError",
+            "runfiles: repo mapping file could not be parsed",
+        ),
+        (
+            runfiles::RunfilesError::RunfileNotFound(PathBuf::from("_main/y")),
+            "FileNotFoundError",
+            "runfiles: _main/y was not found",
+        ),
+    ] {
+        let raised = runfiles_error(error, wanted);
+        assert_eq!(
+            (raised.class.as_str(), raised.words.as_str()),
+            (expected_class, expected_words)
+        );
+    }
 }
 
 #[test]
@@ -200,8 +291,11 @@ fn a_runfile_that_the_system_refuses_is_python_s_error() {
     std::fs::write(locked.join("x.binpb"), b"x").unwrap();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let searched = std::fs::metadata(locked.join("x.binpb"));
-    let directory = Runfiles::Directory(at.clone().into_os_string());
-    let found = runfile(&directory, OsStr::new("_main/locked/x.binpb"), |_| None);
+    let dir = runfiles::Runfiles::builder()
+        .directory(&at)
+        .build()
+        .expect("directory runfiles");
+    let found = runfile_in(&dir, OsStr::new("_main/locked/x.binpb"));
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
     // One who may search every directory, as root may, finds the file.
     if searched.is_ok() {
@@ -215,5 +309,118 @@ fn a_runfile_that_the_system_refuses_is_python_s_error() {
             "[Errno 13] Permission denied: '{}'",
             locked.join("x.binpb").display()
         )
+    );
+}
+
+#[test]
+fn runfiles_dir_ignores_a_stale_manifest_and_maps_non_utf8_and_absolute_needs_no_runfiles() {
+    use std::os::unix::ffi::OsStrExt;
+    let at = directory("stale_and_non_utf8");
+    let pdk = at.join("_main/ledare/pdk/sky130A.binpb");
+    std::fs::create_dir_all(pdk.parent().unwrap()).unwrap();
+    std::fs::write(&pdk, b"pdk").unwrap();
+    std::fs::write(
+        at.join("MANIFEST"),
+        "_main/ledare/pdk/sky130A.binpb /nonexistent/former/sky130A.binpb\n",
+    )
+    .unwrap();
+    std::fs::write(at.join("_repo_mapping"), ",review_alias,review_canonical\n").unwrap();
+    let tree = at.join("review_canonical/tree");
+    std::fs::create_dir_all(&tree).unwrap();
+    let non_utf8 = tree.join(OsStr::from_bytes(b"listed-\xff.binpb"));
+    let created_non_utf8 = std::fs::write(&non_utf8, b"ok").is_ok();
+
+    {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", None),
+            ("RUNFILES_DIR", Some(at.as_os_str())),
+            ("TEST_SRCDIR", None),
+        ]);
+        // Stale MANIFEST inside RUNFILES_DIR is ignored in favor of the directory.
+        assert_eq!(
+            runfile(OsStr::new("_main/ledare/pdk/sky130A.binpb")),
+            Ok(pdk.clone())
+        );
+        // Repo mapping applies to non-UTF-8 paths in directory mode.
+        if created_non_utf8 {
+            assert_eq!(
+                runfile(OsStr::from_bytes(b"review_alias/tree/listed-\xff.binpb")),
+                Ok(non_utf8)
+            );
+        }
+    }
+
+    // Invalid RUNFILES_DIR (nonexistent or regular file) falls through to a
+    // valid TEST_SRCDIR directory instead of masking it.
+    let missing_dir = at.join("does_not_exist");
+    let not_a_dir = at.join("regular_file");
+    std::fs::write(&not_a_dir, b"not a dir").unwrap();
+    for bad_dir in [&missing_dir, &not_a_dir] {
+        let _guard = EnvGuard::set(&[
+            ("RUNFILES_MANIFEST_FILE", None),
+            ("RUNFILES_DIR", Some(bad_dir.as_os_str())),
+            ("TEST_SRCDIR", Some(at.as_os_str())),
+        ]);
+        assert_eq!(
+            runfile(OsStr::new("_main/ledare/pdk/sky130A.binpb")),
+            Ok(pdk.clone())
+        );
+    }
+
+    // Manifest mode with a mapped alias must never fall back to an unmapped
+    // alias entry when looking up a non-UTF-8 path, even if the unmapped target
+    // exists on disk.
+    let wrong_tree = at.join("wrong-tree");
+    let right_tree = at.join("right-tree");
+    std::fs::create_dir_all(&wrong_tree).unwrap();
+    std::fs::create_dir_all(&right_tree).unwrap();
+    let wrong_file = wrong_tree.join(OsStr::from_bytes(b"bad-\xff"));
+    let right_file = right_tree.join(OsStr::from_bytes(b"bad-\xff"));
+    if std::fs::write(&wrong_file, b"wrong").is_ok()
+        && std::fs::write(&right_file, b"right").is_ok()
+    {
+        let unmapped_only = runfiles::Runfiles::builder()
+            .manifest(format!(
+                "alias/tree {}\nunmapped/tree {}\n",
+                wrong_tree.display(),
+                right_tree.display()
+            ))
+            .repo_mapping(",alias,canonical\n")
+            .build()
+            .expect("manifest runfiles");
+        let raised =
+            runfile_in(&unmapped_only, OsStr::from_bytes(b"alias/tree/bad-\xff")).unwrap_err();
+        assert_eq!(
+            (raised.class.as_str(), raised.words.as_str()),
+            (
+                "FileNotFoundError",
+                r"alias/tree/bad-\udcff is not in the runfiles; is the PDK a dependency?"
+            )
+        );
+        assert_eq!(
+            runfile_in(&unmapped_only, OsStr::from_bytes(b"unmapped/tree/bad-\xff")),
+            Ok(right_file.clone())
+        );
+        let mapped = runfiles::Runfiles::builder()
+            .manifest(format!(
+                "alias/tree {}\ncanonical/tree {}\n",
+                wrong_tree.display(),
+                right_tree.display()
+            ))
+            .repo_mapping(",alias,canonical\n")
+            .build()
+            .expect("manifest runfiles");
+        assert_eq!(
+            runfile_in(&mapped, OsStr::from_bytes(b"alias/tree/bad-\xff")),
+            Ok(right_file)
+        );
+    }
+
+    // Absolute paths resolve without creating runfiles.
+    assert_eq!(
+        runfile_with(pdk.as_os_str(), || {
+            Err(runfiles::RunfilesError::RunfilesDirNotFound)
+        }),
+        Ok(pdk)
     );
 }

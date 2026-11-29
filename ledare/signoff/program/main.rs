@@ -36,10 +36,10 @@
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use signoff_program::files::{self, Runfiles, fs_words};
+use signoff_program::files::{self, fs_words};
 use signoff_program::{Files, Raised};
 
 const USAGE: &str = "usage: signoff report --cells=<path> --circuit=<path> \
@@ -49,21 +49,15 @@ const USAGE: &str = "usage: signoff report --cells=<path> --circuit=<path> \
                      --answers=<path> --report=<path> [--bins=<path>]\n       \
                      signoff cells --cells=<path> --circuit=<path>";
 
-/// The file of the program's runfiles at `path`, as pdk.py's `_runfile`
-/// located it, where no variable names the runfiles by the program's own,
-/// as the action runs it.
-fn located(runfiles: &Runfiles, path: &OsStr) -> Result<PathBuf, Raised> {
-    files::runfile(runfiles, path, |path| {
-        runfiles::Runfiles::create()
-            .ok()?
-            .rlocation(Path::new(path))
-    })
+/// The file of the program's runfiles at `path`, resolved through
+/// `@rules_rust//rust/runfiles`.
+fn located(path: &OsStr) -> Result<PathBuf, Raised> {
+    files::runfile(path)
 }
 
-/// The bytes of the file of the program's runfiles at `path`, as pdk.py's
-/// `_runfile` found it and `Path.read_bytes` read it.
-fn runfile(runfiles: &Runfiles, path: &OsStr) -> Result<Vec<u8>, Raised> {
-    files::read(located(runfiles, path)?.as_os_str())
+/// The bytes of the file of the program's runfiles at `path`.
+fn runfile(path: &OsStr) -> Result<Vec<u8>, Raised> {
+    files::read(located(path)?.as_os_str())
 }
 
 /// The path, under the runfiles' root, of the PDK's file named `name`
@@ -399,13 +393,12 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
     if command != "cells" && descriptor.is_none() && option("pdk").is_none() {
         return Err("the following arguments are required: --pdk".to_string());
     }
-    let runfiles = Runfiles::of(|name| std::env::var_os(name));
     let files = Files {
         cells: &|| files::read(&cells),
         circuit: &|| files::read(&circuit),
         descriptor: &|| match &descriptor {
             Some(given) => files::read(given),
-            None => runfile(&runfiles, &pdk_file(pdk.as_bytes(), ".binpb")),
+            None => runfile(&pdk_file(pdk.as_bytes(), ".binpb")),
         },
         answers: &|| files::read(&answers),
         // By the descriptor's name, as main.py's `model_bins.load` found
@@ -415,7 +408,7 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
                 return files::read(given);
             }
             let path = pdk_file(name.as_bytes(), "_model_bins.binpb");
-            let found = located(&runfiles, &path).map_err(|e| {
+            let found = located(&path).map_err(|e| {
                 if e.class == "FileNotFoundError" {
                     Raised::new(
                         &e.class,

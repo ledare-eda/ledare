@@ -262,8 +262,8 @@ class RunTest(unittest.TestCase):
         self.assertEqual(raised.exception.filename, str(directory))
 
     def test_a_decode_error_of_the_signoff_programs_manifest(self) -> None:
-        """The sign-off program's UnicodeDecodeError of a runfiles manifest
-        that isn't UTF-8, as rules_python's runfiles library raised it."""
+        """The sign-off program's error on a runfiles manifest that isn't
+        UTF-8, via `@rules_rust//rust/runfiles`."""
         program = programs.located("_main/ledare/signoff/program/signoff")
         root = Path(os.environ["TEST_TMPDIR"])
         manifest = b"_main/ledare/pdk /tmp\nx \xff\n"
@@ -291,15 +291,8 @@ class RunTest(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 1)
         found = programs.raised(done.stderr.decode())
-        with self.assertRaises(UnicodeDecodeError) as python:
-            manifest.decode("utf-8")
-        expected = python.exception
-        assert isinstance(found, UnicodeDecodeError)
-        self.assertEqual(str(found), str(expected))
-        self.assertEqual(
-            (found.encoding, found.start, found.end, found.reason),
-            (expected.encoding, expected.start, expected.end, expected.reason),
-        )
+        self.assertIs(type(found), OSError)
+        self.assertEqual(str(found), "runfiles: stream did not contain valid UTF-8")
 
     def test_a_command_line_that_it_cant_read(self) -> None:
         with self.assertRaisesRegex(
