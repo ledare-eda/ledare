@@ -46,7 +46,6 @@ rust_library(
         "//ledare/signoff/table:__pkg__",
     ],
     deps = [
-        "//ledare/signoff:python_os_rust",
         "@crates//:roxmltree",
     ],
 )
@@ -217,8 +216,8 @@ rust_binary(
     deps = [
         ":adapter_rust",
         "//drc:report_rust_proto",
+        "//ledare:os_error_rust",
         "//ledare/layout/model:cell_tree_rust",
-        "//ledare/signoff:python_os_rust",
         "@crates//:buffa",
     ],
 )

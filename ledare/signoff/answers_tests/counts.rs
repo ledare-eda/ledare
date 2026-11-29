@@ -97,6 +97,7 @@ pub fn counts(args: &Arguments, _out: &mut dyn Write) -> Result<bool, Raised> {
     }
     .encode_to_vec();
     let out = Path::new(args.one("--out"));
-    std::fs::write(out, written).map_err(|error| Raised::from(python_os::os_error(&error, out)))?;
+    std::fs::write(out, written)
+        .map_err(|error| Raised::from(report_files::os_error(&error, out)))?;
     Ok(true)
 }

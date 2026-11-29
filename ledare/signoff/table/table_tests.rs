@@ -96,8 +96,21 @@ fn it_writes_the_table_where_output_says() {
     assert_eq!(
         write(b"x", "file/below.md", Some(&at)),
         Err(format!(
-            "[Errno 17] File exists: '{}'",
+            "{}: File exists (os error 17)",
             at.join("file").display()
+        ))
+    );
+
+    // Non-UTF-8 arguments are refused using lossy U+FFFD with `{:?}` quoting
+    // (never `\udcXX` surrogate escapes).
+    use std::os::unix::ffi::OsStringExt;
+    let nothing = |_: &str| None;
+    let bad = OsString::from_vec(b"--block=bad\xff\nline".to_vec());
+    assert_eq!(
+        run(vec![bad], &nothing, None, Output::Table),
+        Err((
+            2,
+            "\"--block=bad\u{fffd}\\nline\": an argument that isn't UTF-8".to_string()
         ))
     );
 }

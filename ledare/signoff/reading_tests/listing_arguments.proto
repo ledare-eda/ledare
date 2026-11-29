@@ -37,15 +37,10 @@ message ListingArguments {
 }
 
 // An exception, by the name that Python's traceback gives its class, and
-// its words, a str's code points. Of an OSError that a read raised, its
-// errno, its words and its file, as `OSError(errno, strerror, filename)`
-// makes it.
+// its words, a str's code points.
 message Refusal {
   string class_name = 1;
   bytes words = 2;
-  optional int32 errno = 3;
-  string strerror = 4;
-  optional bytes filename = 5;
 }
 
 // The arguments that the mode reads of a file (`--in`), given alone, so

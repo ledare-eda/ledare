@@ -33,7 +33,7 @@ pub fn expanded(
         let path = find(rlocation)
             .filter(|path| path.exists())
             .ok_or_else(|| format!("{rlocation} is not in the runfiles"))?;
-        let bytes = std::fs::read(&path).map_err(|error| python_os::os_error(&error, &path).1)?;
+        let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let text = String::from_utf8(bytes)
             .map_err(|error| format!("{} isn't UTF-8: {error}", path.display()))?;
         result.extend(splitlines(&text).into_iter().map(str::to_string));

@@ -73,7 +73,7 @@ fn a_check_writes_one_report_that_names_its_cell() {
     let missing = at.join("missing.binpb").to_string_lossy().into_owned();
     assert_eq!(
         read(&process(&[("drc", vec![missing.clone()])]), &nothing),
-        Err(format!("[Errno 2] No such file or directory: '{missing}'"))
+        Err(format!("{missing}: No such file or directory (os error 2)"))
     );
     let corrupt = at.join("corrupt.binpb");
     std::fs::write(&corrupt, b"\xff\xff").expect("written");
@@ -428,8 +428,8 @@ fn the_first_refusal_across_the_inputs() {
     assert_eq!(
         first(&block, &process),
         format!(
-            "cannot read CheckExceptions for drc from {missing}: [Errno 2] No such file or \
-             directory: '{missing}'"
+            "cannot read CheckExceptions for drc from {missing}: {missing}: No such file or \
+             directory (os error 2)"
         )
     );
     process.listed.clear();
@@ -523,8 +523,8 @@ fn the_blocks_guideline_declines() {
     assert_eq!(
         declines(&of, &nothing),
         Err(format!(
-            "cannot read GuidelineDeclines from {missing}: [Errno 2] No such file or \
-             directory: '{missing}'"
+            "cannot read GuidelineDeclines from {missing}: {missing}: No such file or \
+             directory (os error 2)"
         ))
     );
     let corrupt = at.join("corrupt.binpb");

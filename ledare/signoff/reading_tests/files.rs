@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use buffa::{DecodeOptions, Message};
 use listing::{Bytes, Failure, Read, Unread};
-use python_os::{fs_repr, os_class, os_error, pathlib};
+use report_files::os_error;
 
 use crate::command::Arguments;
 
@@ -60,7 +60,24 @@ pub fn words(bytes: &[u8]) -> String {
 
 /// Whether Python raises `class` as an OSError, of its subclasses.
 pub fn an_os_error(class: &str) -> bool {
-    class == "OSError" || (1..=200).any(|code| os_class(code) == class)
+    matches!(
+        class,
+        "OSError"
+            | "BlockingIOError"
+            | "BrokenPipeError"
+            | "ChildProcessError"
+            | "ConnectionAbortedError"
+            | "ConnectionRefusedError"
+            | "ConnectionResetError"
+            | "FileExistsError"
+            | "FileNotFoundError"
+            | "InterruptedError"
+            | "IsADirectoryError"
+            | "NotADirectoryError"
+            | "PermissionError"
+            | "ProcessLookupError"
+            | "TimeoutError"
+    )
 }
 
 /// The file at `rlocation`, as report_files.py's `runfile` gives it.
@@ -142,16 +159,10 @@ pub fn printed(error: std::io::Error) -> Raised {
     os_error_of(&error)
 }
 
-/// Python's OSError of `error`, of no file.
+/// Rust's `io::Error` mapped to its matching Python `OSError` subclass, with no
+/// associated file path.
 pub fn os_error_of(error: &std::io::Error) -> Raised {
-    match error.raw_os_error() {
-        Some(code) => {
-            let words = std::io::Error::from_raw_os_error(code).to_string();
-            let words = words.split(" (os error").next().unwrap_or_default();
-            Raised::new(os_class(code), format!("[Errno {code}] {words}"))
-        }
-        None => Raised::new("OSError", error.to_string()),
-    }
+    Raised::from(report_files::os_error_of(error))
 }
 
 /// The file at `src` copied to `dst`, as `shutil.copyfile` copies it: the
@@ -164,11 +175,7 @@ pub fn copyfile(src: &Path, dst: &Path) -> Result<(), Raised> {
     {
         return Err(Raised::new(
             "shutil.SameFileError",
-            format!(
-                "PosixPath({}) and PosixPath({}) are the same file",
-                fs_repr(src.as_os_str().as_encoded_bytes()),
-                fs_repr(dst.as_os_str().as_encoded_bytes())
-            ),
+            format!("{} and {} are the same file", src.display(), dst.display()),
         ));
     }
     for path in [src, dst] {
@@ -246,10 +253,8 @@ pub fn print_problems(
     Ok(())
 }
 
-/// The undeclared outputs, as report_files.py's `undeclared_outputs` gives
-/// them.
+/// The undeclared outputs directory, as `report_files::undeclared_outputs`
+/// gives it (without `pathlib` normalization).
 pub fn undeclared_outputs() -> Result<PathBuf, Raised> {
-    report_files::undeclared_outputs()
-        .map(|path| pathlib(path.as_os_str()))
-        .map_err(Raised::from)
+    report_files::undeclared_outputs().map_err(Raised::from)
 }

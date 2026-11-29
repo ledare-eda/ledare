@@ -137,6 +137,7 @@ class RaisedTest(unittest.TestCase):
             PermissionError(13, "Permission denied", 'say "x"'),
             OSError(5, "Input/output error"),
             FileNotFoundError("_main/ledare/pdk/x.binpb is not in the runfiles"),
+            FileNotFoundError(2, "No such file or directory", "/tmp/x (os error 2)"),
         ):
             with self.subTest(words=str(expected)):
                 found = programs.raised(f"{type(expected).__name__}: {expected}")
@@ -148,6 +149,24 @@ class RaisedTest(unittest.TestCase):
                     (found.errno, found.strerror, found.filename),
                     (expected.errno, expected.strerror, expected.filename),
                 )
+
+    def test_rust_os_error_and_overlong_errno_are_not_parsed_as_legacy(self) -> None:
+        """A Rust `<path>: <words> (os error N)` message whose path starts with
+        `[Errno ...]` is kept whole without rebuilding a legacy errno, and an
+        overlong errno-like prefix never triggers Python's int-digit limit."""
+        for words in (
+            "[Errno 123] missing: No such file or directory (os error 2)",
+            f"[Errno {'9' * 4301}] missing",
+            f"[Errno {'9' * 4301}] missing: File name too long (os error 36)",
+        ):
+            with self.subTest(words=words[:40]):
+                found = programs.raised(f"FileNotFoundError: {words}")
+                self.assertIs(type(found), FileNotFoundError)
+                assert isinstance(found, FileNotFoundError)
+                self.assertEqual(str(found), words)
+                self.assertEqual(found.args, (words,))
+                self.assertIsNone(found.errno)
+                self.assertIsNone(found.filename)
 
     def test_the_words_with_a_newline_after_or_none(self) -> None:
         """The words run to the end, but the newline that ends a traceback's

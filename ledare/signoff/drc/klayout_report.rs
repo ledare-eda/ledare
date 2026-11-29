@@ -28,7 +28,7 @@ mod tests;
 /// Every category's path of the report at `path` (`read_klayout_categories`),
 /// or why it can't be read.
 pub fn read_categories(path: &Path) -> Result<Vec<String>, String> {
-    let bytes = std::fs::read(path).map_err(|error| python_os::os_error(&error, path).1)?;
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let text = std::str::from_utf8(&bytes)
         .map_err(|error| format!("{}: KLayout's report isn't UTF-8: {error}", path.display()))?;
     categories(text).map_err(|why| format!("{}: {why}", path.display()))

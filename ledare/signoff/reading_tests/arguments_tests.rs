@@ -215,8 +215,8 @@ fn the_arguments_of_a_file() {
     );
 }
 
-/// A listing that is a directory, refused from its read's OSError, of its
-/// errno, its words and its file.
+/// A listing that is a directory, refused from its read's OSError in Rust's
+/// wording under its matching Python class.
 #[test]
 fn a_listing_s_os_error_has_its_fields() {
     let root =
@@ -229,23 +229,10 @@ fn a_listing_s_os_error_has_its_fields() {
     ])
     .unwrap_err();
     let cause = refused.cause.expect("its cause");
-    assert_eq!(
-        (
-            cause.class.as_str(),
-            cause.errno,
-            cause.strerror.as_str(),
-            cause.filename.as_deref()
-        ),
-        (
-            "IsADirectoryError",
-            Some(21),
-            "Is a directory",
-            Some(directory.as_os_str().as_encoded_bytes())
-        )
-    );
+    assert_eq!(cause.class.as_str(), "IsADirectoryError");
     assert_eq!(
         t(&cause.words),
-        format!("[Errno 21] Is a directory: '{}'", directory.display())
+        format!("{}: Is a directory (os error 21)", directory.display())
     );
 }
 
@@ -430,10 +417,7 @@ fn paths_as_the_os_bytes() {
     // An absolute path of it, which no file is at, as `Path.exists` finds
     // none of a path that doesn't encode.
     let refused = read_listing(b"/ab\xed\xa0\x80").unwrap_err();
-    assert_eq!(
-        (refused.cause.class.as_str(), refused.cause.errno),
-        ("FileNotFoundError", None)
-    );
+    assert_eq!(refused.cause.class.as_str(), "FileNotFoundError");
     assert_eq!(
         refused.cause.words,
         b"/ab\xed\xa0\x80 is not in the runfiles"
@@ -449,4 +433,40 @@ fn paths_as_the_os_bytes() {
         )
     );
     assert_eq!(refused.words, None);
+}
+
+/// A `GivenArguments` IPC request carrying a non-UTF-8 `--check` name is
+/// refused as `ValueError` rather than accepted with U+FFFD replacement.
+#[test]
+fn non_utf8_check_in_given_arguments_is_refused() {
+    use listing_arguments_rust_proto::ledare::{GivenArgument, GivenArguments};
+    let root =
+        std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let path = root.join("non_utf8_check.binpb");
+    let request = GivenArguments {
+        arguments: vec![GivenArgument {
+            option: "--check".to_string(),
+            value: b"bad\xff".to_vec(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    std::fs::write(&path, request.encode_to_vec()).unwrap();
+    let args = tests_program::command::parse(
+        crate::PROG,
+        ARGUMENTS,
+        &[
+            COMMAND.to_string(),
+            "--out=x".into(),
+            format!("--in={}", path.display()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        read(&args).unwrap_err(),
+        Refused::of(Raised::new(
+            "ValueError",
+            "--check value is not UTF-8: \"bad\u{fffd}\""
+        ))
+    );
 }

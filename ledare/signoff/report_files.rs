@@ -38,6 +38,8 @@ mod tests;
 /// What a function of the crate raised, as `<class>: <words>`.
 pub type Raised = (&'static str, String);
 
+pub use os_error::{os_class, os_error, os_error_of};
+
 /// Rejects empty, backslash-rooted, or unnormalized runfiles paths (`.`, `..`,
 /// or `//`) so directory-based lookups cannot traverse out of the runfiles
 /// root.
@@ -87,7 +89,7 @@ pub fn exists(path: &Path) -> Result<bool, Raised> {
         {
             Ok(false)
         }
-        Err(e) => Err(python_os::os_error(&e, path)),
+        Err(e) => Err(os_error(&e, path)),
     }
 }
 
@@ -102,11 +104,7 @@ fn runfiles_error(error: runfiles::RunfilesError, path: &OsStr) -> Raised {
         | runfiles::RunfilesError::RunfilesDirIoError(io_err)
         | runfiles::RunfilesError::RepoMappingIoError(io_err)
         | runfiles::RunfilesError::RunfileIoError(io_err) => {
-            let class = io_err
-                .raw_os_error()
-                .map(python_os::os_class)
-                .unwrap_or("OSError");
-            (class, format!("runfiles: {io_err}"))
+            (os_class(&io_err), format!("runfiles: {io_err}"))
         }
         runfiles::RunfilesError::RunfilesManifestInvalidFormat => (
             "ValueError",
@@ -271,7 +269,7 @@ fn mkdtemp_in(base: &Path) -> Result<PathBuf, Raised> {
         match std::fs::DirBuilder::new().mode(0o700).create(&path) {
             Ok(()) => return Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(python_os::os_error(&e, &path)),
+            Err(e) => return Err(os_error(&e, &path)),
         }
     }
     Err((

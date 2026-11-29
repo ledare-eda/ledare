@@ -142,9 +142,11 @@ def raised(written: str) -> BaseException:
     return error
 
 
-# The words of an OSError, and of a UnicodeDecodeError of one byte or of
+# The words of a Rust `io::Error` (`... (os error N)`), a legacy CPython
+# OSError (`[Errno N] ...`), and a UnicodeDecodeError of one byte or of
 # several, as CPython writes them (Objects/exceptions.c).
-_ERRNO = re.compile(r"\[Errno (-?\d+)\] (.*)", re.DOTALL)
+_RUST_OS_ERROR = re.compile(r".* \(os error -?\d+\)\Z", re.DOTALL)
+_ERRNO = re.compile(r"\[Errno (-?\d{1,4})\] (.*)", re.DOTALL)
 _BYTE = re.compile(
     r"'(.*)' codec can't decode byte 0x([0-9a-f]{2}) in position (\d+): (.*)", re.DOTALL
 )
@@ -169,7 +171,10 @@ _LONGEST = 1 << 20
 
 def _os_error(found: type[OSError], words: str) -> OSError | None:
     """`found` of its errno, strerror and file's name as `words` write them,
-    or None where none is that whose `str()` is the words."""
+    or None where `words` is in Rust's `<path>: <error> (os error N)` form or
+    none is that whose `str()` is the words."""
+    if _RUST_OS_ERROR.match(words) is not None:
+        return None
     match = _ERRNO.fullmatch(words)
     if match is None:
         return None

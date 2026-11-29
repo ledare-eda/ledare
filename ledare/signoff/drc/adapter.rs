@@ -90,11 +90,11 @@ fn grown(rect: &cell_rust_proto::ledare::Rect) -> Result<Rect, Raised> {
         .map_err(|empty| Raised::new("ValueError", empty.to_string()))
 }
 
-/// The name of `path` as `pathlib.Path(path).name` gives it: its last part
-/// of those that a `Path` keeps, none empty or `.`, or "" where none.
+/// The final file-name component of `path`, or `""` where `path` has none.
 fn path_name(path: &str) -> &str {
-    path.split('/')
-        .rfind(|part| !part.is_empty() && *part != ".")
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
         .unwrap_or("")
 }
 

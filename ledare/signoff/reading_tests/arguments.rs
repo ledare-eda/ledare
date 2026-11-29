@@ -39,7 +39,7 @@ use listing_arguments_rust_proto::ledare::{
     ListingArguments, OptedOut, OverriddenEstimate, Refusal,
 };
 use tests_program::command::{Arguments, Option_, Program};
-use tests_program::files::{Raised, an_os_error, os_error_of, words};
+use tests_program::files::{Raised, an_os_error, words};
 
 #[cfg(test)]
 #[path = "arguments_tests.rs"]
@@ -77,17 +77,12 @@ pub struct Refused {
     pub cause: Option<Box<Cause>>,
 }
 
-/// What listing.py raised a refusal from: an OSError, of its errno, its
-/// words and its file where the read gave them, as `OSError(errno,
-/// strerror, filename)` makes it, else of its words alone; or protobuf's
-/// DecodeError.
+/// What listing.py raised a refusal from: an OSError of its class and words,
+/// or protobuf's DecodeError.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cause {
     pub class: String,
     pub words: Bytes,
-    pub errno: Option<i32>,
-    pub strerror: String,
-    pub filename: Option<Bytes>,
 }
 
 impl Cause {
@@ -95,9 +90,6 @@ impl Cause {
         Box::new(Cause {
             class: raised.class,
             words: raised.words.into_bytes(),
-            errno: None,
-            strerror: String::new(),
-            filename: None,
         })
     }
 }
@@ -178,23 +170,10 @@ fn fs_code_points(bytes: &[u8]) -> Bytes {
     found
 }
 
-/// The OSError that `error`, of `path`, is, as Python raises it of the
-/// path: of its errno, its words and its file.
+/// The OSError that `error`, of `path`, is, in Rust's wording under its
+/// matching Python `OSError` subclass name.
 fn os_cause(error: &std::io::Error, path: &Path) -> Box<Cause> {
-    use std::os::unix::ffi::OsStrExt;
-    let (class, said) = python_os::os_error(error, path);
-    let strerror = os_error_of(error).words;
-    let strerror = strerror
-        .split_once("] ")
-        .map_or(strerror.as_str(), |(_, after)| after)
-        .to_string();
-    Box::new(Cause {
-        class: class.into(),
-        words: said.into_bytes(),
-        errno: error.raw_os_error(),
-        strerror,
-        filename: Some(path.as_os_str().as_bytes().to_vec()),
-    })
+    Cause::of(Raised::from(report_files::os_error(error, path)))
 }
 
 /// The reader of a listing's file at an rlocation, a str's code points, as
@@ -243,10 +222,9 @@ fn read_listing(rlocation: &[u8]) -> Result<listing::Read, Unread<Box<Cause>>> {
     let Some(located) = located else {
         return Err(missing());
     };
-    // `Path(located).exists()`: the path as a `Path` keeps it, no file of a
-    // stat that fails as `pathlib` ignores it (ENOENT, EBADF, ENOTDIR,
-    // ELOOP), else its OSError, of its fields.
-    let path = python_os::pathlib(located.as_os_str());
+    // Use the path as given (no pathlib normalization); ignore ENOENT, EBADF,
+    // ENOTDIR, and ELOOP and report other stat errors.
+    let path = located;
     match std::fs::metadata(&path) {
         Ok(_) => {}
         Err(error)
@@ -362,7 +340,7 @@ fn given(args: &Arguments) -> Result<GivenArguments, Refused> {
     };
     let path = Path::new(path);
     let bytes = std::fs::read(path)
-        .map_err(|error| Refused::of(Raised::from(python_os::os_error(&error, path))))?;
+        .map_err(|error| Refused::of(Raised::from(report_files::os_error(&error, path))))?;
     buffa::DecodeOptions::new()
         .decode_from_slice(&bytes)
         .map_err(|_| {
@@ -382,7 +360,21 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
         args,
         given: given(args)?,
     };
-    let checks: Vec<String> = values.all("--check").iter().map(|c| words(c)).collect();
+    let checks: Vec<String> = values
+        .all("--check")
+        .iter()
+        .map(|c| {
+            std::str::from_utf8(c).map(str::to_string).map_err(|_| {
+                Refused::of(Raised::new(
+                    "ValueError",
+                    format!(
+                        "--check value is not UTF-8: {:?}",
+                        String::from_utf8_lossy(c)
+                    ),
+                ))
+            })
+        })
+        .collect::<Result<_, _>>()?;
     let checks: Vec<&str> = checks.iter().map(String::as_str).collect();
     let mut read = read_listing;
     let mut declined = Dict::new();
@@ -506,15 +498,9 @@ fn refusal(class: &str, words: &[u8]) -> Refusal {
     }
 }
 
-/// The file's `Refusal` of a cause, of its OSError's fields where it has
-/// them.
+/// The file's `Refusal` of a cause.
 fn cause_refusal(cause: &Cause) -> Refusal {
-    Refusal {
-        errno: cause.errno,
-        strerror: cause.strerror.clone(),
-        filename: cause.filename.clone(),
-        ..refusal(&cause.class, &cause.words)
-    }
+    refusal(&cause.class, &cause.words)
 }
 
 /// `bytes` written to `path` whole or not at all: to a file of its own
@@ -551,6 +537,6 @@ pub fn arguments(args: &Arguments, _out: &mut dyn Write) -> Result<bool, Raised>
         ),
     };
     write_whole(out, &found.encode_to_vec())
-        .map_err(|error| Raised::from(python_os::os_error(&error, out)))?;
+        .map_err(|error| Raised::from(report_files::os_error(&error, out)))?;
     raised.map_or(Ok(true), Err)
 }

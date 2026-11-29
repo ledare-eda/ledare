@@ -82,15 +82,7 @@ def _raised(class_name: str, words: str) -> Exception:
 
 
 def _exception(refusal: listing_arguments_pb2.Refusal) -> Exception:
-    """The exception that `refusal` names: of an OSError's errno,
-    `OSError(errno, strerror, filename)`, of the subclass that its errno
-    gives, as the read raised it; else of its class and words."""
-    if refusal.HasField("errno"):
-        if refusal.HasField("filename"):
-            return OSError(
-                refusal.errno, refusal.strerror, os.fsdecode(refusal.filename)
-            )
-        return OSError(refusal.errno, refusal.strerror)
+    """The exception that `refusal` names, of its class and words."""
     return _raised(refusal.class_name, _text(refusal.words))
 
 

@@ -96,7 +96,7 @@ rust_library(
     crate_root = "report_files.rs",
     tags = ["judges"],
     deps = [
-        ":python_os_rust",
+        "//ledare:os_error_rust",
         "//ledare/spec:reports_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -1075,7 +1075,6 @@ rust_library(
         "//ledare/signoff:__subpackages__",
     ],
     deps = [
-        ":python_os_rust",
         "//ledare:python_format_rust",
     ],
 )

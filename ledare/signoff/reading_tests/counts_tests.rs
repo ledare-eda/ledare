@@ -435,7 +435,7 @@ fn the_voltages_figures_are_those_of_their_file() {
     assert_eq!(
         run("voltages", "report.binpb", Some("missing.binpb")),
         Err(format!(
-            "FileNotFoundError: [Errno 2] No such file or directory: '{}'\n",
+            "FileNotFoundError: {}: No such file or directory (os error 2)\n",
             at.join("missing.binpb").display()
         ))
     );
@@ -498,7 +498,7 @@ fn the_mode_writes_its_keys() {
     assert_eq!(
         String::from_utf8(ended.stderr).unwrap(),
         format!(
-            "FileNotFoundError: [Errno 2] No such file or directory: '{}'\n",
+            "FileNotFoundError: {}: No such file or directory (os error 2)\n",
             at.join("missing.binpb").display()
         )
     );
