@@ -26,11 +26,14 @@
 //!
 //! What it fails with it writes to stderr, `<class>: <words>`, the class by
 //! its traceback's name, and exits 1, for ledare/signoff/programs.py to
-//! raise again; a command line that it doesn't read, its usage, exiting 2.
+//! raise again. Its command line is read by the sign-off programs' parser
+//! (`signoff_command`): each option exactly `--option=value`, once, but
+//! `--tested`, a path as the system gives it and the PDK's name UTF-8 and
+//! not empty; a line that it doesn't read ends it with its usage and why,
+//! `matching_report report: error: ...`, and status 2.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 
 use buffa::Message;
@@ -41,14 +44,43 @@ use matching_origins_rust_proto::ledare::MatchingOrigins;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
+use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_pool_program::{decoded, failed, read, refused_cells, write};
 use signoff_readings::{Class, Raised};
 use signoff_rust_proto::ledare::Signoff;
 use signoff_rust_proto::ledare::matched_sizes::Answer;
 
-const USAGE: &str = "usage: matching_report report --pdk PDK --descriptor DESCRIPTOR --signoff \
-                     SIGNOFF --cells CELLS --circuit CIRCUIT [--tested TESTED] [--origins \
-                     ORIGINS] --answers ANSWERS --report REPORT";
+/// The program's command and its options.
+const MATCHING: Program = Program {
+    commands: &["report"],
+    options,
+};
+
+/// No help; each stored option once (`--tested`, appended, once for each
+/// tested cell).
+const STYLE: Style = Style {
+    help: Help::None,
+    stored: Stored::Once,
+};
+
+/// `report`'s options: the PDK by its name, a text, not empty, and its
+/// descriptor's and sign-off files; the cells and the circuit; each
+/// `--tested`; `--origins`; the answers and where the report goes; the
+/// files paths.
+fn options(_: &str) -> Vec<Option_> {
+    let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
+    vec![
+        Option_::stored("--pdk", true).nonempty(),
+        path("--descriptor", true),
+        path("--signoff", true),
+        path("--cells", true),
+        path("--circuit", true),
+        Option_::appended("--tested").path(),
+        path("--origins", false),
+        path("--answers", true),
+        path("--report", true),
+    ]
+}
 
 /// The command line's files and the PDK's name.
 #[derive(Debug, Default, PartialEq)]
@@ -64,127 +96,34 @@ struct Arguments {
     report: PathBuf,
 }
 
-/// Whether `value`, the token after an option, is an option itself, as
-/// argparse takes it: one that begins with "-", but "-" alone and a
-/// negative number.
-fn optional(value: &[u8]) -> bool {
-    let negative = value.len() > 1
-        && value[1..].iter().all(|b| b.is_ascii_digit() || *b == b'.')
-        && value[1..].iter().filter(|b| **b == b'.').count() <= 1
-        && value[1..].iter().any(u8::is_ascii_digit);
-    value.first() == Some(&b'-') && value.len() > 1 && !negative
-}
-
-/// The `report` command's options of `argv`, each `--name=value` or
-/// `--name value`; a path any bytes, as argparse took them, and the PDK's
-/// name words. Why not, in argparse's words.
-fn arguments(argv: &[OsString]) -> Result<Arguments, String> {
-    let mut given = argv.iter();
-    match given.next().map(|a| a.to_str()) {
-        Some(Some("report")) => {}
-        Some(other) => {
-            return Err(format!(
-                "argument command: invalid choice: {} (choose from 'report')",
-                python_format::repr(other.unwrap_or("\u{fffd}"))
-            ));
-        }
-        None => return Err("the following arguments are required: command".to_string()),
-    }
-    let mut found = Arguments::default();
-    let mut seen: Vec<&'static str> = Vec::new();
-    while let Some(argument) = given.next() {
-        let bytes = argument.as_bytes();
-        let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
-            Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
-            None => {
-                let value = given
-                    .next()
-                    .filter(|value| !optional(value.as_bytes()))
-                    .ok_or_else(|| {
-                        format!(
-                            "argument {}: expected one argument",
-                            String::from_utf8_lossy(bytes)
-                        )
-                    })?;
-                (bytes, value.clone())
-            }
-        };
-        let option: &'static str = match name {
-            b"--pdk" => {
-                found.pdk = value
-                    .into_string()
-                    .map_err(|_| "argument --pdk: not UTF-8".to_string())?;
-                "--pdk"
-            }
-            b"--descriptor" => {
-                found.descriptor = PathBuf::from(value);
-                "--descriptor"
-            }
-            b"--signoff" => {
-                found.signoff = PathBuf::from(value);
-                "--signoff"
-            }
-            b"--cells" => {
-                found.cells = PathBuf::from(value);
-                "--cells"
-            }
-            b"--circuit" => {
-                found.circuit = PathBuf::from(value);
-                "--circuit"
-            }
-            b"--tested" => {
-                found.tested.push(PathBuf::from(value));
-                "--tested"
-            }
-            b"--origins" => {
-                found.origins = Some(PathBuf::from(value));
-                "--origins"
-            }
-            b"--answers" => {
-                found.answers = PathBuf::from(value);
-                "--answers"
-            }
-            b"--report" => {
-                found.report = PathBuf::from(value);
-                "--report"
-            }
-            other => {
-                return Err(format!(
-                    "unrecognized arguments: {}",
-                    String::from_utf8_lossy(other)
-                ));
-            }
-        };
-        seen.push(option);
-    }
-    let missing: Vec<&str> = [
-        "--pdk",
-        "--descriptor",
-        "--signoff",
-        "--cells",
-        "--circuit",
-        "--answers",
-        "--report",
-    ]
-    .into_iter()
-    .filter(|name| !seen.contains(name))
-    .collect();
-    if !missing.is_empty() {
-        return Err(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        ));
-    }
-    Ok(found)
+/// The `report` command's options of `argv`, as the sign-off programs'
+/// parser reads them (`signoff_command`); why not, its two lines.
+fn arguments(argv: &[OsString]) -> Result<Arguments, Refused> {
+    let given = parse_with("matching_report", MATCHING, STYLE, argv)?;
+    let path = |name: &str| given.path(name).map(PathBuf::from).unwrap_or_default();
+    Ok(Arguments {
+        pdk: given.one("--pdk").to_string(),
+        descriptor: path("--descriptor"),
+        signoff: path("--signoff"),
+        cells: path("--cells"),
+        circuit: path("--circuit"),
+        tested: given
+            .paths("--tested")
+            .into_iter()
+            .map(PathBuf::from)
+            .collect(),
+        origins: given.path("--origins").map(PathBuf::from),
+        answers: path("--answers"),
+        report: path("--report"),
+    })
 }
 
 fn main() {
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
     let given = match arguments(&argv) {
         Ok(given) => given,
-        Err(usage) => {
-            eprintln!("{USAGE}");
-            eprintln!("matching_report: error: {usage}");
+        Err(refused) => {
+            eprint!("{}", refused.printed());
             std::process::exit(2);
         }
     };
@@ -370,13 +309,20 @@ mod tests {
         words.iter().map(OsString::from).collect()
     }
 
+    const USAGE: &str = "usage: matching_report report --pdk=PDK --descriptor=DESCRIPTOR \
+                         --signoff=SIGNOFF --cells=CELLS --circuit=CIRCUIT [--tested=TESTED] \
+                         [--origins=ORIGINS] --answers=ANSWERS --report=REPORT\n";
+
+    fn refused(words: &[&str]) -> String {
+        arguments(&argv(words)).unwrap_err().printed()
+    }
+
     #[test]
-    fn its_command_line_is_read_as_argparse_read_it() {
-        let found = arguments(&argv(&[
+    fn its_command_line_is_read_strictly() {
+        let given = [
             "report",
             "--pdk=gf180mcuD",
-            "--descriptor",
-            "d.binpb",
+            "--descriptor=d.binpb",
             "--signoff=s.binpb",
             "--cells=c.binpb",
             "--circuit=p.binpb",
@@ -384,18 +330,77 @@ mod tests {
             "--tested=b.binpb",
             "--answers=a",
             "--report=r",
-        ]))
-        .unwrap();
+        ];
+        let found = arguments(&argv(&given)).unwrap();
         assert_eq!(found.pdk, "gf180mcuD");
         assert_eq!(found.descriptor, PathBuf::from("d.binpb"));
         assert_eq!(found.tested.len(), 2);
         assert_eq!(found.origins, None);
+        for (words, why) in [
+            (
+                vec!["report", "--pdk=p"],
+                "missing --descriptor, --signoff, --cells, --circuit, --answers, --report",
+            ),
+            ([&given[..], &["--pdk=q"]].concat(), "--pdk given twice"),
+            (
+                [&["report", "--pdk="], &given[2..]].concat(),
+                "--pdk is empty: give --pdk=<value>",
+            ),
+            (
+                [&["report", "--descriptor", "d"], &given[3..]].concat(),
+                "--descriptor requires --descriptor=<value>",
+            ),
+            (
+                vec!["report", "--cells"],
+                "--cells requires --cells=<value>",
+            ),
+            (vec!["report", "-h"], "unexpected option \"-h\""),
+        ] {
+            assert_eq!(
+                refused(&words),
+                format!("{USAGE}matching_report report: error: {why}\n"),
+                "{words:?}"
+            );
+        }
         assert_eq!(
-            arguments(&argv(&["report", "--pdk=p"])).unwrap_err(),
-            "the following arguments are required: --descriptor, --signoff, --cells, \
-             --circuit, --answers, --report"
+            refused(&["other"]),
+            "usage: matching_report {report} ...\nmatching_report: error: unknown command \
+             \"other\": expected report\n"
         );
-        assert!(arguments(&argv(&["other"])).is_err());
-        assert!(arguments(&argv(&["report", "--cells"])).is_err());
+    }
+
+    #[test]
+    fn a_path_is_any_bytes_each_tested_one_apart() {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let bytes = |word: &[u8]| OsString::from_vec(word.to_vec());
+        let words = [
+            &b"report"[..],
+            b"--pdk=gf180mcuD",
+            b"--descriptor=d\xff",
+            b"--signoff=s",
+            b"--cells=c",
+            b"--circuit=p",
+            b"--tested=a\xfe",
+            b"--tested=b\xfd",
+            b"--origins=o\xfc",
+            b"--answers=a",
+            b"--report=r\xfb",
+        ]
+        .map(bytes);
+        let found = arguments(&words).unwrap();
+        let raw = |path: &PathBuf| path.as_os_str().as_bytes().to_vec();
+        assert_eq!(raw(&found.descriptor), b"d\xff");
+        assert_eq!(
+            found.tested.iter().map(raw).collect::<Vec<_>>(),
+            [b"a\xfe".to_vec(), b"b\xfd".to_vec()]
+        );
+        assert_eq!(raw(found.origins.as_ref().unwrap()), b"o\xfc");
+        assert_eq!(raw(&found.report), b"r\xfb");
+        let mut text = words.to_vec();
+        text[1] = bytes(b"--pdk=g\xff");
+        assert_eq!(
+            arguments(&text).unwrap_err().printed(),
+            format!("{USAGE}matching_report report: error: --pdk=\"g\u{fffd}\" isn't UTF-8\n")
+        );
     }
 }

@@ -54,6 +54,9 @@ enum Relation {
     OneOf,
     /// All of them given, or none: `[--a=A --b=B]`.
     Together,
+    /// Of a `Together` group, an optional member given only with the
+    /// others, which aren't given without it: `[--a=A --b=B [--c]]`.
+    Within,
 }
 
 /// An option of a parser: its exact names, kind, whether it is required,
@@ -155,6 +158,15 @@ impl Option_ {
     /// none (`[--run-files=RUN_FILES --files=FILES]`): an optional one.
     pub fn together(mut self, group: &'static str) -> Option_ {
         self.group = Some((Relation::Together, group));
+        self.required = false;
+        self
+    }
+
+    /// This option, given only with the group `group`'s options, all of
+    /// which go together (`[--calibration=CALIBRATION --asked=ASKED
+    /// [--plan]]`): an optional one, which the group's options don't need.
+    pub fn within(mut self, group: &'static str) -> Option_ {
+        self.group = Some((Relation::Within, group));
         self.required = false;
         self
     }
@@ -338,14 +350,26 @@ fn main_usage(prog: &str, commands: &[&str], style: Style) -> String {
     format!("usage: {prog} {help}{{{}}} ...\n", commands.join(","))
 }
 
+/// The members of the group `group` of `options` related as `relation`.
+fn members<'a>(
+    options: &'a [Option_],
+    group: &str,
+    relation: Relation,
+) -> impl Iterator<Item = &'a Option_> {
+    options
+        .iter()
+        .filter(move |o| o.group == Some((relation, group)))
+}
+
 /// The usage's tokens of `options`, a group's where its first option
 /// stands: `(--a=A | --b=B)` of one of which exactly one is given,
-/// `[--a=A --b=B]` of one of which all or none are.
+/// `[--a=A --b=B]` of one of which all or none are, and in its brackets
+/// `[--c]` of an option within it.
 fn usage_tokens(options: &[Option_]) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut shown: Vec<&str> = Vec::new();
     for option in options {
-        let Some((relation, group)) = option.group else {
+        let Some((_, group)) = option.group else {
             tokens.push(option.usage_token());
             continue;
         };
@@ -353,14 +377,14 @@ fn usage_tokens(options: &[Option_]) -> Vec<String> {
             continue;
         }
         shown.push(group);
-        let members: Vec<String> = options
-            .iter()
-            .filter(|o| o.group.map(|(_, g)| g) == Some(group))
-            .map(Option_::named)
-            .collect();
-        tokens.push(match relation {
-            Relation::OneOf => format!("({})", members.join(" | ")),
-            Relation::Together => format!("[{}]", members.join(" ")),
+        let named = |relation| members(options, group, relation).map(Option_::named);
+        let one_of: Vec<String> = named(Relation::OneOf).collect();
+        tokens.push(if one_of.is_empty() {
+            let within = named(Relation::Within).map(|name| format!("[{name}]"));
+            let all: Vec<String> = named(Relation::Together).chain(within).collect();
+            format!("[{}]", all.join(" "))
+        } else {
+            format!("({})", one_of.join(" | "))
         });
     }
     tokens
@@ -563,12 +587,15 @@ fn unrelated(
             groups.push(group);
         }
     }
+    // A group's own relation first, and then what is within it.
+    groups.sort_by_key(|(relation, _)| *relation == Relation::Within);
     for (relation, group) in groups {
-        let members: Vec<&str> = options
-            .iter()
-            .filter(|o| o.group.map(|(_, g)| g) == Some(group))
-            .map(|o| o.names[0])
-            .collect();
+        let names = |relation| -> Vec<&str> {
+            members(options, group, relation)
+                .map(|o| o.names[0])
+                .collect()
+        };
+        let members = names(relation);
         let given = members.iter().filter(|m| values.contains_key(*m)).count();
         match relation {
             Relation::OneOf if given == 0 => {
@@ -579,6 +606,14 @@ fn unrelated(
             }
             Relation::Together if given != 0 && given != members.len() => {
                 return Some(format!("{} go together", members.join(" and ")));
+            }
+            Relation::Within => {
+                let together = names(Relation::Together);
+                let without = !together.iter().any(|m| values.contains_key(*m));
+                let within = members.iter().find(|m| values.contains_key(**m));
+                if let (true, Some(within)) = (without, within) {
+                    return Some(format!("{within} goes with {}", together.join(" and ")));
+                }
             }
             _ => {}
         }
@@ -609,6 +644,14 @@ fn declared(program: Table<'_>, style: Style, options: &[Option_]) {
             option.kind != Kind::Help || style.help != Help::None,
             "the options declare -h/--help, which a program of no help doesn't take"
         );
+        if let Some((Relation::Within, group)) = option.group {
+            assert!(
+                members(options, group, Relation::Together).next().is_some()
+                    && members(options, group, Relation::OneOf).next().is_none(),
+                "{} is within {group:?}, which isn't a group that goes together",
+                option.names[0]
+            );
+        }
     }
 }
 

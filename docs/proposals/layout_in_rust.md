@@ -3449,9 +3449,16 @@ Each MR's hand-in bar, for its review's findings:
         not empty, a part's choice `given` or `deferred`, a fill's number ASCII
         digits. Gate: the nine pool reports of six sampled blocks, with their
         variants, on both PDKs the same bytes at base and head.
-      - **19e-S3b,** `matching_report` and `symmetry_report`, its gate the
-        LedareSimulate keys unchanged, as the symmetry planners carry
-        `symmetry_report`.
+      - **19e-S3b, done, `matching_report` and `symmetry_report`:** on the
+        sign-off programs' parser, of `report`, strict `--option=value`, each
+        stored option once, no help, the PDK's name not empty;
+        `matching_report`'s `--tested` appended and `--origins` optional,
+        `symmetry_report`'s `--calibration` and `--asked` together and `--plan`
+        a flag within them (`signoff_command`'s `within`). Gate: the matching
+        and symmetry reports of six sampled blocks, with their variants, on both
+        PDKs the same bytes at base and head, and, as the symmetry planners
+        carry `symmetry_report`, their plans' request files the same bytes and
+        every LedareSimulate action a cache hit.
 
 ### Follow-ups
 

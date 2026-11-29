@@ -266,7 +266,6 @@ rust_binary(
     deps = [
         ":matching_check_rust",
         ":matching_origins_rust_proto",
-        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:tech_rust",
@@ -278,6 +277,7 @@ rust_binary(
         "//ledare/signoff:pool_program_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:signoff_file_rust",
+        "//ledare/signoff/command",
         "@crates//:buffa",
     ],
 )

@@ -130,10 +130,10 @@ rust_binary(
         ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
         ":symmetry_rust",
-        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff/command",
         "@crates//:buffa",
     ],
 )

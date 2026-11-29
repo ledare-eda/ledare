@@ -856,12 +856,12 @@ checks (unending churn for behavior no block build depends on).
   system gives it (`OsStr`), a text refused where it isn't UTF-8, each value of
   a repeated option checked; every declared name ASCII, so that a name in bytes
   that aren't UTF-8, which `lexopt` reads lossily, matches none; options that go
-  together, or of which one is given, shown so in the usage and held to it; and
-  its refusals in two lines, the usage, one line of the command's, and
-  `<prog>: error: <why>`, exit 2, a refused token quoted with `{:?}` of its
-  bytes lossily. `reading` reads in the tests' programs' style: `-h`/`--help`
-  refused, a stored option's last value kept, its words as its own parser gave
-  them.
+  together, or of which one is given, and an option given only with ones that go
+  together (`within`), shown so in the usage and held to it; and its refusals in
+  two lines, the usage, one line of the command's, and `<prog>: error: <why>`,
+  exit 2, a refused token quoted with `{:?}` of its bytes lossily. `reading`
+  reads in the tests' programs' style: `-h`/`--help` refused, a stored option's
+  last value kept, its words as its own parser gave them.
 - **`answers_reading`'s command line** (`ledare/signoff/answers_tests`; step
   19e): read by the sign-off programs' parser in the tests' programs' style, as
   `reading`'s, its words as its own parser gave them.
@@ -895,6 +895,19 @@ checks (unending churn for behavior no block build depends on).
   refused after the parse in the same two lines, `--pool` with
   `--pool-part=deferred`, `--channels` with `--channels-part=deferred`, and an
   `--unrecorded-error` of a fill that no `--unrecorded` names.
+- **`matching_report`'s command line**
+  (`ledare/signoff/matching/matching_report.rs`; step 19e): read by the sign-off
+  programs' parser, of `report`, no help, each stored option once, `--tested`
+  appended (given once for each tested cell), its paths as `OsStr`, every
+  `--tested` value a path, the PDK's name UTF-8 and not empty, and `--origins`
+  optional.
+- **`symmetry_report`'s command line**
+  (`ledare/signoff/symmetry/symmetry_report.rs`; step 19e): read by the sign-off
+  programs' parser, of `report`, no help, each stored option once, its paths as
+  `OsStr`, the PDK's name UTF-8 and not empty, `--calibration` and `--asked`
+  together, and `--plan` a flag within them, which may be given again and is
+  refused without them, as the usage shows
+  (`[--calibration=CALIBRATION --asked=ASKED [--plan]]`).
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

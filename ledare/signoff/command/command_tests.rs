@@ -254,6 +254,70 @@ fn a_group_is_shown_in_the_usage_and_held_to_its_relation() {
     }
 }
 
+/// A program of directories that go together, and a flag within them.
+const WITHIN: Program = Program {
+    commands: &["run"],
+    options: |_| {
+        vec![
+            Option_::stored("--out", true).path(),
+            Option_::flag("--keep").within("files"),
+            Option_::stored("--run-files", false)
+                .path()
+                .together("files"),
+            Option_::stored("--files", false).path().together("files"),
+        ]
+    },
+};
+
+#[test]
+fn an_option_within_a_group_is_shown_in_it_and_given_only_with_it() {
+    // In the group's brackets, after its options, however it is declared.
+    let usage = "usage: tool run --out=OUT [--run-files=RUN_FILES --files=FILES [--keep]]\n";
+    for (argv, why) in [
+        (
+            &[&b"run"[..], b"--out=o", b"--keep"][..],
+            "--keep goes with --run-files and --files",
+        ),
+        // The group's own relation first.
+        (
+            &[&b"run"[..], b"--out=o", b"--keep", b"--files=f"][..],
+            "--run-files and --files go together",
+        ),
+    ] {
+        assert_eq!(
+            printed(WITHIN, NONE, argv),
+            format!("{usage}tool run: error: {why}\n"),
+            "{argv:?}"
+        );
+    }
+    let group = [&b"run"[..], b"--out=o", b"--run-files=r", b"--files=f"];
+    let parsed = parse_with("tool", WITHIN, NONE, &os(&group)).unwrap();
+    assert!(!parsed.given("--keep"));
+    // A flag may be given again.
+    let kept = [&group[..], &[&b"--keep"[..], b"--keep"]].concat();
+    assert!(
+        parse_with("tool", WITHIN, NONE, &os(&kept))
+            .unwrap()
+            .given("--keep")
+    );
+}
+
+#[test]
+#[should_panic(expected = "isn't a group that goes together")]
+fn an_option_within_a_group_of_one_of_is_refused() {
+    const ONE_OF: Program = Program {
+        commands: &[],
+        options: |_| {
+            vec![
+                Option_::stored("--pdk", false).one_of("pdk"),
+                Option_::stored("--descriptor", false).one_of("pdk"),
+                Option_::flag("--quick").within("pdk"),
+            ]
+        },
+    };
+    let _ = parse_with("tool", ONE_OF, NONE, &os(&[b"--pdk=p"]));
+}
+
 #[test]
 fn a_name_that_isnt_utf8_matches_no_declared_one() {
     // `lexopt` reads an option's name lossily, `\xff` as U+FFFD, which no
