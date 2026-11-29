@@ -1109,6 +1109,7 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/command",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
