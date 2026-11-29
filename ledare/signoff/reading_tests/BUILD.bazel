@@ -70,8 +70,9 @@ buffa_rust_library(
 
 # What the tests' programs share, reading.py's and answers_reading.py's in
 # Rust, the crate `tests_program` (program.rs; proposals/layout_in_rust.md,
-# steps 16i-11, 16i-12, 19c-1 and 19d-1): a `lexopt`-based `--option=value`
-# command-line parser (with `@<rlocation>` argument files expanded before
+# steps 16i-11, 16i-12, 19c-1, 19d-1 and 19e): its programs' command-line
+# table, read by the sign-off programs' `--option=value` parser
+# (//ledare/signoff/command, with `@<rlocation>` argument files expanded before
 # parsing), the files that a test reads and writes, and running on Rust's UTF-8
 # standard streams. It holds no check, so that an edit of one program's check
 # changes no other program's bytes. A judge's, which no action's program may
@@ -94,8 +95,8 @@ rust_library(
         "//ledare:listing_rust",
         "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:report_files_rust",
+        "//ledare/signoff/command",
         "@crates//:buffa",
-        "@crates//:lexopt",
     ],
 )
 

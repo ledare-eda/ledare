@@ -783,18 +783,19 @@ checks (unending churn for behavior no block build depends on).
 - **Sign-off reading-test programs** (`ledare/signoff/reading_tests`,
   `ledare/signoff/answers_tests`; steps 19c-1, 19d-1, 19d-2, 19d-3a, 19d-4):
   read and write UTF-8 directly on Rust's standard streams and ignore CPython's
-  startup and text-I/O environment variables; parse arguments in
-  `reading_tests/command.rs` on `lexopt` as strict `--option=value` (keeping
-  `@<rlocation>` argument files expanded in `program::command_line` and
-  `-h`/`--help` refused with usage and exit 2, without prefix abbreviations,
-  `--flag value`, `--`, chained short flags, Unicode `-١` negative-number
-  matching, or `COLUMNS`/terminal-width wrapping); locate runfiles with
-  `@rules_rust//rust/runfiles` (plus a small `mkdtemp` helper in
-  `report_files.rs` using `TEST_TMPDIR` then `std::env::temp_dir()`); open paths
-  as given by `OsStr` without `pathlib` normalization, format non-UTF-8 paths
-  and arguments with lossy U+FFFD (and `{:?}` quoting where embedded newlines
-  could split a diagnostic), and report I/O errors in Rust's `<path>: <error>`
-  wording under Python's matching `OSError` subclass name.
+  startup and text-I/O environment variables; parse arguments with the sign-off
+  programs' parser (`ledare/signoff/command`, below) as strict `--option=value`
+  of `reading_tests/command.rs`'s tables (keeping `@<rlocation>` argument files
+  expanded in `program::command_line` and `-h`/`--help` refused with usage and
+  exit 2, without prefix abbreviations, `--flag value`, `--`, chained short
+  flags, Unicode `-١` negative-number matching, or `COLUMNS`/terminal-width
+  wrapping); locate runfiles with `@rules_rust//rust/runfiles` (plus a small
+  `mkdtemp` helper in `report_files.rs` using `TEST_TMPDIR` then
+  `std::env::temp_dir()`); open paths as given by `OsStr` without `pathlib`
+  normalization, format non-UTF-8 paths and arguments with lossy U+FFFD (and
+  `{:?}` quoting where embedded newlines could split a diagnostic), and report
+  I/O errors in Rust's `<path>: <error>` wording under Python's matching
+  `OSError` subclass name.
 - **Sign-off judge, table, and DRC crates** (`report_files`, `argument_files`,
   `table`, `drc/klayout_report`, `drc/adapt`, `drc/adapter`, `program/files`;
   steps 19d-2, 19d-3a): locate runfiles with `@rules_rust//rust/runfiles` and
@@ -833,6 +834,34 @@ checks (unending churn for behavior no block build depends on).
   and reason names as UTF-8 `String`/`&str` rather than `surrogatepass`
   `Vec<u8>`, refusing non-UTF-8 Python strings (such as lone surrogates) at the
   `passive_units_extension` PyO3 boundary with `UnicodeEncodeError`.
+- **`reading`'s command line** (`ledare/signoff/reading_tests/command.rs`; step
+  19e): read by the sign-off programs' parser (`ledare/signoff/command`, the
+  crate `signoff_command`, on `@crates//:lexopt`), which every sign-off program
+  shares: a subcommand, then each option strictly as `--option=value`, or a flag
+  of no value, refusing `--option value`, prefix abbreviations, `--`, short
+  options, chained `-hh` and argparse's negative numbers; a path kept as the
+  system gives it (`OsStr`), a text refused where it isn't UTF-8, each value of
+  a repeated option checked; every declared name ASCII, so that a name in bytes
+  that aren't UTF-8, which `lexopt` reads lossily, matches none; options that go
+  together, or of which one is given, shown so in the usage and held to it; and
+  its refusals in two lines, the usage, one line of the command's, and
+  `<prog>: error: <why>`, exit 2, a refused token quoted with `{:?}` of its
+  bytes lossily. `reading` reads in the tests' programs' style: `-h`/`--help`
+  refused, a stored option's last value kept, its words as its own parser gave
+  them.
+- **`answers_reading`'s command line** (`ledare/signoff/answers_tests`; step
+  19e): read by the sign-off programs' parser in the tests' programs' style, as
+  `reading`'s, its words as its own parser gave them.
+- **`drc_adapt`'s command line** (`ledare/signoff/drc/adapt.rs`; step 19e): read
+  by the sign-off programs' parser, of no subcommand and no help, each option
+  once, its paths as `OsStr`, and `--run-files` and `--files` together
+  (`[--run-files=<dir> --files=<dir>]`).
+- **`signoff`'s command line** (`ledare/signoff/program/main.rs`; step 19e):
+  read by the sign-off programs' parser, of `report`, `circuit` and `cells`,
+  each option once, its paths as `OsStr` and the PDK's name UTF-8 and not empty,
+  `report` and `circuit` given one of `--pdk` and `--descriptor`
+  (`(--pdk=<name> | --descriptor=<path>)`); `-h`/`--help` alone prints each
+  command's usage on stdout and exits 0.
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

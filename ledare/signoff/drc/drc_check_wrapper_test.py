@@ -101,8 +101,35 @@ class WrapperTest(unittest.TestCase):
             done.stderr.decode("utf-8"),
             "usage: drc_adapt --report=<path> [--cells=<path>] --drc=<path> "
             "[--run-files=<dir> --files=<dir>]\n"
-            'drc_adapt: error: unrecognized argument: "--bad\ufffd\\narg"\n',
+            'drc_adapt: error: unexpected option "--bad\ufffd\\narg"\n',
         )
+
+    def test_a_command_line_is_read_strictly_each_option_once(self) -> None:
+        usage = (
+            "usage: drc_adapt --report=<path> [--cells=<path>] --drc=<path> "
+            "[--run-files=<dir> --files=<dir>]\n"
+        )
+        for argv, why in [
+            (["--report=a", "--report=b", "--drc=d"], "--report given twice"),
+            (["--report", "a", "--drc=d"], "--report requires --report=<value>"),
+            (["--report=a", "--drc=d", "-h"], 'unexpected option "-h"'),
+            (["--report=a", "--drc=d", "--", "x"], 'unexpected argument "--"'),
+            (
+                ["--report=a", "--drc=d", "--run-files=r"],
+                "--run-files and --files go together",
+            ),
+            (["--drc=d"], "missing --report"),
+        ]:
+            with self.subTest(argv=argv):
+                done = subprocess.run(
+                    [programs.located(drc_check.ADAPTER), *argv],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(done.returncode, 2)
+                self.assertEqual(
+                    done.stderr.decode("utf-8"), f"{usage}drc_adapt: error: {why}\n"
+                )
 
     def test_a_temporary_directory_of_a_byte_that_isn_t_utf_8(self) -> None:
         base = os.fsencode(os.environ["TEST_TMPDIR"])

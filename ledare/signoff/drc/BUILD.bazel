@@ -218,6 +218,7 @@ rust_binary(
         "//drc:report_rust_proto",
         "//ledare:os_error_rust",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/signoff/command",
         "@crates//:buffa",
     ],
 )

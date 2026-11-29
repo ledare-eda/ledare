@@ -31,23 +31,65 @@
 //! An error that main.py let through ends the program with status 1, its
 //! class and its words on stderr as the last line of Python's traceback
 //! gives them, `<class>: <words>`, the words to the end and one line's end
-//! after them; a command line that
-//! it doesn't read, with status 2.
+//! after them. Its command line is read by the sign-off programs' parser
+//! (`signoff_command`): each option exactly `--option=value`, once, a path
+//! as the system gives it and the PDK's name UTF-8, and `report` and
+//! `circuit` given one of `--pdk` and `--descriptor`; one that it doesn't read ends
+//! it with its usage and why, `signoff ...: error: ...`, and status 2.
+//! `-h` and `--help` print its usage, each command's, and end it with
+//! status 0.
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_program::files;
 use signoff_program::{Files, Raised};
 
-const USAGE: &str = "usage: signoff report --cells=<path> --circuit=<path> \
-                     (--pdk=<name> | --descriptor=<path>) --answers=<path> --report=<path> \
-                     [--bins=<path>]\n       \
-                     signoff circuit --circuit=<path> (--pdk=<name> | --descriptor=<path>) \
-                     --answers=<path> --report=<path> [--bins=<path>]\n       \
-                     signoff cells --cells=<path> --circuit=<path>";
+/// The program's commands and their options.
+const SIGNOFF: Program = Program {
+    commands: &["report", "circuit", "cells"],
+    options,
+};
+
+/// `-h` and `--help` print the usage; each option is given once.
+const STYLE: Style = Style {
+    help: Help::Offered,
+    stored: Stored::Once,
+};
+
+/// `command`'s options: `cells`' the cells and the circuit; `report`'s and
+/// `circuit`'s the PDK, by its name (`--pdk`) or its descriptor's file
+/// (`--descriptor`), which may leave out the name, its answers, where the
+/// report goes, and its models' bins as a file (`--bins`), `report`'s the
+/// cells too. The paths any bytes, the PDK's name a text.
+fn options(command: &str) -> Vec<Option_> {
+    let path = |name: &'static str, required: bool| {
+        Option_::stored(name, required).path().metavar("<path>")
+    };
+    let mut found = vec![Option_::help()];
+    if command == "cells" {
+        found.extend([path("--cells", true), path("--circuit", true)]);
+        return found;
+    }
+    if command == "report" {
+        found.push(path("--cells", true));
+    }
+    found.extend([
+        path("--circuit", true),
+        Option_::stored("--pdk", false)
+            .metavar("<name>")
+            .nonempty()
+            .one_of("pdk"),
+        path("--descriptor", false).one_of("pdk"),
+        path("--answers", true),
+        path("--report", true),
+        path("--bins", false),
+    ]);
+    found
+}
 
 /// The file of the program's runfiles at `path`, resolved through
 /// `@rules_rust//rust/runfiles`.
@@ -69,326 +111,19 @@ fn pdk_file(name: &[u8], suffix: &str) -> OsString {
     OsString::from_vec(path)
 }
 
-/// What a command line asks: a command and its options' values, by their
-/// names; the help; or a line that the parser refuses, why.
-enum Asked {
-    Run(&'static str, Vec<(&'static str, OsString)>),
-    Help,
-    Refused(String),
-}
-
-/// One reading of an option of a command line, as argparse's
-/// `_parse_optional` gives it: the option, whether a separator came before
-/// an explicit value (`=`, or none of a short option's tail), and the value.
-struct Reading<'a> {
-    option: &'static str,
-    separated: bool,
-    explicit: Option<&'a [u8]>,
-}
-
-/// The help's option strings, argparse's `-h` and `--help`.
-const HELP: [&str; 2] = ["-h", "--help"];
-
-/// Each command's option strings, in argparse's order: the help's, then
-/// each option's, each required but the `OPTIONAL`.
-const COMMANDS: [(&str, &[&str]); 3] = [
-    (
-        "report",
-        &[
-            "-h",
-            "--help",
-            "--cells",
-            "--circuit",
-            "--pdk",
-            "--answers",
-            "--report",
-            "--descriptor",
-            "--bins",
-        ],
-    ),
-    (
-        "circuit",
-        &[
-            "-h",
-            "--help",
-            "--circuit",
-            "--pdk",
-            "--answers",
-            "--report",
-            "--descriptor",
-            "--bins",
-        ],
-    ),
-    ("cells", &["-h", "--help", "--cells", "--circuit"]),
-];
-
-/// The options that a command line may leave out: a PDK's descriptor and
-/// its models' bins given as files, in place of its runfiles', as a caller
-/// that measures a PDK of its own gives them; and the PDK's name where its
-/// descriptor's file is given, whose name the program reads, as a name in
-/// a descriptor may be one that no command line holds (`run`).
-const OPTIONAL: [&str; 3] = ["--descriptor", "--bins", "--pdk"];
-
-/// `arg` split at its first `=`, as `str.partition` splits it.
-fn partition(arg: &[u8]) -> (&[u8], Option<&[u8]>) {
-    match arg.iter().position(|&b| b == b'=') {
-        Some(at) => (&arg[..at], Some(&arg[at + 1..])),
-        None => (arg, None),
-    }
-}
-
-/// Whether `arg` is a negative ASCII number, `^-[0-9]+$|^-[0-9]*\.[0-9]+$`
-/// (allowing a trailing newline).
-fn negative_number(arg: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(arg) else {
-        return false;
-    };
-    let text = text.strip_suffix('\n').unwrap_or(text);
-    let Some(number) = text.strip_prefix('-') else {
-        return false;
-    };
-    let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
-    match number.split_once('.') {
-        None => !number.is_empty() && digits(number),
-        Some((whole, part)) => digits(whole) && !part.is_empty() && digits(part),
-    }
-}
-
-/// How argparse reads `arg` among the option strings `options`
-/// (`_parse_optional`): an argument, None; else an option's readings, by
-/// an option string itself, by it before an `=`, or by the options that it
-/// begins (`_get_option_tuples`, `allow_abbrev`), none where it is no
-/// option's.
-fn reading<'a>(arg: &'a [u8], options: &[&'static str]) -> Option<Vec<Reading<'a>>> {
-    if arg.first() != Some(&b'-') {
-        return None;
-    }
-    let found = |name: &[u8]| options.iter().copied().find(|o| o.as_bytes() == name);
-    if let Some(option) = found(arg) {
-        return Some(vec![Reading {
-            option,
-            separated: false,
-            explicit: None,
-        }]);
-    }
-    if arg.len() == 1 {
-        return None;
-    }
-    let (name, explicit) = partition(arg);
-    if let (Some(option), Some(_)) = (found(name), explicit) {
-        return Some(vec![Reading {
-            option,
-            separated: true,
-            explicit,
-        }]);
-    }
-    let mut readings = Vec::new();
-    for &option in options {
-        if arg[1] != b'-' && option.as_bytes() == &arg[..2] {
-            // A short option, its tail the value.
-            readings.push(Reading {
-                option,
-                separated: false,
-                explicit: Some(&arg[2..]),
-            });
-        } else if option.as_bytes().starts_with(name) {
-            readings.push(Reading {
-                option,
-                separated: explicit.is_some(),
-                explicit,
-            });
-        }
-    }
-    if !readings.is_empty() {
-        return Some(readings);
-    }
-    if negative_number(arg) || arg.contains(&b' ') {
-        return None;
-    }
-    Some(readings)
-}
-
-/// What one option asks, as argparse's `consume_optional` takes it: the
-/// help, at its turn; a value, explicit or the next argument, where that is
-/// an argument; or the line refused, as argparse's errors refuse it.
-enum Taken<'a> {
-    Help,
-    Value(&'static str, &'a [u8], usize),
-    Unknown,
-}
-
-fn taken<'a>(
-    readings: Vec<Reading<'a>>,
-    arg: &[u8],
-    next: Option<&'a [u8]>,
-    options: &[&'static str],
-) -> Result<Taken<'a>, String> {
-    if readings.len() > 1 {
-        let names: Vec<&str> = readings.iter().map(|r| r.option).collect();
-        return Err(format!(
-            "ambiguous option: {} could match {}",
-            String::from_utf8_lossy(arg),
-            names.join(", ")
-        ));
-    }
-    let Some(Reading {
-        option,
-        mut separated,
-        mut explicit,
-    }) = readings.into_iter().next()
-    else {
-        return Ok(Taken::Unknown);
-    };
-    if !HELP.contains(&option) {
-        return match explicit {
-            Some(value) => Ok(Taken::Value(option, value, 1)),
-            None => match next {
-                Some(value) if value != b"--" && reading(value, options).is_none() => {
-                    Ok(Taken::Value(option, value, 2))
-                }
-                _ => Err(format!("argument {option}: expected one argument")),
-            },
-        };
-    }
-    // The help takes no value: a short option's tail is read as more short
-    // options, `-hh`, a tail of no option ending them, and the help is
-    // given after them, where none is refused.
-    let mut short = option == "-h";
-    while let Some(tail) = explicit {
-        if !short || tail.is_empty() || separated || tail[0] == b'-' {
-            return Err(format!(
-                "argument -h/--help: ignored explicit argument {:?}",
-                String::from_utf8_lossy(tail)
-            ));
-        }
-        if tail[0] != b'h' {
-            break;
-        }
-        let rest = &tail[1..];
-        (separated, explicit) = match rest.first() {
-            None => (false, None),
-            Some(b'=') => (true, Some(&rest[1..])),
-            Some(_) => (false, Some(rest)),
-        };
-        short = true;
-    }
-    Ok(Taken::Help)
-}
-
-/// The command line `args` as main.py's argparse parser read it: before
-/// the command, only the help, an unknown option left over; the command;
-/// then its options, by `taken`, the last of an option given twice its
-/// value, every argument that no option takes left over, and all after a
-/// `--`; then each option required, and nothing left over.
-fn asked(args: &[OsString]) -> Asked {
-    let mut left_over = false;
-    let mut at = 0;
-    let command = loop {
-        let Some(arg) = args.get(at).map(|a| a.as_bytes()) else {
-            return Asked::Refused("the following arguments are required: command".into());
-        };
-        at += 1;
-        if arg == b"--" {
-            match args.get(at) {
-                Some(command) => {
-                    at += 1;
-                    break command.as_bytes();
-                }
-                None => {
-                    return Asked::Refused("the following arguments are required: command".into());
-                }
-            }
-        }
-        let Some(readings) = reading(arg, &HELP) else {
-            break arg;
-        };
-        match taken(readings, arg, None, &HELP) {
-            Ok(Taken::Help) => return Asked::Help,
-            Ok(_) => left_over = true,
-            Err(refused) => return Asked::Refused(refused),
-        }
-    };
-    let Some(&(command, options)) = COMMANDS.iter().find(|(c, _)| c.as_bytes() == command) else {
-        let choices: Vec<&str> = COMMANDS.iter().map(|(name, _)| *name).collect();
-        return Asked::Refused(format!(
-            "argument command: invalid choice: {:?} (choose from {})",
-            String::from_utf8_lossy(command),
-            choices.join(", ")
-        ));
-    };
-    let wanted = &options[HELP.len()..];
-    let rest: Vec<&[u8]> = args[at..].iter().map(|a| a.as_bytes()).collect();
-    let mut values: Vec<(&'static str, OsString)> = Vec::new();
-    let mut at = 0;
-    while let Some(&arg) = rest.get(at) {
-        if arg == b"--" {
-            left_over = true;
-            break;
-        }
-        let Some(readings) = reading(arg, options) else {
-            left_over = true;
-            at += 1;
-            continue;
-        };
-        match taken(readings, arg, rest.get(at + 1).copied(), options) {
-            Ok(Taken::Help) => return Asked::Help,
-            Ok(Taken::Unknown) => {
-                left_over = true;
-                at += 1;
-            }
-            Ok(Taken::Value(option, value, count)) => {
-                let name = &option[2..];
-                values.retain(|(n, _)| *n != name);
-                values.push((name, OsString::from_vec(value.to_vec())));
-                at += count;
-            }
-            Err(refused) => return Asked::Refused(refused),
-        }
-    }
-    let missing: Vec<&str> = wanted
-        .iter()
-        .copied()
-        .filter(|w| !OPTIONAL.contains(w) && !values.iter().any(|(n, _)| *n == &w[2..]))
-        .collect();
-    if !missing.is_empty() {
-        return Asked::Refused(format!(
-            "the following arguments are required: {}",
-            missing.join(", ")
-        ));
-    }
-    if left_over {
-        return Asked::Refused("unrecognized arguments".into());
-    }
-    Asked::Run(command, values)
-}
-
-fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
-    let (command, given) = match asked(args) {
-        Asked::Run(command, given) => (command, given),
-        Asked::Help => {
-            println!("{USAGE}");
-            return Ok(Ok(()));
-        }
-        Asked::Refused(why) => return Err(why),
-    };
-    let option = |name: &str| -> Option<OsString> {
-        given
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, v)| v.clone())
-    };
+fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
+    let given = parse_with("signoff", SIGNOFF, STYLE, args)?;
+    let command = given.command.as_str();
+    let option = |name: &str| given.path(name).map(OsStr::to_os_string);
     let path = |name: &str| option(name).unwrap_or_default();
     let (pdk, cells, circuit, answers, report) = (
-        path("pdk"),
-        path("cells"),
-        path("circuit"),
-        path("answers"),
-        path("report"),
+        path("--pdk"),
+        path("--cells"),
+        path("--circuit"),
+        path("--answers"),
+        path("--report"),
     );
-    let (descriptor, bins) = (option("descriptor"), option("bins"));
-    if command != "cells" && descriptor.is_none() && option("pdk").is_none() {
-        return Err("the following arguments are required: --pdk".to_string());
-    }
+    let (descriptor, bins) = (option("--descriptor"), option("--bins"));
     let files = Files {
         cells: &|| files::read(&cells),
         circuit: &|| files::read(&circuit),
@@ -440,8 +175,12 @@ fn main() -> ExitCode {
             eprintln!("{}: {}", raised.class, raised.words);
             ExitCode::from(1)
         }
-        Err(usage) => {
-            eprintln!("{USAGE}\nsignoff: error: {usage}");
+        Err(Refused::Helped(text)) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(refused) => {
+            eprint!("{}", refused.printed());
             ExitCode::from(2)
         }
     }
