@@ -32,7 +32,6 @@ use placement_rust_proto::ledare::rows::{
     Declarations, DeclaredRow, Placed as PlacedRows, declared_row,
 };
 use python_format::repr;
-use python_text::printed_os;
 use tech::{LeastRows, Tech};
 use techniques::stated_metal::Metal;
 
@@ -57,15 +56,22 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
             ),
             None => {
                 if index + 1 >= argv.len() {
-                    return Err(format!("missing value for {}", printed_os(&argv[index])));
+                    return Err(format!(
+                        "missing value for {}",
+                        argv[index].to_string_lossy()
+                    ));
                 }
                 index += 1;
                 (raw, argv[index].clone())
             }
         };
         index += 1;
-        let flag = std::str::from_utf8(flag_bytes)
-            .map_err(|_| format!("unknown flag {}", printed_os(OsStr::from_bytes(flag_bytes))))?;
+        let flag = std::str::from_utf8(flag_bytes).map_err(|_| {
+            format!(
+                "unknown flag {}",
+                OsStr::from_bytes(flag_bytes).to_string_lossy()
+            )
+        })?;
         match flag {
             "--placed" => args.placed = Some(value),
             "--declarations" => args.declarations = Some(value),
@@ -89,9 +95,9 @@ fn parse_args(argv: &[OsString]) -> Result<Args, String> {
 }
 
 fn decoded<M: Message + Default>(path: &OsStr) -> Result<M, String> {
-    let bytes = std::fs::read(python_text::path(path))
-        .map_err(|error| format!("{}: {error}", printed_os(path)))?;
-    M::decode_from_slice(&bytes).map_err(|error| format!("{}: {error}", printed_os(path)))
+    let bytes = std::fs::read(std::path::Path::new(path))
+        .map_err(|error| format!("{}: {error}", path.to_string_lossy()))?;
+    M::decode_from_slice(&bytes).map_err(|error| format!("{}: {error}", path.to_string_lossy()))
 }
 
 fn rect_of(rect: Option<&RectMessage>) -> Rect {
@@ -613,8 +619,8 @@ fn main() -> ExitCode {
         rendered.push('\n');
     }
     if let Some(output) = args.output.as_deref() {
-        if let Err(error) = std::fs::write(python_text::path(output), rendered) {
-            eprintln!("check_placed_rows: {}: {error}", printed_os(output));
+        if let Err(error) = std::fs::write(std::path::Path::new(output), rendered) {
+            eprintln!("check_placed_rows: {}: {error}", output.to_string_lossy());
             return ExitCode::from(1);
         }
     } else {

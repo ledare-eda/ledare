@@ -78,6 +78,5 @@ a test generates from the interpreter, and translate none of its code:
   from what they find, none of KLayout's source read; held to KLayout's recorded
   answers but where KLayout's arithmetic parts from the exact, each such case
   named in its tests.
-- ledare/layout/compat/python_words.rs and ledare/python_printable.rs: Unicode
-  tables of Python 3.12's, which a test holds to the interpreter's
-  `unicodedata`.
+- ledare/python_printable.rs: Unicode table of Python 3.12's, which a test holds
+  to the interpreter's `unicodedata`.

@@ -50,11 +50,11 @@ fn a_childs_cells_of_no_target_or_no_path_are_refused_in_the_pythons_words() {
     std::fs::write(&path, library("inv")).expect("written");
     let given = os(format!("//b:inv|{}", path.display()));
     let children = children_of(&[given.clone(), given]).expect("read");
-    let kept: Vec<(String, &str)> = children
+    let kept: Vec<(&str, &str)> = children
         .iter()
         .map(|child| (child.source(), child.top()))
         .collect();
-    assert_eq!(kept, [("//b:inv's layout".to_string(), "inv")]);
+    assert_eq!(kept, [("//b:inv's layout", "inv")]);
     for argument in ["no-bar", "|path", "target|"] {
         assert_eq!(
             children_of(&[os(argument)]).err(),
@@ -111,7 +111,8 @@ fn callees_and_subcells_are_read_sorted_by_name_each_refusal_in_the_pythons_word
         ))
     );
     // A directory without `level_1` holds none; a part not named after its
-    // directory is refused, its path as `pathlib` writes it.
+    // directory is refused, keeping the given path prefix without `pathlib`
+    // normalization.
     let parts = directory("parts");
     let cells = directory("parts_cells");
     let (given, cells_given) = (os(format!("{}//./", parts.display())), cells.as_os_str());
@@ -121,8 +122,8 @@ fn callees_and_subcells_are_read_sorted_by_name_each_refusal_in_the_pythons_word
     assert_eq!(
         subcells_of(&given, cells_given).err(),
         Some(Failure::Refused(format!(
-            "{}: the part of 'rung', in ring's directory",
-            parts.join("level_1/ring").display()
+            "{}//./level_1/ring: the part of 'rung', in ring's directory",
+            parts.display()
         )))
     );
     std::fs::write(parts.join("level_1/ring/part.binpb"), part("ring")).expect("written");
@@ -309,13 +310,26 @@ fn a_wide_circuits_blocks_are_made_reading_each_module_once() {
 }
 
 #[test]
-fn paths_are_joined_as_pathlib_joins_them() {
+fn non_utf8_child_target_and_data_flags_are_refused() {
+    use std::os::unix::ffi::OsStringExt;
+    let at = directory("non_utf8_data");
+    let path = at.join("inv.binpb");
+    std::fs::write(&path, library("inv")).expect("written");
+    let mut bad_child = b"//bad\xff|".to_vec();
+    bad_child.extend_from_slice(path.as_os_str().as_bytes());
     assert_eq!(
-        joined(OsStr::new("a//b/"), &[b"level_1", b"x"]),
-        "a/b/level_1/x"
+        children_of(&[OsString::from_vec(bad_child)]).err(),
+        Some(Failure::Unread(
+            "--child-cells target is not UTF-8".to_string()
+        ))
     );
-    assert_eq!(joined(OsStr::new("/"), &[b"level_1"]), "/level_1");
-    assert_eq!(joined(OsStr::new(""), &[b"level_1"]), "level_1");
+    // A valid target with a non-UTF-8 file path opens directly by `OsStr`.
+    let odd_path = at.join(OsStr::from_bytes(b"odd_\xff.binpb"));
+    std::fs::write(&odd_path, library("inv")).expect("written");
+    let mut odd_child = b"//b:inv|".to_vec();
+    odd_child.extend_from_slice(odd_path.as_os_str().as_bytes());
+    let children = children_of(&[OsString::from_vec(odd_child)]).expect("read");
+    assert_eq!(children.len(), 1);
 }
 
 /// A file named `name` that imports `imports`.

@@ -14,13 +14,14 @@
 //! names (a directory's derived source) and the header of the parameters'
 //! text.
 //!
-//! Each path is opened as `pathlib` holds it (`python_text::path`), and
-//! each written as the Python wrote it, a `Path`'s as `pathlib` writes it,
-//! each byte of no UTF-8 as its lone surrogate.
+//! Paths are opened directly by `OsStr` without `pathlib` normalization;
+//! non-UTF-8 bytes in paths are formatted with lossy U+FFFD in diagnostic
+//! messages only, and UTF-8 decode failures report Rust's `Utf8Error` wording
+//! keeping the file's name.
 
 use buffa::{DecodeOptions, Message, MessageName};
 use part_rust_proto::ledare::stick::Part;
-use python_text::{decode_error, path as python_path, printed, printed_os, repr};
+use python_format::repr;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -46,9 +47,8 @@ pub enum Failure {
 
 /// An error that the Python's step didn't catch, each part apart, as a
 /// caller in a tool's process raises it again (draw_failure.proto, Sol's
-/// review of !1379): what it failed of, `at`, the input's path as
-/// `pathlib` holds it or the program's; its class, as Python names it; its
-/// words, as its `str()` gives them, a KeyError's its key's repr; and an
+/// review of !1379): what it failed of, `at`, the input's path as given or
+/// the program's; its class, as Python names it; its words, as its `str()` gives them, a KeyError's its key's repr; and an
 /// OSError's errno, strerror and filename, as `open` raised it.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Raised {
@@ -91,7 +91,12 @@ impl Raised {
         if self.at.is_empty() {
             return format!("{}: {}", self.class, self.words);
         }
-        format!("{}: {}: {}", printed(&self.at), self.class, self.words)
+        format!(
+            "{}: {}: {}",
+            String::from_utf8_lossy(&self.at),
+            self.class,
+            self.words
+        )
     }
 }
 
@@ -117,30 +122,24 @@ impl From<Refused> for Failure {
     }
 }
 
-/// The input `given` that ended the Python in a traceback of `class`: its
-/// path, as `pathlib` holds it, the class and its words, `detail`, as the
-/// error's `str()` gives them: a KeyError's the repr of the words that it
-/// was made of, as `KeyError(words)` gives its key's.
+/// The input `given` that ended the step in a failure of `class`: its path as
+/// given, the class, and its words `detail` (a KeyError's key quoted as
+/// Python's repr so callers can recover it).
 pub fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Failure {
     let detail = detail.to_string();
     let words = if class == "KeyError" {
-        repr(detail.as_bytes())
+        repr(&detail)
     } else {
         detail
     };
-    Failure::Raised(Box::new(Raised::new(
-        python_path(given).as_bytes(),
-        class,
-        words,
-    )))
+    Failure::Raised(Box::new(Raised::new(given.as_bytes(), class, words)))
 }
 
-/// The input `given` that ended the Python in an OSError of `error`, at the
+/// The input `given` that ended the step in an OSError of `error`, at the
 /// file `path`: of its class by its errno, in its words, `[Errno <n>]
-/// <strerror>: '<path>'`, its path as `pathlib` holds it; and of a file
-/// that the step writes, `given` and `path` both its flag's.
+/// <strerror>: '<path>'`, keeping `given` and `path` as given (non-UTF-8 bytes
+/// formatted with lossy U+FFFD in `words`).
 pub fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure {
-    let named = python_path(path);
     let Some(errno) = error.raw_os_error() else {
         return unread(given, os_error(error), error);
     };
@@ -151,10 +150,13 @@ pub fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure
         .to_string();
     Failure::Raised(Box::new(Raised {
         errno: Some(errno),
-        filename: Some(named.as_bytes().to_vec()),
-        words: format!("[Errno {errno}] {strerror}: {}", repr(named.as_bytes())),
+        filename: Some(path.as_bytes().to_vec()),
+        words: format!(
+            "[Errno {errno}] {strerror}: {}",
+            repr(&path.to_string_lossy())
+        ),
         strerror: Some(strerror),
-        ..Raised::new(python_path(given).as_bytes(), os_error(error), "")
+        ..Raised::new(given.as_bytes(), os_error(error), "")
     }))
 }
 
@@ -167,16 +169,22 @@ pub enum Source {
 }
 
 impl Source {
-    /// Its path, as `pathlib` holds it.
+    /// Its path, as given.
     pub fn path(&self) -> &Path {
         match self {
             Source::Diagram(path) | Source::Script(path) => path,
         }
     }
 
-    /// Its file's name, as `Path.name` gives it.
+    /// Its file's name as raw `OsStr`, falling back to the whole path when
+    /// `Path::file_name` returns `None`.
+    pub fn raw_name(&self) -> &OsStr {
+        self.path().file_name().unwrap_or(self.path().as_os_str())
+    }
+
+    /// Its file's name, formatted with lossy U+FFFD for diagnostic messages.
     pub fn name(&self) -> String {
-        printed_os(&python_text::name(self.path().as_os_str()))
+        self.raw_name().to_string_lossy().into_owned()
     }
 
     /// What it is, in an error's words.
@@ -210,9 +218,9 @@ fn os_error(error: &std::io::Error) -> &'static str {
     }
 }
 
-/// The bytes of the file `given`, `Path(given).read_bytes()`.
+/// Reads `given` directly by `OsStr` without `pathlib` normalization.
 pub fn read_bytes(given: &OsStr) -> Result<Vec<u8>, Failure> {
-    std::fs::read(python_path(given)).map_err(|error| os_unread(given, given, &error))
+    std::fs::read(Path::new(given)).map_err(|error| os_unread(given, given, &error))
 }
 
 /// `bytes` decoded as protobuf decodes them, to its depth, with no bound
@@ -241,42 +249,28 @@ pub fn undecoded(given: &OsStr, name: &str) -> Failure {
     )
 }
 
-/// The diagram that `--diagram` names: the file, or, of the block's own
-/// layout, the directory of its derived source, which holds it alone
-/// (`diagram.derived_source`): its one file, of the directory's entries
-/// sorted; a directory of more or none refused in its words, which the
-/// Python's `main` named again in its handler and so ended in a
-/// traceback.
+/// The diagram that `--diagram` names: the path as given, or, if it is a
+/// directory of derived source, its single file (sorted by `OsStr`
+/// `file_name()`).
 pub fn diagram_of(given: &OsStr) -> Result<PathBuf, Failure> {
-    let at = PathBuf::from(python_path(given));
+    let at = PathBuf::from(given);
     if !is_dir(given, &at)? {
         return Ok(at);
     }
     let unlisted = |error: std::io::Error| os_unread(given, given, &error);
-    // Each entry as `Path.iterdir` gives it, `at / name`, of which the
-    // current directory's is its name alone, as `Path(".") / name` is.
-    let joined = |name: &OsStr| {
-        if at == Path::new(".") {
-            PathBuf::from(name)
-        } else {
-            at.join(name)
-        }
-    };
     let mut found: Vec<PathBuf> = std::fs::read_dir(&at)
         .map_err(unlisted)?
-        .map(|entry| entry.map(|entry| joined(&entry.file_name())))
+        .map(|entry| entry.map(|entry| at.join(entry.file_name())))
         .collect::<Result<_, _>>()
         .map_err(unlisted)?;
-    // Sorted as `sorted` sorts Paths: by their parts' strs, whose bytes'
-    // order, of one directory's names, is theirs.
-    found.sort();
+    found.sort_by_key(|path| path.file_name().map(OsStr::to_os_string));
     if found.len() != 1 {
         return Err(unread(
             given,
             "ValueError",
             format!(
                 "{}: the block's own layout's derived source is its one file, not {}",
-                printed_os(&python_path(given)),
+                given.to_string_lossy(),
                 found.len()
             ),
         ));
@@ -313,16 +307,14 @@ pub fn os_line(error: &std::io::Error) -> String {
 }
 
 /// The full name of the parameters' message, from the header of their
-/// text, the file `given`, which `named` names in a refusal
-/// (`diagram.message_of`): refused where the text isn't UTF-8, in the
-/// UnicodeDecodeError's words, or has no header.
+/// text, the file `given`, which `named` names in a refusal: refused where
+/// the text isn't UTF-8 (in Rust's `Utf8Error` wording, keeping `named`) or
+/// has no `# proto-message:` header.
 pub fn header(given: &OsStr, named: &str) -> Result<String, Failure> {
     let bytes = read_bytes(given)?;
-    if let Some(words) = decode_error(&bytes) {
-        return Err(Failure::Refused(words));
-    }
-    let text = String::from_utf8(bytes).map_err(|error| unread(given, "ValueError", error))?;
-    stated_parameters::message_of(&text, named).map_err(Failure::Refused)
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|error| Failure::Refused(format!("{named}: {error}")))?;
+    stated_parameters::message_of(text, named).map_err(Failure::Refused)
 }
 
 /// `stick_layout`'s `main`'s words for a refusal of its step, `words`: the
@@ -338,14 +330,14 @@ pub fn banner(arguments: &Arguments, words: &str) -> String {
     };
     // Read again as the step read it (`decode`), of no bound of buffa's own.
     let part = arguments.get("--part").and_then(|path| {
-        let bytes = std::fs::read(python_path(path)).ok()?;
+        let bytes = std::fs::read(Path::new(path)).ok()?;
         decode::<Part>(&bytes).ok()
     });
     let source = if script {
-        Source::Script(python_path(arguments.get("--script").unwrap_or_default()).into())
+        Source::Script(PathBuf::from(arguments.get("--script").unwrap_or_default()))
     } else {
         let given = arguments.get("--diagram").unwrap_or_default();
-        Source::Diagram(diagram_of(given).unwrap_or_else(|_| python_path(given).into()))
+        Source::Diagram(diagram_of(given).unwrap_or_else(|_| PathBuf::from(given)))
     };
     let file = source.name();
     let what = match part {

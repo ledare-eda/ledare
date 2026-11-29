@@ -605,7 +605,7 @@ fn place_with_children(
     let carried_cells: Vec<Library> = children.iter().map(|(l, _, _)| l.clone()).collect();
     let child_objs: Vec<Child> = children
         .into_iter()
-        .map(|(l, b, s)| Child::new(l, b, s.into_bytes()))
+        .map(|(l, b, s)| Child::new(l, b, s))
         .collect();
     let mut inputs = Inputs {
         source: Source::Diagram(PathBuf::from(format!("{tag}.stk"))),
@@ -1841,7 +1841,7 @@ fn a_cell_not_given_is_refused_after_the_rows_source() {
         };
         let child_objs: Vec<Child> = children_spec
             .into_iter()
-            .map(|(l, b, s)| Child::new(l, b, s.as_bytes().to_vec()))
+            .map(|(l, b, s)| Child::new(l, b, s.to_string()))
             .collect();
         let mut inputs = Inputs {
             source: Source::Diagram(PathBuf::from("cell_rows_two.stk")),
@@ -1905,8 +1905,8 @@ fn a_cell_not_given_is_refused_after_the_rows_source() {
         tech: tech_of("SKY130A"),
         package,
         children: Children::new(vec![
-            Child::new(lib1, b1, b"//test:inverter_1um's layout".to_vec()),
-            Child::new(lib2, b2, b"//test:inverter_2um's layout".to_vec()),
+            Child::new(lib1, b1, "//test:inverter_1um's layout".to_string()),
+            Child::new(lib2, b2, "//test:inverter_2um's layout".to_string()),
         ]),
         subcells: Vec::new(),
         declarations: dup_declarations,

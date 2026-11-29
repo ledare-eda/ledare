@@ -839,16 +839,27 @@ checks (unending churn for behavior no block build depends on).
   (`file_name()`).
 - **`draw` and shared `stick_layout` arguments**
   (`ledare/layout/stick/stick_arguments.rs`,
-  `ledare/layout/draw/draw_arguments.rs`; step 19c-4a): parse arguments on
-  `@crates//:lexopt` strictly as `--flag=value` (no space-separated values,
-  `--`, short options, abbreviations, or `-h`/`--help`), using native Rust
-  refusal wording (not `argparse`'s) with lossy U+FFFD for non-UTF-8 bytes;
-  validate every occurrence of `--subcell-depth` as a signed ASCII `i64` and
-  every occurrence of the data flags (`--block`, `--variant`, `--pdk`, `--pdks`)
-  as UTF-8 as parsed (so a later valid value cannot mask an earlier invalid one
-  and `draw --read` never writes lossy `Read.block`/`Read.pdk`/`Read.variant`);
-  retain every value per flag so `draw_arguments` validates every occurrence of
-  `LIMITS` and refuses duplicates without rescanning raw `argv`.
+  `ledare/layout/draw/draw_arguments.rs`, `ledare/layout/draw`,
+  `ledare/layout/model/child_cells.rs`, `ledare/layout/stick/stick_failures.rs`;
+  steps 19c-4a, 19c-4b): parse arguments on `@crates//:lexopt` strictly as
+  `--flag=value` (no space-separated values, `--`, short options, abbreviations,
+  or `-h`/`--help`), using native Rust refusal wording (not `argparse`'s) with
+  lossy U+FFFD for non-UTF-8 bytes; validate every occurrence of
+  `--subcell-depth` as a signed ASCII `i64` and every occurrence of the data
+  flags (`--block`, `--variant`, `--pdk`, `--pdks`) as UTF-8 as parsed (so a
+  later valid value cannot mask an earlier invalid one and `draw --read` never
+  writes lossy `Read.block`/`Read.pdk`/`Read.variant`); retain every value per
+  flag so `draw_arguments` validates every occurrence of `LIMITS` and refuses
+  duplicates without rescanning raw `argv`; open and write paths directly by
+  `OsStr` without `pathlib` normalization, sort directory entries by `OsStr`,
+  format non-UTF-8 paths with lossy U+FFFD in diagnostic messages only while
+  refusing non-UTF-8 `--child-cells` targets and non-UTF-8 source basenames when
+  serializing `--read` (`Read.source`) as not UTF-8, report UTF-8 decode
+  failures in Rust's `Utf8Error` wording, and use
+  `char::is_alphanumeric() || '_'`, ASCII digits (returning `None` on `u64`
+  overflow in `failure_words::source_line` without a 4300-digit cap), and
+  `file_format::is_identifier` instead of frozen Unicode 15.0.0 tables (deleting
+  `compat/python_text` and `python_words.rs`).
 - **`exceptions_extract`** (`ledare/exceptions/cli.rs`; step 19e-L1): parses
   arguments on `@crates//:lexopt` strictly as `--flag=value`, keeping
   `@<argfile>` expansion and `-h`/`--help` printing usage and exiting 0, while

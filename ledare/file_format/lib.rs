@@ -12,6 +12,8 @@
 //!   [`LengthError`] that each caller words.
 //! - [`render`] shows a message at its place in a text: `path:line:column:`,
 //!   the message, and the line with carets under the place.
+//! - [`is_identifier`] says whether a text is a Unicode identifier (`_` or
+//!   `XID_Start`, followed by `XID_Continue`).
 //! - [`is_name`] says whether a text is a name as Python reads one, as Ruff's
 //!   parser reads a stick diagram's labels, for a front end that names
 //!   things by strs (a procedural layout's rows).
@@ -25,5 +27,5 @@ mod render;
 
 pub use fields::{Field, fields};
 pub use length::{LengthError, length_nm};
-pub use name::is_name;
+pub use name::{is_identifier, is_name};
 pub use render::render;

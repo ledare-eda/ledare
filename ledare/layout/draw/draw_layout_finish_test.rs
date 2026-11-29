@@ -789,10 +789,10 @@ fn place_and_wire_two(
     let b1_local = cell_bbox(&lib1, &b1);
     let b2_local = cell_bbox(&lib2, &b2);
     let mut carried_cells = vec![lib1.clone()];
-    let mut child_entries = vec![Child::new(lib1.clone(), b1, b"inverter_1um".to_vec())];
+    let mut child_entries = vec![Child::new(lib1.clone(), b1, "inverter_1um".to_string())];
     if lib2.top != lib1.top {
         carried_cells.push(lib2.clone());
-        child_entries.push(Child::new(lib2.clone(), b2, b"inverter_2um".to_vec()));
+        child_entries.push(Child::new(lib2.clone(), b2, "inverter_2um".to_string()));
     }
     let declarations = Declarations {
         frames: vec![DeclaredFrame {
@@ -1096,7 +1096,7 @@ impl WideCase {
             children: Children::new([Child::new(
                 child_lib.clone(),
                 child_bytes,
-                b"wide_child".to_vec(),
+                "wide_child".to_string(),
             )]),
             subcells: Vec::new(),
             declarations: Declarations {
@@ -1729,7 +1729,7 @@ fn a_childs_pin_ends_no_piece_in_its_parent() {
         children: Children::new([Child::new(
             child_lib.clone(),
             child_bytes,
-            b"stubbed_layout".to_vec(),
+            "stubbed_layout".to_string(),
         )]),
         subcells: Vec::new(),
         declarations: Declarations {
@@ -1878,7 +1878,11 @@ fn external_gds_chain_named(top: &str) -> (Drawing, Inputs) {
             modules: vec![parent_mod, child_mod.clone()],
             ..Default::default()
         },
-        children: Children::new([Child::new(child_lib, child_bytes, b"external_gds".to_vec())]),
+        children: Children::new([Child::new(
+            child_lib,
+            child_bytes,
+            "external_gds".to_string(),
+        )]),
         subcells: Vec::new(),
         declarations: Declarations::default(),
         statements: Statements::default(),
@@ -2408,8 +2412,12 @@ fn expect_sibling_conflict(pdk_env: &str, tag: &str) -> (BuiltCell, BuiltCell) {
         tech: tech_of(pdk_env),
         package,
         children: Children::new([
-            Child::new(lib1.clone(), b1.clone(), b"inverter_layout".to_vec()),
-            Child::new(lib2.clone(), b2.clone(), b"other_inverter_layout".to_vec()),
+            Child::new(lib1.clone(), b1.clone(), "inverter_layout".to_string()),
+            Child::new(
+                lib2.clone(),
+                b2.clone(),
+                "other_inverter_layout".to_string(),
+            ),
         ]),
         subcells: Vec::new(),
         declarations: Declarations {
@@ -2637,8 +2645,8 @@ fn layout_conflicts_across_hierarchy_levels_fail_at_finish_and_leave_later_layou
                 ..Default::default()
             },
             children: Children::new([
-                Child::new(inner_lib.clone(), inner_bytes, b"two_layout".to_vec()),
-                Child::new(lib2_std.clone(), b2_std, b"inverter_layout".to_vec()),
+                Child::new(inner_lib.clone(), inner_bytes, "two_layout".to_string()),
+                Child::new(lib2_std.clone(), b2_std, "inverter_layout".to_string()),
             ]),
             subcells: Vec::new(),
             declarations: Declarations {
@@ -2694,8 +2702,8 @@ fn every_instance_is_placed() {
         tech: tech_of("GF180MCUD"),
         package,
         children: Children::new([
-            Child::new(lib1.clone(), b1, b"inverter_1um".to_vec()),
-            Child::new(lib2.clone(), b2, b"inverter_4um".to_vec()),
+            Child::new(lib1.clone(), b1, "inverter_1um".to_string()),
+            Child::new(lib2.clone(), b2, "inverter_4um".to_string()),
         ]),
         subcells: Vec::new(),
         declarations: Declarations {

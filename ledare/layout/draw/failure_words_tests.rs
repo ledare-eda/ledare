@@ -166,7 +166,6 @@ fn a_gap_statements_place_is_read_as_python_reads_it() {
     let source = Source::new(text);
     let at = |gap: &str| {
         statement(gap, "b.stk", &source)
-            .expect("read")
             .map(|p| std::str::from_utf8(&text[p.start..p.end]).unwrap())
     };
     assert_eq!(at("b.stk:1"), Some("a(1)"));
@@ -174,29 +173,36 @@ fn a_gap_statements_place_is_read_as_python_reads_it() {
     assert_eq!(at("b.stk:5"), Some("c"));
     assert_eq!(at("b.stk:7"), Some("e"));
     assert_eq!(at("b.stk:8"), Some("n(a(1), 'x\\')', [2])"));
-    // Leading zeros and a decimal of another script, as `int` reads them.
+    // Leading ASCII zeros parse cleanly; non-ASCII digits and u64 overflow
+    // return None rather than saturating or raising ValueError.
     assert_eq!(at("b.stk:0001"), Some("a(1)"));
-    assert_eq!(at("b.stk:\u{0661}"), Some("a(1)"));
-    // Another file, no number, a line of none.
+    assert_eq!(at(&format!("b.stk:{}1", "0".repeat(30))), Some("a(1)"));
+    let overflow = "18446744073709551616";
+    let many_ones = "1".repeat(4301);
+    let four_thousand = "1".repeat(4300);
     for gap in [
-        "o.stk:1", "b.stk:", "b.stk:x", "b.stk:0", "b.stk:10", "b.stk", "",
+        "o.stk:1",
+        "b.stk:",
+        "b.stk:x",
+        "b.stk:0",
+        "b.stk:10",
+        "b.stk",
+        "",
+        "b.stk:\u{0661}",
+        "b.stk:\u{b2}",
+        "b.stk:+1",
+        "b.stk:1_0",
+        &format!("b.stk:{overflow}"),
+        &format!("b.stk:{many_ones}"),
+        &format!("b.stk:{four_thousand}"),
     ] {
         assert_eq!(at(gap), None, "{gap}");
     }
-    // Digits that aren't decimals, and more than `int` reads.
-    let refused = |gap: &str| statement(gap, "b.stk", &source).err().map(|r| r.words);
+    assert_eq!(source_line(&format!("b.stk:{overflow}"), "b.stk"), None);
     assert_eq!(
-        refused("b.stk:\u{b2}").as_deref(),
-        Some("invalid literal for int() with base 10: '²'")
+        source_line("b.stk:18446744073709551615", "b.stk"),
+        Some(u64::MAX)
     );
-    let long = refused(&format!("b.stk:{}", "\u{b2}".repeat(300))).expect("refused");
-    assert_eq!(long.chars().count(), 40 + 200);
-    assert!(
-        refused(&format!("b.stk:{}", "1".repeat(4301)))
-            .expect("refused")
-            .contains("value has 4301 digits")
-    );
-    assert_eq!(refused(&format!("b.stk:{}", "1".repeat(4300))), None);
 }
 
 #[test]
@@ -207,9 +213,7 @@ fn a_calls_bracket_is_looked_for_on_its_line_alone() {
     text.extend(b"(x)\n".repeat(100_000));
     let source = Source::new(&text);
     assert_eq!(call_end(&source, 0, 9), None);
-    let place = statement("b.stk:1", "b.stk", &source)
-        .expect("read")
-        .expect("placed");
+    let place = statement("b.stk:1", "b.stk", &source).expect("placed");
     assert_eq!((place.start, place.end), (0, 9));
 }
 
@@ -230,9 +234,7 @@ fn the_statements_calls_are_scanned_once() {
     SCANNED.with(|scanned| scanned.set(0));
     for line in 1..=N {
         let gap = format!("b.stk:{line}");
-        let place = statement(&gap, "b.stk", &source)
-            .expect("read")
-            .expect("placed");
+        let place = statement(&gap, "b.stk", &source).expect("placed");
         assert!(place.start < place.end);
     }
     let scanned = SCANNED.with(|scanned| scanned.get());

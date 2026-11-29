@@ -397,7 +397,7 @@ of each module's docstring.
 | `fill/` | its own files; the crate `eda`, from the root, with the next MR that changes the fill (step 9) |
 | `extraction/` | extracted, extracted_marks, extraction_rules (with its proto), parasitics, verified, extraction_check, names; places, beside extracted, its move settled at its port; extraction, extract and floating deleted at 11d-2b |
 | `golden/` | golden (with golden.proto), golden_update, block_golden, cornered_answers, cornered_update |
-| `compat/` | python_text (with python_words), python_hash and mirrored (step 9); core_extension, rust_sources.bzl |
+| `compat/` | python_hash and mirrored (step 9; python_hypot moved to `//ledare` in 19b, python_text and python_words deleted in 19c-4b); core_extension, rust_sources.bzl |
 
 python_format, with its float's repr and its printable table, Python's `float`
 of a str (python_float), with the digit table that python_float reads
@@ -3220,9 +3220,27 @@ Each MR's hand-in bar, for its review's findings:
       extended the native-Rust-programs decision in
       `docs/decisions/layout_library.md`.
 
-    - **19c-4b (planned, next):** retire the remaining `compat/python_text`
-      callers (`draw`, `model/child_cells.rs`, `stick_failures.rs`) and delete
-      `compat/python_text` and `python_words`.
+    - **19c-4b, done (retired remaining `python_text` callers and deleted
+      `compat/python_text`):** exposed `file_format::is_identifier` from
+      `ledare/file_format` and called it from `draw/choices.rs`; switched
+      `model/child_cells.rs`'s `Child::source` to UTF-8 `String`; retired
+      `//ledare/layout/compat:python_text_rust` from `stick_failures.rs`,
+      `model/child_cells.rs`, `draw.rs`, `draw_inputs.rs`, `draw_rows.rs`,
+      `applied.rs`, `lowering.rs`, `choices.rs`, `failure_words.rs`,
+      `failure_words_testing.rs`, `check_placed_rows.rs`, and `finish_placed.rs`
+      (direct `OsStr` file I/O without `pathlib` normalization, `OsStr`-sorted
+      directory entries, lossy U+FFFD in messages only, non-UTF-8 refusal for
+      `--child-cells` targets plus non-UTF-8 source basenames when serializing
+      `--read` (`Read.source`), Rust `Utf8Error` wording,
+      `char::is_alphanumeric() || '_'`, ASCII digits in `choices` and
+      `failure_words::source_line` returning `None` on `u64` overflow without a
+      4300-digit cap); trimmed `failure_words_test.py`'s three Python
+      table-identity tests; updated `draw_test.py` and re-recorded
+      `draw_test_expected.txtpb`; deleted
+      `ledare/layout/compat/{python_text.rs, python_text_tests.rs, python_words.rs}`
+      and dropped `python_words.rs` from `third_party/licenses/README.md`;
+      extended the native-Rust-programs decision in
+      `docs/decisions/layout_library.md`.
 
     - **19d, sign-off's own CPython quirks:**
 

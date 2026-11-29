@@ -39,7 +39,7 @@ fn library(top: &str, width: i64, pdk: &str) -> Vec<u8> {
 
 fn of_bytes(bytes: Vec<u8>, source: &str) -> Child {
     let library = Tree::decoded(&bytes).expect("decoded");
-    Child::new(library, bytes, source.as_bytes().to_vec())
+    Child::new(library, bytes, source.to_string())
 }
 
 fn child(top: &str, width: i64, pdk: &str, source: &str) -> Child {

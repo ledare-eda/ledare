@@ -196,10 +196,10 @@ rust_library(
     crate_name = "draw_inputs",
     deps = [
         ":draw_arguments_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:part_rust_proto",
@@ -257,7 +257,6 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:geometry_rust",
@@ -296,7 +295,6 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -345,7 +343,7 @@ rust_library(
     },
     deps = [
         "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_text_rust",
+        "//ledare/file_format",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/stick:choices_rust_proto",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
@@ -1241,7 +1239,6 @@ rust_binary(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:draw_failure_rust_proto",
         "//ledare/layout:statements_rust_proto",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/statements:statements_rust",
@@ -1574,7 +1571,6 @@ rust_library(
     deps = [
         ":draw_choices_rust",
         "//ledare:python_format_rust",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:conflicts_rust",
         "//ledare/layout/routing/lowering/values:failures_rust",
@@ -1604,7 +1600,6 @@ pyo3_module(
     visibility = ["//scratch:__pkg__"],
     deps = [
         ":failure_words_rust",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:messages_rust",
@@ -1615,7 +1610,7 @@ pyo3_module(
 )
 
 # The crate against the Python, on seeded failures of every class, plain
-# and in a made diagram's names, and python_text's `\w` against Python's.
+# and in a made diagram's names.
 py_test(
     name = "failure_words_test",
     size = "small",
@@ -1653,7 +1648,6 @@ rust_binary(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
@@ -1726,7 +1720,6 @@ rust_binary(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout/compat:python_text_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:techniques_rust",

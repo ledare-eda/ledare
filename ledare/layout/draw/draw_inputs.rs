@@ -18,9 +18,11 @@
 //! then reads the declarations and the statements that the host wrote
 //! (`script_layout.placed`).
 //!
-//! Each path is opened as `pathlib` holds it (`python_text::path`), and
-//! each written as the Python wrote it, a `Path`'s as `pathlib` writes it,
-//! each byte of no UTF-8 as its lone surrogate.
+//! Paths are opened directly by `OsStr` without `pathlib` normalization,
+//! directory entries are sorted by `OsStr`, non-UTF-8 paths are formatted with
+//! lossy U+FFFD in messages only, and non-UTF-8 data arguments (`--block`,
+//! `--variant`, `--pdk`, `--pdks`, `--child-cells` target) are refused as not
+//! UTF-8.
 
 use buffa::{MessageField, MessageName};
 use buffa_descriptor::DescriptorPool;
@@ -34,12 +36,12 @@ use draw_arguments::{Arguments, written_alone};
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{Declarations, Subcell};
-use python_text::{path as python_path, printed, printed_os, repr};
+use python_format::repr;
 use statements_rust_proto::ledare::Statements;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tech::Tech;
 
@@ -86,7 +88,7 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
     let part = part_of(arguments)?;
     let source = Source::Diagram(diagram_of(diagram)?);
     let parameters_text = given(arguments, "--parameters-text");
-    let message = header(parameters_text, &printed_os(parameters_text))?;
+    let message = header(parameters_text, &parameters_text.to_string_lossy())?;
     if part.is_some() {
         arguments.required(&["--rows", "--expanded", "--cells", "--drawing"])?;
         written_alone(arguments)?;
@@ -144,9 +146,8 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
     }
     let children = children_of(arguments.child_cells())?;
     let subcells = subcells_given(arguments, part.as_ref())?;
-    // `str(parameters_text)`, a Path's, as `pathlib` writes it.
     let parameters_text = given(arguments, "--parameters-text");
-    let message = header(parameters_text, &printed_os(&python_path(parameters_text)))?;
+    let message = header(parameters_text, &parameters_text.to_string_lossy())?;
     let parameters = parameters_of(arguments, &message)?;
     let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
     let package = package_of(arguments)?;
@@ -154,7 +155,7 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
     let declarations = decoded(given(arguments, "--declarations"))?;
     let statements = decoded(given(arguments, "--statements"))?;
     Ok(Inputs {
-        source: Source::Script(PathBuf::from(python_path(given(arguments, "--script")))),
+        source: Source::Script(PathBuf::from(given(arguments, "--script"))),
         part,
         message,
         parameters,
@@ -221,13 +222,13 @@ fn parameters_of(arguments: &Arguments, message: &str) -> Result<DynamicMessage,
     if !known {
         return Err(Failure::Refused(format!(
             "{} has no message {message}",
-            printed_os(&python_path(descriptors))
+            descriptors.to_string_lossy()
         )));
     }
     let Some(mut found) = DynamicMessage::new_by_name(Arc::new(pool), message) else {
         return Err(Failure::Refused(format!(
             "{} has no message {message}",
-            printed_os(&python_path(descriptors))
+            descriptors.to_string_lossy()
         )));
     };
     found
@@ -299,7 +300,7 @@ fn added_in_order(files: &[FileDescriptorProto]) -> Result<(), (&'static str, St
                     format!(
                         "Couldn't build proto file into descriptor pool: Depends on file {}, \
                          but it has not been loaded",
-                        repr(missing.as_bytes())
+                        repr(missing)
                     ),
                 ));
             }
@@ -402,10 +403,7 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
                 continue;
             }
             let Some(&placed) = modules.get(current) else {
-                return Err((
-                    "KeyError",
-                    format!("no module named {}", repr(current.as_bytes())),
-                ));
+                return Err(("KeyError", format!("no module named {}", repr(current))));
             };
             #[cfg(test)]
             CLOSED.with(|closed| closed.set(closed.get() + 1));
@@ -422,10 +420,7 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
         }
         open.insert(module);
         let Some(&placed) = modules.get(module) else {
-            return Err((
-                "KeyError",
-                format!("no module named {}", repr(module.as_bytes())),
-            ));
+            return Err(("KeyError", format!("no module named {}", repr(module))));
         };
         stack.push((instances(placed), 0, Some(module)));
     }
@@ -477,17 +472,19 @@ pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
         let Some((target, path)) = last_barred(argument.as_bytes()) else {
             return Err(Failure::Refused(format!(
                 "--child-cells={}: give a child's target and its cells, <target>|<path>",
-                printed(argument.as_bytes())
+                argument.to_string_lossy()
             )));
         };
+        let target = std::str::from_utf8(target)
+            .map_err(|_| Failure::Unread("--child-cells target is not UTF-8".to_string()))?;
         let path = OsStr::from_bytes(path);
         let bytes = read_bytes(path)?;
         let library =
             Tree::decoded(&bytes).map_err(|refusal| unread(path, "DecodeError", refusal))?;
-        if let Some(words) = subcells_held(argument.as_bytes(), &library) {
+        if let Some(words) = subcells_held(argument, &library) {
             return Err(Failure::Refused(words));
         }
-        found.push(Child::new(library, bytes, [target, b"'s layout"].concat()));
+        found.push(Child::new(library, bytes, format!("{target}'s layout")));
     }
     Ok(Children::new(found))
 }
@@ -498,7 +495,7 @@ pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
 /// cells hold one, and the Python would take the cell for a subcell of the
 /// layout's own (`_flattened`), naming its nets as its placer's. None where
 /// none is.
-fn subcells_held(argument: &[u8], library: &Library) -> Option<String> {
+fn subcells_held(argument: &OsStr, library: &Library) -> Option<String> {
     use cell_rust_proto::ledare::cell;
     let held: Vec<&str> = library
         .cells
@@ -510,7 +507,7 @@ fn subcells_held(argument: &[u8], library: &Library) -> Option<String> {
         format!(
             "--child-cells={}: its cells hold a subcell's cell, {}, which a child's own layout \
              flattens: give the cells that the child's layout drew",
-            printed(argument),
+            argument.to_string_lossy(),
             held.join(", ")
         )
     })
@@ -583,7 +580,7 @@ fn callees_of(arguments: &[OsString]) -> Result<Vec<Subcell>, Failure> {
         let Some((part, cells)) = barred(argument.as_bytes()) else {
             return Err(Failure::Refused(format!(
                 "--callee={}: give a callee's part and its cells, <part>|<cells>",
-                printed(argument.as_bytes())
+                argument.to_string_lossy()
             )));
         };
         found.push(subcell(
@@ -591,53 +588,46 @@ fn callees_of(arguments: &[OsString]) -> Result<Vec<Subcell>, Failure> {
             decoded(OsStr::from_bytes(cells))?,
         ));
     }
-    // Stable, as Python's `sorted`, by the parts' names' code points, which
-    // their UTF-8's bytes' order is.
+    // Stable, by the parts' names' UTF-8 order.
     found.sort_by(|a, b| name_of(a).cmp(name_of(b)));
     Ok(found)
 }
 
-/// `directory` joined with `names`, as `pathlib`'s `/` joins them: of no
-/// parts, `.`, the names alone.
-fn joined(directory: &OsStr, names: &[&[u8]]) -> OsString {
-    let mut written = python_path(directory).into_vec();
-    if written == b"." {
-        written.clear();
-    }
-    for name in names {
-        if !written.is_empty() && written != b"/" && written != b"//" {
-            written.push(b'/');
-        }
-        written.extend_from_slice(name);
-    }
-    OsString::from_vec(written)
-}
-
 /// The subcells that `stick_declarations` wrote in `directory`, each of
 /// `level_1/<def>/`, its part with the cells that its own drawing drew,
-/// `cells`' `<def>/cells.binpb`, in the directory's order, then sorted by
-/// name (`diagram.subcells`): none where `level_1` isn't there; a part not
+/// `cells`' `<def>/cells.binpb`, directory entries sorted by `OsStr` and
+/// returned sorted by name: none where `level_1` isn't there; a part not
 /// named after its directory refused in its words.
 fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure> {
-    let level = joined(directory, &[b"level_1"]);
-    if !Path::new(&level).is_dir() {
+    let level = PathBuf::from(directory).join("level_1");
+    if !level.is_dir() {
         return Ok(Vec::new());
     }
-    let unlisted = |error: std::io::Error| os_unread(&level, &level, &error);
+    let unlisted = |error: std::io::Error| os_unread(level.as_os_str(), level.as_os_str(), &error);
+    let mut entries: Vec<OsString> = std::fs::read_dir(&level)
+        .map_err(unlisted)?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<Result<_, _>>()
+        .map_err(unlisted)?;
+    entries.sort();
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(&level).map_err(unlisted)? {
-        let name = entry.map_err(unlisted)?.file_name();
-        let at = joined(&level, &[name.as_bytes()]);
-        let part: Part = decoded(&joined(&at, &[b"part.binpb"]))?;
+    for name in entries {
+        let at = level.join(&name);
+        let part: Part = decoded(at.join("part.binpb").as_os_str())?;
         if part.name.as_bytes() != name.as_bytes() {
             return Err(Failure::Refused(format!(
                 "{}: the part of {}, in {}'s directory",
-                printed_os(&at),
-                repr(part.name.as_bytes()),
-                printed_os(&name)
+                at.as_os_str().to_string_lossy(),
+                repr(&part.name),
+                name.to_string_lossy()
             )));
         }
-        let library = decoded(&joined(cells, &[name.as_bytes(), b"cells.binpb"]))?;
+        let library = decoded(
+            PathBuf::from(cells)
+                .join(&name)
+                .join("cells.binpb")
+                .as_os_str(),
+        )?;
         found.push(subcell(part, library));
     }
     found.sort_by(|a, b| name_of(a).cmp(name_of(b)));

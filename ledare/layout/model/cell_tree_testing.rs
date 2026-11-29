@@ -216,16 +216,13 @@ mod _cell_tree_testing {
         for (bytes, source) in given {
             let library = Tree::decoded(&bytes)
                 .map_err(|refusal| PyValueError::new_err(refusal.to_string()))?;
-            children.push(child_cells::Child::new(library, bytes, source.into_bytes()));
+            children.push(child_cells::Child::new(library, bytes, source));
         }
         let children = child_cells::Children::new(children);
         let found = match children.of_module(name, module, pdk) {
             Ok(at) => {
                 let found = children.child(at);
-                PyTuple::new(
-                    py,
-                    ["found", found.source().as_str(), found.top(), found.pdk()],
-                )?
+                PyTuple::new(py, ["found", found.source(), found.top(), found.pdk()])?
             }
             Err(words) => PyTuple::new(py, ["refused", words.as_str()])?,
         };

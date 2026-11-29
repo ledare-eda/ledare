@@ -418,10 +418,9 @@ fn relation(row: &Side<'_>, factor: &BigInt, grid: i64) -> String {
     )
 }
 
-/// Whether `c` is a character of a name's word, as `_located`'s
-/// `[\w.+\-$]` reads one.
+/// Whether `c` is a character of a name's word (alphanumeric or `_ . + - $`).
 fn name_character(c: char) -> bool {
-    python_text::is_word(c) || matches!(c, '.' | '+' | '-' | '$')
+    c.is_alphanumeric() || matches!(c, '_' | '.' | '+' | '-' | '$')
 }
 
 /// `reason` with each of `names` that it names, as a whole word, replaced
@@ -1371,12 +1370,12 @@ pub struct Raised {
     pub words: String,
 }
 
-/// `bytes` decoded as UTF-8, as `bytes.decode()` decodes them: refused in
-/// the UnicodeDecodeError's words.
+/// `bytes` decoded as UTF-8, reporting invalid bytes in Rust's `Utf8Error`
+/// wording.
 fn decoded(bytes: &[u8]) -> Result<&str, Raised> {
-    std::str::from_utf8(bytes).map_err(|_| Raised {
+    std::str::from_utf8(bytes).map_err(|error| Raised {
         class: "UnicodeDecodeError",
-        words: python_text::decode_error(bytes).unwrap_or_default(),
+        words: error.to_string(),
     })
 }
 
@@ -1852,80 +1851,15 @@ fn stated_gaps(declared: &Declarations) -> Stated<'_> {
     (rows, between)
 }
 
-/// The code points that Python's `str.isdigit` takes but that aren't
-/// decimals, which `int` refuses (Numeric_Type=Digit, of the Unicode of
-/// the build's Python, 15.0.0: `c.isdigit() and not c.isdecimal()`).
-pub const DIGITS_NOT_DECIMAL: [(u32, u32); 20] = [
-    (0x00B2, 0x00B3),
-    (0x00B9, 0x00B9),
-    (0x1369, 0x1371),
-    (0x19DA, 0x19DA),
-    (0x2070, 0x2070),
-    (0x2074, 0x2079),
-    (0x2080, 0x2089),
-    (0x2460, 0x2468),
-    (0x2474, 0x247C),
-    (0x2488, 0x2490),
-    (0x24EA, 0x24EA),
-    (0x24F5, 0x24FD),
-    (0x24FF, 0x24FF),
-    (0x2776, 0x277E),
-    (0x2780, 0x2788),
-    (0x278A, 0x2792),
-    (0x10A40, 0x10A43),
-    (0x10E60, 0x10E68),
-    (0x11052, 0x1105A),
-    (0x1F100, 0x1F10A),
-];
-
-fn digit_not_decimal(c: char) -> bool {
-    let c = u32::from(c);
-    DIGITS_NOT_DECIMAL
-        .iter()
-        .any(|&(first, last)| (first..=last).contains(&c))
-}
-
-/// The line that a gap's `source` names in its file, as `_statement` reads
-/// it: None where the source names another file than `name`, or its number
-/// isn't digits (`str.isdigit`); else `int` of them, the ValueError that it
-/// raises of a digit that isn't a decimal, or of more digits than it reads
-/// (`sys.get_int_max_str_digits`, 4300, as the step leaves it); a number
-/// past any line's, as u64's most, which no text reaches.
-fn source_line(source: &str, name: &str) -> Result<Option<u64>, Raised> {
+/// The line that a gap's `source` names in its file: None where the source
+/// names another file than `name`, its line number is not ASCII digits, or
+/// the line number overflows `u64`.
+fn source_line(source: &str, name: &str) -> Option<u64> {
     let (file, number) = source.rsplit_once(':').unwrap_or(("", source));
-    if file != name
-        || number.is_empty()
-        || !number
-            .chars()
-            .all(|c| python_text::decimal(c).is_some() || digit_not_decimal(c))
-    {
-        return Ok(None);
+    if file != name || number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
-    if number.chars().any(digit_not_decimal) {
-        // `%.200R`: the repr's first 200 code points.
-        let shown: String = repr(number).chars().take(200).collect();
-        return Err(Raised {
-            class: "ValueError",
-            words: format!("invalid literal for int() with base 10: {shown}"),
-        });
-    }
-    let digits = number.chars().count();
-    if digits > conflicts::DIGITS {
-        return Err(Raised {
-            class: "ValueError",
-            words: format!(
-                "Exceeds the limit ({} digits) for integer string conversion: value has \
-                 {digits} digits; use sys.set_int_max_str_digits() to increase the limit",
-                conflicts::DIGITS
-            ),
-        });
-    }
-    let mut line: u64 = 0;
-    for c in number.chars() {
-        let digit = u64::from(python_text::decimal(c).unwrap_or_default());
-        line = line.saturating_mul(10).saturating_add(digit);
-    }
-    Ok(Some(line))
+    number.parse::<u64>().ok()
 }
 
 /// Whether `byte` is one of the whitespace that `bytes.strip` strips.
@@ -1939,13 +1873,11 @@ fn ascii_space(byte: &u8) -> bool {
 /// their brackets skipped; to its line's end, a separating comma left out,
 /// where no call closes; None where `source` names another file or no line
 /// of it (`_statement`).
-fn statement(gap_source: &str, name: &str, source: &Source<'_>) -> Result<Option<Place>, Raised> {
-    let Some(line) = source_line(gap_source, name)? else {
-        return Ok(None);
-    };
+fn statement(gap_source: &str, name: &str, source: &Source<'_>) -> Option<Place> {
+    let line = source_line(gap_source, name)?;
     let lines = source.newlines.len() as u64 + 1;
     if !(1..=lines).contains(&line) {
-        return Ok(None);
+        return None;
     }
     let k = (line - 1) as usize;
     let start = if k == 0 {
@@ -1965,14 +1897,14 @@ fn statement(gap_source: &str, name: &str, source: &Source<'_>) -> Result<Option
         callers: Vec::new(),
     };
     if let Some(closed) = call_end(source, first, end) {
-        return Ok(Some(place(closed)));
+        return Some(place(closed));
     }
     let to = if body.ends_with(b",") {
         body.len() - 1
     } else {
         body.len()
     };
-    Ok(Some(place(start + to)))
+    Some(place(start + to))
 }
 
 /// The offset just past the parenthesis that closes the call that starts
@@ -2149,7 +2081,7 @@ fn room_words(
     )];
     for (gap, least, placed) in pinned {
         let words = format!("{least} nm at the least (placed {placed})");
-        let Some(place) = statement(&gap.source, name, source)? else {
+        let Some(place) = statement(&gap.source, name, source) else {
             lines.push(format!("{}: {words}", gap.source));
             continue;
         };

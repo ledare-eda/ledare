@@ -984,7 +984,7 @@ fn met(
     if expanded.meets.is_empty() {
         return Ok(());
     }
-    let text = std::fs::read(python_text::path(said.path))
+    let text = std::fs::read(std::path::Path::new(said.path))
         .map_err(|error| os_unread(said.path, said.path, &error))?;
     let flat = flat_shapes(drawing, said.block)?;
     let pins_of = pins(rows);

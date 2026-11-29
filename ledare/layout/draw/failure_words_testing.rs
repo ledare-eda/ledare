@@ -1,10 +1,8 @@
 //! `ledare.layout.draw._failure_words_testing`: the crate `failure_words`
 //! reached from Python, for failure_words_test, which holds it to
 //! `str(messages.error_of_message(m))` and to diagram.py's `located` of the
-//! same failure, a conflict's with its room among them; python_text's
-//! `is_word`, which the test holds to Python's `\w`; and the digits that
-//! aren't decimals, which it holds to Python's. For the tests alone: no
-//! library but the test's links it.
+//! same failure, a conflict's with its room among them. For the tests alone:
+//! no library but the test's links it.
 
 #[pyo3::pymodule]
 mod _failure_words_testing {
@@ -115,24 +113,5 @@ mod _failure_words_testing {
             Err(raised) => (raised.class.to_string(), raised.words),
         };
         Ok((class, words, asked.get()))
-    }
-
-    /// The code points that Python's `str.isdigit` takes but that aren't
-    /// decimals, by their ranges, as the crate holds them.
-    #[pyfunction]
-    fn digits_not_decimal() -> Vec<(u32, u32)> {
-        failure_words::DIGITS_NOT_DECIMAL.to_vec()
-    }
-
-    /// Whether `\w` matches `c` in Python, as python_text reads it.
-    #[pyfunction]
-    fn is_word(c: char) -> bool {
-        python_text::is_word(c)
-    }
-
-    /// Whether `text` is an identifier, as python_text reads one.
-    #[pyfunction]
-    fn is_identifier(text: &str) -> bool {
-        python_text::is_identifier(text)
     }
 }
