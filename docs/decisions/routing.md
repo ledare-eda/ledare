@@ -1,13 +1,13 @@
 # Ledare design decisions: routing
 
 The routing IR and its clients: routing on placed terminals, its principles;
-native row placement (`Layout.place_rows`, and `Layout.place_frames` for frames
-of rows side by side); the lowering; the statements that the routing IR carries;
-and its clients, stick diagrams, a stored text of a block's rows, its children's
-rows of cells among them, and routing, which its front end reads and checks and
-the framework's build actions draw, a block's default layout wherever a diagram
-can state it, and procedural layouts, Starlark scripts that build the same IR by
-a program, which a Rust host evaluates and the same drawing step draws. See
+native row placement (`place_rows`, of rows or of frames of rows side by side);
+the lowering; the statements that the routing IR carries; and its clients, stick
+diagrams, a stored text of a block's rows, its children's rows of cells among
+them, and routing, which its front end reads and checks and the framework's
+build actions draw, a block's default layout wherever a diagram can state it,
+and procedural layouts, Starlark scripts that build the same IR by a program,
+which a Rust host evaluates and the same drawing step draws. See
 [lowering.md](../lowering.md), [layout.md, Rows](../layout.md#rows),
 [stick_format.md](../stick_format.md) and
 [procedural_layouts.md](../procedural_layouts.md) for their use, and
@@ -38,7 +38,7 @@ code is a procedural layout, ..."). Block code writes no Python of it: a
 script's host checks each value at its word, and the pictures' expansion builds
 the IR through the pictures' private builder, pictures/\_design.py, which no
 block imports (proposals/done/procedural_layouts.md, step 8). Lowering sizes and
-places that construction on already placed geometry (`Layout.place_rows` for
+places that construction on already placed geometry (`place_rows` for
 transistors) by the PDK's rules, and checks its modelled clearances: it never
 chooses a detour, a layer or a topology. Placement reserves no routing space
 beyond its explicit gaps, and lowering widens only the gaps that the layout
@@ -77,15 +77,15 @@ child's drawing, and no statement of the cell's explains it; and fills the notch
 that a pad would leave beside more of its net, routed, drawn directly or a
 child's alike (layout_library.md, "G13 fills with a net's metal the notch ..."),
 as the lowering fills the gap of two shapes of one conductor ("The lowering
-fills the gap between two shapes of one net ..."). A cut drawn with `Layout.add`
-is the block's own, whose DMF.5 finding the block answers. *Rejected:* widening
-picture columns alone (misses other clients' and direct routes); reconstructing
-which drawing made a cut from a flattened GDS (loses it); the cell's statements
-covering every end at a child's cut that its metal lands on (a parent landing on
-m2 gave the child's m1 end a reason by its statement of m1, an end that it never
-drew); and the cell leaving the child's ends there unread (the dac comparator
-pads the capacitor array's m4 ends, which the array had no room for at its
-boundary).
+fills the gap between two shapes of one net ..."). A cut whose source is the
+block's (`Shape.source`'s `BLOCK`) is the block's own, whose DMF.5 finding the
+block answers. *Rejected:* widening picture columns alone (misses other clients'
+and direct routes); reconstructing which drawing made a cut from a flattened GDS
+(loses it); the cell's statements covering every end at a child's cut that its
+metal lands on (a parent landing on m2 gave the child's m1 end a reason by its
+statement of m1, an end that it never drew); and the cell leaving the child's
+ends there unread (the dac comparator pads the capacitor array's m4 ends, which
+the array had no room for at its boundary).
 
 **Extract the routing-construction core on placed terminals first.**
 `layout/routing` owns graph values, spatial orders, transforms, metric
@@ -123,7 +123,7 @@ as equivalent geometry.
 coordinate that a block's parameters or its native geometry give comes from a
 typed object, not from a number in the graph: a boundary that ends a port's
 exported wire at the edge where the schematic joins the port stands where the
-parameters state its pin (`Layout.pins_at`, by port and edge), and a wire that
+parameters state its pin (`pins_at`, by port and edge), and a wire that
 continues a terminal starts at the terminal's end (`continues=True`). The
 lowering derives both, in the block's own solve. *Rejected:* a general fixed
 coordinate in the IR (`Design.fix`, which this replaced: an escape hatch from
@@ -220,76 +220,77 @@ a stand-in avoids, at a cost in area that its mode states).
 **The separation proof holds whatever the solve prefers: every layout that it
 lets the solve reach finishes, under any objective and any tie-break, and no
 fill or join that the lowering draws is narrower than its layer's least width; a
-standing test lowers the blocks' picture layouts and their size variants with
-the solve's preferences perturbed, and requires each that draws under the order
-completion's rule to draw and finish so too, and none to draw metal that
-narrow.** The objective and the graph's order pick one point of the set that the
-IR denotes (above). The proof's separations hold at every point of it, and with
-them the fills and the completion's candidates keep the drawing at the chosen
-point to the PDK's rules; a hole in them shows only where the chosen point
-stands in the set, which today's preferences may never choose. Of two shapes
-that it takes as one conductor, the proof proves nothing over the set: it checks
-the gap between them at the point that the solve chose, and lacks one there that
-no fill closes ("The lowering fills the gap between two shapes of one net ...").
-That check filters what is drawn; it is no proof. The proof reads the chosen
-point to pick the side on which it proves two other shapes apart too, but the
-bound that it proves there holds at every point, where this check holds at the
-chosen one alone: what it lets through finishes wherever the solve stands, but
-its refusal may still end a lowering under another objective, which is what this
-test finds. It checks there, as alike, where a net's merged metal meets itself
-corner to corner nearer than the space or the least width, as the decks' own
-engine finds it. The proof once held no routed shape apart from its net's metal
-drawn before the routing, a hole that no block's layout showed until a probe
-that offered the completion every relation of every pair drew a Miller OTA size
-variant that `finish` refused ("The lowering fills the gap between two shapes of
-one net ..."). So framework_tests's `<layout>_proof_soundness_test`, a target
-for each picture layout, a block's or a variant's, sharded as its size variants'
-golden test is, draws the layout on each of its PDKs, and each size variant that
-the golden tests draw, with the completion's rule replaced: a request names its
-rule, the IR's or the IR's reversed (`Request.completion`,
-`open_orders::offered`), which the caller's side fills from an attribute of its
-own, `lowered.RULE`, so that the lowering reads its request alone, and which the
-test patches (`unittest.mock.patch.object`). The completion's rule offers every
-relation, none preferred ("Every layout completes its orders in the lowering's
-solve, ..."), so the perturbation is its tie-break's order reversed: a rule
-whose `offered` returns the rule's relations of each pair in reverse, so that
-every choice's tie takes them the other way round, left to right before by line,
-of each the later of the two in the graph's order left of or above the earlier
-first, deterministic as the rule is. A layout that fails so, and draws under the
-rule, fails the test, which compares nothing with a golden file, as the
-perturbation moves layouts. A change to the proof, the fills or the completion
-keeps the test passing; where it fails, the change closes the hole that it
-names. It asks more than soundness: that the perturbed layout draws, its passes
-neither lacking a separation (`Unproven`) nor finding no solution, as well as
-that `finish` accepts it, so that a picture's layout doesn't rest on today's
-preferences to draw at all; its message tells `finish`'s refusal, a hole in the
-proof, the fills or the completion, from the passes', a layout that draws only
-by today's preferences. It checks what `finish` checks, and the width of the
-metal that each lowering draws, which `finish` doesn't read: no shape narrower
-along x or y than its layer's least width where the union of its net's metal on
-the layer holds it in no band as wide (`connectivity.narrow`), as two shapes
-hold a fill between them, a perturbed layout with such metal failing whatever
-the rule draws; the space between the metal that each lowering draws and another
-net's, which `finish` doesn't read either: no shape nearer another net's metal
-than the layout draws two nets' metal apart, on each routing conductor,
-sky130A's li among them, the least, the wide metal's, or on a metal the relaxed
-space where no `least_spaces` statement covers the two (`connectivity.unspaced`,
-layout_library.md, "The layout draws two nets' metal at Ledare's relaxed space,
-..."), alike; and the cuts that each lowering draws, with those drawn before it,
-where the PDK's decks would read them in an array under its space that those
-drawn before alone don't make so, read as the decks read them, not as the
-lowering's stricter rule does (`array_rule::unspaced_arrays`, "Where the
-lowering's cuts make a cluster ..."), alike. `finish` names where one net's
-merged metal meets itself corner to corner as the decks find it
-(`connectivity.notches`), which the test reads with the rest of `finish`. Not
-the rest of DRC: a hole that DRC alone would see, as the wide metal's space
-between one net's shapes, it misses. *Rejected:* the golden tests alone (they
-pin what today's preferences draw, not what the proof allows); DRC on every size
-variant (minutes a variant, and it finds what the drawing breaks, not that the
-proof let it); a parameter of `lower` or `draw` that sets the rule (a public
-option that only a test passes); an environment variable (block code reads
-none); perturbing the objective's terms (they are lexicographic, and a
-reordering would test other objectives, not the proof).
+standing test lowers the blocks' diagram and procedural layouts and their size
+variants with the solve's preferences perturbed, and requires each that draws
+under the order completion's rule to draw and finish so too, and none to draw
+metal that narrow.** The objective and the graph's order pick one point of the
+set that the IR denotes (above). The proof's separations hold at every point of
+it, and with them the fills and the completion's candidates keep the drawing at
+the chosen point to the PDK's rules; a hole in them shows only where the chosen
+point stands in the set, which today's preferences may never choose. Of two
+shapes that it takes as one conductor, the proof proves nothing over the set: it
+checks the gap between them at the point that the solve chose, and lacks one
+there that no fill closes ("The lowering fills the gap between two shapes of one
+net ..."). That check filters what is drawn; it is no proof. The proof reads the
+chosen point to pick the side on which it proves two other shapes apart too, but
+the bound that it proves there holds at every point, where this check holds at
+the chosen one alone: what it lets through finishes wherever the solve stands,
+but its refusal may still end a lowering under another objective, which is what
+this test finds. It checks there, as alike, where a net's merged metal meets
+itself corner to corner nearer than the space or the least width, as the decks'
+own engine finds it. The proof once held no routed shape apart from its net's
+metal drawn before the routing, a hole that no block's layout showed until a
+probe that offered the completion every relation of every pair drew a Miller OTA
+size variant that `finish` refused ("The lowering fills the gap between two
+shapes of one net ..."). So framework_tests's `<layout>_proof_soundness_test`, a
+target for each diagram or procedural layout, a block's or a variant's, sharded
+as its size variants' golden test is, draws the layout on each of its PDKs, and
+each size variant that the golden tests draw, with the completion's rule
+replaced: a request names its rule, the IR's or the IR's reversed
+(`Request.completion`, `open_orders::offered`), which the drawing program fills
+with the IR's (draw/lowering_request.rs), so that the lowering reads its request
+alone, and which the test rewrites on each request's way to the lowering, by a
+stand-in for `lower` in the runfiles (routing/lowering/lower_stand_in.py). The
+completion's rule offers every relation, none preferred ("Every layout completes
+its orders in the lowering's solve, ..."), so the perturbation is its
+tie-break's order reversed: a rule whose `offered` returns the rule's relations
+of each pair in reverse, so that every choice's tie takes them the other way
+round, left to right before by line, of each the later of the two in the graph's
+order left of or above the earlier first, deterministic as the rule is. A layout
+that fails so, and draws under the rule, fails the test, which compares nothing
+with a golden file, as the perturbation moves layouts. A change to the proof,
+the fills or the completion keeps the test passing; where it fails, the change
+closes the hole that it names. It asks more than soundness: that the perturbed
+layout draws, its passes neither lacking a separation (`Unproven`) nor finding
+no solution, as well as that `finish` accepts it, so that a picture's layout
+doesn't rest on today's preferences to draw at all; its message tells `finish`'s
+refusal, a hole in the proof, the fills or the completion, from the passes', a
+layout that draws only by today's preferences. It checks what `finish` checks,
+and the width of the metal that each lowering draws, which `finish` doesn't
+read: no shape narrower along x or y than its layer's least width where the
+union of its net's metal on the layer holds it in no band as wide
+(`connectivity.narrow`), as two shapes hold a fill between them, a perturbed
+layout with such metal failing whatever the rule draws; the space between the
+metal that each lowering draws and another net's, which `finish` doesn't read
+either: no shape nearer another net's metal than the layout draws two nets'
+metal apart, on each routing conductor, sky130A's li among them, the least, the
+wide metal's, or on a metal the relaxed space where no `least_spaces` statement
+covers the two (`connectivity.unspaced`, layout_library.md, "The layout draws
+two nets' metal at Ledare's relaxed space, ..."), alike; and the cuts that each
+lowering draws, with those drawn before it, where the PDK's decks would read
+them in an array under its space that those drawn before alone don't make so,
+read as the decks read them, not as the lowering's stricter rule does
+(`array_rule::unspaced_arrays`, "Where the lowering's cuts make a cluster ..."),
+alike. `finish` names where one net's merged metal meets itself corner to corner
+as the decks find it (`connectivity.notches`), which the test reads with the
+rest of `finish`. Not the rest of DRC: a hole that DRC alone would see, as the
+wide metal's space between one net's shapes, it misses. *Rejected:* the golden
+tests alone (they pin what today's preferences draw, not what the proof allows);
+DRC on every size variant (minutes a variant, and it finds what the drawing
+breaks, not that the proof let it); a parameter of `lower` or `draw` that sets
+the rule (a public option that only a test passes); an environment variable
+(block code reads none); perturbing the objective's terms (they are
+lexicographic, and a reordering would test other objectives, not the proof).
 
 **The IR fixes what is discrete; the lowering chooses what is continuous, and
 the discrete choices that the IR marks open.** Topology, layers, connectivity
@@ -357,138 +358,146 @@ it finishes would depend on the machine's speed and load); no limit (a solve
 that a block's open choices made too large would run until Bazel's timeout
 stopped it, saying nothing of which choices to state).
 
-**The lowering is a pure function from data to data, a program, and its caller
-applies the result to the `Layout`: it reads a request of plain values and
-writes its result, plain values too; where its solve decides the gaps between
-native rows, it returns that decision, the caller places the rows there, and a
-second request draws.** The request is what proposals/done/lowering.md lists ("A
-program on a general IR"): the graph; the statements, by the graph's names; the
-placed geometry and the native rows as data; and the rules, the PDK's
-descriptor, from which the lowering builds its `Tech`, and the schematic's nets
-in their order, its ports' edges and the devices and intents that the statements
-read. The result is the drawing, with what `Layout.finish` checks and the open
-choices' values; or the conflict, its rows naming the graph's objects and their
-statements as fields; or the work limit. The room that a conflict needs is a
-request of its own, the failed one with the orders and the crossings that its
-failure found, which builds again, without a solve, the constraints that the
-room reads. The conflict and the work limit are the program's error values,
-which hold plain values, and at the boundary a failure's message holds them as
-data, by their fields, from which the caller raises them as exceptions of the
-class that the lowering names (`Failure`, "A lowering's failure holds as records
-..."): the `ConstraintError` that the lowering raises holds its conflict and
-what the room's request reads, and the caller raises one of the same class that
-holds the room as a function of that request, called when the room is asked for
-(`passes::room_of`): the solve's own errors hold no room either, so an error
-without one is no state of the lowering's alone. So the input is a stated list,
-which the program reads and every client builds alike. The rows' placement,
-about 9,700 lines, stays the caller's: where the decide pass decides gaps, the
-lowering returns its decision with what its passes found that the drawing reads,
-so that nothing is solved twice (each choice's options and the one taken, the
-gaps, the orders, the arrays' selection, the crossings, the vias that may keep
-one cut and those that statements name), the decide pass's wire length and
-bounded edges' reach at its point, which the drawing reports beside its own, and
-the bounds that the decide pass read before its solve, at the options that it
-took, which the drawing holds as read (`DecidedBounds`): each access's landing's
-by native metal in its lane, with the offsets of the row and the frame that its
-obstacle moves with there, and each via's rooms of its end pads; the sides that
-its solve took of the pads that their rooms bring near other shapes, which the
-drawing holds as statements of them would, choosing none (`SideDecided`); and
-its point, each coordinate of its solve by its variable's name, but the rows'
-and the frames' offsets and the rows' span's, which the offsets and the gaps
-give, and the binaries and the solve's own variables, which the coordinates
-determine (`Decision.point`); the caller places the rows at those gaps, as
-`Layout` does, and asks for the drawing, a second request that holds the first
-whole, the decision and the rows as placed. Its draw pass assembles the
-constraints on the rows as placed, each choice at its decided option, the
-decided orders stated and those bounds and sides held, and draws the decided
-point: it checks the point against every row in exact integers, each choice's
-binary 1 where the coordinates hold its option, each variable of equal
-coverage's places what the coordinates make it, and each of the keep-off's
-crossings of a matched gate's edge, which each pass numbers as it makes them and
-so no decision carries, at its edge, or where its choice takes it, where its
-budget asks of the range that its option leaves it, the option that holds the
-least deep by the budgets' weights; where several alternatives hold, a choice's
-options or a placing's two places, by a complete search: an option dropped that
-an earlier one of its group holds every row as well as, the groups that no row
-joins searched apart, and each group's options tried depth first, a branch
-pruned where a row can't hold whatever the rest take (`Constraints::held`). Past
-2^20 options tried (`MOST_TRIALS`), a limit of the check's, the drawing is
-refused, in words that say that it proves nothing of the point, where a search
-that stopped at a bound and called the point broken would claim that the models
-differ when they don't (the review of !946: thirteen choices of two options
-each, whose valid point is past 4,096 combinations); and then it realizes the
-fills and the cuts and proves the separations, as before; it minimizes nothing,
-breaks no tie and calls the solver for nothing but a proof. A row that the point
-breaks, and a coordinate of its model that the point lacks, is a `Fault` that
-names it: the decide pass's model missed what placing the rows again changed,
-which is mended in the model, never solved around. Where the decide pass leaves
-every row where it stands, the first request's draw pass draws its point so, on
-the same rows. Decided is drawn: every point and every reported value of a
-drawing is the decide pass's, and the drawing reports that pass's point of each
-node beside its own (`Drawn.decided_points`), which the tests hold node by node
-on Ledare's fixtures and the blocks' layouts
+**The lowering is a pure function from data to data, a program, and its caller,
+the drawing program, applies the result to its drawing: it reads a request of
+plain values and writes its result, plain values too; where its solve decides
+the gaps between native rows, it returns that decision, the caller places the
+rows there, and a second request draws.** The request is what
+proposals/done/lowering.md lists ("A program on a general IR"): the graph; the
+statements, by the graph's names; the placed geometry and the native rows as
+data; and the rules, the PDK's descriptor, from which the lowering builds its
+`Tech`, and the schematic's nets in their order, its ports' edges and the
+devices and intents that the statements read. The result is the drawing, with
+what `finish` checks and the open choices' values; or the conflict, its rows
+naming the graph's objects and their statements as fields; or the work limit.
+The room that a conflict needs is a request of its own, the failed one with the
+orders and the crossings that its failure found, which builds again, without a
+solve, the constraints that the room reads. The conflict and the work limit are
+the program's error values, which hold plain values, and at the boundary a
+failure's message holds them as data, by their fields, from which the caller
+reads them as records of the class that the lowering names (`Failure`, "A
+lowering's failure holds as records ..."), and records them, from which a drawer
+in a tool's process raises `DrawingRefused`, the failure rebuilt as an exception
+of that class in its `lowering` (drawers/diagram_drawer.py,
+`messages.error_of_message`): the `ConstraintError` that the lowering raises
+holds its conflict and what the room's request reads, and the caller asks for
+the room by that request, at once where the request lets gaps widen, to choose
+how to report the conflict, else where its words need it (draw/lowering.rs's
+`failed`, `passes::room_of`): the solve's own errors hold no room either, so an
+error without one is no state of the lowering's alone. So the input is a stated
+list, which the program reads and every client builds alike. The rows'
+placement, about 9,700 lines, stays the caller's: where the decide pass decides
+gaps, the lowering returns its decision with what its passes found that the
+drawing reads, so that nothing is solved twice (each choice's options and the
+one taken, the gaps, the orders, the arrays' selection, the crossings, the vias
+that may keep one cut and those that statements name), the decide pass's wire
+length and bounded edges' reach at its point, which the drawing reports beside
+its own, and the bounds that the decide pass read before its solve, at the
+options that it took, which the drawing holds as read (`DecidedBounds`): each
+access's landing's by native metal in its lane, with the offsets of the row and
+the frame that its obstacle moves with there, and each via's rooms of its end
+pads; the sides that its solve took of the pads that their rooms bring near
+other shapes, which the drawing holds as statements of them would, choosing none
+(`SideDecided`); and its point, each coordinate of its solve by its variable's
+name, but the rows' and the frames' offsets and the rows' span's, which the
+offsets and the gaps give, and the binaries and the solve's own variables, which
+the coordinates determine (`Decision.point`); the caller places the rows at
+those gaps (draw/lowering.rs's `again`, by the rows' crate), and asks for the
+drawing, a second request that holds the first whole, the decision and the rows
+as placed. Its draw pass assembles the constraints on the rows as placed, each
+choice at its decided option, the decided orders stated and those bounds and
+sides held, and draws the decided point: it checks the point against every row
+in exact integers, each choice's binary 1 where the coordinates hold its option,
+each variable of equal coverage's places what the coordinates make it, and each
+of the keep-off's crossings of a matched gate's edge, which each pass numbers as
+it makes them and so no decision carries, at its edge, or where its choice takes
+it, where its budget asks of the range that its option leaves it, the option
+that holds the least deep by the budgets' weights; where several alternatives
+hold, a choice's options or a placing's two places, by a complete search: an
+option dropped that an earlier one of its group holds every row as well as, the
+groups that no row joins searched apart, and each group's options tried depth
+first, a branch pruned where a row can't hold whatever the rest take
+(`Constraints::held`). Past 2^20 options tried (`MOST_TRIALS`), a limit of the
+check's, the drawing is refused, in words that say that it proves nothing of the
+point, where a search that stopped at a bound and called the point broken would
+claim that the models differ when they don't (the review of !946: thirteen
+choices of two options each, whose valid point is past 4,096 combinations); and
+then it realizes the fills and the cuts and proves the separations, as before;
+it minimizes nothing, breaks no tie and calls the solver for nothing but a
+proof. A row that the point breaks, and a coordinate of its model that the point
+lacks, is a `Fault` that names it: the decide pass's model missed what placing
+the rows again changed, which is mended in the model, never solved around. Where
+the decide pass leaves every row where it stands, the first request's draw pass
+draws its point so, on the same rows. Decided is drawn: every point and every
+reported value of a drawing is the decide pass's, and the drawing reports that
+pass's point of each node beside its own (`Drawn.decided_points`), which the
+tests hold node by node on Ledare's fixtures and the blocks' layouts
 (proposals/done/lowering_objective.md, "The invariant"). The draw pass holds
 those bounds as the decide pass read them, each landing's moved by as much as
 its obstacle's row and frame moved, rather than reading them again, so that its
 model holds no row that the decide pass's model didn't, but what placing the
 rows again draws ("The lowering's input, the IR and the statements, ..."). The
-transaction is the caller's: it keeps the snapshot that it built the requests
-from (`Layout.snapshot`), places the rows again on it, not in the layout, and
-applies the drawing, the rows and the statements that it staged only once both
-requests succeed, refused where the layout has changed since (`Layout.apply`); a
-drawing that fails leaves the layout as it was, and a trial's result is
-discarded, with nothing to undo. Names are the clients' keys: the lowering
-reports in its result each open choice's value, by the graph's names of what it
-is about, its objective's levels at what it drew, two of them at its decide
-pass's point too, and the CP-SAT work of its passes, and reads nothing from a
-name's spelling; and it states none of them back into a layout file: the
-lowering reports, its clients state, each pinning a choice by the statement that
-lowering.md gives for its kind, in its own form, a block's author in Python,
-Stick's search in a diagram's text, a lockfile's search should
-proposals/done/lowering.md's step 7 come (its step 6). Protobuf messages are the
-boundary (the proposal's step 11). The program reads the PDK's descriptor, the
-schematic's module and the graph as their messages, and decodes the rest into
-records of its own, refusing what they can't hold (the crate `messages`), so
-that its code reads typed values, not the wire's form; the caller's side keeps
+transaction is the caller's: it builds the requests from a snapshot of its
+drawing (draw/lowering.rs's `snapshot`) and applies only a result that drew
+(draw/applied.rs's `applied`), the first request's where it draws; where it
+decides, `again` computes the rows' new placement for the drawing request, apart
+from the drawing, and `applied::placed_again` installs it once that request has
+drawn; a lowering that fails ends the drawing's run before anything of it is
+applied, and a trial is a run of its own, with nothing to undo. Names are the
+clients' keys: the lowering reports in its result each open choice's value, by
+the graph's names of what it is about, its objective's levels at what it drew,
+two of them at its decide pass's point too, and the CP-SAT work of its passes,
+and reads nothing from a name's spelling; and it states none of them back into a
+layout file: the lowering reports, its clients state, each pinning a choice by
+the statement that lowering.md gives for its kind, in its own form, a block's
+author in its diagram or its script, Stick's search in a diagram's text, a
+lockfile's search should proposals/done/lowering.md's step 7 come (its step 6).
+Protobuf messages are the boundary (the proposal's step 11). The program reads
+the PDK's descriptor, the schematic's module and the graph as their messages,
+and decodes the rest into records of its own, refusing what they can't hold (the
+crate `messages`), so that its code reads typed values, not the wire's form; the
+Python that reads the messages, the drawers', the tools' and the tests', keeps
 frozen dataclasses (request.py, results.py), as a message's class isn't hashable
 and the code tells the IR's kinds apart by their types; an order that the
 solve's tie-breaks read, the graph's or the netlist's, a message keeps in a
 repeated field. The program on the messages (`lower`, lower.rs) is the
-lowering's interface for every caller, the layout's own process among them,
-which runs it as a process of its own on each request, the request on its stdin
-and the result on its stdout (`routing/lowered.py`'s `result_of`): a layout runs
-the very program that users run, no extension carries the lowering, so that a
-change to it reruns only what lowers, and an abort of the solver's is the
-caller's error rather than the end of its process
-(proposals/done/lowering_in_rust.md, Decided 13). It reads any of the four
-requests and writes the entry's result or failure, which the caller raises again
-of the class that the lowering raised (`messages.error_of_message`); a request
-that the messages can't carry is malformed, which the caller raises as a
-`LayoutError` in the conversion's words; and a bug's panic writes no result,
-which the caller raises as `ProgramError` (lowering.md, "Lowering a request"). A
-process costs its start, the request's encoding and decoding, the rules built
-from the descriptor and the result's way back: over the full recording's 2,262
-requests, 24 s against the lowering's own 683 s
+lowering's interface for every caller, the drawing program among them, which
+runs it as a process of its own on each request, the request on its stdin and
+the result on its stdout (draw/lowering.rs's `run`): a drawing runs the very
+program that users run, no extension carries the lowering, so that a change to
+it reruns only what lowers, and an abort of the solver's is the caller's error
+rather than the end of its process (proposals/done/lowering_in_rust.md, Decided
+13). It reads any of the four requests and writes the entry's result or failure,
+which the caller says in its words and records of the class that the lowering
+raised (`failed`, draw_failure.proto's `lowering`), and a drawer raises as
+`DrawingRefused`, the failure rebuilt of that class in its `lowering`
+(`messages.error_of_message`); a request that the messages can't carry is
+malformed, which the caller refuses in the conversion's words; and a bug's panic
+writes no result, which the caller reports as a `ProgramError` (lowering.md,
+"Lowering a request"). A process costs its start, the request's encoding and
+decoding, the rules built from the descriptor and the result's way back: over
+the full recording's 2,262 requests, 24 s against the lowering's own 683 s
 (proposals/done/lowering_in_rust.md, step 10b). A change adds nothing that the
 lowering writes outside its result, or reads of its caller but the request: the
 program (`lower`, whose entries are the crate `passes`' `first`, `drawing`,
 `room_of` and `needed_room`) reads no Python of its caller's, and builds its
 `Tech` from the request's PDK descriptor, not the caller's, whose own options
 (`Tech.least_rows`) are the rows' placement's; the caller's side, which builds
-the requests from its snapshot (`request_of`, its rows by `rows_of`), places the
-rows between them, runs the program on each, builds its own types from the
-drawing (`DrawnGraph`, `Routed`) and holds the room's request as a function on
-its error, is `routing/lowered.py`'s (`lower`). *Rejected:* the program's crate
-in the caller's process, a PyO3 extension of its own (`_lowering`, built in
-OR-Tools' configuration as an extension of its own, as `_core` isn't built in it
-and the checks' programs, which carry `_core`, may not carry the lowering: a
-crash of the solver's would end the layout's process, and the process's cost, a
-few per cent of the lowering's time, didn't call for it; it is the fallback were
-that cost to grow); drawing into the `Layout` with an undo for each trial, as
-before step 2 (what a trial leaves behind makes the drawing depend on the trials
-before it, and derived gaps would then draw otherwise than stated, "A gap
-between native rows is pinned, ..."); a copy of the `Layout` for each trial (a
-cell copied a trial, the result still read from a mutable object); the failed
+the requests from its snapshot (draw/lowering_request.rs's `first`, its rows by
+`request_rows`), places the rows between them (`again`), runs the program on
+each (`run`), applies what it drew (draw/applied.rs) and asks for the room's
+request where its failure's words need it (`failed`), is the drawing program's
+(draw/lowering.rs's `lowered`). *Rejected:* the program's crate in the caller's
+process, a PyO3 extension of its own (`_lowering`, built in OR-Tools'
+configuration as an extension of its own, as `_core` isn't built in it and the
+checks' programs, which carry `_core`, may not carry the lowering: a crash of
+the solver's would end the layout's process, and the process's cost, a few per
+cent of the lowering's time, didn't call for it; it is the fallback were that
+cost to grow); drawing into the `Layout` with an undo for each trial, as before
+step 2 (what a trial leaves behind makes the drawing depend on the trials before
+it, and derived gaps would then draw otherwise than stated, "A gap between
+native rows is pinned, ..."); a copy of the `Layout` for each trial (a cell
+copied a trial, the result still read from a mutable object); the failed
 lowering's constraints in a list that the loops pass for it to fill (an output
 parameter); the caller's objects as the input, as step 2 left them (a snapshot
 holds identities, the layout's `Tech` and the rows' declarations, which no other
@@ -542,22 +551,18 @@ the decision carrying the decide pass's constraints (tens of thousands of rows a
 layout, where the point and the choices say the same).
 
 **Reuse a first request's encoding only within its unhooked caller's
-transaction.** `lower_with` retains a private copy of what the normal `first`
-encoded, only for its exact owned `Request`, and the normal `drawing` may reuse
-it while validating every new decision, row, shape and extent. Both public
-entries, the request builder and the encoder must still be their original
-implementations at each stage; hooks keep their fresh conversion path, including
-one installed between stages or during drawing construction. Before dispatch to
-a replaced entry, discard reuse for the rest of the transaction, even when the
-hook restores itself before forwarding; nested calls and previously copied
-contexts cannot re-enable it in their caller. The runner receives a separate
-protobuf, so mutating it cannot poison the retained first. Public direct entries
-and `message_of` still convert freshly, and the scope resets on return, failure
-and nested calls, independently in concurrent contexts. *Rejected:* reuse
-between lowerings (patched statements are new inputs); cache fields in the
-plain-value records; bypassing the public entries (tests intercept them); a
-broad domain fingerprint to accommodate hooks (its traversal consumes most of
-the small encoding saving).
+transaction.** `lower_with`, which kept a copy of what the first request
+encoded, went with routing/lowered.py at step 17, and the drawing program reuses
+no Python encoding: it sends its first request's message again in its drawing
+request (draw/lowering.rs's `drawing_request`). `drawing_with_first`
+(routing/lowering/messages.py) still takes an already validated first message,
+and validates and encodes the drawing's every new field, its decision, rows,
+shapes and extent, so any caller of it keeps that message within the transaction
+that validated it; the public conversions and `message_of` still encode the
+first freshly. *Rejected:* reuse between lowerings (patched statements are new
+inputs); cache fields in the plain-value records; bypassing the public entries
+(tests intercept them); a broad domain fingerprint to accommodate hooks (its
+traversal consumes most of the small encoding saving).
 
 **The routing graph's message (graph.proto, beside graph.py in the IR's library)
 holds each of graph.py's and orders.py's records field for field, in their
@@ -593,16 +598,16 @@ optional bool and a flag for "auto" (two fields for one value).
 oneof of `Stated`'s nineteen kinds, in its order, each field for field, and
 reuses the messages that a block's parameters and a cell already hold with the
 same fields; its conversion (statements_messages.py) refuses on the way back
-what `Layout.state` refuses, in its words.** The kinds that parameters.proto's
-`SingleCuts` and `NoMatchedEnclosures` and cell.proto's `RelaxationStatement`
-and `AllowUnrelatedConductors` hold are those messages, the six relaxations told
-apart by their field of the oneof, as the cell records them; each tuple is a
-repeated field in its order; each word of a fixed set is an enum whose zero is
-UNSPECIFIED: a same metal's coverage, an order's relation, which a side's
-reuses, two cuts' axis and the cut choices' mode; a side's shape, which may be
-None, is an optional field; and `Statements` holds a layout's in the order
-stated. The way back refuses an unset kind, and an enum UNSPECIFIED or of a
-value that the file doesn't know, naming the field, and a statement that
+what the statements' check refuses, in its words.** The kinds that
+parameters.proto's `SingleCuts` and `NoMatchedEnclosures` and cell.proto's
+`RelaxationStatement` and `AllowUnrelatedConductors` hold are those messages,
+the six relaxations told apart by their field of the oneof, as the cell records
+them; each tuple is a repeated field in its order; each word of a fixed set is
+an enum whose zero is UNSPECIFIED: a same metal's coverage, an order's relation,
+which a side's reuses, two cuts' axis and the cut choices' mode; a side's shape,
+which may be None, is an optional field; and `Statements` holds a layout's in
+the order stated. The way back refuses an unset kind, and an enum UNSPECIFIED or
+of a value that the file doesn't know, naming the field, and a statement that
 `stated_problem` refuses, with its words, so that a message holds no statement
 that the API wouldn't take. So a client in either language, Python's records
 through statements_messages.py or Rust through buffa, states what the lowering
@@ -742,18 +747,18 @@ taken as empty, which block code can't reach, as it writes scripts, whose host
 checks each value at its word, and the pictures' private builder,
 pictures/\_design.py, is Ledare's, which ty checks; and in a graph's record or a
 request's object built by hand, a value whose word contradicts its field's
-annotation is refused where the caller's side encodes the request, a
-`LayoutError` in the message's words (routing/lowered.py), which takes away what
-the Python lowering drew of a pin's `native_area="maybe"`, a correspondence's
-free axis "z" and an object's role "wall", and refuses a pair or a landing of
-other than two names, which it refused in other words or raised a bare
-ValueError of, and which block code can't reach, as a script's host refuses such
-a word at its call and the pictures' expansion writes its own through their
-private builder, which ty holds to its annotations; a shape's source that is
-none of cell.proto's `Shape.Source`, refused alike as the request is encoded, in
-the message's words, a restriction of its own, as the field is typed int, which
-the rule of the annotations doesn't cover, and which takes away what the Python
-lowering drew of a pin of such a source; a via whose pads
+annotation is refused where the caller's side encodes the request, in the
+message's words (graph_messages.py's `Unheld`, a ValueError), which takes away
+what the Python lowering drew of a pin's `native_area="maybe"`, a
+correspondence's free axis "z" and an object's role "wall", and refuses a pair
+or a landing of other than two names, which it refused in other words or raised
+a bare ValueError of, and which block code can't reach, as a script's host
+refuses such a word at its call and the pictures' expansion writes its own
+through their private builder, which ty holds to its annotations; a shape's
+source that is none of cell.proto's `Shape.Source`, refused alike as the request
+is encoded, in the message's words, a restriction of its own, as the field is
+typed int, which the rule of the annotations doesn't cover, and which takes away
+what the Python lowering drew of a pin of such a source; a via whose pads
 `devices::primitives::via` could compute past the 64 bits of their area, refused
 before it computes them (the crate `graph_footprints`' `pads_held`), by one
 bound from its stack's largest figures and its cuts' regions that covers every
@@ -955,8 +960,9 @@ and adds notes after them, of the same class with the same records, which the
 lowering's message then refuses as the client's (`messages.failure_of`), as
 Stick's `located` places every failure that names the graph's things ("What
 fails in a diagram is reported at the diagram's places, ..."). So these words
-are one module's, failures.py's, on the caller's side: the lowering's program
-writes the records and none of their words
+are the caller's side's: the drawing program writes them of the records
+(draw/failure_words.rs), and failures.py of a failure decoded in Python, while
+the lowering's program writes the records and none of their words
 ([proposals/done/lowering_in_rust.md](../proposals/done/lowering_in_rust.md),
 "What moves"). A failure's message (lowering.proto's `Failure`) holds these
 records, by their fields, and what stays text with its kind, so that the failure
@@ -1097,29 +1103,29 @@ rows' own shapes and a well's space from the last well below, which the PDK
 gives), each transistor row within its taps' latch-up distance as every step of
 its limit holds it, measured at the rows placed with every gap at that least
 (decisions/rows.md, "As a lowering spreads the rows, ..."), and the gaps that
-the picture's declarations pair equal; the frames' heights free, each frame's
-aligned row level with the first frame's, and every two frames' envelopes at
-least 0 apart, the rules between their shapes, the solve's choices, bounding no
-difference there; and the arrays' gaps between the vias that the selection
-holds, which is the selection's result, so that it reads the problem without
-them. The bounds that statements give, a gap's stated least or its pinned value,
-the larger bound of a pinned gap between frames, a room's, an order's and a
-side's, join the solve only after the discovery, as each transistor row's step
-of its latch-up limit does, a choice of the solve's: so pinning any gap at its
-solved value, or stating `at_least` at it, a room as the solve chose it, an
-order as it took it or a side as it chose it, leaves the problem identical, and
-with it the orders' candidates and the arrays' selection. The minima that the
-PDK gives, placement's with no statement, are the problem's; the bounds that
-statements give, the solve's alone. Whether a shape crosses a matched gate under
-a statement of equal coverage, the solve placing it along the gates, or keeps
-off it (`kept_off`) is read in the discovery problem too, without the arrays'
-gaps, as the arrays' selection reads it, before the bounds that gap statements
-give, so that no statement changes it: a crossing that only pinned gaps prove is
-kept off, as the discovery's gaps, at least the PDK's minima, leave its overlap
-with the gates open. No block has one, as the folded cascode, the one block with
-equal coverage, has free gaps; before step 5's code MR of
-proposals/done/lowering.md, `same_metal_test`'s columns, whose ends stood at
-pins at absolute places over rows whose every gap was pinned, crossed so, and
+the diagram's symmetry statements hold equal; the frames' heights free, each
+frame's aligned row level with the first frame's, and every two frames'
+envelopes at least 0 apart, the rules between their shapes, the solve's choices,
+bounding no difference there; and the arrays' gaps between the vias that the
+selection holds, which is the selection's result, so that it reads the problem
+without them. The bounds that statements give, a gap's stated least or its
+pinned value, the larger bound of a pinned gap between frames, a room's, an
+order's and a side's, join the solve only after the discovery, as each
+transistor row's step of its latch-up limit does, a choice of the solve's: so
+pinning any gap at its solved value, or stating `at_least` at it, a room as the
+solve chose it, an order as it took it or a side as it chose it, leaves the
+problem identical, and with it the orders' candidates and the arrays' selection.
+The minima that the PDK gives, placement's with no statement, are the problem's;
+the bounds that statements give, the solve's alone. Whether a shape crosses a
+matched gate under a statement of equal coverage, the solve placing it along the
+gates, or keeps off it (`kept_off`) is read in the discovery problem too,
+without the arrays' gaps, as the arrays' selection reads it, before the bounds
+that gap statements give, so that no statement changes it: a crossing that only
+pinned gaps prove is kept off, as the discovery's gaps, at least the PDK's
+minima, leave its overlap with the gates open. No block has one, as the folded
+cascode, the one block with equal coverage, has free gaps; before step 5's code
+MR of proposals/done/lowering.md, `same_metal_test`'s columns, whose ends stood
+at pins at absolute places over rows whose every gap was pinned, crossed so, and
 since then they run between pins of the rows, which move with them. In step 5's
 code, each gap of `frame_cases.py`'s TOP, WIDE and LEVEL, between rows and
 between frames, on both PDKs, and of the capacitors fixtures' stacks, pinned
@@ -1679,25 +1685,25 @@ block's Python (no block calls it, and a construction in code is a script).
 ## Native rows and frames
 
 **Expose native rows before authored routing, with explicit spacing.**
-`Layout.place_rows` consumes the existing named `row` and `tap` objects, and
+`place_rows` takes the named `row`s and `tap`s that a layout declares, and
 passive rows, of resistors and of a capacitor (`resistors` and `capacitors`,
 below), top to bottom, with stated transistor orientations. It shared device
 building, native row validation, implant/well construction and the spacing
 calculation with the rows engine (`Layout.rows`, deleted in !230), and never
 completed a routing plan. Public results resolve the original declaration
 objects and expose real terminal windows, supporting metal, active regions,
-envelopes and named bindings. Layout owns finger/dummy registration and
-preserves schematic pair checks, tap reach, dummy placement and normal finish
-checks. A row of resistors is a passive row, the drawing that the device library
-makes of matched resistors (`passives.resistors`), placed among the rows, as a
-row of a capacitor is the drawing that it makes of a capacitor ("A row of a
-capacitor is drawn as `passives.capacitor` draws one, ..."): the passives must
-move with the rows when a lowering's caller places them again ("A gap between
-native rows is pinned, or at least a value, ..."), which placing them again
-refuses once anything else is drawn before the routing (`Snapshot.widened`,
-`Layout._widened`), and their place would otherwise be coordinates in block
-code; as the rows', it is placement's rule. It is
-`resistors("R1 | R2", name="loads", flipped=(...))`, a row string of the
+envelopes and named bindings. The drawing program's state owns finger/dummy
+registration (draw/draw_rows.rs) and preserves schematic pair checks, tap reach,
+dummy placement and normal finish checks. A row of resistors is a passive row,
+the drawing that the device library makes of matched resistors
+(`passives.resistors`), placed among the rows, as a row of a capacitor is the
+drawing that it makes of a capacitor ("A row of a capacitor is drawn as
+`passives.capacitor` draws one, ..."): the passives must move with the rows when
+a lowering's caller places them again ("A gap between native rows is pinned, or
+at least a value, ..."), which placing them again refuses once anything else is
+drawn before the routing (draw/lowering.rs's `again`), and their place would
+otherwise be coordinates in block code; as the rows', it is placement's rule. It
+is `resistors("R1 | R2", name="loads", flipped=(...))`, a row string of the
 schematic's resistors, each named once, `|` a mirrored row's axis, and the
 resistors turned over by name, as `passives.resistors` takes them: one form,
 which the voltage divider's alternate turns need. Its terminals are the rows'
@@ -1705,16 +1711,16 @@ contacts of a kind of their own (`"terminal"`), their windows the terminals'
 metal, and its tap's rail its `rail`; its resistors' strips are
 `NativeRows.strips`. The rows engine took none, and its proto held none. Rows so
 placed are one frame, about one axis; frames of them stand side by side through
-`Layout.place_frames` ("Frames of rows stand side by side, ..."). *Rejected:*
-drawing automatic routes merely to recover placement; allowing groups, stacks or
-completed plans while ignoring their routing directives; duplicating MOS/tap
-geometry in the routing package; registering devices from block code via private
-Layout fields; passives as frames of their own only (the resistor-load
-preamplifier's loads stand on its transistors' axis, as its schematic pairs
-them); the rows engine's `PassiveStack`, whose straight joins and side accesses
-were routing statements in placement, which a picture draws instead;
-`flipped=True` for every resistor of a row (a second form, and a chain turns
-every other one); a field of `row(...)` or `tap(...)` (they were the rows
+`place_rows` given frames ("Frames of rows stand side by side, ...").
+*Rejected:* drawing automatic routes merely to recover placement; allowing
+groups, stacks or completed plans while ignoring their routing directives;
+duplicating MOS/tap geometry in the routing package; registering devices from
+block code via private Layout fields; passives as frames of their own only (the
+resistor-load preamplifier's loads stand on its transistors' axis, as its
+schematic pairs them); the rows engine's `PassiveStack`, whose straight joins
+and side accesses were routing statements in placement, which a picture draws
+instead; `flipped=True` for every resistor of a row (a second form, and a chain
+turns every other one); a field of `row(...)` or `tap(...)` (they were the rows
 engine's plan statements too, whose proto round trip every field had to keep: a
 reason that lapsed with the engine, !230, so that such a field may be
 reconsidered).
@@ -1781,8 +1787,8 @@ bottom plate's capacitance to the substrate would return to the well's net).
 
 **A mirrored row of resistors turns each pair by its nets.** A resistor's two
 ends are either way round in the circuit's symmetry (`symmetry.py`), so which
-end of each of a pair stands at the top, `flipped` says, and `Layout.place_rows`
-checks it against the nets: of a pair that the schematic declares symmetric or
+end of each of a pair stands at the top, `flipped` says, and `place_rows` checks
+it against the nets: of a pair that the schematic declares symmetric or
 mirrored, the two resistors' terminals at mirrored places, the tops and the
 bottoms, are on nets that are each other's mirror images, where they have one
 (`symmetry.partial`: under a symmetry every net, with mirrored pairs those that
@@ -2038,7 +2044,7 @@ on the layout's net that the instance joins the port to, its window the pin's
 metal: a rail where it spans its cell from its left edge to its right in the
 cell's own coordinates, as a tap row's rail drawn to both edges does, and so
 from bottom to top after a quarter turn, else a terminal. A cell leaves open the
-layers that it states (`Layout.leave_open`) and each cut that joins only those
+layers that it states (`leave_open`) and each cut that joins only those
 (`instances::open_layers`), one set for its row's bound and its objects. The
 bound, `row.<name>`, is the box of the row's cells and stands for each conductor
 and cut that a cell of the row doesn't leave open, so that the routing passes
@@ -2081,8 +2087,8 @@ the instances', which the drawing step places from the row's placements
 found among the layout's children by its module's name (layout_library.md, "A
 placed block's cell is the one that its own layout drew, ..."), and moved with
 the rows that a lowering places again. The lowering's own rows hold them all the
-same (`routing.lowered.rows_of`, from the snapshot's `cell_shapes`), each among
-their shapes and owned by its row, so that a pass that moves the rows, the
+same (draw/lowering_request.rs's `request_rows`, from the cells' shapes), each
+among their shapes and owned by its row, so that a pass that moves the rows, the
 single-cut pass's or the decision's, moves a cell's metal with its pins, which a
 native access on a pin, whose window is that metal, needs. Not placed yet, each
 refused where a row states it: a row of cells in frames side by side, whose
@@ -2090,18 +2096,17 @@ facing reads the rows' shapes, and a meet there; a row of cells or a passive row
 between a guard ring's tap rows, an outer ring's of a ring around a ring among
 them, after the row's own source (rows.md, under "What a ring surrounds"). A
 meet that a declarations' message holds reaches the placement's request beside
-the rows in `Layout` too (`Layout.place_declarations`), which Python's
-declarations don't hold, so that the drawing step places a diagram's rows as
-`place_rows` does, byte for byte, and again with the rows that a lowering moves.
-Two cells stand edge to edge where both abut there ("Two cells of a row of cells
-stand edge to edge where both abut there, ..."). A row of cells places a subcell
-of the layout's own stick diagram too, alone in its row (stick_format.md,
-"Subcells"). The request carries each subcell, sorted by name, with its part,
-the cut of the circuit that the front end found, and the Library that its own
-drawing drew (`PlaceRequest.subcells`). The rows' step reads them from
-`stick_declarations`' directory and from the subcells' drawings'
-(`place_rows --subcells`, `--subcell-cells`), and `Layout` from what it is given
-(`Layout(..., subcells=...)`, `diagram.subcells`). The two send one request,
+the rows in the drawing program too (draw/draw_rows.rs), so that it places a
+diagram's rows as `place_rows` does, byte for byte, and again with the rows that
+a lowering moves. Two cells stand edge to edge where both abut there ("Two cells
+of a row of cells stand edge to edge where both abut there, ..."). A row of
+cells places a subcell of the layout's own stick diagram too, alone in its row
+(stick_format.md, "Subcells"). The request carries each subcell, sorted by name,
+with its part, the cut of the circuit that the front end found, and the Library
+that its own drawing drew (`PlaceRequest.subcells`). The rows' step reads them
+from `stick_declarations`' directory and from the subcells' drawings'
+(`place_rows --subcells`, `--subcell-cells`), and the drawing program from what
+it is given (`draw --subcells`, `--subcell-cells`). The two send one request,
 byte for byte, where they list the children's cells in one order; in another,
 the request's bytes differ but the rows' don't, as the placement finds each
 child's cells by its top and the seams and indices follow the placed rows, and
@@ -2109,26 +2114,26 @@ the rows' bytes are what the drawing step holds to `place_rows`' (the drawing
 program's draw_rows.rs), so neither canonicalizes the order. A subcell with an
 axis of its own, or one that draws a member of a pair of the schematic's, stands
 alone in its row, refused among other cells before the placement, by the rows'
-crate and by `Layout` (`instances::Subcell::alone`): the row's centring would
-move its own axis off the row's, or decide silently its place against the
-block's axis, on which the pair's symmetry rests, where its pair's other member
-another cut draws. Any other stands among a row's cells as a child block's cell
-does, as a script's array of subcells does (procedural_layouts.md, "Subcells");
-a diagram's front end still places a subcell alone in its row, whatever it
-draws. One that draws both members of a pair has an axis, as the cut rules hold
-it, so "draws no member of a pair" adds the subcell that draws one member alone,
-which the cut rules refuse too, a pair split between two cuts: the rows' crate
-holds it of the parts that it is given, whichever front end found them.
-*Rejected:* the rule kept for every subcell (an array of a script's subcells, a
-DAC's bits, side by side, would need a row each); lifted for a subcell that
-draws no pair, both members (one member's place against the block's axis, on
-which its pair's symmetry rests, would be the centring's). The placement places
-a subcell as an instance of its part's name, whose cell is its Library's top,
-named as no module is, its ports each joined to the layout's net of its name,
-and reads its cell as transparent: each net of its shapes is the layout's own,
-unprefixed; a block that it places stands at its own path, `X1/n`, as it would
-were the layout to place it, through a module of the part's instances joined as
-the circuit joins them; and its pins are of the nets that cross its cut alone
+crate (`instances::Subcell::alone`): the row's centring would move its own axis
+off the row's, or decide silently its place against the block's axis, on which
+the pair's symmetry rests, where its pair's other member another cut draws. Any
+other stands among a row's cells as a child block's cell does, as a script's
+array of subcells does (procedural_layouts.md, "Subcells"); a diagram's front
+end still places a subcell alone in its row, whatever it draws. One that draws
+both members of a pair has an axis, as the cut rules hold it, so "draws no
+member of a pair" adds the subcell that draws one member alone, which the cut
+rules refuse too, a pair split between two cuts: the rows' crate holds it of the
+parts that it is given, whichever front end found them. *Rejected:* the rule
+kept for every subcell (an array of a script's subcells, a DAC's bits, side by
+side, would need a row each); lifted for a subcell that draws no pair, both
+members (one member's place against the block's axis, on which its pair's
+symmetry rests, would be the centring's). The placement places a subcell as an
+instance of its part's name, whose cell is its Library's top, named as no module
+is, its ports each joined to the layout's net of its name, and reads its cell as
+transparent: each net of its shapes is the layout's own, unprefixed; a block
+that it places stands at its own path, `X1/n`, as it would were the layout to
+place it, through a module of the part's instances joined as the circuit joins
+them; and its pins are of the nets that cross its cut alone
 (`messages::subcells_of`, `instances::own`). It stands on its own axis, its x =
 0, where its part has one, its rows' real one, as a block's cell does where its
 module declares pairs. Turned a quarter, it stands as a child block's cell does:
@@ -2212,17 +2217,17 @@ one of its own MOSFET's terminals would be taken for that MOSFET. The rows' step
 already reads each placed cell and its module at every depth, and names its
 nets. So beside `Object.cells` it gives placed.proto's `Rows.matched_groups` and
 `Rows.placed_channels` (rows/matched.rs, read as `instances::own` flattens each
-cell), which the lowering's request carries (`routing.lowered.rows_of`,
-rows_messages.py and .rs). It reads the blocks that `Object.cells` reserves: the
-block that a row places and every block inside it, and the blocks that a
-subcell's cell places, at their own paths, never the subcell's own drawing,
-whose devices are the layout's and whose gates the block's lowering finds among
-its own shapes already. A group is recorded where its block's module states it,
-asks for no unrelated conductors or for equal metal coverage, and has two MOSFET
-members or more, as the lowering holds a leaf's (`intent_groups`); groups are
-module-local, so none spans a child's boundary. Its name is the matching test's,
-"XC:M1/M2", and its members are all of it by their paths, as a waiver names a
-group whole. Each MOSFET member gives:
+cell), which the lowering's request carries (draw/lowering_request.rs's
+`request_rows`, rows_messages.rs). It reads the blocks that `Object.cells`
+reserves: the block that a row places and every block inside it, and the blocks
+that a subcell's cell places, at their own paths, never the subcell's own
+drawing, whose devices are the layout's and whose gates the block's lowering
+finds among its own shapes already. A group is recorded where its block's module
+states it, asks for no unrelated conductors or for equal metal coverage, and has
+two MOSFET members or more, as the lowering holds a leaf's (`intent_groups`);
+groups are module-local, so none spans a child's boundary. Its name is the
+matching test's, "XC:M1/M2", and its members are all of it by their paths, as a
+waiver names a group whole. Each MOSFET member gives:
 
 - its terminals' nets in the layout's names, as the matching test measures a
   placed group (`Nets`): a parent only joins a child's nets, so a conductor
@@ -2298,17 +2303,17 @@ one layer, the PDK's fill exclusion and its stated fill exclusions (gf180mcuD's
 NDMY and PMNDMY, sky130A's waffle drops), each within the areas that its cell
 states, the shapes of the PDK's first stated fill exclusion, as
 `fill_exclusion.stated_areas` reads a placed block's, side by side and one above
-the other (`instances::fill_tags`, `beside_cells`, `Cells::fills`):
-`Layout.exclude_fill` draws the PDK's fill exclusions over the box of each
-cluster of a statement's members' stated areas, an area or a cluster joining
-another whose box stands nearer than the fill exclusion's space
-(layout_library.md, "A block states where the foundry's fill is kept out, ..."),
-so that two such markers nearer than the space have their areas nearer too, of
-one cluster, and the statement draws its box, which covers both. `finish` checks
-the fill exclusion's space on every shape of it that the cell and its blocks
-draw, merged, notches included, so that a break of DE.4 among them is refused
-before its DRC; a block drawn elsewhere, an external GDS, is left to DRC at
-sign-off (`fill_exclusion.crowded`; layout_library.md, "A block states where the
+the other (`instances::fill_tags`, `beside_cells`, `Cells::fills`): An
+`exclude_fill` draws the PDK's fill exclusions over the box of each cluster of a
+statement's members' stated areas, an area or a cluster joining another whose
+box stands nearer than the fill exclusion's space (layout_library.md, "A block
+states where the foundry's fill is kept out, ..."), so that two such markers
+nearer than the space have their areas nearer too, of one cluster, and the
+statement draws its box, which covers both. `finish` checks the fill exclusion's
+space on every shape of it that the cell and its blocks draw, merged, notches
+included, so that a break of DE.4 among them is refused before its DRC; a block
+drawn elsewhere, an external GDS, is left to DRC at sign-off
+(`fill_exclusion.crowded`; layout_library.md, "A block states where the
 foundry's fill is kept out, ..."). The placement waives the space only where it
 shows the layer keeps it, never nearer, though sometimes further than it need:
 side by side, a cell's markers keep the space from that box over the cells
@@ -2545,36 +2550,36 @@ shape of the two rows keeps its space, so that
 `exact_gap(comparator, arrays, 0)` can hold, and the meet's own check reads the
 same metal, so that a pin's conductor that stops short of the seam, as a bar on
 its stem under the other row's wider metal, is refused there for its notch. A
-meet has no Python of its own: only a diagram states one, and
-`Layout.place_declarations` sends a message's meets to the placement's request
-beside its rows, as `place_rows` does, so that the drawing step places a
-diagram's rows as the build's step does, and again with the rows that a lowering
-moves. *Rejected:* `aligned` (Stick joins only what is written, and the pins
-join by touching: proposals/done/stick_hierarchy.md, "The DAC comparator"); a
-meet that moves `a` too, or both rows towards each other (one row stands first,
-which the meet names); the pins' edges aligned rather than their middles (an
-input pin and an array's column of other widths stand centred, as the Python
-placed them); a move rounded to the grid (a mirrored row's two meets could round
-apart, the pins off each other's middles); the gap implied by a meet (the
-diagram states each gap, `exact_gap`, which the refusal asks for); a meet
-checked only once drawn (the drawing step checks the drawn pins too, but the
-placement refuses before a solve, with the meet's source); the exception for the
-metal within a pin's window alone, the rest of its shapes and of its conductor
-keeping their space (a line that its cell widened beside its pin under G13
-parted the DAC comparator's rows on gf180mcuD, 310 nm apart); the CDAC drawing
-its pin as wide as its widened line (every child whose lowering widens a pin's
-line, or draws its net's metal on it, would have to, and the pin is what the
-child states, before its lowering widens it); the exception for every shape that
-a pin overlaps with no check of its notch (a bar on a pin's stem that stops
-short of the seam, facing wider metal of the other row, would leave a notch
-under the space: the review of !907 found one of 200 nm against gf180mcuD's
-280); each pair of rectangles taken alone (it refused a legal meet whose m2 and
-m3 pins joined but stood 50 nm apart across the layers, and a rectangle within a
-pin that another covers, stopping short of the seam: the re-check of !907); a
-piece of the merged metal joined, or a space apart, alone (a column that joins,
-a bar beside it stopping short of the seam, leaves a notch within one piece); a
-closing of the merged metal by a square of the space (a square slips past a
-diagonal gap, which the decks' Euclidean checks find).
+meet has no Python of its own: only a diagram states one, and the drawing
+program sends a message's meets to the placement's request beside its rows, as
+`place_rows` does, so that the drawing step places a diagram's rows as the
+build's step does, and again with the rows that a lowering moves. *Rejected:*
+`aligned` (Stick joins only what is written, and the pins join by touching:
+proposals/done/stick_hierarchy.md, "The DAC comparator"); a meet that moves `a`
+too, or both rows towards each other (one row stands first, which the meet
+names); the pins' edges aligned rather than their middles (an input pin and an
+array's column of other widths stand centred, as the Python placed them); a move
+rounded to the grid (a mirrored row's two meets could round apart, the pins off
+each other's middles); the gap implied by a meet (the diagram states each gap,
+`exact_gap`, which the refusal asks for); a meet checked only once drawn (the
+drawing step checks the drawn pins too, but the placement refuses before a
+solve, with the meet's source); the exception for the metal within a pin's
+window alone, the rest of its shapes and of its conductor keeping their space (a
+line that its cell widened beside its pin under G13 parted the DAC comparator's
+rows on gf180mcuD, 310 nm apart); the CDAC drawing its pin as wide as its
+widened line (every child whose lowering widens a pin's line, or draws its net's
+metal on it, would have to, and the pin is what the child states, before its
+lowering widens it); the exception for every shape that a pin overlaps with no
+check of its notch (a bar on a pin's stem that stops short of the seam, facing
+wider metal of the other row, would leave a notch under the space: the review of
+!907 found one of 200 nm against gf180mcuD's 280); each pair of rectangles taken
+alone (it refused a legal meet whose m2 and m3 pins joined but stood 50 nm apart
+across the layers, and a rectangle within a pin that another covers, stopping
+short of the seam: the re-check of !907); a piece of the merged metal joined, or
+a space apart, alone (a column that joins, a bar beside it stopping short of the
+seam, leaves a notch within one piece); a closing of the merged metal by a
+square of the space (a square slips past a diagonal gap, which the decks'
+Euclidean checks find).
 
 **A row of cells stacks by the rules between its cells' shapes and the other
 rows' where they face, each pair at least the seam's largest space between their
@@ -2794,10 +2799,10 @@ trusts a Library's `abutting`, which `finish` checked for every cell that Ledare
 draws; a cell drawn elsewhere is its supplier's promise. Two abutting cells keep
 no rule between them: their margins keep the rest of their shapes apart, and
 their exempt metal meets the other's, aligned edge for edge, as the placement
-holds it; and `Layout.finish`'s check of shorts and opens refuses two nets that
-meet at a seam and a net that a rail was to join but doesn't, as of two
-StrongARMs reflected so that their input pins align, of different nets, which
-the placement's matching already keeps apart. Two inverters of the inverter's
+holds it; and `finish`'s check of shorts and opens refuses two nets that meet at
+a seam and a net that a rail was to join but doesn't, as of two StrongARMs
+reflected so that their input pins align, of different nets, which the
+placement's matching already keeps apart. Two inverters of the inverter's
 diagram, whose `abut("left", "right")` the cells record, of one size, stand edge
 to edge in a row of cells, their ground and supply rails meeting on their nets
 and nothing of two nets touching; the buffer's own two, of two heights, by the
@@ -2866,114 +2871,117 @@ each gap as placed holds, more than asked, never less).
 **Frames of rows stand side by side, each placed as one frame's rows, aligned at
 their top or bottom rows or at named rows' rails, each as near the frames before
 it as the rules allow, but at least the gap stated from the one before.**
-`Layout.place_frames(*frames, gaps=[...], align=...)` takes
-`frame(name, *rows, gaps=...)`, rows as `place_rows` takes them, and places each
-frame as `place_rows` places its rows, about an axis of its own; rows' names are
-unique across the frames, as a picture names them. `align`, `"top"`, `"bottom"`
-or a row of each frame, left to right, has no default: native placement takes
-what it places stated ("Expose native rows before authored routing, with
-explicit spacing"), and none is the natural one (the Miller OTA's frames aligned
-at their tops on gf180mcuD, proposals/done/composition.md's decision 3, and at
-its three bottom rails since !268, each frame then as tall as its own routing
-needs; at its ground rail and its resistor's tap's on sky130A). Named rows, each
-a tap row or a resistor row with its tap, stand with their rails' middles level,
-so that a run along one line joins them: aligned at their bottoms, a resistor's
-rail stands above a tap row's (150 nm on gf180mcuD, 50 on sky130A), as its
-envelope holds its tap's implant. The first frame stands where `place_rows`
-would put its rows, its axis at x = 0 and its bottom row's diffusion from y = 0,
-from which stated pins count. Each frame stands as near the frames before it as
-the rules between their shapes allow: by `spacing.clearance`, as a row of cells
-places blocks, implants and wells among them; by a passive row's drawing's
-clearance from its envelope, as the rows above and below it keep it: a
-resistor's by every shape of the other frame ("A row of resistors is centred on
-the axis, ..."), a capacitor's by its shapes on the capacitor's bottom plate's
-layer alone ("A row of a capacitor, or of its units, keeps its plate's space
-..."); and with n+ and p+ implants apart, which no rule spaces but which mustn't
-overlap, as a frame starts at the one before's envelope, which leaves the rows'
-implants out, where `Layout.side_by_side` started a block at the box of those
-before it (defensive: it sets no frame's place in `frame_cases.py`'s frames or
-in the Miller OTA's, the only block of the 59 with frames, on either PDK,
-facing.rs's `IMPLANTS`). These rules between the frames' shapes are what the one
-solve keeps between the frames at the heights that it gives them ("Frames side
-by side are placed in the one solve, ..."). But it stands at least the stated
-gap from the one before, between their envelopes, the boxes of their rows',
-which is stated as a gap between rows is: `auto` (normally, and where none are
-stated), `at_least(n)`, which a lowering widens, or a number of nm, pinned ("A
-gap between native rows is pinned, or at least a value, ..."). `finish` finds
-each frame's rows among its own shapes, as their diffusion's bands overlap
-across frames, and a `clear` keeps rows of one frame clear. `frame_cases.py`'s
-three cases, three frames each, aligned at their tops and at their bottoms, and
-PAIRS pass DRC and LVS on both PDKs, at the gaps that the lowering derives and
-at the pinned ones that proposals/done/composition.md's step 5 stated.
-*Rejected:* another name than proposals/done/composition.md's `frame` for the
-declaration, which its section 1 left open: `stack`, `column` and `group` were
-the rows engine's or are a picture's already, and `frame` clashed with no name
-that `layout.py` exported, as `capacitor` did in step 4, only with the rows
-engine's `frames.py`, whose frames were the same idea, stacks side by side, and
-which step 9 deleted; one frame through `place_frames` (it is `place_rows`); a
-default alignment; the gaps between frames as the rows engine's `Corridor`
-lanes, counted before the routing (the picture states what stands in a gap);
-alignment by the frames' drawn extents, routing included, as `Beside` aligned
-them (the routing comes after placement); named rows aligned at their envelopes
-(a resistor row's holds the implant, not the rail) or rows without a rail
-(nothing to join), or the names in any order (each names one frame's row, left
-to right, as the gaps do); a rail drawn taller to meet another's middle
-(`rail_widths`, a number for one PDK's implant); frames apart by their
-envelopes' clearance alone (they would stand apart by their widest rows' wells
-wherever any of their rows face).
+`place_rows` given frames (a script's
+`place_rows([...], gaps = [...], align = ...)`, a diagram's frames;
+rows/native.rs's `place_frames`) takes `frame(name, rows, gaps = [...])`, rows
+as it takes them alone, and places each frame as it places rows, about an axis
+of its own; rows' names are unique across the frames, as a picture names them.
+`align`, `"top"`, `"bottom"` or a row of each frame, left to right, has no
+default: native placement takes what it places stated ("Expose native rows
+before authored routing, with explicit spacing"), and none is the natural one
+(the Miller OTA's frames aligned at their tops on gf180mcuD,
+proposals/done/composition.md's decision 3, and at its three bottom rails since
+!268, each frame then as tall as its own routing needs; at its ground rail and
+its resistor's tap's on sky130A). Named rows, each a tap row or a resistor row
+with its tap, stand with their rails' middles level, so that a run along one
+line joins them: aligned at their bottoms, a resistor's rail stands above a tap
+row's (150 nm on gf180mcuD, 50 on sky130A), as its envelope holds its tap's
+implant. The first frame stands where `place_rows` would put its rows, its axis
+at x = 0 and its bottom row's diffusion from y = 0, from which stated pins
+count. Each frame stands as near the frames before it as the rules between their
+shapes allow: by `spacing.clearance`, as a row of cells places blocks, implants
+and wells among them; by a passive row's drawing's clearance from its envelope,
+as the rows above and below it keep it: a resistor's by every shape of the other
+frame ("A row of resistors is centred on the axis, ..."), a capacitor's by its
+shapes on the capacitor's bottom plate's layer alone ("A row of a capacitor, or
+of its units, keeps its plate's space ..."); and with n+ and p+ implants apart,
+which no rule spaces but which mustn't overlap, as a frame starts at the one
+before's envelope, which leaves the rows' implants out, where
+`Layout.side_by_side` started a block at the box of those before it (defensive:
+it sets no frame's place in `frame_cases.py`'s frames or in the Miller OTA's,
+the only block of the 59 with frames, on either PDK, facing.rs's `IMPLANTS`).
+These rules between the frames' shapes are what the one solve keeps between the
+frames at the heights that it gives them ("Frames side by side are placed in the
+one solve, ..."). But it stands at least the stated gap from the one before,
+between their envelopes, the boxes of their rows', which is stated as a gap
+between rows is: `auto` (normally, and where none are stated), `at_least(n)`,
+which a lowering widens, or a number of nm, pinned ("A gap between native rows
+is pinned, or at least a value, ..."). `finish` finds each frame's rows among
+its own shapes, as their diffusion's bands overlap across frames, and a `clear`
+keeps rows of one frame clear. `frame_cases.py`'s three cases, three frames
+each, aligned at their tops and at their bottoms, and PAIRS pass DRC and LVS on
+both PDKs, at the gaps that the lowering derives and at the pinned ones that
+proposals/done/composition.md's step 5 stated. *Rejected:* another name than
+proposals/done/composition.md's `frame` for the declaration, which its section 1
+left open: `stack`, `column` and `group` were the rows engine's or are a
+picture's already, and `frame` clashed with no name that `layout.py` exported,
+as `capacitor` did in step 4, only with the rows engine's `frames.py`, whose
+frames were the same idea, stacks side by side, and which step 9 deleted; one
+frame through `place_frames` (it is `place_rows`); a default alignment; the gaps
+between frames as the rows engine's `Corridor` lanes, counted before the routing
+(the picture states what stands in a gap); alignment by the frames' drawn
+extents, routing included, as `Beside` aligned them (the routing comes after
+placement); named rows aligned at their envelopes (a resistor row's holds the
+implant, not the rail) or rows without a rail (nothing to join), or the names in
+any order (each names one frame's row, left to right, as the gaps do); a rail
+drawn taller to meet another's middle (`rail_widths`, a number for one PDK's
+implant); frames apart by their envelopes' clearance alone (they would stand
+apart by their widest rows' wells wherever any of their rows face).
 
 **A gap between native rows is pinned, or at least a value, which the lowering
-widens to the room that the routing needs, `draw` holding it equal to its images
-under the picture's symmetry; normally `auto`.** A gap list specifies, between
-adjacent rows top to bottom, `auto` (`at_least(0)`) or `at_least(n)`, which the
-lowering widens where its constraints need room, or a number of nm, pinned (the
-rows that far apart, or as far as the PDK's clearances ask, which the routing
-can't change). Omitted, every gap is `auto`, the normal form: a block states a
-gap only where something other than its routing sets it, as a least (`at_least`)
-where that is a least, else pinned, with the reason beside it. The gaps that the
-layout lets widen are variables of the lowering's one solve, each at least as
-placed, the pinned held as placed, each nm of them weighed in the objective's
-lengths, K times the cell's box's height and width with the wire length ("The
-lowering's objective is lexicographic: ..."): its decide pass solves them with
-the vias' rooms and the orders, and its draw pass lowers once on the rows placed
-again there, every row's order and x kept, every choice as decided; applying its
-result places them so in the layout (`Layout.apply`). The lowering's caller
-places them again, on its snapshot of the layout (`Snapshot.widened`), between
-two requests: the first returns the decide pass's decision, and the drawing
-request draws on the rows as placed ("The lowering is a pure function from data
-to data, ..."). Pinned rows take the same way: the gaps, the rooms and the
-orders that a layout derived, stated, draw the same layout, as
-`derived_gaps_test` holds Ledare's picture fixtures and, in framework_tests, the
-blocks' layouts to (each drawn again with what it derived stated: the gaps
-pinned, `two_cuts` and `single_cuts` at the rooms, `order` at the orders that
-the solve took). Where the constraints can't hold at any gaps that the layout
-lets widen, the error's room says which pinned gap needs room ("A lowering that
-can't hold on native rows says what room between them it needs"). Gaps that the
-picture's declarations keep each other's images (a `mirror_y` or `half_turn`
-that pairs points, `_gaps_together`) are held equal in the solve and in its
-errors' rooms, so that the rows stand as their images do: `draw` states each set
-of them of the layout ("Gaps held equal are a statement by the rows' names,
-..."), which the lowering reads. Without them it holds the points that the
-correspondences pair, but a row that no pair's place fixes stands where its
-tie-break puts it, each row as low as it can be, so its gaps can be one side's:
-the current DAC's array on GF180MCU, with ground's landings two cuts, came to
-745 against 625 nm and 995 against 1115 nm either side of its middle, its tap
-rows off their images and its sources' rows not; and where a matched group's
-rows are so free, its centroids move apart, though the check passes it as its
-gaps are images ("A group in several rows across a derived gap ...":
-`image_gaps_test.py`'s, 642.5 nm apart on GF180MCU). Before it first lowers,
-`draw` places each set equal (`_held_images`): the rules or an author's
-`at_least` can place images apart, and where the routing fits there no room
-would even them (`PlacedImagesTest`). Each gap of a set that the layout lets
+widens to the room that the routing needs, holding it equal to its images under
+the diagram's symmetry, which Stick's expansion states alike; normally `auto`.**
+A gap list specifies, between adjacent rows top to bottom, `auto`
+(`at_least(0)`) or `at_least(n)`, which the lowering widens where its
+constraints need room, or a number of nm, pinned (the rows that far apart, or as
+far as the PDK's clearances ask, which the routing can't change). Omitted, every
+gap is `auto`, the normal form: a block states a gap only where something other
+than its routing sets it, as a least (`at_least`) where that is a least, else
+pinned, with the reason beside it. The gaps that the layout lets widen are
+variables of the lowering's one solve, each at least as placed, the pinned held
+as placed, each nm of them weighed in the objective's lengths, K times the
+cell's box's height and width with the wire length ("The lowering's objective is
+lexicographic: ..."): its decide pass solves them with the vias' rooms and the
+orders, and its draw pass lowers once on the rows placed again there, every
+row's order and x kept, every choice as decided; applying its result places them
+so in the drawing (draw/applied.rs). The lowering's caller, the drawing program,
+places them again between two requests (draw/lowering.rs's `again`), and
+installs them once the second has drawn (`applied::placed_again`): the first
+returns the decide pass's decision, and the drawing request draws on the rows as
+placed ("The lowering is a pure function from data to data, ..."). Pinned rows
+take the same way: the gaps, the rooms and the orders that a layout derived,
+stated, draw the same layout, as `derived_gaps_test` holds Ledare's picture
+fixtures and, in framework_tests, the blocks' layouts to (each drawn again with
+what it derived stated: the gaps pinned, `two_cuts` and `single_cuts` at the
+rooms, `order` at the orders that the solve took). Where the constraints can't
+hold at any gaps that the layout lets widen, the error's room says which pinned
+gap needs room ("A lowering that can't hold on native rows says what room
+between them it needs"). Gaps that the picture's declarations keep each other's
+images (a `mirror_y` or `half_turn` that pairs points, the expansion's
+`gaps::together`) are held equal in the solve and in its errors' rooms, so that
+the rows stand as their images do: Stick's expansion states each set of them
+(`alike`, "Gaps held equal are a statement by the rows' names, ..."), which the
+lowering reads. Without them it holds the points that the correspondences pair,
+but a row that no pair's place fixes stands where its tie-break puts it, each
+row as low as it can be, so its gaps can be one side's: the current DAC's array
+on GF180MCU, with ground's landings two cuts, came to 745 against 625 nm and 995
+against 1115 nm either side of its middle, its tap rows off their images and its
+sources' rows not; and where a matched group's rows are so free, its centroids
+move apart, though the check passes it as its gaps are images ("A group in
+several rows across a derived gap ...": `image_gaps_test.py`'s, 642.5 nm apart
+on GF180MCU). Before it first lowered, the pictures' `draw` placed each set
+equal, until the pictures went (proposals/done/stick_blocks.md, step 7h): the
+rules or an author's `at_least` could place images apart, and where the routing
+fit there no room would have evened them. Each gap of a set that the layout lets
 widen stands as wide as the widest of the set, or, where the layout pins one, as
 the pinned one is placed, which then holds the others: the room holds them so,
 so that where one needs more no room fits, and the error notes which gaps it
-holds to a pinned one, to let both widen (`PinnedImageTest`). `draw` refuses a
-set whose pinned gaps are placed at different widths, and a gap that the layout
-lets widen which the rules or the author's `at_least` place wider than its
-pinned image, as neither can stand as its images do. No declaration pairs gaps
-between frames, as `expand` refuses symmetry across frames. An `auto` gap is as
-narrow as is worth it, not as narrow as it goes: of the gaps at which the
+holds to a pinned one, to let both widen. Stick's expansion refuses a set whose
+pinned gaps are placed at different widths (`check_pinned`), and a gap that the
+layout lets widen which the rules or the author's `at_least` place wider than
+its pinned image, as neither can stand as its images do. No declaration pairs
+gaps between frames, as `expand` refuses symmetry across frames. An `auto` gap
+is as narrow as is worth it, not as narrow as it goes: of the gaps at which the
 routing holds with the fewest connections by one cut and line ends, those of the
 least lengths, so that a gap grows only where each nm of it buys K nm of wire,
 as the solve proves them. A construction fails where no gaps fit, or only gaps
@@ -2981,10 +2989,11 @@ that the layout pins, saying what can't hold whatever the gaps or which pinned
 gap needs room. A number stays pinned, as it was, so that a sweep's variant of
 gaps that don't fit fails, saying what room it needs, rather than drawing as
 another under its name. Nothing drawn before the routing is left behind: the
-layout refuses to place the rows again then, and the lowering refuses the rows
-as they stood before they were placed again (`DrawnGraph.native`,
-`layout.native_rows` give them as drawn). Tap rails span native diffusion. Where
-frames of rows stand side by side (`Layout.place_frames`), each frame's gaps
+drawing program refuses to place the rows again then (`again`), and the lowering
+refuses the rows as they stood before they were placed again
+(`draw --lowered-rows` writes them as drawn, and `draw --lowered` their
+placement in the drawing's state). Tap rails span native diffusion. Where frames
+of rows stand side by side (`place_rows` given frames), each frame's gaps
 between its rows are its own, stated so, and the gaps between the frames are
 stated alike, every one `auto` where none are stated; the one solve decides
 those that the layout lets widen, with the frames' offsets across, and every
@@ -4094,14 +4103,14 @@ order on its own. The room finds the completion's relations by building the
 single-cut pass's constraints on through its completion (`Opened.held`), and
 builds them again, stopped before the completion, with those orders, so that it
 holds none of the completion's choices. The constraints that the room of frames
-side by side builds again on the rows as placed, and `lowered.room`'s, state
-them among the graph's orders, as the draw pass does (`built`). A stated order
-that holds the routing between two rows is as much the room's as the graph's own
-order there, and the draw pass's proof is the one that counts. *Rejected:* a
-room without them, as every room's single-cut pass built it once every lowering
-completed, raising `Built` before the completion that would state them (where
-the graph's order gave the least gaps, the same order stated said that no gaps
-would do: draw/lowering_cases' room_of_tests.rs's
+side by side builds again on the rows as placed, and a failed lowering's room's
+(`passes::room_of`), state them among the graph's orders, as the draw pass does
+(`built`). A stated order that holds the routing between two rows is as much the
+room's as the graph's own order there, and the draw pass's proof is the one that
+counts. *Rejected:* a room without them, as every room's single-cut pass built
+it once every lowering completed, raising `Built` before the completion that
+would state them (where the graph's order gave the least gaps, the same order
+stated said that no gaps would do: draw/lowering_cases' room_of_tests.rs's
 `the_room_holds_the_orders_that_the_layout_states`); each stated order on its
 own (one that the completion holds by its own relation would keep a wire's ends'
 pads apart too, which the drawing doesn't: the room said that no gaps would do
@@ -4280,29 +4289,29 @@ saying whether to complete: the lowering completes in the passes that decide,
 the first request's single-cut and decide passes, and its draw pass draws the
 orders that they took, while the discovery of a matched band's crossings and the
 constraints built again without a solve (`built`), which the room of frames side
-by side and `lowered.room` read, complete none. The room's single-cut pass is
-completing, as the first request's is: it builds its constraints on through its
-completion, to find the orders by which its solve would hold the orders that the
-layout states, and builds them again, stopped before the completion (`Built`),
-with each stated as the draw pass holds it ("A lowering that can't hold on
-native rows says ..."). Two drawn objects that no order relates, whose shapes
-are on layers that the rules keep apart and that the differences prove apart on
-none of their four sides, are an order's candidates (`order_candidates`, a
-structure pass before the solve, a choice via's pad at one cut about its point).
-A shape drawn before the routing that no placed object holds is no candidate's
-(`graph_order::UNHELD`): an order names objects, so none can keep such a shape
-apart, and its pair's lack stays the proof's. That name, "existing geometry", is
-the lowering's own, and it refuses a graph whose node or segment, or an object,
-is named so: the owners of shapes, of lacks and of the cuts that an array holds
-apart are names, one namespace with it, so an item named so would be taken for
-shapes that no object holds. *Rejected:* an owner that isn't a name
-(`str | None`), which every footprint, lack and holder set would carry, for a
-name that no client needs. The IR's rule completes each with every relation that
-keeps the two apart: either one left of the other, or either one below the other
-(proposals/done/lowering.md, "A program on a general IR"). The differences
-before the solve drop those that they rule out; a pair left one, or one that
-holds wherever the coordinates stand, gets that order, stated; one left several
-is a choice of the solve's, a disjunction of its orders
+by side and a failed lowering's room (`passes::room_of`) read, complete none.
+The room's single-cut pass is completing, as the first request's is: it builds
+its constraints on through its completion, to find the orders by which its solve
+would hold the orders that the layout states, and builds them again, stopped
+before the completion (`Built`), with each stated as the draw pass holds it ("A
+lowering that can't hold on native rows says ..."). Two drawn objects that no
+order relates, whose shapes are on layers that the rules keep apart and that the
+differences prove apart on none of their four sides, are an order's candidates
+(`order_candidates`, a structure pass before the solve, a choice via's pad at
+one cut about its point). A shape drawn before the routing that no placed object
+holds is no candidate's (`graph_order::UNHELD`): an order names objects, so none
+can keep such a shape apart, and its pair's lack stays the proof's. That name,
+"existing geometry", is the lowering's own, and it refuses a graph whose node or
+segment, or an object, is named so: the owners of shapes, of lacks and of the
+cuts that an array holds apart are names, one namespace with it, so an item
+named so would be taken for shapes that no object holds. *Rejected:* an owner
+that isn't a name (`str | None`), which every footprint, lack and holder set
+would carry, for a name that no client needs. The IR's rule completes each with
+every relation that keeps the two apart: either one left of the other, or either
+one below the other (proposals/done/lowering.md, "A program on a general IR").
+The differences before the solve drop those that they rule out; a pair left one,
+or one that holds wherever the coordinates stand, gets that order, stated; one
+left several is a choice of the solve's, a disjunction of its orders
 (`open_orders::open_orders`); one left none stays the proof's, which refuses a
 drawn layout that stands its two shapes nearer than their space (`Unproven`).
 Such a pair, and a forced one whose relation is ruled out, is reported, not
@@ -4380,8 +4389,8 @@ or frame of a client's text, no client is held to another's rule, and none
 states a relation for each pair of its objects. The orders that a client states
 are never chosen. A pair that the proof still lacks apart after the solve is an
 error (`Unproven`), never another lowering. The layout reports the orders that
-the solve took, the stated ones among them (`DrawnGraph.orders`,
-`Routed.choices`' orders), which the block's framework test pins and its golden
+the solve took, the stated ones among them (lowering.proto's `Drawn.orders`,
+`Drawn.choices`' orders), which the block's framework test pins and its golden
 entry counts and hashes. A client's text isn't to scale, so it can't tell which
 of its objects end up close; the differences can. An order keeps apart the two
 shapes' layer, and for a cut the metals whose pads enclose it, but for the layer
@@ -5273,31 +5282,31 @@ which any client may state and the sign-off table lists; a routing picture's
 `draw` states it for the picture, and Stick's expansion gives it of a diagram's
 symmetry statements.** Each gap is named by the row above it and the row below
 it, two adjacent rows of one frame, and a statement holds two gaps or more, each
-once, for a reason (`Alike`, refused otherwise by `stated_problem` and
-`Layout.state`). The lowering reads each statement once, into the gaps' places
-among its rows (`least_gaps::stated_alike`), in the order stated, and holds each
-set equal in its solve and in its errors' rooms, a gap that the layout pins
-holding the others as wide ("A gap between native rows is pinned, or at least a
-value, ..."). `draw` states one for each set of gaps that the picture's
-declarations keep each other's images, in `_gaps_together`'s order, for the
-reason that they do, so a picture's gaps held equal are its statements as an
-author's would be; Stick's expansion gives one so for a diagram's statements
+once, for a reason (`Alike`, refused otherwise by `stated_problem` and the
+statements' check). The lowering reads each statement once, into the gaps'
+places among its rows (`least_gaps::stated_alike`), in the order stated, and
+holds each set equal in its solve and in its errors' rooms, a gap that the
+layout pins holding the others as wide ("A gap between native rows is pinned, or
+at least a value, ..."). Stick's expansion states one for each set of gaps that
+a diagram's symmetry statements keep each other's images, frame by frame in
+`gaps::together`'s order, for the reason that they do (`alike`), so a diagram's
+gaps held equal are its statements as an author's would be, among its statements
 (`Expanded.statements`), which its caller states, of a statement whose
-correspondence pairs nodes, as a statement compares points, not rows, and
-refuses pinned images that the rows place at different widths, as `draw` does
-(`_held_images`), comparing widths as placed, not the lengths stated. `finish`
-records each with its gaps' widths as drawn, measured between the rows'
-envelopes as the rows finally stand in the cell, not the statement's or the
-solve's value (cell.proto's `gaps_alike`), and the sign-off table lists them in
-Rules beside Symmetry, on a line of their own, "Gaps held equal"
-(verification.md, "A layout's gaps held equal have a line of the sign-off table,
-..."). *Rejected:* the gaps by their places among the rows, as an argument of
-the lowering's (`alike`), as before (an argument that no request names, and an
-index that a placement's other rows shift); the statement by the picture's
-declaration (the lowering can't read a declaration, and no other client has
-one); a statement that only `draw` makes, which the sign-off leaves out (another
-client may hold gaps equal as well, and what the lowering held should be read
-where its result is).
+correspondence pairs nodes, as a statement compares points, not rows; and it
+refuses pinned images that the rows place at different widths (`check_pinned`),
+comparing widths as placed, not the lengths stated. `finish` records each with
+its gaps' widths as drawn, measured between the rows' envelopes as the rows
+finally stand in the cell, not the statement's or the solve's value
+(cell.proto's `gaps_alike`), and the sign-off table lists them in Rules beside
+Symmetry, on a line of their own, "Gaps held equal" (verification.md, "A
+layout's gaps held equal have a line of the sign-off table, ..."). *Rejected:*
+the gaps by their places among the rows, as an argument of the lowering's
+(`alike`), as before (an argument that no request names, and an index that a
+placement's other rows shift); the statement by the picture's declaration (the
+lowering can't read a declaration, and no other client has one); a statement
+that only `draw` makes, which the sign-off leaves out (another client may hold
+gaps equal as well, and what the lowering held should be read where its result
+is).
 
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,
@@ -5647,74 +5656,73 @@ words, 2026-11-19). Where the descriptor names a metal of a via's stack for the
 end-pad guideline (`end_pad_layers`, DMF.5 on gf180mcuD), each pad that the
 lowering draws there has a room, the box of the pad and of every pad that G13
 can ask at the via's cuts, by G13's own reading of the guideline, one definition
-in Rust that G13 calls through `_core` (the crate `end_pads`,
-`relaxed_rules.end_pad_candidates_at_cut`) and the room calls
-(`via_rows::end_room`): the end of a line at most twice the cut's width, its
-span 500 nm past the cut on one side alone, through the cut's centre, its pad
-that span across the line and the cut along it, each grown by the cut's end
-enclosure (`Tech.end_pad_reach`). The room reads it on the via's pads, the wires
-that the IR says leave the via, from its point on as the lowering draws them
-(half their width past it), as drawn and as G13 widens a least-wide one, and, at
-the far station of a side where a wire leaves, every metal that the routing the
-wire leads to may stand there wherever the solve sets it (`Leaving.far`, `open`;
-`graph_footprints::reached`): each subset of the spans about the line of the
-pads of the vias along its line, in every way and option of their cuts, and of
-the wires at its points, and, where a wire turns off the line or native metal (a
-pin's, a rail's, a track's) stands there, a span from the line as far as the
-reading pads, twice the cut's width from the lower of the cut's centre and the
-narrowest drawn wire's edge, as every metal through the cut's centre at the
-station holds the line and with it that edge, the lowering drawing a wire past
-its ends by half its width. So a run's end is one, and the far cut of two along
-a pad that no wire leaves, which G13 reads as a line of its own; a run through a
-via, or a wide one, none; and a run's end whose wire turns off 630 nm on, which
-G13 pads as far as the turn's span reaches, its room on gf180mcuD's m2 reaching
-0.455 um from the line on the turn's side rather than the run's 0.23 um: before
-the room read the far station, a wall of another net 0.54 um from such a line
-held its room and took G13's pad. Metal of the net's that no wire of the via
-leads to, a loop of its routing back to a station or a shape drawn before the
-routing, isn't read; nor are two vias of one line nearer than their cuts' space.
-The room is that box grown on every side by what G13's width pass, which runs
-before it reads the pads, widens each edge of a least-wide line, half the
-relaxed width's increase rounded up to the grid (`Tech.end_room_growth`: 15 nm
-on m2 to m4, 25 nm on m5), so that a line of another net that it widens toward
-the pad leaves the pad its space: without it, the current DAC's diagram kept 25
-of its 27 pads at via2 blocked, each by a neighbouring column widened 15 nm into
-the pad's space. It is known before the solve, from the IR and each option's
-pads, once every via's pads are known. The decide pass reads it, and its
-decision carries each via's at the option that the solve took, which the draw
-pass holds rather than reading it again (`DecidedBounds.rooms`), as its choices,
-one option each, would read the routing that a wire leads to at that option
-alone: so read, the folded cascode's room on m2 at the via of
-`inp_pin@t_inn_inp_quad2` reached 230 nm below its point where every option's
-reached 325 nm or more, and an order kept a wire 95 nm nearer than the decide
-pass's model held it (proposals/done/lowering_objective.md, step 2). A room is a
-footprint of the via's own, of its net and joins, which the solve keeps apart
-from other nets' shapes and rooms as it keeps any pad, at the drawn space, a
-spacing's distance, or the least where `least_spaces` covers the two: in the
-orders' differences, the completion's candidates, a choice via's at the bound of
-its options' rooms, so that an order keeps whichever the solve takes, the
-keep-off of matched gates and of the same metal, as routing metal, the cell's
-edges where a boundary reaches them, the room less its growth, so that the pad
-stays inside the box, and the proof, so that a room that no relation can keep
-fails, saying so; and from a MIM capacitor's bottom plate as its decks grow it,
-of its own net too, at the capacitor's space ("The proof holds a MIM capacitor's
-bottom plate as its decks grow it ..."). Where no boundary reaches a side, the
-cell's box that G13 reads, and the extent of what is drawn that a later lowering
-reads, hold the room less its growth (`Layout._held`): the lowering reserved it
-as it reserves its pads, and G13's pad then grows the box no further than the
-room, where without it G13 left the pads of a lone run's ends out for the cell's
-boundary. An order against a placed object keeps a room off the object's box,
-whose nets it doesn't know, as it keeps a pad. But from a shape drawn before the
-routing that no placed object holds, which no order names ("Every layout
-completes its orders in the lowering's solve, ..."), a room is kept only as far
-as the solve happens to stand the two apart: a lack there would refuse a layout
-over a pad that G13 merely leaves out, which no statement but `no_end_pads`
-could answer. Not from a part of a MIM capacitor's bottom plate as its decks
-grow it, held or not: the proof holds the room the capacitor's space from it, of
-its own net too, and refuses a room that no order keeps there ("The proof holds
-a MIM capacitor's bottom plate as its decks grow it ..."), as G13's pad in it
-would break MIMTM.1, not merely be left out. A shield and the net that it
-shields keep none from each other (`Asked::room_kept`): `shield` holds the
+in Rust that G13 calls (the crate `end_pads`, through the finish's
+`relaxed_fill`) and the room calls (`via_rows::end_room`): the end of a line at
+most twice the cut's width, its span 500 nm past the cut on one side alone,
+through the cut's centre, its pad that span across the line and the cut along
+it, each grown by the cut's end enclosure (`Tech.end_pad_reach`). The room reads
+it on the via's pads, the wires that the IR says leave the via, from its point
+on as the lowering draws them (half their width past it), as drawn and as G13
+widens a least-wide one, and, at the far station of a side where a wire leaves,
+every metal that the routing the wire leads to may stand there wherever the
+solve sets it (`Leaving.far`, `open`; `graph_footprints::reached`): each subset
+of the spans about the line of the pads of the vias along its line, in every way
+and option of their cuts, and of the wires at its points, and, where a wire
+turns off the line or native metal (a pin's, a rail's, a track's) stands there,
+a span from the line as far as the reading pads, twice the cut's width from the
+lower of the cut's centre and the narrowest drawn wire's edge, as every metal
+through the cut's centre at the station holds the line and with it that edge,
+the lowering drawing a wire past its ends by half its width. So a run's end is
+one, and the far cut of two along a pad that no wire leaves, which G13 reads as
+a line of its own; a run through a via, or a wide one, none; and a run's end
+whose wire turns off 630 nm on, which G13 pads as far as the turn's span
+reaches, its room on gf180mcuD's m2 reaching 0.455 um from the line on the
+turn's side rather than the run's 0.23 um: before the room read the far station,
+a wall of another net 0.54 um from such a line held its room and took G13's pad.
+Metal of the net's that no wire of the via leads to, a loop of its routing back
+to a station or a shape drawn before the routing, isn't read; nor are two vias
+of one line nearer than their cuts' space. The room is that box grown on every
+side by what G13's width pass, which runs before it reads the pads, widens each
+edge of a least-wide line, half the relaxed width's increase rounded up to the
+grid (`Tech.end_room_growth`: 15 nm on m2 to m4, 25 nm on m5), so that a line of
+another net that it widens toward the pad leaves the pad its space: without it,
+the current DAC's diagram kept 25 of its 27 pads at via2 blocked, each by a
+neighbouring column widened 15 nm into the pad's space. It is known before the
+solve, from the IR and each option's pads, once every via's pads are known. The
+decide pass reads it, and its decision carries each via's at the option that the
+solve took, which the draw pass holds rather than reading it again
+(`DecidedBounds.rooms`), as its choices, one option each, would read the routing
+that a wire leads to at that option alone: so read, the folded cascode's room on
+m2 at the via of `inp_pin@t_inn_inp_quad2` reached 230 nm below its point where
+every option's reached 325 nm or more, and an order kept a wire 95 nm nearer
+than the decide pass's model held it (proposals/done/lowering_objective.md, step
+2). A room is a footprint of the via's own, of its net and joins, which the
+solve keeps apart from other nets' shapes and rooms as it keeps any pad, at the
+drawn space, a spacing's distance, or the least where `least_spaces` covers the
+two: in the orders' differences, the completion's candidates, a choice via's at
+the bound of its options' rooms, so that an order keeps whichever the solve
+takes, the keep-off of matched gates and of the same metal, as routing metal,
+the cell's edges where a boundary reaches them, the room less its growth, so
+that the pad stays inside the box, and the proof, so that a room that no
+relation can keep fails, saying so; and from a MIM capacitor's bottom plate as
+its decks grow it, of its own net too, at the capacitor's space ("The proof
+holds a MIM capacitor's bottom plate as its decks grow it ..."). Where no
+boundary reaches a side, the cell's box that G13 reads holds the room less its
+growth (the drawing's reserved pads, draw/applied.rs's `reserved_pads`): the
+lowering reserved it as it reserves its pads, and G13's pad then grows the box
+no further than the room, where without it G13 left the pads of a lone run's
+ends out for the cell's boundary. An order against a placed object keeps a room
+off the object's box, whose nets it doesn't know, as it keeps a pad. But from a
+shape drawn before the routing that no placed object holds, which no order names
+("Every layout completes its orders in the lowering's solve, ..."), a room is
+kept only as far as the solve happens to stand the two apart: a lack there would
+refuse a layout over a pad that G13 merely leaves out, which no statement but
+`no_end_pads` could answer. Not from a part of a MIM capacitor's bottom plate as
+its decks grow it, held or not: the proof holds the room the capacitor's space
+from it, of its own net too, and refuses a room that no order keeps there ("The
+proof holds a MIM capacitor's bottom plate as its decks grow it ..."), as G13's
+pad in it would break MIMTM.1, not merely be left out. A shield and the net that
+it shields keep none from each other (`Asked::room_kept`): `shield` holds the
 shield's columns as near the net's as the rules let, which a room would push
 apart. No fill, cut or drawing reads a room; the drawing reports it
 (`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the
@@ -5764,19 +5772,19 @@ OTA's 8 on m3, its findings from 14 to 22, an objective's trade-off (the later
 stages); others on m1, which keeps no room.
 
 `no_end_pads(nets, layers, why)`, which G13 reads, releases the room of its nets
-on its metals, a paired net's covering its image, as `Layout.state` holds; with
-`at`, the routing's vias that it names, by their names, as `single_cuts` names
-them, it releases theirs alone, and G13 leaves out only the pads at the cuts
-that those vias drew, which the lowering records (`Cell.named_cuts`), and so
-does the sign-off's count of the cuts that it excepts, the cell keeping `at`
-through its library (`RelaxationStatement.at`): a name that isn't a via is
-refused, a via named without its mirror images too, and a mirror group whose
-vias the statements, those without `at` among them, release on unalike metals
-(`via_choices::end_pad_vias`), as G13 pads mirror images alike or not at all and
-would spread the one's release to the other's pads; `finish` refuses a name that
-no lowering found; the renaming tools rename them with `single_cuts`' and
-`two_cuts`' (`routing/renaming.py`). A relation that keeps a room says so and
-names the statement that would release it, its via included
+on its metals, a paired net's covering its image, as the statements' check
+holds; with `at`, the routing's vias that it names, by their names, as
+`single_cuts` names them, it releases theirs alone, and G13 leaves out only the
+pads at the cuts that those vias drew, which the lowering records
+(`Cell.named_cuts`), and so does the sign-off's count of the cuts that it
+excepts, the cell keeping `at` through its library (`RelaxationStatement.at`): a
+name that isn't a via is refused, a via named without its mirror images too, and
+a mirror group whose vias the statements, those without `at` among them, release
+on unalike metals (`via_choices::end_pad_vias`), as G13 pads mirror images alike
+or not at all and would spread the one's release to the other's pads; `finish`
+refuses a name that no lowering found; the renaming tools rename them with
+`single_cuts`' and `two_cuts`' (`routing/renaming.py`). A relation that keeps a
+room says so and names the statement that would release it, its via included
 (`graph_rows::end_room_words`), as the relaxed space's words name
 `least_spaces`. A stick diagram states it by nets and layers, or names its vias
 by the labels of the joins that make them ("A stick diagram's `no_end_pads`
@@ -5953,8 +5961,7 @@ pad on the layer, an item with no shape there nor on a layer that the rules keep
 a space from it, and a shape's place left out or past the last as above; a
 contradiction is the solve's conflict, whose row names the statement as its
 reason. A block states it before the lowering that draws the via, as it states
-the via's room, and `Layout.finish` refuses one whose via no lowering's graph
-held.
+the via's room, and `finish` refuses one whose via no lowering's graph held.
 
 A drawing reports a side (`SideTaken`) only where the decide pass's solve chose
 it among two sides or more that the discovery problem left a pad of its key,
@@ -6166,8 +6173,8 @@ mirrored places too, a restriction of the set that the IR doesn't state; the
 groups from the IR alone drew the same cuts on all 59 layouts and the same cells
 on all but one, for about 1 % more CPU (the contract MR's description gives the
 figures). A block whose symmetry needs a pair that its IR doesn't state states
-it in the IR, as its picture's declarations. *Rejected:* the drawing's images as
-a rule of the set (it would rest on an intermediate drawing, which an
+it in the IR, as its diagram's symmetry statements. *Rejected:* the drawing's
+images as a rule of the set (it would rest on an intermediate drawing, which an
 implementation needn't make, for about 1 % of the CPU); each via its own choice,
 the envelope bounded by every member's rooms (1.6 times the cost); members
 sharing one axis, each keeping one cut's room where it has none (a rule of two
@@ -6297,12 +6304,13 @@ and hydrogen passivation.
 
 - **What it names.** The members of one of the schematic's matched groups, in
   any order, as the matching test names a group, which asks for the same metal;
-  `Layout.state`, which `draw` calls, refuses another set of devices, but a
-  subcell's part of a group that other drawings draw too (below), a member that
-  isn't a MOSFET, and a group that doesn't ask for it, as a technique serves an
-  intent of the schematic's. `coverage` is how it holds: `"none"`, nothing over
-  any member's gate, or `"equal"`, the same share of each member's gates under
-  each conductor ("A statement of the same metal by equal coverage, ...").
+  the statements' check, which `draw` runs, refuses another set of devices, but
+  a subcell's part of a group that other drawings draw too (below), a member
+  that isn't a MOSFET, and a group that doesn't ask for it, as a technique
+  serves an intent of the schematic's. `coverage` is how it holds: `"none"`,
+  nothing over any member's gate, or `"equal"`, the same share of each member's
+  gates under each conductor ("A statement of the same metal by equal coverage,
+  ...").
 - **A block's own devices, wherever its diagrams draw them.** A stick diagram's
   block's own layout may name devices that its subcells draw, at any depth, as
   `allow_unrelated_conductors` may: a subcell's devices are the block's, on its
@@ -6326,10 +6334,10 @@ and hydrogen passivation.
   one, never a child block. One check of the members, which its caller says is a
   cut's or not, never inferred from them
   (`statements::matched_statement_problem`, `block_same_metal_problem`), serves
-  `Layout.state`, a script's statement and the lowering, whose request says that
-  it draws a cut (`Circuit.cut`, set where the snapshot is a subcell's own
-  drawing); a leaf's or a block's own layout's statement of part of a group is
-  refused there too. Which group a statement means is one resolution, which
+  the statements' check, a script's statement and the lowering, whose request
+  says that it draws a cut (`Circuit.cut`, set where the snapshot is a subcell's
+  own drawing); a leaf's or a block's own layout's statement of part of a group
+  is refused there too. Which group a statement means is one resolution, which
   every check makes (`cuts::same_metal_group`): a group of exactly its members
   that asks for the same metal, at either coverage, whatever larger group holds
   them too; else, of a cut's `"none"`, every larger group that asks for it, even
@@ -6363,10 +6371,10 @@ and hydrogen passivation.
   binds no placer, as it is a technique of the child's drawing (the user's
   decision 2 of 2026-11-22). A statement names one group whole, of the layout's
   own devices by their names or of one placed block's by their paths, never
-  both, as groups are module-local. `Layout.state` holds the paths to one group
-  of a block that the schematic places that asks for the same metal, of those
-  that the rows of cells record (two MOSFET members or more), each a MOSFET, by
-  the lowering's own check of a statement's members
+  both, as groups are module-local. The statements' check holds the paths to one
+  group of a block that the schematic places that asks for the same metal, of
+  those that the rows of cells record (two MOSFET members or more), each a
+  MOSFET, by the lowering's own check of a statement's members
   (`statements::matched_statement_problem`), over the groups of every block that
   the schematic places (`circuit::intents::placed_groups`), and the front end to
   one placed by a row of cells of the stating diagram or of one of its callees
@@ -6406,12 +6414,13 @@ and hydrogen passivation.
 - **Each gate recognised in the drawing that drew it.** `finish`'s check and
   G13's keep-off, for this statement and for a group that asks for no unrelated
   conductors, find the gates of the layout's own drawings, the cell's and each
-  subcell's at any depth (`layout._drawings`: a placed subcell's cell's shapes
-  by their scope, `Shape.scope`), each drawing's fingers among its own shapes
-  alone (`techniques.drawn_gates`), never among a placed block's, whose fingers
-  are its own module's and whose nets meet the cell's only through its ports. So
-  G13 widens no line over a subcell's matched gates that it keeps off as its
-  own, and `finish` counts a member's fingers that a subcell draws.
+  subcell's at any depth (draw/finishing_techniques.rs's `drawings`: a placed
+  subcell's cell's shapes by their scope, `Shape.scope`), each drawing's fingers
+  among its own shapes alone (the crate `techniques`' `drawn_gates`), never
+  among a placed block's, whose fingers are its own module's and whose nets meet
+  the cell's only through its ports. So G13 widens no line over a subcell's
+  matched gates that it keeps off as its own, and `finish` counts a member's
+  fingers that a subcell draws.
 - **The front end** checks that each member is in a row of transistors that the
   statement may name: of any diagram of the call tree, the subcells' at any
   depth, where the block's own layout states it, and of its own diagram where a
@@ -6697,7 +6706,7 @@ C):
   so the child's own metal over a gate is a conflict under `"none"` at once and
   counts in `"equal"`'s shares. A statement's members are one group, the
   layout's own by their names or one placed block's by their paths, never both,
-  which one function checks for the lowering and `Layout.state`
+  which one function checks for the lowering and the statements' check
   (`statements::matched_statement_problem`).
 - **Metal drawn before the routing, invariant and movable.** A shape drawn
   before the routing moves with its row and frame, and a guard ring's piece's
@@ -6771,8 +6780,8 @@ and the layout's statements: its geometry, its wires, columns, rails, straps and
 pins, its orders, its symmetry statements' correspondences, and its other
 statements and cuts. A leaf block's BUILD names its diagram as its layout
 (`layout = "<block>.stk"`), and the framework draws it in build actions
-(`ledare/layout/stick/diagram.py`; layout.md, "Drawing a block from its stick
-diagram"). The blocks' port is
+(ledare/layout/layout.bzl's, the last of them the drawing program, `draw`;
+layout.md, "Drawing a block from its stick diagram"). The blocks' port is
 [proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), and how the
 front end was built is [proposals/done/stick.md](../proposals/done/stick.md). A
 change to the format, its front end, its expansion or the actions that draw a
@@ -6948,10 +6957,10 @@ refused on layers that its net may not have).
 sets of pins of one net by touching, `a`'s row right above `b`'s and the two
 pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
 `pass_through(row, ...)` makes the rows' cells' pins the pins of each port that
-the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` is
-`Layout.exclude_fill` of the rows' cells; the front end checks them against the
-schematic alone.** They are what writing the DAC comparator as a diagram asked
-for (proposals/done/stick_hierarchy.md, "The DAC comparator"): its arrays' top
+the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` keeps the fill
+out of the rows' cells; the front end checks them against the schematic alone.**
+They are what writing the DAC comparator as a diagram asked for
+(proposals/done/stick_hierarchy.md, "The DAC comparator"): its arrays' top
 plates join the comparator's inputs with no wire, and a diagram joins only where
 a join is written, so the join is a statement, which also places the arrays, as
 Python's `_place_under` did. A meet takes whole sets, `contact_set(of, net)`, of
@@ -6977,49 +6986,49 @@ which the rows' declarations carry too (`Declarations.fill_groups`), so that the
 rows' placement keeps no fill marker's space between two cells of one, each
 within its cell's stated areas ("At a seam between two cells, ..."), the
 contacts by their names in the rows, which it doesn't take apart; and the
-drawing step, once the graph is lowered, where the rows stand then
-(`Layout.native_rows`), draws a copy of each passed contact's metal on its
-port's net and pins it, as `Layout.pin` pins a placed block's pin, checks that
-each pin of a meet's set touches one of the other's on its layer, on the meet's
-net, refused at the meet's place where it doesn't, and states each exclusion as
-`Layout.exclude_fill`, whose `finish` holds it. A `pass_through` passes each
-port that no wire's, column's or rail's `pin` pins and that a cell of its rows
-joins, which `resolve` lists in the `Variant` for the expansion; a port that the
-diagram pins keeps its own pin, as the DAC comparator's `vdd` and `vss` do while
-the statement passes everything else of its comparator and arrays, the bottom
-plates whatever their number. Of a port that the schematic places at an edge,
-where a parent joins it, the drawing step pins the passed pins that reach that
-edge of the cell drawn so far, where one does, and those alone
-(ledare/layout/draw/applied.rs's `cells`): the DAC comparator's `topp` at its
-arrays' top plates' columns, which reach its bottom edge, as its Python pinned
-them, and not at the comparator's input that each meets inside the cell, which
-made a second pin of the port, so that the matching check measured the arrays'
-wiring to their top plates' pin to both and found it unlike the arrays' own
-cell's, 49 % apart, a shortfall of the parent's. A `pass_through` that passes no
-port is refused, and a row is passed through, and excluded from the fill, once.
-*Rejected:* parts of a set in a meet (two sets meet whole; a part's count is the
-placement's, which a meet moves); a meet of either order (the placement moves
-`b`'s cells under `a`'s, and the statement reads as it acts); a meet that
-implies its rows' gap, or one left to the placement's refusal (the gap would be
-said by a statement that doesn't name it, and a missing gap would surface only
-at the placement, after the front end has passed the diagram); a whole mirrored
-row as `b` (the placement moves only a half with its image); a meet within one
-of several frames (the placement refuses it, so the front end would pass what
-can't be placed); refusing a port that is pinned and passed through (the DAC's
-rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
-ports that it passes where their number follows a parameter); the expansion
-finding the ports passed (the front end reads the pins and the schematic's ports
-already, and refuses a statement that passes none); naming a fill exclusion's
-instances (a diagram names rows, and an instance stands in one row of cells); a
-passed pin or a meet's set named by its instance and port (the expansion never
-takes a contact's name apart, and the rows' contacts are the pins as placed); a
-meet held by the rows' placement alone (a lowering that places the rows again
-moves them, and the drawn cell is what touches); every pin of a port passed,
-where the port has pins at its edge too (a pin inside the cell is no place where
-a parent joins the port, as the schematic says, and it changes what the checks
-measure to the port's pins); of a meet's two pins, one passed (which of the two
-is a parent's to join depends on the port's edge, which the schematic states); a
-keyword that names the pins to pass (the schematic's edge says it already).
+drawing step, once the graph is lowered, where the rows stand then, placed
+again, draws a copy of each passed contact's metal on its port's net and pins
+it, as it pins a placed block's pin, checks that each pin of a meet's set
+touches one of the other's on its layer, on the meet's net, refused at the
+meet's place where it doesn't, and states each exclusion, which `finish` holds.
+A `pass_through` passes each port that no wire's, column's or rail's `pin` pins
+and that a cell of its rows joins, which `resolve` lists in the `Variant` for
+the expansion; a port that the diagram pins keeps its own pin, as the DAC
+comparator's `vdd` and `vss` do while the statement passes everything else of
+its comparator and arrays, the bottom plates whatever their number. Of a port
+that the schematic places at an edge, where a parent joins it, the drawing step
+pins the passed pins that reach that edge of the cell drawn so far, where one
+does, and those alone (ledare/layout/draw/applied.rs's `cells`): the DAC
+comparator's `topp` at its arrays' top plates' columns, which reach its bottom
+edge, as its Python pinned them, and not at the comparator's input that each
+meets inside the cell, which made a second pin of the port, so that the matching
+check measured the arrays' wiring to their top plates' pin to both and found it
+unlike the arrays' own cell's, 49 % apart, a shortfall of the parent's. A
+`pass_through` that passes no port is refused, and a row is passed through, and
+excluded from the fill, once. *Rejected:* parts of a set in a meet (two sets
+meet whole; a part's count is the placement's, which a meet moves); a meet of
+either order (the placement moves `b`'s cells under `a`'s, and the statement
+reads as it acts); a meet that implies its rows' gap, or one left to the
+placement's refusal (the gap would be said by a statement that doesn't name it,
+and a missing gap would surface only at the placement, after the front end has
+passed the diagram); a whole mirrored row as `b` (the placement moves only a
+half with its image); a meet within one of several frames (the placement refuses
+it, so the front end would pass what can't be placed); refusing a port that is
+pinned and passed through (the DAC's rows join `vdd` and `vss`, which its wires
+pin, and a diagram can't list the ports that it passes where their number
+follows a parameter); the expansion finding the ports passed (the front end
+reads the pins and the schematic's ports already, and refuses a statement that
+passes none); naming a fill exclusion's instances (a diagram names rows, and an
+instance stands in one row of cells); a passed pin or a meet's set named by its
+instance and port (the expansion never takes a contact's name apart, and the
+rows' contacts are the pins as placed); a meet held by the rows' placement alone
+(a lowering that places the rows again moves them, and the drawn cell is what
+touches); every pin of a port passed, where the port has pins at its edge too (a
+pin inside the cell is no place where a parent joins the port, as the schematic
+says, and it changes what the checks measure to the port's pins); of a meet's
+two pins, one passed (which of the two is a parent's to join depends on the
+port's edge, which the schematic states); a keyword that names the pins to pass
+(the schematic's edge says it already).
 
 **Picking one of a cell's several pins of a net, or passing some of a port's
 pins through, is a script's.** A diagram names one of a set's contacts only as a
@@ -7665,12 +7674,12 @@ a formula at its first use and removes it with its last, and offers only
 references of the kinds that a position allows; whether deleting a thing that
 others name refuses or removes the references too is the editor's question. A
 note is a `why`, which stays with its entry through the formatter, and a blank
-one is refused, as `Layout.state` refuses it. *Rejected:* a `Document` that
-holds any text that parses, with dangling names and wrong kinds for later checks
-(every function would handle broken trees, for an editor that need not make
-them); `#` comments (`print` couldn't keep them in place). A diagram's and a
-subcell's notes are their docstrings ("A subcell is a top-level `def name():` of
-its block's diagram, ...").
+one is refused, as the statements' check refuses it. *Rejected:* a `Document`
+that holds any text that parses, with dangling names and wrong kinds for later
+checks (every function would handle broken trees, for an editor that need not
+make them); `#` comments (`print` couldn't keep them in place). A diagram's and
+a subcell's notes are their docstrings ("A subcell is a top-level `def name():`
+of its block's diagram, ...").
 
 **A subcell is a top-level `def name():` of its block's diagram, of no
 arguments, whose body is its docstring, its formulas, then `return layout(...)`,
@@ -7948,27 +7957,28 @@ stays with it, as the names that a subcell's derived source would bind twice,
 Stick's (`bound_twice`). That a layout's same metal names its own rows of
 transistors' devices alone, the block's own layout any that its call tree draws,
 and which group a statement means, a subcell's part of one among them
-(`same_metal_group`, which `Layout.state` and the lowering make too, through
-statements.rs), is the crate's too (`same_metal_refused`), each front end giving
-its own reading of its rows: Stick's of a diagram's variant (frontend/parts.rs,
-`unrowed_in`), which it holds of every diagram, whatever else is refused, and
-the host of a subcell's planned cut, once its function has run, in a script's
-words. That a statement naming a placed block's group by its members' paths
-names a block that its layout places, its own rows of cells or the subcells that
-they place at any level, reads each front end's instances, so each holds it,
-worded alike: Stick's `unplaced_paths`, which it runs on a derived source alone
-too, and the host's `stating::unplaced`, over its rows of cells and its
-subcells' parts, in each run, a subcell's naming the subcell. *Rejected:* a
-second copy of the rules in the host (the user's point against duplicated
-complex rules: two copies drift); the rules over Stick's `Variant` or `Document`
-(the host may depend on neither Stick's front end nor its expansion); the crate
-finding the ports (each front end reads its cut otherwise); a refusal's place
-looked up in a front end's tree (a script's host has no Stick tree, and the
-summary carries each place); the pairs given per cut (a pair split between two
-cuts is neither's); the plan checking the whole tree with each cut's pins empty
-(each port would be refused as unpinned); a cut's exports checked in the host's
-own code (a second copy of a rule, worded apart, which the crate holds); Stick's
-words in a script's refusals (`pass_through`, which a script hasn't).
+(`same_metal_group`, which the statements' check and the lowering make too,
+through statements.rs), is the crate's too (`same_metal_refused`), each front
+end giving its own reading of its rows: Stick's of a diagram's variant
+(frontend/parts.rs, `unrowed_in`), which it holds of every diagram, whatever
+else is refused, and the host of a subcell's planned cut, once its function has
+run, in a script's words. That a statement naming a placed block's group by its
+members' paths names a block that its layout places, its own rows of cells or
+the subcells that they place at any level, reads each front end's instances, so
+each holds it, worded alike: Stick's `unplaced_paths`, which it runs on a
+derived source alone too, and the host's `stating::unplaced`, over its rows of
+cells and its subcells' parts, in each run, a subcell's naming the subcell.
+*Rejected:* a second copy of the rules in the host (the user's point against
+duplicated complex rules: two copies drift); the rules over Stick's `Variant` or
+`Document` (the host may depend on neither Stick's front end nor its expansion);
+the crate finding the ports (each front end reads its cut otherwise); a
+refusal's place looked up in a front end's tree (a script's host has no Stick
+tree, and the summary carries each place); the pairs given per cut (a pair split
+between two cuts is neither's); the plan checking the whole tree with each cut's
+pins empty (each port would be refused as unpinned); a cut's exports checked in
+the host's own code (a second copy of a rule, worded apart, which the crate
+holds); Stick's words in a script's refusals (`pass_through`, which a script
+hasn't).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -8095,22 +8105,22 @@ unseen, and an agent couldn't see or change the intent (concepts.md, "Where
 layout is going"). So a diagram states its techniques, `shield(net, by = ...)`,
 `clear(...)`, `spacing`, `width`, `same_metal` and the others, and its choices,
 `cuts`, `single_cuts`, `left_of`, `above` and the gaps, each with the meaning of
-the layout's statement of its name, which `Layout.state` states
+the layout's statement of its name, which the drawing program states
 (stick_format.md, "Other statements" and "Stating a choice", define each). A
 diagram neither states nor weakens an intent: its symmetry statements pair the
 construction's points, and the matching test, the symmetry test and the spec's
 extracted checks hold the intents on the drawn cell whatever it says. `resolve`
 checks what the diagram, the schematic and the variant's values establish, as
-`Layout.state` refuses what a layout states; the lowering states each statement
-on the layout, as `Layout.state` does, puts it into the IR and refuses what
-needs the placed rows or the PDK's figures; `finish` and sign-off check the
-drawn cell, from its shapes and its placed blocks'
+the statements' check refuses what a layout states; the lowering states each
+statement on the layout, as the drawing program does, puts it into the IR and
+refuses what needs the placed rows or the PDK's figures; `finish` and sign-off
+check the drawn cell, from its shapes and its placed blocks'
 (`techniques.unshielded_columns`, `uncleared_rows`, ...), so that a statement
 holds whoever drew the cell: a layout that draws pins over the cell's height
 after its routing can't state clear the rows that its routing keeps clear.
 stick_format.md, "Intents, and where each statement is checked", assigns each
-check. Where `resolve` is stricter than `Layout.state` it says so there: two
-identical `least_spaces` are refused, which `Layout.state` lets pass.
+check. Where `resolve` is stricter than the statements' check it says so there:
+two identical `least_spaces` are refused, which that check lets pass.
 
 The techniques keep the rows engine's meanings where it had them (a supply or
 ground as the shield, a row's own nets its devices' terminals and bulks and its
@@ -8145,23 +8155,22 @@ at Rust's whitespace, not Python's, and left the marks and the halves to a
 placement that a diagram doesn't reach yet).
 
 **A stick diagram states the layers that its block leaves open for what places
-it with `leave_open(layer, ..., why = ...)`, today's `Layout.leave_open`; the
-expansion writes them into the `Expanded`'s `open_layers`, in the cell's own
-message, `ledare.OpenLayers`, one for each statement, and the drawing step
-states each as `Layout.leave_open`.** A parent routes over a block only on the
-layers that the block leaves open (layout_library.md, "A block carries its own
-fill, ..."): the inverter leaves m3 and m4 open for the buffer's and
-inverter_x3's routing, and as a block's layout is a diagram or a script
+it with `leave_open(layer, ..., why = ...)`; the expansion writes them into the
+`Expanded`'s `open_layers`, in the cell's own message, `ledare.OpenLayers`, one
+for each statement, and the drawing step states each.** A parent routes over a
+block only on the layers that the block leaves open (layout_library.md, "A block
+carries its own fill, ..."): the inverter leaves m3 and m4 open for the buffer's
+and inverter_x3's routing, and as a block's layout is a diagram or a script
 (blocks.md, "A block's layout is its stick diagram or its procedural layout,
 ..."), that is where it says so. Reading refuses one without a `why`, and
 `resolve` one with no layer, a layer that the PDK doesn't draw, and a layer left
 open twice in a variant, by one statement or two; `when` gives it some variants
-alone, as any statement. What `Layout.leave_open` derives and checks stays its
-own, and `finish`'s: the layers that a PDK's mark keeps with one written, which
-it opens too, and that every block that the cell places leaves them open, so
-that the logic is in one language, and the expansion writes the layers as
-written. The field is the cell's message, which says nothing of Stick's, so that
-whatever writes an `Expanded`, a layout script among them
+alone, as any statement. What the drawing's `leave_open` derives and checks
+stays its own, and `finish`'s: the layers that a PDK's mark keeps with one
+written, which it opens too, and that every block that the cell places leaves
+them open, so that the logic is in one language, and the expansion writes the
+layers as written. The field is the cell's message, which says nothing of
+Stick's, so that whatever writes an `Expanded`, a layout script among them
 (proposals/done/procedural_layouts.md), states its open layers in it; the
 drawing step's `mark` applies it, which the harness of framework_tests calls
 too, so that `stick_pictures_test` compared a diagram's open layers with its
@@ -8207,50 +8216,51 @@ checks on the layer that its pieces stand on, so that a supply strap is wider
 than its net's tracks without a `width` statement that would widen every wire of
 the net on that layer; paired straps, found by their points' images, are as wide
 as each other; a diode, whose m1 stands on its row's windows, takes none, nor
-does a strap on a terminal alone, which draws no piece. `Layout.column_pitch`
-spaces columns at the widest pad so (`_column_width`), and native placement a
-row of resistors' terminals ("A row of resistors' terminals hold a via's pad
-either way"). A quarter turn lays a child's pin column across its layer's
-direction, and a pad on a layer runs as the layer does
-(`primitives::default_horizontal`): on sky130A a via3's pad on m3 is 380 nm
-along m3, taller than a turned 330 nm pin. So the lowering lays a via's pads on
-a pin's layer along the pin where they fit only so, each of its ways alike, one
-cut and two along either axis, as the solve chooses among them: where that way's
-pad on the pin's layer, as its layer runs, is wider or taller than the pin and
-the pad turned a quarter isn't (graph_footprints.rs, `fits_pin`, its spans in
-128 bits, as a pin's edges within 64 bits may span past them), and
-`pads_drawable` reads the way that it chose; else as its layer runs, so that no
-pad that fits its pin today turns, and the pin's width across, which the column
-states, holds it either way. So a gf180mcuD m3 pin 380 nm wide and 800 nm tall
-holds a via3's one cut as m3 runs and its two cuts along y turned, 380 by 800
-where m3's way is 280 by 900. `quartered`, Ledare's fixture of children turned a
-quarter, lands so on sky130A. The child writes no length: the lowering holds
-each exported pin piece, a column's or a wire's, the export's segment or with
-`run` its straight run, at least as long along it as the pad on its layer of a
-via of one cut from the conductor next above, wherever the piece is wide enough
-to hold that pad across, laid along it, and as long as the pad is wide where the
-piece is as wide as the pad is long, which it then holds either way round
-(graph_footprints.rs, `pin_length`, `pin_lengths`). The length is the PDK's
-figure, as the pad is, which the lowering reads; the expansion and `stick_check`
-read none of it. It is one difference between the piece's two ends along it, the
-pad's length less the piece's width, as the wire stands half its width past each
-end, stated in every pass, the discovery problem's, the single-cut pass's, the
-decide pass's and the drawing request's, whose check holds it as any row: a row
-of the model, with no level and no tie. Each piece's own width says whether it
-applies, so two pins that a symmetry statement pairs are held alike. An export
-with `parts`, a rail's pin and its continuations, is held whole, as the one
-rectangle that it draws: its outer ends along the rail, each the far edge of the
-last member segment that goes that way, or the rail's own end, which moves with
-the rail's row and frame, at least the pad's length apart wherever the rail is a
-pad wide across (`rail_pin_length`), as Sol's review of !969 found a gf180mcuD
-m2 rail 285 nm long, continued 5 nm, drawn a pin 290 nm long that no parent's
-via2 lands on. A pin of the rows alone, a terminal or a rail that no segment
-continues, takes none, as the lowering draws none of it. Where the piece lacks
-length, its join or the cell's edge moves a nm for each nm: on gf180mcuD, where
-m2's least width is a via2 pad's width across, the input pins' m2 stubs of the
-OTA, the fast OTA and the double tail, 285 nm from the cell's edge to their
-joins, grew 95 nm, to 380 nm; no column's pin piece moved, nor anything on
-sky130A, where no pin at its layer's least width holds a pad across
+does a strap on a terminal alone, which draws no piece. The lowering's cases
+space columns at the widest pad so (draw/lowering_cases' segment_cases.rs's
+`column_pitch` and `column_width`), and native placement a row of resistors'
+terminals ("A row of resistors' terminals hold a via's pad either way"). A
+quarter turn lays a child's pin column across its layer's direction, and a pad
+on a layer runs as the layer does (`primitives::default_horizontal`): on sky130A
+a via3's pad on m3 is 380 nm along m3, taller than a turned 330 nm pin. So the
+lowering lays a via's pads on a pin's layer along the pin where they fit only
+so, each of its ways alike, one cut and two along either axis, as the solve
+chooses among them: where that way's pad on the pin's layer, as its layer runs,
+is wider or taller than the pin and the pad turned a quarter isn't
+(graph_footprints.rs, `fits_pin`, its spans in 128 bits, as a pin's edges within
+64 bits may span past them), and `pads_drawable` reads the way that it chose;
+else as its layer runs, so that no pad that fits its pin today turns, and the
+pin's width across, which the column states, holds it either way. So a gf180mcuD
+m3 pin 380 nm wide and 800 nm tall holds a via3's one cut as m3 runs and its two
+cuts along y turned, 380 by 800 where m3's way is 280 by 900. `quartered`,
+Ledare's fixture of children turned a quarter, lands so on sky130A. The child
+writes no length: the lowering holds each exported pin piece, a column's or a
+wire's, the export's segment or with `run` its straight run, at least as long
+along it as the pad on its layer of a via of one cut from the conductor next
+above, wherever the piece is wide enough to hold that pad across, laid along it,
+and as long as the pad is wide where the piece is as wide as the pad is long,
+which it then holds either way round (graph_footprints.rs, `pin_length`,
+`pin_lengths`). The length is the PDK's figure, as the pad is, which the
+lowering reads; the expansion and `stick_check` read none of it. It is one
+difference between the piece's two ends along it, the pad's length less the
+piece's width, as the wire stands half its width past each end, stated in every
+pass, the discovery problem's, the single-cut pass's, the decide pass's and the
+drawing request's, whose check holds it as any row: a row of the model, with no
+level and no tie. Each piece's own width says whether it applies, so two pins
+that a symmetry statement pairs are held alike. An export with `parts`, a rail's
+pin and its continuations, is held whole, as the one rectangle that it draws:
+its outer ends along the rail, each the far edge of the last member segment that
+goes that way, or the rail's own end, which moves with the rail's row and frame,
+at least the pad's length apart wherever the rail is a pad wide across
+(`rail_pin_length`), as Sol's review of !969 found a gf180mcuD m2 rail 285 nm
+long, continued 5 nm, drawn a pin 290 nm long that no parent's via2 lands on. A
+pin of the rows alone, a terminal or a rail that no segment continues, takes
+none, as the lowering draws none of it. Where the piece lacks length, its join
+or the cell's edge moves a nm for each nm: on gf180mcuD, where m2's least width
+is a via2 pad's width across, the input pins' m2 stubs of the OTA, the fast OTA
+and the double tail, 285 nm from the cell's edge to their joins, grew 95 nm, to
+380 nm; no column's pin piece moved, nor anything on sky130A, where no pin at
+its layer's least width holds a pad across
 (proposals/done/stick_column_places.md, step 6). On sky130A Ledare's fixture
 `drawn` took its `g` pin column across the cell, beyond the row, as its piece
 below its gate's track was 335 nm, shorter than a via3's pad; at its 330 nm the
@@ -9512,8 +9522,8 @@ diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
    built files (its parameters in binary, its circuit from its schematic, its
    nets' images, the PDK's descriptor), and writes the rows' declarations and
    the statements that the rows draw by;
-2. `rows` places the rows from them through the rows' crate, as
-   `Layout.place_declarations` places them, with the inputs that the rows'
+2. `rows` places the rows from them through the rows' crate, as the drawing
+   program places them again (draw/draw_rows.rs), with the inputs that the rows'
    inputs' crate derives from the schematic's intents and the statements
    (`rows_inputs::request`), and a parent's children's cells, a `--cells` for
    each child, which its rows of cells place; refuses what the drawing refuses
@@ -9524,20 +9534,17 @@ diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
 3. `expand` runs `stick_expand` on those rows, and writes the `Expanded`, in
    binary and as text;
 4. `draw`, the drawing program, does what stick_layout.py's `draw` step did: it
-   places the rows again in a `Layout` of the variant's circuit, a parent's of
-   its circuit's blocks, each instance's its module's at any depth
-   (`Block.of_package`), given its children's cells (`--child-cells`, each with
-   the child's target, which its errors name), whose rows of cells place each
-   cell as an instance of the layout's cell; fails where they differ from step
-   2's, and, as one transaction on a copy of the layout, which the layout takes
-   once all of it succeeds, `finish` included (layout_library.md, "A step that
-   draws many things draws them as one transaction, ..."), states the
+   places the rows again (draw/draw_rows.rs) in the variant's circuit, a
+   parent's of its circuit's blocks, each instance's its module's at any depth,
+   given its children's cells (`--child-cells`, each with the child's target,
+   which its errors name), whose rows of cells place each cell as an instance of
+   the layout's cell; fails where they differ from step 2's; states the
    expansion's edges, pins and statements, lowers the graph once, running the
-   lowering's program, which the drawing program finds in its runfiles
-   (draw/lowering.rs), as routing/lowered.py runs it, marks the cell as its own
-   image top to bottom where the expansion says so (`Expanded.top_to_bottom`),
-   states the layers that the cell leaves open (`Expanded.open_layers`) as
-   `Layout.leave_open`, and finishes the layout; then it writes what every
+   lowering's program, which it finds in its runfiles (draw/lowering.rs), marks
+   the cell as its own image top to bottom where the expansion says so
+   (`Expanded.top_to_bottom`), states the layers that the cell leaves open
+   (`Expanded.open_layers`), and finishes the layout, a run that draws afresh
+   and writes nothing of a layout that a step refuses; then it writes what every
    layout action writes (draw/finishing_files.rs): the cells, the Drawing, the
    circuit as drawn, of which an action of its own writes LVS's netlist
    (layout_library.md, "A layout's reference netlist ..."), the circuit and the
@@ -9568,55 +9575,54 @@ directory is written and, but at the deepest, once the level below has drawn its
 of its level, its rows (`place_rows --part`), its expansion and its drawing
 (`stick_steps expand --part`, the drawing program's `draw --part`), each an
 action on the subcell's own files, the variant's, the children's cells and its
-callees' files: its drawing, a `Layout` of the block's whole circuit masked by
-its part (`Layout.part`), places its callees' cells and flattens them as the
-block flattens level 1's, and writes its cells and its Drawing alone
-(draw/finishing_files.rs), and what its lowering chose, at `<def>/` of the
-level's `cells`, `drawings` and `choices`, the last a directory of its own,
-which no step reads, so that what a subcell chose is no input of the block's. A
-subcell's callees stand at the level below, each named by its marker, as the
-template sees file names and not their contents: the template gives each step
-that reads one a `--callee` of it, its part to all three and its cells, the
-level below's `<callee>/cells.binpb`, to the rows and the drawing, never the
-expansion, which the placed rows serve. The front end writes the tree whole,
-each callee a level below its caller and none below the deepest, so a callee
-that the level below lacks fails the template, a fault of Ledare's. The block's
-steps 2 to 4 then read its derived source, the parts' directory (`--subcells`)
-and level 1's cells (`--subcell-cells`), its drawing every subcell's, at every
-level, as each level's template takes the whole of the level below's cells, so
-that every subcell's chain runs, as an expanded action runs only where an output
-that is asked for needs it. So an edit of one subcell reruns the front end, that
-subcell's chain, and each step of each placer up to the block that reads its
-part or its cells, where they change: a placer's rows and its drawing read its
-callees' cells, so they run again where those change, even where the rows come
-out the same bytes and the parts are the same, and its expansion, which reads
-its callees' parts and the placed rows alone, only where those change, as no
-step of a placer reads its callees' derived sources, declarations or Drawings; a
-placer's drawing that draws the same cells again reruns nothing above it; an
-edit of its note reruns the front end alone, whose outputs it leaves the same
-bytes; and the other subcells' chains stay cached, siblings at its level among
-them (measured on `cut_nested`, 2026-11-22, MR of stick_hierarchy.md's N). A
-diagram without subcells has empty levels, which expand to no action, and whose
-directories a consumer's sandbox lacks, which each step reads as none
-(`diagram.subcells`, `place_rows`' and `stick_expand`'s); its derived source,
-its own layout with the formulas that it reads, is the diagram itself but for
-its note, as the front end refuses a formula that nothing reads, so its steps
-read the same bytes as before and its drawing draws the same cells. A level's
-three steps share the template's mnemonic, `LedareSubcellsLevel<k>`, and run
-without the default shell's environment, as the block's own steps do, each being
-a program of Rust's run directly: so an `--action_env` change reaches neither
-the block's steps nor its subcells' levels; each step is named in its progress
-message. Each output's name is its def's and its step's, unique within the
-level, as two actions that declare one output crash Bazel's server. *Rejected:*
-three templates per level, one per step (each a barrier on the whole level's
-directory between steps, which the spike found needless: steps declared in one
-template's output directories chain); the block's steps reading the front end's
-whole directory (an edit of any subcell's text would rerun the block's drawing,
-a CP-SAT solve, though its cells were the same bytes); the parts copied by an
-action of the template's per subcell (an action and a program for what the front
-end's step holds already); the parts as a directory of the front end's own (a
-flag of `stick_declarations`, in the files that Stick's ports edit, for a copy
-that its wrapper makes).
+callees' files: its drawing, of the block's whole circuit masked by its part,
+places its callees' cells and flattens them as the block flattens level 1's, and
+writes its cells and its Drawing alone (draw/finishing_files.rs), and what its
+lowering chose, at `<def>/` of the level's `cells`, `drawings` and `choices`,
+the last a directory of its own, which no step reads, so that what a subcell
+chose is no input of the block's. A subcell's callees stand at the level below,
+each named by its marker, as the template sees file names and not their
+contents: the template gives each step that reads one a `--callee` of it, its
+part to all three and its cells, the level below's `<callee>/cells.binpb`, to
+the rows and the drawing, never the expansion, which the placed rows serve. The
+front end writes the tree whole, each callee a level below its caller and none
+below the deepest, so a callee that the level below lacks fails the template, a
+fault of Ledare's. The block's steps 2 to 4 then read its derived source, the
+parts' directory (`--subcells`) and level 1's cells (`--subcell-cells`), its
+drawing every subcell's, at every level, as each level's template takes the
+whole of the level below's cells, so that every subcell's chain runs, as an
+expanded action runs only where an output that is asked for needs it. So an edit
+of one subcell reruns the front end, that subcell's chain, and each step of each
+placer up to the block that reads its part or its cells, where they change: a
+placer's rows and its drawing read its callees' cells, so they run again where
+those change, even where the rows come out the same bytes and the parts are the
+same, and its expansion, which reads its callees' parts and the placed rows
+alone, only where those change, as no step of a placer reads its callees'
+derived sources, declarations or Drawings; a placer's drawing that draws the
+same cells again reruns nothing above it; an edit of its note reruns the front
+end alone, whose outputs it leaves the same bytes; and the other subcells'
+chains stay cached, siblings at its level among them (measured on `cut_nested`,
+2026-11-22, MR of stick_hierarchy.md's N). A diagram without subcells has empty
+levels, which expand to no action, and whose directories a consumer's sandbox
+lacks, which each step reads as none (`diagram.subcells`, `place_rows`' and
+`stick_expand`'s); its derived source, its own layout with the formulas that it
+reads, is the diagram itself but for its note, as the front end refuses a
+formula that nothing reads, so its steps read the same bytes as before and its
+drawing draws the same cells. A level's three steps share the template's
+mnemonic, `LedareSubcellsLevel<k>`, and run without the default shell's
+environment, as the block's own steps do, each being a program of Rust's run
+directly: so an `--action_env` change reaches neither the block's steps nor its
+subcells' levels; each step is named in its progress message. Each output's name
+is its def's and its step's, unique within the level, as two actions that
+declare one output crash Bazel's server. *Rejected:* three templates per level,
+one per step (each a barrier on the whole level's directory between steps, which
+the spike found needless: steps declared in one template's output directories
+chain); the block's steps reading the front end's whole directory (an edit of
+any subcell's text would rerun the block's drawing, a CP-SAT solve, though its
+cells were the same bytes); the parts copied by an action of the template's per
+subcell (an action and a program for what the front end's step holds already);
+the parts as a directory of the front end's own (a flag of `stick_declarations`,
+in the files that Stick's ports edit, for a copy that its wrapper makes).
 
 A procedural layout's subcells ("A script's subcell is a call of a top-level
 function that a row of cells places, ...") are drawn by this shape too, as the
@@ -9753,22 +9759,22 @@ any step: the parameters are decoded by the descriptor set of the protos of the
 block's code (blocks.md, "A block's layout is its stick diagram or its
 procedural layout, one of them: ..."), and the schematic is the circuit that
 `name_<pdk>_schematic_circuit` wrote. The lowering and the finish share an
-action, as the lowering's request is built from the layout's snapshot and,
+action, as the lowering's request is built from the drawing's snapshot and,
 between its first request and its drawing request, the caller places the rows
-again where the solve put them, in Python (lowered.py, `lower_with`): an action
-of its own would rebuild the layout to replay what it drew, for no input that
-the finish reads apart from it. An edit of the diagram reruns the front end and
-each later step whose inputs change; the diagram's places are in the
-declarations (each row's `source`) and the expansion's provenance, so an edit
-that moves lines reruns the steps after them, the lowering among them. A
-parent's children's cells, each the Library that the child's own layout action
-drew (layout_library.md, "A placed block's cell is the one that its own layout
-drew, ..."), go to the rows' step and the drawing alone, which place them: the
-placed rows carry each cell's pins as contacts and its row's bound by the layers
-that its cells fill, which are what the expansion reads of the cells, its pins
-for the joins and the bound for the orders that keep a track off the row on a
-layer that a cell fills (stick/expansion/orders.rs), and the front end checks a
-row of cells against the schematic alone, its instances and their connections
+again where the solve put them (draw/lowering.rs's `again`): an action of its
+own would rebuild the layout to replay what it drew, for no input that the
+finish reads apart from it. An edit of the diagram reruns the front end and each
+later step whose inputs change; the diagram's places are in the declarations
+(each row's `source`) and the expansion's provenance, so an edit that moves
+lines reruns the steps after them, the lowering among them. A parent's
+children's cells, each the Library that the child's own layout action drew
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."), go to the rows' step and the drawing alone, which place them: the placed
+rows carry each cell's pins as contacts and its row's bound by the layers that
+its cells fill, which are what the expansion reads of the cells, its pins for
+the joins and the bound for the orders that keep a track off the row on a layer
+that a cell fills (stick/expansion/orders.rs), and the front end checks a row of
+cells against the schematic alone, its instances and their connections
 (stick_format.md, "Rows of cells"). So an edit that changes a child's cells
 alone reruns its parent's rows' step and drawing, and its expansion only where
 the rows that it places differ, the expansion's other inputs being the same
@@ -10207,17 +10213,17 @@ frame's own label is told from its band's. The draw report
 and 6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
 (lowering.proto), and the objective's levels and the CP-SAT work, field for
 field, as the lowering reports them (proposals/done/lowering.md, step 6;
-`DrawnGraph.objective`, `DrawnGraph.work`): the work in all, and each discovery
-pass's by the pass that found it (`Found.pass`), its readers unchanged, as the
-report had their fields before the lowering filled them. *Rejected:* the graph's
-names split by their spelling, as a scratch probe did; reading the lowering's
-internals for its work and its levels, as a probe's patches of its modules did
-(they hold for one version of its code, and the lowering reports them itself);
-each discovery pass's work by its place among the passes (the discovery leaves
-out a pass that found nothing, the work none); a report's own failure kinds (two
-vocabularies for one outcome); a frame found by its label alone (a frame without
-one is declared by its top labelled band's, which names that band in a
-statement, not the frame).
+lowering.proto's `Drawn.objective`, `Drawn.work`): the work in all, and each
+discovery pass's by the pass that found it (`Found.pass`), its readers
+unchanged, as the report had their fields before the lowering filled them.
+*Rejected:* the graph's names split by their spelling, as a scratch probe did;
+reading the lowering's internals for its work and its levels, as a probe's
+patches of its modules did (they hold for one version of its code, and the
+lowering reports them itself); each discovery pass's work by its place among the
+passes (the discovery leaves out a pass that found nothing, the work none); a
+report's own failure kinds (two vocabularies for one outcome); a frame found by
+its label alone (a frame without one is declared by its top labelled band's,
+which names that band in a statement, not the frame).
 
 **Each drawing of a diagram writes what its lowering chose, in the diagram's
 names, beside its cell, and writes nothing back into the diagram: each of the
@@ -10698,13 +10704,13 @@ of 2026-11-23); the guide is
   writes, given the parts and the cells of the subcells that their rows of cells
   place, as Stick's rows step is (`PlaceRequest.subcells`), so that every step
   after the host is the diagram's: the rows' placement of a subcell's cell, the
-  drawing on a `Layout` masked by the part, the flatten. A subcell's run plans
-  the tree again, in milliseconds, holds the part that it is given to the
-  planned one, and once its function has run whole holds its exports and
-  statements to the crate's rules against the planned tree (`Tree::check_ran`),
-  whose other cuts' ownership the checks of a waiver and of a same metal read,
-  and holds its statements by paths to the blocks that it places, its callees'
-  among them (`stating::unplaced`).
+  drawing masked by the part, the flatten. A subcell's run plans the tree again,
+  in milliseconds, holds the part that it is given to the planned one, and once
+  its function has run whole holds its exports and statements to the crate's
+  rules against the planned tree (`Tree::check_ran`), whose other cuts'
+  ownership the checks of a waiver and of a same metal read, and holds its
+  statements by paths to the blocks that it places, its callees' among them
+  (`stating::unplaced`).
 - **The build** draws a script's subcells level by level, as a diagram's, at the
   block's `subcell_depth`, the plan an action of its own and each level the
   diagram's template, which chains each subcell's host run and drawing ("A
@@ -10773,33 +10779,32 @@ cell's pin written at its word's call, as another terminal (one that `export`
 passes through would be a node that nothing meets, which the lowering refuses).
 
 **A script places its rows once, by the rows' crate, on the request that
-`rows_inputs` derives, and each statement is checked at its call by
-`Layout.state`'s own check, `statements::state_problem`, but for the images'
-checks, which run after the script, all at the script's places.** One
-implementation of each (proposals/done/lowering_in_rust.md, Decided, 3), so that
-the drawing step, which places the rows again and states the same statements,
-refuses nothing that the host passed. The request carries the children's cells
-and the modules that the circuit's instances name, as Stick's rows step's does
-(rows/place_rows.rs), and the meets and the fill's groups that `meet` and
-`exclude_fill` stated before `place_rows`, which takes them all, as they place
-the rows: a meet's rows next to each other in its list, `a`'s above, their gap
-pinned at 0 by an `exact_gap` that it takes, refused at the meet as a gap is at
-its word; an instance in two rows of cells, an instance that the schematic
-lacks, a half of a row without an axis and a set of no pin of its net at their
-calls, as Stick's front end refuses them at a diagram's places. The placement
-writes each cell's pins among the rows' pins, `<row>.<instance>.<port>`, which
-`place_rows`' value gives the script. The parameters' statements, their single
-cuts and matched devices' least enclosures, found by their types, are stated
-first, a call for each field, so that a refusal names its field; the images'
-checks wait for the run's end, as a script may state a net's image after the
-net. *Rejected:* the host's own derivation of the request, beside Python's (two
-to keep alike); a statement checked alone at its call, the layout's refusals
-left to the drawing (an unknown net would fail at no place of the script's); the
-rows placed where a word first reads them (the call is where the placement's
-errors stand and what a reader looks for); a meet or an `exclude_fill` as a
-value that `place_rows` takes, as a gap is (each is a statement of Stick's,
-which a script states by its call, as it states `least_spaces` of the rows'
-figures before them).
+`rows_inputs` derives, and each statement is checked at its call by the
+statements' own check, `statements::state_problem`, but for the images' checks,
+which run after the script, all at the script's places.** One implementation of
+each (proposals/done/lowering_in_rust.md, Decided, 3), so that the drawing step,
+which places the rows again and states the same statements, refuses nothing that
+the host passed. The request carries the children's cells and the modules that
+the circuit's instances name, as Stick's rows step's does (rows/place_rows.rs),
+and the meets and the fill's groups that `meet` and `exclude_fill` stated before
+`place_rows`, which takes them all, as they place the rows: a meet's rows next
+to each other in its list, `a`'s above, their gap pinned at 0 by an `exact_gap`
+that it takes, refused at the meet as a gap is at its word; an instance in two
+rows of cells, an instance that the schematic lacks, a half of a row without an
+axis and a set of no pin of its net at their calls, as Stick's front end refuses
+them at a diagram's places. The placement writes each cell's pins among the
+rows' pins, `<row>.<instance>.<port>`, which `place_rows`' value gives the
+script. The parameters' statements, their single cuts and matched devices' least
+enclosures, found by their types, are stated first, a call for each field, so
+that a refusal names its field; the images' checks wait for the run's end, as a
+script may state a net's image after the net. *Rejected:* the host's own
+derivation of the request, beside Python's (two to keep alike); a statement
+checked alone at its call, the layout's refusals left to the drawing (an unknown
+net would fail at no place of the script's); the rows placed where a word first
+reads them (the call is where the placement's errors stand and what a reader
+looks for); a meet or an `exclude_fill` as a value that `place_rows` takes, as a
+gap is (each is a statement of Stick's, which a script states by its call, as it
+states `least_spaces` of the rows' figures before them).
 
 **A script's block states its single cuts in its parameters, with their reasons,
 which the host states before the script draws; two cuts' orientation and a pad's
@@ -10848,9 +10853,9 @@ user's decision 3 of proposals/done/expressivity_gaps.md, under
 stick_hierarchy.md's decision 06 that arrays and buses are a script's); the
 rows' declaration is the format's, so a diagram's word waits for the first block
 with a fixed array of units drawn from a diagram, its trigger. `exclude_fill`
-names rows of cells and passive rows, each declared before it, and gives
-`Layout.exclude_fill` a passive row's devices, each capacitor once however many
-of its rows hold its units; `place_rows` refuses one that names a row of a
+names rows of cells and passive rows, each declared before it, and gives the
+fill's exclusion a passive row's devices, each capacitor once however many of
+its rows hold its units; `place_rows` refuses one that names a row of a
 capacitor's units and not every other row taken that holds one, as the capacitor
 is one member, whole. The rows' placement keeps no fill exclusion's space
 between two neighbouring passive rows of one `exclude_fill` (stacking.rs's
@@ -10904,7 +10909,7 @@ after the host's plan, the block's own and each subcell's: the host's,
 `LedareScriptLayout` of the block's, which writes what Stick's first three steps
 write of a diagram, and the drawing, `LedareLayout` of the block's, the drawing
 program in its script mode, which states the `Expanded`'s statements in one
-call, as `Layout.state` states them.** `block_layout` makes them
+call, as the statements' check takes them.** `block_layout` makes them
 (`_script_actions`, ledare/layout/layout.bzl) where the block's LedareBlockInfo
 has a `layout_script`, and `name_<pdk>_layout_script` shows the host's outputs:
 the rows' declarations, the statements that they draw by, the rows placed and
@@ -10929,13 +10934,13 @@ reads the nets' images or pdk.proto's descriptors, which only Stick's front end
 reads. A parent's two are given its children's cells, each child's Library as
 its own layout action drew it, the host's a `--cells` each, as Stick's rows
 step, and the drawing's a `--child-cells` each, as a diagram's drawing, which
-places them in a `Layout` of the circuit's blocks (`Block.of_package`) and draws
-what the `Expanded` says of rows of cells, the pins passed through, the meets'
-check and the fill's exclusions (draw/applied.rs, `cells`), as for a diagram:
-the host writes what Stick's chain writes, so no step after it is the script's
-own (proposals/done/stick_hierarchy.md, Phase 3). The two are given the subcells
-of a script that places them too, level 1's parts and cells, which the host's
-plan, an action before them, and each level's template draw first, and
+places them among the circuit's blocks and draws what the `Expanded` says of
+rows of cells, the pins passed through, the meets' check and the fill's
+exclusions (draw/applied.rs, `cells`), as for a diagram: the host writes what
+Stick's chain writes, so no step after it is the script's own
+(proposals/done/stick_hierarchy.md, Phase 3). The two are given the subcells of
+a script that places them too, level 1's parts and cells, which the host's plan,
+an action before them, and each level's template draw first, and
 `name_<pdk>_layout_script` shows the plan's and each level's directories beside
 the block's own outputs ("A diagram's subcells are drawn by chains of their own,
 ..."). *Rejected:* a rows step of its own, as a diagram's (the host places in
