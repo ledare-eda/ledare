@@ -3443,16 +3443,12 @@ is an MR of its own, at the point that it names.
       on them, at the order completion's own rule. NeckTest of cells_drawn,
       `met`'s and `necks`' cases, moved to draw/ applied_tests.rs, a test
       source, so no program's bytes change. What stays on the Python:
-      cells_drawn's transaction (a refused meet leaves the layout as given) and
-      its arrays placed again alike, which go with diagram_test's transaction
-      cases in the MR that deletes the Python's drawing step; strap_span_drawn's
-      order completion's rule reversed, which the program takes no input of,
-      until step 17, with framework_tests' proof_soundness_test; and
-      subcells_rows' `finish` of the block
-      (`test_the_subcell_is_drawn_as_its_cell_and_placed_again`), whose point is
-      a subcell built by hand, which the program would refuse: it draws every
-      subcell itself, and refuses this one, its unit's X1/n left floating,
-      before the block; it goes with lowered.py at step 17.
+      cells_drawn's crossed meet refused, which goes in the MR that deletes the
+      Python's drawing step (its transaction went with diagram_test's, below).
+      Its arrays placed again alike, strap_span_drawn's order completion's rule
+      reversed and subcells_rows' `finish` of the block
+      (`test_the_subcell_is_drawn_as_its_cell_and_placed_again`) moved to Rust
+      at step 17 (MR E1, draw/lowering_cases' expansion_e1_tests.rs).
     - **Done, `drawn_by_python`:** diagram_test's cases of a subcell's own
       drawing and of its request moved to draw/'s draw_test
       (`SubcellDrawingTest`), the subcell drawn by the program on a `--part`
@@ -3462,15 +3458,28 @@ is an MR of its own, at the point that it names.
       cases stand a fixed library in for the cells drawn; and framework_tests'
       StrongArmRulesTest holds its own assertion. Then the drawers'
       `drawn_by_python` (`DiagramLayout`'s and `ScriptLayout`'s) went. What
-      stays on the Python: shapes_before_test, through
-      `Fixture.drawn_by_python`, which draws by diagram.py's
-      `drawn_with_subcells` itself, until step 17, which names its replacement;
-      diagram_test's three cases of the drawing's transaction (a failed
-      lowering, a failure leaving the edges and pins, a failed `finish`), which
-      go with cells_drawn's in the MR that deletes the Python's drawing step;
-      and diagram_test's `test_a_subcells_layout_reads_no_edges`, of the Python
-      `Layout`'s own `edges` of a part, which goes at step 17 with that
-      `Layout`.
+      stays on the Python: diagram_test's
+      `test_a_subcells_layout_reads_no_edges`, of the Python `Layout`'s own
+      `edges` of a part, which goes at step 17 with that `Layout`.
+      shapes_before_test, which drew through `Fixture.drawn_by_python`, moved to
+      Rust at step 17 (draw/lowering_cases' stick_shapes_before_tests.rs).
+    - **Done, the drawing's transaction:** diagram_test's three cases of it (a
+      failed lowering, a failure leaving the edges and pins, a failed `finish`)
+      and cells_drawn's (a refused meet leaves the layout as given) went. What
+      each read of the Python `Layout`'s own state, every field of it as it was
+      given, has no counterpart in the program, which draws each run afresh and
+      writes none of a refused layout. What the program must hold of the same
+      failures, draw_test's `LoweringTest` holds. Two new cases run outside its
+      comparison, each request kept by draw_runs' stand-in, so that no
+      expectation records them: a refused lowering's first request carries the
+      drawing's own `no_end_pads`, and the run writes no file; and the first
+      request carries the abutting edges and the parameters' pins' places,
+      whole, and `finish`'s refusal of a crowded fill exclusion, in its words
+      and, by its record, at its stage, writes no file. And
+      `test_a_refusal_of_finish_writes_what_its_lowering_drew_for_a_record`,
+      whose runs its expectations record, its requests by their hashes
+      (`whole`), holds that a refused `finish` writes no file, and its
+      `--failure` run that its record names `finish` and that it writes no cell.
   - **draw_test, as recorded expectations:** draw_test held the program to
     draw/draw_reference.py, stick_layout.py's draw step, which 8b moved there
     for it, case by case through the whole command, and now to its recorded

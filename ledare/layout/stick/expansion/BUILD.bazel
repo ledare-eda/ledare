@@ -825,7 +825,6 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:layout_state",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/fill:fill_exclusion",
         "//ledare/layout/rows:placement_py_pb2",

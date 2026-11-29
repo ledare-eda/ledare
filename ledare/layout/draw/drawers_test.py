@@ -1507,9 +1507,13 @@ class CellsDrawnTest(unittest.TestCase):
     crossed one refused at its place, and a meet's half deciding which of a
     net's pins on both halves it checks; and its arrays, given areas that
     they state fill-sensitive, kept from the fill together, the parent's
-    exclusion spanning the gap between them. The transaction that a refused
-    meet leaves the layout as given by, and the rows placed again alike,
-    stay with stick/expansion's cells_drawn_test, on the Python's `Layout`."""
+    exclusion spanning the gap between them. Its arrays grouped and placed
+    again alike are held in Rust (draw/lowering_cases' expansion_e1_tests.rs,
+    `grouped_arrays_are_placed_again_alike`); the crossed meet refused on the
+    Python's `Layout` stays with stick/expansion's cells_drawn_test until the
+    Python's drawing step goes, its transaction, a refused meet leaving the
+    layout as given, gone, as the program draws each run afresh and writes
+    none of a refused layout."""
 
     def test_its_meets_are_checked_on_the_drawn_cell(self) -> None:
         block, libraries = _dac("gf180mcuD", clean=True)
@@ -1849,8 +1853,8 @@ class StrapsDrawnTest(unittest.TestCase):
         parent takes it, from the first of the set's vias to the last within
         the run as drawn; and its Stick parent, which lands on it and
         finishes. The order completion's rule reversed, which the drawing
-        program takes no input of, stays with stick/expansion's
-        strap_span_drawn_test, on the Python's lowering."""
+        program takes no input of, is held in Rust (draw/lowering_cases'
+        expansion_e1_tests.rs, `check_span_case`)."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
