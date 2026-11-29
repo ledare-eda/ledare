@@ -1,9 +1,11 @@
 """`Layout`: what a block's layout is drawn on, from its schematic.
 
-A block's layout is its stick diagram or its procedural layout, which the
-framework's drawing steps draw on a `Layout` (ledare/layout/stick/diagram.py,
-ledare/layout/procedural/script_layout.py), and a test may draw on one
-directly. A `Layout` holds the schematic that the layout must match, and
+A block's layout is its stick diagram or its procedural layout, drawn by the
+drawing program (ledare/layout/draw/, run in tools and tests through
+ledare/layout/drawers/diagram_drawer.py and
+ledare/layout/drawers/script_drawer.py); `Layout` remains for legacy
+stick-diagram drawing (ledare/layout/stick/diagram.py) and tests that draw on
+one directly. A `Layout` holds the schematic that the layout must match, and
 draws at the level that suits the block:
 
 * `place_rows`: named, explicitly oriented row/tap declarations drawn as native

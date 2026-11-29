@@ -124,32 +124,20 @@ rust_binary(
     ],
 )
 
-# A block's procedural layout drawn (script_layout.py): the drawing step's
-# script mode, which the Python's drawing step (//ledare/layout/draw:
-# draw_reference) calls, as the build's drawing program draws
-# (//ledare/layout/draw:draw), and the host's steps, which `ScriptLayout`
+# A procedural layout's host steps (script_layout.py), which `ScriptLayout`
 # (//ledare/layout/drawers:script_drawer) runs on the variant's files in a
 # tool's or a test's process. The host is given by its path, never found.
 py_library(
     name = "script",
     srcs = ["script_layout.py"],
     deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
         "//ledare/layout:errors",
-        "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/routing",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
         "//tools/python:protobuf",
     ],
 )
