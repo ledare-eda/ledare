@@ -557,7 +557,8 @@ signoff/poly_currents/poly_currents_report.rs, each of its hazard, and the hot
 carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each imports
 its own report's module; their Python wrappers, which run them as processes for
 a sweep and the tests, share signoff/pool.py, which holds what they measure from
-and the pool's binding, and no check's code. The voltage check reads the
+(`Given`) and the pool's data (`Simulations`, bound to its benches by
+signoff/pool_simulations.py), and no check's code. The voltage check reads the
 electromigration check's pool, through the pool's library alone, the
 electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
@@ -2335,7 +2336,8 @@ nodes. Magic's extraction gives a resistor per contact, and the mirror bank's
 (`blocks/mirror_bank`) on SKY130, with gates 8 µm long contacted along their
 length and four rows of taps, has 10,172 resistors, 4,279 of them on its gate
 net and 5,823 on vss: its symmetry test, a small one (60 s), took 689 s on a
-loaded machine. Now one node of the part of the network that the terminals are
+loaded machine. The original implementation and benchmark used SciPy before
+moving to faer. Now one node of the part of the network that the terminals are
 in is grounded, which makes its Laplacian invertible, and a sparse LU
 factorization (scipy's `splu`) gives the columns of its inverse G at the
 terminals; the effective resistance between a and b is G[a, a] + G[b, b] - 2
@@ -2351,8 +2353,8 @@ before comparing (fewer nodes, but a pass over the netlist that the comparison
 doesn't need, and long wires would still be many nodes).
 
 The same factorization solves the electromigration check's mesh of a net's drawn
-metal and matching's wiring. As those checks move to Rust
-(proposals/layout_in_rust.md, Decided 8 and step 16a), they factor with faer, a
+metal and matching's wiring. All three checks have moved to Rust
+(proposals/layout_in_rust.md, Decided 8 and step 16), and factor with faer, a
 crate from crates.io, through `//ledare/signoff/sparse`, the only crate that
 names it. That crate factors each matrix as `P A Q = L U` with faer's simplicial
 LU, on one thread, and without faer's default features (no rayon): its rows

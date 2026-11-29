@@ -5,8 +5,8 @@ taps and passive devices, the tracks between them, the columns across them, what
 each wire touches, and statements of symmetry, of techniques and of the solve's
 choices. It is stored as `<block>.stk`. The front end reads it and checks it in
 each variant, the expansion compiles it to the rows' declarations and the
-routing IR, and the lowering finds the positions. It states what a `Layout`'s
-`place_rows` call and its routing state.
+routing IR, and the lowering finds the positions. It states what the rows'
+placement and the routing IR state.
 
 Everything is written out in full. There is no short way to write a mirrored
 half, a crossing or a diode connection: each wire that exists is written once,
@@ -289,7 +289,7 @@ layout(
   - the block's layout and its subcells draw each device, and place each
     instance, of the block's circuit exactly once between them: a second is
     refused at its row, and one that none draws at the block's layout. A diagram
-    without subcells leaves the latter to `Layout.finish`, as before;
+    without subcells leaves the latter to `finish`, as before;
   - a subcell isn't named after a device or an instance of the block's circuit,
     as the row that calls it places it as an instance of its name;
   - a subcell pins each net that crosses its cut, or passes it through
@@ -1392,13 +1392,13 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
   edge all that reach it, never some that the diagram chooses; a script passes
   those that it names, each by `export(net, pin)`
   ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
-- **`exclude_fill(row, ..., why = ...)`** is `Layout.exclude_fill` of the rows'
-  cells, for the reason that `why` gives, as it states blocks that a Python
-  parent places: each cell's member is the areas that its own layout states,
-  which the statement merges with the others' over the gaps between them where
-  the PDK asks it; the rows' placement keeps no fill marker's space between two
-  cells that it groups (`Declarations.fill_groups`) where their stated areas
-  cover the markers, as the merged markers keep none. Each row is named once.
+- **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the rows'
+  cells, for the reason that `why` gives: each cell's member is the areas that
+  its own layout states, which the statement merges with the others' over the
+  gaps between them where the PDK asks it; the rows' placement keeps no fill
+  marker's space between two cells that it groups (`Declarations.fill_groups`)
+  where their stated areas cover the markers, as the merged markers keep none.
+  Each row is named once.
 
 | Written | Says |
 | -- | -- |
@@ -1413,15 +1413,15 @@ diagram's rows' step and its drawing
 
 The drawing step draws what the three statements say once the graph is lowered,
 where the rows stand then: a copy of each passed pin's metal, on its port's net,
-pinned as the port, as `Layout.pin` pins a placed block's pin; a check of each
-meet on the drawn cell, each pin of one set touching a pin of the other on its
-layer, on the meet's net, refused at the meet's place where one doesn't; and
-each `exclude_fill` as `Layout.exclude_fill`, which keeps the fill out of the
-areas that the cells state, merged over the gaps between them where the PDK asks
-it, and refuses a cell that states none.
+pinned as the port; a check of each meet on the drawn cell, each pin of one set
+touching a pin of the other on its layer, on the meet's net, refused at the
+meet's place where one doesn't; and each `exclude_fill`, which keeps the fill
+out of the areas that the cells state, merged over the gaps between them where
+the PDK asks it, and refuses a cell that states none.
 
-A tool that draws a diagram parent in its process, as a sweep does, draws its
-children first and gives their cells to the parent's drawing.
+A tool such as a sweep draws a diagram parent by running the Rust steps as
+subprocesses through `DiagramLayout`, drawing its children first and giving
+their cells to the parent's drawing.
 
 #### Rails
 
@@ -2572,16 +2572,16 @@ placement, which checks them as it checks `place_rows`' rows today
 ([decisions/rows.md](decisions/rows.md)).
 
 Every other statement but `require` is a technique or a choice, with the meaning
-of the layout's statement of its name, which `Layout.state` states
+of the layout's statement of its name
 ([decisions/routing.md, "A stick diagram states each technique and choice as a statement, ..."](decisions/routing.md#stick-diagrams)),
 and is checked at three places:
 
 1. **`resolve`**, for what the diagram, the schematic and the variant's values
-   establish, as `Layout.state` refuses a layout's statement.
+   establish, as the statements' check refuses a layout's statement.
    [Each variant checks](#each-variant-checks) lists these checks.
 2. **The lowering**: the expansion, which puts the statement into the routing
-   IR, and gives it to its caller, which states it on the layout as
-   `Layout.state` states it; and the routing's lowering, which draws it
+   IR, and gives it to the drawing program, which checks and states it; and the
+   routing's lowering, which draws it
    ([proposals/done/stick_blocks.md](proposals/done/stick_blocks.md), step 2).
    The expansion refuses what needs the placed rows, and the routing's lowering
    what needs the PDK's figures.
@@ -2721,21 +2721,20 @@ rows or the drawn cell, as below.
   it.
 - **`least_gap`, `exact_gap`.** `resolve`: neighbours. The rows' placement and
   the lowering: the gap, and its images under a symmetry statement (below).
-- **`abut(edge, ...)`.** The lowering: it states it as `Layout.abut` does, which
-  refuses no edge, and keeps each shape's margin from those edges, but what
-  meets a neighbour there. `finish`: the margins in the drawn cell.
+- **`abut(edge, ...)`.** The lowering: it states `abut`, which refuses no edge,
+  and keeps each shape's margin from those edges, but what meets a neighbour
+  there. `finish`: the margins in the drawn cell.
 - **`pins_at(pins)`.** `resolve`: each pin's port, its edge and its place. The
-  lowering: it states the places as `Layout.pins_at` does, which refuses one off
-  the grid, and ends each port's exported wire there. `finish`: a pin of each
-  port centred there.
+  lowering: it states `pins_at`, which refuses a place off the grid, and ends
+  each port's exported wire there. `finish`: a pin of each port centred there.
 - **`leave_open(layer, ..., why = ...)`.** Reading: its `why`. `resolve`: a
   layer at least, each a layer that the PDK draws, and none left open twice in
   the variant, by one statement or two. The expansion: the layers and the
-  reason, in the `Expanded`'s `open_layers`. The drawing: it states them as
-  `Layout.leave_open` does, after the lowering, before `finish`, which then
-  holds every block that the cell places to leave them open too. The fill: none
-  of the cell's own squares and marks on them. A parent's `finish`: none of its
-  shapes over the block on a layer that the block doesn't leave open.
+  reason, in the `Expanded`'s `open_layers`. The drawing: it records them on the
+  cell (`leave_open`), after the lowering, before `finish`, which then holds
+  every block that the cell places to leave them open too. The fill: none of the
+  cell's own squares and marks on them. A parent's `finish`: none of its shapes
+  over the block on a layer that the block doesn't leave open.
 - **`require(test, why = ...)`.** `resolve` alone.
 - **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
   or a half of one, and each exists; `b` a half of a row with an axis; one net;
@@ -2743,24 +2742,24 @@ rows or the drawn cell, as below.
   pinned at 0 by an `exact_gap`; each set in one meet. The rows' declarations: a
   `Meet` of the layout's (`Declarations.meets`), its sets its rows' labels,
   halves and nets, and its source its line. The rows' placement, `place_rows`
-  and the drawing step's placement in a `Layout` alike: `b`'s cells moved so
-  that its pins stand under `a`'s, or refused, after the meet's source, where
-  they can't. The expansion: each set's pins as placed, refused at the set where
-  it has none (`Expanded.meets`). The drawing step: each pin of one set touching
-  a pin of the other on its layer, on the meet's net, in the drawn cell, refused
-  at the meet's place.
+  and the drawing program's placing again (`draw/draw_rows.rs`) alike: `b`'s
+  cells moved so that its pins stand under `a`'s, or refused, after the meet's
+  source, where they can't. The expansion: each set's pins as placed, refused at
+  the set where it has none (`Expanded.meets`). The drawing step: each pin of
+  one set touching a pin of the other on its layer, on the meet's net, in the
+  drawn cell, refused at the meet's place.
 - **`pass_through(row, ...)`.** Reading: a row at least, each a row of cells.
   `resolve`: each row passed through once, and the ports that it passes, a port
   at least. The expansion: the pins of those ports' nets of the rows' cells, as
   placed (`Expanded.passed`), refused where a port passed has none. The drawing
-  step: a copy of each pin's metal in the cell, its pin, as Python's parents
-  draw it. `finish`: a pin on its own net's metal, as for any pin.
+  step: a copy of each pin's metal in the cell, pinned as the port. `finish`: a
+  pin on its own net's metal, as for any pin.
 - **`exclude_fill(row, ..., why = ...)`.** Reading: its `why`, and a row at
   least, each a row of cells. `resolve`: each row named once. The expansion: the
   rows' instances, its members (`Expanded.fill_exclusions`). The drawing step:
-  it states them as `Layout.exclude_fill` states placed blocks, which refuses
-  one whose own layout states no area. The fill: the areas that they state kept
-  from the fill, merged where the PDK asks it.
+  it states the fill exclusions for the placed blocks, which refuses one whose
+  own layout states no area. The fill: the areas that they state kept from the
+  fill, merged where the PDK asks it.
 
 ### The symmetry statements and their listed points
 
@@ -3144,7 +3143,7 @@ schematic; a row of cells that calls a subcell places no instance, and its
   layer's, which the front end leaves to the lowering: it counts each via
   stack's metal, a pin's included, keeps the two apart on each layer that they
   share, and refuses the `spacing` where the drawn metal of the two shares no
-  layer, as `Layout.finish` does.
+  layer, as `finish` does.
 - **Same metal:** a `same_metal`'s devices, none twice, are MOSFETs and exactly
   the members of one matched group of the schematic's that asks for the same
   metal (`EqualMetalCoverage`), or, in a subcell at `"none"`, part of one, every
@@ -3167,8 +3166,8 @@ schematic; a row of cells that calls a subcell places no instance, and its
   a placed block's, as for the same metal.
 - **Least spaces:** a `least_spaces`' `layers` are the PDK's metals, `"poly"`
   and `"diff"`; one of `"poly"` or `"diff"` names no net and no metal; no two of
-  them cover one net on one layer, two identical ones too, which `Layout.state`
-  lets pass; a list of layers is read as a set; a net's image under the
+  them cover one net on one layer, two identical ones too, which the statements'
+  check lets pass; a list of layers is read as a set; a net's image under the
   schematic's pairs is covered on the same layers.
 - **No end pads:** a `no_end_pads`' `layers` are the PDK's metals; no two of
   them cover one net on one layer, or with `at` one join, or one that names

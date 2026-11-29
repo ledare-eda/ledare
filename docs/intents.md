@@ -444,11 +444,10 @@ states three.)
 Validation refuses a dummy of another polarity, cell, length or bulk than its
 switch, a node that isn't the switch's drain or source, a dummy whose drain and
 source aren't both on the node, a gate that isn't on the complement of the
-switch's clock, and a width that isn't the ratio of the switch's.
-`Layout.finish` refuses a layout whose dummy doesn't stand beside its switch:
-each group of the dummy's fingers needs a finger next to one of its switch's,
-sharing the node's diffusion, as a row puts it
-(`row("MD11 M11 M9 | M10 M11 MD11", ...)`; see
+switch's clock, and a width that isn't the ratio of the switch's. `finish`
+refuses a layout whose dummy doesn't stand beside its switch: each group of the
+dummy's fingers needs a finger next to one of its switch's, sharing the node's
+diffusion, as a row puts it (`row("MD11 M11 M9 | M10 M11 MD11", ...)`; see
 [layout.md, Rows](layout.md#rows)). A dummy switch whose fingers are narrower
 than its switch's shares that diffusion where the row marks the two with `~`,
 stepped between their widths: `row("MD3 ~ M3 | M4 ~ MD4", ...)`.

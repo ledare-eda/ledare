@@ -1611,28 +1611,29 @@ process (`answers_of`) until the crate replaced it. Each action of those
 programs is given its file and reads it in place of filling it; what reads the
 descriptor or the sign-off file itself still does, as the cap of a test's
 supplies, the matching check's poly resistance and the diode bias check's own
-answer. A sweep, which runs the checks in its process (Decided 18), is the one
-exception: it fills them there, through the same functions as the actions
-(`check_estimates.filled`, ledare/pdk/planned_estimates.py's `take`). A check's
-code reads figures as before; its report keeps each fill in words
-(`EstimatedFigure`, estimated_figure.proto, which imports nothing) with how many
-items it held, each item's `estimate`, and, where an estimate holds the figure,
-every item's value, so that a test holds it to a block's own figure as the
-action held it to the estimate's. The cap of a test's supplies and the rows read
-the descriptor alone, and so does the voltage check's part 1, the use's highest
-supply against each class, as the cap does: an estimate holds each device, so
-sky130A's |V_GB|, the class's V_GS figure, changes no part-1 finding, and
-gf180mcuD's poly resistors' voltage leaves those classes' part-1 findings
-unchecked, as each resistor's own findings hold it, and its forward bias, which
-part 1 doesn't bound, none. A column above the PDK's hottest is a figure that
-planning reads (`plans` in ESTIMATES): the pool's planning finds a use's
-temperature covered by it (`conditions_of`), and so does every check that reads
-the pool, from the answers file of the pool's programs, filled from it alone,
-and the electromigration report from its own, filled from it and the check's
-other figures (`take` in ledare/pdk/planned_estimates.py). A block's decline or
-override of it reaches the actions of the block's own two files, which
-ledare.bzl declares only for a block that takes one, its other blocks reading
-the PDK's (`_planned_answers`), without its reason
+answer. A sweep, which stays Python and runs the checks' Rust programs as
+processes on files (Decided 18), is the one exception: it fills the answers in
+its process through the same functions as the answers actions
+(`check_estimates.filled`, ledare/pdk/planned_estimates.py's `take`) before
+passing them as files. A check's code reads figures as before; its report keeps
+each fill in words (`EstimatedFigure`, estimated_figure.proto, which imports
+nothing) with how many items it held, each item's `estimate`, and, where an
+estimate holds the figure, every item's value, so that a test holds it to a
+block's own figure as the action held it to the estimate's. The cap of a test's
+supplies and the rows read the descriptor alone, and so does the voltage check's
+part 1, the use's highest supply against each class, as the cap does: an
+estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
+changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves those
+classes' part-1 findings unchecked, as each resistor's own findings hold it, and
+its forward bias, which part 1 doesn't bound, none. A column above the PDK's
+hottest is a figure that planning reads (`plans` in ESTIMATES): the pool's
+planning finds a use's temperature covered by it (`conditions_of`), and so does
+every check that reads the pool, from the answers file of the pool's programs,
+filled from it alone, and the electromigration report from its own, filled from
+it and the check's other figures (`take` in ledare/pdk/planned_estimates.py). A
+block's decline or override of it reaches the actions of the block's own two
+files, which ledare.bzl declares only for a block that takes one, its other
+blocks reading the PDK's (`_planned_answers`), without its reason
 (`planned_estimate_arguments`), and through them the planning and those actions,
 as a mismatch's reaches the spec checks' planning: declined, the use above the
 PDK's hottest is uncovered, and fails as where no source covers it, the error
@@ -2226,9 +2227,11 @@ the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
 extension"; proposals/done/units.md, "The library";
 proposals/done/measurements.md, step 3): `ledare.layout._core`
 (//ledare/layout:core_extension), which the lowering's records and conversions
-(`routing/lowering:lowering`) may import, with the helpers whose crates the
-lowering's program links and `Layout`, the checks and the pictures call through
-it (proposals/done/lowering_in_rust.md, "Helpers outside the package"), and
+(`routing/lowering:lowering`) may import — the extension links the Rust crates
+behind its Python bindings, including the layout model, devices, statements,
+finishing checks, placed rows, intervening rows, taps, subcell flattening and
+PDK figures, while the Rust programs use the crates they need
+(proposals/done/lowering_in_rust.md, "Helpers outside the package"); and
 `ledare.layout.rows._placement` (//ledare/layout/rows:placement_extension), the
 placement's stages and its entry, `place`, which they may not: they depend on no
 module of the rows but rows:placed; and `ledare.quantity._quantity`
