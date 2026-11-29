@@ -99,7 +99,7 @@ cells_statements_refused.stk:24:22: `exclude_fill`'s `rows` is a reference, a na
                      ^^^^^^^^^^^^^^^^^^^^^^^
 
 == comment.stk
-comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
+comment.stk:1:18: a comment: `#` lines belong at the top of a stick diagram; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
 x = p().doubled  # a note
                  ^^^^^^^^
 

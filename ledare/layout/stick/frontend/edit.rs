@@ -296,6 +296,7 @@ fn scope(document: &Document, subcell: Option<&str>) -> Result<Document, Vec<Dia
         .collect();
     Ok(Document {
         schema: document.schema.clone(),
+        file_comment: Vec::new(),
         note: None,
         formulas,
         subcells: Vec::new(),

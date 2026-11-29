@@ -134,11 +134,12 @@ argument, so the signatures put every labelled definition there.
 ## The file
 
 ```
-file := note? (formula_binding | subcell)* layout(...)
+file := file_comment? note? (formula_binding | subcell)* layout(...)
 subcell := def name(): note? formula_binding* return layout(...)
 ```
 
-An optional note, zero or more named formulas and subcells, then the layout:
+After the optional file comment come an optional note, zero or more named
+formulas and subcells, then the layout.
 
 ```python
 gf180 = pdk() == "gf180mcuD"
@@ -162,6 +163,23 @@ layout(
 There are no loops and no `if` blocks, and the one function is a subcell's,
 `def name():`, of no arguments (see [Subcells](#subcells)). Where a value
 depends on a parameter it is a formula. A list that would be empty is left out.
+
+### File comments
+
+A file comment is zero or more whole lines starting with `#` before the first
+statement. The document keeps each line's text after the marker and one optional
+space. Both `#hello` and `# hello` store `"hello"` and format as `# hello`. The
+extra space in `#  hello` stays in the text. An empty comment line stores `""`
+and formats as a bare `#`.
+
+The formatter keeps the line order and leaves the text unwrapped. It trims
+indentation before the marker and trailing horizontal whitespace. It drops plain
+blank lines within the comment and writes one blank line after it.
+
+```python
+# Reference layout
+# Drawn for the reference design.
+```
 
 ## Subcells
 
@@ -413,9 +431,9 @@ layout(
 A **note** is a docstring: the file's, its first statement, is the diagram's
 note, and a subcell's, its body's first, is the subcell's. Both are optional,
 and a blank one is refused. A note is prose, as a `why` is (see
-[Formatting](#formatting)), and the formatter keeps it in place. A string
-standing anywhere else is refused, and so are comments: an entry's note is its
-`why`, which stays with it.
+[Formatting](#formatting)), and the formatter keeps it in place. A string may
+stand alone only at a note's place. An entry's note is its `why`, which stays
+with it.
 
 ## Types
 
@@ -2852,9 +2870,8 @@ those checks in some variants.
 ### Reading refuses
 
 - Python syntax errors, and any syntax outside the format's;
-- a comment: a note is a `why`, which stays with its entry, or a docstring (see
-  [Notes](#notes)); a string standing alone anywhere but at a note's place, and
-  a blank note;
+- a comment outside the [file comment](#file-comments), a string standing alone
+  anywhere but at a note's place, and a blank [note](#notes);
 - of a subcell (see [Subcells](#subcells)): a `def` inside a `def`, which is
   defined at the top level and called from its parent; arguments, a decorator,
   an annotation, type parameters or `async`; a body that isn't its note, its
@@ -3211,10 +3228,12 @@ checks them; both take paths after `--`. The formatter reads a file's shape
 alone, without its block's parameters: a file whose shape doesn't read is left
 as it is, and its diagnostics fail both.
 
-- Lines up to 100 characters. A call, list or dict that fits on one line is on
-  one line, else it is broken after the opening bracket with one element per
-  line and a trailing comma. `layout` and `frame` are always broken, and so are
-  the lists `frames`, `columns`, `rows`, `straps`, `symmetry` and `statements`.
+- The [file comment](#file-comments) first, with its lines unwrapped.
+- Other lines are up to 100 characters. A call, list or dict stays on one line
+  where it fits. Longer ones break after the opening bracket with one element
+  per line and a trailing comma. `layout` and `frame` are always broken, and so
+  are the lists `frames`, `columns`, `rows`, `straps`, `symmetry` and
+  `statements`.
 - Keywords in the order of the signatures, and `why` and then `when` last. A
   `None` written where a reference may be left out (`over`, `ring`, `within`,
   `about`, `clear`'s `last`) is left out; a formula keyword keeps it, as

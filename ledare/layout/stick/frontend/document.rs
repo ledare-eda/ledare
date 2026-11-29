@@ -29,12 +29,14 @@ pub use formulas::{
     ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned, When, WhenTerm,
 };
 
-/// A stick diagram that reads: its note, its named formulas, in order, its
-/// subcells, and its layout.
+/// A stick diagram that reads: its file comment, its note, its named formulas,
+/// in order, its subcells, and its layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     /// The schema that typed its formulas: what `p()` and `pdk()` read.
     pub schema: Arc<Schema>,
+    /// The leading comment lines without their '#' markers or separator spaces.
+    pub file_comment: Vec<String>,
     /// The diagram's note: the module docstring, the file's first statement.
     pub note: Option<Spanned<String>>,
     /// `n = formula`, at the top of the file, in order.

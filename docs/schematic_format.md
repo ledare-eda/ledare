@@ -36,11 +36,12 @@ that needs one is a script.
 ## The file
 
 A file is written in Python's syntax, with none of Python's meaning, as a stick
-diagram, a bench and a spec are. It binds its formulas at its top, one a line,
-and then calls `schematic(...)` once:
+diagram, a bench and a spec are. After an optional
+[file comment](#file-comments), it binds its formulas, one a line, and calls
+`schematic(...)` once.
 
 ```text
-file := formula_binding* schematic(...)
+file := file_comment? formula_binding* schematic(...)
 ```
 
 The inverter's,
@@ -565,14 +566,19 @@ that fails is reported at its binding, beside the `require`.
 What a word refuses by itself needs no `require`: a `copies` or a dummy switch's
 ratio that isn't positive, a level that names no preset.
 
-## `doc`, not comments
+## File comments
 
-A file has no comments, as the formatter couldn't keep them in place, and a GUI
-is to edit the file and print it back. A note is a `doc`, the last keyword, one
-string, which means nothing to the circuit: `schematic`, each port, each part,
-each wire, each label, and each intent take one. What a block's Python module
-said in its docstring is the `doc` of `schematic`, in paragraphs. A `doc` is
-neither empty nor blank; leave it out where it would say nothing.
+A schematic can begin with a [file comment](stick_format.md#file-comments). The
+document keeps its leading `#` lines, and the formatter writes them back in
+order, unwrapped, with one blank line after them. Comments after the first
+statement starts are refused.
+
+## Entry documentation
+
+The `schematic` call and each port, part, wire, label, and intent accept a
+single string as their final keyword, `doc`. What a block's Python module said
+in its docstring is the `doc` of `schematic`, in paragraphs. A `doc` is neither
+empty nor blank; leave it out where it would say nothing.
 
 Prose is written as the bench format writes it
 ([bench_format.md, Prose](bench_format.md#prose)): a `"""` block, wrapped at its
@@ -636,18 +642,19 @@ blocks/x/x.schi:12:9: net `vs` is on one pin, `b` of `M2`, and a net that is no 
 Reading the file reports every error of its shape, types, and `symbol`, without
 a variant: a word or a keyword that the format doesn't know, an argument too
 many or left out, a word that can't stand where it is, a name stated twice, a
-formula that doesn't type, an invalid symbol or SVG element, a comment. A
-variant's build reports its own: first every `require` that fails, with any
-error of a formula that one reads, and nothing else where one does
-([`require`](#require)); else, together and in the order of the text, a switch,
-a formula or a path that fails at its parameters, a child that the BUILD doesn't
-name, a wire or label referencing an unknown or absent part (naming the `when`
-that fails where one does), an unconnected pin, the nets' rule, picture check
-failures (overlap, wire clearance, cross-net touch, loose ends), and a part or
-net that an intent names and the module lacks. The finish then makes each part
-from the PDK's class, with its checks of the size and the grid, and expands each
-preset; its errors stand at the part's or the intent's entry. Validation reads
-the module whole, so its errors, as a floating gate, stand at no place.
+formula that doesn't type, an invalid symbol or SVG element, or a comment
+outside the [file comment](#file-comments). A variant's build reports its own:
+first every `require` that fails, with any error of a formula that one reads,
+and nothing else where one does ([`require`](#require)); else, together and in
+the order of the text, a switch, a formula or a path that fails at its
+parameters, a child that the BUILD doesn't name, a wire or label referencing an
+unknown or absent part (naming the `when` that fails where one does), an
+unconnected pin, the nets' rule, picture check failures (overlap, wire
+clearance, cross-net touch, loose ends), and a part or net that an intent names
+and the module lacks. The finish then makes each part from the PDK's class, with
+its checks of the size and the grid, and expands each preset; its errors stand
+at the part's or the intent's entry. Validation reads the module whole, so its
+errors, as a floating gate, stand at no place.
 
 Every declared variant on each PDK builds the file, and the action fails, naming
 the block's `name_<pdk>_schematic_circuit` target, with the errors on its
@@ -657,16 +664,17 @@ output.
 
 `bazel run //:format` writes each `.schi` file's canonical text with the
 format's own formatter, `schi_fmt`, and `bazel run //:format.check` holds every
-file to it: lines up to 100 characters; `schematic(...)` and its lists and dict
-broken one entry a line, with a trailing comma, and any other call, list or dict
-on one line where it fits; the formulas first, then a blank line, then
+file to it. The [file comment](#file-comments) comes first, unwrapped. Other
+lines are up to 100 characters. The `schematic(...)` call and its lists and
+dicts break one entry to a line with a trailing comma. Other calls, lists and
+dicts stay on one line where they fit. A blank line follows the formulas, then
 `schematic` with keywords in canonical order (`ports`, `symbol`, `parts`,
-`wires`, `labels`, `intents`, `requires`, `doc`); each word's keywords in its
-order, then geometry placement keywords (`at`, `flip`, `turn`), then `when`,
-then `doc`; a keyword whose literal is its default left out (including
-`flip = False`, `turn = 0`, `side = None`, empty `wires`/`labels`, and omitted
-`symbol`); `wires` and `labels` kept in author order; `art` formatted as an
-indented `r"""..."""` block where lossless; prose as the bench format writes it.
+`wires`, `labels`, `intents`, `requires`, `doc`). Each word's keywords follow
+its order, then geometry placement keywords (`at`, `flip`, `turn`), then `when`
+and `doc`. The formatter leaves out default literals (including `flip = False`,
+`turn = 0`, `side = None`, empty `wires`/`labels`, and omitted `symbol`). It
+keeps `wires` and `labels` in author order, formats `art` as an indented
+`r"""..."""` block where lossless, and follows the bench format's prose rules.
 It reads a file's shape alone, without its block's parameters, so it formats a
 file that doesn't type, and leaves one that doesn't read as it is, with its
 errors. `bazel run //tools/format:schi -- <files>` formats only those.

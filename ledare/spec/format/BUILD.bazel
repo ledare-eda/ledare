@@ -54,6 +54,7 @@ rust_library(
     deps = [
         ":format_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/file_format",
         "//ledare/file_format/prose",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",

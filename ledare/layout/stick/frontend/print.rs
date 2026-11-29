@@ -37,8 +37,8 @@ const PAGE: Page = Page {
     step: INDENT,
 };
 
-/// The canonical text of `document`: its note, its formulas, its subcells,
-/// each with two blank lines around it, then its layout.
+/// The canonical text of `document`: its file comment, its note, its formulas,
+/// its subcells, each with two blank lines around it, then its layout.
 pub fn print(document: &Document) -> String {
     let mut lines = Vec::new();
     if let Some(note) = &document.note {
@@ -71,12 +71,12 @@ pub fn print(document: &Document) -> String {
     lines.extend(fmt(&layout(&document.layout), "", "", "", true));
     let mut text = lines.join("\n");
     text.push('\n');
-    text
+    file_format::with_file_comment(&document.file_comment, text)
 }
 
 /// The derived source of `document`'s scope `subcell`, or of its own layout
-/// where `None`: the scope printed alone as a whole diagram, without notes
-/// and without subcells, the top-level formulas that it reads first,
+/// where `None`: the scope printed alone as a whole diagram, without the file
+/// comment, notes or subcells, the top-level formulas that it reads first,
 /// transitively and in the order of the file (its `globals`), then its own
 /// formulas, then its layout, which keeps its calls of the subcells that
 /// it places (stick_format.md, "Subcells"). Its text depends on the scope
@@ -101,6 +101,7 @@ pub fn derived(document: &Document, subcell: Option<&str>) -> Option<String> {
         .collect();
     Some(print(&Document {
         schema: document.schema.clone(),
+        file_comment: Vec::new(),
         note: None,
         formulas,
         subcells: Vec::new(),

@@ -50,17 +50,16 @@ pub const WIDTH: usize = 100;
 /// One level of indentation.
 pub(crate) const INDENT: &str = "    ";
 
-/// The canonical text of `bench`: its formulas, one to a line, and a blank
-/// line after them, as Stick's printer writes a diagram's; its fixtures, each
-/// bound to its name and followed by a blank line; and then `bench(...)`.
+/// The canonical text of `bench`: its file comment, its formulas, one to a
+/// line, its fixtures, each bound to its name, and then `bench(...)`.
 pub fn print_bench(bench: &Bench) -> String {
-    laid(&bench_parts(bench))
+    laid(&bench.file_comment, &bench_parts(bench))
 }
 
-/// The canonical text of `spec`: its formulas, one to a line, and a blank
-/// line after them; then its one `spec(...)`.
+/// The canonical text of `spec`: its file comment, its formulas, one to a
+/// line, then its one `spec(...)`.
 pub fn print_spec(spec: &Spec) -> String {
-    laid(&spec_parts(spec))
+    laid(&spec.file_comment, &spec_parts(spec))
 }
 
 /// A statement of a file as the printer lays it out: what stands before
@@ -216,9 +215,9 @@ fn spec_parts(spec: &Spec) -> Vec<Part> {
     parts
 }
 
-/// `parts` laid out: each statement, a blank line between two but where
+/// The file comment and each statement, a blank line between two but where
 /// the later follows closely, a formula after a formula.
-fn laid(parts: &[Part]) -> String {
+fn laid(file_comment: &[String], parts: &[Part]) -> String {
     let mut lines = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         if index > 0 && !part.close {
@@ -226,31 +225,45 @@ fn laid(parts: &[Part]) -> String {
         }
         lines.extend(fmt(&part.value, "", &part.prefix, ""));
     }
-    text(lines)
+    file_format::with_file_comment(file_comment, text(lines))
 }
 
 /// What the reader refuses of a model as the format writes it, each at its
-/// place, unset for the file: an expression whose canonical text, among
-/// the brackets that the printer writes around it, charges more than
+/// place, unset for the file: a malformed file comment line, an expression
+/// whose canonical text among the brackets the printer writes around it
+/// charges more than
 /// `MOST_OPERATORS` tokens, as its parentheses, which the canonical text
 /// leaves out, closed their operators' charge in the text as written; the
 /// canonical text past the guard of tokens or `MOST_LENGTH`. So that a
 /// model that reads prints as a text that reads.
 pub(crate) fn faults_bench(bench: &Bench) -> Vec<(Place, String)> {
-    faults(&bench_parts(bench))
+    faults(&bench.file_comment, &bench_parts(bench))
 }
 
 /// As [`faults_bench`], of a spec.
 pub(crate) fn faults_spec(spec: &Spec) -> Vec<(Place, String)> {
-    faults(&spec_parts(spec))
+    faults(&spec.file_comment, &spec_parts(spec))
 }
 
-fn faults(parts: &[Part]) -> Vec<(Place, String)> {
+fn faults(file_comment: &[String], parts: &[Part]) -> Vec<(Place, String)> {
     let mut found = Vec::new();
     for part in parts {
         charges(&part.value, part.charged, &mut found);
     }
-    let printed = laid(parts);
+    if let Some(index) = file_comment
+        .iter()
+        .position(|line| !file_format::is_file_comment_line(line))
+    {
+        found.push((
+            Place::default(),
+            format!(
+                "file_comment entry {} must be a single line without trailing horizontal whitespace",
+                index + 1
+            ),
+        ));
+        return found;
+    }
+    let printed = laid(file_comment, parts);
     let nesting = format!("a file nests at most {} brackets", read::MOST_NESTING);
     if let Some((_, message)) = read::bounded(
         &printed,

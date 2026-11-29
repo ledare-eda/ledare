@@ -48,6 +48,29 @@ fn an_identifier_that_normalizes_to_another_is_refused_in_both_modes() {
 }
 
 #[test]
+fn the_file_comment_round_trips_above_the_formulas() {
+    let body = file(
+        "width = p().width\n",
+        "nmos(\"core\", w = width, l = 500, at = (10, 10))",
+        "",
+        "",
+    );
+    let text = format!("#Café design\r\n#\r\n# Reference schematic\r\n{body}");
+    let document = read(&text, &schema()).unwrap();
+    assert_eq!(
+        document.file_comment,
+        ["Café design", "", "Reference schematic"]
+    );
+    let expected = format!(
+        "# Café design\n#\n# Reference schematic\n\n{}",
+        format(&body).unwrap()
+    );
+    assert_eq!(print(&document), expected);
+    assert_eq!(format(&text), Ok(expected.clone()));
+    assert_eq!(format(&expected), Ok(expected));
+}
+
+#[test]
 fn the_formatter_refuses_a_canonical_text_that_reads_back_otherwise() {
     let text = file(
         "",

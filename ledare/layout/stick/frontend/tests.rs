@@ -156,6 +156,31 @@ fn print_writes_the_canonical_text() {
 }
 
 #[test]
+fn the_file_comment_precedes_the_note_and_stays_out_of_derived_sources() {
+    let body = format!("\"\"\"Diagram note.\"\"\"\n\n{}", file("", ""));
+    let text = format!("\n  #Reference layout \t\n\n#  Drawn by hand.\n{body}");
+    let schema = schema();
+    let document = read(&text, &schema).unwrap();
+    assert_eq!(
+        document.file_comment,
+        ["Reference layout", " Drawn by hand."]
+    );
+    assert_eq!(document.note.as_ref().unwrap().value, "Diagram note.");
+    let expected = format!(
+        "# Reference layout\n#  Drawn by hand.\n\n{}",
+        format(&body).unwrap(),
+    );
+    assert_eq!(print(&document), expected);
+    assert_eq!(format(&text), Ok(expected.clone()));
+    assert_eq!(format(&expected), Ok(expected));
+    let without_comment = read(&body, &schema).unwrap();
+    assert_eq!(
+        crate::print::derived(&document, None),
+        crate::print::derived(&without_comment, None)
+    );
+}
+
+#[test]
 fn print_breaks_what_does_not_fit() {
     let long = "x".repeat(60);
     let text = file(

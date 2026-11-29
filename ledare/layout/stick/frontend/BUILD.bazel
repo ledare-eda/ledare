@@ -34,6 +34,7 @@ rust_library(
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
+        "//ledare/file_format",
         "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
         # The rules that hold a diagram's call tree together, over the
@@ -76,11 +77,7 @@ rust_test(
     crate = ":stick_frontend",
     data = [":stick_test_descriptors"],
     env = {"STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)"},
-    deps = [
-        # A name as Python reads one, which the test holds to the reader's.
-        "//ledare/file_format",
-        "@rules_rust//rust/runfiles",
-    ],
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # Ledare's fixtures, each read against stick_test.proto's parameters on

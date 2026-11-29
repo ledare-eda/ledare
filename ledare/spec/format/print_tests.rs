@@ -176,6 +176,27 @@ const TIDY_SPEC: &str = r#"spec(
 "#;
 
 #[test]
+fn bench_and_spec_file_comments_round_trip() {
+    let line = "Long file comment. ".repeat(10);
+    let line = line.trim_end();
+    let written_comment = format!("#\n# hello\n#  hello\n#hello\n# {line}\n\n");
+    let canonical_comment = format!("#\n# hello\n#  hello\n# hello\n# {line}\n\n");
+    let bench_text = format!("{written_comment}{UNTIDY_BENCH}");
+    let bench = read_bench(&bench_text).unwrap();
+    assert_eq!(bench.file_comment, ["", "hello", " hello", "hello", line]);
+    let expected = format!("{canonical_comment}{TIDY_BENCH}");
+    assert_eq!(round_trips_bench(&bench), expected);
+    assert_eq!(format(&bench_text, File::Bench), Ok(expected));
+
+    let spec_text = format!("{written_comment}{UNTIDY_SPEC}");
+    let spec = read_spec(&spec_text).unwrap();
+    assert_eq!(spec.file_comment, bench.file_comment);
+    let expected = format!("{canonical_comment}{TIDY_SPEC}");
+    assert_eq!(round_trips_spec(&spec), expected);
+    assert_eq!(format(&spec_text, File::Spec), Ok(expected));
+}
+
+#[test]
 fn print_writes_the_canonical_text() {
     // Spacing, line breaks, trailing commas, quotes, the keywords' order,
     // redundant parentheses, numbers' spellings, default flip and turn,
@@ -1456,6 +1477,7 @@ impl Maker {
             .map(|_| self.instance(&mut used, &fixture_names))
             .collect();
         Bench {
+            file_comment: vec!["A generated bench.".to_string()],
             formulas,
             fixtures,
             measurements,
@@ -1814,6 +1836,7 @@ impl Maker {
             .collect();
         let mut tests = Vec::new();
         Spec {
+            file_comment: vec!["A generated spec.".to_string()],
             dc_states,
             no_dc_state: self.reason(),
             activities,

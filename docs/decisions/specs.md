@@ -2232,10 +2232,10 @@ depends on the units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
-that Ruff's parser reads, without comments: a bench binds its formulas and then
-its fixtures at its top, each `follower = fixture(...)`, and then calls
+that Ruff's parser reads, with an optional file comment: a bench binds its
+formulas, then its fixtures, each `follower = fixture(...)`, and then calls
 `bench(measurements = {...})` once; a spec binds its formulas and then is one
-call, `spec(...)`.** The top of a file holds bindings alone, of formulas, and of
+call, `spec(...)`.** After the file comment come the bindings of formulas and of
 a bench's fixtures after them (below, "A bench or a spec binds formulas at its
 top, ..."), each name bound once: no name bound again, no other statement, no
 computed name. A fixture draws its testbench on `.schi`'s grid: every element
@@ -2455,36 +2455,33 @@ exponent refused (a dimensionless value's exponent is evaluated, written or
 named alike); an alias of conditions read as a value (its kind would not be the
 kind of what it names).
 
-**A bench or spec file has no comments, as a stick diagram has none, and a note
-is written as its entry's `doc = "..."`, by the user's decision of 2026-11-19:
-optional, always the last keyword, one literal string, never empty or blank, on
-a bench's `fixture(...)`, each element's word and each measurement, and on a
-spec's `test(...)`, each expectation, `dc_state(...)` and `activity(...)`.** A
-GUI edits the proto and prints it back, so a comment, which lives outside the
-model, can't survive the round trip; a `doc` is part of the model, a field of
-each entry's message, which the checker holds not blank in a proto edited by
-hand: the GUI shows and edits it beside its entry, and the printer writes it. A
-note about a file as a whole goes in its block's README. The reader refuses a
-comment at its place, saying so. The keyword is `doc`, not Stick's `why`: a
-bench's or a spec's notes describe definitions, as docstrings do, with their
-reasons where they matter, while Stick's `why` justifies a choice, and is
-required on the statements that make an exception; Stick keeps `why`. The rule
-across formats: a free-text keyword is literal, not blank, kept and shown,
-without meaning, and its call's last keyword, and its word names its role: `why`
-justifies, `doc` describes. A `doc` is prose, which the printer writes as a
-`"""` block where it is long ("A long prose string is printed as a `"""` block,
-...", below). `testbench(...)` is no entry, so each of its keywords, `doc` too,
-is its fixture's parameter; an instance's call takes `doc` and `at` as the
-format's keywords beside its type's parameters, so a type's parameters have no
-field of either name, which the schema refuses where it reads the types'
-descriptions, and nothing shadows one. `no_dc_state`, `no_activity` and
-`no_steering` stay what they are, the reasons that a spec gives for an absence,
-which it must. *Rejected:* comments beside the model, as the format had (a GUI's
-round trip would lose them; that a bench's comments say why each value is what
-it is, the reason that kept them, a `doc` keeps); `why` (it justifies, and Stick
-requires it on an exception, which a description isn't); a `doc` on any call (a
-`pvt(...)`, a `testbench(...)` or an axis is no entry that a GUI shows apart); a
-`doc` anywhere among a call's keywords (a printer would move it).
+**An entry's note in a bench or spec is written as `doc = "..."`, by the user's
+decision of 2026-11-19: optional, always the last keyword, one literal string,
+never empty or blank, on a bench's `fixture(...)`, each element's word and each
+measurement, and on a spec's `test(...)`, each expectation, `dc_state(...)` and
+`activity(...)`.** A bench or spec keeps its file comment under the shared rule
+(routing.md, "Stick diagrams, drawn schematics, benches and specs keep leading
+`#` lines ..."). A `doc` is a field of each entry's message, which the checker
+holds not blank in a proto edited by hand. A GUI shows and edits it beside its
+entry, and the printer writes it. The keyword is `doc`: a bench's or a spec's
+notes describe definitions, as docstrings do, with their reasons where they
+matter, while Stick's `why` justifies a choice, and is required on the
+statements that make an exception; Stick keeps `why`. The rule across formats: a
+free-text keyword is literal, not blank, kept and shown, without meaning, and
+its call's last keyword, and its word names its role: `why` justifies, `doc`
+describes. A `doc` is prose, which the printer writes as a `"""` block where it
+is long ("A long prose string is printed as a `"""` block, ...", below).
+`testbench(...)` is no entry, so each of its keywords, `doc` too, is its
+fixture's parameter; an instance's call takes `doc` and `at` as the format's
+keywords beside its type's parameters, so a type's parameters have no field of
+either name, which the schema refuses where it reads the types' descriptions,
+and nothing shadows one. `no_dc_state`, `no_activity` and `no_steering` stay
+what they are, the reasons that a spec gives for an absence, which it must.
+*Rejected:* comments alongside entries outside the model (a GUI's round trip
+would lose them); `why` (it justifies, and Stick requires it on an exception,
+which a description isn't); a `doc` on any call (a `pvt(...)`, a
+`testbench(...)` or an axis is no entry that a GUI shows apart); a `doc`
+anywhere among a call's keywords (a printer would move it).
 
 **There is one canonical text of a bench or a spec, which `print_bench` and
 `print_spec` write, as Stick's `print` writes a diagram's; the formatter of

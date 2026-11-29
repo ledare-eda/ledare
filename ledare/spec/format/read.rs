@@ -10,8 +10,8 @@
 //! names"): a bench binds its fixtures at its top, `follower =
 //! fixture(...)`, and its measurements read them by name; a fixture's
 //! parameters and a test's measures are labelled where they stand, as
-//! Stick labels a thing, `curve := bench().transfer_curve`. A file holds no
-//! comment: a note is an entry's `doc`, which its model keeps. A doc and a
+//! Stick labels a thing, `curve := bench().transfer_curve`. The model keeps
+//! leading comments as the file comment and entry notes as `doc`. A doc and a
 //! reason are prose, a `"..."` string or a `"""` block read as its words
 //! (prose.rs); any other string is a `"..."` string.
 
@@ -164,6 +164,7 @@ struct Reader<'t> {
     file: File,
     lines: Lines<'t>,
     diagnostics: Vec<Diagnostic>,
+    file_comment: Vec<String>,
 }
 
 impl<'t> Reader<'t> {
@@ -173,6 +174,7 @@ impl<'t> Reader<'t> {
             file,
             lines: Lines::new(text),
             diagnostics: Vec::new(),
+            file_comment: Vec::new(),
         }
     }
 
@@ -237,14 +239,18 @@ impl<'t> Reader<'t> {
     }
 
     /// The file parsed, where it is within the guard's bounds and of
-    /// Python's syntax; each comment refused, at its place.
+    /// Python's syntax. Keeps the leading comment lines and refuses comments
+    /// elsewhere at their places.
     fn parsed(&mut self) -> Option<Parsed<ModModule>> {
         if !self.guard() {
             return None;
         }
+        let (file_comment, comment_end) = file_format::read_file_comment(self.text);
+        self.file_comment = file_comment;
         let parsed = parse_unchecked_source(self.text, PySourceType::Python);
         for token in parsed.tokens().iter() {
-            if token.kind() == TokenKind::Comment {
+            if token.kind() == TokenKind::Comment && token.range().start().to_usize() >= comment_end
+            {
                 self.error(token.range(), COMMENT);
             }
         }
@@ -375,6 +381,7 @@ impl<'t> Reader<'t> {
     fn bench_file(&mut self) -> Option<Bench> {
         let (formulas, fixtures, measurements) = self.top("bench", Reader::bench)?;
         Some(Bench {
+            file_comment: std::mem::take(&mut self.file_comment),
             formulas,
             fixtures,
             measurements,
@@ -386,6 +393,7 @@ impl<'t> Reader<'t> {
     /// then its one call of `spec`.
     fn spec_file(&mut self) -> Option<Spec> {
         let (formulas, _, mut spec) = self.top("spec", Reader::spec)?;
+        spec.file_comment = std::mem::take(&mut self.file_comment);
         spec.formulas = formulas;
         Some(spec)
     }
@@ -2758,8 +2766,8 @@ pub(crate) fn bounded(
     }
 }
 
-/// What a comment is refused with: a note is an entry's doc.
-const COMMENT: &str = "a comment: a bench or a spec has none, as a GUI that edits its model couldn't keep it; a note is a doc = \"...\" on the entry that it describes, or, of the file as a whole, in the block's README";
+/// What a comment outside the file comment is refused with.
+const COMMENT: &str = "a comment: `#` lines belong at the top of a bench or spec; a note is a doc = \"...\" on the entry that it describes";
 
 /// Whether `value`, bound at the top of a bench, is a fixture.
 fn is_fixture(value: &Py) -> bool {

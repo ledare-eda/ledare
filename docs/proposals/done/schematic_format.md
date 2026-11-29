@@ -346,7 +346,7 @@ drawing names them, an unlabelled net too, by its alphabetically first pin
   first, and one that fails any stops there, so that what a `require` guards, a
   `//` by its divisor, fails nothing more.
 - **`doc = "..."`** is the bench format's
-  ([bench_format.md, Docs, not comments](../../bench_format.md#docs-not-comments)):
+  ([bench_format.md, Entry documentation](../../bench_format.md#entry-documentation)):
   a file has no comments, as a GUI is to edit the model and print it back. A
   `doc` is optional, the last keyword, one string, with no meaning. `schematic`,
   a sheet, each port, each part and each intent take one. What a Python file

@@ -7664,18 +7664,30 @@ passed); taking any statement over the group's rows (one that pairs nothing, or
 about another middle, or over rows unlike their images, holds nothing).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
-wrong kinds, formulas that don't type and unused names, and the format has no
-comments.** Every function after `read` takes a checked tree. An editor defines
-a formula at its first use and removes it with its last, and offers only
-references of the kinds that a position allows; whether deleting a thing that
-others name refuses or removes the references too is the editor's question. A
-note is a `why`, which stays with its entry through the formatter, and a blank
-one is refused, as the statements' check refuses it. *Rejected:* a `Document`
-that holds any text that parses, with dangling names and wrong kinds for later
-checks (every function would handle broken trees, for an editor that need not
-make them); `#` comments (`print` couldn't keep them in place). A diagram's and
-a subcell's notes are their docstrings ("A subcell is a top-level `def name():`
-of its block's diagram, ...").
+wrong kinds, formulas that don't type and unused names.** Every function after
+`read` takes a checked tree. An editor defines a formula at its first use and
+removes it with its last, and offers only references of the kinds that a
+position allows; whether deleting a thing that others name refuses or removes
+the references too is the editor's question. A note is a `why`, which stays with
+its entry through the formatter, and a blank one is refused, as the statements'
+check refuses it. *Rejected:* a `Document` that holds any text that parses, with
+dangling names and wrong kinds for later checks (every function would handle
+broken trees, for an editor that need not make them). A diagram's and a
+subcell's notes are their docstrings ("A subcell is a top-level `def name():` of
+its block's diagram, ...").
+
+**Stick diagrams, drawn schematics, benches and specs keep leading `#` lines as
+a file comment in the document model.** A file comment has a stable place above
+the first statement, so both the formatter and a model editor can save file-wide
+text such as a license notice. The model stores the text after an optional
+separator space. Canonical printing supplies that space on nonempty lines, keeps
+the lines in order without wrapping, trims indentation before the marker and
+trailing horizontal whitespace, and writes one blank line after the comment. A
+bare `#` preserves an intentional separator. Stick's derived sources omit the
+file comment so that a comment edit leaves their text unchanged. *Rejected:*
+general inline and standalone comments after the first statement starts, which
+would need to be attached to model nodes to preserve their placement through
+edits.
 
 **A subcell is a top-level `def name():` of its block's diagram, of no
 arguments, whose body is its docstring, its formulas, then `return layout(...)`,
@@ -7726,12 +7738,12 @@ Python's own way to write a scope, which every reader knows.
   and not in the front end, so that `stick_check`, the formatter, the track
   edits and the front end's own fixtures read and check a diagram with subcells
   whole.
-- **The printer** prints the file's note, the formulas, the subcells, each with
-  two blank lines around it, then the layout; a note as `"""..."""` where that
-  reads back as itself, else by the prose rule of a `why` ("A long `why` is
-  printed as a wrapped `"""` block where that is lossless, ..."). **A track edit
-  names its scope** (`stick_edit --subcell=`) and rewrites references within it
-  alone.
+- **The printer** prints the file comment, the file's note, the formulas, the
+  subcells with two blank lines around each, then the layout. It prints a note
+  as `"""..."""` where that reads back as itself, else by the prose rule of a
+  `why` ("A long `why` is printed as a wrapped `"""` block where that is
+  lossless, ..."). **A track edit names its scope** (`stick_edit --subcell=`)
+  and rewrites references within it alone.
 
 *Rejected:* separate files with `ledare_subcell` targets that the block lists
 (an editor of a block's layout would edit BUILD files; and Bazel needn't know
