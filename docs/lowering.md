@@ -154,9 +154,9 @@ a strap's pin between two columns landed among a set is the run from the set's
 first via to its last so, held a pad long as a whole, from the first member's
 start to the last's end, as a `run` export is, not each piece. Each member is
 the export's: a pin among them needs no wire, and a member's boundary at the
-port's edge stands where `layout.pins_at` states the pin. An exported wire that
-a boundary ends at the edge where the schematic joins its port stands where the
-block's parameters state the port's pin (`layout.pins_at`): the lowering puts
+port's edge stands where `pins_at` states the pin. An exported wire that a
+boundary ends at the edge where the schematic joins its port stands where the
+block's parameters state the port's pin (`pins_at(p().pins)`): the lowering puts
 the boundary there, in its own solve, and a place that the other relations can't
 meet makes it infeasible. No other coordinate is stated rather than solved.
 
@@ -373,14 +373,14 @@ rows that rule out each relation (decisions/routing.md, "Two items of the graph
 are held at most a distance apart across x by the IR's own relation, ...").
 
 A spacing keeps two sets of nets further apart than the rules do, a statement of
-the layout's, `spacing("clk", ("outp", "outn"), times=2)`, or the graph's
-`Spacing`, named, `clock_apart`, which a picture's technique writes. This guide
-writes the layout's statements in Python's syntax (`ledare.layout.statements`);
-a script's words take lists where Python takes several arguments,
-`spacing(["clk"], ["outp", "outn"], times = 2)` and
-`same_metal(["M1", "M2"], coverage = "none")`
-([procedural_layouts.md, Statements](procedural_layouts.md#statements)), and a
-diagram writes its own ([stick_format.md](stick_format.md)):
+the layout's, `spacing(["clk"], ["outp", "outn"], times = 2)`, or the graph's
+`Spacing`, named, `clock_apart`. This guide writes the layout's statements in
+Stick's syntax
+([stick_format.md, Other statements](stick_format.md#other-statements)), which a
+procedural layout shares for its words
+([procedural_layouts.md, Statements](procedural_layouts.md#statements)); the
+underlying IR statements live in `ledare/layout/statements.proto`
+(`ledare.layout.statements` in Python, `statements` in Rust):
 
 On each metal from `m2` up, the shapes of a net of one set stay at least `times`
 that layer's least spacing from those of a net of the other, edge to edge, along
@@ -399,32 +399,32 @@ has, such as a misspelling; one whose two sets have no shapes on one metal from
 `m2` up, which it would keep nothing apart on; and one of a net from the shield
 that the layout states for it (see below). The lowering keeps each spacing for
 `finish`, which checks it in the drawn cell, placed blocks' metal included,
-whether or not the rows are native, as it checks those that
-`Layout.state(spacing(...))` takes (see
-[stick_format.md](stick_format.md#other-statements)).
+whether or not the rows are native, as it checks every stated `spacing(...)`
+(see [stick_format.md](stick_format.md#other-statements)).
 
 The same metal over a matched group's gates keeps everything that the lowering
-draws off them, `same_metal("M1", "M2", coverage="none")`, or the graph's
+draws off them, `same_metal(["M1", "M2"], coverage = "none")`, or the graph's
 `SameMetal`, named, `pair_off`. A layout names its own devices by their names, a
 subcell's among them, and a placed block's group by its members' paths, its
 instances' names from the layout's cell joined by `/` and ending in the device,
-`same_metal("X1/M1", "X1/M2", coverage="none")`, which `Layout.state` holds to
-one group of a block that the schematic places that asks for it, and never both
-in one statement: a group is one module's. A subcell's own drawing may name its
-part of a group that other drawings draw too, at `"none"`, beside the block's
-statement of it whole; the lowering takes it from a request that says it draws a
-cut (`Circuit.cut`, which `request_of` sets of a subcell's snapshot) and refuses
-it from any other ([decisions/routing.md](decisions/routing.md), "A statement of
+`same_metal(["X1/M1", "X1/M2"], coverage = "none")`, which the statements' check
+(`statements::stating`) holds to one group of a block that the schematic places
+that asks for it, and never both in one statement: a group is one module's. A
+subcell's own drawing may name its part of a group that other drawings draw too,
+at `"none"`, beside the block's statement of it whole; the lowering takes it
+from a request that says it draws a cut (`Circuit.cut`, which
+`draw_lowering::request::first` sets of a subcell's snapshot) and refuses it
+from any other ([decisions/routing.md](decisions/routing.md), "A statement of
 the same metal over a matched group's gates, ..."). `finish` finds a placed
-member's gates where the rows' records put them, or, of a block placed by
-`Cell.place`, in the block's own cell (`finish/placed_gates.rs`), and measures
-the group's whole finished coverage, the block's own metal among it:
+member's gates where the rows' records put them
+(`draw/finishing_techniques.rs`'s `placed_gates`), and measures the group's
+whole finished coverage, the block's own metal among it:
 
 The members are one of the schematic's matched groups that asks for the same
-metal, and `coverage="none"` is how it holds: no shape that the lowering draws,
-on a conductor that the matching test's same metal reads (`li`, the metals and a
-MIM capacitor's top plate), of any net, stands over a member's gate, each of its
-fingers' channels among the shapes drawn before the lowering
+metal, and `coverage = "none"` is how it holds: no shape that the lowering
+draws, on a conductor that the matching test's same metal reads (`li`, the
+metals and a MIM capacitor's top plate), of any net, stands over a member's
+gate, each of its fingers' channels among the shapes drawn before the lowering
 (`techniques.gates`). A shape that the differences keep off a gate already needs
 nothing. For another, the lowering adds a choice, which the metric solve makes
 as it chooses coordinates: a column that the differences hold across a row of
@@ -452,7 +452,7 @@ other than its fingers drawn before it. It keeps the statement for `finish`,
 which checks the drawn cell, the rows' own metal, what is drawn after the
 routing and placed blocks' metal included (`techniques.covered_gates`).
 
-With `coverage="equal"`, `same_metal("MB3", "M0", coverage="equal")`, the
+With `coverage = "equal"`, `same_metal(["MB3", "M0"], coverage = "equal")`, the
 lowering places what crosses the members' gates for each member's share of its
 gate area under each such conductor within 1 % of the others':
 
@@ -575,8 +575,8 @@ rows within its own budget (see
 runs out first, the heading says so and lists the rows it has narrowed them to,
 of which some may not be needed.
 
-On native rows (`Layout.place_rows`), a conflict that relates coordinates across
-the rows (y) ends with the room between the rows that the constraints need
+On native rows (`rows_placing`), a conflict that relates coordinates across the
+rows (y) ends with the room between the rows that the constraints need
 (`ConstraintError.room`): the least gaps at which they all hold, every row's
 order and x kept. The preamplifier's picture, before its port to a stick
 diagram, on the gaps that were found for it by trial, pinned (0, 1060, 1210, 790
@@ -589,24 +589,24 @@ More room between the rows would let them all hold, at the least quad1 to quad2 
 The conflict above it is short by 0.055 um, but other constraints need more. The
 gaps are each from a row's envelope to the next one's, as placed, the rules'
 where they ask for more than the gap stated (160 nm between the supply's tap and
-the loads, for a 0), so that `place_rows` given them places the rows there; each
-that widens is given with what it is placed at. They are the constraints solved
-again with the rows' offsets free: each gap at least as wide as placed, which
-keeps the rows as far apart as the rules between them want, and each transistor
-row within the latch-up distance of the tap rows that hold it, as every step of
-its limit holds it, the one rule that keeps rows together; an access's bound by
-native metal in its lane holds unless the relations prove its landing clear
-wherever the rows move. Of the gaps that hold, the rows' span is the least, then
-each row as low as it can be, from the bottom up. That is the least for the
-relations that this lowering states before its choices, every via at one cut's
-room, with, where frames stand side by side, the orders that the picture leaves
-one relation, which the lowering finds whatever the gaps; it holds none of the
-solve's choices, a via's second cut or an order's side, so the layout may need
-more (decisions/routing.md, "A lowering that can't hold on native rows says what
-room between them it needs"). Where no gaps would let the constraints hold, such
-as a via ordered beyond its own row's bound, the error says that more room
-wouldn't, and which of them can't hold whatever the gaps, every row's order and
-x kept, each that moves with a row from its row's offset
+the loads, for a 0), so that the rows' placement given them places the rows
+there; each that widens is given with what it is placed at. They are the
+constraints solved again with the rows' offsets free: each gap at least as wide
+as placed, which keeps the rows as far apart as the rules between them want, and
+each transistor row within the latch-up distance of the tap rows that hold it,
+as every step of its limit holds it, the one rule that keeps rows together; an
+access's bound by native metal in its lane holds unless the relations prove its
+landing clear wherever the rows move. Of the gaps that hold, the rows' span is
+the least, then each row as low as it can be, from the bottom up. That is the
+least for the relations that this lowering states before its choices, every via
+at one cut's room, with, where frames stand side by side, the orders that the
+picture leaves one relation, which the lowering finds whatever the gaps; it
+holds none of the solve's choices, a via's second cut or an order's side, so the
+layout may need more (decisions/routing.md, "A lowering that can't hold on
+native rows says what room between them it needs"). Where no gaps would let the
+constraints hold, such as a via ordered beyond its own row's bound, the error
+says that more room wouldn't, and which of them can't hold whatever the gaps,
+every row's order and x kept, each that moves with a row from its row's offset
 (`$row.tail >= pin.y + 0.315 um`); a conflict along the rows alone (x) says
 nothing of them. Where the room can't be determined, as where the least gaps
 that the solve finds hold only with some coordinate beyond half its box, which
@@ -616,7 +616,7 @@ no gaps. Where the layout pins some gaps and lets others widen (see
 pinned ones, and only where they must widen too, it says so of each: "tail to
 vss 445 nm (placed 160, pinned)".
 
-Where frames stand side by side (`place_frames`), what moves with a row moves
+Where frames stand side by side (`rows_placing`), what moves with a row moves
 across with its frame too, from its frame's offset (`$frame.<name>`), so the
 room frees each frame's rows but its aligned row, its top row for frames aligned
 at their tops, its bottom row for those aligned at their bottoms and the named
@@ -662,7 +662,7 @@ layouts' host's `matched_nets`, which finds and checks the pair as it does
 ```python
 from ledare.layout.routing.assistance import MatchedNets
 
-pair = MatchedNets(layout.schematic, "inp")
+pair = MatchedNets(schematic, "inp")
 assert (pair.a, pair.b) == ("inp", "inn")
 ```
 
@@ -674,9 +674,7 @@ sufficient. Capacitance-only intent must leave at least one nontrivial
 comparison involving the pair after that declaration's exclusions; another
 declaration may add a comparison back. The query's `capacitance` and
 `resistance` flags explain selection, not achieved matching. It does not apply
-electrical exceptions as geometry rules. The public `layout.native_rows`
-accessor returns the result of `place_rows`, or `None` for layouts that have not
-used that entry point.
+electrical exceptions as geometry rules.
 
 ## Geometric inspection
 
@@ -702,12 +700,13 @@ that it drew on (`lowered_rows`, rows/placed.proto's `Rows`, `--lowered-rows`).
 `lowered_rows` is None where the steps placed no native rows, so the example
 assumes some; other placed primitives can supply a sequence of
 `(owner_name, Shape)` pairs in place of the rows. `inspect` refuses any other
-drawing than the lowering's `Drawn`: the specimen below, lowered in Python,
-gives its own as one (`Case.lowered`) until that lowering goes. Inputs must
-describe the same flat schematic and coordinate frame. Include all relevant
-native/environment geometry; the inspector does not discover omitted metal or
-traverse a hierarchy. It never changes the schematic, graph or cell. File
-writing belongs in the analysis tool, not a block's layout generator.
+drawing than the lowering's `Drawn`
+(`ledare.layout.routing.lowering.results.Drawn`, decoded from `--drawn` as
+`DrawnLayout.lowered`). Inputs must describe the same flat schematic and
+coordinate frame. Include all relevant native/environment geometry; the
+inspector does not discover omitted metal or traverse a hierarchy. It never
+changes the schematic, graph or cell. File writing belongs in the analysis tool,
+not a block's layout generator.
 
 `Frame` uses integer nm sums: reflection in x is `x' = x_sum_nm - x`, reflection
 in y is analogous, and a half turn reflects both. The frame is the author's
@@ -753,8 +752,8 @@ qualified block.
 
 A width draws the segments of nets on each metal from `m2` up wider than their
 layers' least, for a path that carries current: the layout's statement
-`width(("vdd", "vvdd"), 1500)`, or `width("out", 900, layers=("m2", "m3"))`, or
-the graph's `Width`, named:
+`width(["vdd", "vvdd"], 1500)`, or `width(["out"], 900, layers = ["m2", "m3"])`,
+or the graph's `Width`, named:
 
 It is a stated choice, which the lowering draws and never makes: every segment
 of a named net on `m2` or above, or on the metals that `layers=` names, is `nm`
@@ -813,10 +812,10 @@ its siblings), which today's orders, of whole footprints, don't keep, the proof
 measures the held metal as drawn and refuses it, as it does two shapes drawn
 before the routing that the routing makes a stub and other metal. Where the
 wider wires need more room between native rows, the lowering's solve widens the
-gaps that are `auto` or `at_least` as far as they need, and `lower` places the
-rows again there, as for any construction; where a gap is pinned, or no gaps
-would do, the constraints contradict, and the conflict's lines say what the
-widths make of their items: a segment's width
+gaps that are `auto` or `at_least` as far as they need, and the drawing program
+places the rows again there (`draw_lowering`), as for any construction; where a
+gap is pinned, or no gaps would do, the constraints contradict, and the
+conflict's lines say what the widths make of their items: a segment's width
 (`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end of one
 (`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
 (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
@@ -830,13 +829,13 @@ nothing in the graph, its pins or what is drawn before it has, of a net that
 another width sizes too, an odd number of grid steps (a segment is centred on
 its points), under a layer's least width where it sizes a segment there, against
 a segment's own `width=`, one that sizes no segment, one of a net that the
-layout states another width or on other layers (`Layout.state(width(...))`),
-and, naming the statement, its nets and the layer, a layer in `layers=` that is
+layout states another width or on other layers (`Request.stated`, `Widened`),
+and, naming the statement, its nets and the layer, a layer in `layers` that is
 `m1` (its wires are the contacts', and a rail's height is its tap's
 `rail_width`), a cut or no metal of the PDK. In the IR, a width's `layers` left
 empty is the default, every metal from `m2` up (graph.proto's `Width`), which
-the lowering takes; the Python statement `width(...)` refuses `layers=` given as
-an empty collection, which would read as that default (statements.py's
+the lowering takes; a diagram's, a script's and `statements.py`'s `width(...)`
+all refuse `layers = []`, which would read as that default (statements.py's
 `given_layers`). A layer that it names on which a net has no segment in one
 lowering may be drawn by another lowering of the cell, or hold only its vias'
 pads, so `finish` checks that the whole cell has metal of each net on each, a
@@ -864,22 +863,31 @@ room taken at one end alone could otherwise change their overlap with the
 crossing's pads differently on the two nets. This couples cut choices, leaving
 the crossing's points where the construction places them.
 
-A block states a via's room where its specs need another than the solve's:
-`two_cuts(at, along="x")` (or `"y"`) gives the vias `at` two cuts' room along
-that axis, naming a group's vias together, mirror images and a crossing's
-coupled vias, along one axis, as `single_cuts` names them for one cut. The
-layout reports each room as the solve took it, its vias and its way
-(`Layout.lowered_choices`, "The lowering's choices and their statements"), which
-a block that pins its cuts states back (`routing.pins.pinning`); a stick
-diagram's drawing reports them in the diagram's names, with the `cuts` that
-states each room on its vias' joins (`name_<pdk>_choices`,
-[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
+A block states a via's room where its specs need another than the solve's: in a
+stick diagram, `cuts = "two_x"` or `"two_y"` on a join (or wire, rail or strap),
+and in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word, which
+expand to the IR `TwoCuts` (`statements.proto`, `statements.py` helper
+`two_cuts(at, along="x")` or `"y"`), giving those vias two cuts' room along that
+axis, naming a group's vias together, mirror images and a crossing's coupled
+vias, along one axis. For one cut, a stick diagram writes `cuts = "one"` on a
+join (or `single_cuts(nets)` for whole nets), and a procedural layout's block
+states `ledare.SingleCuts` in its parameters (`statements.proto`'s `SingleCuts`,
+`statements.py` helper `single_cuts(nets, at=..., why=...)`). The lowering
+reports each room as the solve took it, its vias and its way (`Drawn.choices`,
+`lowering.proto`'s `Choices`, written for the block's own drawing by `--drawn`,
+"The lowering's choices and their statements"), which `routing.pins.pinning`
+turns into `statements.py` records; for a stick diagram, `--choices` writes one
+drawing's `DiagramChoices` in the diagram's names, with the `cuts` that states
+each room on its vias' joins, and the `<block>_<pdk>_choices` target gathers the
+block's and subcells' reports
+([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
 `cut_choices("heuristic")` makes the solve smaller, each group choosing between
 one cut and two along one axis, by the heuristic's rule (decisions/routing.md,
 "The lowering's objective is lexicographic: ...", the line ends), which may keep
-more single cuts; `"auto"`, the default, chooses along either axis. Both are the
-layout's statements (`Layout.state`), made before its routing is lowered, a
-picture's as a diagram's or a script's.
+more single cuts; leaving `cut_choices` out (`"auto"` in the IR) chooses along
+either axis. Both are the layout's statements (`statements.proto`, checked by
+`statements::stating` in `draw_lowering` before its routing is lowered), a
+diagram's as a script's.
 
 A block states the nets whose connections keep one cut, with a reason, where
 space or a spec forbids the second, in its parameters, each variant its own on
@@ -900,26 +908,28 @@ count and a reason, in its exceptions file's `guideline_decline` under
 `redundant_cuts`. The parameter chooses the routing technique; the exceptions
 file accepts the guideline shortfall for sign-off review.
 
-A procedural layout's host states them before the script draws, as a test that
-draws on a `Layout` itself states them; a stick diagram states its own instead,
-and refuses parameters that state any:
+A procedural layout's host states the parameters' `single_cuts` before the
+script runs. A stick diagram states its own `single_cuts` instead and refuses
+parameters that state any ([stick_format.md](stick_format.md#stating-a-choice)):
+an optional `why` is a diagram note, and sign-off reads the reason from the
+block's exceptions file:
 
 ```python
-layout.state(single_cuts(("inn", "inp"), why="..."))
+single_cuts(["inn", "inp"])
 ```
 
-A stick diagram writes the same as `single_cuts(nets)` (see
-[stick_format.md](stick_format.md#stating-a-choice)). The lowering doesn't make
-room on those nets, the rows' heads on them hold one cut, and the redundant
-cuts' check takes their single cuts as shortfalls that the block accepts, which
-the sign-off table rates Not followed, naming each net and cut layer with how
-many single cuts it has and the reason. A statement may come before `place_rows`
-or after it: after it, the layout places the rows again where they stood, their
-heads on the stated nets one cut, so state it before drawing anything but the
-rows. A net in two statements is refused, and so are a net that isn't the
-schematic's, an empty reason, and a net whose image under the schematic's
-symmetry isn't stated too, so that the images stay alike; a refused statement
-states none of its nets.
+The lowering doesn't make room on those nets, the rows' heads on them hold one
+cut, and the redundant cuts' check takes their single cuts as shortfalls that
+the block accepts, which the sign-off table rates Not followed, naming each net
+and cut layer with how many single cuts it has and the reason. A statement may
+reach the rows' placement directly or be stated after the rows are placed: when
+`draw_lowering` applies a `single_cuts` statement that changes those nets after
+row placement, it places the rows again where they stood, their heads on the
+stated nets one cut, and refuses if anything other than the rows has been drawn
+(`draw/lowering.rs`'s `replaced`). A net in two statements is refused, and so
+are a net that isn't the schematic's, an empty reason, and a net whose image
+under the schematic's symmetry isn't stated too, so that the images stay alike;
+a refused statement states none of its nets.
 
 Where a net keeps one cut at a few vias alone, a statement names them, `at`, so
 that every other connection of the net holds two:
@@ -940,17 +950,21 @@ single_cuts {
 This names a via1 and a via2 of each net, f2's the mirror images of f1's, which
 the lowering requires named together.
 
-In code it is `single_cuts(("f1", "f2"), at=(...), why="...")`. It names the
-vias by the names that the routing objects have, which errors, explain and the
-lowering's report of the vias that it kept at one cut (`Layout._cuts_kept`)
-give: a picture's by its own names for its columns and lines, `via.E.sink1+3`,
-an access's `sink1.f1.sd.access.5.via`, and a diagram's and a script's by their
-own. The lowering doesn't try a second cut at the named vias, and makes room at
-every other via of the nets as it does by default; the rows' heads on the nets
-hold two; and the check accepts exactly the single cuts that the named vias
-drew, which the lowering records in the cell (`Cell.named_cuts`), and holds any
-other on the nets. The sign-off table names each via with the reason, "Accepts
-`f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1, at
+In a stick diagram the same is written as `cuts = "one"` on each join (in the
+IR, `statements.proto`'s `SingleCuts` with `at`, or `statements.py` helper
+`single_cuts(("f1", "f2"), at=(...), why="...")`). `at` names the vias by the
+names that the routing objects have, which errors, explain and the lowering's
+reports of the vias that it kept at one cut (`Drawn.cuts_kept` and
+`Drawn.choices.rooms`, written for the block's own drawing by `--drawn` and
+decoded on `DrawnLayout.lowered`, and for a stick diagram `--choices` /
+`<block>_<pdk>_choices`) give: a diagram's and a script's by their own names, an
+access's `sink1.f1.sd.access.5.via`, and (in the earlier routing pictures)
+`via.E.sink1+3`. The lowering doesn't try a second cut at the named vias, and
+makes room at every other via of the nets as it does by default; the rows' heads
+on the nets hold two; and the check accepts exactly the single cuts that the
+named vias drew, which the lowering records in the cell (`Cell.named_cuts`), and
+holds any other on the nets. The sign-off table names each via with the reason,
+"Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1, at
 `via.E.sink1+3`), ...: they stand between native pins that the rows fix".
 Several statements of vias may name one net, each with its own reason. Refused,
 each with its cause: a net stated whole and by its vias; a via named twice; by
@@ -1021,18 +1035,18 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 
 | Kind | Default | Statements |
 | -- | -- | -- |
-| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire | `place_rows`'s gaps: `auto`, `at_least(n)`, or nm, pinned; `alike((upper, lower), ..., why=...)` holds gaps equal, each named by its two rows, as a picture's `draw` states those that its declarations keep each other's images, which the sign-off table lists |
-| A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `place_frames(gaps=...)`, `frame(..., gaps=...)`, the same |
-| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | `single_cuts(nets, at=..., why=...)` and `parameters_single_cuts` give one cut's room, the realization drawing as many cuts as its shapes then hold; `two_cuts(at, along=...)`; `cut_choices("heuristic")`, which narrows each group to one cut or two along the axis of decisions/routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x |
+| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire | `least_gap(a, b, n)` or `exact_gap(a, b, n)` (leaving a gap out is open/`auto`; in a script, `place_rows(..., gaps = [...])`); in a script, `alike([(upper, lower), ...], why = ...)` holds gaps equal (a stick diagram's symmetry statements derive the same `Alike`), which the sign-off table lists |
+| A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `least_gap(a, b, n)` or `exact_gap(a, b, n)` on neighbouring frames or bands; in a script, `place_rows([frame(..., gaps = [...]), ...], gaps = [...])` |
+| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | For one cut: in Stick, `single_cuts(nets)` or `cuts = "one"` on a join; in a procedural layout, the block's `ledare.SingleCuts` parameters (IR `SingleCuts`, `statements.py` helper `single_cuts(nets, at=..., why=...)`), the realization drawing as many cuts as its shapes then hold. For two cuts: in Stick, `cuts = "two_x"` or `"two_y"` on a join; in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word (IR `TwoCuts`, `statements.py` helper `two_cuts(at, along=...)`). `cut_choices("heuristic")` narrows each group to one cut or two along the axis of decisions/routing.md's rule ("The lowering's objective is lexicographic: ...", the line ends): the line that it lands on where the PDK asks for end pads, else its wires', else x |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
 | Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, with the cuts drawn before the routing too, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold (decisions/routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
-| A larger pad's side of a shape that it comes near | the objective's, among the sides that the decide pass's discovery problem leaves, its tie broken after the gaps', which the decision carries and the draw pass holds, choosing none | `side(via, other, relation, layer=..., shape=...)`: the via's pads on the layer and the item's shape, apart by the space that the choice keeps; of an object's, or the existing geometry's, several shapes drawn before the routing on the layer and the layers that the rules keep a space from it, `shape` names one by its place among them from 0, row by row (by the native rows that draw them, in the layout's order, frame by frame and each frame's from the top, and then those that no row draws) and within each by their rectangles' left edges, then their bottom and right edges, their layers and the request's order, an order that no offsets of the rows and the frames change (a row's own shapes move with it, a guard ring's pieces that the placement draws again for a row keep their left, bottom and right edges, and the ring's contacts, whose count changes, are on no layer that a via's pads keep a space from), and a routed item's shapes are held each (decisions/routing.md, "A pad's side is stated by `side`, ...") |
-| The order of two items that the graph leaves out, a picture's, a diagram's or a script's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `order(first, second, relation)`; the graph's own orders, a script's `left_of` and `above` |
-| Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(*members, coverage=...)` and the keep-off, never stated as a value |
-| Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(*members, why=...)`, the group's keep-off waived for this layout's routing, with its reason; a placed block's group by its members' paths, `"X1/M1"` |
-| Other keep-outs | none | `same_metal(..., coverage="none")`, `clear(*rows)`, `shield(net, by=...)`, `spacing(a, b, times=...)` |
-| Spaces between nets | Ledare's relaxed space | `least_spaces(nets, layers=..., why=...)`, `spacing(a, b, times=...)` |
-| Wire widths | the least | `width(nets, nm, layers=...)` |
+| A larger pad's side of a shape that it comes near | the objective's, among the sides that the decide pass's discovery problem leaves, its tie broken after the gaps', which the decision carries and the draw pass holds, choosing none | In a procedural layout, `side(via, other, relation, layer = ..., shape = ...)` (IR `Sided`); Stick reports the chosen side: the via's pads on the layer and the item's shape, apart by the space that the choice keeps; of an object's, or the existing geometry's, several shapes drawn before the routing on the layer and the layers that the rules keep a space from it, `shape` names one by its place among them from 0, row by row (by the native rows that draw them, in the layout's order, frame by frame and each frame's from the top, and then those that no row draws) and within each by their rectangles' left edges, then their bottom and right edges, their layers and the request's order, an order that no offsets of the rows and the frames change (a row's own shapes move with it, a guard ring's pieces that the placement draws again for a row keep their left, bottom and right edges, and the ring's contacts, whose count changes, are on no layer that a via's pads keep a space from), and a routed item's shapes are held each (decisions/routing.md, "A pad's side is stated by `side`, ...") |
+| The order of two items that the graph leaves out, a picture's, a diagram's or a script's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `left_of(a, b, layers = [...])` and `above(a, b, layers = [...])` in Stick; `order(first, second, relation, layers = [...])` and `left_of`/`above` in a script; the graph's own orders |
+| Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(devices, coverage = ...)` and the keep-off, never stated as a value |
+| Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(devices, why = ...)`, the group's keep-off waived for this layout's routing, with its reason; a placed block's group by its members' paths, `"X1/M1"` |
+| Other keep-outs | none | `same_metal(devices, coverage = "none")`, `clear(row)` / `clear(first, last)` (in a script, `clear(first, last = ...)`), `shield(net, by = ...)`, `spacing(a, b, times = ...)` |
+| Spaces between nets | Ledare's relaxed space | `least_spaces(nets = [...], layers = [...], why = ...)`, `spacing(a, b, times = ...)` |
+| Wire widths | the least | `width(nets, nm, layers = [...])` |
 | Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them |
 
 The orders that a graph leaves out, a picture's expansion, a diagram's or a
@@ -1049,66 +1063,76 @@ another: the proof lacks such a pair (`Unproven`). Such an order keeps apart the
 two objects' own shapes, a wire's but not its ends' pads, which the proof checks
 on their own; of a straight run of several wires, the run's, named along it by
 its wire that faces the other object. A block that means a relation that the
-picture leaves open, as where its specs need one, states it with
-`order(first, second, relation)`, a picture statement and the layout's, its
-relation `"left of"`, `"right of"`, `"below"` or `"above"`, on `layers=` where
-it names them, as a graph's own order does, which the solve holds at that side
-among the orders that the graph leaves open, found as if it weren't stated, or
-on its own, on its layers, where the differences leave the pair none of the
-completion's relations, which keep the two apart on every layer that they share;
-the first request fails on it, naming it among the constraints that can't all
-hold, only where it can't hold. A larger pad's side of a shape that it comes
-near is `side`'s, as an order holds more than the pad and the shape
-(decisions/routing.md, "A pad's side is stated by `side`, ..."). The layout
-reports the orders that the solve took, every stated one that it held among
-them, as `order` would state them, each open or forced and stated or not
-(`Layout.lowered_choices`, `OrderTaken`); one that pins an order that the solve
-took holds what that order holds.
+graph leaves open, as where its specs need one, states it with `left_of` /
+`above` in a diagram or `order(first, second, relation, layers = [...])` in a
+script (the IR's `Ordered`), its relation `"left of"`, `"right of"`, `"below"`
+or `"above"`, on `layers` where it names them, as a graph's own order does,
+which the solve holds at that side among the orders that the graph leaves open,
+found as if it weren't stated, or on its own, on its layers, where the
+differences leave the pair none of the completion's relations, which keep the
+two apart on every layer that they share; the first request fails on it, naming
+it among the constraints that can't all hold, only where it can't hold. A larger
+pad's side of a shape that it comes near is `side`'s in a procedural layout (IR
+`Sided`; Stick has no `side` statement and reports the chosen side), as an order
+holds more than the pad and the shape (decisions/routing.md, "A pad's side is
+stated by `side`, ..."). The lowering reports the orders that the solve took,
+every stated one that it held among them, as `order` would state them, each open
+or forced and stated or not (`Drawn.choices` written for the block's own drawing
+by `--drawn`, and `--choices` for a Stick drawing, `OrderTaken`); one that pins
+an order that the solve took holds what that order holds.
 
 A drawing reports the value that it took of each room, order, pad's side and
-gap, keyed by the graph's and the rows' names (`DrawnGraph.choices`,
-`Routed.choices`, lowering.proto's `Choices`), and the layout keeps each
-lowering's report, in the order lowered (`Layout.lowered_choices`), so that a
-client pins one by the statement of its kind. Stated back so, the report draws
-the same shapes (the drawing's lowering cases' `stated_tests.rs` and
-`stick_requests_tests.rs`, and the derived-gaps tests of the picture fixtures
-and of the blocks' layouts), each choice then reported as stated, or, a side,
-not reported, as a stated side leaves its pads no side to choose:
+gap, keyed by the graph's and the rows' names (lowering.proto's `Choices`, on
+`Drawn.choices`): `--drawn` writes the block's own `Drawn`
+(`DrawnLayout.lowered.choices`), `--choices` writes one Stick drawing's
+`DiagramChoices` in the diagram's names to the supplied path, and the
+`<block>_<pdk>_choices` target and `DrawnLayout.choices` gather the block's and
+subcells' reports, so that a client pins one by the statement of its kind.
+Stated back so, the report draws the same shapes (the drawing's lowering cases'
+`stated_tests.rs` and `stick_requests_tests.rs`, and the derived-gaps tests of
+the picture fixtures and of the blocks' layouts), each choice then reported as
+stated, or, a side, not reported, as a stated side leaves its pads no side to
+choose:
 
 | Reported | Its key and its value | The statement that pins it | Exact |
 | -- | -- | -- | -- |
-| A room (`RoomTaken`) | its choice's name (`CutChoice.name`), the groups in the graph's order and then each via whose one cut a statement gives, of each choice that draws a via; the vias that it draws, each once, in the choice's order, a via that two of a drawing request's choices name in the later's room, which the drawing draws it by, each with its net and the cuts of its stack that a connection has alone at it; the way taken, `"x"`, `"y"` or `"one"`; what narrowed its ways before the solve, by how many of the three its options take: `"auto"` every way, `"heuristic"` two, `"stated"` one, as a statement narrows it and as a drawing request's decision may offer it with no statement; the group that its vias form without statements (`free`); and whether the first request's statements give it, naming each of its vias (`two_cuts`, `single_cuts`' `at`), its mode aside (`stated`) | `two_cuts(at=its vias, along=its way)`; at one cut, `single_cuts(its vias' nets, at=its vias, why=...)`, of each room that no statement gave | Two cuts, yes. One cut: the shapes are the same, but each via is then a choice of its own, of the group that it forms without the statement, and its connections are the block's, which the cell's records of single cuts, the objective's count of connections by one cut and the sign-off's rating of them change. A room of the heuristic mode: only with `cut_choices("heuristic")` kept, or every room pinned. A room whose group a statement of single cuts split, its `free` another name than its own: only while that statement stays |
-| An order (`OrderTaken`) | as `order` states it, its two items, its relation and its layers the completion's own, in the drawing's order of its orders; `open` where its pair was among the completion's candidates of two or more relations (`Candidates.pairs`), of the last pass that completed the orders, though the differences may leave the solve one of them; `stated` where a statement of an order gives it, its pair, its side and its layers alike, however it is spelt | `order(first, second, relation, layers=...)`, of each open order that no statement gave | Yes |
-| A pad's side (`SideTaken`) | its via, its pads' layer, the item that owns the shape that a pad comes near: a node or a segment of the graph's, a straight run of several segments by its first, a native object that holds the shapes drawn before the routing, or `"existing geometry"` for those that none holds; and the shape, by its place among the item's shapes drawn before the routing there, row by row and then by their rectangles' left, bottom and right edges, as `side` names it, the same in the first request and in the drawing request, however the rows' placement draws a guard ring's pieces again, where the item holds several, else None; each key once, of the pads whose side the decide pass's solve chose among two or more that its discovery problem left them, in the graph's order of the pads and the shapes; and the side, `"left of"`, `"right of"`, `"below"` or `"above"`, the via that the item, the first of the four that every pad of the via on the layer stands on of the key's shape, or of a routed item's every shape there, which a statement of it holds apart; where an item's shapes on several layers leave no side in common, the side that the solve held of the key's first pad and shape | `side(via, other, relation, layer=layer, shape=shape)`, of each side reported | Yes: the statement holds each of the via's pads on the layer apart from the shape, or each of a routed item's shapes, by the space that the choice keeps, in the decide and the draw passes and the builds of a room, in place of the choice |
-| A gap between rows (`GapTaken`) | its upper row's and its lower row's names and their frame's, `""` where one frame is placed, each frame's in turn, top to bottom; its nm, from the lower row's envelope's top to the upper's bottom where the drawing stands them, a drawing request's rows as its caller placed them again; and the gap as the first request's rows state it between the same two rows, open where it is `at_least`, pinned where they stand the rows where they state none; refused where the drawing stands two rows neighbours in a frame where its first request doesn't, whose gap no statement gives | `place_rows`' or a frame's `gaps`, the gap pinned at its nm | Yes |
-| A gap between frames (`FrameGapTaken`) | its left frame's and its right frame's names, left to right; its nm, from the left frame's envelope's right edge to the right one's left edge; and the gap as the first request's rows state it | `place_frames(gaps=...)`, the gap pinned at its nm | Yes: the drawn gap is at least the required gap, which a pinned gap's larger of the two keeps |
+| A room (`RoomTaken`) | its choice's name (`CutChoice.name`), the groups in the graph's order and then each via whose one cut a statement gives, of each choice that draws a via; the vias that it draws, each once, in the choice's order, a via that two of a drawing request's choices name in the later's room, which the drawing draws it by, each with its net and the cuts of its stack that a connection has alone at it; the way taken, `"x"`, `"y"` or `"one"`; what narrowed its ways before the solve, by how many of the three its options take: `"auto"` every way, `"heuristic"` two, `"stated"` one, as a statement narrows it and as a drawing request's decision may offer it with no statement; the group that its vias form without statements (`free`); and whether the first request's statements give it, naming each of its vias (`two_cuts`, `single_cuts`' `at`), its mode aside (`stated`) | In Stick, `cuts = "two_x"`, `"two_y"` or `"one"` on each join (or `single_cuts(nets)` for whole nets); in a procedural layout, `cuts = "two_x"` or `"two_y"` on each via word for two cuts and the block's `ledare.SingleCuts` parameters for one cut; as `statements.py` helpers (IR `TwoCuts` / `SingleCuts`), `two_cuts(at=its vias, along=its way)` and `single_cuts(its vias' nets, at=its vias, why=...)`, of each room that no statement gave | Two cuts, yes. One cut: the shapes are the same, but each via is then a choice of its own, of the group that it forms without the statement, and its connections are the block's, which the cell's records of single cuts, the objective's count of connections by one cut and the sign-off's rating of them change. A room of the heuristic mode: only with `cut_choices("heuristic")` kept, or every room pinned. A room whose group a statement of single cuts split, its `free` another name than its own: only while that statement stays |
+| An order (`OrderTaken`) | as `order` states it, its two items, its relation and its layers the completion's own, in the drawing's order of its orders; `open` where its pair was among the completion's candidates of two or more relations (`Candidates.pairs`), of the last pass that completed the orders, though the differences may leave the solve one of them; `stated` where a statement of an order gives it, its pair, its side and its layers alike, however it is spelt | In Stick, `left_of(a, b, layers = [...])` or `above(a, b, layers = [...])`; in a procedural layout, `order(first, second, relation, layers = [...])` (IR `Ordered`, `statements.py` helper `order(first, second, relation, layers=...)`), of each open order that no statement gave | Yes |
+| A pad's side (`SideTaken`) | its via, its pads' layer, the item that owns the shape that a pad comes near: a node or a segment of the graph's, a straight run of several segments by its first, a native object that holds the shapes drawn before the routing, or `"existing geometry"` for those that none holds; and the shape, by its place among the item's shapes drawn before the routing there, row by row and then by their rectangles' left, bottom and right edges, as `side` names it, the same in the first request and in the drawing request, however the rows' placement draws a guard ring's pieces again, where the item holds several, else None; each key once, of the pads whose side the decide pass's solve chose among two or more that its discovery problem left them, in the graph's order of the pads and the shapes; and the side, `"left of"`, `"right of"`, `"below"` or `"above"`, the via that the item, the first of the four that every pad of the via on the layer stands on of the key's shape, or of a routed item's every shape there, which a statement of it holds apart; where an item's shapes on several layers leave no side in common, the side that the solve held of the key's first pad and shape | In a procedural layout, `side(via, other, relation, layer = ..., shape = ...)` (IR `Sided`, `statements.py` helper `side(via, other, relation, layer=layer, shape=shape)`), of each side reported; Stick reports the chosen side | Yes: the statement holds each of the via's pads on the layer apart from the shape, or each of a routed item's shapes, by the space that the choice keeps, in the decide and the draw passes and the builds of a room, in place of the choice |
+| A gap between rows (`GapTaken`) | its upper row's and its lower row's names and their frame's, `""` where one frame is placed, each frame's in turn, top to bottom; its nm, from the lower row's envelope's top to the upper's bottom where the drawing stands them, a drawing request's rows as its caller placed them again; and the gap as the first request's rows state it between the same two rows, open where it is `at_least`, pinned where they stand the rows where they state none; refused where the drawing stands two rows neighbours in a frame where its first request doesn't, whose gap no statement gives | `exact_gap(upper, lower, nm)` (`place_rows`' or a frame's `gaps`, the gap pinned at its nm) | Yes |
+| A gap between frames (`FrameGapTaken`) | its left frame's and its right frame's names, left to right; its nm, from the left frame's envelope's right edge to the right one's left edge; and the gap as the first request's rows state it | `exact_gap(left, right, nm)` (`place_rows`' `gaps` for frames, the gap pinned at its nm) | Yes: the drawn gap is at least the required gap, which a pinned gap's larger of the two keeps |
 
 Neither a gap's names nor an order key the report, which may hold two alike, as
 a room's gaps' names may (`RowGap`); a room's key is its choice's name, and a
 side's its via, its layer and its item. The way of each via's cuts, by via, is
 its room's (`Choices.ways`).
 
-`routing.pins.pinning(choices, why=...)` gives the statements of a report by
-this table (`Pins`, its fields the report's): each room that no statement gave
-(`RoomTaken.stated`), in the report's order, a statement of its own, at one cut
-for the reason `why`; each open order that no statement gave; each side, `side`,
-which the report gives only where the solve chose it; and each gap pinned at its
-nm, each frame's by the frame's name, `""` where `place_rows` places one frame,
-as `place_rows`, `frame` and `place_frames` take them. A room or an order that a
+`routing.pins.pinning(choices, why=...)` gives the `statements.py` records of a
+report by this table (`Pins`, its fields the report's): each room that no
+statement gave (`RoomTaken.stated`), in the report's order, a `two_cuts` or
+`single_cuts` record of its own, at one cut for the reason `why`; each open
+order that no statement gave (`order`); each side (`side`), which the report
+gives only where the solve chose it; and each gap pinned at its nm, each frame's
+by the frame's name, `""` where one frame is placed, as the rows' placement
+(`rows_placing`, `declarations.proto`) takes them. A room or an order that a
 statement gave is the layout's own, which it states already; a room of one way
 that none gave, as a drawing request's decision may offer, is pinned as any
 other, as its mode counts options alone. Read from a layout drawn with its
-choices open, they go into the layout's source: the statements of rooms, orders
-and sides (`Pins.statements`) to `Layout.state` before the routing is lowered,
-every lowering's before the first, and the gaps to the rows' placement. The
-lowering states none of them itself.
+choices open, those pins go either into a request (`Pins.statements`, serialized
+as `statements.proto` and applied by `draw_lowering` / `statements::stating`
+before the routing is lowered, and the gaps to `rows_placing`) or back into the
+layout's source in its own syntax — in Stick, `cuts` on joins, `left_of`/`above`
+and `exact_gap` (Stick has no `side` statement, so it only reports chosen
+sides); in a procedural layout, `cuts` on via words, `ledare.SingleCuts`
+parameters, `order`, `side` and `exact_gap`. The lowering states none of them
+itself.
 
 A matched group that asks for no unrelated conductors (GF180MCU's MP.10) has
 other nets' routing kept off its members' gates, all of a member's crossings
 within 1 % of its gate area together, less what other nets' metal, or diffusion,
 taps and poly of a net, drawn before the routing covers there; the drawing holds
 each member's union where it stands the rows. Where a block's construction can't
-keep it so, it states `allow_unrelated_conductors(*members, why=...)`, naming
+keep it so, it states `allow_unrelated_conductors(devices, why = ...)`, naming
 the group by all its members, with its reason: the lowering then keeps nothing
 off those gates, the matching test still measures the group, and the sign-off
 table lists the reason with it (decisions/routing.md, "The lowering keeps other
@@ -1202,19 +1226,21 @@ via and a row's metal and 17 between other items), 81 choices of vias' cuts, 15
 gaps between rows, 848 pads' sides of shapes and 8 places by matched groups'
 gates: state an order between two items, a via's cuts or a gap in nm".
 
-A client names the graph's things in a failure's words by its own places, and
-adds notes after them, as Stick's drawing step does at a diagram's places
-(ledare/layout/stick/diagram.py, `located`): `ConstraintError.located` and
-`noted`, `Unproven.located`, `Unanchored.located` and `BoxDependent.located`,
-each name given to the client's `locate`, and `WorkLimit.noted`, whose words
-name nothing, so that the client lists what its pass left open after them. Each
-gives the failure of the same class with the same records and limits; a name in
-a statement that a reason quotes keeps its words, and the lowering's message
+The drawing program locates lowering failures at the diagram's or script's
+places through `draw/failure_words.rs`'s `located_with` (and `located`), which
+also reports a conflict's room against the diagram's gap statements at their
+lines while keeping the failure's and room's records intact. As a separate
+Python client API, `ledare/layout/stick/diagram.py`'s `located` and the Python
+failure classes (`ConstraintError.located` and `noted`, `Unproven.located`,
+`Unanchored.located`, `BoxDependent.located`, each name given to the client's
+`locate`, and `WorkLimit.noted`, whose words name nothing, so that the client
+lists what its pass left open after them) perform the same locating: each gives
+the failure of the same class with the same records and limits; a name in a
+statement that a reason quotes keeps its words, and the lowering's message
 refuses such a failure as the client's (`messages.failure_of`). A conflict's
-room a client may say in its own words too (`ConstraintError.located`'s
-`room_words`, which gives None for a room that it doesn't say), as Stick says it
-by the diagram's gap statements at their lines; the room's records are as they
-were.
+room a Python client may say in its own words too (`ConstraintError.located`'s
+`room_words`, which gives None for a room that it doesn't say), with the room's
+records as they were.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment. A
@@ -1251,12 +1277,13 @@ order them. Where two shapes that it takes as one conductor face each other
 across a gap under the space that nothing fills, as a fill would be narrower
 than the layer's least width or the gap is beside a fill, which isn't filled in
 turn, the proof lacks the two where the solve put them, so that an order can
-part them. `Layout.finish` names a gap under a conductor's least space between
-two shapes of one net that face each other, which nothing fills, of native metal
-and direct drawing too. `DrawnGraph` reports points, named emitted shapes,
-normalized run membership and native-access bounds for inspection, and the
-objective's levels at what it drew and its passes' CP-SAT work ("Lowering a
-request").
+part them. `draw_finishing` (`finish/connectivity.rs`'s `notch_sites`) names a
+gap under a conductor's least space between two shapes of one net that face each
+other, which nothing fills, of native metal and direct drawing too. `Drawn`
+(`lowering.proto`, written by `--drawn` and decoded as `DrawnLayout.lowered`)
+reports points, named emitted shapes, normalized run membership and
+native-access bounds for inspection, and the objective's levels at what it drew
+and its passes' CP-SAT work ("Lowering a request").
 
 This is conservative modeled clearance, not a complete DRC engine. The proof
 also keeps edges on the descriptor's `no_straddle` layers out from under a
@@ -1330,10 +1357,11 @@ bazel run //ledare/layout/routing/lowering/program:lower -- request.binpb result
 
 Its paths are relative to where `bazel run` was invoked, and `-` reads stdin or
 writes stdout; `--trace=<dir>` writes each request's trace there
-(`trace.proto`). It is the lowering's interface for every caller, the layout's
-own process among them, which runs it as a process of its own on each request,
-the request on stdin and the result on stdout (`routing.lowered`), and raises a
-failure of the class that the lowering raised.
+(`trace.proto`). It is the lowering's interface for every caller, the drawing
+program (`draw_lowering`, `ledare/layout/draw/lowering.rs`) among them, which
+runs it as a process of its own on each request, the request on stdin and the
+result on stdout, and reports any failure from the lowering's result (written to
+`--failure` for drawers to raise).
 
 Its solves are held to a build's limits (decisions/routing.md, "Budget the
 metric solve's work in CP-SAT's deterministic time and its conflicts, ..."), 10
@@ -1350,8 +1378,7 @@ worker); anything else is a wrong command line (exit 2). Use `--` before a
 positional path beginning with `-` (bare `-` reads stdin or writes stdout), and
 `-h` or `--help` to print help and exit 0. A limit below a build's is taken too.
 Only a tool that a designer runs, or a test, gives them, never a build, and the
-build enforces it: `routing.lowered` gives the program no flag, its functions
-taking no limits; the drawing program takes the same four as flags of its own
+build enforces it: the drawing program takes the same four as flags of its own
 and passes them on to each request (draw/draw_arguments.rs's `LIMITS`, given by
 a drawer's `limits=` and by the stick harness), which no line of the build's
 gives it, as the drawer-lines tests hold. The standalone draw report tool takes
@@ -1394,14 +1421,14 @@ limit names it at its value:
   all, the passes' added in their order; and each open choice's value that it
   took, its rooms', its orders', its sides' and its gaps', by the graph's and
   the rows' names (`Choices`; "The lowering's choices and their statements").
-  The caller's side gives them on what it draws (`DrawnGraph.objective`,
-  `DrawnGraph.decided`, `DrawnGraph.decided_points`, `DrawnGraph.work`,
-  `DrawnGraph.choices`, and `Routed.choices` with what it applies, which the
-  layout keeps, one a lowering, `Layout.lowered_choices`), the decide pass's
-  levels and points and the work outside its equality, as a lowering with its
-  choices stated spends otherwise, and with every choice stated decides nothing,
-  and draws the same; and what each pass's discovery found names that pass
-  (`Found.pass`);
+  `--drawn` writes the block's own `Drawn` (`DrawnLayout.lowered`: `objective`,
+  `decided`, `decided_points`, `work` and `choices`); `--choices` writes one
+  Stick drawing's `DiagramChoices` to the supplied path, and the
+  `<block>_<pdk>_choices` target and `DrawnLayout.choices` gather the block's
+  and subcells' reports. The decide pass's levels and points and the work sit
+  outside `results.Drawn`'s equality, as a lowering with its choices stated
+  spends otherwise, and with every choice stated decides nothing, and draws the
+  same; and what each pass's discovery found names that pass (`Found.pass`);
 - `decision`, where a first request's solve moves the native rows, which its
   caller places there before it asks for the drawing: the gaps, and the offsets
   of the rows and the frames that the solve placed, each by its row's or its
@@ -1527,9 +1554,10 @@ bazel run @protobuf//:protoc -- --proto_path="$PWD" \
   "$PWD/ledare/layout/routing/lowering/lowering.proto" < result.binpb
 ```
 
-`--encode` writes a request from its text the same way. A caller's side builds a
-first request from a layout's snapshot (`routing.lowered.request_of`) and its
-message by `messages.message_of`.
+`--encode` writes a request from its text the same way. The drawing program
+builds a first `Request` protobuf directly from a drawing's `Snapshot`
+(`draw_lowering::request::first`, `ledare/layout/draw/lowering_request.rs`); in
+Python, `messages.message_of` encodes `lowering`'s request and result records.
 
 Step 17 of layout_in_rust.md held the routing's cases that moved to Rust byte
 for byte to recordings of their Python tests' requests, and deleted the
