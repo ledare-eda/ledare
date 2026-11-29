@@ -39,13 +39,11 @@ exports_files(
     visibility = ["//ledare/layout/rows/taps:__pkg__"],
 )
 
-# The rows' placement, which Layout.place_rows and place_frames draw with
-# (native.py, which places them through the rows' crate, rows/native.rs,
-# and keeps the placement's copy of the PDK's rules): the rows'
-# declarations (declarations.py), checked by the crate, those of a
-# Declarations message as Python's API makes them (from_message.py), which
-# Layout.place_declarations places, and a row of transistors as planned
-# (native.py's MosRow), which a placed row keeps.
+# The rows' placement (native.py, which places them through the rows' crate,
+# rows/native.rs): the rows' declarations (declarations.py), checked by the
+# crate, those of a Declarations message as Python's API makes them
+# (from_message.py), and a row of transistors as planned (native.py's
+# MosRow), which a placed row keeps.
 py_library(
     name = "placement",
     srcs = [
@@ -87,24 +85,6 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
-    ],
-)
-
-# What sign-off's check of a source's distance to its taps drew again of
-# the rows in its Python, from what a cell records, as the rows' crate draws
-# them (redrawing.py): a transistor row from its plan, a tap row moved, a
-# guard ring's columns and the least gap between two rows. Only mos_test
-# reads it since step 15j deleted that Python; proposals/done/layout_in_rust.md's
-# follow-ups remove it. Apart from :placement, so that its other users
-# don't carry it.
-py_library(
-    name = "redrawing",
-    srcs = ["redrawing.py"],
-    deps = [
-        ":placement",
-        ":placement_extension",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
     ],
 )
 
@@ -239,33 +219,6 @@ rust_test(
     ],
 )
 
-# The rows' declarations that a layout places, captured at the rows'
-# placement's request, and their normal form (declared.py), by which tests
-# compare the declarations of rows written in Python with those that
-# Layout.place_declarations places of their message
-# (ledare/layout:place_declarations_test), as framework_tests' comparison of
-# a stick diagram's declarations with its block's Python's did until the
-# last picture's port.
-py_library(
-    name = "declared",
-    testonly = True,
-    srcs = ["declared.py"],
-    deps = [
-        ":placement",
-        ":placement_py_pb2",
-    ],
-)
-
-py_test(
-    name = "declared_test",
-    size = "small",
-    srcs = ["declared_test.py"],
-    deps = [
-        ":declared",
-        "//tools/python:protobuf",
-    ],
-)
-
 # The tests' PDKs, schematics and pictures, their rows planned and placed
 # as native placement plans and places them, and the geometry they compare
 # drawn shapes with.
@@ -280,7 +233,6 @@ py_library(
         ":placement",
         ":placement_extension",
         ":placement_py_pb2",
-        ":redrawing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
@@ -348,12 +300,7 @@ py_test(
     ],
 )
 
-# Rows of capacitor units in native placement: the declaration and its
-# refusals, the units placed through the request, their terminals, bound and
-# counts beside a tie, the row read from its message, and the turned units
-# that a cell records.
-# A row of a diode in Python's in-process path: read from its message,
-# refused as the rows' crate refuses it, and placed through
+# A row of a diode in Python's in-process path: placed through
 # `native.request` and `native.placed` on each PDK, its diode drawn once.
 # Small: two placements of one row.
 py_test(
@@ -362,7 +309,6 @@ py_test(
     srcs = ["diode_rows_test.py"],
     deps = [
         ":placement",
-        ":placement_py_pb2",
         ":testing",
         "//ledare:units",
         "//ledare/layout:cells",
@@ -371,13 +317,14 @@ py_test(
     ],
 )
 
+# Rows of capacitor units in native placement: the units placed through the
+# request, their terminals, bound and counts beside a tie.
 py_test(
     name = "capacitor_units_test",
     size = "small",
     srcs = ["capacitor_units_test.py"],
     deps = [
         ":placement",
-        ":placement_py_pb2",
         ":testing",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -423,30 +370,6 @@ py_test(
     ],
 )
 
-# The fixture of the records of placed blocks' matched groups and channels
-# (matched_fixture.py; rows/matched.rs): testdata/matched.txtpb's cells and
-# matched_circuit.txtpb's modules, and host's rows placed of them, which the
-# rows' tests read.
-py_library(
-    name = "matched_fixture",
-    testonly = True,
-    srcs = ["matched_fixture.py"],
-    data = [
-        "testdata/matched.txtpb",
-        "testdata/matched_circuit.txtpb",
-    ],
-    deps = [
-        ":inputs",
-        ":placement",
-        ":placement_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/model:part_py_pb2",
-        "//tools/python:protobuf",
-    ],
-)
-
 # The rows of cells' fixtures, which Stick's test of a diagram's meets
 # places too (//ledare/layout/stick/expansion:meets_test), and the
 # procedural layouts host's fixtures of rows of cells, with the test that
@@ -470,9 +393,7 @@ exports_files(
 # Rows of cells in native placement: what the declaration refuses and its
 # code, the cells side by side, mirrored and turned, a mirrored row's halves,
 # a lone cell's axis, meets, their pins, bound and objects, their place among
-# the rows, the row read from its message, and the records of the blocks'
-# matched groups and channels against fingers.py's, of the cells and modules
-# of testdata/.
+# the rows, and subcells of testdata/.
 py_test(
     name = "instance_rows_test",
     size = "small",
@@ -483,18 +404,15 @@ py_test(
         "testdata/half.txtpb",
         "testdata/latch.txtpb",
         "testdata/subcell_chain.txtpb",
-        "testdata/subcell_core.txtpb",
     ],
     deps = [
         ":inputs",
-        ":matched_fixture",
         ":placement",
         ":placement_py_pb2",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout:fingers",
         "//ledare/layout/model:part_py_pb2",
         "//tools/python:protobuf",
     ],
@@ -727,6 +645,44 @@ rust_test(
     ],
 )
 
+# Placed blocks' matched-group and channel records (`rows/matched.rs`,
+# `placed.proto`'s `Rows.matched_groups` and `Rows.placed_channels`) held
+# against what `fingers::recognised` and `cell_tree::Nets` read of `host`'s
+# assembled finished cell (ported from `instance_rows_test.py`'s
+# `MatchedRecordsTest`).
+rust_test(
+    name = "matched_cell_test",
+    size = "small",
+    srcs = ["matched_cell_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "testdata/matched.binpb",
+        "testdata/matched_circuit.binpb",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "MATCHED": "$(rlocationpath testdata/matched.binpb)",
+        "MATCHED_CIRCUIT": "$(rlocationpath testdata/matched_circuit.binpb)",
+    },
+    deps = [
+        ":placed_rust_proto",
+        ":placement_rust_proto",
+        ":rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:part_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The crate `rows_inputs`: the placement's request derived from the
 # declarations, the schematic's module, the layout's statements and the
 # PDK's rules, and the rows' pairs checked against the schematic's symmetry
@@ -840,11 +796,12 @@ rust_test(
     crate = ":place_rows",
 )
 
-# The rows step's reading of a declarations message against the drawing
 # The rows step (place_rows.rs) on an inverter's rows and on messages of
 # values that Stick's front end never writes: each refused in the exact
 # words captured from `Layout.place_declarations`, or placed into the exact
-# rows and request of native placement.
+# rows and request of native placement; plus direct tests of Python's
+# `from_message.declared` on `capacitor_units`, `diodes`, `instances`,
+# `meets`, and `fill_groups`.
 # Small: some thirty runs of the step, each a few milliseconds.
 py_test(
     name = "from_message_test",
@@ -1020,24 +977,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":intervening_rows_rust",
-)
-
-# What mos.py gives and keeps of the rows that the Rust draws: here, beside
-# the rows' placement and redrawing that it reads, as devices/, before rows/
-# in the order, may not depend on them.
-py_test(
-    name = "mos_test",
-    size = "small",
-    srcs = ["mos_test.py"],
-    deps = [
-        ":placement",
-        ":redrawing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
 )
 
 # rows/' guard of the proposal's order (dependencies.bzl), the file's last

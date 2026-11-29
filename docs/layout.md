@@ -513,9 +513,8 @@ placed = place_rows([
   refuses a layout where a group of a dummy switch's fingers shares no diffusion
   of its node with a finger of its switch. It is no dummy of `dummies=`: its
   gate is on a clock, not on the bulk.
-- `resistors("R1 | R2", name="loads")`,
-  `capacitors("CC", name="cc", contacts="left")` and
-  `capacitor_units("C1 C2 C1 C2", name="units", legs="down")` are rows of the
+- `resistors("loads", "R1 | R2")`, `capacitors("cc", "CC", contacts = "left")`
+  and `capacitor_units("units", "C1 C2 C1 C2", legs = "down")` are rows of the
   schematic's resistors, of a MIM capacitor and of MIM capacitors' units among
   the others (see [Resistors and capacitors](#resistors-and-capacitors),
   [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
@@ -554,7 +553,7 @@ Blocks declare rows in a stick diagram or a procedural layout (`row`, `rail`,
 [stick_format.md](stick_format.md),
 [procedural_layouts.md](procedural_layouts.md)). In Python rows tests that build
 row declarations directly, `tap`, `row`, and `ring` live in
-`ledare.layout.rows.declarations`; `resistors`, `capacitors`, `capacitor_units`,
+`ledare.layout.rows.declarations`; `resistors`, `Capacitors`, `CapacitorUnits`,
 `instances`, and `frame` live in `ledare.layout.rows.native`; and the gaps
 (`auto`, `at_least`) live in `ledare.layout.rows.placed`; the rows' tests also
 write corpora of rows as text, a line per row with `tap <net>` for a row of taps
@@ -826,12 +825,12 @@ placed = place_rows([
   `finish` counts.
 
 A row of a capacitor (`capacitors` in a stick diagram or procedural layout;
-`capacitors("CC", name="cc", contacts="left")` from `ledare.layout.rows.native`
-in Python rows tests) stands among them likewise. It draws the schematic's MIM
-capacitor that it names, one, as the device library draws it, each multiplier a
-top plate on one bottom plate, whose cuts stand on the `contacts` side of the
-top plates, which the row states, "left" or "right", as a row of transistors
-states `sd`, and which `turned` turns, 90, 180 or 270, counterclockwise:
+`Capacitors(("CC",), "cc", "left")` from `ledare.layout.rows.native` in Python
+rows tests) stands among them likewise. It draws the schematic's MIM capacitor
+that it names, one, as the device library draws it, each multiplier a top plate
+on one bottom plate, whose cuts stand on the `contacts` side of the top plates,
+which the row states, "left" or "right", as a row of transistors states `sd`,
+and which `turned` turns, 90, 180 or 270, counterclockwise:
 
 ```python
 placed = place_rows([
@@ -892,7 +891,7 @@ substrate so beside its capacitor).
 ### Rows of capacitor units
 
 A row of capacitor units, `capacitor_units(name, pattern, legs = ...)` in a
-procedural layout (or `capacitor_units(pattern, name=..., legs=...)` from
+procedural layout (or `CapacitorUnits(places, name, legs)` from
 `ledare.layout.rows.native` in Python rows tests), stands among the rows as a
 row of a capacitor does. At each place of its pattern it draws one unit of the
 schematic's capacitor named there, as `passives.capacitor_unit` draws one, a top

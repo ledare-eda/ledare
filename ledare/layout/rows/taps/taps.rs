@@ -381,7 +381,7 @@ pub fn limit(
 /// A diffusion's space to an n-well, `space` nm, as what chose its limit,
 /// looked for within `within` nm (`Limit::space`): "n-well 0.76 um from
 /// n-diffusion", or where it found none, "no n-well near n-diffusion within
-/// 50 um" (taps.py's `Measured.describe_space`).
+/// 50 um" (`taps::describe_space`).
 pub fn describe_space(space: f64, within: i64) -> String {
     if space.is_infinite() {
         return format!(

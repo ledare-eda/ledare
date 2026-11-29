@@ -67,8 +67,7 @@ It is computed in Rust, by the crate `taps` (taps.rs, beside this), which
 this module calls through ledare.layout._core (proposals/done/rows_in_rust.md,
 step 8), giving it the `Rect`s as they are: the drawing's reading, the
 regions, the paths and the search, the spaces to n-wells and the limit.
-This module keeps the values, `Drawing`, `Furthest` and `Measured`, whose
-words of a space the crate writes, as the rows' check writes them too, and
+This module keeps the values, `Drawing`, `Furthest` and `Measured`, and
 `Distances` holds the Rust value, which keeps each region's paths and
 each piece's space to an n-well as it finds them. Its arithmetic is in
 floats, as its paths are sums of lengths that are no whole nm, of IEEE's
@@ -157,10 +156,6 @@ class Distances:
         (signoff/tap_contacts/tap_contacts.py)."""
         return self._core.region(rect)
 
-    def in_well(self, diffusion: Rect) -> bool:
-        """Whether `diffusion` is in an n-well."""
-        return self._core.region(diffusion) is not None
-
     def furthest(self, diffusion: Rect) -> Furthest:
         """How far the furthest point of `diffusion` can be from the contacts
         of the taps of its region, around n-wells, and where it is, within
@@ -191,13 +186,6 @@ class Measured:
     @property
     def ratio(self) -> float:
         return self.furthest.distance / self.limit
-
-    def describe_space(self) -> str:
-        """y, as what chose the limit: "n-well 0.76 um from n-diffusion";
-        "" where no rule steps by it."""
-        if self.well_space is None or self.within is None:
-            return ""
-        return _core.tap_describe_space(self.well_space, self.within)
 
 
 def limit(

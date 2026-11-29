@@ -654,9 +654,24 @@ fn a_row_reports_every_dummy_group_in_its_order() {
     // Dummies at the left end beside dummies alone share no region with a
     // device: Python's KeyError of the end, an int.
     assert_eq!(
-        mos::mos_row(&t, least_rows(), &[lead, group], &options),
+        mos::mos_row(&t, least_rows(), &[lead.clone(), group.clone()], &options),
         Err(Error::KeyInt(0))
     );
+    // An explicit dummy group with `dummies: 0` draws no outer dummies and
+    // reports only the given group's index.
+    let explicit_only = mos::mos_row(
+        &t,
+        least_rows(),
+        &[lead, group],
+        &RowOptions {
+            dummies: 0,
+            widths: vec![1000],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(explicit_only.dummies, [mos::Dummy::Given(0)]);
+    assert_eq!(explicit_only.fingers, [("m".to_string(), 2)]);
     assert_eq!(row.fingers, [("m".to_string(), 2)]);
 }
 

@@ -18,7 +18,7 @@
 //!   current direction, and the tap rows' kinds, as rows/native.py's
 //!   `MosRow` holds a row of transistors.
 //! - [`building`]: each row's shapes in its own coordinates, turned and
-//!   moved, and a row that a cell records drawn again (rows/redrawing.py).
+//!   moved, and a row that a cell records drawn again (signoff/cells/sources.rs).
 //! - [`seams`]: the largest space that any rule asks between two layers
 //!   across a seam between cells, which a row of cells keeps between its
 //!   cells and stacking between a row of cells and the rows that it faces.
@@ -26,9 +26,9 @@
 //!   the rules between its shapes and its neighbours' where they face, and
 //!   the implants and wells over them, which native placement calls whole,
 //!   and the least gap between two rows, which sign-off reads
-//!   (rows/redrawing.py).
+//!   (signoff/cells/sources.rs).
 //! - [`rings`]: a guard ring's columns, where they stand and what they draw,
-//!   and a ring's that a cell records drawn again (rows/redrawing.py).
+//!   and a ring's that a cell records drawn again (signoff/cells/sources.rs).
 //! - [`taps`]: the tap rows that reach a transistor row, its tap distance
 //!   once the rows are placed, and how far apart its tap rows may move,
 //!   by the tap distance of the crate `taps`, which native placement calls

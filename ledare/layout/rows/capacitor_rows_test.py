@@ -1,4 +1,4 @@
-"""Capacitor rows in native placement (`native.capacitors`): drawn as
+"""Capacitor rows in native placement (`native.Capacitors`): drawn as
 `passives.capacitor` draws a MIM capacitor, centred on the axis by its top
 plates, its terminals the metal above its bottom plate, its bound keeping
 other metal of the plate's layer the drawing's clearance; stacked among the
@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 import unittest
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import Literal
 
 from ledare import units
 from ledare.circuit import circuit_pb2
@@ -99,51 +99,19 @@ def _line() -> int:
     return frame.f_back.f_lineno
 
 
-class RowStringTest(unittest.TestCase):
-    def test_a_row_names_one_capacitor_and_its_contacts_side(self) -> None:
-        cc = native.capacitors("CC", name="cc", contacts="left")
-        self.assertEqual((cc.names, cc.name, cc.contacts), (("CC",), "cc", "left"))
-        self.assertEqual(cc.images(), {})
-        self.assertEqual(repr(cc), "capacitors('CC', name='cc', contacts='left')")
-
-    def test_a_row_that_isnt_one_is_refused(self) -> None:
-        for names, contacts, message in (
-            ("", "left", "names no capacitor"),
-            ("C1 C2", "left", "names 2 capacitors; a row draws one capacitor"),
-            ("C1 | C2", "left", r'it has no axis, "\|"'),
-            ("C1", "up", "contacts is 'up'; its bottom plate's cuts stand"),
-        ):
-            with self.subTest(names=names, contacts=contacts):
-                with self.assertRaisesRegex(RowsError, message):
-                    native.capacitors(names, name="c", contacts=cast(Any, contacts))
-
-    def test_a_row_turns_its_capacitor(self) -> None:
-        cc = native.capacitors("CC", name="cc", contacts="left", turned={"CC": 90})
-        self.assertEqual(cc.turned, (("CC", 90),))
-        self.assertEqual(
-            repr(cc), "capacitors('CC', name='cc', contacts='left', turned={'CC': 90})"
-        )
-        for turned, message in (
-            ({"C2": 90}, "turns C2, which it doesn't name"),
-            ({"CC": 45}, "turns CC 45 degrees; a turn is counterclockwise"),
-        ):
-            with self.subTest(message=message):
-                with self.assertRaisesRegex(RowsError, message):
-                    native.capacitors("CC", name="cc", contacts="left", turned=turned)
-
-
 class PlacementTest(unittest.TestCase):
     def test_a_capacitor_alone(self) -> None:
         # Drawn as passives.capacitor draws it, its top plates centred on
         # the axis; its terminals the metal above its bottom plate; its
         # bound the box of its conductors and cuts, which keeps other metal
         # of the bottom plate's layer the drawing's clearance.
+        sides: tuple[Literal["left", "right"], ...] = ("left", "right")
         for pdk in testing.PDKS:
-            for contacts in ("left", "right"):
+            for contacts in sides:
                 with self.subTest(pdk=pdk, contacts=contacts):
                     tech = testing.tech(pdk)
                     (rules,) = tech.rules.capacitors
-                    cc = native.capacitors("CC", name="cc", contacts=contacts)
+                    cc = native.Capacitors(("CC",), "cc", contacts)
                     result = _place(tech, (cc,))
                     placed = result.row(cc)
                     _, _, capacitors = _block(tech.pdk)
@@ -218,9 +186,7 @@ class PlacementTest(unittest.TestCase):
                 with self.subTest(pdk=pdk, angle=angle):
                     tech = testing.tech(pdk)
                     (rules,) = tech.rules.capacitors
-                    cc = native.capacitors(
-                        "CC", name="cc", contacts="left", turned={"CC": angle}
-                    )
+                    cc = native.Capacitors(("CC",), "cc", "left", (("CC", angle),))
                     result = _place(tech, (cc,))
                     placed = result.row(cc)
                     _, _, capacitors = _block(tech.pdk)
@@ -258,7 +224,7 @@ class PlacementTest(unittest.TestCase):
 
     def test_top_plates_side_by_side_are_centred(self) -> None:
         tech = testing.tech("sky130A")
-        cc = native.capacitors("CC", name="cc", contacts="right")
+        cc = native.Capacitors(("CC",), "cc", "right")
         result = _place(tech, (cc,), multiplier=2)
         self.assertEqual(result.plates, {"CC": 2})
         plates = [s.rect for s in result.shapes if s.layer == "capm"]
@@ -278,7 +244,7 @@ class PlacementTest(unittest.TestCase):
                 result = _place(
                     tech,
                     (
-                        native.capacitors("CC", name="cc", contacts="left"),
+                        native.Capacitors(("CC",), "cc", "left"),
                         native.resistors("R1", name="r"),
                     ),
                 )
@@ -292,7 +258,7 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 (rules,) = tech.rules.capacitors
-                cc = native.capacitors("CC", name="cc", contacts="left")
+                cc = native.Capacitors(("CC",), "cc", "left")
                 result = _place(
                     tech,
                     (
@@ -360,7 +326,7 @@ class PlacementTest(unittest.TestCase):
                         tech,
                         (
                             tap("vdd", name="power"),
-                            native.capacitors("CC", name="cc", contacts="left"),
+                            native.Capacitors(("CC",), "cc", "left"),
                             row("MP", name="pmos", sd="down"),
                             row("MN", name="nmos", sd="up"),
                             tap("vss", name="ground"),
@@ -379,7 +345,7 @@ class PlacementTest(unittest.TestCase):
                         (
                             tap("vdd", name="power"),
                             row("MP", name="pmos", sd="down"),
-                            native.capacitors("CC", name="cc", contacts="left"),
+                            native.Capacitors(("CC",), "cc", "left"),
                             row("MP2", name="pmos2", sd="down"),
                             row("MN", name="nmos", sd="up"),
                             tap("vss", name="ground"),
@@ -391,7 +357,7 @@ class PlacementTest(unittest.TestCase):
                     (
                         tap("vdd", name="power"),
                         row("MP", name="pmos", sd="down"),
-                        native.capacitors("CC", name="cc", contacts="right"),
+                        native.Capacitors(("CC",), "cc", "right"),
                         row("MP2", name="pmos2", sd="down"),
                         tap("vdd", name="power2"),
                         row("MN", name="nmos", sd="up"),
@@ -407,15 +373,15 @@ class PlacementTest(unittest.TestCase):
 
     def test_rows_that_cant_be_placed(self) -> None:
         tech = testing.tech("gf180mcuD")
-        cc = native.capacitors("CC", name="cc", contacts="left")
+        cc = native.Capacitors(("CC",), "cc", "left")
         cases: tuple[tuple[tuple[native.Native, ...], str], ...] = (
             (
-                (native.capacitors("C9", name="x", contacts="left"),),
+                (native.Capacitors(("C9",), "x", "left"),),
                 r"capacitors\('C9', name='x', contacts='left'\): C9 is no capacitor "
                 "of the schematic",
             ),
             (
-                (native.capacitors("R1", name="x", contacts="left"),),
+                (native.Capacitors(("R1",), "x", "left"),),
                 "R1 is no capacitor of the schematic",
             ),
             (
@@ -423,7 +389,7 @@ class PlacementTest(unittest.TestCase):
                 "CC is no resistor of the schematic",
             ),
             (
-                (cc, native.capacitors("CC", name="again", contacts="right")),
+                (cc, native.Capacitors(("CC",), "again", "right")),
                 "draws CC in two passive rows; a resistor or a capacitor is drawn once",
             ),
             ((cc, cc), "place_rows repeats row name 'cc'"),
@@ -454,7 +420,7 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 (rules,) = tech.rules.capacitors
-                cc = native.capacitors("CC", name="cc", contacts="left")
+                cc = native.Capacitors(("CC",), "cc", "left")
                 result = _place(tech, (cc, tap("vss", name="ground")))
                 placed, ground = result.rows
                 assert ground.rail is not None
@@ -478,7 +444,7 @@ class PlacementTest(unittest.TestCase):
         of transistors does, and its refusals stand after that line: its
         declaration's, at its call, and the placement's."""
         tech = testing.tech("gf180mcuD")
-        stray, line = native.capacitors("C9", name="x", contacts="left"), _line()
+        stray, line = native.Capacitors(("C9",), "x", "left"), _line()
         self.assertEqual(stray.source, f"capacitor_rows_test.py:{line}")
         with self.assertRaises(RowsError) as raised:
             _place(tech, (stray,))
@@ -489,7 +455,7 @@ class PlacementTest(unittest.TestCase):
         )
         with self.assertRaises(RowsError) as raised:
             line = _line() + 1
-            native.capacitors("C1 C2", name="cc", contacts="left")
+            native.Capacitors(("C1", "C2"), "cc", "left")
         self.assertTrue(
             str(raised.exception).startswith(
                 f"capacitor_rows_test.py:{line}: capacitors('C1 C2', name='cc', "

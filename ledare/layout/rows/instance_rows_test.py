@@ -7,15 +7,15 @@ an axis of its own on it, and a mirrored row's halves mirror images about
 it; rows that a meet joins edge to edge, their pins touching; their pins as
 the row's contacts, on the layout's nets, rails where they span their cells
 edge to edge; their bound by layer and their shapes on the layers that they
-leave open; their placements; their place among the rows, outside wells;
-the row read from its message, and a message's meets as given; a
+leave open; their placements; their place among the rows, outside wells; a
 layout's request of them, which carries its children's cells and the
 modules below its own (inputs.py); and a subcell of the layout's stick
-diagram, alone in its row (testdata/subcell_chain.txtpb and
-subcell_core.txtpb), which the request carries and the pairs' check reads
-through its part; and the records of the placed blocks' matched groups and
-channels (testdata/matched.txtpb, of matched_circuit.txtpb's modules), held
-to what the matching test reads of the finished cell."""
+diagram, alone in its row (testdata/subcell_chain.txtpb), which the request
+carries. Reading a row of cells from a message (`from_message_test.py`,
+`rows/from_message_tests.rs`), checking a subcell's pairs (`pairs_test.py`,
+`rows/inputs_tests.rs`), and recording placed blocks' matched groups and
+channels (`rows/matched_tests.rs`, `rows/matched_cell_test.rs`) are tested
+beside them."""
 
 from __future__ import annotations
 
@@ -27,15 +27,11 @@ from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout import fingers as fingers_lib
-from ledare.layout.cell import Cell, Nets, from_library
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.model import part_pb2
 from ledare.layout.rows import (
     declarations_pb2,
-    from_message,
     inputs,
-    matched_fixture,
     native,
     placement_pb2,
     testing,
@@ -159,46 +155,6 @@ class DeclarationTest(unittest.TestCase):
             RowsError, "turned is .*it gives instances their turns"
         ):
             native.Instances(("X1",), None, "r", turned=(("X1", True),))
-
-    def test_a_row_comes_from_its_message_as_it_was_written(self) -> None:
-        message = declarations_pb2.Declarations()
-        frame = message.frames.add()
-        cells = frame.rows.add().instances
-        cells.left.extend(["X1", "X2"])
-        cells.name.str = "stages"
-        cells.mirrored.append("X2")
-        cells.turned.add(instance="X2", degrees=180)
-        cells.source = "buffer.stk:5"
-        found = from_message.declared(message)
-        assert found.rows is not None
-        (stages,) = found.rows
-        self.assertEqual(
-            stages,
-            native.instances(
-                "X1 X2", name="stages", mirrored=("X2",), turned={"X2": 180}
-            ),
-        )
-        assert isinstance(stages, native.Instances)
-        self.assertEqual(stages.source, "buffer.stk:5")
-
-    def test_a_messages_meets_come_from_it_as_given(self) -> None:
-        message = declarations_pb2.Declarations()
-        comparator = message.frames.add().rows.add().instances
-        comparator.left.append("XC")
-        comparator.name.str = "comparator"
-        meets = (
-            _meet("topp", declarations_pb2.PinSet.LEFT),
-            _meet("topn", declarations_pb2.PinSet.RIGHT),
-        )
-        message.meets.extend(meets)
-        group = declarations_pb2.FillGroup(instances=["XP", "XN"])
-        message.fill_groups.append(group)
-        found = from_message.declared(message)
-        self.assertEqual(found.meets, meets)
-        self.assertEqual(found.fill_groups, (group,))
-        # Copies: what changes the message after changes neither.
-        message.fill_groups[0].instances.append("XC")
-        self.assertEqual(found.fill_groups, (group,))
 
 
 class PlacementTest(unittest.TestCase):
@@ -699,22 +655,10 @@ def _chain() -> placement_pb2.Subcell:
     )
 
 
-def _core(axis: bool) -> placement_pb2.Subcell:
-    """latch's subcell core, which owns its pair, with an axis where
-    ``axis``."""
-    return _subcell(
-        "subcell_core.txtpb",
-        part_pb2.Part(
-            name="core", devices=["M1", "M2"], ports=["inn", "inp", "vss"], axis=axis
-        ),
-    )
-
-
 class SubcellTest(unittest.TestCase):
     """A row of cells that places a subcell (stick_format.md, "Subcells"),
     through a layout's request (rows/inputs.py) as `place_rows` fills it:
-    the request carries its part and cells, and the pairs' check reads its
-    part."""
+    the request carries its part and cells."""
 
     def test_a_layouts_request_carries_its_subcells(self) -> None:
         # chain above X4, placed as its cell, its pins the row's contacts on
@@ -870,117 +814,6 @@ class SubcellTest(unittest.TestCase):
         self.assertIn("m2", layers["X1"])
         self.assertNotIn("m2", layers["X2"])
         self.assertIn("m1", layers["X2"])
-
-    def test_a_subcells_pairs_are_checked_through_its_part(self) -> None:
-        # latch's pair drawn by core, alone in its row: with an axis, its
-        # pairs mirrored; without, refused, as a row of them without one is.
-        package = _package()
-        latch = _modules()["latch"]
-        rows = [native.instances("core", name="pair")]
-        inputs.check_pairs(package, latch, rows, [_core(True)])
-        with self.assertRaisesRegex(
-            RowsError, "M1 is in the subcell core, which has no axis"
-        ):
-            inputs.check_pairs(package, latch, rows, [_core(False)])
-
-
-class MatchedRecordsTest(unittest.TestCase):
-    """The records of the blocks that rows of cells place (rows/matched.rs,
-    placed.proto's `Rows.matched_groups` and `Rows.placed_channels`), on
-    matched_fixture.py's host, held to what the matching test reads of the
-    finished cell: each member's gates where fingers.py finds them in the
-    parent's flat cell, and its nets as `Nets` names them."""
-
-    def test_each_members_gates_and_nets_are_the_matching_tests(self) -> None:
-        # host's XP, mirrored and turned a quarter, its inputs and drains
-        # each on one net; XA's XP, one level down, mirrored and turned
-        # there; and XS, which sub's subcell core draws beside sub's MH, sub
-        # turned a half: the cell assembled as `finish` assembles it, the
-        # subcell flattened, its shapes and its blocks the layout's.
-        pdk = "gf180mcuD"
-        package = matched_fixture.package()
-        modules = {m.name: m for m in package.modules}
-        sub = matched_fixture.subcell(pdk)
-        libraries = matched_fixture.libraries(pdk)
-        found = matched_fixture.placed(testing.tech(pdk))
-        cell = Cell("host")
-        for placed_row in found.rows:
-            for p in placed_row.placements:
-                if p.name == "sub":
-                    drawn = from_library(sub.cells)
-                    for shape in drawn.shapes:
-                        cell.add(shape.layer, p.transform.rect(shape.rect), shape.net)
-                    for inner in drawn.instances:
-                        placed = cell.place(inner.name, inner.cell)
-                        placed.transform = inner.transform.then(p.transform)
-                else:
-                    placed = cell.place(p.name, from_library(libraries[p.cell]))
-                    placed.transform = p.transform
-        fingers = fingers_lib.fingers(cell, package)
-        nets = Nets(cell, package)
-        cells = dict(cell.walk())
-
-        def bottom_left(rects: list[Rect]) -> tuple[Rect, ...]:
-            return tuple(sorted(rects, key=lambda r: (r.y0, r.x0, r.y1, r.x1)))
-
-        self.assertEqual(
-            [g.group for g in found.matched_groups],
-            ["XA/XP:M1/M2", "XP:M1/M2", "XS:M1/M2"],
-        )
-        for group in found.matched_groups:
-            self.assertEqual(len(group.held), 2, group)
-            for member in group.held:
-                with self.subTest(member=member.member):
-                    path, _, device = member.member.rpartition("/")
-                    self.assertEqual(
-                        member.channels,
-                        bottom_left(
-                            [
-                                f.channel
-                                for f in fingers
-                                if (f.path, f.device) == (path, device)
-                            ]
-                        ),
-                    )
-                    (mosfet,) = [
-                        d.mosfet
-                        for d in modules[cells[path].name].netlist.devices
-                        if d.name == device
-                    ]
-                    self.assertEqual(
-                        member.nets,
-                        tuple(
-                            sorted(
-                                {
-                                    nets.net(path, n)
-                                    for n in (mosfet.d, mosfet.g, mosfet.s, mosfet.b)
-                                }
-                            )
-                        ),
-                    )
-        # Each cell's channels: every diffusion shape of no net of the blocks
-        # that it holds, its dummy's among them; none of MH, the layout's.
-        self.assertEqual(
-            [(c.instance, c.row) for c in found.placed_channels],
-            [("XA", "r2"), ("XP", "r1"), ("XS", "r3")],
-        )
-        for c in found.placed_channels:
-            with self.subTest(cell=c.instance):
-                self.assertEqual(
-                    c.channels,
-                    bottom_left(
-                        [
-                            s.rect
-                            for path, s in cell.flat()
-                            if s.layer == "diff"
-                            and not s.net
-                            and (
-                                path == c.instance or path.startswith(c.instance + "/")
-                            )
-                        ]
-                    ),
-                )
-                self.assertEqual(len(c.channels), 5)
 
 
 if __name__ == "__main__":

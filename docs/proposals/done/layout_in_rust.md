@@ -3899,13 +3899,15 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   edit of measuring.rs reruns every electromigration, poly and matching report,
   so with the next MR that edits it.
 
-- **The rows' redrawing after the source taps' Python** (15j's sixth MR):
-  ledare/layout/rows/redrawing.py, and the placement extension's functions that
-  it alone calls (`shifted` among them), have no caller but mos_test.py since
-  the sign-off program's cells draw the rows again in Rust. An edit of the
-  placement extension reruns every block's layout, so the next MR that edits it
-  removes them, mos_test's drawing again of a planned row moving to the rows'
-  crate's tests.
+- **The rows' redrawing after the source taps' Python** (15j's sixth MR,
+  partially closed by deletion B): ledare/layout/rows/redrawing.py and
+  mos_test.py are deleted (mos_test's cases live in rows/building_tests.rs,
+  rows/rings_tests.rs and devices/devices_tests.rs). The unused `_placement`
+  bindings that only redrawing.py or deleted Python helpers called (`shifted`,
+  `Rules::{new, redrawn, ring_columns, least_gap, tap_width}`,
+  `Requests::own_nets`, and `Declarations::{capacitors, capacitor_units}`)
+  remain in `placement_extension.rs` until the next MR that edits the extension
+  removes them.
 
 - **The comments that name symmetry/names.rs** (11c-0): hot_carriers.rs's and
   the sign-off table's voltages.rs's comments on their walks' depth name

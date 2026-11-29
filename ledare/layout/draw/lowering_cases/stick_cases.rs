@@ -131,7 +131,7 @@ pub fn frame_gaps(placed: &Placed) -> Vec<i64> {
 }
 
 /// Whether any row gap or frame gap of `placed` is stated `at_least`
-/// (`NativeRows.any_free`).
+/// (`placed.proto`'s `stated` and `frame_gaps`).
 pub fn any_free(placed: &Placed) -> bool {
     let rows = placed.rows.as_option().expect("placed rows");
     rows.stated

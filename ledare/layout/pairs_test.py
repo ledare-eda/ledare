@@ -16,7 +16,8 @@ from pathlib import Path
 from ledare import units
 from ledare.layout import placed_rows_testing
 from ledare.layout.errors import LayoutError
-from ledare.layout.rows import inputs, testing
+from ledare.layout.model import part_pb2
+from ledare.layout.rows import inputs, native, placement_pb2, testing
 from ledare.layout.rows.declarations import RowsError
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import (
@@ -385,6 +386,32 @@ class PairsTest(unittest.TestCase):
             [(c.name, c.count) for c in placed.drawn],
             [("M0", 2), ("M1", 2), ("M2", 2)],
         )
+
+    def test_a_subcells_pairs_are_checked_through_its_part(self) -> None:
+        """A populated `Subcell` passed through Python `inputs.check_pairs`:
+        with an axis its owned symmetric pair passes; without one it is
+        refused."""
+        block = _differential(self.pdk, load=False, pairs=True)
+        rows = [
+            native.instances("core", name="pair"),
+            *testing.rows_of("M0 | M0\ntap vss"),
+        ]
+
+        def core(axis: bool) -> placement_pb2.Subcell:
+            return placement_pb2.Subcell(
+                part=part_pb2.Part(
+                    name="core",
+                    devices=["M1", "M2"],
+                    ports=["inn", "inp", "t", "vss", "x", "y"],
+                    axis=axis,
+                )
+            )
+
+        inputs.check_pairs(block.package, block.module, rows, [core(True)])
+        with self.assertRaisesRegex(
+            RowsError, "M1 is in the subcell core, which has no axis"
+        ):
+            inputs.check_pairs(block.package, block.module, rows, [core(False)])
 
 
 if __name__ == "__main__":

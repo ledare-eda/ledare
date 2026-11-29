@@ -608,7 +608,7 @@ fn plain(name: &str) -> bool {
 
 /// The nets of `rows` that their metal may cross where they are kept clear:
 /// their devices' terminals and bulks, of `devices`, and their tap rows'
-/// nets (native.py's `own_nets`).
+/// nets (`rows::native::own_nets`).
 pub fn own_nets(rows: &[&CellRow], devices: &Devices) -> BTreeSet<String> {
     own_nets_of(
         rows.iter().map(|row| match row {
@@ -656,7 +656,7 @@ pub fn own_nets_of<'a, 'm>(
 /// The least width that a tap row of `width` (its own, None for none),
 /// around a ring where `around`, is drawn at across its length, 0 for what
 /// its contacts need: at least the PDK's width for a second ring
-/// (native.py's `tap_width`).
+/// (`rows::native::tap_width`).
 pub fn tap_width(tech: &Tech, width: &Value, around: bool) -> i64 {
     let mut found = if width.truthy() {
         width.whole().unwrap_or(0)

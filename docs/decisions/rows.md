@@ -295,49 +295,49 @@ axis, and a tap that no row draws is outside the IR).
 each place of its pattern, on a bottom plate of its own, with a leg of the
 bottom plate's metal on the row's side whose foot is the unit's terminal b, at
 least as long as the PDK's decks take the bottom plate to reach.**
-`capacitor_units("C1 C2 - C1 C2", name="units", legs="down")` (native.py; a
-script's word is the host's, proposals/done/expressivity_gaps.md, step 3) draws
-each named unit as `passives.capacitor_unit` draws it, a top plate on a bottom
-plate, with the PDK's markers and its own fill exclusion, nothing at a `-`; its
-places at one pitch, the units' extent across and the capacitor rules'
-`space_nm`, the row centred on the axis by its places, so that rows of as many
-places stand column over column; a capacitor named in several places and several
-rows, its units together as many as its multiplier, in rows of units of one
-frame alone, which the placement checks against the rows that it takes
-(rows/units.rs, native.rs's `units_counted`; `place_frames` refuses any passive
-device in two frames), and `finish` counts as it counts a capacitor row's plates
-(`NativeRows.plates`); a row's units of one capacitor class, which one rule
-draws. A tie beside passive rows alone stands on the frame's axis, as far either
-side of it as their farther edge, as a passive row is centred by its places or
-plates, not its box; beside rows of cells, it spans their cells as before,
-whatever passive row stands by. Each unit's leg is as wide as a via's pad of one
-cut between the bottom plate's metal and the metal above, centred under the
-unit, on the `legs` side, and as long as the descriptor's `plate_reach_nm` less
-the bottom plate's enclosure of the top plate, at least as long as it is wide:
-0.46 um on gf180mcuD, whose decks take the plate as the top plate grown by 1.06
-um within the metal that touches it (MIMTM.1), and 0.32 um, its width, on
-sky130A, whose decks don't grow it (`units::leg`); a shorter leg is refused. Its
-terminals are each unit's pad over its top plate, `a`, and its leg's foot, `b`,
-a window as wide as the leg and as long, at its end, `<row>.<C>.<a or b>.<k>`, k
-counting C's units in the row from the left. Its bound is the box of its
-conductors and cuts, the legs among them, so it ends at the feet, and keeps the
-plate's space on the plate's layer as a capacitor row's bound does: the feet
-stand where the decks' plate ends or beyond, so a pad that an order holds the
-bound's space beyond the bound stands the space from the decks' plate, whatever
-its net, which the lowering, taking a pad and its plate as one conductor, proves
-nothing of (proposals/done/expressivity_gaps.md, R66). The probe on a placed row
-(draw/lowering_cases/capacitor_units_tests.rs) draws a channel of two nets'
-tracks between shields below the row, clean on both PDKs, and on gf180mcuD the
-shortest leg with its pad at the bound's space, of units upright and of units 5
-um by 8 um turned a quarter, clean too, where the proposal's probe found MIMTM.1
-with a leg 40 nm shorter; of the misses that a script's host is to refuse, the
-lowering refuses a track ordered above a legs-down row's bound, and on the
-probe's graphs completes the order of a pad below the bound itself where no
-order, or one of the tracks' metal alone, holds it, as of any route's shape and
-an object that the proof doesn't take as one conductor (docs/lowering.md,
-"Orders, withins and correspondences"). That holds of those graphs alone: one
-pinned too near was refused, and the final proof keeps no space between a
-route's shape and a netless bound that it overlaps
+`capacitor_units("units", "C1 C2 - C1 C2", legs = "down")` (the script host's
+word, proposals/done/expressivity_gaps.md, step 3; `CapacitorUnits` in
+native.py) draws each named unit as `passives.capacitor_unit` draws it, a top
+plate on a bottom plate, with the PDK's markers and its own fill exclusion,
+nothing at a `-`; its places at one pitch, the units' extent across and the
+capacitor rules' `space_nm`, the row centred on the axis by its places, so that
+rows of as many places stand column over column; a capacitor named in several
+places and several rows, its units together as many as its multiplier, in rows
+of units of one frame alone, which the placement checks against the rows that it
+takes (rows/units.rs, native.rs's `units_counted`; `place_frames` refuses any
+passive device in two frames), and `finish` counts as it counts a capacitor
+row's plates (`NativeRows.plates`); a row's units of one capacitor class, which
+one rule draws. A tie beside passive rows alone stands on the frame's axis, as
+far either side of it as their farther edge, as a passive row is centred by its
+places or plates, not its box; beside rows of cells, it spans their cells as
+before, whatever passive row stands by. Each unit's leg is as wide as a via's
+pad of one cut between the bottom plate's metal and the metal above, centred
+under the unit, on the `legs` side, and as long as the descriptor's
+`plate_reach_nm` less the bottom plate's enclosure of the top plate, at least as
+long as it is wide: 0.46 um on gf180mcuD, whose decks take the plate as the top
+plate grown by 1.06 um within the metal that touches it (MIMTM.1), and 0.32 um,
+its width, on sky130A, whose decks don't grow it (`units::leg`); a shorter leg
+is refused. Its terminals are each unit's pad over its top plate, `a`, and its
+leg's foot, `b`, a window as wide as the leg and as long, at its end,
+`<row>.<C>.<a or b>.<k>`, k counting C's units in the row from the left. Its
+bound is the box of its conductors and cuts, the legs among them, so it ends at
+the feet, and keeps the plate's space on the plate's layer as a capacitor row's
+bound does: the feet stand where the decks' plate ends or beyond, so a pad that
+an order holds the bound's space beyond the bound stands the space from the
+decks' plate, whatever its net, which the lowering, taking a pad and its plate
+as one conductor, proves nothing of (proposals/done/expressivity_gaps.md, R66).
+The probe on a placed row (draw/lowering_cases/capacitor_units_tests.rs) draws a
+channel of two nets' tracks between shields below the row, clean on both PDKs,
+and on gf180mcuD the shortest leg with its pad at the bound's space, of units
+upright and of units 5 um by 8 um turned a quarter, clean too, where the
+proposal's probe found MIMTM.1 with a leg 40 nm shorter; of the misses that a
+script's host is to refuse, the lowering refuses a track ordered above a
+legs-down row's bound, and on the probe's graphs completes the order of a pad
+below the bound itself where no order, or one of the tracks' metal alone, holds
+it, as of any route's shape and an object that the proof doesn't take as one
+conductor (docs/lowering.md, "Orders, withins and correspondences"). That holds
+of those graphs alone: one pinned too near was refused, and the final proof
+keeps no space between a route's shape and a netless bound that it overlaps
 (routing/lowering/passes/proofs.rs), so a script's host still refuses a stub
 whose via no order holds off its row's bound (step 3). `turned` turns a
 capacitor's units, each about its own centre, 90, 180 or 270 (the user's
@@ -1139,18 +1139,18 @@ proposals/done/rows_in_rust.md). Python calls a stage through the extension
 `_placement` only where a caller outside the crate needs it: declarations.py
 checks the declarations and reads a row's pattern (rows/declarations.rs),
 native.py places the rows (below), which checks them with
-`checking::native_problems` inside Rust's `native::place`, and keeps the
-placement's copy of the PDK's rules (`rules`); sign-off draws again what a cell
-records of the rows in Rust, its crate `signoff_cells` calling the crate's
-`building::redrawn`, `building::shifted`, `rings::recorded` and
-`stacking::least_gap` itself (signoff/cells/sources.rs), and redrawing.py, their
-Python wrappers, serves only mos_test since step 15j deleted source_taps.py,
-until proposals/done/layout_in_rust.md's follow-up removes it; the stacking and
-the rows' taps have no Python, as the placement calls them whole. native.py also
-holds the transistor row as planned, `MosRow`, a value in both languages
-(layout_library.md, "A value type's data may be in both languages, ..."), and
-rows/testing.py the tests' seams (`place`, `place_frames`, `parse_row`). The
-placement's entry is one function on messages,
+`checking::native_problems` inside Rust's `native::place`; sign-off draws again
+what a cell records of the rows in Rust, its crate `signoff_cells` calling the
+crate's `building::redrawn`, `building::shifted`, `rings::recorded` and
+`stacking::least_gap` itself (signoff/cells/sources.rs); redrawing.py, their
+Python wrappers, served only mos_test since step 15j deleted source_taps.py, and
+deletion B removed redrawing.py, mos_test.py and native.py's `rules` cache
+(leaving their unused `_placement` bindings for the extension cleanup); the
+stacking and the rows' taps have no Python, as the placement calls them whole.
+native.py also holds the transistor row as planned, `MosRow`, a value in both
+languages (layout_library.md, "A value type's data may be in both languages,
+..."), and rows/testing.py the tests' seams (`place`, `place_frames`,
+`parse_row`). The placement's entry is one function on messages,
 `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
 declarations.proto and placed.proto, the lowering's rows): native.py's `request`
 writes the declarations as given into a request, and `placed` reads its result
@@ -1261,7 +1261,7 @@ line, a string that isn't a row (a second `|`, sides of different lengths, no
 names, several lines, `tap ...` or `#`), a turning that is none of "up" and
 "down", and dummies that aren't a whole number from 0: a `DeclarationError`,
 which `Layout.place_rows` and `place_frames` turned into a `LayoutError` that
-named the block until step 17. `resistors` and `capacitors` refuse after theirs
+named the block until step 17. `resistors` and `Capacitors` refuse after theirs
 (a `RowsError`), and so do the placement and the pairs' check of a passive row,
 as of a row of transistors: until proposals/done/procedural_layouts.md's step
 2a, a passive row had no source, and its refusals named it by its declaration
