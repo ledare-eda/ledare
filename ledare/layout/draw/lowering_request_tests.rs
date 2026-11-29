@@ -3,7 +3,8 @@
 // again. draw_test.py holds each request to the Python's, byte for byte.
 
 use super::*;
-use buffa::Enumeration;
+use buffa::{Enumeration, Message};
+use placed_rust_proto::ledare::rows::{MatchedGroup, MatchedMember, PlacedChannels};
 use placement_rust_proto::ledare::rows::{Metal, PlacedRow};
 
 type Inline = MessageField<RectMessage, buffa::Inline<RectMessage>>;
@@ -222,4 +223,91 @@ fn the_objects_are_the_rows_sayings_of_them() {
             ("m", 0, object::Role::METAL.to_i32(), "gnd", ""),
         ]
     );
+}
+
+/// A channel of `x0` to `x1` over 0 to 10.
+fn channel(x0: i64, x1: i64) -> RectMessage {
+    RectMessage {
+        x0,
+        y0: 0,
+        x1,
+        y1: 10,
+        ..Default::default()
+    }
+}
+
+/// Records of the matched placement's kinds, as host's are named
+/// (rows/matched_tests.rs places host's): three groups, each of two
+/// MOSFETs with their nets, cells, rows and gates, and three cells'
+/// channels.
+fn matched_records() -> (Vec<MatchedGroup>, Vec<PlacedChannels>) {
+    let blocks = [
+        ("XA/XP", "XA", "r2"),
+        ("XP", "XP", "r1"),
+        ("XS", "XS", "r3"),
+    ];
+    let groups = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, &(path, instance, row))| {
+            let at = 1000 * i64::try_from(i).expect("an index");
+            let members = [format!("{path}/M1"), format!("{path}/M2")];
+            MatchedGroup {
+                group: format!("{path}:M1/M2"),
+                members: members.to_vec(),
+                no_unrelated_conductors: i != 1,
+                equal_metal_coverage: i == 2,
+                held: members
+                    .iter()
+                    .enumerate()
+                    .map(|(j, member)| {
+                        let x = at + 300 * i64::try_from(j).expect("an index");
+                        MatchedMember {
+                            member: member.clone(),
+                            nets: vec![format!("{path}/tail"), "in".into(), "vss".into()],
+                            instance: instance.into(),
+                            row: row.into(),
+                            channels: vec![channel(x, x + 100), channel(x + 150, x + 250)],
+                            ..Default::default()
+                        }
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+        })
+        .collect();
+    let channels = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, instance, row))| {
+            let at = 1000 * i64::try_from(i).expect("an index");
+            PlacedChannels {
+                instance: instance.into(),
+                row: row.into(),
+                channels: vec![channel(at, at + 100), channel(at + 300, at + 400)],
+                ..Default::default()
+            }
+        })
+        .collect();
+    (groups, channels)
+}
+
+/// The placed blocks' records (rows/matched.rs) reach the request's rows
+/// whole, every group and every cell's channels in their order, and come
+/// back from the request's message as the placement gave them (the deleted
+/// requests_test.py's `RecordsTest`, through `lowered.rows_of`).
+#[test]
+fn a_requests_rows_carry_the_placed_blocks_records_whole() {
+    let (groups, channels) = matched_records();
+    let given = Rows {
+        matched_groups: groups.clone(),
+        placed_channels: channels.clone(),
+        ..Default::default()
+    };
+    let rows = request_rows(&placed(given), &[]);
+    assert_eq!(rows.matched_groups, groups);
+    assert_eq!(rows.placed_channels, channels);
+    let back = Rows::decode_from_slice(&rows.encode_to_vec()).expect("the request's rows decode");
+    assert_eq!(back.matched_groups, groups);
+    assert_eq!(back.placed_channels, channels);
 }

@@ -335,6 +335,45 @@ fn the_first_request_refuses_after_its_graph_and_its_rows_what_they_refuse() {
              asks for unique names",
         ),
         (
+            // A node given twice.
+            Box::new(|m| {
+                let g = graph(m);
+                let node = g.nodes[0].clone();
+                g.nodes.push(node);
+            }),
+            "request.graph: graph.nodes and segments: the name 'pa' repeats, where the lowering \
+             asks for unique names",
+        ),
+        (
+            // A segment given twice.
+            Box::new(|m| {
+                let g = graph(m);
+                let segment = g.segments[0].clone();
+                g.segments.push(segment);
+            }),
+            "request.graph: graph.nodes and segments: the name 'w' repeats, where the lowering \
+             asks for unique names",
+        ),
+        (
+            // Two correspondences of one name, each of them whole.
+            Box::new(|m| {
+                let pair = Correspondence {
+                    name: "c".into(),
+                    about: MessageField::some(Pair {
+                        first: "pa".into(),
+                        second: "pb".into(),
+                        ..Default::default()
+                    }),
+                    transform: EnumValue::from(1),
+                    free: vec![EnumValue::from(1)],
+                    ..Default::default()
+                };
+                graph(m).correspondences.extend([pair.clone(), pair]);
+            }),
+            "request.graph: graph.correspondences: the name 'c' repeats, where the lowering asks \
+             for unique names",
+        ),
+        (
             Box::new(|m| {
                 graph(m).correspondences.push(Correspondence {
                     name: "c".into(),

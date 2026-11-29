@@ -15,11 +15,10 @@ the arrays' rule without its gaps, native rows whose names or gaps' lists
 don't hold together, and a drawing request's rows that aren't its first
 request's, or whose decision gives an offset of a row or a frame that they
 don't hold (what the lowering reads as it is, which the records could hold
-otherwise, requests_test takes and draws), each the first that it meets,
-and takes what the lowering reads no more of, each edit message_edits.py's;
-and the way out refuses a word that its enum doesn't hold. requests_test
-sends the decisions that its solves return, each field filled between them,
-and their drawing requests through the messages too. The blocks' first
+otherwise, draw/lowering_cases' requests_tests.rs takes and draws), each the
+first that it meets, and takes what the lowering reads no more of, each edit
+message_edits.py's; and the way out refuses a word that its enum doesn't
+hold. The blocks' first
 requests were framework_tests/lowering_messages_test.py's while layouts of
 Python's lowered, until the last picture's port (proposals/done/stick_blocks.md,
 step 7)."""

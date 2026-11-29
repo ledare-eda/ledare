@@ -9,8 +9,8 @@
 //! where it went on to no room (decisions/routing.md, "A room's
 //! search and its builds go on only past a conflict of the constraints,
 //! ..."): a conflict whose text can't be written, which its solve meets on
-//! a chain of relations that can't hold, and which the caller's side says
-//! of a room (room_of_test.py's `UnwritableTest`); a difference that
+//! a chain of relations that can't hold (what the caller's side said of it
+//! went with room_of_test.py's `UnwritableTest`); a difference that
 //! freeing the rows takes past 64 bits; and an access's bound that can't be
 //! made; each beside a conflict that the same step goes on past, as
 //! before.

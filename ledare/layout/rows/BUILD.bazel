@@ -426,8 +426,7 @@ py_test(
 # The fixture of the records of placed blocks' matched groups and channels
 # (matched_fixture.py; rows/matched.rs): testdata/matched.txtpb's cells and
 # matched_circuit.txtpb's modules, and host's rows placed of them, which the
-# rows' tests and the lowering's request tests read
-# (//ledare/layout/routing/lowering:requests_test).
+# rows' tests read.
 py_library(
     name = "matched_fixture",
     testonly = True,

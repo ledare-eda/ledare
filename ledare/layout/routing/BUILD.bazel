@@ -284,24 +284,6 @@ py_test(
     ],
 )
 
-py_library(
-    name = "segment_cases",
-    testonly = True,
-    srcs = ["segment_cases.py"],
-    deps = [
-        ":routing",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/schematic",
-    ],
-)
-
 py_test(
     name = "orders_test",
     size = "small",
@@ -387,30 +369,6 @@ LOWERED_GRAPHS = [
     )
     for name in LOWERED_GRAPHS
 ]
-
-# The caller's side's runs of the program (lowered.py), on a program that
-# stands in for it: a result that doesn't decode, that its messages refuse
-# or of no kind, a failure raised in its own class, each exit status and a
-# signal; and on the program, each repeated name of the graph's refused as
-# malformed.
-py_test(
-    name = "lowered_test",
-    size = "small",
-    srcs = ["lowered_test.py"],
-    deps = [
-        ":ir",
-        ":routing",
-        ":segment_cases",
-        "//ledare/layout:cells",
-        "//ledare/layout:errors",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/rows:placed",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-    ],
-)
 
 proto_library(
     name = "inspection_proto",

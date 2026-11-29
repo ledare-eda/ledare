@@ -1266,7 +1266,7 @@ py_test(
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/routing",
+        "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lower_stand_in",
         "//ledare/layout/routing/lowering:lowering_py_pb2",
@@ -1279,32 +1279,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
-    ],
-)
-
-# The lowering's rows of the cases' placements (`lowered.rows_of`;
-# requests_test.py). Its requests, stated-back and program-path tests moved to
-# //ledare/layout/draw/lowering_cases:stick_cases_test. Small: places four
-# cases' rows directly without solving.
-py_test(
-    name = "requests_test",
-    size = "small",
-    srcs = ["requests_test.py"],
-    args = _STICK_ARGS,
-    data = _STICK_DATA,
-    deps = [
-        ":fixture_goldens",
-        "//ledare/layout:cells",
-        "//ledare/layout:statements",
-        "//ledare/layout:statements_py_pb2",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/routing/lowering:request_checks",
-        "//ledare/layout/rows:inputs",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
     ],
 )
 

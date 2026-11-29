@@ -2,8 +2,8 @@
 (fixture_goldens.py's families, on each case's PDKs), as the leg "on every
 fixture" of five tests held the pictures' fixtures (stick_blocks.md, 7f):
 each case's graph as the drawing step lowers it (routing/graph_messages.py),
-its rows as the placement gives them to the lowering and as the lowering's
-caller reads them (rows_messages.py), its first request as the drawing
+its rows as the placement gives them to the lowering (rows_messages.py),
+its first request as the drawing
 program asks it and the statements that it holds (lowering/messages.py,
 statements_messages.py), each stopped where it would solve via
 `lower_stand_in`; and what the requests of a few cases drew (`Drawn`),
@@ -32,7 +32,6 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import ProgramError
 from ledare.layout.routing import graph_messages
 from ledare.layout.routing.graph import Graph
-from ledare.layout.routing.lowered import rows_of
 from ledare.layout.routing.lowering import (
     lower_stand_in,
     lowering_pb2,
@@ -234,22 +233,22 @@ class MessagesTest(unittest.TestCase):
 
     def test_every_cases_rows(self) -> None:
         # The rows that the placement gives the lowering (its result's
-        # `ledare.rows.Rows`) are the lowering's rows of its placement as
-        # the caller reads them (`lowered.rows_of`), match the build's rows
-        # step (`diagram_drawer.placed_rows`), and come back from their message as
-        # they were, every mapping in its order.
+        # `ledare.rows.Rows`) match the build's rows step
+        # (`diagram_drawer.placed_rows`), are read as the lowering's rows
+        # and written again to the same bytes, and come back from their
+        # message as they were, every mapping in its order.
         for (name, pdk), asked in self.asked.items():
             with self.subTest(case=name, pdk=pdk):
-                rows = rows_of(asked.native)
                 assert asked.native.placed is not None
-                message = rows_messages.message_of(rows)
+                placed = asked.native.placed.rows
                 self.assertEqual(
-                    asked.native.placed.rows.SerializeToString(deterministic=True),
+                    placed.SerializeToString(deterministic=True),
                     asked.placed_rows.SerializeToString(deterministic=True),
                 )
+                rows = rows_messages.rows_of_message(placed)
+                message = rows_messages.message_of(rows)
                 self.assertEqual(
-                    asked.native.placed.rows.SerializeToString(),
-                    message.SerializeToString(),
+                    placed.SerializeToString(), message.SerializeToString()
                 )
                 back = rows_messages.rows_of_message(
                     placed_pb2.Rows.FromString(message.SerializeToString())

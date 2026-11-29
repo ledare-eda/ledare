@@ -5,7 +5,8 @@ mode), a statement of its own in the report's order, two cuts along its way
 or one cut on its vias' nets for the reason given; each open order that no
 statement gave; each side, which the report gives only where the solve chose
 it; each gap pinned at its nm, by its frame. That they draw the same shapes stated back
-is the lowering's (requests_test's `StatedBackTest`)."""
+is the drawing's lowering cases' (draw/lowering_cases' stated_tests.rs, and
+routing/lowering's cases_test for the sides)."""
 
 from __future__ import annotations
 

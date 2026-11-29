@@ -58,10 +58,10 @@ takes the net of the exports on it, as a column that passes a net through the
 cell from edge to edge, its pin; metal that reaches neither is refused
 (decisions/routing.md, "The lowering takes the net of a graph's component from
 its terminals, ..."). `layout.finish()` still checks the completed cell; normal
-DRC, LVS, matching and the block's specification still apply. The
-`segment_cases.py` fixtures and `lowered_graphs_cases` exercise such graphs,
-kept in textproto, on both supported PDKs, including an exact comparison with
-the explicit graph's cell.
+DRC, LVS, matching and the block's specification still apply.
+`lowered_graphs_cases` exercises such graphs, kept in textproto, on the
+specimens of draw/lowering_cases' segment_cases.rs, on both supported PDKs,
+including an exact comparison with the explicit graph's cell.
 
 ## The graph's things
 
@@ -1487,15 +1487,17 @@ Its exit status is numbered as the solver's kernel numbers its own:
   conversion refuses it, which stderr names by its field. A request that breaks
   the messages' own rules is malformed before the lowering sees it: a graph that
   repeats a spacing's name is refused as
-  `request.graph: graph.spacings: the name 'apart' repeats, ...`, which a
-  layout's lowering raises as a `LayoutError` in those words (lowered_test's
-  case, and lowered_graphs_cases'), and so for each name that the lowering asks
-  to be unique: the nodes' and segments' together, the correspondences', the
-  native accesses', the widths', the same metals', the withins' and the
-  distances' (lowered_test's cases). A layout's lowering refuses too, as a
-  `LayoutError` in the message's words, a graph's record that its message can't
-  hold, a word that its enum doesn't hold, as it encodes the request: a same
-  metal's coverage "half" is refused as
+  `request.graph: graph.spacings: the name 'apart' repeats, ...` on stderr, and
+  so for each name that the lowering asks to be unique: the nodes' and segments'
+  together, the correspondences', the native accesses', the widths', the same
+  metals', the withins' and the distances' (the conversion's tests,
+  values/messages_tests.rs, and cases_test's `repeated_accesses_are_refused`).
+  The drawing reports such a refusal as one of its request, the program's words
+  after `lower: - is malformed:` (lowered_graphs_cases' case); a layout's
+  lowering in Python (lowered.py) raises it as a `LayoutError` in those words. A
+  layout's lowering refuses too, as a `LayoutError` in the message's words, a
+  graph's record that its message can't hold, a word that its enum doesn't hold,
+  as it encodes the request: a same metal's coverage "half" is refused as
   `coverage 'half': not one of none, equal`, and so a segment's direction, a
   boundary's or a native access's side, an order's direction, a pin's native
   area, a correspondence's transform or free axis and a within's end outside

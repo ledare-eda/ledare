@@ -2,27 +2,21 @@
 (rows/placed.proto) as they were, every field and every mapping's order,
 on rows made by hand that hold what no case does (`rows_messages`; the rows
 that every case on Stick places are the cases' messages_test's,
-ledare/layout/stick/cases); that a
-message written by hand (testdata/rows.txtpb) comes back to its bytes, and
-that its edits that no rows give are refused (message_edits.py); and that
-the rows that the placement's result gives the lowering are those that the
-lowering's caller reads of the placement (`lowered.rows_of`)."""
+ledare/layout/stick/cases); that a message written by hand
+(testdata/rows.txtpb) comes back to its bytes; and that its edits that no
+rows give are refused (message_edits.py)."""
 
 from __future__ import annotations
 
-import dataclasses
 import unittest
 from pathlib import Path
 from types import MappingProxyType
 
 from google.protobuf import text_format
 
-from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.routing.lowered import rows_of
 from ledare.layout.routing.lowering import message_edits
 from ledare.layout.routing.lowering.rows import (
     Contact,
@@ -44,45 +38,13 @@ from ledare.layout.rows.placed import (
     StepReach,
     auto,
 )
-from ledare.layout.stick.cases import case_drawing
-from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import Netlist, ground, inout
 
 WRITTEN = Path(__file__).parent / "testdata" / "rows.txtpb"
 CELLS = Path(__file__).parent / "testdata" / "cells.txtpb"
 MIM_CELLS = Path(__file__).parent / "testdata" / "mim_cells.txtpb"
 
 
-def _placed() -> NativeRows:
-    """A diode of two fingers above vss's tap, on sky130A: rows whose
-    contacts a test edits."""
-    pdk = pdks.load("sky130A")
-    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
-    netlist = Netlist()
-    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
-    block = netlist.build("rows", [inout("x"), ground("vss")])
-    layout = Layout(block, pdk)
-    return layout.place_declarations(
-        case_drawing.declarations(
-            case_drawing.transistors("pair", "M1", sd="down"),
-            case_drawing.taps("vss", "vss"),
-        )
-    )
-
-
 class RowsMessagesTest(unittest.TestCase):
-    def assert_placed(self, native: NativeRows) -> None:
-        """The rows that the placement gives the lowering (its result's
-        `ledare.rows.Rows`) are the lowering's rows of its placement as the
-        caller reads them (`lowered.rows_of`), and come back from their
-        message as they were."""
-        rows = rows_of(native)
-        assert native.placed is not None
-        self.assertEqual(
-            native.placed.rows.SerializeToString(), message_of(rows).SerializeToString()
-        )
-        self.assert_round_trip(rows)
-
     def assert_round_trip(self, rows: Rows) -> None:
         message = message_of(rows)
         back = rows_of_message(placed_pb2.Rows.FromString(message.SerializeToString()))
@@ -206,8 +168,7 @@ class RowsMessagesTest(unittest.TestCase):
     ) -> None:
         # A row of MIM cells written by hand (testdata/mim_cells.txtpb): its
         # pins' contacts refuse cuts, each with why (`no_cuts`), which come
-        # back from the message as they were, and through the caller's copy
-        # of the placement's contacts (`lowered.rows_of`).
+        # back from the message as they were.
         written = text_format.Parse(MIM_CELLS.read_text(), placed_pb2.Rows())
         rows = rows_of_message(written)
         back = message_of(rows)
@@ -216,43 +177,6 @@ class RowsMessagesTest(unittest.TestCase):
             [(c.name, [cut for cut, _ in c.no_cuts]) for c in rows.rows[0].contacts],
             [("caps.X1.t", ["via4"]), ("caps.X1.b", ["via3"])],
         )
-        # The lowering's caller copies them from the placement's contacts.
-        native = _placed()
-        row = native.rows[0]
-        refusing = dataclasses.replace(row.contacts[0], no_cuts=(("via2", "why"),))
-        edited = dataclasses.replace(
-            native,
-            rows=(
-                dataclasses.replace(row, contacts=(refusing, *row.contacts[1:])),
-                *native.rows[1:],
-            ),
-        )
-        copied = rows_of(edited)
-        self.assertEqual(copied.rows[0].contacts[0].no_cuts, (("via2", "why"),))
-        back = rows_of_message(message_of(copied)).rows[0].contacts[0]
-        self.assertEqual(back.no_cuts, (("via2", "why"),))
-
-    def test_the_snapshot_keeps_whether_a_rail_stands_upright(self) -> None:
-        # The lowering's caller copies each contact of the placement's rows
-        # into its own (`lowered.rows_of`): a row's contact made a cell's
-        # rail pin standing upright keeps `upright` through the copy and
-        # through its message, which no fixture's rows hold.
-        native = _placed()
-        row = native.rows[0]
-        rail = dataclasses.replace(row.contacts[0], kind="rail", up=None, upright=True)
-        edited = dataclasses.replace(
-            native,
-            rows=(
-                dataclasses.replace(row, contacts=(rail, *row.contacts[1:])),
-                *native.rows[1:],
-            ),
-        )
-        copied = rows_of(edited).rows[0].contacts[0]
-        self.assertEqual(
-            (copied.name, copied.kind, copied.upright), (rail.name, "rail", True)
-        )
-        back = rows_of_message(message_of(rows_of(edited))).rows[0].contacts[0]
-        self.assertTrue(back.upright)
 
     def test_what_no_rows_give_is_refused(self) -> None:
         for name, change, words in message_edits.rows_refused():

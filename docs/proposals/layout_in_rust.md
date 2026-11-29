@@ -2385,8 +2385,8 @@ Each MR's hand-in bar, for its review's findings:
     matched_gates_tests.rs (running `matching_check::report` in-process and
     checking `statements` constants against `matching_measures`, with their own
     17-id parity gate, `:matched_gates_parity`). These Python tests of the
-    package stay, the Python's own, which nothing in Rust holds but where said:
-    lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
+    package stayed, the Python's own, which nothing in Rust holds but where
+    said: lowered.py's encoding of its requests, `EncodingTest`'s 17 cases of
     requests_test.py (its hooks, its reuse of a first request's encoding, its
     nesting and its threads), `RecordsTest`, of the records that `request_of`
     carries, `RowsOfTest`'s three, of the rows that `lowered.rows_of` writes
@@ -2417,36 +2417,47 @@ Each MR's hand-in bar, for its review's findings:
     `segment_cases`' layouts; and within_test.py's
     `test_the_way_there_refuses_a_within_by_its_points_at_an_end_or_on_layers`,
     of graph_messages.py's `_within_message` alone, which refuses before any
-    request reaches the program; the program's half moved. This step deletes
-    them with what they test. The recorders of the lowering's requests, the
-    parity gates and the recording's format went once every case had moved (L1,
-    done), after the capacitor units' recorder and gate, which went with
-    script_rows.py (!1682): `//framework_tests:lowering_requests_record`, which
-    recorded the requests that lowered.py hands the lowering's program, with the
-    lowering's and the Stick cases' test libraries that it ran;
-    `routing_paths_requests_record` and `stick_paths_requests_record`, which
-    recorded the requests of the base's test modules on request_checks.py, which
-    keeps a lowering's arguments (`Lowering`) and the rows' checks
-    (`RowsOfChecks`), with `case_drawing.drawn`, which only the second drew
-    through; `plate_reach_check_requests_record` and
-    `notch_check_requests_record`; every gate, with gate.rs; and recording.py
-    and the recording's format, lowering_corpus.proto. Five gates ran a last
-    time at L1's base, `e2c812379`, each against its port's recording:
-    `cases_parity`, `rows_cases_parity`, `plate_reach_check_parity`,
-    `notch_check_parity` and `capacitor_units_parity`. The other ten, whose
-    Python modules were gone by then, last ran at the merges of the MRs that
-    ported them, which L1's MR names. The cases' lists of their requests by
-    their Python tests' ids (each module's `cases()`), which only the gates
-    read, went after them (L1b), with the ids and helpers that only the lists
-    read, but for the rows' and the sides' (`rows_cases::cases`,
-    `sides::cases`), which the renaming test lowers renamed. The requests of the
-    Python tests that stay go unrecorded: room_of_test.py's three, which lower
-    its case through lowered.py's runners (`lower_with`, `lower`), its first
-    request and its room's request, which room_of.rs builds and holds, test
-    lowered.py itself and go with it (L4). None would record anything else, as
-    the drawing program hands its own (decisions/routing.md, "No recording of
-    the lowering's requests is kept, ..."); a recording of the program's
-    requests, should one be wanted, is a change of its own.
+    request reaches the program; the program's half moved. L4 deleted them, but
+    end_rooms_test.py's, which reaches neither lowered.py nor `Layout` and goes
+    with relaxed_rules.py, with the other users of lowered.py in routing,
+    routing/lowering and stick/cases: routing's lowered_test.py, of lowered.py's
+    runs of the program, and segment_cases.py, the specimens that these tests
+    and it drew in Python, which draw/lowering_cases' segment_cases.rs draws;
+    request_checks.py, with stick/cases' requests_test.py, the cases' own
+    `RowsOfTest`; and `lowered.rows_of` and the `Layout` that it read in
+    rows_messages_test.py and stick/cases' messages_test.py, which read the rows
+    from the placement's message. Its MR maps each deleted test to what holds
+    its behaviour or says that it goes with lowered.py or `Layout`, which MR 10
+    deletes with graph_texts.py, their last user in routing. The recorders of
+    the lowering's requests, the parity gates and the recording's format went
+    once every case had moved (L1, done), after the capacitor units' recorder
+    and gate, which went with script_rows.py (!1682):
+    `//framework_tests:lowering_requests_record`, which recorded the requests
+    that lowered.py hands the lowering's program, with the lowering's and the
+    Stick cases' test libraries that it ran; `routing_paths_requests_record` and
+    `stick_paths_requests_record`, which recorded the requests of the base's
+    test modules on request_checks.py, which kept a lowering's arguments
+    (`Lowering`) and the rows' checks (`RowsOfChecks`) until L4 deleted it, with
+    `case_drawing.drawn`, which only the second drew through;
+    `plate_reach_check_requests_record` and `notch_check_requests_record`; every
+    gate, with gate.rs; and recording.py and the recording's format,
+    lowering_corpus.proto. Five gates ran a last time at L1's base, `e2c812379`,
+    each against its port's recording: `cases_parity`, `rows_cases_parity`,
+    `plate_reach_check_parity`, `notch_check_parity` and
+    `capacitor_units_parity`. The other ten, whose Python modules were gone by
+    then, last ran at the merges of the MRs that ported them, which L1's MR
+    names. The cases' lists of their requests by their Python tests' ids (each
+    module's `cases()`), which only the gates read, went after them (L1b), with
+    the ids and helpers that only the lists read, but for the rows' and the
+    sides' (`rows_cases::cases`, `sides::cases`), which the renaming test lowers
+    renamed. The requests of the Python tests that stayed went unrecorded:
+    room_of_test.py's three, which lowered its case through lowered.py's runners
+    (`lower_with`, `lower`), its first request and its room's request, which
+    room_of.rs builds and holds, tested lowered.py itself and went in L4. None
+    would record anything else, as the drawing program hands its own
+    (decisions/routing.md, "No recording of the lowering's requests is kept,
+    ..."); a recording of the program's requests, should one be wanted, is a
+    change of its own.
 
     - **Done in `ledare/layout/stick/cases` (25 lowering cases moved to
       `ledare/layout/draw/lowering_cases:stick_cases_test`):** moved the 25
@@ -2536,7 +2547,10 @@ Each MR's hand-in bar, for its review's findings:
       `draw` went with diagram.py's Python drawing ("Done, diagram.py's Python
       drawing"): `case_drawing.rows`, which `ledare/layout`'s layout_test,
       cell_rows_test and inverter_case call, stays, placing by `_place`, the
-      part of `place` that it needs, until MR 10 deletes it with layout.py.
+      part of `place` that it needs, until MR 10 deletes it with layout.py. L4
+      deleted `requests_test.py` and the cases' `RowsOfTest`; `messages_test.py`
+      reads each case's rows from the placement's message instead of
+      `lowered.rows_of`.
     - **Done in `ledare/signoff` (rows-only, finished, `of_block`, remaining
       fixture generators, deletion of `diagrams.py`, and `subcells`):**
       `ledare/signoff:placed_rows` (`placed_rows.py`, built on the shared
@@ -4332,14 +4346,12 @@ is an MR of its own, at the point that it names.
   of the file rebuilds the rules' crate, so the next MR that edits
   cut_room_tests.rs names contact_cuts_cases in its place.
 
-- **The comments that name lowered_graphs_test.py** (R5): segment_cases.py's
-  `column` docstring (line 115), of the graphs that reach past vss's column, and
-  the lowering's values/certificates_tests.rs (line 171), of the reflection that
-  frees an axis, name lowered_graphs_test.py, which R5 deleted; its cases are
+- **The comment that names lowered_graphs_test.py** (R5): the lowering's
+  values/certificates_tests.rs (line 171), of the reflection that frees an axis,
+  names lowered_graphs_test.py, which R5 deleted; its cases are
   lowered_graphs_cases' (draw/lowering_cases/lowered_graphs.rs). An edit of
-  segment_cases.py reruns every Python test that carries it, and of
-  certificates_tests.rs the values' crate's test, so the next MR that edits each
-  names lowered_graphs_cases in its place, and step 17 deletes segment_cases.py.
+  certificates_tests.rs reruns the values' crate's test, so the next MR that
+  edits it names lowered_graphs_cases in its place.
 
 - **golden.proto's comment that names ledare/layout/golden.py** (12d): its
   header names golden.py at the package root, which is golden/golden.py. An edit

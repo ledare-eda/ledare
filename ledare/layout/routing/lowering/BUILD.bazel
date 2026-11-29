@@ -176,7 +176,6 @@ py_library(
 # by hand, on the hand-written textproto, and on every picture fixture's
 # first request on both PDKs, each expanded and stopped where it would
 # lower; and the way back's refusals and what it takes (message_edits.py).
-# requests_test sends its decisions and drawing requests through them too.
 py_test(
     name = "messages_test",
     size = "small",
@@ -229,10 +228,10 @@ py_test(
 )
 
 # The lowering's rows through their message (rows/placed.proto) and back,
-# on the rows that every picture fixture places, on both PDKs, and on
-# messages written by hand (testdata/rows.txtpb, cells.txtpb,
-# mim_cells.txtpb); and the
-# messages that no rows give, refused (message_edits.py).
+# on rows made by hand that hold what no case does and on messages written
+# by hand (testdata/rows.txtpb, cells.txtpb, mim_cells.txtpb); and the
+# messages that no rows give, refused (message_edits.py). The rows that
+# every case on Stick places are stick/cases' messages_test's.
 py_test(
     name = "rows_messages_test",
     size = "small",
@@ -245,17 +244,10 @@ py_test(
     deps = [
         ":lowering",
         ":message_edits",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout/routing",
         "//ledare/layout/rows:placed",
         "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
         "//tools/python:protobuf",
     ],
 )
@@ -328,37 +320,6 @@ py_test(
     ],
 )
 
-[
-    py_test(
-        name = name + "_test",
-        size = "small",
-        srcs = [name + "_test.py"],
-        deps = [
-            ":lowering",
-            ":lowering_py_pb2",
-            "//ledare/layout",
-            "//ledare/layout:cell_py_pb2",
-            "//ledare/layout:cells",
-            "//ledare/layout/devices",
-            "//ledare/layout/routing",
-            "//ledare/layout/routing:graph_texts",
-            "//ledare/layout/routing:ir",
-            "//ledare/layout/routing:segment_cases",
-            "//ledare/layout/stick/cases:case_drawing",
-            "//ledare/pdk:gf180mcuD_descriptor",
-            "//ledare/pdk:pdk_py_pb2",
-            "//ledare/pdk:sky130A_descriptor",
-            "//ledare/schematic",
-        ],
-    )
-    for name in [
-        "capacitor_edges",
-        "segments",
-        "single_cut_vias",
-        "within",
-    ]
-]
-
 # A conflict whose text can't be written is refused where its error is made.
 py_test(
     name = "conflict_test",
@@ -379,92 +340,6 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:relaxed_rules",
         "//ledare/layout:statements",
-    ],
-)
-
-# Its tests of `Layout.state`'s sides, which go with `Layout`; the
-# lowering's of them are in Rust (cases/sides.rs, and
-# draw/lowering_cases/side_statements.rs for `finish`'s).
-py_test(
-    name = "sides_test",
-    size = "small",
-    srcs = ["sides_test.py"],
-    deps = [
-        "//ledare/layout",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:segment_cases",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-# Apart from the list above, as its rooms' search of a chain of 72
-# relations whose conflict can't be written narrows them four times, about
-# 7 s each, about 30 s in all.
-py_test(
-    name = "room_of_test",
-    size = "medium",
-    srcs = ["room_of_test.py"],
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/devices",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/routing:segment_cases",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
-)
-
-# What the lowering's request tests check of a lowering's arguments and the
-# rows that a request holds (request_checks.py), for requests_test and the
-# cases' requests_test.
-py_library(
-    name = "request_checks",
-    testonly = True,
-    srcs = ["request_checks.py"],
-    deps = [
-        ":lowering",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-    ],
-)
-
-# Apart from the list above, as it lowers on rows that it places: the rows
-# that a request holds (RowsOfTest), the records that it carries
-# (RecordsTest), a drawing request's message read and written again where
-# its records name no row (DrawingMessageTest) and lowered.py's encoding of
-# its requests (EncodingTest).
-py_test(
-    name = "requests_test",
-    # Each request starts the program: medium leaves room for those
-    # processes to load.
-    size = "medium",
-    srcs = ["requests_test.py"],
-    data = ["//ledare/layout/routing/lowering/program:lower"],
-    deps = [
-        ":lowering",
-        ":request_checks",
-        "//ledare:units",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout/routing",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/rows:matched_fixture",
-        "//ledare/layout/rows:placed",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -557,11 +432,9 @@ py_test(
         ":lowering",
         ":lowering_py_pb2",
         ":message_edits",
-        "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
         "//ledare/layout:statements",
-        "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/layout/rows:placed",
         "//tools/python:protobuf",
@@ -728,9 +601,10 @@ rust_library(
 
 # Each case run through the lowering's program, as lowered.py's `result_of`
 # ran it, and held to what its Python test held of what it gave, its
-# refusal's words whole. sides_test.py's stated-back cases read what
-# routing/pins.py's `pinning` made of their reports (routing's
-# pins_cases.binpb, as draw/lowering_cases' rows_cases_test reads it).
+# refusal's words whole. The sides' stated-back cases (cases/sides.rs, of
+# the deleted sides_test.py's `LoweredSideTest`) read what routing/pins.py's
+# `pinning` made of their reports (routing's pins_cases.binpb, as
+# draw/lowering_cases' rows_cases_test reads it).
 rust_test(
     name = "cases_test",
     size = "small",
