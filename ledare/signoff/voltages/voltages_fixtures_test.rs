@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltage check's crate on what the build writes of Python
 //! (proposals/done/layout_in_rust.md, step 16j): the junctions that a block's
 //! modules state forward-biased, each by the check's item, a placed block's

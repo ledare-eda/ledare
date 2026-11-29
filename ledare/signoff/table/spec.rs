@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The spec's line (`spec_line`): the block's requirements before layout and
 //! after it, at their conditions, as the spec tests hold them, read from the
 //! spec's reports, merged and summarized; after its rating, what its results

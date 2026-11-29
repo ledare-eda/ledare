@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! single_cut_vias_test.py's cases on segment_cases.py's `three_vias`
 //! (single_cut_vias.rs): the lowering makes no room for a second cut at
 //! the vias that a statement names, as it makes room at every other via of

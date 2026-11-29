@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The solver kernel's protocol, and `execute`, which runs the kernel for
 in-process callers.
 

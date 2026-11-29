@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell's own `w`, where `h`, a top-level formula that it reads, reads the top's `w`: printed
     apart, as its derived source, it would bind `w` twice.

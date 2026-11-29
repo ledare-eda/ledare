@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The results of a pool's sessions, as a check reads them (`Results` of
 //! ledare/spec/preparation.py): each request's by its digest and its
 //! models, from the directories that the solver's actions wrote, and of a

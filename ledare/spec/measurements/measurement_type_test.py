@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A type's roles are its parameters' fields of the roles' messages, and a
 fixture gives what a role binds only of the role's kind."""
 

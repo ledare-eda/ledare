@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Fast pure-JS unit tests for orthogonal rectangle unioning (no jsdom needed).
 
 import assert from "node:assert/strict";

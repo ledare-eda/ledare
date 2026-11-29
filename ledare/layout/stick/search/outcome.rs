@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the search reads of a draw report's outcome: a draw's area counts
 //! only where every stage that it drew passed, as a report keeps the cell's
 //! geometry where `finish` or a check after it failed; and the outcome in a

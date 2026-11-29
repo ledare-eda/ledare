@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Generates fixture HTML pages (`fixture_page.html`, `fixture_fragment.html`,
 //! `fixture_plain.html`) exercising every UI section and Alpine branch of
 //! `parameters_view` for the jsdom interactive test suite.

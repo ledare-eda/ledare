@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The generator of a schematic file, a script or a drawn schematic, for the
 Python that builds a block's schematic through a `Generator`: its layout,
 its bench and tests.

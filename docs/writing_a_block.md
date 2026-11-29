@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Writing a block
 
 A walkthrough of the files of a block, using the inverter in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! How far shapes keep from an abutting edge, as abutment.py's `margins`
 //! gave it on gf180mcuD's and sky130A's descriptors: supplies_test.py's
 //! m3; a narrow and a wide shape of every layer and cut of each, a layer

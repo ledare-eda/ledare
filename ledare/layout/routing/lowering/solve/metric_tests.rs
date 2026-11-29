@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The metric's calls: cases of `IntegerMetric` itself, those of the
 //! solver's verdicts and faults answered by a solver of the test's own
 //! (`Answering`); its limits, which it takes from its solver, hands each

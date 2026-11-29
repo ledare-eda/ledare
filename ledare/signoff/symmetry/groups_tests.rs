@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The groups' comparison and the calibration's lookups held to what
 //! mirror.py, mirror_rules.py, intents.py and symmetry_readings.py give of
 //! the same inputs, the bytes and words by Python's own (scratch's

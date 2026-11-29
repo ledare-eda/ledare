@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crate raw_plot (raw_plot.rs) reads ngspice's own binary raw plots as
 rawfile.py reads them, value for value: an RC's operating point, AC, DC,
 transient and noise plots, which ngspice writes here, read by both and

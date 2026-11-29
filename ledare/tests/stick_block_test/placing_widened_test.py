@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A lowering that widens the gap between two rows of cells, on `placing`'s
 own outputs as its actions wrote them, on both PDKs.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate's answers: every case of KLayout's that testdata/cornered.txtpb
 //! records (cornered_update writes it through KLayout), each KLayout's
 //! answer or, where exact arithmetic parts from KLayout's, a named

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! How the search judges, combines and prunes candidates
 //! (proposals/done/stick_blocks.md, step 6b; decisions/routing.md, "The
 //! search for a better track order proposes, the designer accepts, ...").

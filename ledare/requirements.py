@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's requirements: what a use requires of it, the conditions under
 which its spec measures (a load) and the limits that the spec holds the
 measurements to (a delay, an energy factor, an area). Built requirements reach

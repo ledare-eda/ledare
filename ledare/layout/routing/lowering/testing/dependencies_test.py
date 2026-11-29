@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A lowering directory depends on nothing that its order places after it
 (directories.bzl; proposals/done/layout_in_rust.md, "Its rules", 1): its crates,
 binaries and C++ libraries, all their dependencies, and its tests, what

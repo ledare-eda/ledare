@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A diagram with a subcell that draws none of M2, a device of its block: a diagram with subcells
     draws each device of its block once, so M2 is refused at the block's layout.

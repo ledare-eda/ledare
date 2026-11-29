@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """OutputStep, the mirror bank's own measurement type: a bank of current
 mirrors fed its reference current, every output held at one voltage, one
 output's voltage ramped either way: the other outputs' current errors and

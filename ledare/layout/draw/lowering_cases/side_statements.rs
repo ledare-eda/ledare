@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The request of sides_test.py's `SideStatementTest` that lowers: a side
 //! stated of a via that no lowering's graph holds, vz's pads left of vq on
 //! m2, as a picture edit that renames a via leaves it, on segment_cases.py's

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The glue to the embedded views: copies of the fixtures' and the block's
 // schematic views placed in the detail, the annotations handed to them,
 // and the measurements' accounts.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The Logical placement across, solved exactly.
 //!
 //! The view's inputs give hard constraints between places, each `a` left of

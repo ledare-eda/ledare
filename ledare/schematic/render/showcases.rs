@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Canonical showcase scenes for step 2 of `docs/proposals/done/schematic_geometry.md`:
 //!
 //! 1. `devices_orientations`: all 11 built-in device symbols across all 8 flip × turn orientations.

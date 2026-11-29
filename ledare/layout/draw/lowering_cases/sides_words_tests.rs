@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words of sides_test.py's rooms test's refusal (routing/lowering's
 //! `lowering_cases::sides`, `on_rows` with the gap pinned), as the drawing
 //! words a lowering's failure (failure_words' `text`, `str` of its

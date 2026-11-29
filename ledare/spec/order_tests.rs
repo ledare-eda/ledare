@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The orders of values and of measurements, as spec.py's and reports.py's
 //! keys ranked them under Python's `min`.
 

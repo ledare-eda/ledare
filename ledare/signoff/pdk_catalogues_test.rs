@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Every PDK's whole catalogue held to the crate `catalogue`'s judging
 //! (catalogue.rs), each PDK's descriptor's answers with its sign-off file's,
 //! as the build compiles them and signoff.py's `load` merges them, against

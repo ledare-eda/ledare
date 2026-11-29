@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A cell's hierarchy walked flat, as cell.py's `Cell.flat` and `Cell.walk`
 //! walked it (proposals/done/layout_in_rust.md, step 2): every shape of a cell
 //! and of the cells below it, where it is in the top cell, with the path of

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A figure drawn from its description, which is plain data: what JSON can
 // hold, no function, element or closure, so that a view of any language
 // can write one, and the renderer alone decides how it looks: its layout,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """over_precise's schematic over `precise_kept`, which keeps its own metal off
 the pair so that the parent's `same_metal(..., coverage = "none")` holds:
 used by `over_precise_none` and `over_precise_script_none`, whose `children`

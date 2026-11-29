@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks each PDK's estimates (`<pdk>_estimates.txtpb`) against
 `ESTIMATES` in ledare/listing.bzl and the pinned PDK's files: that each
 says what it estimates, what the PDK publishes of it, what it rests on and

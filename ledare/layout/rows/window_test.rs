@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A pin's landing window on real metal (the crate `placed`'s
 //! `window::vertical_window`, native_ports.py's `vertical_window`), on
 //! gf180mcuD: a nominal strap that reaches past the native metal of its net

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The shortfalls that a sweep counts of each check's report, as the
 //! target's `known_violations` keys them, as signoff/shortfalls.py's tests
 //! held them, and the mode's files.

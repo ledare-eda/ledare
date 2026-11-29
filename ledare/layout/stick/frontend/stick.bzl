@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A proto_library's descriptor set, with its imports', which a stick
 diagram's Schema reads (proposals/done/stick.md, "The functions"): the rule
 of //tools/proto:descriptor_set.bzl, which the packages that the layout

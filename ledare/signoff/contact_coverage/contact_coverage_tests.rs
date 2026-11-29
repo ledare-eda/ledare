@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The contact coverage's runs, axes and ranking on shapes made up for
 //! them, worked by hand as the Python's arithmetic reads them, and the
 //! work that a layer of many shapes and cuts costs. The check's tests of

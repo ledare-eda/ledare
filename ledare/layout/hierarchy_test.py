@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of layouts of blocks of blocks: what a parent's checks find
 between the cells that it places, which neither child's own check sees.
 Its fixtures build `Placed` cells with child placements and shapes (a via's

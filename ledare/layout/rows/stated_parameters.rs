@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate `stated_parameters`: what a block's built parameters state of
 //! its layout, found by their messages' types, never by a field's name, as
 //! layout.py's `parameters_single_cuts`, `parameters_no_matched_enclosures`
@@ -30,11 +33,21 @@ use python_format::{float_repr, is_space, splitlines};
 use statements::Stated;
 
 /// The full name of the message of a block's built parameters, `text`, the
-/// file `source`, from its head's `# proto-message:` line, which the build
-/// writes at the head of every block's parameters; refused where it has
-/// none (as diagram.py's `message_of` did).
+/// file `source`, from its head's `# proto-message:` line. The build writes
+/// this line at the head of every block's parameters. A source textproto
+/// may have an SPDX notice before its schema header.
 pub fn message_of(text: &str, source: &str) -> Result<String, String> {
-    for line in splitlines(text) {
+    let lines = splitlines(text);
+    let header = match lines.as_slice() {
+        [copyright, license, "", remaining @ ..]
+            if copyright.starts_with("# SPDX-FileCopyrightText: ")
+                && license.starts_with("# SPDX-License-Identifier: ") =>
+        {
+            remaining
+        }
+        remaining => remaining,
+    };
+    for line in header {
         if !line.starts_with('#') {
             break;
         }

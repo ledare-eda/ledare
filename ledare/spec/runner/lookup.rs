@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a simulation's fixture and plan name of the vectors that ngspice saves
 //! for it (`Lookup`), and the walk that finds a probed net inside a circuit's
 //! instances or extracted SPICE text (`probed`, held to

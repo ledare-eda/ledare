@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Transistor-row emission, finger planning, row-device attribution, and row
 //! badge helpers used by [`super::rows`].
 

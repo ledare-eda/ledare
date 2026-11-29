@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Formulas read as their expressions written in place (decisions/specs.md,
 //! "A bench or a spec binds formulas at its top, ..."): through the reader,
 //! the checker and the expectations' evaluation that a check's report runs

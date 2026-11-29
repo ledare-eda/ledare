@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes to `--output=` the Rust's writing of each figure of `TABLE`
 //! (display.rs), which the views' script's own is held to
 //! (js/format_test.mjs): the tie of the two twins.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Fixture parent whose script places a drawn child via an alias without _schematic_views."""
 
 leaf = child("leaf")

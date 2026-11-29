@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crossings' schematics (crossings_*.stk), blocks whose nets cross the
 axis of their mirrored rows, moved from the pictures' crossing_cases.py by
 the same names, so that the cells are named alike, as generators of the

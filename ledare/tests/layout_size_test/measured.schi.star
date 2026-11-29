@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block whose spec measures its layout, for testing `ledare_block`: one
 transistor, with its source tied to the bulk, drawn from its stick diagram,
 measured.stk: below the tap of its source, which is its bulk, its source and

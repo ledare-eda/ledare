@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the voltage check's holding of a block's statements of its
 forward-biased junctions (`ForwardBiased`) on a real block's report: the
 buck stage's on gf180mcuD, whose activity pulls lx below vss in each dead

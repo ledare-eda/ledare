@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A line's conditions: their axes, the grid of two of them with a switch
 // of each other axis, or a list; the model of the conditions' column.
 

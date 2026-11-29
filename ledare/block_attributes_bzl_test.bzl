@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Unit tests of block_attributes.bzl: what a block's or a variant's BUILD
 file fails to load with, of its attributes keyed by process and of a
 parent's `children`. A BUILD file that fails to load can't be a test's

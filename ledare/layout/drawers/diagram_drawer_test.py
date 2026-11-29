@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The drawer of a block's stick diagram (diagram_drawer.py), around the
 programs that it runs, of the schematic of Ledare's own block drawn from its
 diagram, //ledare/tests/stick_block_test:drawn, and its diagram's copy

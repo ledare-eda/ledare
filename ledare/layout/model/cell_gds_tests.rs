@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The file's records and numbers as gdstk wrote them: the units' reals,
 //! the coordinates of Python's micrometres scaled, rounded and held in 32
 //! bits, a cell's elements in gdstk's order, the cells after those that

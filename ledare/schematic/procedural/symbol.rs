@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Block symbol construction and validation for schematic scripts
 //! (proposals/done/schematic_geometry.md, Step 5A).
 //!

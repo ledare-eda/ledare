@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Wire track resolution and orthogonal segment geometry
 //! (proposals/done/schematic_geometry.md, "Wires").
 

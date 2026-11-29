@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The interactive schematic view's program: writes a variant's drawn
 //! schematic (and any supplied child modules for hierarchical inspection) as
 //! an HTML page, or with `--fragment` the view alone (schematic_view's

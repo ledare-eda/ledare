@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks that a layout's shapes connect as their nets say, of
 //! connectivity.py, which calls them through ledare.layout._core for
 //! `Layout.finish` (proposals/done/layout_in_rust.md, step 3).

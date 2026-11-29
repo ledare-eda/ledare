@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: verification
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and

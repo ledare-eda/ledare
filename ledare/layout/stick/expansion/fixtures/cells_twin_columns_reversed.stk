@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_twin_columns.stk with the two columns written the other way round: the cell places `r`
     right of `l`, which the written order contradicts, refused.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One process of a block's sign-off table, as the crate `signoff_table`
 // composes it from the checks' reports, the PDK's answers and what the block
 // lists, and the table's renderer writes it as markdown

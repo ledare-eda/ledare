@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a spec's expectations record, as block code's spec library writes
 // it (ledare/spec/spec.py, conditions.py): each measurement at its
 // condition, against its limit, with its margins, and of a statistic of

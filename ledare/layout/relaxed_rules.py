@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """G13's finishing of a cell's metal: wider lines and end pads at cuts.
 
 `widen_lines` adds metal beside the cell's least-width metal lines, by

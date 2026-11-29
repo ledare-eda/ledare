@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each keyword that may be left out given a computed None, as if left
 out: a field that no parameter sets, and a choice of None."""
 

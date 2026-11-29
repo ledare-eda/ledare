@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The reports of a target whose spec checks leave out its Monte Carlo
 tests (`unsimulated`), as its check's action wrote them: the nominal
 test's results alone, where the block's own report, of the same spec, has

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 spec(
     no_dc_state = "a fixture testing an aliased child block in parameters_view, simulating nothing",
     no_activity = "a fixture testing an aliased child block in parameters_view, simulating nothing",

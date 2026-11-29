@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A script's outputs as text, a line each, which the fixtures' golden
 //! file holds (proposals/done/procedural_layouts.md, "The crate and its
 //! program"): each row's declaration as the code that makes it, with its

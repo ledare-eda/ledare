@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The check of a block's `layout`: its stick diagram, `<name>.stk`, or its
 procedural layout, `<name>.stk.star`, a file of its package, told apart by
 the extension (decisions/blocks.md, "A block's layout is its stick diagram

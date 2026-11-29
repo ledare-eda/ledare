@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The device sizes' check on circuits that the schematic API builds
 //! (device_sizes_fixtures.py): on answers and bins of the test's own, a
 //! transistor within its bins and in none, bins whose union is a rectangle,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where each device of a block lets its terminals' currents into its
 //! cell's nets (entering.py's `inlets_of`), found once, as the Python found
 //! it, in its order (proposals/done/layout_in_rust.md, step 16g): a MOSFET's by

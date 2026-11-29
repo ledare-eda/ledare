@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fanout's walk on circuits made up for it, its words, its errors in
 //! the Python's order, the work that a net's walk costs, and a deep
 //! hierarchy on a small stack. speed_critical_fanout_fixtures_test holds the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The pads' sides, an open choice of the solve's: the pads that a way of
 //! their via's cuts brings near another shape (`near_sides`, `NearPair`),
 //! found in the decide pass's discovery problem with the sides of the

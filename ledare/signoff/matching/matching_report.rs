@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching check's program, of a block's
 //! `:<block>_<pdk>_matching_report` action (ledare/ledare.bzl), which
 //! matching.py's `report` command was (proposals/done/layout_in_rust.md, step

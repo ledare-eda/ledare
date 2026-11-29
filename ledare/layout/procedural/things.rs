@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing's things as the host records them, and the graph that they
 //! write (proposals/done/procedural_layouts.md, "Names, handles and records"):
 //! each thing that a word makes, its parts made before it, so that a part's

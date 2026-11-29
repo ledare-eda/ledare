@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The parts of the kernel whose Python semantics Rust's don't share, and
 //! its running of ngspice, with a stand-in. kernel_test.py holds the whole
 //! kernel to the bytes and messages that the Python kernel wrote.

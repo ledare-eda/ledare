@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of what a block's `name` returns: LedareBlockInfo, and its code."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")

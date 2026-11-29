@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests threads.py and threads.bzl: a program that `run` runs, or the
 main module that `threads_main` writes of it, loads numpy and scipy with
 their threads held to one, in an environment that doesn't hold them, and

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The SPICE text of a module of external SPICE (`ExternalSpice.spice`), as
 Ledare reads it and writes it into the decks that ngspice simulates.
 

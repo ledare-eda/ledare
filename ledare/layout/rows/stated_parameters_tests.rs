@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use std::sync::Arc;
 
 use buffa_descriptor::DescriptorPool;
@@ -88,9 +91,21 @@ fn a_parameters_files_head_names_its_message() {
         message_of(text, "p.txtpb"),
         Ok("ledare.layout_test.Stated".to_string())
     );
-    // Only its head, the lines that start with "#", is read.
+    let notice =
+        "# SPDX-FileCopyrightText: Lumiary AB\n# SPDX-License-Identifier: GPL-3.0-only\n\n";
     assert_eq!(
-        message_of("w { nm: 1 }\n# proto-message: x\n", "p.txtpb"),
+        message_of(
+            &format!("{notice}# proto-file: layout_test.proto\n{text}"),
+            "p.txtpb"
+        ),
+        Ok("ledare.layout_test.Stated".to_string())
+    );
+    // After the optional notice, only the leading comment lines are read.
+    assert_eq!(
+        message_of(
+            &format!("{notice}w {{ nm: 1 }}\n# proto-message: x\n"),
+            "p.txtpb"
+        ),
         Err("p.txtpb has no `# proto-message:` header".to_string())
     );
 }

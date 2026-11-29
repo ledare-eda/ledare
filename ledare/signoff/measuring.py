@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The sign-off checks of a layout's cells and circuit, and of a circuit
 alone, measured by the action's program, `signoff` in Rust
 (signoff/program), run as a process on files (`programs.run`), for the

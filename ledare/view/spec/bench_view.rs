@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes a block's bench view: the page or fragment, its plain-text
 //! summary, and its content as a binary `ledare.spec.view.BenchView`.
 //!

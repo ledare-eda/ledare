@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What types a block's `.schi` file: its parameters' descriptor, which the
 //! formulas' schema reads, and the pool of descriptors that a path to a
 //! message walks.

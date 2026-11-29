@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Text that fits: the claim's and the readout's shorter forms.
 // Of js/fit.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

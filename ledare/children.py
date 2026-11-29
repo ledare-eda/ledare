@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The children test of a block, `<name>_<pdk>_children`: that every
 module that another block's code makes, in the block's schematic and in the
 benches of its spec, has the generator and the parameters of one of the

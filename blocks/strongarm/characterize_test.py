@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Ablations change selected RC quantities without claiming physical provenance."""
 
 from __future__ import annotations

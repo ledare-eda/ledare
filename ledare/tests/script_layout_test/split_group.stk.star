@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture of a matched group split across subcells
 (procedural_layouts.md, "Subcells"): M1 and M2, a group that asks for the
 same metal and is no pair, M1 drawn by the subcell `upper` and M2 by

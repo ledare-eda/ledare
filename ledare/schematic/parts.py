@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Parts: the things that can be placed in a schematic.
 
 A part has named pins and turns into a device or an instance of another module

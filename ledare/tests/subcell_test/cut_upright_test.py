@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`cut_upright`'s cell as its layout action drew it, on both PDKs: its
 subcell's tap rail of s, exported to both of the subcell's edges and stood
 upright by a quarter turn, and the block's own column that continues it, as

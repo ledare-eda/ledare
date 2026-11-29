@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """OutputRatios (output_ratios.py): its arithmetic of a bank's operating
 point, its plan and its refusals, on a fixture of its own, without
 simulating."""

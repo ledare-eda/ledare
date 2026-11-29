@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The latch-up tap distance of taps.py, in Rust (proposals/done/rows_in_rust.md,
 //! step 8), which taps.py calls through ledare.layout._core: a cell's
 //! shapes read as a drawing (`read`), each diffusion's furthest point from

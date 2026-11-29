@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     Subcells state the same metal of their parts of a split group, but the block's own layout
     doesn't state the group whole at coverage "none": each subcell's statement is refused.

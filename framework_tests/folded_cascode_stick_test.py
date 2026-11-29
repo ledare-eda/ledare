@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the folded
 cascode (blocks/folded_cascode), which draws from its own diagram,
 folded_cascode.stk: the counterparts on Stick of what its picture's test

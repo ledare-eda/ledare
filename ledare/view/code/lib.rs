@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The syntax-highlighted code view, the crate `code_view`: renders a source
 //! file as a self-contained HTML page or fragment using Arborium, styled from
 //! the host page's CSS theme variables (such as T3 Code's) with `light-dark()`

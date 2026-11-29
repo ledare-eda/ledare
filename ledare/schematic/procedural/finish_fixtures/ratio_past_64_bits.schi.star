@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A dummy switch whose ratio, reduced, has a term past 64 bits: -2**63 over -1."""
 
 ports([

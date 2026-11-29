@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering requests of `ledare/layout/stick/cases/passives_test.py`'s
 //! `CapacitorsTest` lowering cases: a capacitor row's own space on its bottom
 //! plate's layer, widening a gap below the plate, a via down from terminal b

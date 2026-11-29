@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's reading of the PDK's end-pad guideline at a cut (DMF.5 on
 //! gf180mcuD): the ends of narrow lines at the cut, each with the pad that
 //! the guideline asks for there (`candidates_at_cut`). One definition, which

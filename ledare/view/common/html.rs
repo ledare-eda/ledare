@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Shared HTML, Declarative Shadow DOM fragment, and standalone page helpers
 //! for Ledare's interactive viewers.
 //!

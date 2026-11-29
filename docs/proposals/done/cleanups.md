@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: cleanups that building blocks left
 
 Status: done. The 27 steps written on 2026-11-23 from the entries of

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a block's parameters library runs: it reads the block's built
 parameter and requirement files, typed by the block's messages.
 

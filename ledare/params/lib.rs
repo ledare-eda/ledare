@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Descriptor-driven parameter and requirement validation, merging, clearing,
 //! variant and child assembly, lifetime extraction, and deterministic binary
 //! serialization.

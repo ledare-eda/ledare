@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The matching check's rules, each with the lowest level of a matched
 group that asks for it, and how the check names its groups and figures:
 what its program (matching.py) and its test's verdict

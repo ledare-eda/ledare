@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Builds a C1 fixture `SignoffTable` composed strictly through `signoff_table`'s
 //! own line functions (`drc_line`, `matching_line`, `symmetry_lines`,
 //! `signoff_line`, `voltages_lines`, `resistor_currents_line`,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The connections that cuts make, and the pieces of a layer's shapes, as
 //! cut_connections.py found them: redundant_cuts_test.py's connections, by
 //! sky130A's via1, read here from the connections themselves; and what its

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The drawing program (`draw`) run by draw_test on one command line, each
 run's outcome as draw_test's expectations record it (draw_expected.py): its
 exit status, its stdout and stderr, what it read, a traceback's class, input

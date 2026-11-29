@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The high-voltage wells' check's measuring (high_voltage_wells.py's
 //! docstring says what it holds and why), in Rust
 //! (proposals/done/layout_in_rust.md, step 16e): the crate

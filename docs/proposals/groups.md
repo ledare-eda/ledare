@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Groups: explicit plans and composition
 
 Status: the rows engine, on which this proposal built, was deleted in !230 (step

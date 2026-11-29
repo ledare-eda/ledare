@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
 The API examples in this earlier proposal predate the explicit `Plan` and

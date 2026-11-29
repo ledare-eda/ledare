@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Interactive HTML view of one process of a block's sign-off table
 //! (`ledare.signoff.table.SignoffTable`), written by `<name>_<pdk>_signoff_view`.
 //!

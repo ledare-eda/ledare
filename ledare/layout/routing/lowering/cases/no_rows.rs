@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of the Python's tests that drew a layout of no rows, its
 //! shapes drawn before the routing by hand, and lowered a graph on it
 //! (`apply_lowering`): a via beside an array of cuts drawn before

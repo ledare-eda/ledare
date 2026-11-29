@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An image of things, `image`, as a `#[starlark_module]` function
 //! (proposals/done/procedural_layouts.md, "The routing", "Names, handles and
 //! records"): `Design.transform`, the copies of the things of a list under

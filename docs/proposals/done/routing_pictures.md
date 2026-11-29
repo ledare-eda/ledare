@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Routing pictures
 
 Status: done. Implemented and adopted, then replaced by stick diagrams

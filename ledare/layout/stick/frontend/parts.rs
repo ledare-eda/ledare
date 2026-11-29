@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A subcell's part, a cut of its block's circuit, and the checks across a
 //! diagram's call tree (stick_format.md, "Subcells"; decisions/routing.md,
 //! "A subcell's part is a cut of its block's circuit, ...").

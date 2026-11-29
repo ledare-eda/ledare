@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry statements on the placed rows (proposals/done/stick_blocks.md,
 //! "Correspondences"): each statement's correspondence, the gaps that the
 //! statements whose correspondences pair nodes keep each other's images

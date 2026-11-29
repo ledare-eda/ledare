@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Guard rings: the columns of taps that join a ring's two
 //! tap rows at their ends, so that its tap is closed around the rows
 //! between them.

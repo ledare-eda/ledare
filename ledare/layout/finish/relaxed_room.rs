@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The room that G13's finishing adds metal in (relaxed_rules.py's `Room`):
 //! what stops an addition beside a line or a cut (`blocker`), with its
 //! words, the shapes near it by a grid of squares (`Near`), how far one can

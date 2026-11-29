@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The interactive schematic view, the crate `schematic_view`: a block's
 //! drawn schematic (and, optionally, its drawn child modules for hierarchical
 //! inspection) as an HTML page or fragment to point at, select in, pan, zoom,

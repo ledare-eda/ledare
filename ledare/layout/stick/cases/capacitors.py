@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The capacitors' schematics, capacitor rows among native rows
 (capacitors_*.stk), with the pictures' capacitor_cases.py's names, so that
 the cells are named alike:

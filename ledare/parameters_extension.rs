@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare._parameters`: PyO3 bindings to `//ledare/params:params_rust`, the
 //! descriptor-driven parameter and requirement validation, merging, clearing,
 //! variant/child assembly, lifetime extraction, and deterministic serialization

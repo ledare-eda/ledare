@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A differential pair with resistor loads: every kind of device, and the presets and pairs that name them."""
 
 ports([

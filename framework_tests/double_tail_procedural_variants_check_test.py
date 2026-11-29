@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """DRC and LVS of the procedural double tail's layout
 (blocks/double_tail/double_tail.stk.star, the block
 `double_tail_procedural`'s) at the size variants of its sizes, the double

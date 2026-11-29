@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block that places the mismatched block as its own test checks it, for
 testing that the matching test leaves that block's shortfalls to its own
 test and counts those that the parent's wires add: the wire of `b` runs

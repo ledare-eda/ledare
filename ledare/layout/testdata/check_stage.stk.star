@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """check_test's stage: M1 and M2 over a tap of s, M1's drain x strapped to M2's
 gate by column X over the row, with full-height m3 pin straps on G, Y and S."""
 

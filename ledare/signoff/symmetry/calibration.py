@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Plan symmetry calibration once, measure serial batches, then check coverage.
 
 The final symmetry test consumes all samples before computing each original

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A value checked whole and converted into its limit's unit, as spec.py's
 //! `value_in` and `_converted` did, in the crate `quantity`'s words.
 

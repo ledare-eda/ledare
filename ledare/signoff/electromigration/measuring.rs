@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The current in each wire and cut of a cell, at each of its block's
 //! states and over each of its activities' periods (measure.py's
 //! `measure_entering`), found by the crate (proposals/done/layout_in_rust.md,

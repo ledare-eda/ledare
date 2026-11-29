@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit and integration tests for `collect_data`: CLI parsing, textproto
 //! formatting, binary protobuf manifest and parameter/requirement inputs,
 //! provenance tracking, base-vs-variant diffs (maps, bytes, non-finite floats,

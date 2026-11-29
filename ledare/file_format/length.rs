@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A `ledare.Length` in nm.
 
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value};

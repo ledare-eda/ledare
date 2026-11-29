@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each section of a PDK's model libraries in a file of its own.
 
 A deck that loads a library's section with `.lib "<file>" <section>` makes

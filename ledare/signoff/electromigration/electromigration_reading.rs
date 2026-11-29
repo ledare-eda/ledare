@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The electromigration test's verdict on its check's report, from the
 //! report alone (report.py; proposals/done/layout_in_rust.md, step 16i): its
 //! target's opt-out, through `pool_reading` (`judge`); the spec's steered

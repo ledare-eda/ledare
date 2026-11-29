@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off test as answers_reading.py's `check_signoff` ran it: what
 //! fails it, what the target takes of Ledare's estimates applied after the
 //! report is written to the outputs, and its words of each. Its words, and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A program's files of arguments read in place, as ledare/arguments.py's
 //! `expanded` reads them: the crate `argument_files`, which every Rust
 //! program of Ledare's whose command line arguments.py read uses, the

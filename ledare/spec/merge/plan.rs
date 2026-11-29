@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A pool's planning action (simulation.bzl's `LedarePlan`):
 //!
 //!     preparation_plan <planner> <the planner's arguments> ...

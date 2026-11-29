@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The crate `expectations`' own messages (proposals/done/measurements.md, step
 // 3): what crosses between spec.py and the expectation core where no
 // message of measurement.proto holds it. spec.py writes them, and only the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows' fixtures' DAC's rows of cells, as cells_dac.stk states them.
 
 Its comparator above its arrays, abutting, each array's top plate's pin

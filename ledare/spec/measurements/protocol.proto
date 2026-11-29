@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a measurement type's program reads and writes (decisions/specs.md,
 // "A measurement type is a program of its own, ..."): a file of requests,
 // each a call on an instance of its type, plan, advance or extract, or show

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the diode bias check's program (diode_bias_report.rs), with its
 test's verdict, the tests' program's (`reading diode_bias`) as a block's
 test runs it, on its reports of Ledare's own

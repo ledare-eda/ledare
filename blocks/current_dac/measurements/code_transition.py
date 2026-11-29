@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """CodeTransition, the current DAC's own measurement type: an update of a
 current-steering DAC's code into its receiver, against an operating point
 of the final code with the same receiver: its error and residual charge at

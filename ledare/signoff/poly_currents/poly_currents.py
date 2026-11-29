@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The poly checks' names, and their holding of runs of poly to a figure.
 
 The poly checks hold each run of a layout's poly that carries a DC current,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, cut_turned_passives.stk, whose
 passives stand in subcells turned a quarter (stick_format.md, "Subcells"):
 `upper`, mirrored and turned 90, draws C1, from out1 to the ground,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The serial environment and action registration for a one-CPU budget."""
 
 load(":users.bzl", "USERS")

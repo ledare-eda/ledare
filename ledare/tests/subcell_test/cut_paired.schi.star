@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block with pairs and `parasitic_symmetry()` drawn from its stick
 diagram, cut_paired.stk, cut between its rows across its axis into two
 subcells (stick_format.md, "Subcells"; proposals/done/stick_hierarchy.md,

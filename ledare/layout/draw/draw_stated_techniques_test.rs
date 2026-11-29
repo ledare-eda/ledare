@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests stated routing techniques (`shield`, `clear`, `alike`, `spacing`,
 //! `width`, `same_metal`, `allow_unrelated_conductors`) through
 //! `rows_placing::placement`, `draw_rows::placed`, `draw_lowering::state_of`,

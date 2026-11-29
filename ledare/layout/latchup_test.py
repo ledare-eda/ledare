@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the junctions that a block states forward-biased as the drawing
 program draws them: the guard ring that a stated device's row must stand in,
 which `finish` refuses without, of stick diagrams and of hierarchies of them;

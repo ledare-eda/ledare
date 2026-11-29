@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `stick_steps`: a stick diagram's declarations and
 // expansion steps on stick_layout's command line, with Stick's programs as
 // stand-ins that record the line given and answer as the test asks.

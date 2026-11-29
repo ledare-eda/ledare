@@ -291,356 +291,356 @@ withins:
 statements:
   widened [vdd, vvdd] 1500 nm on [m2, m3]
 provenance:
-  G.top: power_switch.stk:6:17: the end of `G` at the cell's top edge
-  V.top: power_switch.stk:7:17: the end of `V` at the cell's top edge
-  O.bottom: power_switch.stk:9:17: the end of `O` at the cell's bottom edge
-  vss_tie.pin: power_switch.stk:13:17: the pin of `vss_tie`, the port's
-  W@vdd_upper.pin: power_switch.stk:14:42: the pin of `vdd_upper` where `W` lands on `vdd_upper`
-  W@vdd_upper: power_switch.stk:14:42: the via where `W` lands on `vdd_upper`
-  upper.sleep.gate.0: power_switch.stk:17:66: one of `upper`'s gate straps of "sleep"
-  upper_sleep.sleep/upper.sleep.gate.0.via: power_switch.stk:17:66: the via of the wire of "sleep" on `upper_sleep` over one of `upper`'s gate straps of "sleep"
-  G@upper_sleep: power_switch.stk:17:88: the landing of `G` on the wire of "sleep" on `upper_sleep` among the sets in its brackets
-  upper.vvdd.sd.14: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.14.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.15: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.15.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.16: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.16.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.17: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.17.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.18: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.18.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.19: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.19.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.20: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.20.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.21: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.21.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.22: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.22.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.23: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.23.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.24: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.24.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.25: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.25.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  upper.vvdd.sd.26: power_switch.stk:20:51: one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.26.via: power_switch.stk:20:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
-  O@upper_vvdd: power_switch.stk:20:76: the landing of `O` on the wire of "vvdd" on `upper_vvdd` among the sets in its brackets
-  upper.vdd.sd.1: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.1: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.2: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.2: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.3: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.3: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.4: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.4: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.5: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.5: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.6: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.6: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.7: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.7: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.8: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.8: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.9: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.9: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.10: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.10: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.11: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.11: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.12: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.12: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  upper.vdd.sd.13: power_switch.stk:23:21: one of `upper`'s contacts of "vdd"
-  mid/upper.vdd.sd.13: power_switch.stk:23:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.1: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.1: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.2: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.2: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.3: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.3: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.4: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.4: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.5: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.5: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.6: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.6: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.7: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.7: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.8: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.8: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.9: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.9: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.10: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.10: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.11: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.11: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.12: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.12: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  lower.vdd.sd.13: power_switch.stk:24:21: one of `lower`'s contacts of "vdd"
-  mid/lower.vdd.sd.13: power_switch.stk:24:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
-  V@mid.pin: power_switch.stk:25:21: the pin of `mid` where `V` lands on `mid`
-  V@mid: power_switch.stk:25:21: the via where `V` lands on `mid`
-  W@mid.pin: power_switch.stk:26:21: the pin of `mid` where `W` lands on `mid`
-  W@mid: power_switch.stk:26:21: the via where `W` lands on `mid`
-  lower.vvdd.sd.14: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.14.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.15: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.15.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.16: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.16.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.17: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.17.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.18: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.18.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.19: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.19.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.20: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.20.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.21: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.21.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.22: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.22.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.23: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.23.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.24: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.24.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.25: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.25.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  lower.vvdd.sd.26: power_switch.stk:29:51: one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.26.via: power_switch.stk:29:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
-  O@lower_vvdd: power_switch.stk:29:76: the landing of `O` on the wire of "vvdd" on `lower_vvdd` among the sets in its brackets
-  lower.sleep.gate.0: power_switch.stk:32:66: one of `lower`'s gate straps of "sleep"
-  lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:32:66: the via of the wire of "sleep" on `lower_sleep` over one of `lower`'s gate straps of "sleep"
-  G@lower_sleep: power_switch.stk:32:88: the landing of `G` on the wire of "sleep" on `lower_sleep` among the sets in its brackets
-  W@vdd_lower.pin: power_switch.stk:35:42: the pin of `vdd_lower` where `W` lands on `vdd_lower`
-  W@vdd_lower: power_switch.stk:35:42: the via where `W` lands on `vdd_lower`
-  G/upper_sleep-top: power_switch.stk:6:17: a piece of `G`
-  G/lower_sleep-upper_sleep: power_switch.stk:6:17: a piece of `G`
-  V/mid-top: power_switch.stk:7:17: a piece of `V`
-  W/mid-vdd_upper: power_switch.stk:8:17: a piece of `W`
-  W/vdd_lower-mid: power_switch.stk:8:17: a piece of `W`
-  O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: a piece of `O`
-  O/bottom-lower_vvdd: power_switch.stk:9:17: a piece of `O`
-  upper_sleep.sleep/upper.sleep.gate.0.escape: power_switch.stk:17:66: the escape from one of `upper`'s gate straps of "sleep" to the wire of "sleep" on `upper_sleep`
-  upper_vvdd.vvdd/upper.vvdd.sd.14.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.15.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.16.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.17.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.18.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.19.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.20.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.21.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.22.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.23.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.24.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.25.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.26.escape: power_switch.stk:20:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.15-upper.vvdd.sd.16: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.16-upper.vvdd.sd.17: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.17-upper.vvdd.sd.18: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.18-upper.vvdd.sd.19: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.19-upper.vvdd.sd.20: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.20-upper.vvdd.sd.21: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.21-upper.vvdd.sd.22: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.22-upper.vvdd.sd.23: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.23-upper.vvdd.sd.24: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.24-upper.vvdd.sd.25: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  upper_vvdd.vvdd/upper.vvdd.sd.25-upper.vvdd.sd.26: power_switch.stk:20:37: a piece of the wire of "vvdd" on `upper_vvdd`
-  mid/upper.vdd.sd.1.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.2.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.3.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.4.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.5.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.6.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.7.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.8.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.9.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.10.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.11.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.12.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/upper.vdd.sd.13.strap: power_switch.stk:23:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.1.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.2.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.3.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.4.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.5.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.6.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.7.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.8.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.9.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.10.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.11.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.12.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  mid/lower.vdd.sd.13.strap: power_switch.stk:24:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  lower_vvdd.vvdd/lower.vvdd.sd.14.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.15.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.16.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.17.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.18.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.19.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.20.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.21.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.22.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.23.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.24.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.25.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.26.escape: power_switch.stk:29:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.15-lower.vvdd.sd.16: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.16-lower.vvdd.sd.17: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.17-lower.vvdd.sd.18: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.18-lower.vvdd.sd.19: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.19-lower.vvdd.sd.20: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.20-lower.vvdd.sd.21: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.21-lower.vvdd.sd.22: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.22-lower.vvdd.sd.23: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.23-lower.vvdd.sd.24: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.24-lower.vvdd.sd.25: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_vvdd.vvdd/lower.vvdd.sd.25-lower.vvdd.sd.26: power_switch.stk:29:37: a piece of the wire of "vvdd" on `lower_vvdd`
-  lower_sleep.sleep/lower.sleep.gate.0.escape: power_switch.stk:32:66: the escape from one of `lower`'s gate straps of "sleep" to the wire of "sleep" on `lower_sleep`
-  upper_sleep.sleep/upper.sleep.gate.0: power_switch.stk:17:66: the access from the wire of "sleep" on `upper_sleep` to one of `upper`'s gate straps of "sleep"
-  upper_vvdd.vvdd/upper.vvdd.sd.14: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.15: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.16: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.17: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.18: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.19: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.20: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.21: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.22: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.23: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.24: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.25: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  upper_vvdd.vvdd/upper.vvdd.sd.26: power_switch.stk:20:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.14: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.15: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.16: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.17: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.18: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.19: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.20: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.21: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.22: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.23: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.24: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.25: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_vvdd.vvdd/lower.vvdd.sd.26: power_switch.stk:29:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
-  lower_sleep.sleep/lower.sleep.gate.0: power_switch.stk:32:66: the access from the wire of "sleep" on `lower_sleep` to one of `lower`'s gate straps of "sleep"
-  left_of(G, V)/G/upper_sleep-top/V/mid-top: power_switch.stk:7:17: the order of `G` left of `V`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(G, W)/G/upper_sleep-top/W@vdd_upper: power_switch.stk:8:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(G, W)/G/upper_sleep-top/W@mid: power_switch.stk:8:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(G, O)/G/upper_sleep-top/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the order of `G` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(V, W)/V/mid-top/W@vdd_upper: power_switch.stk:8:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(V, W)/V/mid-top/W@mid: power_switch.stk:8:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(V, W)/V@mid/W@mid: power_switch.stk:8:17: the order of `V` left of `W`, as `columns` writes them and their metal on m2 overlaps in height
-  left_of(V, O)/V/mid-top/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the order of `V` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(W, O)/W@mid/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(W, O)/W@vdd_lower/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  above(upper_sleep, upper_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15: power_switch.stk:20:17: the order of `upper_sleep` above `upper_vvdd`, as the frame's lines write them and both have wires on m2
-  above(upper_sleep, lower_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:29:17: the order of `upper_sleep` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
-  above(upper_sleep, lower_sleep)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:32:30: the order of `upper_sleep` above `lower_sleep`, as the frame's lines write them and both have wires on m2
-  above(upper_vvdd, lower_vvdd)/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:29:17: the order of `upper_vvdd` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
-  above(upper_vvdd, lower_sleep)/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:32:30: the order of `upper_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
-  above(lower_vvdd, lower_sleep)/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:32:30: the order of `lower_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
-  above(vdd_upper, upper_sleep)/native.vdd_upper.rail/upper_sleep.sleep/upper.sleep.gate.0.via: power_switch.stk:17:30: the order of `upper_sleep` below `vdd_upper`, the nearest band above its row `upper`
-  above(upper_sleep, mid)/upper_sleep.sleep/upper.sleep.gate.0.via/native.mid.rail: power_switch.stk:17:30: the order of `upper_sleep` above `mid`, the nearest band below its row `upper`
-  above(upper, upper_vvdd)/row.upper/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15: power_switch.stk:20:17: the order of `upper_vvdd` below `upper`, the nearest band above it in `rows`
-  above(upper_vvdd, mid)/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15/row.mid: power_switch.stk:20:17: the order of `upper_vvdd` above `mid`, the nearest band below it in `rows`
-  above(mid, lower_vvdd)/row.mid/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:29:17: the order of `lower_vvdd` below `mid`, the nearest band above it in `rows`
-  above(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15/row.lower: power_switch.stk:29:17: the order of `lower_vvdd` above `lower`, the nearest band below it in `rows`
-  above(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:32:30: the order of `lower_sleep` below `mid`, the nearest band above its row `lower`
-  above(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: power_switch.stk:32:30: the order of `lower_sleep` above `vdd_lower`, the nearest band below its row `lower`
-  width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]): power_switch.stk:40:9: the statement width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])
-  left_end(vss_tie), G, right_end(vss_tie)/G/upper_sleep-top: power_switch.stk:6:17: the hold of `G` within the width of `vss_tie`, as `columns` writes it between the band's ends
-  left_end(vdd_upper), G, right_end(vdd_upper)/G/upper_sleep-top: power_switch.stk:6:17: the hold of `G` within the width of `vdd_upper`, as `columns` writes it between the band's ends
-  left_end(upper), G, right_end(upper)/G/upper_sleep-top: power_switch.stk:6:17: the hold of `G` within the width of `upper`, as `columns` writes it between the band's ends
-  left_end(mid), G, right_end(mid)/G/upper_sleep-top: power_switch.stk:6:17: the hold of `G` within the width of `mid`, as `columns` writes it between the band's ends
-  left_end(lower), G, right_end(lower)/G/upper_sleep-top: power_switch.stk:6:17: the hold of `G` within the width of `lower`, as `columns` writes it between the band's ends
-  left_end(vss_tie), V, right_end(vss_tie)/V/mid-top: power_switch.stk:7:17: the hold of `V` within the width of `vss_tie`, as `columns` writes it between the band's ends
-  left_end(vdd_upper), V, right_end(vdd_upper)/V/mid-top: power_switch.stk:7:17: the hold of `V` within the width of `vdd_upper`, as `columns` writes it between the band's ends
-  left_end(upper), V, right_end(upper)/V/mid-top: power_switch.stk:7:17: the hold of `V` within the width of `upper`, as `columns` writes it between the band's ends
-  left_end(mid), V, right_end(mid)/V/mid-top: power_switch.stk:7:17: the hold of `V` within the width of `mid`, as `columns` writes it between the band's ends
-  left_end(vdd_upper), W, right_end(vdd_upper)/W/mid-vdd_upper: power_switch.stk:8:17: the hold of `W` within the width of `vdd_upper`, as `columns` writes it between the band's ends
-  left_end(upper), W, right_end(upper)/W/mid-vdd_upper: power_switch.stk:8:17: the hold of `W` within the width of `upper`, as `columns` writes it between the band's ends
-  left_end(mid), W, right_end(mid)/W/mid-vdd_upper: power_switch.stk:8:17: the hold of `W` within the width of `mid`, as `columns` writes it between the band's ends
-  left_end(lower), W, right_end(lower)/W/mid-vdd_upper: power_switch.stk:8:17: the hold of `W` within the width of `lower`, as `columns` writes it between the band's ends
-  left_end(vdd_lower), W, right_end(vdd_lower)/W/mid-vdd_upper: power_switch.stk:8:17: the hold of `W` within the width of `vdd_lower`, as `columns` writes it between the band's ends
-  left_end(mid), O, right_end(mid)/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the hold of `O` within the width of `mid`, as `columns` writes it between the band's ends
-  left_end(lower), O, right_end(lower)/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the hold of `O` within the width of `lower`, as `columns` writes it between the band's ends
-  left_end(vdd_lower), O, right_end(vdd_lower)/O/lower_vvdd-upper_vvdd: power_switch.stk:9:17: the hold of `O` within the width of `vdd_lower`, as `columns` writes it between the band's ends
-  native.vss_tie.rail: power_switch.stk:13:17: the rail of `vss_tie`, as the rows place it
-  row.vss_tie: power_switch.stk:13:17: the bound of `vss_tie`, as the rows place it
-  metal.vss_tie.vss: power_switch.stk:13:17: the metal on "vss" of `vss_tie`, as the rows place it
-  native.vdd_upper.rail: power_switch.stk:14:17: the rail of `vdd_upper`, as the rows place it
-  row.vdd_upper: power_switch.stk:14:17: the bound of `vdd_upper`, as the rows place it
-  metal.vdd_upper.vdd: power_switch.stk:14:17: the metal on "vdd" of `vdd_upper`, as the rows place it
-  native.upper.sleep.gate.0: power_switch.stk:15:17: the support of one of `upper`'s gate straps of "sleep", as the rows place it
-  native.upper.vdd.sd.1: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.2: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.3: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.4: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.5: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.6: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.7: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.8: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.9: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.10: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.11: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.12: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vdd.sd.13: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
-  native.upper.vvdd.sd.14: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.15: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.16: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.17: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.18: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.19: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.20: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.21: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.22: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.23: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.24: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.25: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  native.upper.vvdd.sd.26: power_switch.stk:15:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
-  row.upper: power_switch.stk:15:17: the bound of `upper`, as the rows place it
-  metal.upper.sleep: power_switch.stk:15:17: the metal on "sleep" of `upper`, as the rows place it
-  metal.upper.vdd: power_switch.stk:15:17: the metal on "vdd" of `upper`, as the rows place it
-  metal.upper.vvdd: power_switch.stk:15:17: the metal on "vvdd" of `upper`, as the rows place it
-  native.mid.rail: power_switch.stk:21:17: the rail of `mid`, as the rows place it
-  row.mid: power_switch.stk:21:17: the bound of `mid`, as the rows place it
-  metal.mid.vdd: power_switch.stk:21:17: the metal on "vdd" of `mid`, as the rows place it
-  native.lower.sleep.gate.0: power_switch.stk:30:17: the support of one of `lower`'s gate straps of "sleep", as the rows place it
-  native.lower.vdd.sd.1: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.2: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.3: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.4: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.5: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.6: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.7: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.8: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.9: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.10: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.11: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.12: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vdd.sd.13: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
-  native.lower.vvdd.sd.14: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.15: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.16: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.17: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.18: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.19: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.20: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.21: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.22: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.23: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.24: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.25: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  native.lower.vvdd.sd.26: power_switch.stk:30:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
-  row.lower: power_switch.stk:30:17: the bound of `lower`, as the rows place it
-  metal.lower.sleep: power_switch.stk:30:17: the metal on "sleep" of `lower`, as the rows place it
-  metal.lower.vdd: power_switch.stk:30:17: the metal on "vdd" of `lower`, as the rows place it
-  metal.lower.vvdd: power_switch.stk:30:17: the metal on "vvdd" of `lower`, as the rows place it
-  native.vdd_lower.rail: power_switch.stk:35:17: the rail of `vdd_lower`, as the rows place it
-  row.vdd_lower: power_switch.stk:35:17: the bound of `vdd_lower`, as the rows place it
-  metal.vdd_lower.vdd: power_switch.stk:35:17: the metal on "vdd" of `vdd_lower`, as the rows place it
+  G.top: power_switch.stk:9:17: the end of `G` at the cell's top edge
+  V.top: power_switch.stk:10:17: the end of `V` at the cell's top edge
+  O.bottom: power_switch.stk:12:17: the end of `O` at the cell's bottom edge
+  vss_tie.pin: power_switch.stk:16:17: the pin of `vss_tie`, the port's
+  W@vdd_upper.pin: power_switch.stk:17:42: the pin of `vdd_upper` where `W` lands on `vdd_upper`
+  W@vdd_upper: power_switch.stk:17:42: the via where `W` lands on `vdd_upper`
+  upper.sleep.gate.0: power_switch.stk:20:66: one of `upper`'s gate straps of "sleep"
+  upper_sleep.sleep/upper.sleep.gate.0.via: power_switch.stk:20:66: the via of the wire of "sleep" on `upper_sleep` over one of `upper`'s gate straps of "sleep"
+  G@upper_sleep: power_switch.stk:20:88: the landing of `G` on the wire of "sleep" on `upper_sleep` among the sets in its brackets
+  upper.vvdd.sd.14: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.14.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.15: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.15.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.16: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.16.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.17: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.17.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.18: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.18.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.19: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.19.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.20: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.20.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.21: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.21.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.22: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.22.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.23: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.23.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.24: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.24.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.25: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.25.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  upper.vvdd.sd.26: power_switch.stk:23:51: one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.26.via: power_switch.stk:23:51: the via of the wire of "vvdd" on `upper_vvdd` over one of `upper`'s contacts of "vvdd"
+  O@upper_vvdd: power_switch.stk:23:76: the landing of `O` on the wire of "vvdd" on `upper_vvdd` among the sets in its brackets
+  upper.vdd.sd.1: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.1: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.2: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.2: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.3: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.3: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.4: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.4: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.5: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.5: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.6: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.6: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.7: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.7: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.8: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.8: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.9: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.9: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.10: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.10: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.11: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.11: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.12: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.12: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  upper.vdd.sd.13: power_switch.stk:26:21: one of `upper`'s contacts of "vdd"
+  mid/upper.vdd.sd.13: power_switch.stk:26:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.1: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.1: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.2: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.2: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.3: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.3: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.4: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.4: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.5: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.5: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.6: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.6: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.7: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.7: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.8: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.8: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.9: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.9: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.10: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.10: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.11: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.11: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.12: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.12: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  lower.vdd.sd.13: power_switch.stk:27:21: one of `lower`'s contacts of "vdd"
+  mid/lower.vdd.sd.13: power_switch.stk:27:21: the pin of `mid` where one of `lower`'s contacts of "vdd" is strapped to it
+  V@mid.pin: power_switch.stk:28:21: the pin of `mid` where `V` lands on `mid`
+  V@mid: power_switch.stk:28:21: the via where `V` lands on `mid`
+  W@mid.pin: power_switch.stk:29:21: the pin of `mid` where `W` lands on `mid`
+  W@mid: power_switch.stk:29:21: the via where `W` lands on `mid`
+  lower.vvdd.sd.14: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.14.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.15: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.15.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.16: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.16.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.17: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.17.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.18: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.18.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.19: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.19.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.20: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.20.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.21: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.21.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.22: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.22.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.23: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.23.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.24: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.24.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.25: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.25.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  lower.vvdd.sd.26: power_switch.stk:32:51: one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.26.via: power_switch.stk:32:51: the via of the wire of "vvdd" on `lower_vvdd` over one of `lower`'s contacts of "vvdd"
+  O@lower_vvdd: power_switch.stk:32:76: the landing of `O` on the wire of "vvdd" on `lower_vvdd` among the sets in its brackets
+  lower.sleep.gate.0: power_switch.stk:35:66: one of `lower`'s gate straps of "sleep"
+  lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:35:66: the via of the wire of "sleep" on `lower_sleep` over one of `lower`'s gate straps of "sleep"
+  G@lower_sleep: power_switch.stk:35:88: the landing of `G` on the wire of "sleep" on `lower_sleep` among the sets in its brackets
+  W@vdd_lower.pin: power_switch.stk:38:42: the pin of `vdd_lower` where `W` lands on `vdd_lower`
+  W@vdd_lower: power_switch.stk:38:42: the via where `W` lands on `vdd_lower`
+  G/upper_sleep-top: power_switch.stk:9:17: a piece of `G`
+  G/lower_sleep-upper_sleep: power_switch.stk:9:17: a piece of `G`
+  V/mid-top: power_switch.stk:10:17: a piece of `V`
+  W/mid-vdd_upper: power_switch.stk:11:17: a piece of `W`
+  W/vdd_lower-mid: power_switch.stk:11:17: a piece of `W`
+  O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: a piece of `O`
+  O/bottom-lower_vvdd: power_switch.stk:12:17: a piece of `O`
+  upper_sleep.sleep/upper.sleep.gate.0.escape: power_switch.stk:20:66: the escape from one of `upper`'s gate straps of "sleep" to the wire of "sleep" on `upper_sleep`
+  upper_vvdd.vvdd/upper.vvdd.sd.14.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.15.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.16.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.17.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.18.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.19.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.20.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.21.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.22.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.23.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.24.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.25.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.26.escape: power_switch.stk:23:51: the escape from one of `upper`'s contacts of "vvdd" to the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.15-upper.vvdd.sd.16: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.16-upper.vvdd.sd.17: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.17-upper.vvdd.sd.18: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.18-upper.vvdd.sd.19: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.19-upper.vvdd.sd.20: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.20-upper.vvdd.sd.21: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.21-upper.vvdd.sd.22: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.22-upper.vvdd.sd.23: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.23-upper.vvdd.sd.24: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.24-upper.vvdd.sd.25: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  upper_vvdd.vvdd/upper.vvdd.sd.25-upper.vvdd.sd.26: power_switch.stk:23:37: a piece of the wire of "vvdd" on `upper_vvdd`
+  mid/upper.vdd.sd.1.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.2.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.3.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.4.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.5.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.6.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.7.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.8.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.9.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.10.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.11.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.12.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/upper.vdd.sd.13.strap: power_switch.stk:26:21: the strap on m1 from one of `upper`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.1.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.2.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.3.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.4.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.5.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.6.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.7.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.8.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.9.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.10.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.11.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.12.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  mid/lower.vdd.sd.13.strap: power_switch.stk:27:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
+  lower_vvdd.vvdd/lower.vvdd.sd.14.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.15.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.16.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.17.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.18.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.19.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.20.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.21.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.22.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.23.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.24.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.25.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.26.escape: power_switch.stk:32:51: the escape from one of `lower`'s contacts of "vvdd" to the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.15-lower.vvdd.sd.16: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.16-lower.vvdd.sd.17: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.17-lower.vvdd.sd.18: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.18-lower.vvdd.sd.19: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.19-lower.vvdd.sd.20: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.20-lower.vvdd.sd.21: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.21-lower.vvdd.sd.22: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.22-lower.vvdd.sd.23: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.23-lower.vvdd.sd.24: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.24-lower.vvdd.sd.25: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_vvdd.vvdd/lower.vvdd.sd.25-lower.vvdd.sd.26: power_switch.stk:32:37: a piece of the wire of "vvdd" on `lower_vvdd`
+  lower_sleep.sleep/lower.sleep.gate.0.escape: power_switch.stk:35:66: the escape from one of `lower`'s gate straps of "sleep" to the wire of "sleep" on `lower_sleep`
+  upper_sleep.sleep/upper.sleep.gate.0: power_switch.stk:20:66: the access from the wire of "sleep" on `upper_sleep` to one of `upper`'s gate straps of "sleep"
+  upper_vvdd.vvdd/upper.vvdd.sd.14: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.15: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.16: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.17: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.18: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.19: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.20: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.21: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.22: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.23: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.24: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.25: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  upper_vvdd.vvdd/upper.vvdd.sd.26: power_switch.stk:23:51: the access from the wire of "vvdd" on `upper_vvdd` to one of `upper`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.14: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.15: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.16: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.17: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.18: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.19: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.20: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.21: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.22: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.23: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.24: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.25: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_vvdd.vvdd/lower.vvdd.sd.26: power_switch.stk:32:51: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
+  lower_sleep.sleep/lower.sleep.gate.0: power_switch.stk:35:66: the access from the wire of "sleep" on `lower_sleep` to one of `lower`'s gate straps of "sleep"
+  left_of(G, V)/G/upper_sleep-top/V/mid-top: power_switch.stk:10:17: the order of `G` left of `V`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(G, W)/G/upper_sleep-top/W@vdd_upper: power_switch.stk:11:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(G, W)/G/upper_sleep-top/W@mid: power_switch.stk:11:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(G, O)/G/upper_sleep-top/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the order of `G` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(V, W)/V/mid-top/W@vdd_upper: power_switch.stk:11:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(V, W)/V/mid-top/W@mid: power_switch.stk:11:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(V, W)/V@mid/W@mid: power_switch.stk:11:17: the order of `V` left of `W`, as `columns` writes them and their metal on m2 overlaps in height
+  left_of(V, O)/V/mid-top/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the order of `V` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(W, O)/W@mid/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(W, O)/W@vdd_lower/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  above(upper_sleep, upper_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15: power_switch.stk:23:17: the order of `upper_sleep` above `upper_vvdd`, as the frame's lines write them and both have wires on m2
+  above(upper_sleep, lower_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:32:17: the order of `upper_sleep` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
+  above(upper_sleep, lower_sleep)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:35:30: the order of `upper_sleep` above `lower_sleep`, as the frame's lines write them and both have wires on m2
+  above(upper_vvdd, lower_vvdd)/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:32:17: the order of `upper_vvdd` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
+  above(upper_vvdd, lower_sleep)/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:35:30: the order of `upper_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
+  above(lower_vvdd, lower_sleep)/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:35:30: the order of `lower_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
+  above(vdd_upper, upper_sleep)/native.vdd_upper.rail/upper_sleep.sleep/upper.sleep.gate.0.via: power_switch.stk:20:30: the order of `upper_sleep` below `vdd_upper`, the nearest band above its row `upper`
+  above(upper_sleep, mid)/upper_sleep.sleep/upper.sleep.gate.0.via/native.mid.rail: power_switch.stk:20:30: the order of `upper_sleep` above `mid`, the nearest band below its row `upper`
+  above(upper, upper_vvdd)/row.upper/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15: power_switch.stk:23:17: the order of `upper_vvdd` below `upper`, the nearest band above it in `rows`
+  above(upper_vvdd, mid)/upper_vvdd.vvdd/upper.vvdd.sd.14-upper.vvdd.sd.15/row.mid: power_switch.stk:23:17: the order of `upper_vvdd` above `mid`, the nearest band below it in `rows`
+  above(mid, lower_vvdd)/row.mid/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15: power_switch.stk:32:17: the order of `lower_vvdd` below `mid`, the nearest band above it in `rows`
+  above(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.14-lower.vvdd.sd.15/row.lower: power_switch.stk:32:17: the order of `lower_vvdd` above `lower`, the nearest band below it in `rows`
+  above(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:35:30: the order of `lower_sleep` below `mid`, the nearest band above its row `lower`
+  above(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: power_switch.stk:35:30: the order of `lower_sleep` above `vdd_lower`, the nearest band below its row `lower`
+  width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"]): power_switch.stk:43:9: the statement width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])
+  left_end(vss_tie), G, right_end(vss_tie)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `vss_tie`, as `columns` writes it between the band's ends
+  left_end(vdd_upper), G, right_end(vdd_upper)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `vdd_upper`, as `columns` writes it between the band's ends
+  left_end(upper), G, right_end(upper)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(mid), G, right_end(mid)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(lower), G, right_end(lower)/G/upper_sleep-top: power_switch.stk:9:17: the hold of `G` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(vss_tie), V, right_end(vss_tie)/V/mid-top: power_switch.stk:10:17: the hold of `V` within the width of `vss_tie`, as `columns` writes it between the band's ends
+  left_end(vdd_upper), V, right_end(vdd_upper)/V/mid-top: power_switch.stk:10:17: the hold of `V` within the width of `vdd_upper`, as `columns` writes it between the band's ends
+  left_end(upper), V, right_end(upper)/V/mid-top: power_switch.stk:10:17: the hold of `V` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(mid), V, right_end(mid)/V/mid-top: power_switch.stk:10:17: the hold of `V` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(vdd_upper), W, right_end(vdd_upper)/W/mid-vdd_upper: power_switch.stk:11:17: the hold of `W` within the width of `vdd_upper`, as `columns` writes it between the band's ends
+  left_end(upper), W, right_end(upper)/W/mid-vdd_upper: power_switch.stk:11:17: the hold of `W` within the width of `upper`, as `columns` writes it between the band's ends
+  left_end(mid), W, right_end(mid)/W/mid-vdd_upper: power_switch.stk:11:17: the hold of `W` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(lower), W, right_end(lower)/W/mid-vdd_upper: power_switch.stk:11:17: the hold of `W` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(vdd_lower), W, right_end(vdd_lower)/W/mid-vdd_upper: power_switch.stk:11:17: the hold of `W` within the width of `vdd_lower`, as `columns` writes it between the band's ends
+  left_end(mid), O, right_end(mid)/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the hold of `O` within the width of `mid`, as `columns` writes it between the band's ends
+  left_end(lower), O, right_end(lower)/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the hold of `O` within the width of `lower`, as `columns` writes it between the band's ends
+  left_end(vdd_lower), O, right_end(vdd_lower)/O/lower_vvdd-upper_vvdd: power_switch.stk:12:17: the hold of `O` within the width of `vdd_lower`, as `columns` writes it between the band's ends
+  native.vss_tie.rail: power_switch.stk:16:17: the rail of `vss_tie`, as the rows place it
+  row.vss_tie: power_switch.stk:16:17: the bound of `vss_tie`, as the rows place it
+  metal.vss_tie.vss: power_switch.stk:16:17: the metal on "vss" of `vss_tie`, as the rows place it
+  native.vdd_upper.rail: power_switch.stk:17:17: the rail of `vdd_upper`, as the rows place it
+  row.vdd_upper: power_switch.stk:17:17: the bound of `vdd_upper`, as the rows place it
+  metal.vdd_upper.vdd: power_switch.stk:17:17: the metal on "vdd" of `vdd_upper`, as the rows place it
+  native.upper.sleep.gate.0: power_switch.stk:18:17: the support of one of `upper`'s gate straps of "sleep", as the rows place it
+  native.upper.vdd.sd.1: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.2: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.3: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.4: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.5: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.6: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.7: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.8: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.9: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.10: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.11: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.12: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vdd.sd.13: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vdd", as the rows place it
+  native.upper.vvdd.sd.14: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.15: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.16: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.17: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.18: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.19: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.20: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.21: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.22: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.23: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.24: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.25: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  native.upper.vvdd.sd.26: power_switch.stk:18:17: the support of one of `upper`'s contacts of "vvdd", as the rows place it
+  row.upper: power_switch.stk:18:17: the bound of `upper`, as the rows place it
+  metal.upper.sleep: power_switch.stk:18:17: the metal on "sleep" of `upper`, as the rows place it
+  metal.upper.vdd: power_switch.stk:18:17: the metal on "vdd" of `upper`, as the rows place it
+  metal.upper.vvdd: power_switch.stk:18:17: the metal on "vvdd" of `upper`, as the rows place it
+  native.mid.rail: power_switch.stk:24:17: the rail of `mid`, as the rows place it
+  row.mid: power_switch.stk:24:17: the bound of `mid`, as the rows place it
+  metal.mid.vdd: power_switch.stk:24:17: the metal on "vdd" of `mid`, as the rows place it
+  native.lower.sleep.gate.0: power_switch.stk:33:17: the support of one of `lower`'s gate straps of "sleep", as the rows place it
+  native.lower.vdd.sd.1: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.2: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.3: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.4: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.5: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.6: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.7: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.8: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.9: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.10: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.11: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.12: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vdd.sd.13: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vdd", as the rows place it
+  native.lower.vvdd.sd.14: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.15: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.16: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.17: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.18: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.19: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.20: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.21: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.22: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.23: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.24: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.25: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  native.lower.vvdd.sd.26: power_switch.stk:33:17: the support of one of `lower`'s contacts of "vvdd", as the rows place it
+  row.lower: power_switch.stk:33:17: the bound of `lower`, as the rows place it
+  metal.lower.sleep: power_switch.stk:33:17: the metal on "sleep" of `lower`, as the rows place it
+  metal.lower.vdd: power_switch.stk:33:17: the metal on "vdd" of `lower`, as the rows place it
+  metal.lower.vvdd: power_switch.stk:33:17: the metal on "vvdd" of `lower`, as the rows place it
+  native.vdd_lower.rail: power_switch.stk:38:17: the rail of `vdd_lower`, as the rows place it
+  row.vdd_lower: power_switch.stk:38:17: the bound of `vdd_lower`, as the rows place it
+  metal.vdd_lower.vdd: power_switch.stk:38:17: the metal on "vdd" of `vdd_lower`, as the rows place it

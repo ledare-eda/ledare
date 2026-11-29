@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each transistor's diffusion, for its model, as extraction.py's
 //! `_diffusions` figures it (its docstring says why each figure; and
 //! decisions/verification.md, "A transistor's nrs and nrd are ..." and

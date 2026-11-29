@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The draw report's program's own functions, without a block
 (stick_draw_report.py): the kind of each failure that a lowering raises, as
 the lowering's own message gives it; the limits that the lowering solved

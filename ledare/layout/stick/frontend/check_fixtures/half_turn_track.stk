@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     own_image_set.stk's pair and tail track under a `half_turn` over the tail track alone:
     tail_col's join reaches down to the cell's edge and the contacts' joins up to the row, and a

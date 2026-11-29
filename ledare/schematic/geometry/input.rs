@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Caller-independent inputs, errors and part placement resolution for
 //! `schematic_geometry` (proposals/done/schematic_geometry.md, "The crate, and what
 //! it shares").

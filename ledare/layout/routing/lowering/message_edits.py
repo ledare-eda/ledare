@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Edits of the lowering's hand-written messages, testdata/rows.txtpb's
 rows, room.txtpb's room, drawn.txtpb's drawing's result and failure.txtpb's
 failure, that their decoding refuses, each with words of its refusal, or

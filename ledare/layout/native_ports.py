@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Native binding utilities, independent of routing topology or a particular block.
 
 A pin's landing window is the crate `placed`'s (rows/window.rs), which

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fingers that a cell's channels are, as fingers.py recognises them
 //! (proposals/done/lowering_in_rust.md, "Helpers outside the package"): each
 //! channel's device among a module's MOSFETs, which way its gate runs and

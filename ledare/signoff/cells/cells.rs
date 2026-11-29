@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off checks of a layout's cells read of the cells' message as a
 //! tree (`cell_tree::Tree`), with no Python, each on the crates that its
 //! module calls (proposals/done/layout_in_rust.md, steps 15g2 to 15g4): the

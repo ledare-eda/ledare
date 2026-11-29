@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The schematic view's HTML, written with `maud` and [`view_common::html`]:
 //! one self-contained Declarative Shadow DOM fragment (embedding the root and
 //! each distinct drawn child module once) and a standalone page that holds one

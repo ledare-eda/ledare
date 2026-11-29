@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The steering of the electromigration check's fixtures
 //! (electromigration_fixtures.py): the differential pairs at a block's
 //! inputs, what is wrong with what its spec says of its steered states,

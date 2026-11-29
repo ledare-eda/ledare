@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The schematic's pair of a net and its image, `matched_nets(net)`, as
 //! routing/assistance.py's `MatchedNets` finds and checks it
 //! (proposals/done/procedural_layouts.md, "What a script reads"), in its words:

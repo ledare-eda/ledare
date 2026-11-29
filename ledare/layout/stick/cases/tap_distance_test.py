@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A case drawn on a PDK at another tap distance than its descriptor gives
 (ledare/layout/rows/taps/tap_distance_testing.py), which three of the crossings
 and every width draw on (`Fixture.at_fixture_tap_distance`), takes the

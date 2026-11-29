@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off test's verdict (the answers program's
 `signoff`) on the well bias's findings: the reports that the sign-off
 program wrote of the circuit alone of an inverter on gf180mcuD whose PMOS

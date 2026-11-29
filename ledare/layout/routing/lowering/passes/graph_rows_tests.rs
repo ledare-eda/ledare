@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The straight runs, the landings' tracks and the joined vias, on small
 //! graphs whose expected values are recorded: runs chained by layer, width
 //! and direction, a segment that runs left or down turned, a fork, a merge,

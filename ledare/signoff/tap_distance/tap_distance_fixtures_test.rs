@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tap distance's check on an inverter drawn on both PDKs
 //! (tap_distance_fixtures.py), read as the sign-off program reads it
 //! (`signoff_cells::Cells`), on the PDKs' own rules and at a tap distance

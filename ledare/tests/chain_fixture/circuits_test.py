@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Regression check that a block's schematic circuit action and its layout
 action write byte-identical circuit Packages on every PDK, for both a leaf
 (`stage`) and a hierarchical parent (`chain`), and match the generated

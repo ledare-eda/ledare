@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Cells: the shapes of a layout, with their nets, as Python objects.
 
 A `Cell` is built by adding shapes, instances of other cells and pins to it,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crate `external_spice` held to external_spice.py
 (external_spice_parity.py): two netlists in the extraction's form, one of
 each PDK, and mutations of them, parsed by both, with and without the

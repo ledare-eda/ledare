@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A stick diagram's layout drawn by the build's steps in a test's process,
 as `DiagramLayout.drawn` draws it (diagram_drawer.py, `drawn_by_program`), with a
 test's edits of the files that one step hands the next (`TestEdits`): the

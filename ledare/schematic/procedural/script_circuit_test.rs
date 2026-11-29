@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `script_circuit` on declarations that `script_declarations` writes,
 //! as the build's actions do: of a script that the finish finishes, which
 //! writes the circuit and the images, and the intents' sources where asked,
@@ -256,7 +259,7 @@ fn main() {
     assert_eq!(refused.status.code(), Some(1), "{out}");
     assert_eq!(
         out,
-        "blocks/fixture/fixture.schi.star:5:1: sky130A has no capacitor class 'mimm' (mim)\n\
+        "blocks/fixture/fixture.schi.star:8:1: sky130A has no capacitor class 'mimm' (mim)\n\
          capacitor(\"C1\", \"mimm\", a = \"a\", b = \"b\", w = 6000, l = 6000)\n\
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );

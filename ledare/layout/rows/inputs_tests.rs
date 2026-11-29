@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Mosfet, Netlist, PdkCapacitor, Polarity, Port, ResistanceCritical,

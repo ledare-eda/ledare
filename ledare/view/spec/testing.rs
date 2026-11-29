@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The bench view's tests' fixtures, on a block and a measurement type of
 //! their own (bench_view_test.proto), drawn on a circuit of four ports:
 //! the bench, the spec and the checks that each file's tests make views of.

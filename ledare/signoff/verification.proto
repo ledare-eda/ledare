@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Results of checking a block's layout, each check's report in a file of
 // its own, which only its action and its readers load, so that a change to
 // one reruns only its check's actions and what reads it, no other check's,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The table of a block or a variant, as table.py's `render` makes it: each
 //! process read and its lines composed before the next is read, so that the
 //! first refusal is the Python's (`compose`); and the table written where

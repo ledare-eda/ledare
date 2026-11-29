@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tap distance's check of a finished cell (docs/proposals/done/
 //! signoff.md, "Latch-up: the tap distance by its context"): each
 //! transistor's diffusion held to what the PDK's rules allow it at its

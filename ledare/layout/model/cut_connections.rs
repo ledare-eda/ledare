@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The connections that cuts make, each between a piece of the conductor
 //! below and one above, as cut_connections.py found them (proposals/done/
 //! lowering_in_rust.md, "Helpers outside the package"): the redundant cuts'

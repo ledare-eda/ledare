@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rectangles and transformations in integer nanometers.
 
 `Rect`, an axis-aligned rectangle, x0 < x1 and y0 < y1, and `Transform`, a

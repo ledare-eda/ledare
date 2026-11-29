@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The program of the check of the current per um of a resistor's width
 that the PDK prefers, a guideline (`Signoff.preferred_resistor_currents`,
 SKY130's "preferred use" of res_high_po), as a sweep and a test measure a

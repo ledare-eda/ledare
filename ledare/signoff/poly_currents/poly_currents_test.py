@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the poly checks: the runs of a net's poly held to each hazard's
 figures through the crate (poly_currents.py's `held`), the drop's boundary
 among them, both PDKs' answers with Ledare's estimates, and the report of a

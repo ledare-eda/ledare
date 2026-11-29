@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use placement_rust_proto::ledare::rows::{stated_gap, value};
 
 use crate::run;

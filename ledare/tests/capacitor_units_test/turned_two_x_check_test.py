@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A reproducer of a defect of the lowering's, which the Stick thread is to
 fix (its !1109 holds a MIM capacitor's bottom plate as its decks grow it, a
 pad of the plate's own net among what it holds off it): the turned fixture,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching check's reading of a cell, as its rules see it
 //! (matching_measures.py's `Measured`), of the cells' message as a tree
 //! (`cell_tree::Tree`), with no Python (proposals/done/layout_in_rust.md, step

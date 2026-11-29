@@ -4,9 +4,70 @@ load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":markdown_links.bzl", "markdown_links")
+load(":spdx_headers.bzl", "spdx_headers")
+load(":spdx_policy.bzl", "spdx_configs")
 load(":textproto_headers.bzl", "textproto_headers")
 
 exports_files(["linters.bzl"])
+
+[
+    config_setting(
+        name = os + "_" + cpu,
+        constraint_values = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:" + os,
+        ],
+    )
+    for os, cpu in [
+        ("linux", "x86_64"),
+        ("macos", "aarch64"),
+        ("macos", "x86_64"),
+    ]
+]
+
+filegroup(
+    name = "hawkeye",
+    srcs = select({
+        ":linux_x86_64": ["@hawkeye_linux_x86_64//:binary"],
+        ":macos_aarch64": ["@hawkeye_macos_aarch64//:binary"],
+        ":macos_x86_64": ["@hawkeye_macos_x86_64//:binary"],
+    }),
+)
+
+spdx_configs(name = "spdx_configs")
+
+genrule(
+    name = "spdx_runfiles",
+    srcs = [
+        ":hawkeye",
+        ":spdx_configs",
+    ],
+    outs = ["spdx_runfiles.py"],
+    cmd = """
+        echo 'HAWKEYE_RUNFILE = "$(rlocationpath :hawkeye)"' > "$@"
+        echo 'CONFIG_RUNFILES = "$(rlocationpaths :spdx_configs)".split()' >> "$@"
+    """,
+)
+
+py_binary(
+    name = "spdx_headers_tool",
+    srcs = [
+        "spdx_headers.py",
+        ":spdx_runfiles",
+    ],
+    data = [
+        ":hawkeye",
+        ":spdx_configs",
+    ],
+    main = "spdx_headers.py",
+    visibility = ["//tools/format:__pkg__"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+spdx_headers(
+    name = "spdx_headers",
+    srcs = ["@spdx_sources//:files"],
+)
 
 # The pinned ESLint (//:package.json), which linters.bzl's aspect runs.
 eslint_bin.eslint_binary(name = "eslint")

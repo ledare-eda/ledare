@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's differences, `after - before >= distance` between
 //! variables, as the Constraints compute with them: the longest paths along
 //! them (`longest`), the paths between the classes of variables that

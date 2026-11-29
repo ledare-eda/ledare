@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The conformance suite's layouts (conformance_test.py): for a hazard of the
 catalogue (`Signoff` in ledare/pdk/signoff.proto), a layout that breaks it,
 drawn from a PDK's rules, so that one fixture serves every PDK: its rows

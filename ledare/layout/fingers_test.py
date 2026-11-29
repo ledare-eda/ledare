@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests fingers.py on the rows of the placement's tests, as native
 placement places them (`testing.placed`): the pictures of
 rows/testing.py, the random ones of `testing.random_pictures`, and the

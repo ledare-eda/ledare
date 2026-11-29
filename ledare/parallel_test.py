@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Worker limits, nested evaluations and context isolation, without simulators."""
 
 from __future__ import annotations

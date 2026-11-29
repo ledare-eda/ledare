@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_order_pin.stk with `down`, which leaves the pin that `up` stands on, X1's pin of bias, for
     the bottom edge: the two stand on one terminal, which joins them, and take no order; `b_left`

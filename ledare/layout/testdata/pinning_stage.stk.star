@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """pinning_test's stage (`inverter_case.STAGE`): a pinned down to the bottom
 edge, y exported as the whole of its column from the NMOS drain to the top."""
 

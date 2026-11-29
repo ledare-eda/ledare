@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Selectors and the hash, and the page's `ledare:select`: what a link,
 // `--focus` and the hash open, the roles that a selection lights.
 // Of js/selectors.mjs, in jsdom (testing.mjs).

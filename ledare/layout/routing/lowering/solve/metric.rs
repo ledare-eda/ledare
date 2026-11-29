@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The metric solve (`IntegerMetric`; decisions/routing.md, "The
 //! metric solve runs CP-SAT, ..."): its rows as the native solver takes
 //! them, its three calls (`minimum`, `anchored`, `solve`), the points that

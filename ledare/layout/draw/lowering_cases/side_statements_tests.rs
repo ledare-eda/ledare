@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! sides_test.py's `SideStatementTest`'s test that lowers
 //! (side_statements.rs): a side of a via that no lowering's graph holds,
 //! which the lowering leaves to another graph's, and `finish`, which knows

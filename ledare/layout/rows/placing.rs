@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows that a block's drawing declares placed as the drawing step
 //! places them, with no Python: a stick diagram's (as the Python drawing's
 //! `place` did), which the rows step (place_rows.rs) places and the

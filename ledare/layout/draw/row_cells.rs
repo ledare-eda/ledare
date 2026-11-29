@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows of cells that the drawing program places (proposals/done/
 //! layout_in_rust.md, step 6b-2), as `Layout._row_children` found their
 //! cells and `_draw_native` placed them: each instance that a row of cells

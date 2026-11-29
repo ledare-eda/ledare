@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Shared test-only runner that places stick rows and draws procedural
 scripts through Ledare's Rust binaries (`stick_declarations`, `place_rows`,
 `script_layout`, `draw`), so `ledare/layout` and `ledare/signoff` tests and

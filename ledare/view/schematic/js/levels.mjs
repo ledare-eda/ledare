@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Level switching for hierarchical schematic views: lazy instantiation of
 // embedded child modules (`<template class="level-tpl">`), descending into
 // instances (`open`), ascending by depth (`goTo`, `up`), leaving a level,

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: schematics and circuits
 
 The circuit format, schematics and their intents: symmetry, matching and

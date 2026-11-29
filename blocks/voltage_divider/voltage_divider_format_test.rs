@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The voltage divider's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against voltage_divider.proto's messages, the condition's, the
@@ -130,8 +133,8 @@ fn a_ratio_of_voltages_is_in_v_per_v_never_1() {
     assert_eq!(
         refused,
         [
-            "voltage_divider.spec:2:1: the formula target_ratio is read nowhere: read it, or remove it",
-            "voltage_divider.spec:34:21: ratio's value is in V/V and its target in 1, two dimensions: hold a figure to a limit of its own dimension",
+            "voltage_divider.spec:5:1: the formula target_ratio is read nowhere: read it, or remove it",
+            "voltage_divider.spec:37:21: ratio's value is in V/V and its target in 1, two dimensions: hold a figure to a limit of its own dimension",
         ]
     );
 }
@@ -175,8 +178,8 @@ fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         refused,
         [
-            "voltage_divider.bench:5:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
-            "voltage_divider.bench:8:9: wire for net `vin` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+            "voltage_divider.bench:8:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "voltage_divider.bench:11:9: wire for net `vin` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
         ]
     );
 }

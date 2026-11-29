@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Relations: pinned variables, freed rows, reflections, sums, tied paths,
 //! least values, choices and transient rows. Conflict tests derive their
 //! exact sums and give integral witnesses after removing each needed row.

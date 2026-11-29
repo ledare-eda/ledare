@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The expectation core's text format (ledare/spec/text_format.rs) against
 Python's protobuf's, `text_format.MessageToString`, with which the runner
 wrote reports before it: on random reports, through `ledare.spec._reports`

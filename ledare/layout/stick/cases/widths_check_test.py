@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The widths' cases on Stick (fixture_goldens.py, widths.py), wires of a
 stated width, with arrays of cuts where they meet, a rail of a stated
 width and wide metal's spacing, at the tests' tap distance, on a PDK: each

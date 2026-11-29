@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The port words, and the edges that a port's `edge` names.
 
 use circuit_rust_proto::ledare::{Port, port};

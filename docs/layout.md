@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Layout
 
 A block's layout is drawn by the Rust drawing program (`ledare/layout/draw/`)

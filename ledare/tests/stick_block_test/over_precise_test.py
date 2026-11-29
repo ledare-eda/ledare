@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A parent's statements of a placed block's matched group by its members'
 paths, on `over_precise_waived`'s and `over_precise_def`'s cells and
 matching reports as their actions wrote them, on both PDKs: the waiver

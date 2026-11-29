@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests G13's reading of a statement of `no_end_pads` at the routing's vias
 (relaxed_rules.py's `covers`): it covers the cuts that the vias it names
 drew, by the cell's named cuts, and a statement of no vias covers every

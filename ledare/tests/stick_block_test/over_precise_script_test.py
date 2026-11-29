@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The statements that a procedural layout states of a placed block's matched
 group by its members' paths, held to those that the stick diagram that draws
 the same block states: over_precise.stk.star's and over_precise.stk's, in

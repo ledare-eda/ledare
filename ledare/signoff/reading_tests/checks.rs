@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests of a layout's checks that the program judges, each as
 //! reading.py's `check_*` judged its report: read in the same order, its
 //! errors raised where the Python raised them, of their Python class and

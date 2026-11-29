@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's requests as values: a first request (`Request`), its
 //! schematic (`Circuit`) and what is drawn before the routing (`Placed`), a
 //! drawing request (`Drawing`) and a room's request (`RoomRequest`), as

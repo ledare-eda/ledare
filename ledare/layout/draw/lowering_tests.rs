@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of lowering.rs's own words: the signals and results that the
 // lowering's program may end in, and the edges that the expansion names.
 // draw_test.py holds the step to the Python's on the same command lines.

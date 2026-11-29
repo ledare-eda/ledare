@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A column of bias on m3, standing on XK's pin on m3, which XK leaves open, by a strap on the pin,
     unordered against the row below it, which places the subcell `held`, and run down across it to

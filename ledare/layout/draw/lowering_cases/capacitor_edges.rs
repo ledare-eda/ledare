@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests and the layouts of capacitor_edges_test.py: routes keep
 //! edges on the descriptor's layers out from under MIM plates. `finish`'s
 //! and the lowering's checks are held on a capacitor placed as a row of its

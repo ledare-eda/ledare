@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The DAC's layout, drawn from its stick diagram (current_dac.stk), on
 both PDKs: the source array measured from the channels of the cells that
 its layout actions drew, a pin of each port, no m3 over the sources but

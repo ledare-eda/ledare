@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec._reports`: the expectation core's part of what a spec
 //! check's report holds beside its measurements, of the crate `reports`
 //! (proposals/done/measurements.md, step 3), an extension of its own, which

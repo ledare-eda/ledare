@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row of a diode with its cathode and tap rail exported directly."""
 
 def layout():

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! That pdk_rust_proto decodes each PDK's descriptor, `<pdk>.binpb`, which
 //! `//tools/proto:binary_proto` encoded in the build, with quantity.proto's
 //! `Quantity` from quantity_rust_proto, and encodes it back to the same bytes.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the electromigration check simulates: the conditions of a block's
 use, at the limits that cover its junction temperature (limits.py), every MOSFET corner with every passive corner at each of its
 supplies and its junction temperature (`conditions_of`); at each, the

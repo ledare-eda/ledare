@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.layout.draw._failure_words_testing`: the crate `failure_words`
 //! reached from Python, for failure_words_test, which holds it to
 //! `str(messages.error_of_message(m))` and to diagram.py's `located` of the

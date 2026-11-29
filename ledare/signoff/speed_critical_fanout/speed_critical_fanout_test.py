@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off test's verdict (the answers program's
 `signoff`, its judge `falls_short`) on the speed-critical fanout's findings,
 a block's decline of them and of Ledare's estimate among them: the reports

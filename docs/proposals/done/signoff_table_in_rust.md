@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: the sign-off table in Rust
 
 Status: done. Proposed on 2026-11-27, at `8c5643d32`, and accepted; MRs 1 to 14

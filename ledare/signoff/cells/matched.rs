@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of a layout's passives and matched devices' cuts read of the
 //! cells (proposals/done/layout_in_rust.md, step 15g4): the matched cuts, of the
 //! matched transistors' fingers and resistors' strips, their cuts' enclosures

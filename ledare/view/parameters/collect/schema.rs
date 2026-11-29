@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Protobuf schema loading, compatibility isolation, `protoc` docstring
 //! extraction, and field-option metadata indexing.
 

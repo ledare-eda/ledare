@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A run: a wire on its track, or a strap between things side by side, one
 //! horizontal piece from its first join to its last through everything that
 //! it lists (stick_format.md, "Wires and joins", "Straps").

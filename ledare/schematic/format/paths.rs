@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A path to a message of the parameters, where a position takes one:
 //! `size`'s `ledare.MosfetSize`, a ratio's `ledare.Ratio`
 //! (proposals/done/schematic_format.md, "What a file reads"). No formula yields a

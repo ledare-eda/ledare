@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the Python module of a schematic file's generator, a script's,
 `<name>.schi.star`, or a drawn schematic's, `<name>.schi`, for the Python that
 imports one: the layout, bench and tests of each block that names the file

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's own formats and divisions, as Ledare's Rust writes the words
 //! and computes the floats that its Python did, the layout's and the spec
 //! framework's alike: a float as the formats "g", ".{precision}g", "f" and

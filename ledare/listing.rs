@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a block lists for its checks, as a check's test reads it from its
 //! arguments, as listing.py read it (proposals/done/layout_in_rust.md, step 16i):
 //! the extracted `CheckExceptions` files that its `--listed` and

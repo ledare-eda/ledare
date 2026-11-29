@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching rules as they hold a group of PDK resistors or of MIM
 //! capacitors, measured from their units, a resistor's strips and a
 //! capacitor's top plates, where a group of transistors' measure fingers,

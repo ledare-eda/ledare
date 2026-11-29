@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The protocol's messages hold what a type's program needs to lower a
 simulation as today's planning does: a condition and a fixture, through
 their messages, are the ones given, to their last bit and their blocks'

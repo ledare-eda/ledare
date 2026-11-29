@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The schematic view's Alpine panel component: hover, selection, intent
 // pinning, inspector/sidebar panes per level, and `ledare:select`
 // cross-probing. Level switching itself lives in plain script (`levels.mjs`)

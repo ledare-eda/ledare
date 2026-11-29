@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the programs of the checks that read the electromigration check's
 pool beside it share, the voltage check's, the resistor currents', the
 high-voltage wells', the poly checks' and the hot carrier check's, each a

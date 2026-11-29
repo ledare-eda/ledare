@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Node unit tests for `layout_view.bundle.js` under jsdom + @napi-rs/canvas:
 // verifies Canvas 2D KLayout rendering, Logical <-> Proportional morphing,
 // screen-space label collision repulsion, zoom/pinch/scroll/readout, responsive

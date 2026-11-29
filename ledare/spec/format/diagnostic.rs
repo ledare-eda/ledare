@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Diagnostics: what fails, in which file, and where in it.
 
 use std::fmt::Write;

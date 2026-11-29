@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rings' cases on Stick (fixture_goldens.py, rings.py), guard rings
 around a row, NMOS and PMOS, butted or not, whose pins' columns cross the
 ring's top tap, or whose drain's feed leaves it at its side across its

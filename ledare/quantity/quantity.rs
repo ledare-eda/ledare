@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Quantities and their units (proposals/done/units.md, "The library";
 //! decisions/specs.md, "Quantities and units"): the registry
 //! (registry.txtpb, compiled in), the grammar of unit expressions

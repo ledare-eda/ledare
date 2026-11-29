@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A runner pool's action that answers a type's calls
 //! (ledare/spec/simulation.bzl):
 //!

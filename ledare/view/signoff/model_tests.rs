@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use buffa::MessageField;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, Bound, CheckedBy, Item, LeftOut, Line, Part, ProcessTable,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """quantity.py: `value_in` and the units' API over the crate, and the
 loader's checks of a message's quantities (quantity_test.proto): a field's
 dimension, a quantity's value and unit present, a quantity merged whole, and

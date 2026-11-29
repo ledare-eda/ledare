@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate `matching_rules`'s rules, the level that a group meets and a
 //! group's name, for matching_rules_test.py, which holds them to
 //! matching_rules.py's, the copy that the check's program keeps until it is

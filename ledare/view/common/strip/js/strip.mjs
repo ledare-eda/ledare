@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // An in-cell horizontal strip drawn from its description, which is plain
 // data: what JSON can hold, no function, element or closure, so that a
 // view of any language can write one, and the widget alone decides how it

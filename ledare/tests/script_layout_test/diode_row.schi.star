@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block of one N+ diode drawn from a script, diode_row.stk.star
 (procedural_layouts.md, "The rows"): D0, 1 um square, from vss, the
 substrate, to bias, a row of a diode of its own, its contact on bias

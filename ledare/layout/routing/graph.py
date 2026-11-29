@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Named straight-segment graph after construction expansion.
 
 Layers, connectivity, local orders and point correspondence are already chosen.

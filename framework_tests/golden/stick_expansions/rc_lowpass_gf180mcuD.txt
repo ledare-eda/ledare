@@ -47,53 +47,53 @@ orders:
   left_of(cap, out_pin)/row.cap/out_pin/cap-top: row.cap left of out_pin/cap-top, own, labelled left_of(cap, out_pin)
   left_of(r, out_pin)/row.r/out_pin/cap-top: row.r left of out_pin/cap-top, own, labelled left_of(r, out_pin)
 provenance:
-  vss_pin.top: rc_lowpass.stk:8:17: the end of `vss_pin` at the cell's top edge
-  vss_pin.bottom: rc_lowpass.stk:8:17: the end of `vss_pin` at the cell's bottom edge
-  in_pin.top: rc_lowpass.stk:9:17: the end of `in_pin` at the cell's top edge
-  in_pin.bottom: rc_lowpass.stk:9:17: the end of `in_pin` at the cell's bottom edge
-  out_pin.top: rc_lowpass.stk:12:17: the end of `out_pin` at the cell's top edge
-  out_pin.bottom: rc_lowpass.stk:12:17: the end of `out_pin` at the cell's bottom edge
-  vss_pin@body: rc_lowpass.stk:16:57: the via where `vss_pin` lands on `body`
-  body.left_end: rc_lowpass.stk:16:37: the pin at `body`'s left end
-  cap.C.b: rc_lowpass.stk:19:39: one of `cap`'s terminals of "vss"
-  vss_pin@strap.vss.vss_pin-cap: rc_lowpass.stk:19:30: the via where `vss_pin` joins the strap strap.vss.vss_pin-cap
-  cap.C.a: rc_lowpass.stk:20:30: one of `cap`'s terminals of "out"
-  out_pin@strap.out.cap-out_pin: rc_lowpass.stk:20:52: the via where `out_pin` joins the strap strap.out.cap-out_pin
-  r.R.a: rc_lowpass.stk:21:37: one of `r`'s terminals of "in"
-  in_pin@strap.in.in_pin-r: rc_lowpass.stk:21:29: the via where `in_pin` joins the strap strap.in.in_pin-r
-  r.R.b: rc_lowpass.stk:22:30: one of `r`'s terminals of "out"
-  out_pin@strap.out.r-out_pin: rc_lowpass.stk:22:50: the via where `out_pin` joins the strap strap.out.r-out_pin
-  vss_pin/cap-top: rc_lowpass.stk:8:17: a piece of `vss_pin`
-  vss_pin/body-cap: rc_lowpass.stk:8:17: a piece of `vss_pin`
-  vss_pin/bottom-body: rc_lowpass.stk:8:17: a piece of `vss_pin`
-  in_pin/r-top: rc_lowpass.stk:9:17: a piece of `in_pin`
-  in_pin/bottom-r: rc_lowpass.stk:9:17: a piece of `in_pin`
-  out_pin/cap-top: rc_lowpass.stk:12:17: a piece of `out_pin`
-  out_pin/r-cap: rc_lowpass.stk:12:17: a piece of `out_pin`
-  out_pin/bottom-r: rc_lowpass.stk:12:17: a piece of `out_pin`
-  body/left_end-vss_pin: rc_lowpass.stk:16:37: `body`'s metal taken on beyond its left end
-  strap.vss.vss_pin-cap/vss_pin-cap.C.b: rc_lowpass.stk:19:17: a piece of the strap strap.vss.vss_pin-cap
-  strap.out.cap-out_pin/cap.C.a-out_pin: rc_lowpass.stk:20:17: a piece of the strap strap.out.cap-out_pin
-  strap.in.in_pin-r/in_pin-r.R.a: rc_lowpass.stk:21:17: a piece of the strap strap.in.in_pin-r
-  strap.out.r-out_pin/r.R.b-out_pin: rc_lowpass.stk:22:17: a piece of the strap strap.out.r-out_pin
-  left_of(vss_pin, in_pin)/vss_pin/cap-top/in_pin/r-top: rc_lowpass.stk:9:17: the order of `vss_pin` left of `in_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vss_pin, out_pin)/vss_pin/cap-top/out_pin/cap-top: rc_lowpass.stk:12:17: the order of `vss_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vss_pin, out_pin)/vss_pin@strap.vss.vss_pin-cap/out_pin@strap.out.cap-out_pin: rc_lowpass.stk:12:17: the order of `vss_pin` left of `out_pin`, as `columns` writes them and their metal on m4, m5 overlaps in height
-  left_of(in_pin, out_pin)/in_pin/r-top/out_pin/cap-top: rc_lowpass.stk:12:17: the order of `in_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(in_pin, out_pin)/in_pin@strap.in.in_pin-r/out_pin@strap.out.r-out_pin: rc_lowpass.stk:12:17: the order of `in_pin` left of `out_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
-  left_of(vss_pin, cap)/vss_pin/cap-top/row.cap: rc_lowpass.stk:8:17: the order of `vss_pin` left of the left end of `cap`, as `columns` writes them
-  left_of(vss_pin, r)/vss_pin/cap-top/row.r: rc_lowpass.stk:8:17: the order of `vss_pin` left of the left end of `r`, as `columns` writes them
-  left_of(in_pin, cap)/in_pin/r-top/row.cap: rc_lowpass.stk:9:17: the order of `in_pin` left of the left end of `cap`, as `columns` writes them
-  left_of(in_pin, r)/in_pin/r-top/row.r: rc_lowpass.stk:9:17: the order of `in_pin` left of the left end of `r`, as `columns` writes them
-  left_of(cap, out_pin)/row.cap/out_pin/cap-top: rc_lowpass.stk:12:17: the order of `out_pin` right of the right end of `cap`, as `columns` writes them
-  left_of(r, out_pin)/row.r/out_pin/cap-top: rc_lowpass.stk:12:17: the order of `out_pin` right of the right end of `r`, as `columns` writes them
-  native.cap.C.a: rc_lowpass.stk:15:17: the support of one of `cap`'s terminals of "out", as the rows place it
-  native.cap.C.b: rc_lowpass.stk:15:17: the support of one of `cap`'s terminals of "vss", as the rows place it
-  row.cap: rc_lowpass.stk:15:17: the bound of `cap`, as the rows place it
-  native.r.R.a: rc_lowpass.stk:16:17: the support of one of `r`'s terminals of "in", as the rows place it
-  native.r.R.b: rc_lowpass.stk:16:17: the support of one of `r`'s terminals of "out", as the rows place it
-  native.r.rail: rc_lowpass.stk:16:17: the rail of `r`, as the rows place it
-  row.r: rc_lowpass.stk:16:17: the bound of `r`, as the rows place it
-  metal.r.in: rc_lowpass.stk:16:17: the metal on "in" of `r`, as the rows place it
-  metal.r.out: rc_lowpass.stk:16:17: the metal on "out" of `r`, as the rows place it
-  metal.r.vss: rc_lowpass.stk:16:17: the metal on "vss" of `r`, as the rows place it
+  vss_pin.top: rc_lowpass.stk:11:17: the end of `vss_pin` at the cell's top edge
+  vss_pin.bottom: rc_lowpass.stk:11:17: the end of `vss_pin` at the cell's bottom edge
+  in_pin.top: rc_lowpass.stk:12:17: the end of `in_pin` at the cell's top edge
+  in_pin.bottom: rc_lowpass.stk:12:17: the end of `in_pin` at the cell's bottom edge
+  out_pin.top: rc_lowpass.stk:15:17: the end of `out_pin` at the cell's top edge
+  out_pin.bottom: rc_lowpass.stk:15:17: the end of `out_pin` at the cell's bottom edge
+  vss_pin@body: rc_lowpass.stk:19:57: the via where `vss_pin` lands on `body`
+  body.left_end: rc_lowpass.stk:19:37: the pin at `body`'s left end
+  cap.C.b: rc_lowpass.stk:22:39: one of `cap`'s terminals of "vss"
+  vss_pin@strap.vss.vss_pin-cap: rc_lowpass.stk:22:30: the via where `vss_pin` joins the strap strap.vss.vss_pin-cap
+  cap.C.a: rc_lowpass.stk:23:30: one of `cap`'s terminals of "out"
+  out_pin@strap.out.cap-out_pin: rc_lowpass.stk:23:52: the via where `out_pin` joins the strap strap.out.cap-out_pin
+  r.R.a: rc_lowpass.stk:24:37: one of `r`'s terminals of "in"
+  in_pin@strap.in.in_pin-r: rc_lowpass.stk:24:29: the via where `in_pin` joins the strap strap.in.in_pin-r
+  r.R.b: rc_lowpass.stk:25:30: one of `r`'s terminals of "out"
+  out_pin@strap.out.r-out_pin: rc_lowpass.stk:25:50: the via where `out_pin` joins the strap strap.out.r-out_pin
+  vss_pin/cap-top: rc_lowpass.stk:11:17: a piece of `vss_pin`
+  vss_pin/body-cap: rc_lowpass.stk:11:17: a piece of `vss_pin`
+  vss_pin/bottom-body: rc_lowpass.stk:11:17: a piece of `vss_pin`
+  in_pin/r-top: rc_lowpass.stk:12:17: a piece of `in_pin`
+  in_pin/bottom-r: rc_lowpass.stk:12:17: a piece of `in_pin`
+  out_pin/cap-top: rc_lowpass.stk:15:17: a piece of `out_pin`
+  out_pin/r-cap: rc_lowpass.stk:15:17: a piece of `out_pin`
+  out_pin/bottom-r: rc_lowpass.stk:15:17: a piece of `out_pin`
+  body/left_end-vss_pin: rc_lowpass.stk:19:37: `body`'s metal taken on beyond its left end
+  strap.vss.vss_pin-cap/vss_pin-cap.C.b: rc_lowpass.stk:22:17: a piece of the strap strap.vss.vss_pin-cap
+  strap.out.cap-out_pin/cap.C.a-out_pin: rc_lowpass.stk:23:17: a piece of the strap strap.out.cap-out_pin
+  strap.in.in_pin-r/in_pin-r.R.a: rc_lowpass.stk:24:17: a piece of the strap strap.in.in_pin-r
+  strap.out.r-out_pin/r.R.b-out_pin: rc_lowpass.stk:25:17: a piece of the strap strap.out.r-out_pin
+  left_of(vss_pin, in_pin)/vss_pin/cap-top/in_pin/r-top: rc_lowpass.stk:12:17: the order of `vss_pin` left of `in_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_pin, out_pin)/vss_pin/cap-top/out_pin/cap-top: rc_lowpass.stk:15:17: the order of `vss_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_pin, out_pin)/vss_pin@strap.vss.vss_pin-cap/out_pin@strap.out.cap-out_pin: rc_lowpass.stk:15:17: the order of `vss_pin` left of `out_pin`, as `columns` writes them and their metal on m4, m5 overlaps in height
+  left_of(in_pin, out_pin)/in_pin/r-top/out_pin/cap-top: rc_lowpass.stk:15:17: the order of `in_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(in_pin, out_pin)/in_pin@strap.in.in_pin-r/out_pin@strap.out.r-out_pin: rc_lowpass.stk:15:17: the order of `in_pin` left of `out_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
+  left_of(vss_pin, cap)/vss_pin/cap-top/row.cap: rc_lowpass.stk:11:17: the order of `vss_pin` left of the left end of `cap`, as `columns` writes them
+  left_of(vss_pin, r)/vss_pin/cap-top/row.r: rc_lowpass.stk:11:17: the order of `vss_pin` left of the left end of `r`, as `columns` writes them
+  left_of(in_pin, cap)/in_pin/r-top/row.cap: rc_lowpass.stk:12:17: the order of `in_pin` left of the left end of `cap`, as `columns` writes them
+  left_of(in_pin, r)/in_pin/r-top/row.r: rc_lowpass.stk:12:17: the order of `in_pin` left of the left end of `r`, as `columns` writes them
+  left_of(cap, out_pin)/row.cap/out_pin/cap-top: rc_lowpass.stk:15:17: the order of `out_pin` right of the right end of `cap`, as `columns` writes them
+  left_of(r, out_pin)/row.r/out_pin/cap-top: rc_lowpass.stk:15:17: the order of `out_pin` right of the right end of `r`, as `columns` writes them
+  native.cap.C.a: rc_lowpass.stk:18:17: the support of one of `cap`'s terminals of "out", as the rows place it
+  native.cap.C.b: rc_lowpass.stk:18:17: the support of one of `cap`'s terminals of "vss", as the rows place it
+  row.cap: rc_lowpass.stk:18:17: the bound of `cap`, as the rows place it
+  native.r.R.a: rc_lowpass.stk:19:17: the support of one of `r`'s terminals of "in", as the rows place it
+  native.r.R.b: rc_lowpass.stk:19:17: the support of one of `r`'s terminals of "out", as the rows place it
+  native.r.rail: rc_lowpass.stk:19:17: the rail of `r`, as the rows place it
+  row.r: rc_lowpass.stk:19:17: the bound of `r`, as the rows place it
+  metal.r.in: rc_lowpass.stk:19:17: the metal on "in" of `r`, as the rows place it
+  metal.r.out: rc_lowpass.stk:19:17: the metal on "out" of `r`, as the rows place it
+  metal.r.vss: rc_lowpass.stk:19:17: the metal on "vss" of `r`, as the rows place it

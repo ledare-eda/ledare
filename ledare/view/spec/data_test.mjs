@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The page's compact data decoded: series as the Rust encodes them (their
 // texts are the Rust's tests', curves_tests.rs and figures_tests.rs), real
 // Rust-encoded figure curves from tab_curve_data_extras.html, and an operating

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's results that results_messages_test.py's tests of a failed
 //! lowering read, and the room's request between them that the drawing asks,
 //! written as textprotos into routing/lowering/testdata/:

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """model/'s crates depend on nothing that the proposal's order places below
 it (proposals/done/layout_in_rust.md, "Its rules", 1): no target of the
 directories after it, which is every other directory of the layout's

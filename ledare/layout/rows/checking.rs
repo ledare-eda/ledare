@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' own rules ([`native_problems`]), which native
 //! rows must keep to be placed at all, before anything is routed. Each
 //! broken rule is a [`Problem`] that names the row by its number among the

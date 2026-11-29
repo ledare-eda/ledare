@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds a program's numeric libraries to one thread each, as Bazel's
 tests and actions are held by their environment (.bazelrc's `--test_env`,
 single_cpu.bzl), for a program that runs outside them: a sweep's, which

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The dummy switches' schematic (dummy_switches.stk): `switch`, a switch
 M1 from a to y, clocked by clk, and its dummy switch MD1 on y, half as
 wide, gated by clkb, as a generator of the cases' parameters, which the

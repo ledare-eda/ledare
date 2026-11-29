@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A name's and a net's form, the host's rule as words.rs had it, so that
 //! nothing that a script may state changed when it moved here. Validation
 //! has another rule, which takes a name with one final newline, as Python's

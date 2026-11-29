@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The images of a module's nets under its schematic's pairs, which the
 //! finish writes beside a block's circuit for Stick's checks:
 //! `ledare/circuit/net_images.py`'s `images`.

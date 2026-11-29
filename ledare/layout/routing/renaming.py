@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Names reversed: for tests that a layout draws the same whatever its routing
 objects are called. Ties in the metric solve's objective were once broken in
 the names' order, which moved the StrongARM's outputs' steps when a column was

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The widths, against values derived beside each test or recorded: the
 //! segments that a width sizes, on m2 up or its layers, with the reason
 //! that it says; its refusals; the width that names a net; and the regions

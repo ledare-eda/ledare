@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The table's command line, as table.py's `parse` and `main` read it, with
 //! its files of arguments read in place (ledare/arguments.py's `expanded`,
 //! the crate `argument_files`):

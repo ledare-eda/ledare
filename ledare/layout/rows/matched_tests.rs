@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The records of placed blocks' matched groups and channels, on
 //! testdata/matched.txtpb's cells and matched_circuit.txtpb's host: a pair
 //! placed in a row, mirrored and turned a quarter, its inputs on one net of

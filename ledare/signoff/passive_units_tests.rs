@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The units of strips and plates made up for them: a resistor's strip,
 //! its heads' cuts and its terminal a's side, a pool of dummies, a turned
 //! plate, the problems in the Python's words and order, and the work that

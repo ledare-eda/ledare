@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Double-tail comparator
 
 A double-tail latched comparator (Schinkel et al., ISSCC 2007), the alternative

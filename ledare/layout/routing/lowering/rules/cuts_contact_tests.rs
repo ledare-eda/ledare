@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Contact windows, obstacles, matched metal and shields on small inputs.
 
 use super::*;

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Renders the tables of the targets that Bazel target patterns select.
 
     bazel run //ledare/tables:render -- [<patterns>] --output <dir> [<bazel options>]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integration tests for `ledare/schematic/render`:
 //! - verifies checked-in `.txtpb` showcase fixtures match `showcases` (including
 //!   the 5-transistor OTA resolved with 0 errors and 0 style notes);

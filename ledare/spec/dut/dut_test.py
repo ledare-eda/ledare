@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That what dut.py writes of Ledare's estimates of a mismatch, which the
 runner records of those that a check's samples rest on (ledare/spec/runner,
 `record_chosen`), are these records: gf180mcuD's estimate of its poly

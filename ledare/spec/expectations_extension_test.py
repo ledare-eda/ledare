@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The expectation core's statistics in Rust, ledare.spec._expectations
 (expectations_extension.rs), imported as spec.py imports it: a sample
 crosses as `ledare.Quantity`'s bytes and an estimate as the crate's value,

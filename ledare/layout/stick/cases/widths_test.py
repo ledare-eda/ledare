@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the widths' cases on Stick draw (widths.py, widths_*.stk), as the
 pictures' widths_test.py holds their pictures (stick_blocks.md, 7e3): the
 nets' wires as wide as stated from m2 up, or on the metals that a width

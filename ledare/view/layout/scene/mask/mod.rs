@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Mask-only scene builder (`build_mask_scene`), hierarchical cell transforms,
 //! and finished-cell mask polygon unioning.
 

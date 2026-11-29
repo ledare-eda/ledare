@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 nothing = None if pdk() == "gf180mcuD" or pdk() == "sky130A" else 1
 
 layout(

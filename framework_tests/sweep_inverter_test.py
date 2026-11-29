@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Sweeps the inverter on GF180MCU, through layout and post-layout simulation.
 
 Usage: sweep_inverter_test.py <magic rlocation> <netgen rlocation>

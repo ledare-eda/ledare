@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The metric solve's solver, CP-SAT behind cpsat.h, for the lowering
 //! (decisions/routing.md, "The metric solve runs CP-SAT, ..."):
 //! cpsat.h's three calls, `minimize`, `solve` and `narrow`, through its C

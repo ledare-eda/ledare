@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests' runner of a case in a child process on a small stack, so that
 //! a test holds that no depth of a function's calls follows from its input
 //! (proposals/done/procedural_schematics.md, "What moves"): a stack overflow

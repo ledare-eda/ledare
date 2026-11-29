@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Coverage of Ledare's drawable PDK rules by its checks and exceptions."""
 
 from __future__ import annotations

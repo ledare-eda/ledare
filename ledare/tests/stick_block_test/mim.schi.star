@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, mim.stk, of one MIM capacitor, its
 width and its length unlike, and the substrate's tie to its ground port, s,
 a rail among its passive rows alone (decisions/rows.md, "Taps are rows."):

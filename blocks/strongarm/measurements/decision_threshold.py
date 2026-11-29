@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """DecisionThreshold, the StrongARM's own measurement type: its decision
 threshold without extrapolating its regeneration, a bracket of decisions
 in its sources' difference, from three stages of scans. One user

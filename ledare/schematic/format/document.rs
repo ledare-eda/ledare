@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A `.schi` file that reads: its named formulas and its schematic, as the
 //! file states them (proposals/done/schematic_format.md, "The format";
 //! proposals/done/schematic_geometry.md, "The format"). Each part of it keeps its

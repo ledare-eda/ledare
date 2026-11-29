@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """What the SAR ADC that the capacitor array is for states about the blocks
 around the array, per process, as values of their requirements.
 

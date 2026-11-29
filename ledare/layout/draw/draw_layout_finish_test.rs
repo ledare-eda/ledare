@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `draw_finishing::checked` and its interaction with `rows_placing`,
 //! `draw_rows`, and `draw_lowering` across:
 //!

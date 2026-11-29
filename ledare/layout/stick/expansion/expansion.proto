@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What Stick's expansion makes of a stick diagram's variant on its placed
 // rows (proposals/done/stick_blocks.md, "What the expansion reads and gives"):
 // the routing IR's graph, keyed by names that the diagram's labels and words

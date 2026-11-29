@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A value that an expectation holds to its limit, as a statement gives it:
 //! a quantity, or a statistic of Monte Carlo samples of quantities
 //! (`Statistic`, expectations.proto); and that value converted into its

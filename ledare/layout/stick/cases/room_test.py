@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A lowering on native rows that can't hold says what room between the
 rows its constraints need (lowering.md, "When constraints contradict"): the
 least gaps at which they hold, every row's order and x kept, or that no
@@ -315,9 +318,9 @@ _ROOM_LIMIT_REFUSAL = (
     "cuts: state a via's cuts\n"
     "The choices of vias' cuts that it left open, each named by the first via "
     "of its group, which stands for the vias that choose their cuts with it: "
-    "l_col/t_tail-t_upper (landings_track.stk:6:17).\n"
+    "l_col/t_tail-t_upper (landings_track.stk:9:17).\n"
     "Where the diagram writes them:\n"
-    "landings_track.stk:6:17: l_col/t_tail-t_upper: a piece of `l_col`\n"
+    "landings_track.stk:9:17: l_col/t_tail-t_upper: a piece of `l_col`\n"
     '                l_col := column("tail"),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^"
 )

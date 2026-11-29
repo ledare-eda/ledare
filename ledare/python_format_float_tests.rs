@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's `repr` of floats at each turn of its layout;
 //! expectations_extension_test holds it to the interpreter's on many
 //! doubles, and text_format_python_test on random reports.

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
 Status: done, but for D8, which the user deferred. D0 to D7 and D9 to D11 are

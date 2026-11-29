@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A low-pass filter of passives that its rows turn, for testing them through
 DRC, LVS and post-layout simulation: two resistors in series, R1 from in to mid
 and R2 from mid to out, a mirrored pair (`mirrored`), each laid across, R1 turned 90 and R2

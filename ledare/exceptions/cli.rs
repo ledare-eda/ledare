@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! CLI implementation for `exceptions_extract`.
 //!
 //! Validates a block's exceptions file and extracts deterministic per-check

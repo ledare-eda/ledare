@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A drawer's command lines in a tool's process held to the build's: a
 layout drawn by its drawer (drawers/diagram_drawer.py's `DiagramLayout`,
 drawers/script_drawer.py's `ScriptLayout`), its drawing program a

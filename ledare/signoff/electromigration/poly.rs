@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The current in a cell's poly at its block's DC states, which the poly
 //! checks hold (poly.py's `measure_poly_entering`), found by the crate
 //! (proposals/done/layout_in_rust.md, step 16g): each net's network built with

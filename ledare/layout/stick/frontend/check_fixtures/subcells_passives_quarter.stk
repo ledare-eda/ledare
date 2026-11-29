@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     strap_pins.stk's subcell turned a quarter: it stands turned as a child block does, its passives,
     C1 and R1, turned a quarter with it, as its placer composes their turns with its own.

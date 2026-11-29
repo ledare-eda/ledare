@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows of cells in native placement (`native.instances`, Stick's `cells`):
 what the declaration refuses and writes as its code; the cells that their
 blocks' own layouts drew (testdata/cells.txtpb, latch.txtpb and half.txtpb,

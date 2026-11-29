@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltage test's verdict on its check's report, from the report alone
 //! (voltages_reading.py; proposals/done/layout_in_rust.md, step 16i):
 //! the report as its target holds it before the test judges it (`hold`),

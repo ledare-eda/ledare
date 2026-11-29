@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests Ledare's extraction against a PDK's rules for its parasitic
 extraction (extraction_rules/<pdk>.txtpb), each a measure of a fixture of
 Ledare's own: a small layout drawn here from the PDK's layout rules,

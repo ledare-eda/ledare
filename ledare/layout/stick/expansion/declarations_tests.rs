@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the rows' declarations, on small diagrams of a block of the
 //! tests' own: a differential pair M1 and M2 on a tail M0, their loads M3
 //! and M4, two resistors R1 and R2, a capacitor C1, and instances of child

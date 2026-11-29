@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes cells to GDS, with the PDK's GDS layers.
 
 Only the framework writes files; layout generators make `Cell`s.

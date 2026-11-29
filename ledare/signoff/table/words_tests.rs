@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use rules_rust_proto::drc::PurposeSource;
 use signoff_table_rust_proto::ledare::signoff::table::{Failure, LeftOut};
 

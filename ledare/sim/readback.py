@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What ngspice simulated of Ledare's estimate of each finger's stress, read
 back from ngspice's own state, which is the estimate's guarantee: the
 netlister writes the scale on each extracted finger and the copies of the

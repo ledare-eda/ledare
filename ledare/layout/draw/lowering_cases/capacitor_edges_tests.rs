@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! capacitor_edges_test.py's tests (capacitor_edges.rs): routes keep edges
 //! on the descriptor's layers out from under MIM plates, as `finish`
 //! (draw_finishing's `checked`) and the lowering hold them, each plate

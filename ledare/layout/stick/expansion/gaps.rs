@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The gaps between a frame's bands that its symmetry statements keep each
 //! other's images (proposals/done/stick_blocks.md, "Correspondences"): a statement that turns the
 //! rows top to bottom (`mirror_y`, `half_turn`) and whose correspondence

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A tree's nets, as cell.py's `Nets` names them: the nets of the cells
 //! placed in the top, at every level, as the top names them, a placed
 //! block's port by the net that its instance joins it to, through the

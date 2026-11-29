@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The circuit that LVS compares a layout with: the schematic's, each
 //! module's netlist with the dummies that its cell reports added, and the
 //! MIM capacitors that its cell turns a quarter with their width and length

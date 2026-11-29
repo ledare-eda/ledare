@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A cell's records written in Rust (proposals/done/layout_in_rust.md, step 2;
 //! decisions/layout_library.md, the step-2 entry): `Geometry`'s fields
 //! after its drawing, the dummies, the statements and the rows' records

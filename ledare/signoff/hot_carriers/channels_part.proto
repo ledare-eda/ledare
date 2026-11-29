@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The hot carrier check's channels read in process, as a sweep reads them,
 // in the file that hot_carriers_program.py's `channels_file` gives its
 // program apart from the readings (`--channels`), and channels.rs's

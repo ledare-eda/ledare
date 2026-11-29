@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Built-in Ledare symbols (devices and port flags) and the `drawn` symbol
 //! builder/validator (proposals/done/schematic_geometry.md, "Parts" and "Symbols").
 //!

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The quantiles that bound a statistic of Monte Carlo samples at the
 //! confidence of every spec (decisions/specs.md, "A statistic of Monte Carlo
 //! samples is checked by its one-sided 95 % confidence bound, ..."): scipy's,

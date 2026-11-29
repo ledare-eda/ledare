@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Session ownership, complete populations, and unchanged symmetry comparisons."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The shortfalls of a check's report as the target's `known_violations`
 // keys them, nothing listed, which the tests' program writes of a report
 // for a sweep (`reading counts`, ledare/signoff/reading_tests/counts.rs),

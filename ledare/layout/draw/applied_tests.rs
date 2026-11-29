@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The program's cell writes over its cells file's `Geometry` message, by
 //! `CellWrites`' contract, in `apply`'s steps' order, the first that fails
 //! stopping the rest (moved from apply_tests.rs with the writes); and the

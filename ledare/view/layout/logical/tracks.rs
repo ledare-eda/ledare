@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 4: horizontal track/lane discovery, row-owned track assignment, and
 //! per-frame logical Y stack ordering.
 

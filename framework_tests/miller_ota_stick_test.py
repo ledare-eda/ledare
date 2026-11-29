@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the Miller
 OTA (blocks/miller_ota), which draws from its own diagram, miller_ota.stk:
 the counterparts on Stick of what its pictures' test held

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The readings of the checks that read the electromigration check's pool,
 each check's what it reads of the pool and of the block's spec
 (readings.proto's `PoolReadings`, readings.py), and the program of a

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_order_pin.stk with `b_left` on m4, the strap on m3: the strap's pieces order its via and
     the pin, its stops, which take no order of their own.

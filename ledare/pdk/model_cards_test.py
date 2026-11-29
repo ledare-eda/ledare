@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests model_cards.py: the PDKs' model text as the card reader reads it,
 what Ledare finds of each card's lines in their files, what it refuses as
 cards, and a card's words."""

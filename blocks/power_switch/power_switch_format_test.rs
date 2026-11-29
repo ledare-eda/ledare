@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The power switch's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against power_switch.proto's messages, the condition's,
@@ -162,7 +165,7 @@ fn a_supplys_wiring_is_held_by_a_drop() {
     assert_eq!(
         refused,
         [
-            "power_switch.spec:58:29: supply_current_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in A"
+            "power_switch.spec:61:29: supply_current_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in A"
         ]
     );
 }
@@ -175,8 +178,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(\"sleep\", [\"VSLEEP.x\", \"DUT.sleep\"]),",
         ),
         [
-            "power_switch.bench:12:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",
-            "power_switch.bench:20:9: wire for net `sleep` names `VSLEEP.x`, but `VSLEEP` has no pin `x` (its pins are `p`, `n`)",
+            "power_switch.bench:15:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",
+            "power_switch.bench:23:9: wire for net `sleep` names `VSLEEP.x`, but `VSLEEP` has no pin `x` (its pins are `p`, `n`)",
         ]
     );
 }

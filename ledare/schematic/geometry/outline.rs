@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Outline symbols (`box`, `triangle`, `trapezoid`) and the default port-based
 //! box symbol (proposals/done/schematic_geometry.md, "Symbols").
 

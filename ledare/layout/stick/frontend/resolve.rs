@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `resolve`: a document in one variant, its references resolved to the
 //! definitions that exist there and its formulas to their values, checked
 //! against the variant's schematic and PDK (stick_format.md, "Each variant

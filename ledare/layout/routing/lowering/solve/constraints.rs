@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's relations (`Constraints`): the differences `b >= a +
 //! distance` rounded to the grid, the pinned variables solved as the
 //! origin, the rows of reflections, sums, choices and transient rows, the

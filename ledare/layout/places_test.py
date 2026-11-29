@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests places.py: the places of a drawn pair's fingers, plain and as a
 quad, an extracted netlist's devices found in the drawn channels, one
 to one, or the errors that say why not, the dummies that a cell reports,

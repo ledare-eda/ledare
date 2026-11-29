@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::python_numbers::{Num, builtin_sum, in_words, three_digits};
 use super::*;
 

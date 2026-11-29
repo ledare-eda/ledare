@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the voltage check's program (voltages_report.rs) on its reports of
 Ledare's own fixtures, which the build writes (voltages_fixtures.py), of
 what Python that stays holds: of the use's highest supply against each

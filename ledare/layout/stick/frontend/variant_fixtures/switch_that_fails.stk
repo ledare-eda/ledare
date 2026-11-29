@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 gf180 = pdk() == "gf180mcuD"
 even = p().count // (p().count - 2) == 1
 

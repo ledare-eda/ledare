@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The transistor's sweep, as `bazel run
 //ledare/tests/transient_figures_test:kicked_sweep` runs it, from the file of
 arguments that its target writes: a schematic_only sweep, which simulates

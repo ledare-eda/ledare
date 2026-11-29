@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A row of capacitor units drawn (`capacitor_units`, docs/layout.md, "Rows
 //! of capacitor units"): at each place of its pattern, one unit of a
 //! capacitor of the schematic as `passives::capacitor_unit` draws it, a

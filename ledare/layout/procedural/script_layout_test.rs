@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `script_layout` on a fixture that places its rows and routes them,
 //! which writes every output and exits 0; on one that fails, which writes nothing, prints
 //! its error at its place on stdout and exits 1, a gap past what the rows'

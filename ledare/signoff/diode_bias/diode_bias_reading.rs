@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The diode bias test's verdict on its check's report, from the report alone
 //! (diode_bias_reading.py; proposals/done/layout_in_rust.md, step 16i): its
 //! target's opt-out (`judge`, through `pool_reading`), what kept the check

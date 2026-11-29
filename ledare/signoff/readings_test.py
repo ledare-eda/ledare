@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests readings.py and pool_readings.py: a block's readings, as the
 readings action writes them of its pool and a sweep reads them in process,
 the same bytes, round-tripped through their file with the report that a

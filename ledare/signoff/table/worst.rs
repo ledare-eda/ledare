@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A line's worst ratio and the items at it, as table.py finds and writes
 //! them (`_worst`, `Worst`, `_at_worst`): the most of the items' ratios to
 //! two significant figures, every item at it, those over their figures

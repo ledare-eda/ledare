@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `finish`'s records (proposals/done/layout_in_rust.md, step 6d-3), each of
 //! `_Finishing`'s steps once every check has passed, in `finish_order`'s
 //! order: what the cell records of the layout, in its `Geometry`, as

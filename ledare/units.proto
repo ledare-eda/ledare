@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Exact sizes for files that humans write, such as block parameters: a
 // length in whole nanometers and an exact fraction of sizes, which layout
 // code reads. Every other figure, one that a spec compares or a block is

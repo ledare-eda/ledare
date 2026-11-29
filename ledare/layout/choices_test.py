@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The records of a lowering's report of its choices (choices.py): a
 report's way of each via's cuts, by via (`Choices.ways`)."""
 

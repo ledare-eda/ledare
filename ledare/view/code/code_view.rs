@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The syntax-highlighted code view CLI: writes a source file as a
 //! self-contained HTML page, or with `--fragment` the view alone
 //! (`code_view::USAGE`).

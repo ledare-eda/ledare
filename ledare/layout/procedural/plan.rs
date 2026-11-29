@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The plan of a script's subcells (stick_format.md, "Subcells";
 //! procedural_layouts.md, "Subcells"; decisions/routing.md, "A subcell's
 //! part is a cut of its block's circuit, ..."): the call tree, each

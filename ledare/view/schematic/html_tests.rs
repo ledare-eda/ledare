@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for [`crate::html`].
 
 use super::{ALPINE, Heading, default_id, fragment, json, page, valid_id};

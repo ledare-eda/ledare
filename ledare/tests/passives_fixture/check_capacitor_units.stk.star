@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two units of capacitor C with legs down over a vss substrate tie."""
 
 plate = "m4" if pdk() == "gf180mcuD" else "m3"

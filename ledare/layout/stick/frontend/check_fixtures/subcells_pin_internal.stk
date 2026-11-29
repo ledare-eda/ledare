@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell that pins a net inside the block, tail, which crosses its cut: M1 and M2, which it
     doesn't own, join it, and the block's `t_tail` joins its pin.

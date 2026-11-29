@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate `expanded_text`: an [`Expanded`] as text, one line for each
 //! node, segment, access, order, correspondence and its pairs, spacing,
 //! width, same metal, within, statement, pin's place, layers left open and

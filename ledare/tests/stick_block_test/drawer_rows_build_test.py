@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows that the block's drawer places in a test's process
 (diagram_drawer.py's `placed_rows`, the rows' extension), drawn through the
 block's own reference at each variant's parameters, are the build's own:

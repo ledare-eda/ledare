@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Scopes and local exceptions of explicit mirror electrical intents."""
 
 from __future__ import annotations

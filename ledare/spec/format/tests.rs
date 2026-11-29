@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The reader's and the checker's tests, on a buffer of the tests' own
 //! (format_test.proto), the descriptions of the library's types that its
 //! bench instantiates, and a type of the tests' own. Each refusal is held to

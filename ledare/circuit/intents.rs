@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What validation reads of a module's intents: circuit/intents.py's
 //! `classified_nets`, `carrying`, `complements` and `ratio`, and whether a
 //! number names one of `GEOMETRY`'s or `ELECTRICAL`'s properties, whose

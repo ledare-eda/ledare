@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The frames' cases on Stick (fixture_goldens.py, frames.py), frames side
 by side, at the gaps between them that the lowering derives, at stated
 least gaps and at pinned ones, and the two pairs, each mirrored about its

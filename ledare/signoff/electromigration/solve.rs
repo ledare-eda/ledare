@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A piece of a net's network with an exit's nodes at 0 V, its unknowns'
 //! conductance matrix assembled and factored by sign-off's sparse crate
 //! (`sparse`, 16a's LU, as SuperLU pivots), as solving.py's `factor` factored it

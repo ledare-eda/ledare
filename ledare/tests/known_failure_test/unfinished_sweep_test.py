@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The unfinished block's sweep, as `bazel run
 //ledare/tests/known_failure_test:unfinished_sweep` runs it, from the file
 of arguments that its target writes, and its layout drawn in a tool's

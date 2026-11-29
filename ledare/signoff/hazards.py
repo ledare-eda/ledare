@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The hazards of a PDK's catalogue (`Signoff` in
 ledare/pdk/signoff.proto),
 found from the catalogue's descriptor by the crate `signoff_hazards`

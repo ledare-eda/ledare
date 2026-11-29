@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The strips of a PDK's resistors and the plates of its MIM capacitors
 //! among a cell's shapes, as the descriptor's layout rules draw them, which
 //! passive_shapes.py calls through ledare.layout._core

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Planning the rows: the transistor rows' finger
 //! groups, which way they are turned, and the tap rows' kinds ([`plan`]).
 //!

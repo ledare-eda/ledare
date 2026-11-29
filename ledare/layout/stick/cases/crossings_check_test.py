@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crossings' cases on Stick (fixture_goldens.py, crossings.py), blocks
 whose nets cross the axis on four tracks of their own, with free ends, three
 of them at the tests' tap distance, on a PDK: each read and drawn from its

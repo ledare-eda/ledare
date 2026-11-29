@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/circuit/circuit.proto
 # proto-message: ledare.Package
 # The block that every fixture's diagram is of, on gf180mcuD, which copies

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The pairs of two sets of rectangles that come within a reach of each
 //! other, found by a sweep in x over their boxes with the boxes' extents in
 //! y held in an interval structure (`Active`), so that the work is bounded

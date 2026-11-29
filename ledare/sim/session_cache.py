@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Solver sessions' results that a sweep's variants share.
 
 A sweep's variants simulate many sessions alike: a DC state's currents, an

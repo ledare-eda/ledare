@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The comments that identify an extracted netlist and locate its devices,
 //! as extracted_marks.py writes and reads them: the GDS's hash, the problem
 //! with its names, each transistor's point and the block's own fill.

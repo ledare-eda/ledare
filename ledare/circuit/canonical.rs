@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The canonical form and the content hashes of circuits: canonical.py.
 //!
 //! A canonical package has every unordered repeated field sorted, so that

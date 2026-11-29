@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A PDK that holds no figure for a matched device's cuts, for Ledare's tests.
 
 `unheld` gives a copy of a PDK whose descriptor answers the matched cuts as

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' placement on messages, `place(PlaceRequest) -> PlaceResult`
 //! (rows/placement.proto), which ledare.layout.rows._placement's
 //! `place` calls and the Stick front end may call as it is: the request

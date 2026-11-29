@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The routing IR as data (graph.py): the named straight-segment graph that
 // pictures, stick diagrams and procedural layouts write and the lowering
 // binds to the placed geometry (docs/proposals/done/lowering.md, "The

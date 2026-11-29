@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Capacitor array of a SAR ADC's DAC
 
 The binary-weighted capacitor array of a charge-redistribution DAC, as in a SAR

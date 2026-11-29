@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a stick diagram's lowering chose, in the diagram's names, as the
 //! drawing step writes it beside the cell (`--choices`;
 //! proposals/done/layout_in_rust.md, step 6d-4c): diagram_choices.py's

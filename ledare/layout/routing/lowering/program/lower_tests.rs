@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The program's command line, its exit statuses and its writes: a wrong
 //! command line (2), a limit that isn't one among them, and help (0); the
 //! limits that it lowers at, which every result names, a build's where no

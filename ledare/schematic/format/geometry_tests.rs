@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for geometry `.schi` reading, formatting, symbols, `declare`,
 //! `declare_with_scene`, `shift`, and `places`
 //! (proposals/done/schematic_geometry.md, Steps 3 & 6).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! DRC's line and the decked hazards' lines, on table_test.py's cases of
 //! them (LinesTest's of DRC, its listing and its verdict by key), on
 //! sky130A's answers of the table's set, as table_test.py's `_drc` builds

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Exhaustive tests for every refusal in "What is refused" and every style
 //! note in "Style notes" (proposals/done/schematic_geometry.md, lines 569–655).
 

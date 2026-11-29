@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The parent of a precise pair, X1, whose pins it passes through, and which it crosses with two
     nets of its own, a and n, on m4, which X1 leaves open, from its bottom edge to its top: n stands

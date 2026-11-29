@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The procedural layout of the parent of a precise pair, as over_precise.stk draws it.
 
 X1, `precise`, in a row of cells, its pins passed through as the block's,

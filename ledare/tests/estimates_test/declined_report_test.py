@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The report of the resistor that declines Ledare's estimate of its
 mismatch (`resistor_declined` in BUILD.bazel), as its check's action wrote
 it: its samples leave the resistor's units at their nominal values, so

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Merges a stage's plan and makes its solver sessions.
 //!
 //! A sky130A session is almost all loading the models, about 1 s of CPU,

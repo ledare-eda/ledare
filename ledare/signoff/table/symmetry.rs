@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry test's two lines, as table.py writes them
 //! (`symmetry_lines`, `_symmetry_line`, `_drops_line`, `_drops`,
 //! `_units_rest`): Symmetry, the parasitics of the mirrored pairs' nets

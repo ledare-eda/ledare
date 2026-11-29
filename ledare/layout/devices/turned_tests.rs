@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! turned.py's functions on a library of a leaf (two plates, one of them
 //! twice, which it turns one of, and a shape of another layer), a cell that
 //! places it turned -90 and 450, mirrored, a cell that no library holds and

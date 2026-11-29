@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The shortfalls of a check's report that a sweep counts (`reading
 //! counts`; proposals/done/layout_in_rust.md, Decided 18), as the target's
 //! `known_violations` keys them, nothing listed, an entry each that the

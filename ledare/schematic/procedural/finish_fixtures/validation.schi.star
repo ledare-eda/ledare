@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A matched group of a capacitor and a child's instance, and a net sensitive that is a supply: validation's problems, at no place."""
 
 ports([inout("a"), inout("b"), supply("vdd"), ground("vss")])

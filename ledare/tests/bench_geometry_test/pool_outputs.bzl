@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Test-only helper rule exposing `SimulationsInfo.manifest` and `RunnerPoolInfo.block_under_test`."""
 
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo")

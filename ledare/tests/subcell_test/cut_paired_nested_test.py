@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What `cut_paired_nested`'s build drew, on each PDK, holds of a pair's axis
 across two levels of cuts (stick_format.md, "Its depth"; proposals/
 stick_hierarchy.md, "Symmetry across a cut"):

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that DRC and LVS find what they should, on each PDK.
 
 Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation>

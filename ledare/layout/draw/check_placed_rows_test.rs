@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `check_placed_rows` on real placed gf180mcuD fixtures (a ringed
 //! butted NMOS row with dummies, a pair marked `"/"` not to share diffusion,
 //! and ringed NMOS/PMOS rows in side-by-side frames, all placed through

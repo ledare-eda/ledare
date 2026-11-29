@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the expansion's tests share: the rows of a diagram's variant placed
 //! by the rows' crate, as the layout places step 1's declarations
 //! (proposals/done/stick_blocks.md, "Where the tests go"), with the children's

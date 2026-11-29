@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared constants and interpolation helpers for the layout viewer.
 
 export { COMPACT_WIDTH } from "../../common/js/viewport.mjs";

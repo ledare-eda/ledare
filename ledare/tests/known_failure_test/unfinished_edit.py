@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The unfinished block's edit of what its stick diagram drew, unfinished.stk
 (`layout_edit` of `ledare_block`): the shapes that break a rule on purpose
 and that no diagram draws, as every width that a diagram states is the

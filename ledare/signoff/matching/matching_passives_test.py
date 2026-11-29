@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the matching check's rules on groups of resistors and of MIM
 capacitors (the crate `matching_measures`' passives.rs, and its rules that
 read places alone, through the check's program, matching_program.py): for each rule, strips or plates drawn with shapes that

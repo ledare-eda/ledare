@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for `//ledare/layout/routing/lowering:lower_proxy`: pass-through
 //! forwarding, `Request.completion` rewriting on all four `LoweringRequest`
 //! kinds, `--rename=reversed` rewriting and `draw`-contract unmapping (mapping

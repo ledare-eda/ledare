@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of requests_test.py's `StatedBackTest`: what a lowering
 //! reported of its open choices, stated back as request_checks.py's
 //! `stated_back` states it, draws the same. The statements and gaps that

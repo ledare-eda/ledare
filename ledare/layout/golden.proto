@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Golden files: hashes of what layout code draws, so that a change to it
 // that should draw the same (a refactor, a port) can be shown to, and one
 // that draws something else shows which layouts changed.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Zoom and pan controller for the interactive schematic view: the drawing in
 // a frame that scrolls natively, so that a trackpad's pan keeps its inertia
 // and stops at the drawing's edges, as the layout view's scroller does; at its

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The gates that a statement of the same metal reads of a cell's drawings
 (`drawn_gates`), which //ledare/tests/script_layout_test:subcells_test
 holds a subcell's gates to; and, re-exported, the statements and the pure

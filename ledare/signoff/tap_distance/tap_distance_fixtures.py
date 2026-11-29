@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tap distance's fixtures (fixture_files.py), the cells that its tests
 read: an inverter drawn on both PDKs, read on their rules and on rules at
 another tap distance.

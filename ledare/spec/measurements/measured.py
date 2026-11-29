@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A type's instance measured (and shown) by its program on a fixture of a
 test's own: planned, simulated by the solver with a PDK's models, of a
 search advanced stage by stage, extracted, and optionally shown, each call

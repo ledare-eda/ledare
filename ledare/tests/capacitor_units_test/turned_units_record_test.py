@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks that cells drawn from rows of capacitor units record their
 quarter-turned capacitors (`Cell.turned`) with their turned top plates, and
 leave unturned capacitors unrecorded:

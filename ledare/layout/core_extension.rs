@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.layout._core`: the layout's geometric core, as the rows' port
 //! moves it to Rust (proposals/done/rows_in_rust.md, "The extension"): the
 //! rules, the spacing, the devices' drawing, the tap distance and the rows'

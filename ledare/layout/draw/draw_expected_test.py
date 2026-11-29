@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """draw_expected.py, draw_test's recorded expectations of the drawing
 program: what a run's words are written as, how a test's runs that differ
 from the golden file, or that it lacks, fail it, naming the commands that

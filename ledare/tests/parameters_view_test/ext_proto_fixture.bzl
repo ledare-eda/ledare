@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Local external-repository fixture with generated `.proto` sources (both
 unprefixed and `strip_import_prefix`) for testing `_parameters_view`'s
 cross-repository proto import path derivation."""

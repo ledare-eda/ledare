@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes the views of scenes alone of one part of every kind that the
 //! renderer draws, each device's symbol and a child block's box, and of a
 //! module with rails, whose MOSFETs' and resistor's bulk is implicit, of

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two RCs in a chain, X1's b driving X2's a through n, each a block: a
 parent's tracks over blocks with capacitors. Its layout is its stick diagram,
 two_rc.stk."""

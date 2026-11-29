@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of what the checks that read the electromigration check's pool
 beside it share of how they measure (pool_measuring.py), on one check's
 report: what the spec declares, and why a check has nothing to measure.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The report of a statistic of resistors alone on gf180mcuD, as its check's
 action wrote it: its samples spread by Ledare's estimate of the resistor's
 mismatch, which the PDK's models don't draw, or by the block's own figure

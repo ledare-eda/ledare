@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The records that a row of cells keeps of the blocks that it places, for
 //! the lowering that routes over them (placed.proto's `Rows.matched_groups`
 //! and `Rows.placed_channels`; decisions/routing.md, "A row of cells

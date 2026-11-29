@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's `round` of a float to a number of decimal places, positive or
 //! negative, as table.py's `ratio` rounds a ratio (`round(value, n)`), by
 //! the rules of CPython 3.12's `float.__round__` (Objects/floatobject.c,

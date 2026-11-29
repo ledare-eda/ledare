@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Where `diode_row`'s build drew its pins, on each PDK, which its script
 states: bias on m3, the run that rises from the via on the diode's contact
 to the cell's top edge, over the diode's diffusion, its contact; and vss on

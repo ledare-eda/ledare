@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Declares each of the front end's declare fixtures
 //! (declare_fixtures/*.schi) in its variant, format_test.proto's parameters
 //! of declare_fixtures/parameters.txtpb or the fixture's own beside it, and

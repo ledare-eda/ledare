@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! notch_test.py's tests (notch.rs): the fill closes the notches beside the
 //! m2 run between two near pads, and `finish` names the notches that
 //! nothing fills.

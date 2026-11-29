@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # The lowering
 
 The lowering sizes and places a chosen routing construction, the routing IR, on

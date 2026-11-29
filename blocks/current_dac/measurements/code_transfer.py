@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """CodeTransfer, the current DAC's own measurement type: a current-steering
 DAC's code transfer, a testbench each code, its endpoint DNL and INL, its
 gain error and offset, and each code's current and reference input voltage.

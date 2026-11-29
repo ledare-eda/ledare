@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's procedural layout host steps run in a tool's or a test's process
 (proposals/done/procedural_layouts.md, step 4; decisions/routing.md, "A
 block's procedural layout is drawn by two build actions, ..." and "A tool

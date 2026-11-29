@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the schema, of the diagnostics, and of formulas read, typed,
 //! evaluated and printed through the crate's API alone, on
 //! formulas_test.proto's parameters. Stick's front end's tests and fixtures

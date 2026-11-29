@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Unit tests of listing.bzl: what loading a BUILD file fails on for
 `unsimulated`, `declined_estimates`, `estimate_overrides`, and
 `transient_figures`, and the lines that their actions, tests and tables read."""

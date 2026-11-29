@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The code view's HTML, written with `maud` and [`view_common::html`]: one
 //! self-contained Declarative Shadow DOM fragment (combining shared
 //! [`view_common::html::CHROME_CSS`] with `code_view.css`) and a standalone

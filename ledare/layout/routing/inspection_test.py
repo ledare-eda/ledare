@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Geometry evidence is union-aware, scoped, intent-selected and nonmutating."""
 
 import unittest

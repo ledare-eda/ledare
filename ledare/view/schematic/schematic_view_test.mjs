@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Node tests of the schematic view's bundled script (`js/*.mjs`) with Alpine
 // in jsdom, on the views that the build writes of the fixture
 // ledare/tests/schematic_view_test: the panel mounts once whether Alpine

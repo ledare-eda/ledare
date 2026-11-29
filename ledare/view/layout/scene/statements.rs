@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 6: statements, constraints, correspondences, lowering choices, and
 //! summary statistics, plus source-line lookup helpers.
 

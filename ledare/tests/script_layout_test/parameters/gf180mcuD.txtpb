@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/tests/script_layout_test/drawn.proto
 # proto-message: ledare.tests.script_layout_test.DrawnParameters
 

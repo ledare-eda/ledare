@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Current mirror
 
 A simple NMOS current mirror: a diode-connected input transistor and an output

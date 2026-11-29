@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Native CLI for merging and validating compiled binary parameter and
 //! requirement protos (`.binpb`), inline JSON `--values`, variants, and child
 //! block parameters into a deterministic `.binpb` output.

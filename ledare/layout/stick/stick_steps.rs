@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `stick_steps`, the program of a stick diagram's declarations and
 //! expansion steps, which the build's actions run in the place of
 //! stick_layout.py's since step 8c-2 of proposals/done/layout_in_rust.md: on the

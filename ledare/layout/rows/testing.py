@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Fixtures for the tests of the rows' placement: the PDKs they draw on and
 their rules (`tech`, and `varied` for rules of one's own); schematics'
 MOSFETs as layouts get them (`devices`), with pictures of them, gathered

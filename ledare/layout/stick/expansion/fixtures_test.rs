@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Expands each of Ledare's expansion fixtures (fixtures/*.stk) in its
 //! variant on gf180mcuD, or on the PDK that `--pdk-name` names, whose
 //! descriptor `--pdk` gives, on its rows as the rows' crate places step 1's

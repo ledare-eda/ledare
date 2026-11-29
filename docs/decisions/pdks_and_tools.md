@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: PDKs and tools
 
 Which PDKs, where they come from and how they are checked, what their corners
@@ -1928,6 +1933,20 @@ Formatting exclusions do not exempt links. *Rejected:* regular expressions over
 Markdown (misread code, references and nested markup); network checks (external
 availability cannot define a build's result); a Git scan inside the action
 (unavailable on remote workers).
+
+**First-party source and Markdown files carry Lumiary AB's SPDX notices, applied
+and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
+[Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
+`ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
+[`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the
+source formats and exceptions for upstream material, generated snapshots and
+line-sensitive fixtures. A textproto's two schema lines follow its SPDX notice
+where present. `//:format` runs HawkEye after the language formatters.
+`//:format.check` and `//tools/lint:spdx_headers` use the same policy. The lint
+action reads source inputs across package boundaries, including files no build
+target uses. Building HawkEye with Cargo would duplicate the binaries the
+upstream release already supplies for the supported hosts. A check for SPDX
+identifiers alone would miss incorrect owners and comment styles.
 
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses

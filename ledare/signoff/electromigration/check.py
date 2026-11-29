@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The electromigration check of a target, as its report action measures
 it (`measure_target`): its Rust program (electromigration_report.rs, of the
 crate `signoff_electromigration`'s check.rs), run as a process on the files

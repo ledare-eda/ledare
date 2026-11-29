@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds the expectation core's statistics of Monte Carlo samples to numpy's
 and scipy's, as spec.py computed them before the crate did
 (ledare/spec/statistics.rs, quantiles.rs): `sigma` and `mean` bit for bit,

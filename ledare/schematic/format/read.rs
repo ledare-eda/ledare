@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reading: a `.schi` file's text to its [`Document`], or its diagnostics
 //! (proposals/done/schematic_format.md, "The format"; "The front end", its first
 //! two steps; proposals/done/schematic_geometry.md). Ruff's syntax tree stays in

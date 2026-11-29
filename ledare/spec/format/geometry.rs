@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Geometry fixtures: bridging `.bench` [`Fixture`]s to `schematic_geometry`
 //! for connectivity resolution, full scene construction (`bench_scenes`),
 //! placement inspection (`bench_places`), coordinate shifting (`bench_shift`),

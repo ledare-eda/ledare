@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The matching check's program as a sweep and a test measure a cell with
 it: `report`, the check's report, which its Rust program
 (matching_report.rs, of the crate `matching_check`, report.rs), the

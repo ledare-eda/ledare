@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for the expansion cases moved to Rust in MR E1
 //! (`proposals/done/layout_in_rust.md`, step 17):
 //!
@@ -373,7 +376,7 @@ fn rows_placed_again_keep_their_meets() {
                 "arrays",
                 Some(Half::LEFT),
                 "topp",
-                Some("meets.stk:16"),
+                Some("meets.stk:19"),
             ),
             (
                 "comparator",
@@ -381,7 +384,7 @@ fn rows_placed_again_keep_their_meets() {
                 "arrays",
                 Some(Half::RIGHT),
                 "topn",
-                Some("meets.stk:17"),
+                Some("meets.stk:20"),
             ),
         ]
     );

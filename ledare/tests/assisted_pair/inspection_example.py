@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Write the assisted pair's layout, as its build drew it (assisted_pair.stk),
 and the inspection's reports of its nets ina and outa against their mates
 across the pair's axis, x = 0, on m1, m2 and via1.

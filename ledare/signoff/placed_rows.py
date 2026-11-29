@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows and finished sign-off test diagrams run through Stick's and the
 drawing program's Rust binaries (`stick_declarations`, `place_rows`,
 `stick_expand`, `draw`, `finish_placed`), built on the shared

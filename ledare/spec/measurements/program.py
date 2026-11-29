@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A measurement type's program: it serves calls on instances of its type.
 
 A type's module ends with

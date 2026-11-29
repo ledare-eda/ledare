@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What Python holds that the voltage check's crate copies, as the build
 // writes it of Python (voltages_constants.py), which a Rust test holds the
 // crate's constants to (voltages_fixtures_test.rs), so that an edit of

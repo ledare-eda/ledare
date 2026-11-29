@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the check of what ngspice simulated of Ledare's estimate of each
 finger's stress (ledare/sim/readback.py) on instances as ngspice had them:
 records that a listing of every BSIM4 instance read from ngspice's state, in

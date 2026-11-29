@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `draw_finishing`, `draw_lowering::state_of`, `rows_placing`,
 //! `stated_parameters`, and `statements` across:
 //!

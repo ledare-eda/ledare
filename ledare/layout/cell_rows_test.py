@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests Ledare's shared chain (`//ledare/tests/chain_fixture`), whose stages
 are a row of cells joined by tracks over them. The domain cell-row placement,
 widening, lowering, MIM, and refusal tests live in

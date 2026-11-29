@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! connectivity.py's checks on sky130A's rules, each answer the words that
 //! the Python gave on the same shapes before its port, with its index's
 //! candidates sorted, the order that the crate states; connectivity_test.py

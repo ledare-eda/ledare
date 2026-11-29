@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The resistors' schematics, resistor rows among native rows
 (resistors_pair.stk, resistors_chain.stk, resistors_between.stk), moved
 from the pictures' resistor_cases.py by the same names, so that the cells

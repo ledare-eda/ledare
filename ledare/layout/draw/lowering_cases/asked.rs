@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests that a case sends the lowering's program, in their order:
 //! each that the case sends itself (`Asked::ask`), and each that a
 //! production function of the drawing sends while the case runs it

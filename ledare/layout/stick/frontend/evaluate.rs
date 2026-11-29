@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each variant's values: its switches, and every formula's value
 //! (stick_format.md, "Formulas", and "Each variant checks", its formulas).
 //!

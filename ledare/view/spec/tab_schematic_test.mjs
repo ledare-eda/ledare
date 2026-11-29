@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Schematic tab: the operating point, the device table, the noise
 // shares, a device's saturation in words.
 // Of js/tab_schematic.mjs, in jsdom (testing.mjs).

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a spec check's program builds of its block and records of it,
 beside its spec's tests: the block under test with the places of its
 fingers and the scale of Ledare's estimate of each finger's stress

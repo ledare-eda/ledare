@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The messages that the crate's tests read: fields of each kind, their
 // defaults, and fields required by their own features.
 

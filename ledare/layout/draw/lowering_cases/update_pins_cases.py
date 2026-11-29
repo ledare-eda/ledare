@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Regenerates `ledare/layout/routing/testdata/pins_cases.txtpb` end to end:
 runs `:pins_cases_choices` to collect the reported `Choices` of the
 lowerings that the `StatedBackTest` cases state back, the five Stick

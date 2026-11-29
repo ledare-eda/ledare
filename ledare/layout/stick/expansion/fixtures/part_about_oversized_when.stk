@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     part_about_oversized.stk's `about` on a `half_turn` over a track whose wires exist only where
     `count` is 3: in the fixture's variant, where it is 2, the statement compares no point, and its

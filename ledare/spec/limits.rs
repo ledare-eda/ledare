@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A limit (`ledare.Limit`) made from its bounds, a value's margins at it,
 //! and which of a statistic's bounds it checks (decisions/specs.md, "A
 //! margin is the signed distance from the value to the bound that applies,

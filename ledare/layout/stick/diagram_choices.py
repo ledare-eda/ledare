@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The words of what a stick diagram's lowering chose (choices.proto's
 `DiagramChoices`; proposals/done/stick_blocks.md, 6e), which the drawing
 program reports beside the cell (draw/choices.rs, `reported`): what a side

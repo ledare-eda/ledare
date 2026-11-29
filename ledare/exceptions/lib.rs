@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Validation, item-form checks, and extraction for block exceptions files.
 //!
 //! A block's exceptions file (`ledare.Exceptions` in `ledare/exceptions.proto`)

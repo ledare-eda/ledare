@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared KLayout-accurate GDS Canvas 2D renderer, decoder, and SVG layer
 // swatch builder, imported by Ledare's unified layout viewer and bundled
 // into its inline IIFE by esbuild.

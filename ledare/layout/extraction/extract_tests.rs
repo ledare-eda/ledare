@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The extraction's steps held to extraction.py's, floating.py's and
 //! eda.py's on texts of Magic's files, each answer worked from the Python.
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What every case on Stick hands the lowering goes to its message and back
 (fixture_goldens.py's families, on each case's PDKs), as the leg "on every
 fixture" of five tests held the pictures' fixtures (stick_blocks.md, 7f):

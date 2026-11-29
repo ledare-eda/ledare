@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The tail and its tap drawn apart, as the subcell `tail`, which the block's own layout places
     alone in a row of cells: its gate's, its drain's and its source's nets are its pins, at columns.

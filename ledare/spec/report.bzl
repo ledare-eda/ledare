@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A spec check's reports: build actions that check a block against its spec.
 
 The runner writes each shard's (ledare/spec/runner, `spec_runner report`),

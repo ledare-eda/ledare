@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """pinning_test's inverter (`inverter_case.ROUTING`): MP above MN between vdd
 and vss taps, a and y pinned at the top edge, vdd and vss full-height straps."""
 

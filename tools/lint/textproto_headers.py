@@ -1,6 +1,7 @@
-"""Require the proto file and message in the first two lines of a textproto."""
+"""Require the proto file and message at the start of a textproto."""
 
 import argparse
+import itertools
 import re
 import sys
 from collections.abc import Sequence
@@ -14,6 +15,15 @@ _PROTO_MESSAGE = re.compile(
 
 def problems(header: Sequence[str]) -> list[tuple[int, str]]:
     """Return malformed or missing header lines, with their expected form."""
+    offset = 0
+    if (
+        len(header) >= 3
+        and header[0].startswith("# SPDX-FileCopyrightText: ")
+        and header[1].startswith("# SPDX-License-Identifier: ")
+        and header[2] == ""
+    ):
+        offset = 3
+        header = header[offset:]
     first = _PROTO_FILE.fullmatch(header[0]) if header else None
     issues = []
     if (
@@ -21,9 +31,9 @@ def problems(header: Sequence[str]) -> list[tuple[int, str]]:
         or PurePosixPath(first[1]).is_absolute()
         or ".." in PurePosixPath(first[1]).parts
     ):
-        issues.append((1, "# proto-file: path/from/repository/root.proto"))
+        issues.append((offset + 1, "# proto-file: path/from/repository/root.proto"))
     if len(header) < 2 or _PROTO_MESSAGE.fullmatch(header[1]) is None:
-        issues.append((2, "# proto-message: package.Message"))
+        issues.append((offset + 2, "# proto-message: package.Message"))
     return issues
 
 
@@ -36,7 +46,7 @@ def main(argv: Sequence[str]) -> int:
     errors = []
     for path in args.files:
         with path.open() as source:
-            header = [source.readline().rstrip("\r\n") for _ in range(2)]
+            header = [line.rstrip("\r\n") for line in itertools.islice(source, 5)]
         name = path.relative_to(args.source_root)
         errors.extend(
             f"{name}:{line}: expected {expected!r} at the top of the file"

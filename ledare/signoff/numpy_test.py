@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests numpy.rs, the crate `signoff_numpy`, against NumPy itself: its sum,
 maximum, max and argmax of seeded waveforms, its arithmetic of two values of many lengths, of values
 across decades, of zeros of either sign and of NaNs with payloads, each

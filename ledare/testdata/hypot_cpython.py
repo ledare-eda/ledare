@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes hypot_cpython.txt, CPython 3.12's `math.hypot` of random vectors to the
 bit, which `//ledare:portable_hypot_rust_test` and
 `//ledare/spec:hypot_cpython_test` hold `portable_hypot::hypot`

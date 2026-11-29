@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The native rows as the routing lowering reads them: what
 // routing/lowering/rows.py's `Rows` holds, which the rows' placement gives
 // (`Placed.rows`, rows/placement.proto) and the lowering's request imports,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A specimen of the notches that G13's end pads would leave beside more
 of their net (`relaxed_rules.end_pads`): two vias of one net at the
 ends of two narrow m1 lines whose pads would stand nearer each other than

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hazards of a PDK's catalogue (`Signoff` in ledare/pdk/signoff.proto),
 //! found from the catalogue's descriptor, not by a list of names, so that a
 //! hazard added to the catalogue reaches every reader at once, as hazards.py

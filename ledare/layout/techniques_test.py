@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests what stays of techniques.py, `drawn_gates`, which
 //ledare/tests/script_layout_test:subcells_test reads its gates with, and
 the rows' techniques as placed (`rows/testing`): butted taps and guard

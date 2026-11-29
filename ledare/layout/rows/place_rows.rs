@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Places the rows of a stick diagram in one variant of its block, Stick's
 //! rows step (proposals/done/procedural_layouts.md, "2c: Stick's rows step";
 //! decisions/routing.md, "A block's stick diagram is drawn by a

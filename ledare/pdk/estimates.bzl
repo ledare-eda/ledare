@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rules for Ledare's PDK estimates:
 
 - `estimates_listing_python`: `ESTIMATES` (ledare/listing.bzl) as generated

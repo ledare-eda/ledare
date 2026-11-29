@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Alpine component of the view's results pane: the selection's state,
 // which its markup binds (live.rs), and the functions that fill the panes
 // that are computation.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The keep-off of a placed block's matched gates, from the rows' records
 //! (placed.proto's `Rows.matched_groups` and `Rows.placed_channels`), on
 //! hand-built requests (decisions/routing.md, "The lowering keeps other

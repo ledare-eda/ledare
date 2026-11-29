@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The records of the blocks that rows of cells place (`rows/matched.rs`,
 //! `placed.proto`'s `Rows.matched_groups` and `Rows.placed_channels`), on
 //! `testdata/matched.txtpb`'s cells and `matched_circuit.txtpb`'s `host`,

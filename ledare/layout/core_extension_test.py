@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The layout's core in Rust, ledare.layout._core (core_extension.rs),
 imported as a layout's program would import it: values cross it both ways,
 and its errors are the caller's. tech_test.py and figures_test.py test what

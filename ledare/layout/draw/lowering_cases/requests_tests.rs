@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! requests_test.py's `RequestsTest` (requests.rs): where the solve moves
 //! the native rows, the first request's decision, built again field by
 //! field, draws through the drawing request, sent through its message and

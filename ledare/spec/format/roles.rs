@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The roles that the checker recognizes, and the elements of a fixture: in
 //! one place, as a type's parameters name its roles by these messages' full
 //! names (proposals/done/measurements.md, the user's decision 2), which the

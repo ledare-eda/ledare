@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off checks' program in Rust (proposals/done/layout_in_rust.md, step
 //! 15g6), which writes a layout's sign-off report as main.py, the Python
 //! program that step 15g6b deleted, wrote it, with

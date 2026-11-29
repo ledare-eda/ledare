@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The rate at which the inverter's, the buffer's and its second stage's
 activities cycle (their requirements' `rate`) is the SAR ADC's comparator
 clock, `comparator_clock_period` in blocks/cdac/requirements/sar_adc.bzl,

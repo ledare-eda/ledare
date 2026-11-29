@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Stick's expansion: what a stick diagram, checked in a variant by the front
 //! end (the crate `stick_frontend`, its
 //! [`Variant`](stick_frontend::Variant)), compiles into

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Renders every `<fixture>.scene.binpb` in `--scenes-dir` into `<fixture>.svg`
 //! and `<fixture>.png` in `--out-dir` (proposals/done/schematic_geometry.md,
 //! Step 7).

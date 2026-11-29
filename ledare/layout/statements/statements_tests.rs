@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The statements' checks as statements.py gives them: a statement of
 //! every kind, each refusal of `stated_problem` and its words, and the
 //! text of each kind, typed and as written of values that no record holds

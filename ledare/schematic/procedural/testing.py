@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """In-process `.schi.star` schematic builders for test fixtures and unit tests.
 
 `schematic_script` and `build_script` evaluate Starlark schematic scripts

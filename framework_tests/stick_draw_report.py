@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Draws one declared variant of a block from a stick diagram, as the
 harness draws it (stick_layouts.py, `draw`), and writes its draw report
 (ledare/layout/stick/search/draw_report.proto): how far it drew and what failed, the cell's

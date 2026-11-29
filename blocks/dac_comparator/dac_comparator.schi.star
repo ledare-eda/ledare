@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The capacitor DAC of a SAR ADC and the comparator that stands on it.
 
 The DAC is fully differential: two capacitor arrays (blocks/cdac), XP and

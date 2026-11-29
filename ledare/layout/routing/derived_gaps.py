@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """For tests that rows with derived gaps draw the cells that they draw
 stated (decisions/routing.md, "A gap between native rows is
 pinned, or at least a value, ..."): the gaps between a layout's rows as a

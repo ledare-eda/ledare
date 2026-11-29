@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A drawn schematic's front end, the crate `schematic_format`: it reads a
 //! `.schi` file — a block's ports, optional block symbol, placed parts,
 //! `wires`, `labels`, `intents`, and `requires` — into a [`Document`], and

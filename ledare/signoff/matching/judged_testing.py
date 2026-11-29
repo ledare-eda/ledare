@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The matching test's verdict of a report, as matching's tests read it:
 the tests' program run as a process (signoff/reading_tests/processes.py),
 its `matching` mode on the report and what the target lists, and its

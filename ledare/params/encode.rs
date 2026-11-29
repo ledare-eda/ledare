@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic protobuf binary serialization matching protobuf C++
 //! `SerializeToString(deterministic=True)` and `binary_proto`'s
 //! `CanonicalizeMaps`.

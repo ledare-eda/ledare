@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The same wiring's parts, as matching_wiring.py's tests held them: the
 //! nets that the members share, the contacts that several terminals enter
 //! by, a member's wiring per unit, regions joined, a unit's nodes joined by

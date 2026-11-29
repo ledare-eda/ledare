@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A PDK's answers to every hazard of the catalogue (`Signoff` in
 ledare/pdk/signoff.proto): its descriptor's, which every program that
 draws or simulates loads (`IN_DESCRIPTOR` in pdk.py), with its sign-off

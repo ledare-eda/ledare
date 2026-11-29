@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """DRC of the end pads that G13 draws with the same-net fill of the
 notches that they would leave (notch_fill_case.py)."""
 

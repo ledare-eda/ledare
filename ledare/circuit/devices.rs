@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The kinds of device, the facts of each that the Rust reads, a device's
 //! terminals and a device placed on its nets: devices.py's `Kind`, the
 //! three of `KINDS`' facts that the Rust reads, `which`, `terminals`, and

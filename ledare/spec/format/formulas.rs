@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A file's formulas (decisions/specs.md, "A bench or a spec binds formulas
 //! at its top, ..."; bench_format.md, "Formulas"): each converted or
 //! expanded once, in their order, which the checker types (check.rs) and the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Samples tab: a statistic's histogram, its marks and figures.
 // Of js/tab_samples.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

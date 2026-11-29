@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The lowering's results as records: the separations that its proof lacks
 (`Lack`, `Unproven`), what a request drew as plain values (`Drawn`), and the
 data that they carry: the arrays' rule's selection (`Clusters`), the shapes

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the part of a compiled estimate (`PdkEstimate`, estimates.proto)
 that a program reads, deterministically: the fields of `--keep`, without
 those of `--clear`. So that an edit of what the program doesn't read, as

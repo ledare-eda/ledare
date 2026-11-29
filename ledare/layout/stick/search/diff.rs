@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A unified diff of two texts, by a longest common subsequence of their
 //! lines, with three lines of context: the proposal's against the
 //! diagram's, which the designer reads before accepting it.

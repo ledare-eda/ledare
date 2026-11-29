@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A script's intents expanded, as the Python finish expanded them, its
 //! `_intents` and `_preset`, which the circuit parity test keeps
 //! (ledare/circuit/parity/parity.py's `_declared_intents` and `_preset`),

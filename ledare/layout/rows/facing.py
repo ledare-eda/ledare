@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Which shapes of frames of native rows side by side face each other, and
 the space that placement keeps between them across (`facing`): what the
 rows' placement reads to place a frame beside the frames before it

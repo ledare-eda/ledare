@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lines of what Ledare draws beyond the PDK's least, as table.py
 //! writes them (proposals/done/signoff_table_in_rust.md, MR 4): G13's check of
 //! the block's cells, a line of each kind of its findings, counted by what

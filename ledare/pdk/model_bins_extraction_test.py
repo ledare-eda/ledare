@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that the model bins' build step takes each MOSFET cell's bins as
 ngspice does, from model files of the tests' own, laid out as a PDK's
 root, which the models' tool copies as it copies a PDK's (models.py), and

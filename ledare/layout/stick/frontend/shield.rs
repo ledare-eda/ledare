@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A `shield`'s check of the written order (stick_format.md, "Each variant
 //! checks", "Shields"): at every height of each of the net's columns on m3
 //! or above, the nearest metal of its layer on each side that isn't the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a size variants' golden test drew in its process, which
 // block_golden.py's drawing half hands the Rust runner, block_golden.rs, to
 // compare with the golden file or write into it (`--entries`): each entry's

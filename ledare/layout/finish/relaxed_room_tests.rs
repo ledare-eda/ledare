@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The room's answers on gf180mcuD's and sky130A's rules, each the old
 //! relaxed_rules.py's on the same shapes before its port (scratch's
 //! generator ran it on these cases); relaxed_rules_test.py tests the passes

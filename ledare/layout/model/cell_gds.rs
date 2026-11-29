@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A layout's cells as a GDS file, from the cells' `Library` message
 //! (cell.proto), as ledare/layout/gds.py wrote them through gdstk, the same
 //! records in the same order, each number as gdstk made it, but the unions

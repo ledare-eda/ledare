@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The view's content as plain text, compact enough for an agent to read and
 //! answer from: each test with its conditions, measures and expectations,
 //! each expectation's limit and its value; the spec's hooks; each

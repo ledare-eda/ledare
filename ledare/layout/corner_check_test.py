@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """DRC of shapes of one net that meet at a corner (corner_cases.py), on
 each routing conductor of a PDK: the PDK's decks find, on each layer, the
 rules of the kinds that `connectivity.cornered` finds there, a width inside

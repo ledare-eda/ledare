@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The names that validation takes: validate.py's `_NAME`, `_MODULE` and
 //! `_NET` as `re.match` reads them, whose `$` matches at the end and before
 //! a final `\n` too, so that `"M1\n"` is a name. Their classes are ASCII.

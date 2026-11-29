@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Write-back: what a freed lowering chose of its tracks' heights, as track
 //! edits of the diagram's text (stick_format.md, "Editing tracks"), which
 //! `stick_frontend::edit` makes and checks, so that every proposal is a

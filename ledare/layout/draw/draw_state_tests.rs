@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The statements stated and the steps of finding one: as layout.py's list
 //! and its `in`, which compared each stated one in its order up to the
 //! first equal.

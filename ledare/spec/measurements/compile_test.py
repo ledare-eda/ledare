@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for the deck compiler (`ledare/spec/measurements/compile.py`):
 
 - Each call's `PlannedSimulation` is byte-identical across the process boundary

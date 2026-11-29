@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic SVG renderer for resolved schematic scenes (`schematic_svg`;
 //! proposals/done/schematic_geometry.md, "The SVG" and step 2).
 //!

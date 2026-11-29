@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A quantity at each time of a period, as voltages.py held it in a numpy
 //! array, and NumPy's rules of an operation on two of them: of the same
 //! length, or one of length 1 taken at every time, as NumPy broadcasts a

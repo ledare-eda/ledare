@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The page: one view with results or without, the checks before and
 // after layout, what the results rest on, two views on one page.
 // Of the page that html.rs writes, in jsdom (testing.mjs).

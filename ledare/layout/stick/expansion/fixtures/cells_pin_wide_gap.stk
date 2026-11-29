@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_pin_wide.stk with `up` held at most 1300 nm from `b_right`, which a free solve stands 1705
     nm from it: the bound moves the pin's point along the pin.

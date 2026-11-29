@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     `up` stands on X1's pin of bias alone, with no run, and `b_left`, on the same metal beside the
     row, runs from the strap that joins them to the top edge: the pin stands for `up` in their

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Limits, margins and the bound that a limit checks, as spec.py computed
 //! them: the cases that spec_test.py checked through `expect`, and those at
 //! the edges of IEEE's arithmetic that it doesn't reach.

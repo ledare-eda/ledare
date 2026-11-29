@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Every block's GDS, as drawn and as filled, read by ledare/layout/gds
 //! into its values and written from them is the same bytes, so that DRC,
 //! LVS, the fill and the extraction would read the same file from it as

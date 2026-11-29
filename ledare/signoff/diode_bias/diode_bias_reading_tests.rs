@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The diode bias's verdict held to diode_bias_reading.py's words, which
 //! the parity probe held to base's; its binding went with it in 16i-15j.
 

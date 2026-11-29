@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of `lookup.rs` and `results.rs`: the probe walk (including dotted
 //! nets and multi-level extracted SPICE blocks), ground handling, missing
 //! vector refusal, Noise spectra decoding, complex AC decoding, and

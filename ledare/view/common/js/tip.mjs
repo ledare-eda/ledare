@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared hover tooltip helpers for Shadow DOM views (`[data-tip]` + `.tip`).
 //
 // Used by the spec/bench view and the sign-off view so shadow-root scoping,

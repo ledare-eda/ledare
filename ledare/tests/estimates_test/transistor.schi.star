@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A transistor on sky130A, whose sign-off checks hold Ledare's estimates of
 what SkyWater doesn't publish, for the estimates' tests of a check's figures:
 one NMOS, its source, drain and body on its substrate tap, so that its body is

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A copy of a PDK's models that takes its mismatch from each instance.
 
 A PDK's models draw each device's mismatch with `agauss`, from ngspice's

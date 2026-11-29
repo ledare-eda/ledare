@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of native_access_test.py's `NativeAccessTest`: native
 //! accesses lowered on native metal drawn by hand, on a layout of no rows
 //! of segment_cases.py's bend's block, two resistors of the PDK's

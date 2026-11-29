@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The conformance suite's fixtures (fixture_files.py) that the sign-off
 program reports (conformance_test.py): each hazard's layout of
 hazard_fixtures.py's `FIXTURES`, on both PDKs, read on the PDK's own

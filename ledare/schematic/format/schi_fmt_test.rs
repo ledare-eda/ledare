@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `schi_fmt` on a canonical text, which it writes back as it is and
 //! exits 0; on an untidy one, which it writes canonical; on one whose shape
 //! doesn't read, which it writes nothing of, printing its diagnostics under

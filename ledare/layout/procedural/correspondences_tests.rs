@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use graph_rust_proto::ledare::routing::correspondence;
 
 use crate::run;

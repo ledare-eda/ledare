@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Draws and finishes `segment_cases::three_vias` on a PDK with a `single_cuts`
 //! statement naming the given vias, writing the finished `Library` (`--cells`)
 //! and circuit `Package` (`--circuit`) for

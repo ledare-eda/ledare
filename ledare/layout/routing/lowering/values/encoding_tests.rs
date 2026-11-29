@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The results' encoding, its own cases: the hand-written messages, each
 //! written as messages.py writes its records (its sets sorted), written
 //! again as they are; each value that a message gives written back to a

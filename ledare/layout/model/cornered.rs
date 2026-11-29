@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where one net's merged metal on a layer meets itself corner to corner
 //! nearer than a width inside it or a space outside it: connectivity.py's
 //! `cornered`, which `finish` calls through `_core`, and the lowering's

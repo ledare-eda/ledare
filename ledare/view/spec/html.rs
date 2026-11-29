@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The view as HTML, written with `maud`: one self-contained fragment, which
 //! the page wraps, by the rules of Ledare's layout viewer
 //! (decisions/layout_library.md, "A GDS file is shown by Ledare's unified

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Native geometry, spacing and validation independent of automatic routing."""
 
 from __future__ import annotations

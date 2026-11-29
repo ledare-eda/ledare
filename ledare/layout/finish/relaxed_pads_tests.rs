@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rounds' outcomes, their finishing and the enclosures' findings on
 //! gf180mcuD's rules, each the old relaxed_rules.py's on the same shapes
 //! before its port; relaxed_rules_test.py tests the rounds through `_core`.

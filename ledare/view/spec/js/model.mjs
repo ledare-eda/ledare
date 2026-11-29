@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The lines of the chosen check as the page shows them (`rows`): each
 // line's cells, limit, mode, values and words, the tightness rule's order,
 // the report's order of a line's conditions, and a condition's names.

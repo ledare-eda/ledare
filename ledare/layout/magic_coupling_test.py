@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Raw extraction repeatability for hierarchical duplicate coupling records
 and array interactions. PEX flattens hierarchy, so these fixtures run extract
 and both ext2spice visitors directly, in fresh Magic processes.

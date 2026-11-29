@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A layout extracted with its parasitics, flat, with the net names of its
 //! schematic, as extraction.py's `extract_parasitics` extracts it, step by
 //! step in its order, each refusal Python's (its docstring says why each

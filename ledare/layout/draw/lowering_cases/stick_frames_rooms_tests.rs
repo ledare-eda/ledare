@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the lowering program made of `frames_test.py`'s `LowerTest` and
 //! `FreeGapsTest` room, `clear`, and `place_again_of` cases
 //! (`stick_cases::stick_frames_rooms`): `frames/wide gaps=auto` placed again

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Validate Ledare's answers to a package rule ledger."""
 
 from __future__ import annotations

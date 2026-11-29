@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes `ledare/sim/tolerances.py`'s `STATIC_RELTOL` as a `PythonConstants`
 protobuf to the path given on the command line, for
 `poly_currents_reading_rust_test` to hold `poly_currents_reading::STATIC_RELTOL`

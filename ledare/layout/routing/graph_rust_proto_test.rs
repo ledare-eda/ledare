@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! That graph_rust_proto decodes testdata/graph.txtpb, a graph of every kind
 //! of node and record, which Python encoded in the build, and encodes it back
 //! to the same bytes.

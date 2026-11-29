@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the tests' programs run as processes (processes.py): a test's
 status and what it printed, what the program raised, raised in its class,
 a command line that it refused, argparse's SystemExit, and any other

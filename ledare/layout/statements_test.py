@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests statements.py's check of a statement as written
 (`stated_problem`) and its constructors through `_core` where a value's
 type or a statement's class could make them answer otherwise than a check

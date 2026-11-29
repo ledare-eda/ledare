@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Prose: a `.schi` file's prose strings, every `doc`, a `require`'s `why`
 //! and `forward_biased`'s `why`, written as a `"""` block wrapped to the
 //! lines' width where that is lossless, by the rule that benches, specs and

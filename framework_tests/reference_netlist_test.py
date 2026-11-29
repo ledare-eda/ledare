@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """LVS's netlist of a layout whose cells report a dummy, as the layout's
 action of its own writes it of the circuit as drawn
 (ledare/sim/reference_netlist.py), against `dummies.netlist` of the cells

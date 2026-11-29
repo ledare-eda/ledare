@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off test's judgement (the answers program's `signoff`
 mode, whose problems are the crate's `signoff_problems`) of the U-shaped
 diffusion's finding of two Us on one

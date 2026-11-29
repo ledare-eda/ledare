@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Figures that a measurement type shows (figure.py, figure.proto): its
 helpers (`curve`, `points`, `marker`, `reference`, `place`, `panel`,
 `figure`) and `check`'s validation against a type's result."""

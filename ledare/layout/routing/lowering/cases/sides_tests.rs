@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! sides_test.py's `LoweredSideTest` (sides.rs), each request run through
 //! the lowering's program and held to what the Python held of what it gave:
 //! the sides that the solve chose of two shapes of one item, each reported

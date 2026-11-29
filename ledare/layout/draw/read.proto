@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the drawing program read of its command line and its inputs
 // (`draw --read=<path>`), which draw_test.py holds to stick_layout.py's
 // reading of the same command line: the step's diagram or script, its

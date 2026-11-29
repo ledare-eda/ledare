@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that the parasitic extraction finds the devices that LVS's
 extraction does, on each PDK, as the two read different tech files where
 the PDK's has an extraction copy (`Verification.extraction_magicrc`): of

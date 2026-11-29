@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The handles that the routing's words give
 //! (proposals/done/procedural_layouts.md, "Names, handles and records"): a
 //! value of the host's type for each kind of thing, `terminal`, `junction`,

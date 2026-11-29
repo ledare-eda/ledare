@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // KLayout's answers that the crate `cornered` (cornered.rs) is held to:
 // cases of one net's rectangles on a layer, each with the meetings that
 // KLayout's width and space checks find (testdata/cornered.txtpb).

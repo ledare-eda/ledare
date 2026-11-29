@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: drawn schematics with geometry
 
 Status: built, steps 1 to 9; every drawn schematic (`.schi`) and testbench

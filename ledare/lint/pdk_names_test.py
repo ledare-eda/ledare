@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PDK names' check, pdk_names.py, which the `pdk_names` aspect runs:
 what it reads as naming a PDK, by its name or its family's, where it
 takes the names from, and what it says. What the aspect reads is

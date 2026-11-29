@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of a block's layout and what checks it, and of its sweep:
 rules that read the block's LedareBlockInfo, and the layout's
 LedareLayoutInfo."""

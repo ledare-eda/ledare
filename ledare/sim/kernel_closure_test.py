@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What every solver action's key holds of the kernel: its files and its
 runfiles', as an action runs it (`tool_files`). Every solver action runs the
 kernel alone (ledare/spec/simulation.bzl), so a file or repository that

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The Rust held to what extraction.py and floating.py gave of each input
 //! that their tests and the parities' fixtures fed them, recorded from the
 //! live Python before step 11d-2b deleted it (testdata/python_cases.txtpb,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The `starlark` crate evaluates a script as procedural schematics' host
 //! will: statements at the top level, no `load`, no types, and a builtin
 //! that records each call into the host's state.

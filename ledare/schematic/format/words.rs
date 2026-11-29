@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words of a `.schi` file: each call's word looked up in the
 //! vocabulary's tables, the crate `schematic_words`, where a script's host
 //! states its words itself (proposals/done/schematic_format.md, "The words,

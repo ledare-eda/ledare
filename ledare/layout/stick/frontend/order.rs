@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The order that a variant's text gives its places left to right: its
 //! columns', its bands' ends and the cell's edges (stick_format.md, "Row
 //! ends", "What the order binds"), which the checks of the text read where

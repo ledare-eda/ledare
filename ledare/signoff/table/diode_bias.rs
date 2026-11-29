@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The line of the diode bias check, a rule, as table.py writes it
 //! (`diode_bias_line`): each diode's forward bias at the DC states and over
 //! the activities, against the voltage check's figure of its junction, the

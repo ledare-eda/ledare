@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The variants that the stick diagrams' harness (stick_layouts.py) draws
 and that fail, each with the stage where it fails, what it fails with
 there, and why (proposals/done/stick_blocks.md, "The harness").

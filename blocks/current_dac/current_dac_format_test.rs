@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The current DAC's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against current_dac.proto's messages, the condition's, its own
@@ -148,8 +151,8 @@ fn a_table_of_output_cases_has_a_case_of_each_swept_value() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:61:42: outp_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
-            "current_dac.spec:61:42: outn_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
+            "current_dac.spec:64:42: outp_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
+            "current_dac.spec:64:42: outn_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
         ]
     );
 }
@@ -163,7 +166,7 @@ fn every_codes_current_is_one_measurement() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:66:79: current_budget{}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
+            "current_dac.spec:69:79: current_budget{}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
         ]
     );
 }
@@ -177,7 +180,7 @@ fn the_spread_reads_across_each_samples_map() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:119:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or every(curves.linearity)"
+            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or every(curves.linearity)"
         ]
     );
 }

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Validates every PDK's compiled binary protos (`<pdk>.binpb`,
 `<pdk>_signoff.binpb`, `<pdk>_cell_devices.binpb`, `<pdk>_estimates.binpb` and
 its split `<pdk>_<name>.binpb` parts).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a snapshot of a layout read of its state, which `apply` finds
 //! unchanged before it writes what a routing lowering drew on the snapshot
 //! (`Origin`), and the order in which `apply` writes it (`Apply`, `apply`):

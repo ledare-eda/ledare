@@ -1,16 +1,16 @@
-//! Simulates one solver session (`solver_kernel::execute`), as every
-//! `LedareSimulate` action (ledare/spec/simulation.bzl) and
-//! `kernel.execute` (ledare/sim/kernel.py) run it; see
-//! `solver_kernel::Arguments` for its command line. It reads a
-//! SessionRequest and writes its SessionResult.
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Simulates one solver session (`solver_kernel::execute`) for
+//! `LedareSimulate` (ledare/spec/simulation.bzl) and `kernel.execute`
+//! (ledare/sim/kernel.py). See `solver_kernel::Arguments` for the command
+//! line. It reads a SessionRequest and writes a SessionResult.
 //!
-//! It prints why it fails on stderr, and exits with a status that says
-//! which failure it was, which `kernel.execute` raises as its own: 1 where
-//! the session failed (`SimulationError`), 3 where ngspice ran past its
-//! deadline (`SimulationTimeout`), 4 where the kernel's own I/O failed
-//! (`OSError`), as where it can't make the session's directory, write its
-//! files, start ngspice or find it in its runfiles, and 2 where its command
-//! line is wrong.
+//! On failure it prints the reason to stderr. Its exit status lets
+//! `kernel.execute` raise `SimulationError` (1) for a failed session,
+//! `SimulationTimeout` (3) for an ngspice deadline, or `OSError` (4) if
+//! the kernel could not create the session, write files, start ngspice, or
+//! find it in the runfiles. A bad command line exits 2.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the crate `signoff_command` beside the tests' programs' style,
 //! which reading_tests/command_tests.rs holds: the actions' programs'
 //! styles, of flags, paths, a stored option given once, a program without

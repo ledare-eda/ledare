@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """End-to-end tests of the unified interactive layout viewer on real blocks.
 
 Checks passive device ownership (`voltage_divider`, `cdac`), full-viewer vs.

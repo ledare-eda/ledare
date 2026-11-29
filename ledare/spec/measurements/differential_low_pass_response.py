@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """DifferentialLowPassResponse: a fully differential low-pass circuit's
 response from an AC analysis, its gain in the passband and its bandwidth,
 where it has fallen 3 dB.

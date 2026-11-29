@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks' metadata and BUILD-time attributes (`unsimulated`, `declined_estimates`,
 `estimate_overrides`, `transient_figures`).
 

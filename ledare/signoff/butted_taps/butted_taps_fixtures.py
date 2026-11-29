@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The butted taps' fixtures (fixture_files.py), the cells that its tests
 read, drawn with the rows on both PDKs: the devices at a row's outer ends
 whose sources are on their bodies, NMOS and PMOS, butted (`row(...,

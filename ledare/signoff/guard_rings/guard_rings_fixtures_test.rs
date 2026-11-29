@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guard rings' check on cells whose rows the rows draw with rings on
 //! both PDKs, and on cells made of them (guard_rings_fixtures.py), read as
 //! the sign-off program reads them (`signoff_cells::Cells`), by the tests'

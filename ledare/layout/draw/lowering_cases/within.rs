@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of within_test.py: the dogleg's spine held at a band's
 //! right end, and by its points within a band narrower than its wire, as
 //! its turn is on each PDK; and withins of what holds no shape of its own,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The decoders' own cases, each refusal's words derived from the field's
 //! decoding rule: of testdata/drawing.txtpb's drawing request, its first
 //! request and its decision, and of testdata/rows.txtpb's rows, edited into

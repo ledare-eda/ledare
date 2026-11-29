@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit parity test's deep cases: packages too deep to write by hand,
 which a program writes: blocks each on the axis of the next, 120 deep, near
 the depth past which the Python's recursion passes its limit, some 140

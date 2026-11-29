@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The graph's order, the key that breaks the objective's ties
 //! (decisions/routing.md, "The lowering's objective is
 //! lexicographic: ..."), and the native object that holds a shape drawn

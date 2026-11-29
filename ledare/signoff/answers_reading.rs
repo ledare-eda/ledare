@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The verdicts and words of the tests whose verdicts read the PDK's
 //! sign-off answers, as answers_reading.py judged and wrote them
 //! (proposals/done/layout_in_rust.md, step 16i): DRC's, which tells a hazard's

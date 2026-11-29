@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests entering.py: an activity's period, and where the check takes
 currents. Where the devices' currents enter their nets is the crate's
 entering_cases_tests.rs's."""

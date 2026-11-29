@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the mismatched block's checks' tests on the reports that its
 actions wrote, and the unfinished block's DRC tests and spec tests after
 layout on each process: each passes by what the block lists, and fails on a

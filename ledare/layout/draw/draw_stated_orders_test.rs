@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `finish`'s check of stated routing orders (`order`) on real placed
 //! rows lowered through `draw_lowering::lowered` and finished through
 //! `draw_finishing::checked` (moved from `ledare/layout/stated_orders_test.py`,

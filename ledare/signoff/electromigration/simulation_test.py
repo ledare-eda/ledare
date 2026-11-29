@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests simulation.py: a DC state's and an activity's currents simulated
 at every MOSFET corner with every passive corner and each supply through
 the pool's benches, in process, and read from them, and a DC state's and an

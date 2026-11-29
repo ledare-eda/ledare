@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Viewport camera, fit metrics, Logical <-> Proportional <-> Mask morphing,
 // scroller synchronization, and zoom/pinch/pan transforms.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The selection's state as the component holds it, and its transitions:
 // a line opened, closed and switched, each line's detail kept while
 // closed, the stage and the order the page's, and the keys.

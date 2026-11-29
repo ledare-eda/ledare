@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A `mirror_x` over a track whose wires and columns exist only where `count` is 3: in the
     fixture's variant, where it is 2, the track holds nothing, so the statement compares no point

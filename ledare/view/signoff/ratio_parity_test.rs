@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Parity tests holding `signoff_view::model::format_ratio` to
 //! `signoff_table::words::ratio` across a dense sweep of values including
 //! exact `.x5` ties, plus negative, zero, NaN, infinite, and exact-1 inputs

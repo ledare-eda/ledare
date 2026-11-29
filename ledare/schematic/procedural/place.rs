@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A place as the declarations hold it: the host's place
 //! (`procedural_host::Place`) in lines and columns of the script's text.
 

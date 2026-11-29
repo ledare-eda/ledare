@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The stated metal's answers on gf180mcuD's and sky130A's rules, each the
 //! old techniques.py's on the same shapes before its port (scratch's
 //! generator ran it on these seeded cases), and the corners that none

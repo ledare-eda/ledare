@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The values that a routing lowering reports of the open choices that a
 request drew (the lowering's results.py's `Drawn.choices`; lowering.proto's
 `Choices`), as records: each room of the vias' cuts (`RoomTaken`,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What draws a block's layout in a tool's or a test's process, from the
 reference to it that the build gives: a block's stick diagram, drawn by the
 framework's steps in the process (ledare/layout/drawers/diagram_drawer.py,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The MOS capacitors' fixtures (fixture_files.py), circuits that its tests
 read, built by the schematic API, each on the PDK of its name: MOSFETs of
 square fingers, on a 10 nm grid, wired as capacitors or not.

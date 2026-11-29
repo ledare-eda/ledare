@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A fixture's testbench, built from its drawing and its elements' values as
 //! ledare/schematic/schematic.py's `draw` and `Netlist.build` build a drawn
 //! testbench, so that its request is the one that the Python bench's makes

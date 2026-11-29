@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A conflict whose text can't be written is refused where its error is
 made. That an infeasible lowering reports the conflict that causes it, rows
 that can't all hold, each of them needed, is held by the crates' tests

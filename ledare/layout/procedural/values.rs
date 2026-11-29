@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The values that the layout's host gives a script, of its own types
 //! beside the parameters' that every host gives (`procedural_host`): a
 //! row's, a gap's and a frame's, which `place_rows` takes; a subcell's

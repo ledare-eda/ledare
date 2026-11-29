@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The capacitor array: its units on a common-centroid grid, as rows of
 capacitor units stacked from the top down, row 0 of the grid the lowest,
 over a tie of the substrate to vss.

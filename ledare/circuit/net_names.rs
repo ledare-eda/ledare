@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The schematic's net names in a flat netlist extracted from a layout, as
 //! ledare/layout's names.py reads them (proposals/done/layout_in_rust.md, step
 //! 11c): a node's net (`net`), the schematic's devices flat

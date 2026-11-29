@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Power switch
 
 A PMOS header: the switch between a supply, `vdd`, and the supply of a domain

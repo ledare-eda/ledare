@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     Two rows of a resistor, each laid across, turned 90, under `half_turn`: R1's end on mid at its
     right, above, and R2's at its left, below, each other's images, as their columns are.

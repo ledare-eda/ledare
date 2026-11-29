@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fingers of a tree of a cell made up for them: each finger's
 //! diffusions by their places among the cell's every shape flat, shapes of
 //! other layers among them; and fingers that aren't the circuit's, in

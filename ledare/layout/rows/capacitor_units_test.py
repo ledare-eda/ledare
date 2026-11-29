@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows of capacitor units in native placement (`native.CapacitorUnits`):
 its units placed through the placement's request, their terminals, the row's
 bound and its spaces, the plates that it counts, among other rows of units

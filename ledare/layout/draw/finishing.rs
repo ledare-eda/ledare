@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The drawing program's `finish` (proposals/done/layout_in_rust.md, step 6d):
 //! `Layout.finish`'s checks over step 5's state, in the order of its crate
 //! (`finish_order`), each the Python's `_Finishing`'s step, its own code

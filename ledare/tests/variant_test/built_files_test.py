@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The files that a block's and a variant's targets write for programs
 outside Python, as their actions wrote them: each one's parameters on a
 process in binary (`name_<pdk>_parameters_binary`), which decode to the

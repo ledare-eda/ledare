@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """
     The DAC's two capacitor arrays, XP mirrored and XN, under the StrongARM comparator, XC, on their
     axis: the rows abut, and each array's top plate's pin meets the comparator's input above it at

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parity of external SPICE's grammar in Rust, the crate
 `external_spice` (external_spice.rs), with external_spice.py's
 (proposals/done/layout_in_rust.md, step 11b): a text and mutations of it

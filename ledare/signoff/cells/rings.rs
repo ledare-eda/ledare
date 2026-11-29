@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of what the cells draw of their own and record of their rings, on
 //! their crates, read of the cells' tree (proposals/done/layout_in_rust.md, step
 //! 15g5): the guard rings (the crate `guard_rings`; its Python, guard_rings.py,

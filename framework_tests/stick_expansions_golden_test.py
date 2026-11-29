@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A golden of the stick diagrams' expansions, in each declared
 variant of their blocks that they pass in, without lowering: the rows
 placed from the diagram's declarations and `stick_expand` run on them, as

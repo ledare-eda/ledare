@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Which shape stands for a piece, as relaxed_rules.py's tests, which
 //! reach the pieces through it, don't show: the newest added shape, the
 //! least by `_shape_key` of the drawn ones, and the first of two that the

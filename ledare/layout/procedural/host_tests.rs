@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use crate::testing::{NAME, ROWS, error, inputs, package, parameters, pdk, program, top_level};
 use statements_rust_proto::ledare::statement;

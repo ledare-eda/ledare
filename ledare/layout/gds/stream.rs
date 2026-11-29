@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The one module that names the GDS crate, gdsii: the framing of a file's
 //! records, which its record iterator reads, and the conversion of an
 //! 8-byte real to and from an `f64`. Another crate takes gdsii's place by a

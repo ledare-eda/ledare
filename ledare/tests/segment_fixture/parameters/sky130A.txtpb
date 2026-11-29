@@ -1,2 +1,5 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/tests/segment_fixture/segments.proto
 # proto-message: ledare.tests.segment_fixture.SegmentsParameters

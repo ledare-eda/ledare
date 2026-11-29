@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests DRC's two actions as a layout's target runs them (`layout_drc`: the
 package's hierarchical run of the decks, then the adapter), on a layout
 whose violation is in a child two levels down, in a cell that the top places

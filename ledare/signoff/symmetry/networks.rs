@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each net's resistor network in the extracted netlist, solved on
 //! sign-off's sparse factorization (`sparse`), as mirror.py's `_networks`,
 //! `_resistances`, `_grounded` and `_potentials` give it: the resistance

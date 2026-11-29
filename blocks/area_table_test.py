@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of the blocks' area table, which renders the goldens' areas."""
 
 from __future__ import annotations

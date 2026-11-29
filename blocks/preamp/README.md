@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Preamplifier
 
 A fully differential preamplifier for the inputs of the StrongARM comparator

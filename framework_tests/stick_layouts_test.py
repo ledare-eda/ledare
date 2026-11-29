@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The stick diagrams' harness's own functions, without a block
 (stick_layouts.py): what it takes of netgen's reports of LVS that fails,
 real ones, of netlists that don't match and of property errors; the stage

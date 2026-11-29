@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The images of a module's nets under its schematic's symmetric and mirrored
 pairs, as `symmetry.partial` gives them.
 

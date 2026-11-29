@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
 
 use super::*;

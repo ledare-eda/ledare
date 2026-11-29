@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The registry of the Rust copies of Python's value types' methods, which
 //! each extension lists for the test that holds each to Python's
 //! (mirrored_test.py; decisions/layout_library.md, "A value type's data may

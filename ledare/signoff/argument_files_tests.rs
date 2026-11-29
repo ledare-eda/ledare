@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Files of arguments read in place, as ledare/arguments.py reads them.
 
 use std::path::PathBuf;

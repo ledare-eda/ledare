@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A block's parameters as a script reads them through `p()`
 //! (proposals/done/procedural_schematics.md, "The reading of `p()`, `value_in`
 //! and `child`"): each field that reads, by `file_format::fields`, as Rust data

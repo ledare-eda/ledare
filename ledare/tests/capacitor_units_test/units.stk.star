@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows of capacitor units, as the capacitor array's are drawn: the units of
 `p().upper` over those of `p().lower`, each turned as the parameters say,
 their legs down into a channel below each row, over a tie of the substrate

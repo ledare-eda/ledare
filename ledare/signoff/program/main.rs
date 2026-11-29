@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `signoff`, the sign-off checks' program, the program of a layout's
 //! `:<block>_<pdk>_signoff_report` action (ledare/layout/layout.bzl), in
 //! Rust (proposals/done/layout_in_rust.md, step 15g6):

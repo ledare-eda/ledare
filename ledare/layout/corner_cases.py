@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Shapes of one net that meet at a corner, on a routing conductor, which
 DRC's space and width rules, with a euclidean metric on the merged layer,
 find or don't: for `connectivity.notches`, and for its check against the

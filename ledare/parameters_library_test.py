@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for what a parameters library runs. The modules that ledare.bzl
 writes for real blocks and variants are tested in ledare/tests/variant_test
 (parameters_library_test)."""

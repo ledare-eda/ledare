@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Exact orthogonal rectangle union in integer coordinates.
 //!
 //! Given a set of axis-aligned rectangles `[x0, y0, x1, y1]` (on one layer and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The figures of a wire's or a cut's current over an activity's period
 //! (figures.py's `over_periods`), and what a net carries over a period
 //! (`period_carried`), as the Python found them (proposals/done/layout_in_rust.md,

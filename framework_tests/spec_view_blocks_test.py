@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The spec views (ledare/view/spec) of the OTA, held to the checks' own
 reports: before layout, and after it beside before. Every measurement of a
 report stands in the view's content, in the cell of its test's condition,

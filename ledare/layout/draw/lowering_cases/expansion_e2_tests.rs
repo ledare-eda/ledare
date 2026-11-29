@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for the first 36 lowering cases ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E2;
 //! `proposals/done/layout_in_rust.md`, step 17).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! segment_cases.py's specimens built in Rust: native resistor terminals,
 //! the resistors rows of the rows' own placement, their declarations given
 //! as data. R0 in a frame of its own, R1 in a frame to its right and, in

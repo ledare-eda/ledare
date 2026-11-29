@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.layout.model._cell_tree_testing`: the crate `cell_tree` reached
 //! from Python, for cell_tree_test, which holds it to `Library.FromString`,
 //! cell.py's `from_library`, `Cell.walk`, `Cell.flat`, `Cell.external` and

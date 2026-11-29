@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The circuit's library in Rust, the crate `circuit`: what the finish of a
 //! schematic script calls of Python's ledare/circuit, which this copies
 //! function by function, each with its Python's name, failing where its

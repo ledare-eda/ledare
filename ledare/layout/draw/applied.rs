@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a lowering drew applied to the drawing program's state, and what
 //! the Python drawing's `draw` did after it before `finish` (proposals/done/
 //! layout_in_rust.md, step 6c-2): `Layout.apply`'s twelve steps, in the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit of alike.schi.star built directly with `Netlist`, `alike`, and
 the child that both place, `leg`: so that alike_test.py holds the package that
 the script builds through its generator byte for byte to this one's, whose

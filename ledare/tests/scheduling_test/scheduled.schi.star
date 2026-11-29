@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A small block for exercising shared populations, CPU budgets and
 whole-target condition sharding: a poly resistor 10 um long, of its class's
 least width, on gf180mcuD, whose models draw no mismatch of its poly resistor,

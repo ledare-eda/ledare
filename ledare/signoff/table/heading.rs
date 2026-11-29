@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each part's heading and its counts, as table.py writes them
 //! (`heading`): how many of its lines are of each of the block's ratings,
 //! in the user's order, OK, Unchecked, Not OK, Not followed, then, after a

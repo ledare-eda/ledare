@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The consistency of a table's data with its words, on lines made up for
 //! it: each kind of sentence and each family's structure held to its words,
 //! and a structure that its words don't say, changed by hand, found.

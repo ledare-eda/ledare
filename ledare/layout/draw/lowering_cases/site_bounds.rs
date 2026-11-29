@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The request of site_bounds_test.py's `SiteBoundsTest`, on segment_cases.py's
 //! bend: an m1-m2 via and an m2-m3 via at one m2 junction, both stated at
 //! two cuts along y, whose m2 pads the drawing draws 380 nm wide. Its cases

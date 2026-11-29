@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The differences' algorithms: the longest paths, the tied classes' paths
 //! held to the longest paths along the edges themselves, and cycle
 //! conflicts held to full Bellman-Ford passes. Formula-built families

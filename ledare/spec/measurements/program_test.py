@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A type's program answers each request on its own: what the call gives,
 or why it fails, a search's stages in turn, and an extraction only of the
 type's result."""

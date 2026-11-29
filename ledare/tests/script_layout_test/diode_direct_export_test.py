@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks that a diode row whose cathode (`g`) and tap rail (`vss`) are
 exported directly on the native terminals finishes cleanly through
 `script_layout` + `draw_for_tests` on both PDKs (the finish half of

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Subcell flattening (`subcells.flatten`), dummy merging, and pure-`Cell`
 subcell file refusals (`gds.write`).
 

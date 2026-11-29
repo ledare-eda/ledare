@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks a stick diagram in every declared variant of its block, on each of
 //! its PDKs (proposals/done/stick.md, step 4): evaluates its formulas there and
 //! resolves it, with every check of stick_format.md's "Each variant checks".

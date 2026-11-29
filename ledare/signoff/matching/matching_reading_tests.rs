@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching verdict held to matching_reading.py's words, which the
 //! parity probe held to base's; its Python test held the binding to them
 //! until 16i-15j deleted both.

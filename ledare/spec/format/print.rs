@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Printing: a bench's or a spec's model as its canonical text
 //! (bench_format.md, "Formatting"), as Stick's front end prints a diagram's
 //! (ledare/layout/stick/frontend/print.rs).

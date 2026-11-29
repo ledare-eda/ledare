@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The statements that the two formats share, as a diagram states them:
 a width whose layers repeat one and stand out of order, as written, a
 spacing, the same metal, two relaxations, unrelated conductors allowed, the

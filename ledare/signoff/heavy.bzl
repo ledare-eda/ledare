@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the programs of the tests that read reports may not carry, which
 the tests that hold them share (//ledare/signoff:reading_measuring_imports_test
 and //framework_tests:reading_tests_imports_test): the checks' measuring,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hot carrier check's measuring on plain data, of each PDK's
 //! descriptor as the build compiles it and of its figures filled from
 //! Ledare's estimates as the check's program reads them: a channel's

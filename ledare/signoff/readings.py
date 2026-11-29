@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a check that reads the electromigration check's pool reads of it and
 of the block's spec, its readings (readings.proto's `PoolReadings`), which
 it reads in place of the pool and the spec (proposals/layout_in_rust.md,

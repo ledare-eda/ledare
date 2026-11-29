@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Next 39 lowering, order, symmetry, image-gap and statement tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E3;
 //! `proposals/done/layout_in_rust.md`, step 17).
@@ -400,7 +403,7 @@ pub fn run_a_statement_that_placement_pairs_nothing_is_refused() {
         );
         assert!(
             stdout.contains(
-                "half_turn_swapped_refused.stk:28:17: this half_turn pairs no node \
+                "half_turn_swapped_refused.stk:31:17: this half_turn pairs no node \
                  as the rows are placed"
             ),
             "{pdk}: unexpected stdout:\n{stdout}"
@@ -773,7 +776,7 @@ pub fn run_a_free_image_gap_that_needs_more_than_its_pinned_one_is_refused() {
             .unwrap_or_else(|| panic!("{pdk}: missing image-gap reason in:\n{words}"));
         let tail = &words[pos..];
         let expected_pin = format!(
-            "image_gaps_pinned_short.stk:26:9: exact_gap(c, d, 600): {} nm at the least (placed 600)",
+            "image_gaps_pinned_short.stk:29:9: exact_gap(c, d, 600): {} nm at the least (placed 600)",
             cd.least
         );
         assert!(

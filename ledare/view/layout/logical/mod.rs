@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Topological logical placement and truthful pre-lowering constraint analysis
 //! for the routing view (aligned with `docs/proposals/done/routing_view.md` and the
 //! original stick-view mock's freedom/order grammar).

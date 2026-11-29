@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Makes a track edit on a stick diagram (stick_format.md, "Editing tracks"):
 //! a track moved within its list, two neighbouring tracks merged, or one
 //! split. Given only the file, it reads the file's shape alone, as `stick_fmt`

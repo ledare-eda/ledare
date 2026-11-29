@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A figure drawn from its description: every part of the description, the
 // domains it takes from the data, panels on a shared x axis, gaps, the
 // figure's state on its host, and drawing again at a narrower range.

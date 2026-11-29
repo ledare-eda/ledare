@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The types of formula positions: what a position takes, and what a formula
 //! there evaluates to. The crate has those of every format, `Bool`, `Int` and
 //! `Pins`, and the compound `List<T>`, `BoolOr<T>` and `T?`; a format states

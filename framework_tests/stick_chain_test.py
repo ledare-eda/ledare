@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That the build's actions that draw a block from its stick diagram
 (`stick_steps`, ledare/layout/stick/stick_steps.rs, and the rows' step,
 ledare/layout/rows/place_rows.rs) read the example diagrams

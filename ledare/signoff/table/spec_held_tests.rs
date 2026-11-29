@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guidelines that only a spec's limit holds, as table_test.py's
 //! SpecHeldTest holds them, on its fixtures: two guidelines of the test's
 //! own, a toy circuit and the spec's reports of a spread and a drop.

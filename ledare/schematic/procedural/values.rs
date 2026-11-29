@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The values that the schematic's host gives a script, of its own types
 //! beside the parameters' that every host gives (`procedural_host`): a
 //! child, a port, an intent, a pin left open and a dummy switch's size

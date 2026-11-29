@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic protobuf textproto rendering for canonical `.txtpb` views
 //! and single-field inline detail snippets.
 

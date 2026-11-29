@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Declarations messages that Stick's front end never writes, for the
 tests that hold a reader of a message whole to `Layout.place_declarations`
 (rows/from_message_test.py, ledare/layout/draw/draw_test.py): an inverter's

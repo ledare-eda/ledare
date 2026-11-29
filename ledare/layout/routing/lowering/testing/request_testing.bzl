@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the lowering's crates' tests that build requests read
 (request_testing.rs): the data, the hand-written drawing request, rows,
 rows of cells and room's request, and the PDKs' descriptors, by their

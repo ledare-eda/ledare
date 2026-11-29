@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The check that the dummy switches that a cell's schematic states stand
 //! beside their switches (`stray_dummy_switches`; techniques.py's
 //! docstring at 1f13ff108 says what it checks and why): each group of a dummy's

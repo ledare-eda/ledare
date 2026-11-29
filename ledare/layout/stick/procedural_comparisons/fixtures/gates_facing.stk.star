@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's gates_facing.stk, as a script states it.
 
 The upper row's gate strap and the lower row's, which face each other on

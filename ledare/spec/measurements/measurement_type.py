@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The interface of a measurement type, and what a type plans and reads.
 
 A measurement type is the Python that a kind of measurement needs, and the

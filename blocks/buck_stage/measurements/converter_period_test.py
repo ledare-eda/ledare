@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """ConverterPeriod (converter_period.py), run as its program, on converters
 of its own whose figures their circuits give: an ideal stage, a source that
 drives lx from ground to `_V` and back as the high side's gate is low, its

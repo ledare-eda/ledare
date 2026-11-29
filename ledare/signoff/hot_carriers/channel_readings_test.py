@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests channel_readings.py and the hot carrier check's readings as the
 pool's readings action writes them (signoff/pool_readings.py): its channels
 through a file, every double and its order kept; none where its DC states'

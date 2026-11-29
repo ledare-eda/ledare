@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes what the runner of benches and specs as data reads of a spec
 check's block that only Python builds (dut.proto's `BlockUnderTest`;
 decisions/specs.md, "What only Python builds of a spec check's block,

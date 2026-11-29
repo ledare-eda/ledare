@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Validation and extraction of a use's `ledare.Lifetime` from a requirements
 //! message, found by field type rather than by name.
 

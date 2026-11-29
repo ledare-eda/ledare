@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Node tests of the tab view's bundled script (`js/main.mjs`) in jsdom,
 // including composing real Ledare schematic, layout, and bench/spec fragments
 // with Alpine, dynamic `innerHTML` & outer-Shadow-Root activation, repeated

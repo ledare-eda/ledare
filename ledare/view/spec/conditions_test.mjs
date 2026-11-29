@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The conditions: a grid of two axes, switches of the others, a list, the
 // worst condition chosen.
 // Of js/conditions.mjs, in jsdom (testing.mjs).

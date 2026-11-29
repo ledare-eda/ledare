@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Solver sessions of several requests, as merging makes them
 (ledare/spec/merge): which requests share one, and that each request's
 results are the same in it, to the bit, as alone, Monte Carlo samples'

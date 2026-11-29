@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the inverter
 (blocks/inverter), which draws from its own diagram, inverter.stk, at its
 own parameters and at inverter_x3's (blocks/buffer), with the well tap

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Passive characterization keeps its model provenance and distinct runs."""
 
 from __future__ import annotations

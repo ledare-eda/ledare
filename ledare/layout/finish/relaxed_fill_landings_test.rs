@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Standalone test of `relaxed_fill::landings` and `relaxed_fill::Drawn`
 //! (moved from `ledare/layout/hierarchy_test.py`'s `DrawnLandingsTest`,
 //! `docs/proposals/done/layout_in_rust.md` step 17): at a `via1` cut on `gf180mcuD`

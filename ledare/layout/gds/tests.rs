@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate on testdata/cells.gds, which write_cells.py wrote with gdstk,
 //! and on files that the tests write record by record: read into values
 //! that hold what was written, written from them as the same bytes, each

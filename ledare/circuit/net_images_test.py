@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of `ledare.circuit.net_images.images`: net images under a module's
 symmetric pairs, and `no_symmetry` where the pairs are no symmetry."""
 

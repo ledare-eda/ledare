@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An RC of Ledare's passives fixture: a resistor 40 um long from a to b, and a
 MIM capacitor `size` wide and long from b to vss. Its layout is its stick
 diagram, rc.stk: the resistor, the columns of a and b, the capacitor and the

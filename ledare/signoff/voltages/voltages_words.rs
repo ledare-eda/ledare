@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltage test's words (voltages_reading.py): its verdict, by its
 //! target's opt-out and what it lists (`judge`, `known_issues`), the nodes
 //! that cover each item (`coverage`), the report for people (`summary`),

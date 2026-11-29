@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks the PDK descriptors against the PDKs' actual files."""
 
 from __future__ import annotations

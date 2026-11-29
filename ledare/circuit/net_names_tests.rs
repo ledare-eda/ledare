@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The net names held to what names.py gives of the same inputs, of the
 //! external SPICE crate's cards; and `number`, external_spice.py's.
 

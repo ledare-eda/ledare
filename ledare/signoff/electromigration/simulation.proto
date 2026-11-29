@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The electromigration check's measurements of a block's DC states, in the
 // stages of its pool, and of its activities' periods (simulation.py), which
 // the voltage check reads too (ledare/signoff/voltages/voltages.py).

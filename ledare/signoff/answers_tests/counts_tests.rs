@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off report's shortfalls as a sweep counts them.
 
 use std::ffi::OsString;

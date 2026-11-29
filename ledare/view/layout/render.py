@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Renders a layout to a PNG image, as KLayout shows it.
 
 Layers have the colours and patterns of the PDK's KLayout layer properties,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the test-only PDK that holds no figure for a matched device's cuts
 (matched_cuts_testing.py)."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's own blocks of diodes, which the diode bias check's fixtures
 (diode_bias_fixtures.py) and the sweep's tests draw: an inverter whose
 input two diodes protect, a chain of two, an input of diodes alone, and an

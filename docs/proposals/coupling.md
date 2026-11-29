@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: sensitive nets and aggressors, kept apart or shielded
 
 Status: steps 1 to 4 are implemented. Step 1 uses the typed

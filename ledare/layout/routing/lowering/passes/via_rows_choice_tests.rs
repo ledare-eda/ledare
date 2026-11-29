@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Solved cut choices and site limits, with readable conditional bounds,
 //! native-side controls and independently derived objective competitions.
 

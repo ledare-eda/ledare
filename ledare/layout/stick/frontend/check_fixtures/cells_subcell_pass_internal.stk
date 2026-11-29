@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell that passes X1's pins through, mid among them, a net inside the block that X2, which
     it doesn't own, joins: mid crosses its cut, so it is one of its pins, which the block's `t_mid`

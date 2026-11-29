@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That a real block's Monte Carlo samples deal the same units before and
 after layout (ledare/sim/mismatch.py): the identities that the
 schematic's netlist deals, by the devices' paths of instances, are those

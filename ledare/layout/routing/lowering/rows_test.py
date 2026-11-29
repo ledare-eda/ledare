@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Retained request/result records and lazy room callbacks: immutable caller
 snapshots, diagnostic point names, and errors that preserve their conflict
 when their room is found, unavailable, or fails."""

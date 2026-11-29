@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 4 (routing graph tracks, columns, segments, vias, free ends, edge
 //! pins), Phase 4b (row & inter-frame gap annotations), and routing geometry
 //! mapping/union helpers.

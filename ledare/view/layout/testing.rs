@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Shared fixture builders for `layout_view` integration tests.
 
 use buffa::{EnumValue, MessageField};

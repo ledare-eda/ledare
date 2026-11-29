@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit of alike.schi, built through the generator of the module that
 the build writes of it, alike.py, which runs the drawn schematic's front
 end, `schi_declarations`, and the finish, at two sizes on both PDKs: the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The well bias's check on circuits that the schematic API builds on
 //! gf180mcuD (well_bias_fixtures.py), by its catalogue's rules, LU.9 and
 //! LU.10: bodies on the supply and the ground, a source-tied PMOS, bodies on

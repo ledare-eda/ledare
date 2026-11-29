@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! CLI binary that collects compiled binary parameter/requirement protos,
 //! schema descriptors, `.proto` docstrings, provenance, and variant diffs into
 //! binary `ledare.view.parameters.ParametersViewData` without invoking Python.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What ngspice simulated of Ledare's estimate of each finger's stress,
 //! read back from its own state after each seed's analyses, held to the
 //! estimate before any result reaches a type's advance or extraction, as

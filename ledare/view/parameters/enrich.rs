@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Optional enrichment of [`ParametersViewData`] from a PDK descriptor
 //! (`nominal_supply` of the `"core"` class, matching `ledare/spec/conditions.py`),
 //! elaborated circuit protobufs (`ledare.Package`, for root and recursive child

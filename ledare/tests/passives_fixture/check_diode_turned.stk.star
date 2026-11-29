@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Single diode D drawn in a subcell and turned 90 degrees."""
 
 def one():

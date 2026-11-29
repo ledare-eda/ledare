@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # proto-file: blocks/mirror_bank/mirror_bank.proto
 # proto-message: blocks.mirror_bank.MirrorBankRequirements
 #

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A mirrored pair of resistors laid across, R1 turned 90 and R3 270, under `mirror_x`: R1's end on
     outp at the row's left and R3's on outn at its right are each other's images, and their ends on

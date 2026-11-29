@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two frames of rows side by side, as Stick's frames_mirror_y.stk places
 its frames: an NMOS over its ground tap on the left, and a PMOS under its
 supply tap on the right, at least 400 nm apart and aligned at their

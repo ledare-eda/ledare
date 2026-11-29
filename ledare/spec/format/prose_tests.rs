@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests of prose (prose.rs): how the reader reads a `"""` block of a
 //! doc or a reason, and refuses one where it holds `\`, is raw, or stands
 //! where no prose does; when the printer writes a prose string as a block,

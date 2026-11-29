@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the rows' Rust tests share: each PDK's descriptor, which the build
 //! compiled, its rules, rows made for a test, the schematics' MOSFETs and
 //! the pictures of rows that the stages' tests draw (rows/testing.py's,

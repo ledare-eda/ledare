@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of what an unfinished block blocks, and the providers of
 blocks that list shortfalls that no fixture has."""
 

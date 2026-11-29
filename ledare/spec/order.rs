@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The order in which a value, or a measurement, is the one nearest failing
 //! (decisions/specs.md, "A test holds several values to one limit by
 //! stating it of every one of them (`every`), ..." and "A margin is the

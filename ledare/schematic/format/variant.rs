@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A file in one variant of its block (proposals/done/schematic_format.md,
 //! "The front end", its third step): first its `require`s held, with the
 //! formulas that they read; then, where every one holds, its switches, so

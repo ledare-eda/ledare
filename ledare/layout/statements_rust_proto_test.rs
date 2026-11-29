@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! That statements_rust_proto decodes testdata/statements.txtpb, a statement
 //! of every kind, which Python encoded in the build, and encodes it back to
 //! the same bytes.

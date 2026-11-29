@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' places one above the other ([`native_offsets`]), and the
 //! implants and wells over them once placed ([`edged`]).
 //!

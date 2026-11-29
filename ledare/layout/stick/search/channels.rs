@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A diagram's channels and the lists of tracks in them, as the search
 //! frees and edits them (proposals/done/stick_blocks.md, step 6b).
 //!

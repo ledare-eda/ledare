@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off checks measured by the action's program run as a
 process (measuring.py) and the run of a program on files (programs.py): an
 error that the program raises as its Python class, with its words, a

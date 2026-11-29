@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Mismatch dealt by device: each device's random values in a Monte Carlo
 sample depend on the sample's seed and the device's identity alone.
 

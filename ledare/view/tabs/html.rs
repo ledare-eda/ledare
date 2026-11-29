@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! HTML generation for Ledare's top-level tab view using `maud` and
 //! [`view_common::html`]: a self-contained Declarative Shadow DOM fragment
 //! (whose tab bar and `role="tabpanel"` wrappers stay encapsulated while each

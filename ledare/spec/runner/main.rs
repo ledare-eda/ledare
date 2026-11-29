@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The runner of benches and specs as data, as a spec check's actions run it
 //! (ledare/spec/simulation.bzl and report.bzl). Its commands, each a kind of
 //! action:

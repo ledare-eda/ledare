@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Composed-data tests of `signoff_view::model` built strictly through
 //! `signoff_table`'s own line functions (`voltages_lines`, `Slot::line`,
 //! `process_table`, `render::introduction`) and gated by

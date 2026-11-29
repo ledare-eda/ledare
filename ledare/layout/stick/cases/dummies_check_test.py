@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The dummies' cases on Stick (fixture_goldens.py, dummies.py) on a PDK:
 each read and drawn from its diagram, its rows' dummies the cell's, two at
 each end and one beside end fingers of one finger of the least length,

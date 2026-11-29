@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Page view-model built directly from a decoded `SignoffTable` protobuf.
 //!
 //! Computes both table order and attention-first order in Rust (so JS switches

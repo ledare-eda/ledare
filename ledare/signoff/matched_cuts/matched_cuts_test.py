@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off test's verdict (the answers program's `signoff`
 mode, whose problems are the crate's `signoff_problems`) on the matched
 cuts' statements: the reports that the

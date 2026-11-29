@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each step of the check against what intervening_rows.py once gave on the
 //! same inputs, its expected values written by the Python itself
 //! (scratch's generator, run once on the Python before the port): the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     XK, which leaves m3 open, beside XV, which fills it, in one row of cells: a column of bias on
     m3, within the row's ends, joined to XK's pin by a track on m4 over the row, and run down to the

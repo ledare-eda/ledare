@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of `no_judging_test`'s `exempt` attribute
 (ledare/dependency_test.bzl): a judge reachable only through an exempt
 executable program is dropped, a judge reachable outside `exempt` (including

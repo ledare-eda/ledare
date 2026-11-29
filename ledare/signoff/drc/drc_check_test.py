@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests DRC's adapter, the Rust program `drc_adapt` that the action runs
 after the package's run of its decks (adapter.rs), through drc_check.py: a
 report's guideline findings kept apart from its rules, with the provenance of

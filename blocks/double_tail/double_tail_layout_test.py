@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The double tail's layout, drawn from its stick diagram (double_tail.stk),
 on both PDKs: the cells that its layout actions drew have a pin of each
 port; and its diagram drawn in the test's process, as a tool draws it at

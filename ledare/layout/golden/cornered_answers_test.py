@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That testdata/cornered.txtpb holds what KLayout gives on each of its cases
 (cornered_answers.py's `klayout_cornered`), which the crate `cornered` is
 held to: where a KLayout upgrade changes an answer, this fails, and

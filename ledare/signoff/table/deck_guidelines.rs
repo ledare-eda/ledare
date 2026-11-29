@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lines of the DRC package's guideline deck, as table.py writes them
 //! (proposals/done/signoff_table_in_rust.md, MR 4): one line per published ID,
 //! but those that Ledare's checks judge, each by the package's title of

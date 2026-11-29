@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of rows/from_message.rs: each value that from_message.py refused,
 // in its words and its order, and the declarations given back as Python's
 // held them. rows/place_rows_python_test.py holds the rows step to

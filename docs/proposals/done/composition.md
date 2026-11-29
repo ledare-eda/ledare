@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: composition, stacks and passives beside each other in pictures
 
 Status: agreed and built: steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5

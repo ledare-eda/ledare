@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use buffa::Message;
 use cell_rust_proto::ledare::{Cell, Geometry, Library, Shape, cell};
 use decks_rust_proto::drc::{

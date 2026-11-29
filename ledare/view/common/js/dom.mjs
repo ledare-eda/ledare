@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Building a view's elements: `el`, an element of a tag, `svg:` of SVG's
 // namespace, with its attributes and its children.
 

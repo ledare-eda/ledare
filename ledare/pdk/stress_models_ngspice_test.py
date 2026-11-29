@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds the stress copy's matching of the subcircuits that it edits
 (`stress_models.transform`), which reads their cards as ngspice's own reader
 reads them (ledare/pdk/model_cards.py), to ngspice itself. Of generated

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The voltage check's report of a block's layout on a PDK
 // (ledare/signoff/voltages/voltages.py): the voltages across each device's
 // terminals against the PDK's figures. In a file of its own, as each check's

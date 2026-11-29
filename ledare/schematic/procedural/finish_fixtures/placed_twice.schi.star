@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A resistor placed twice under one name, which the host refuses."""
 
 ports([inout("a"), inout("b"), ground("vss")])

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes the show calls of a spec view's check, a file a type, of each
 //! type that shows (`Description.shows`, of `--type`'s description; an
 //! empty file of the others): of each call that isn't a sample's, what its

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of end_rooms_test.py's cases on segment_cases.py's
 //! specimens: `three_vias` mirrored, whose images keep mirrored rooms,
 //! stated as `Layout.state` states on the placed rows (`state`); and two

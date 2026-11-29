@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The redundant cuts' single cuts, their statements and their words, on
 //! layers made up for them. redundant_cuts_fixtures_test holds the rest, on
 //! cells that the layout draws.

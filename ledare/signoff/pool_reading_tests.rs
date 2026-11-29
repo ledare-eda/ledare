@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The pool checks' shared verdicts held to pool_reading.py's words on
 //! reports made up for them, which the parity probe held to base's;
 //! pool_reading_test.py held the binding to them until 16i-15j deleted

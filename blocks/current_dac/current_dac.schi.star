@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Three binary-weighted sinks steered between two current outputs: outp
 sinks code times Iref, outn (8-code) times Iref.
 

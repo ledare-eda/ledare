@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The device words: each device's kind, its pins and its sizes; a device
 //! made from its sizes as a call gives them; and a `ledare.MosfetSize` as
 //! the four sizes of a MOSFET.

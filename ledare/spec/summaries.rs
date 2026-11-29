@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A report's summaries of its expectations (`ledare.ExpectationSummary`),
 //! a label's worst measurement with its counts, and the one check of a
 //! label's units that every summary passes through (decisions/specs.md, "A

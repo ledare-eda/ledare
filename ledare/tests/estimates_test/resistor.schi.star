@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A statistic of resistors alone, on gf180mcuD, whose models draw no mismatch
 of its poly resistor: its samples spread by Ledare's estimate
 (ledare/pdk/gf180mcuD_estimates.txtpb), which its report names, where without

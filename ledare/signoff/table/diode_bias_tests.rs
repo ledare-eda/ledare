@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The diode bias line, a rule held to the voltage check's figure of each
 //! diode's junction, here Ledare's estimate, ported from table_test.py's
 //! DiodeBiasTest on its report made up for it; what only the report decides

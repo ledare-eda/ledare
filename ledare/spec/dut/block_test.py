@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of what a check's program runs and draws of a block's code beside
 its spec's tests (block.py): its cases recorded in the report, but what
 says something of the machine, which fails the program, so that Bazel

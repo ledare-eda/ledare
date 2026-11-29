@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The lowering's Rust rules: rules_rust's, with the package's rustc flags.
 
 Every crate of the lowering's package, its libraries', binaries' and tests',

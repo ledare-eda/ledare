@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows' placement in Rust, ledare.layout.rows._placement
 (placement_extension.rs), imported as a layout's program would import it,
 beside the layout's core (ledare.layout._core): names cross it both ways;

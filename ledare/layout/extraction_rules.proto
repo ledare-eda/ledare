@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A PDK's rules for its parasitic extraction, each held to its figures by
 // fixtures of Ledare's own, which extraction_rules_test.py extracts as the
 // blocks are extracted (decisions/verification.md, "Ledare's extraction is

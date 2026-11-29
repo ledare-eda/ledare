@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Intervening-row checks in `draw_finishing::checked` on real placed rows
 //! (moved from `ledare/layout/intervening_rows_test.py`'s `FinishTest`,
 //! `docs/proposals/done/layout_in_rust.md` step 17):

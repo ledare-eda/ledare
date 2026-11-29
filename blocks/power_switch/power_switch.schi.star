@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """A power switch: a PMOS header between a supply and the domain that it
 powers."""
 

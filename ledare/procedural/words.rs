@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words that every host gives, `p` and `value_in`, as
 //! `#[starlark_module]` functions, and what a host's words share to read
 //! their calls: the call and its place, and the refusals of an argument in

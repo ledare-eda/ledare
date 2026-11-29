@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.signoff._passive_units`: the units of a cell's passives, of the
 //! crate `passive_units`, which passive_units.py gives, an extension of its
 //! own, as the sign-off checks' program and the matching test's both read

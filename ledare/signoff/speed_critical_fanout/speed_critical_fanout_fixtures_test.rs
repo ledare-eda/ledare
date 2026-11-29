@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The speed-critical fanout's check on circuits that the schematic API
 //! builds (speed_critical_fanout_fixtures.py), held to a figure of the
 //! test's own, 10, as GF180MCU's: a net at the figure and one over it, a

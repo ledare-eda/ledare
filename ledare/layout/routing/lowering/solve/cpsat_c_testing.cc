@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // For the crate `cpsat`'s tests alone (cpsat_tests.rs): every form of the
 // global operator new and delete replaced, the scalar and array ones, aligned
 // or not, throwing or nothrow, so that a test can make every allocation of the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of `length_nm`: a length in nm or in µm, and each of its failures.
 
 use std::sync::Arc;

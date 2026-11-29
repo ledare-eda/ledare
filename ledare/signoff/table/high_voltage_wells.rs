@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The line of the high-voltage wells' check, as table.py writes it
 //! (`high_voltage_wells_line`): each net that a well is on, at the supply
 //! that the PDK's rule states, against the rule, and the marker over its

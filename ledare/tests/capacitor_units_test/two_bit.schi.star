@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two bits of a binary-weighted capacitor array, as the capacitor array's are,
 drawn from rows of capacitor units by a script, units.stk.star: C0, of one
 unit, C1, of two, and a dummy LSB, CD, of one, their top plates on top and

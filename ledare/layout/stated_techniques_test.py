@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Statement constructors (`statements.*`).
 
 The domain statement-checking, spacing-lowering, and finishing tests live in

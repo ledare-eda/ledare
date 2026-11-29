@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the check's program (electromigration_report.rs), run as its
 action runs it, on the inverter of Ledare's own fixtures, with the test's
 verdict on its report (the tests' program, signoff/reading_tests), the pool's planner

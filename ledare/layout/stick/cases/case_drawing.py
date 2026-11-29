@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The cases' layouts and rows as the drawing step makes them, for the
 cases' tests: a diagram's layout drawn in the test's process (`layout`) and
 its reference (`reference`); a picture of rows written as a stick diagram

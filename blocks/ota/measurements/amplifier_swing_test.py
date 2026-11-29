@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """AmplifierSwing (amplifier_swing.py) by itself: its plan, a DC sweep of the
 swept source about its value in the fixture, the common mode; and its
 extraction, on a transfer curve of its own whose swing is known exactly;

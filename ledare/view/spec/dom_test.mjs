@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Updating in place: a click's node stays the same.
 // Of js/dom.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

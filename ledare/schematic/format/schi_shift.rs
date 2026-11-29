@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Shifts page coordinates `>= from` on `--axis=x|y` by `--by=<int>` in a
 //! geometry `.schi` file and writes the canonically formatted result to stdout
 //! (proposals/done/schematic_geometry.md, "Finding a place").

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the runner's Rust raw-plot decoder (`decode.simulation_result`) and
 probe walk (`decode.probed`) against `rawfile.py` and `simulator.probed`:
 

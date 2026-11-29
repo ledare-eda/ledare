@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its procedural layout, over_precise_outer.stk.star,
 that places the block over a precise pair, `over_precise_script`, as X3,
 and states the precise pair's group, X3's X1's, by its members' paths two

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of turned.py: the devices that a cell turns a quarter, by module;
 the top plates that stand turned a quarter in the top cell's frame, as the
 placements compose their turns; the LVS reference's swap of a turned MIM

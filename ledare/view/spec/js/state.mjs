@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The selection's state, which the Alpine component holds once mounted,
 // and its defaults before; the memos that keep what the markup binds the
 // same while the selection is; and the detail's element.

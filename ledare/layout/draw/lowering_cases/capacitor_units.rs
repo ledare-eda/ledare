@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of rows/capacitor_units_check_test.py's tests: a row of
 //! capacitor units that the rows' placement placed, legs down, routed by a
 //! channel below it and checked with the PDK's DRC (`channel`, `tight`),

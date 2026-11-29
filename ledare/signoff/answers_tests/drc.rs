@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The DRC test, as answers_reading.py's `check_drc` judged its report: by
 //! what the target lists for `drc` and for each hazard of the catalogue,
 //! under its key, which it tells by the PDK's answers, its descriptor's and

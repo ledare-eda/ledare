@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of a spec check: its reports and its simulations, the
 runner's, which rules build from the block's LedareBlockInfo; and of the
 sign-off checks' pools, as the symmetry test's simulations

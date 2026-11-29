@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The MOSFET fingers of a cell, recognised from its shapes.
 
 `cell.proto` says how a transistor is drawn: diffusion under a gate has no

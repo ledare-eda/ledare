@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Quantities for quantity_test, as a block's requirements message holds
 // them: singular, repeated, in a map, in a nested message and in
 // extensions, of stated dimensions and of "any".

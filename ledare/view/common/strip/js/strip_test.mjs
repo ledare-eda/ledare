@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // An in-cell strip drawn from its plain-data description: every part of
 // the description, its scale rule, its marks and forbidden bands, even
 // mode with gaps, picking without redrawing, click events, in-place

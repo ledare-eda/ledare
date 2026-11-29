@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The declarations as text, a line for each port, part and intent, which
 //! the fixtures' golden file holds.
 

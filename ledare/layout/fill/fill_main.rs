@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Fills a block's layout, as its layout drew it, with its PDK's fill, and
 //! gives its box the marks that keep a chip's fill off it (fill.rs): the
 //! layout's fill action (ledare/layout/layout.bzl), of its arguments:

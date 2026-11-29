@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes a circuit's modules (circuit.proto) as SPICE: each module's
 lines, a `.subckt` of its devices and instances, or the cards of its text
 as parsed (`module_lines`), which the netlister writes a deck's circuit of

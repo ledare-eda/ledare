@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `schi_declarations` on a fixture that declares, which writes its
 //! declarations and exits 0; on one that fails, which writes nothing,
 //! prints its errors at their places on stdout and exits 1; and with inputs

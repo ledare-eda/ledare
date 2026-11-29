@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The mirror image of a symmetric circuit, and of the nets that have one in
 a circuit with mirrored pairs.
 

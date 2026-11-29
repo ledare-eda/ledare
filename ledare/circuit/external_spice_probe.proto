@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the parity of external SPICE's grammar in Rust and in Python
 // compares (external_spice_parity.py, proposals/done/layout_in_rust.md, step
 // 11b): texts to parse and values to read, and what each language made of

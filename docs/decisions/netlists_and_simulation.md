@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: netlists and simulation
 
 Netlisting, the simulator, how Monte Carlo samples deal each device's mismatch,

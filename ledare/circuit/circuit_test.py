@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for canonical form, hashing and validation of circuits, and for
 the circuit's intents (intents.py)."""
 

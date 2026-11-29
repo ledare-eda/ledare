@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `draw_arguments`: the drawing program's command line
 // parsed on `stick_arguments` (`lexopt`, `--flag=value` only) with `draw`'s
 // own flags and lowering limit checks.

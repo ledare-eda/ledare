@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: a block's exceptions in a file of their own
 
 Status: built, steps 1 to 6; every block, variant, fixture and framework test

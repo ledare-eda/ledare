@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Schematic symbols and visual conventions
 
 This guide defines Ledare's built-in device symbols, how blocks declare their

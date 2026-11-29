@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The page's data: what the script draws, decided here, from a GDS file's
 //! values alone (docs/proposals/done/layout_in_rust.md, "The GDS view").
 //!

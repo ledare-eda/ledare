@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing IR's methods, held to recorded answers that their originals
 //! in graph.py, orders.py and transforms.py gave too, so that an answer
 //! that moves parts a copy from its original: a segment's horizontality by

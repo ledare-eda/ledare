@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Requests for the tests of the passes, the reading and its checks: the
 //! hand-written drawing request's first request (testdata/drawing.txtpb),
 //! its rules a PDK's descriptor, which each test edits as a message and

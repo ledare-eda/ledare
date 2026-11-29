@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! GDS files: read into Ledare's own values, written from them, and checked
 //! for what the tools that read a GDS would refuse. This crate knows
 //! nothing of Ledare's cells.

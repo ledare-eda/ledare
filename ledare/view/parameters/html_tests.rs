@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use crate::enrich::Enrichment;
 use crate::html::Options;
 use crate::render;

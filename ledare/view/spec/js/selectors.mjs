@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Selectors and the hash: what `--focus`, the page's hash and a link
 // name, the hash kept as the last line opened or changed, and the page's
 // `ledare:select` lighting the roles that bind a selected net.

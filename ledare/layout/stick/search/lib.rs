@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Stick's search for a better track order, which the designer runs, never
 //! a build (proposals/done/stick_blocks.md, step 6b): it frees a channel's tracks,
 //! or all, of their written order (the expansion's `--free`), has the

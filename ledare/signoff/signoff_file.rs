@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a program that reads a PDK's sign-off file takes of it, as
 //! signoff.py's `load` took it: the file whole, refused where it answers a
 //! hazard that the descriptor holds (`whole`), which the diode bias's and

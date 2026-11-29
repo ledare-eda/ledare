@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds each PDK's vocabulary of the grammar of a module of SPICE text
 (ledare/circuit/external_spice.py, `vocabulary`) to both of Ledare's
 copies of its models, `<pdk>_models` and `<pdk>_mismatch_models`:

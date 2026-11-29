@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A fixture of Ledare's, a block whose schematic is a script: a chain of
 `units` resistors from vin to out, their bodies on vss, matched."""
 

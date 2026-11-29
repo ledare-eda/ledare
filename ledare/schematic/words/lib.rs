@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words of a schematic, the crate `schematic_words`: the vocabulary
 //! that a schematic script's host (ledare/schematic/procedural/) reads, and
 //! that a drawn schematic's front end is to read, so that a word means one

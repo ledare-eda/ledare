@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Whether a PDK's answers to what sign-off checks catch what they claim to
 (docs/proposals/done/signoff.md, "Conformance").
 

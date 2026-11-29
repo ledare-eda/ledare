@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A figure's zoom as arithmetic: a visible range as a window of fractions
 // of its axis's domain, [u0, u1] with 0 ≤ u0 < u1 ≤ 1 along the domain's
 // own direction (of a log axis in decades), so that a linear axis, a log

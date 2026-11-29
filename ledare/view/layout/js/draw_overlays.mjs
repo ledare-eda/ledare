@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pre-lowering constraint overlays (range bands, hard limits, order-only arrows,
 // symmetry mates, statement bands) and collision-free tag placement.
 

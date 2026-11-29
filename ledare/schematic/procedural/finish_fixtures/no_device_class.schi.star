@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A MOSFET of a class that neither PDK has."""
 
 ports([inp("g"), inout("d"), ground("vss")])

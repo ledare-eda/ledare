@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The metric solve's records: what the errors made from a conflict keep,
 the limits of its request among them; the failures that a client locates,
 of their classes and records, which the lowering's message refuses; and each

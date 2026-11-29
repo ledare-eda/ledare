@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """failure_words (draw/failure_words.rs) against the Python: each of the
 lowering's failures, of every class, as `str(messages.error_of_message(m))`
 writes it, and as diagram.py's `located` writes it in a diagram's names, on

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rules' own arithmetic and choices that tech_test.py, which tests
 //! them through tech.py, can't reach: Python's formats and divisions, the
 //! exact comparisons, the entries that tie, and the order in which the tap

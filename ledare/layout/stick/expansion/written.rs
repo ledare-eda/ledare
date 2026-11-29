@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the expansion makes of a diagram's statements but the orders and
 //! the symmetry statements (proposals/done/stick_blocks.md, step 2f): in the
 //! graph, the spacings, widths and same metals that the IR holds, each

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The kinds that proposals/done/units.md's step 1 lists: scales; prefixes,
 //! under an exponent and inside a compound, and the units that take none;
 //! degC and K, alone and in compounds; the degrees of V, A, W, J and ohm;

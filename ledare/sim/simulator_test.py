@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Simulates testbenches and compares with analytic results."""
 
 from __future__ import annotations

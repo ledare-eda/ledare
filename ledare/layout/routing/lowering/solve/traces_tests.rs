@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's values as trace.proto's messages, held to the equations
 //! that constructed them and to protobuf's field and ZigZag rules:
 //! a Constraints' differences, rows, pinned variables,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A PDK's catalogue filled from Ledare's estimates that a set of checks'
 programs reads, as a file (signoff_answers.proto): what the answers
 action writes of a fill (`record`, answers.py) and what each of those

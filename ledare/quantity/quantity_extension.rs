@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.quantity._quantity`: quantities' units, of the crate
 //! `quantity` (proposals/done/units.md, "The library"), an extension of its own,
 //! so that specs don't import the layout's `_core`. Only quantity.py imports

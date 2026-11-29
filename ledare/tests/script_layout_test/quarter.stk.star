@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture of a script's subcell turned a quarter: M1 over its tap,
 drawn apart as the subcell `one`, with drawn.stk.star's construction of one
 side, which the block's own layout places alone in a row of cells, turned

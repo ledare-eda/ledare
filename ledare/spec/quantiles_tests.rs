@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The compiled-in table: of the confidence that the crate bounds at, of
 //! as many degrees as `MOST_SAMPLES` says, and scipy's at a few, which
 //! statistics_scipy_test holds at every one.

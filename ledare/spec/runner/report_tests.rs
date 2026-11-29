@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! report.rs's and evaluation.rs's tests, on the tests' own block and
 //! type (tests.rs): each test's measurements at its conditions, in their
 //! names' order, its statistics the expectation core's, and its errors; and

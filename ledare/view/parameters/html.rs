@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! HTML rendering for Ledare's Parameters & Requirements view using `maud`,
 //! [`view_common::html`], [`view_fold::FOLD_CSS`], and
 //! [`code_view::html::SYNTAX_CSS`].

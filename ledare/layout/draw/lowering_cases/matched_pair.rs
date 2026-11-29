@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matched pair and row below it (ledare/layout/matched_pair_case.py),
 //! built in Rust on `rows_cases::declared` and `rows_cases::place_on`:
 //!

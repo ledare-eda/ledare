@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the electromigration check's tests, in this package and
 ledare/sweep, share: the inverter of Ledare's own, its specs and its chain,
 their currents, a cell without a net's pins, two capacitors on one bottom

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/tests/requirements_files_test/required.proto
 # proto-message: ledare.tests.requirements_files_test.Required
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Subcell rows placed by the `stick_declarations` and `place_rows` programs
 (stick_format.md, "Subcells"), with no Python `Layout`:
 

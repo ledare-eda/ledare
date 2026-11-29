@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A sweep of //ledare/tests/script_layout_test:drawn, a block drawn from
 its procedural layout, at sizes that no target declares: the sweep draws
 each variant from the script by the framework's steps in its process, as

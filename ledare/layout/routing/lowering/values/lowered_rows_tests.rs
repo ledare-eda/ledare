@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! rows.py's records and what they say: the matched pins, the free gaps
 //! between rows and between frames, the frames' aligned rows, each gap's
 //! rows, and the objects' names, each held to an answer recorded from

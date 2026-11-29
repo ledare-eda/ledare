@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crate `cell_tree`, through the test-only module `_cell_tree_testing`,
 against protobuf's parsing (`Library.FromString`), cell.py's `from_library`,
 `Cell.walk`, `Cell.flat` and geometry, and names.py's `flat_name`: on every

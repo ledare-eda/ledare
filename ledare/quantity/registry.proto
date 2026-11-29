@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The registry of units, registry.txtpb, which the crate `quantity` compiles
 // in (proposals/done/units.md, "The registry"). The crate checks it when it first
 // reads it, and its test that it reads: every symbol once, each definition in

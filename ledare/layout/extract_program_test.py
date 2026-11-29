@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The extraction's program in Rust (extraction/extract_main.rs) run as a
 process, by Magic, on a layout of two wires: of a working directory given
 relative to where it runs, which Magic, run in it, reads its paths from."""

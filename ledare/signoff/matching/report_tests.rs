@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The report's own reckoning held to matching.py's, on values made up for
 //! it; the report as a whole is held to the Python's by every block's
 //! report and by matching_test.py's fixtures, run through the program.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """EnergyPerCycle: the energy that a cycle of a fixture's transient takes
 from a supply, the charge that a voltage source drives into the circuit
 over a window of it, times the supply's voltage.

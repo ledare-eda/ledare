@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a block's arguments say it takes of Ledare's estimates, its own
 // figures for its devices' transients and the checks that its listings and
 // its children's opt out of, as listing.rs reads them, which the tests'

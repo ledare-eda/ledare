@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry check in Rust (proposals/done/layout_in_rust.md, step 16h), of
 //! the readings that its action gives it (symmetry_readings.proto): the
 //! extracted netlist's cards (`cards`), the schematic's names in them

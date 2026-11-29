@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The check of the Quantity fields' dimensions that the
 `quantity_dimensions` aspect runs on every proto: on quantity_test.proto's
 descriptor set, as its proto_library writes it, whose two fields without a

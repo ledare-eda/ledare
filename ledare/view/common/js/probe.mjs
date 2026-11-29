@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared cross-probing (`ledare:select`) helpers across Ledare's interactive
 // views (`schematic_view` and `layout_view`).
 //

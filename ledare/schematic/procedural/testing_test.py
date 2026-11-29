@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the in-process `.schi.star` testing helper (`testing.py`):
 byte-for-byte parity with `ScriptGenerator`, static and template decorator
 forms, `build_script`, children, intent sources, caching, and exact error

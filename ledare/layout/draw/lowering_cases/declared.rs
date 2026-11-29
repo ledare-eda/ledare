@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' declarations that the Python's tests placed, as Stick's cases'
 //! case_drawing.py writes them (`declarations`, `transistors`, `taps`), and
 //! the schematics of their blocks as `Netlist.build` gave them, by the

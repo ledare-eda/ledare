@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block of one transistor drawn from a script whose subcell is turned a
 quarter, quarter.stk.star (procedural_layouts.md, "Subcells"): M1 over its
 tap, drawn apart as the subcell `one`, which the block's own layout places

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests placed blocks' matched groups, `same_metal` coverage by member paths,
 //! and G13 keep-off / `allow_unrelated_conductors` waivers through the Rust
 //! drawing pipeline (`rows_placing::placement` on `Instances` rows,

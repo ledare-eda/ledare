@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Runs testbenches in ngspice.
 
 Analyses and Result are the block-facing types. Declared bench preparation

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A check's fixtures as its Rust tests read them: the files that its
 //! package's test-only generator wrote (fixture_files.py), in the test's
 //! runfiles under `<package>/fixtures/`, each decoded as the sign-off

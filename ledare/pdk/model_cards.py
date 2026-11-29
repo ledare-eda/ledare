@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PDKs' model text as ngspice's own reader reads it: its cards, each
 with the lines of its files that it is made of, and a card's words.
 

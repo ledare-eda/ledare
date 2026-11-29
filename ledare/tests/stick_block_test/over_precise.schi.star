@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, over_precise.stk, that routes over a
 placed block's precise pair on a layer that the block leaves open: X1,
 `precise`, whose M1 and M2 ask for no unrelated conductors and the same

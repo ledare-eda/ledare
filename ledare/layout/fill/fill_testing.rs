@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the fill's tests on the PDKs' own generators share
 //! (fill_generators_test.rs, fill_pattern_test.rs): a block's plan as the
 //! fill reads it (`Plan`), and a drawn library filled by the fill's program,

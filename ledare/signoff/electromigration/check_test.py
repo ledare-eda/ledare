@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests check.py: the check of the inverter, of a chain of two and of a
 differential pair, as a target's action runs it, of the reports that its
 program wrote of the check's fixtures (electromigration_fixtures.py) and

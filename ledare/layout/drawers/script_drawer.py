@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's procedural layout drawn in a tool's or a test's process
 (`ScriptLayout`), by the same two steps as the build's actions
 (ledare/layout/procedural/script_layout.py): the host, `script_layout`, as

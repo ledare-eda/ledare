@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The requirements of the requirements_files_test block: a level that a
 // measurement's declaration takes, and a limit, quantities of volts.
 

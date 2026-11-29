@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the block's golden test: its `lexopt`-based `--flag=value`
 // arguments and refusals; the files of arguments; the three
 // files of each process, held to each other; the fingers that aren't the

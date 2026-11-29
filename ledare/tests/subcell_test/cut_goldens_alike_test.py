@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's two golden files hold the same entries, a fixture's of subcells,
 `cut`'s, `cut_paired`'s or `cut_nested`'s, or a procedural layout's, as
 script_layout_test's `drawn_cut`: its build's, `<block>_layout_golden.txtpb`,

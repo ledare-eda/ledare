@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What taps_test.py, which tests the tap distance through taps.py, can't
 //! reach: the arithmetic that another language is held to bit for bit
 //! (its lengths' form, the order of its ties, which taps_test.py's

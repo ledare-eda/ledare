@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The electromigration check of a target, as its report's action measures
 //! it (check.py's `measure_target`), of the cells' message read as a tree
 //! (`cell_tree`) and the readings that the readings' action wrote

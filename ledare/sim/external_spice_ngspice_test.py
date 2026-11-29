@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds what the netlister writes of a module of SPICE text, from the
 grammar that it parses the text by (ledare/circuit/external_spice.py),
 to ngspice itself, and what the grammar refuses to what ngspice would make

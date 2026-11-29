@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A distance that a drawing meets draws the same cell (decisions/routing.md,
 "Two items of the graph are held at most a distance apart across x by the
 IR's own relation, ..."), on Ledare's cases on Stick whose solve leaves

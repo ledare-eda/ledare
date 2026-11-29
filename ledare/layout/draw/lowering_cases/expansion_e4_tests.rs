@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for the 35 cells, `most_gap` and `unordered` cases ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E4;
 //! `proposals/done/layout_in_rust.md`, step 17).

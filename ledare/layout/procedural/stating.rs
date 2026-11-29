@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The layout's statements, as a script states them
 //! (proposals/done/procedural_layouts.md, "Statements"): Stick's words, which
 //! write what Stick's expansion writes, a spacing's, a width's and a same

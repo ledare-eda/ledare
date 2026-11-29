@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A fixture of Ledare's, a block whose script places another's: `copies`
 of the chain of :scripted in series, from vin to out, each port of the
 chain on its net by the port's direction."""

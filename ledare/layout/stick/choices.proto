@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a lowering of a stick diagram chose, in the diagram's names
 // (proposals/done/stick_blocks.md, 6e): the lowering's open choices as it
 // reports them (lowering.proto's `Choices`), each record as it is, with the

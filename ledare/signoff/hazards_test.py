@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the catalogue's hazards (hazards.py): the crate's, from the
 catalogue's descriptor, are those that Python's reflection finds, as
 hazards.py found them; and the answers as the crates read them."""

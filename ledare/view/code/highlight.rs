@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Syntax highlighting via Arborium, split into balanced per-line HTML
 //! fragments, and file-format detection driven by a compiled
 //! `ledare.view.code.Formats` table.

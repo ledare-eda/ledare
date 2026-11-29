@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The index of the crate's checks that read shapes near shapes, where the
 //! Python compared every one with every other: the crate `meeting`'s sweep,
 //! whose steps this counts for the crate's tests.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An origin compared as `_Origin.matches` compared it, in its order, each
 //! part only where those before it are the same. `apply`'s steps over the
 //! drawing program's cells file's `Geometry` message, the program's own

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The source's distance to its taps' fixtures (fixture_files.py): rows that
 the rows draw on both PDKs, their rows recorded as `finish` records them,
 and cells made of them, as source_taps_test drew them before the check's

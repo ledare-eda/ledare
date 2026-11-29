@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The native rows, a shape and an object from their messages
 //! (rows/placed.proto, cell.proto), as rows_messages.py's
 //! `rows_of_message`, `shape_of_message` and `object_of_message` decode

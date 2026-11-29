@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The block's transistor at level 2 where the block is open: `held` places `single`, which draws
     M1, else draws M1 itself, so that a variant of a closed block draws no subcell of level 2, nor

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's estimates of a check's figures (`PdkEstimate.signoff` in
 estimates.proto), which fill a PDK's answers where it leaves a figure out
 (decisions/pdks_and_tools.md, "Estimates"): `filled` gives the answers with

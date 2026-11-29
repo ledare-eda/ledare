@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matched groups of the blocks that a layout places, each MOSFET
 //! member with its gates where the layout puts them and its terminals' nets
 //! in the layout's names, of placed_gates.py, which calls it through

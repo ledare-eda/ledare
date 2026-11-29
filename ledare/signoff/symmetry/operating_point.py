@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The block's operating point, at which the symmetry test compares the
 drops in its matched groups' wiring (see mirror.py): each device's current,
 and the random spread of two units' gate voltages.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the checks of shorts and opens by net, the n-wells' nets, the checks
 of floating conductors, of one net's notches and gaps narrower than its
 layer's space, and of shapes narrower than their layer's width that their

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program drew of matched_vias_test.py's request
 //! (rows_cases' `matched_vias`).
 

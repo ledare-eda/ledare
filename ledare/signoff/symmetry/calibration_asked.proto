@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The calibration of the symmetry check's matched groups as a sweep and a
 // test give it in process (symmetry_program.py): what the report's program
 // asks of the operating point and the passive units, request by request in

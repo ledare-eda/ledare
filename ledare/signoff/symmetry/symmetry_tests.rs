@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The capacitances held to what parasitics.py gives of the same inputs, of
 //! the readings' cards. The cards' parts, the names and `number` are the
 //! crate `net_names`'s, tested there (ledare/circuit/net_names_tests.rs).

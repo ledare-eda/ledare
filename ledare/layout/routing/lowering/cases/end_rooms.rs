@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of end_rooms_test.py's cases that lowered a graph on pins
 //! alone, a layout of no rows of segment_cases.py's bend's block, its
 //! shapes drawn before the routing by hand (`apply_lowering` on

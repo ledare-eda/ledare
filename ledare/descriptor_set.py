@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Descriptor sets of messages' files, written from Python's own descriptors.
 
 A program of Ledare's that is given a message that it hasn't compiled reads

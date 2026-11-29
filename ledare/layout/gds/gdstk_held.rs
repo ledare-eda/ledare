@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What gdstk 0.9.62 holds of a GDS that it reads, and writes of what it
 //! holds, for the Rust that writes the bytes that Ledare's Python wrote with
 //! gdstk: its reals read and written (`real`, `real_of`), an element's

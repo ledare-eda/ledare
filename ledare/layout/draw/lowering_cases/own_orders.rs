@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of own_orders_test.py: the dogleg's order of its spine and
 //! R1, stated by the layout too, which the open orders hold at its stated
 //! side, labelled or not.

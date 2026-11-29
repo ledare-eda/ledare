@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words of reports, each as reading.py wrote it: the cases that
 //! reports_test.py, chosen_test.py and datasheet_test.py check through
 //! reading.py, and the turns that they don't reach, Python's formats of

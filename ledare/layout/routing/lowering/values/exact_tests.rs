@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Division and remainder that round down, and the greatest common
 //! divisor, at every sign and at the ends of 64 bits, each as Python's
 //! `//`, `%` and `math.gcd` give it; the true division past 64 bits; and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Exact certificates, grid and box distinctions, and capped elimination.
 //! Explicit sums and allocation bounds complement the routing examples,
 //! the chain with factors past 128 bits, and each algebra function's cases.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Starlark macro for bundling viewer ES modules with esbuild."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_run_binary")

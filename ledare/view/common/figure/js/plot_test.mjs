@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One panel of a figure: its domains and ticks, what it draws and how it
 // keeps that within its plot area, and its crosshair's readout.
 // Of plot.mjs, in jsdom.

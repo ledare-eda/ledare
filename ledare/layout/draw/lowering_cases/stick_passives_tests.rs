@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the lowering program made of `passives_test.py`'s four
 //! `CapacitorsTest` lowering cases (`stick_cases::stick_passives`), holding
 //! every refusal and Unproven message whole.

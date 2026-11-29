@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The width pass's answers on gf180mcuD's rules, each the old
 //! relaxed_rules.py's on the same lines before its port; relaxed_rules_test.py
 //! tests the pass through `_core`. The partners' cases are relaxed_rules_test.py's

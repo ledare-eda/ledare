@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The arrays' rule's gaps between two cuts and before the routing, a
 //! choice's rule held at its one option, a choice's every way, a
 //! discovery's passes, each held to an answer recorded on the same values,

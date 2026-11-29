@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The cases' rows as a drawer places them in its process
 (diagram_drawer.py's `placed_rows`, the rows' extension, the same Rust as
 the build's rows step), held to the build's rows step, place_rows, on the

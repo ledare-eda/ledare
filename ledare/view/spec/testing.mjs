@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The bench and spec views' tests' fixtures and helpers (ledare/view/spec):
 // views written by hand in the shape that html.rs writes, a shadow host
 // each, run with the script, the schematic view's and Alpine in jsdom, and

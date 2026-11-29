@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The cells drawn elsewhere, `external_gds`, each with the cells that it
 //! places, as gds.py wrote them through gdstk 0.9.62, which read each GDS
 //! at 1 µm and wrote it at 1 nm: what they hold as gdstk held it, not its

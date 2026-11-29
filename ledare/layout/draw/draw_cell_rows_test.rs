@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests rows of cells (`Instances` declarations) through
 //! `rows_placing::placement`, `draw_rows::placed`, `draw_lowering::lowered`,
 //! `draw_lowering::applied::{applied, placed_again}`, and

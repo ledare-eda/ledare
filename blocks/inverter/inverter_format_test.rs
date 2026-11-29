@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The inverter's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against inverter.proto's messages, the condition's, the schemas
@@ -173,7 +176,7 @@ fn the_transfer_curve_sweeps_a_source() {
     assert_eq!(
         bench_with("source = \"VIN\",", "source = \"in\","),
         [
-            "inverter.bench:135:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "inverter.bench:138:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
         ]
     );
 }
@@ -186,8 +189,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(\"in\", [\"VIN.x\", \"DUT.a\"]),",
         ),
         [
-            "inverter.bench:8:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
-            "inverter.bench:17:9: wire for net `in` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+            "inverter.bench:11:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "inverter.bench:20:9: wire for net `in` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
         ]
     );
 }

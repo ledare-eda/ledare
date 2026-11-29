@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture block drawn from a script with a subcell: its pair, the
 construction of the block's own script, drawn.stk.star, drawn apart as the
 subcell `pair`, which the block's own layout places alone in a row of

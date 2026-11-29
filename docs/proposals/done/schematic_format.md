@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: drawn schematics as data, `<block>.schi`
 
 Status: built, steps 1 to 8; every drawn block's schematic is a `.schi` file.

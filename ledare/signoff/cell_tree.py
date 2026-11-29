@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A rectangle of a finished cell as sign-off's crates take it, as plain
 data (proposals/done/layout_in_rust.md, step 15). The checks' tree of cells,
 which the circuit's and the taps' checks' Python gave the crates, is read

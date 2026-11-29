@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integration tests for Mask-mode passive device attribution (capacitors,
 //! resistors, shared-net disambiguation, finished-cell coordinates, and turned
 //! bottom plates).

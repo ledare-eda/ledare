@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A spec of data (docs/bench_format.md) as a spec's class, which the
 checks that read a spec's DC states and activities read as they read a
 Python spec's, unchanged (decisions/specs.md, "The checks read a spec of

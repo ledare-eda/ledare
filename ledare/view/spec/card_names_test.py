@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The spec view's card names (fill.rs, `card`) held to the netlister's: a
 circuit of one device of each kind, a diode of each diode class, on each
 PDK and on one whose MOSFETs are models, netlisted by the netlister itself,

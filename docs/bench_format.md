@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Benches and specs as data
 
 A block's bench and spec are data files, which the crate `spec_format`

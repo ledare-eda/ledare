@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the drawing makes of native_access_test.py's `NativeAccessTest`'s
 //! drawings and failures (native_access_cases, of layouts of no rows of the
 //! bend's block), where the Python measured the layout that it applied

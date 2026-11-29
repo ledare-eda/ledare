@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What holds the routing to the placed rows beside the orders, and what
 //! the `Expanded` says of the drawing as a whole, as Stick's expansion
 //! writes each of a diagram (proposals/done/stick_hierarchy.md, Phase 3, P7):

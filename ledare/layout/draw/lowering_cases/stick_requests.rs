@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering requests of `ledare/layout/stick/cases/requests_test.py`'s
 //! `RequestsTest`, `StatedBackTest` and `PathsTest` (11 tests).
 

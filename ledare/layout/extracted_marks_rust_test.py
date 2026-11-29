@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """extracted_marks.py's readers held to what the extraction writes in Rust
 (layout/extraction/marks.rs), field for field: each mark written by
 //ledare/layout/extraction:marks_lines of fields that the test chooses, and

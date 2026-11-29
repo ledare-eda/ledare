@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests whose Ledare worker budget is also reserved with Bazel."""
 
 load("@rules_python//python:py_test.bzl", "py_test")

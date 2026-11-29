@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of what the checks that read the electromigration check's pool
 beside it measure from (pool.py's `Given`), and of the limits that they
 find a use's temperature covered by (`planned_limits`)."""

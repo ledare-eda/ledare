@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Rectangles packed once into a tree of boxes, which many queries read
 //! one at a time, each finding the rectangles that meet it (`Boxes`): the
 //! sign-off checks' index where their Python scanned every rectangle for

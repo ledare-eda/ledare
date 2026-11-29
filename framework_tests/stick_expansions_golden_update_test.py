@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that stick_expansions_golden's `--update` records, with
 `--written`, the path of every file it writes, and none that it removes,
 so that golden_update formats them all."""

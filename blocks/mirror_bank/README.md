@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Mirror bank
 
 A bank of binary-weighted NMOS current sinks fed by one reference current: the

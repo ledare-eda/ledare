@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every crate, binary and test in Rust that ledare/circuit's packages
 declare is guarded by their crates_test (//ledare/circuit:crates_test),
 which takes them from `existing_rules`, the rules above it: so each is

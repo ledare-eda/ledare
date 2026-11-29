@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The request of matched_vias_test.py: the lowering's first vias above a
 //! matched device's metal, beside a shield's gap, on rows placed from
 //! declarations.

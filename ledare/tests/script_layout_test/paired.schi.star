@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The schematic of a block drawn from its procedural layout, paired.stk.star,
 that places the block drawn from its own script, `drawn`, twice, as a
 mirrored row of cells: for testing that a script places blocks as the

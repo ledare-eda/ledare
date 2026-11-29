@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, grandparent_drawn.stk, that places
 `parent_drawn` twice, a block drawn from a diagram that places a block
 itself: for testing that the build draws a diagram two levels above a leaf,

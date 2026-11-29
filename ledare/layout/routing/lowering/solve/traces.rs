@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's trace (trace.proto), what a request's lowering did, event
 //! by event, which `lower --trace` writes and the metric's replay reads
 //! (replay.rs): where a request's events go as they happen (`Events`), and

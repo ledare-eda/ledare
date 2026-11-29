@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 gap = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
 resets_gap = {"gf180mcuD": 1850, "sky130A": 1950}[pdk()]
 

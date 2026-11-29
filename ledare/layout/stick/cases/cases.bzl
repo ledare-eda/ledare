@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a test of another package that draws Stick's diagrams in its process
 is given, as this package's own tests are (BUILD.bazel's `_STICK_ARGS` and
 `_STICK_DATA`): its diagrams, the cases' descriptor set and Stick's programs,

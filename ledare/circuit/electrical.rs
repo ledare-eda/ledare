@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Scopes and local exceptions of explicit mirror electrical intents:
 //! electrical.py's `exclusion_errors` and `exclusions`, which the canonical
 //! form and validation call, and `covers`, which the procedural layouts'

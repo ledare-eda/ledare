@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A row's variables read as points and as the cell's edges; and what a
 //! conflict's text reads of it, a choice's binary's option, its excess and
 //! the rows that it shows: each held to values recorded from metric.py,

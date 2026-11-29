@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's estimates of each MOSFET finger's stress from the length of its
 diffusion, which a PDK's models leave out (`PdkEstimate.stress` in
 estimates.proto), whose scale a spec check's planning and reports and the

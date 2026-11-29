@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`tapping_upright`'s cell as its layout action drew it, on both PDKs: its
 child's tap rail of s, exported to both of the child's edges and stood
 upright by a quarter turn, and its own column that continues it.

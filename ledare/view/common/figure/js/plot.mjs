@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // One panel of a figure (figure.mjs) drawn as an SVG: its grid, ticks and
 // titles, its bars, lines across and up it with their forbidden sides, its
 // curves, points and markers, its labels where they collide least, and its

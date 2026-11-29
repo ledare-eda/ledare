@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks that block code has no side effects.
 
 Block code (schematic generators, benches, specs, and measurement types'

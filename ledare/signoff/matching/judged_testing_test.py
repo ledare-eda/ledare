@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of judged_testing.py, the matching test's verdict as matching's
 tests read it: the problems held by comparing what the test printed with
 the section that the expected problems make in its layout, a problem of

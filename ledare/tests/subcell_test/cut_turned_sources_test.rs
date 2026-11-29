@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The source taps' check on `cut_turned`'s cells as its layout action drew
 //! them, on each PDK, read as the sign-off program reads them
 //! (`signoff_cells::Cells`): each subcell's rows and taps in its frame, the

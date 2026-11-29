@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a block with subcells says where a step of its own layout fails after
 its front end (stick_format.md, "Subcells"): its own layout's derived source,
 which those steps read, holds none of its diagram's lines where they stand in

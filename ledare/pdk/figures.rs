@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Require figures from a hazard's answer: the one judgment, and its words,
 //! that `Tech` in Rust makes of the descriptor's answers and that figures.py
 //! makes of any hazard's, by calling this through ledare.layout._core.

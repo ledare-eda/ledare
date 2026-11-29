@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of lowering_request.rs: the rows that a request carries as the
 // Python's `NativeRows` read them and the lowering's messages wrote them
 // again. draw_test.py holds each request to the Python's, byte for byte.

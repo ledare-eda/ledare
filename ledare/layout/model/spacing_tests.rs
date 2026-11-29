@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What spacing_test.py and the spacing's callers' tests, which reach the
 //! spacing through spacing.py, don't: the rules that `layer_space` reads
 //! both ways, the order of the capacitors' spaces and of the plates'

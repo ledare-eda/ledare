@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the lowering program made of `requests_test.py`'s `RequestsTest`,
 //! `StatedBackTest` and `PathsTest` (`stick_cases::stick_requests`).
 

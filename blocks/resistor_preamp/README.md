@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # SKY130 resistor-load preamplifier
 
 A differential NMOS input pair with physical high-resistance poly loads, for the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests passive_shapes.py: what makes a resistor body a strip and a top
 plate a plate, on gf180mcuD's layout rules, as the matching test and the
 electromigration check both read them."""

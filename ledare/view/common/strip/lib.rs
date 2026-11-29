@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The strips' stylesheet (`strip.css`), which a view that shows in-cell
 //! strips with the shared widget (`js/strip.mjs`) adds to its shadow root
 //! after the views' shared chrome (`view_common::html::CHROME_CSS`). A view

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit of alike.schi.star, built through its `ScriptGenerator`, is the
 one that alike.py's Python `Netlist` builds, byte for byte, at two sizes on
 both PDKs (proposals/done/procedural_schematics.md, "The fixture")."""

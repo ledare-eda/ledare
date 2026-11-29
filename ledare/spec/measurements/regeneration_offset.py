@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """RegenerationOffset: a clocked comparator's input-referred offset from
 where its latch's regeneration starts, which resolves far smaller changes
 than a scan of its decisions, as a gradient across the die makes to the

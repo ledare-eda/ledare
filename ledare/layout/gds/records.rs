@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The stream format's grammar, Ledare's own: the records that `stream`
 //! frames read into a [`Library`], each record's data type, its payload's
 //! length, its place and how often it comes held to what the format allows,

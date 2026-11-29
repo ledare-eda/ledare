@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.signoff._hazards`: the catalogue's hazards of the crate
 //! `signoff_hazards`, which hazards.py gives, an extension of its own, so
 //! that the catalogue's judging (catalogue.py) reads the hazards as the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The end pads that the sign-off program records of a cell
 //! (decisions/routing.md, "The lowering keeps the room of the end pad
 //! ..."), as the DMF.5 marker's reader reads them (`stated_pad_why`,

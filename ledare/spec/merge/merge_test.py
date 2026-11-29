@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That the merge tool (preparation_merge) writes, for a stage's plan, the
 bytes that the Python merging that it replaced wrote: the merged plan and
 every request, whose bytes are the solver actions' keys, so that a byte of

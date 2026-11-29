@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The logic blocks' own figures for their devices' transients, in place of
 those that hold DC, each with its reason (`LOGIC_TRANSIENT_FIGURES`;
 decisions/verification.md, "A block may hold its devices' transients to a

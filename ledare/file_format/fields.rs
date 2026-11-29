@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A message's fields as its descriptor declares them.
 
 use buffa_descriptor::generated::descriptor::feature_set::FieldPresence;

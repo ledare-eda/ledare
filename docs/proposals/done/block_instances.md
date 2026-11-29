@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: every use of a block is a declared, fully tested target
 
 Status: built; steps 0 to 10 are built, and every block with a spec keeps its

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture of a script's subcells that are calls of functions with
 arguments: three transistors, each drawn by a call of `unit` with its
 index, Mi over its tap, as quarter.stk.star's `one`, placed by a call of

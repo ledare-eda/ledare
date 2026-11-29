@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Parameters for block_golden_test, with MosfetSize fields where no block's
 // parameters have them yet: in a nested message, repeated, and in a map.
 

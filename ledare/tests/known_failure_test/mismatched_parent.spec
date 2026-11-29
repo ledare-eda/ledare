@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 spec(
     no_dc_state = "a test block, which no bench biases",
     no_activity = "a test block, which no bench drives",

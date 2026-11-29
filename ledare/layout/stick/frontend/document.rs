@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The `Document`: a stick diagram's tree as written, each node with its text
 //! range.
 //!

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Holder selection compares unsigned areas across the full i64 domain,
 //! and a native object of a dotted net is keyed by its whole net.
 

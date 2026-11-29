@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for resistors and capacitors drawn from the PDKs' layout rules.
 
 DRC, LVS and extraction checks of them are in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The top-level tab view CLI: composes titled HTML view fragments into a
 //! single self-contained HTML page (with Alpine supplied once) or, with
 //! `--fragment`, the tab view fragment alone (`tab_view::USAGE`).

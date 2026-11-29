@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Full end-to-end circuit resolution tests: Inverter, 5-transistor OTA, and
 //! Buffer placing Inverter's `drawn` symbol (plain, flipped, and turned 90°).
 

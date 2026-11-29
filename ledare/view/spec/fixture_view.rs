@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A fixture's view as the page holds it: the schematic view of its
 //! checked scene alone (`schematic_view::render_scene`), without a panel,
 //! to point at, select in, pan and zoom, on which the page's script puts a

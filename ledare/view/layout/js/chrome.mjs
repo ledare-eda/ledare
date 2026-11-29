@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Viewer chrome: Alpine component for the 2-column inspector, 4-tab sidebar
 // (Layers / Devices / Nets / Statements), compact swatch tooltip, and
 // `ledare:select` cross-probing, plus resize and mode switching.

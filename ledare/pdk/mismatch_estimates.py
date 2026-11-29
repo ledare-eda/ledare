@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's estimates of a mismatch that a PDK's models don't draw, which a
 spec check's planning and reports, the symmetry check's units of resistors
 and capacitors, the sweeps and the conformance tests deal (`PdkEstimate.mismatch` in estimates.proto): those of `ESTIMATES` in

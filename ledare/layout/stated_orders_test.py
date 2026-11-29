@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the `order(...)` statement constructor's validation (`statements.order`).
 The lowering and `finish` checks for held, misspelled, and post-lowering stated
 orders live in `//ledare/layout/draw:draw_stated_orders_test`."""

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The metric's exact algebra, which proves a conflict's rows contradictory
 //! (decisions/routing.md, "An infeasible lowering reports a
 //! conflict: ..."): the factors by which the rows add up to no variable and

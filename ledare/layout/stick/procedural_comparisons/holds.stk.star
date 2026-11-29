@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The holds that a diagram writes of its columns' places, as a script
 states them: a strap's landing held flush with its rail's right end, on m1;
 a column written between the bands' ends held within each band whose

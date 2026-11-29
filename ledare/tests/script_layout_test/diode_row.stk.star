@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture of a script's row of a diode, drawn through the
 build's actions: D0, an N+ diode from vss to bias, its contact on bias
 landed up to m3 and taken to the cell's top edge, the block's bias pin, and

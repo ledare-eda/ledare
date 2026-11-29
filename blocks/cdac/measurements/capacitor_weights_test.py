@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """CapacitorWeights (capacitor_weights.py): its arithmetic, the DNL and INL
 of an array's bits' weights, and the weights, run as its program on an
 ideal array of its own: `_C` and `2 * _C` for its two bits and `_C` for

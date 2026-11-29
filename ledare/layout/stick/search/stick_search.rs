@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Searches a block's diagram for a better order of its tracks in every
 //! declared variant at once (proposals/done/stick_blocks.md, step 6b;
 //! stick_format.md, "Searching for a better track order"):

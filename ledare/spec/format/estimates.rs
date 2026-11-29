@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec's expressions of Monte Carlo statistics, as spec.py's `Estimate`
 //! combines one with Python's numbers and quantities (decisions/specs.md,
 //! "An expression of a Monte Carlo statistic is the estimate's arithmetic,

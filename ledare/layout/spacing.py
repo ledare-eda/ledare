@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Deterministic clearance between independently placed shape sets.
 
 The spacing is computed in Rust, by the crate `spacing` (spacing.rs), which

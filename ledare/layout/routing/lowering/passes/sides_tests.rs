@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The pads near other shapes and the sides that they take: a distance
 //! that nothing bounds; a shape's width that the pads' sides give the
 //! rules' wide metal on both sides of the 64 bits in which they take it;

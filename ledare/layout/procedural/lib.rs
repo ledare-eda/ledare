@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The host of procedural layouts (proposals/done/procedural_layouts.md, "The
 //! host", "Step 3 in detail"): evaluates a layout script, `<block>.stk.star`,
 //! in one variant of its block with the `starlark` crate, and gives what

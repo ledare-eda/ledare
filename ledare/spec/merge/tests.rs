@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The parts of merging whose Python semantics Rust's strings don't share:
 //! a deck's shared length in characters, not bytes, and the digests'
 //! encoding. merge_test.py holds the whole tool to the bytes that the

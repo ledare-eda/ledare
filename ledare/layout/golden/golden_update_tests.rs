@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of golden_update, as golden_update_test.py held golden_update.py:
 // with a stand-in for bazel that logs its commands, finds two golden tests
 // (none if $EMPTY is set), fails the command that names $FAIL, and builds

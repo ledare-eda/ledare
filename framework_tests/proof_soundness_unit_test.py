@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Seeded-failure and unit tests for `framework_tests/proof_soundness_test.py`.
 
 Exercises the real `inverter` layout on `gf180mcuD` through `draw` and

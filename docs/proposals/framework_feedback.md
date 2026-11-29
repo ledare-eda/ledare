@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: what building blocks taught us about Ledare
 
 Status: a list, not one design. When an item is done, remove it here and record

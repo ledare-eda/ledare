@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests stress.py: BSIM4's stress form of a finger, the lines that write it
 into a subcircuit, and the extracted module's fingers that it shifts."""
 

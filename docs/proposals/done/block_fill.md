@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: each block's own fill, in its extraction and its specs
 
 Status: built. Each block carries the fill that its PDK's own generator draws

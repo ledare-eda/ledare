@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Frames side by side in native placement (`Layout.place_frames`, as
 `testing.place_frames` places them): each frame's rows placed as one
 frame's are (`testing.place`), the frames

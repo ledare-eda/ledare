@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The checks of a block's and a variant's attributes that `ledare_block`
 and `ledare_variant` make when their BUILD file loads: the attributes
 keyed by process, from which they take the target's processes, and a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The command line, as table_test.py's ParseTest and MainTest's argument
 //! cases hold table.py's `parse` and `main` to it, and the Rust table's own
 //! arguments.

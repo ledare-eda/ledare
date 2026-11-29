@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The comparators' library types, ComparatorCycles, ComparatorOffset and
 RegenerationOffset, run as their programs on a latch of Ledare's own: a
 StrongARM of eleven of gf180mcuD's core transistors, clocked at `_T`, its

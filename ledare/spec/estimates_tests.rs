@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An estimate's arithmetic by kind, in spec.py's words, its bounds kept in
 //! order as Python's `min` and `max` kept them.
 

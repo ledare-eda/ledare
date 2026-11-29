@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell whose call a `when` drops in the fixtures' variant, where the block's own layout draws
     its loads in its place: a merge of its tracks is judged in no variant, as it is drawn in none.

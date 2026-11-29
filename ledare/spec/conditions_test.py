@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of conditions.py: the conditions that a spec's tests and the
 checks' own measurements run at, as products of corners, temperatures and
 supplies, their sweeps of quantities, and a supply that a test states above

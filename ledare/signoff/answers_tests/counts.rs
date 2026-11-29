@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off report's shortfalls that a sweep counts in its `signoff`
 //! column (`answers_reading counts`; proposals/done/layout_in_rust.md, Decided
 //! 18, step 16i-15b), as the target's `known_violations` keys them, nothing

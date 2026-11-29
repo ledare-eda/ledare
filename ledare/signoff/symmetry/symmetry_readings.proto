@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the symmetry check reads of the block's spec, of its extracted
 // netlist and of its own pool, its readings (symmetry_readings.py), apart
 // from the other checks' (ledare/signoff/readings.proto), which the

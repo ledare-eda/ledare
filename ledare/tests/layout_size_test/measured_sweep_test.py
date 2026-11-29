@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A sweep of //ledare/tests/layout_size_test:measured, whose spec measures
 nothing but its layout's size: the sweep runs the spec's tests in its
 process as its checks run them, planning no simulation, before layout and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reads each of Ledare's fixtures (fixtures/*.stk) against
 //! stick_test.proto's parameters, on gf180mcuD and sky130A, and compares what
 //! comes of it with fixtures_golden.txt: a fixture that reads prints back to

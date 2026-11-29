@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The metric solve's records and their text: its rows (`Row`), a conflict
 among them (`Conflict`), the room between native rows that a failed
 lowering needs (`Room`, `RowGap`, `FrameGap`), and the errors that a

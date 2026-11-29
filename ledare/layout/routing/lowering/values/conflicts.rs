@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The metric's conflict as plain data: its rows (`Row`), the conflict
 //! (`Conflict`) and what a ConstraintError without a conflict holds
 //! (`Held`), as metric.py's `Row` and `Conflict` and failures.py's `Held`

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 9: populates [`LogicalLayout`] frames, columns, tracks, rows,
 //! row-group territories, per-node analyses, and final logical extents.
 

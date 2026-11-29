@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The double tail's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against double_tail.proto's messages, the condition's, the schemas
@@ -144,8 +147,8 @@ fn the_precharged_nets_are_inside_the_block() {
     assert_eq!(
         refused,
         [
-            "double_tail.bench:164:27: fn isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT",
-            "double_tail.bench:164:33: fp isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "double_tail.bench:167:27: fn isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT",
+            "double_tail.bench:167:33: fp isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
         ]
     );
 }
@@ -157,7 +160,7 @@ fn the_warm_up_is_a_count() {
     let refused = bench_with("warm_up = 0,", "warm_up = q(\"0 V\"),");
     assert_eq!(
         refused,
-        ["double_tail.bench:255:23: warm_up is a number, and this is in V"]
+        ["double_tail.bench:258:23: warm_up is a number, and this is in V"]
     );
 }
 
@@ -169,7 +172,7 @@ fn the_dac_is_a_capacitance() {
     );
     assert_eq!(
         refused,
-        ["double_tail.bench:90:26: CDN's capacitance is of dimension F, and this is in F*V"]
+        ["double_tail.bench:93:26: CDN's capacitance is of dimension F, and this is in F*V"]
     );
 }
 
@@ -184,7 +187,7 @@ fn a_residual_is_a_voltage() {
     assert_eq!(
         refused,
         [
-            "double_tail.spec:158:21: residual's value is in V and its limit in J, two dimensions: hold a figure to a limit of its own dimension"
+            "double_tail.spec:161:21: residual's value is in V and its limit in J, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
 }

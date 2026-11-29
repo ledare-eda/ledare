@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `report_files`: a report as text by its own
 // descriptors, its refusals, the runfiles and the undeclared outputs.
 // report_files_test.py held the text to Python's protobuf through the

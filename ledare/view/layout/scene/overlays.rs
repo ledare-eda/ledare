@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 5: attaches pre-lowering constraint overlays (`RangeBand`,
 //! `HardLimit`, `OrderArrow`, `Mate`) and peer lists (`mates`, `nbrs`,
 //! `unord`) to scene entities: of each free item, its nearest limit on each

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The electromigration check's program, of a block's
 //! `:<block>_<pdk>_electromigration_report` action (ledare/ledare.bzl),
 //! which main.py was (proposals/done/layout_in_rust.md, step 16g):

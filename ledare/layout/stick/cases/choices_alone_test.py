@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Pins of whole choices keep every other choice
 (decisions/routing.md, "The lowering's input, the IR and the
 statements, ..."), on some of Ledare's cases on Stick (fixture_goldens.py),

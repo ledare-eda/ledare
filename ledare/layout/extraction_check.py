@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The extraction of a layout with its parasitics as a sweep and tests run
 it: the extraction's program (extraction/extract_main.rs), the program of a
 block's `:<block>_<pdk>_extraction` action, run as a process

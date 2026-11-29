@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What moves with the native rows and the rows that the solve decides,
 //! each answer derived from the hand-written rows: in two frames
 //! side by side, a pin and two objects anchored, one of them outside every

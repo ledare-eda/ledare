@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The layout's run of a script: its inputs, its state that its words read
 //! and record into, which the run, every host's (`procedural_host`),
 //! holds as the host's own, and its outputs

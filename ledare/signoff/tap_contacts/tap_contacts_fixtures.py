@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tap contacts' fixtures (fixture_files.py), the cells that its tests
 read: the inverter of Ledare's layout tests drawn on both PDKs, and cells
 made for it.

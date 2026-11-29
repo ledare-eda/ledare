@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The row of diffusion that a PDK asks for between a large marker that
 //! keeps the diffusion fill out and a transistor's channel
 //! (decisions/rows.md, "A channel near a large fill-excluding marker needs

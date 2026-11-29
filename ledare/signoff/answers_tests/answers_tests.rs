@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for `answers_reading`'s native `--option=value` command-line parser
 //! and command dispatch (proposals/done/layout_in_rust.md, step 19d-1).
 

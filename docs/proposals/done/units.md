@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: quantities and their units
 
 Status: built, steps 1 to 3. Step 1 is the library, `ledare/quantity`: the

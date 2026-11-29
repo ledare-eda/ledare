@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """LogicTransfer: a logic gate's static levels, switching threshold and gain,
 from a DC sweep of its input from ground to the supply.
 

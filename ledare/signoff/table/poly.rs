@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The poly checks' lines, as table.py writes them (`poly_currents_line`,
 //! of both keys): each net's runs of poly that carry a DC current at the
 //! DC states, against the PDK's figures, the most current per µm of a

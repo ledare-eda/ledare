@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of requests_test.py's `RequestsTest`, the lowering's two
 //! requests: where the solve moves the native rows, the first request's
 //! decision, built again field by field (`decisions`), with the rows placed

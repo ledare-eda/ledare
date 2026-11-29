@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/procedural/procedural_host_test.proto
 # proto-message: ledare.procedural_host_test.HostTestParameters
 # The parameters that the crate's tests read: each field that reads, set or

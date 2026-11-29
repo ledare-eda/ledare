@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The program of each spec check's `<check>_report_text_test`
 (report_text.py): it passes a report in Python's text of what it holds,
 and fails one in any other, naming its first line that differs."""

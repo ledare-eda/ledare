@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for [`crate::highlight`]: format-table decoding and detection
 //! from `formats.txtpb`, Arborium highlighting across Python/Starlark/Rust/CSS/JavaScript,
 //! tag-balanced line splitting, and HTML escaping.

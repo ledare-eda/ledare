@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     Ledare's fixture of a subcell inside a subcell: cut's two subcells, `ringed` and `held`, placed
     by a third, `both`, cut's own layout as a subcell, which the block's own layout places alone in

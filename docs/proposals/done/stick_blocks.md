@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: blocks drawn from stick diagrams, and the pictures removed
 
 Status: built; every step is built, 1 to 8, step 6 the last, with 6e

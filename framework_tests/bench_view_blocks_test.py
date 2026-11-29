@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The bench view (ledare/view/spec) built for real blocks, a variant and a
 bench of another kind: the one view without results, its page's data
 holding every test, expectation, fixture and measurement that its summary

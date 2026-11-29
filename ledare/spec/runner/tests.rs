@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The runner's tests, on a block and a measurement type of their own
 //! (runner_test.proto).
 

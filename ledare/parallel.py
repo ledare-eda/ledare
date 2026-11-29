@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Bounded condition evaluation for specs and explicitly parallel sweeps.
 
 Bazel tests use one worker by default; parallel_py_test sets a larger worker

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `stick_edit` on an edit fixture: a move, which exits 0 and prints the
 //! edited text, and in place, which writes it into the file; a move in a
 //! subcell named in its source spelling, `--subcell=ﬁx`, which reads as
@@ -110,7 +113,7 @@ fn main() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{err}");
     assert!(
-        err.contains(":32:17: `t_outp` stands below `t_outn`: a merge names the upper track first"),
+        err.contains(":35:17: `t_outp` stands below `t_outn`: a merge names the upper track first"),
         "{err}"
     );
 
@@ -162,7 +165,7 @@ fn main() {
     assert_eq!(out.status.code(), Some(1), "{err}");
     assert!(
         err.contains(
-            ":42:39: the wire on \"tail\" of `t_cross_tail` and the wire on \"vss\" of \
+            ":45:39: the wire on \"tail\" of `t_cross_tail` and the wire on \"vss\" of \
              `t_cross_vss` pass each other on m2, as the written order stands them: two \
              tracks merge only where their wires on a common layer can stand side by side \
              (in gf180mcuD on gf180mcuD, sky130A on sky130A)"

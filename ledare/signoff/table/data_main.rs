@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off view's data binary in Rust (ledare/signoff/table): runs in the
 //! manual build action `name_<pdk>_signoff_data` (`_signoff_data` in
 //! ledare/ledare.bzl), reading the same arguments as `signoff_table` and

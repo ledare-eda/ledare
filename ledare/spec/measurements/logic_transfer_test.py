@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """LogicTransfer (logic_transfer.py), run as its program on gates of
 Ledare's own whose transfer curves are lines: an inverting one, its output
 `_SUPPLY - _GAIN * vin`, and a non-inverting one, `_GAIN * vin`, each an

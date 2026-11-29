@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The layout's statements as messages (statements.proto), both ways:
 `message_of` and `statement_of_message`, each of the same frozen records
 that statements.py holds (`Stated`), a statement's class its oneof's case,

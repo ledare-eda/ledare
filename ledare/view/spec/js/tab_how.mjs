@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The How it is measured tab: each measurement's account and its
 // fixture's picture, with the readings of its own call. `readingsAt` is
 // exported for its tests.

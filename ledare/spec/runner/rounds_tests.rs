@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! rounds.rs's and results.rs's tests: a pool's rounds of two types of the
 //! tests' own, a type of one stage, `probe`, and a search of at most two,
 //! `scan`, on results written to a directory of their own.

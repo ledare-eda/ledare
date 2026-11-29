@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 target = p().bottom_units / (p().top_units + p().bottom_units)
 target_ratio = q("1 V/V") * target
 pvt = corners() * temperatures(-40, 27, 125)

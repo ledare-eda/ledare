@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a block lists of a check and what that says, as table.py writes
 //! it: what it accepts, by reason and bound (`_bound`, `_accepts`,
 //! `_listing`), that listing it marks the block unfinished

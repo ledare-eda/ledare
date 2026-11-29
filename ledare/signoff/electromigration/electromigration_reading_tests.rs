@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `electromigration_reading`: the marks that it makes on
 // a report, which a caller in Rust reads, as the events that the binding
 // gave the Python replayed them; its pieces as Python's; and what fails a

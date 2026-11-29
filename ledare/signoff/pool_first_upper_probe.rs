@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate's upper case of a str's first character (`first_upper`), for
 //! pool_first_upper_test.py, which holds it to the interpreter's `str.upper`
 //! of every non-surrogate code point, so that an upgrade of Rust's Unicode

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """LoopGain: the loop gain of an amplifier in unity feedback from an AC
 analysis, its DC value, its unity-gain frequency and its phase margin.
 

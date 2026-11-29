@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Verifies the `LedareSignoffView` build action (`name_<pdk>_signoff_view`)
 //! on Ledare's own fixtures (`unfinished` on two PDKs, including failing
 //! `gf180mcuD`, and `mismatched` on `gf180mcuD`), comparing the built page

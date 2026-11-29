@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's shape (proposals/done/lowering_in_rust.md, "Helpers
 //! outside the package"): cell.py's `Shape` as the lowering holds it, a
 //! rectangle on a layer, part of a net, with where it came from (`source`,

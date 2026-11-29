@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reading: a bench file's or a spec file's text to its model, or every
 //! diagnostic of reading it, each at its place. Reading knows the format's
 //! words and the shape of each, and that every expression converts; it

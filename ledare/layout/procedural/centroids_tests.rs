@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use buffa::EnumValue;
 use circuit_rust_proto::ledare::{intent, match_group, module};
 

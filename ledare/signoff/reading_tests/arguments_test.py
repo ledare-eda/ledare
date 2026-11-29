@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of what a block's arguments say, as the tests' program's `arguments`
 mode reads them for the Python that reads them (arguments.py): each kind in
 its arguments' order, the opt-outs of a listing and of a child's, and each

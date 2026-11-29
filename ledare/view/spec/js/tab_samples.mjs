@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Samples tab: a Monte Carlo line's samples as a histogram, its marks,
 // and their figures, plus (for `every(...)` lines whose report keeps
 // members) the spread across every member above the histogram, where

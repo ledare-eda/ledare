@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The line of the hot carrier check, a guideline, as table.py writes it
 //! (`hot_carriers_line`, `_aging_critical`): each MOSFET at its class's
 //! least length that conducts at a |V_DS| above a fraction of its class's

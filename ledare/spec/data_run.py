@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A spec of data's tests, run in process on a block under test, as a spec
 check's actions run them (ledare/spec/simulation.bzl), for a sweep's
 variant (ledare/sweep/sweep.py; decisions/specs.md, "A sweep runs a spec

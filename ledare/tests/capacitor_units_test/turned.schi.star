@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two capacitors of two units each, 5 um wide and 8 um long, a precise group,
 drawn from rows of capacitor units by a script, units.stk.star, every unit
 turned a quarter: CA and CB, their top plates on top and their bottom plates on

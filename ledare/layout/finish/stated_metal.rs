@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of the metal that a cell's statements state, the stated
 //! metal (techniques.py's docstrings at 1f13ff108 say what each checks and why): rows
 //! kept clear of other nets' metal (`uncleared_rows`), nets kept apart

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The `quantity_dimensions` aspect: every `ledare.Quantity` field of every
 proto of the repository states its dimension, `(ledare.dimension)`, one
 that quantity.py takes, so that no quantity's dimension is left unstated by

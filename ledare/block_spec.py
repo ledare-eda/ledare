@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's spec, built from the references and the files that a check's
 action names (ledare/ledare.bzl): its spec's class, "module:Class", its
 schematic generator, "module:function", its built parameters on the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A track edit on a block's stick diagram, checked against the block's own
 declaration: the main of a block's `<block>_stick_edit`, which
 `ledare_block` makes for a block drawn from its diagram (`layout =

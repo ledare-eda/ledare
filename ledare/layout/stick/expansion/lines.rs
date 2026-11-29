@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where a variant's things stand, as the expansion reads them: each line's
 //! frame and place among its frame's lines, top to bottom, a row's and a
 //! row of cells' own tracks around it; each column's place in its frame's

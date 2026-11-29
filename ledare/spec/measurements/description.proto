@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a type's program says of its type (`--describe`), which
 // `ledare_measurement` writes at build time, as `<name>_description`: what
 // the format's type checker and the runner read of a type before anything

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `child_cells`: children kept once, as `ChildCells`
 // kept those given by their module alone, their libraries compared as
 // Python's protobuf compares them, found by their module with `of_module`'s

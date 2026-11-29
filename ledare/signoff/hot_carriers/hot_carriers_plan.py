@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The planner of the hot carrier check's pool of channels, a program of
 its own apart from the check's report (hot_carriers_main.py), which
 ledare/spec/simulation.bzl's `channel_simulations` runs at each stage of a

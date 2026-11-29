@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Graph validation and clearance proofs, including numeric refusals.
 //! Physical cases derive native conductor membership, gap coverage, plate
 //! enclosure, corner and neck limits, and ordered public lack diagnostics.

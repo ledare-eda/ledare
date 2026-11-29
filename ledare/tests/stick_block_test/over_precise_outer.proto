@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the block that places the script's block over a precise
 // pair, `over_precise_script`, and states its placed block's group two
 // levels down by its members' paths: its child's, which the build fills in

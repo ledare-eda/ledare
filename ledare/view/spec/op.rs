@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The operating point of a check's calls (bench_view.proto,
 //! `OperatingPoints`): what each call's simulation kept of its operating
 //! point (docs/simulations.md, "What every simulation keeps of its operating

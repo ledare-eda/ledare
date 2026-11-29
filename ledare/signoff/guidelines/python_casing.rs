@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python 3.12's Unicode 15.0 properties by which its `str.lower` lowers a
 //! capital sigma, U+03A3, as final (`handle_capital_sigma` in
 //! Objects/unicodeobject.c): `Case_Ignorable`, and `Cased` of the characters

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's finishing of the drawn cell (layout.py's `Layout._relax`), on a PDK
 //! whose descriptor gives its figure, `finish`'s step `relax`: the cell's
 //! least-width lines widened (`relaxed_widths`), the relaxed enclosures of

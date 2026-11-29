@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rings' tests that reach a stage alone: the columns of a ring that a
 //! cell records, drawn again between its net's tap rows ([`recorded`]).
 //! Where the placement puts a ring's columns, and what it refuses of a

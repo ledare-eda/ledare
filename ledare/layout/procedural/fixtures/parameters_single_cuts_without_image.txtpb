@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/layout/procedural/procedural_layout_test.proto
 # proto-message: ledare.procedural_layout_test.LayoutTestParameters
 # The parameters of parameters_single_cuts_without_image.stk.star: single cuts

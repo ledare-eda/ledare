@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A graph's messages for the tests of spacings and widths: the pins,
 //! junctions and vias, the segments, and the case that both test on (two
 //! pins of nets a and b, a junction of a on m2, a via of a from m1 to m3 at

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the source taps' Python tests gave their Python alone as made-up data,
 //! given here as data: a source's side by its gate's axis, where a tap stands
 //! of a source's region, and a distance and a turn at the edges of 64 bits,

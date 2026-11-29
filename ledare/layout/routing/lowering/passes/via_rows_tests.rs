@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Conditional option feasibility and named joint-site limits, derived on
 //! small inputs. The remaining footprints' and windows' checks against
 //! recorded texts are apart from these solved contracts; no recorded pick

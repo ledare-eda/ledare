@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of segments_test.py's cases on segment_cases.py's
 //! specimens: the specimens' graphs split, reversed and reordered, which
 //! draw the same; a native pin's mirror axes and a completed obstacle

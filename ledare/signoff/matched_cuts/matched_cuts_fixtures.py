@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The matched cuts' fixtures (fixture_files.py): matched transistors and
 resistors drawn by the rows and the resistors, as matched_cuts_test drew
 them before the check's Python was deleted. Each is read on its PDK's own

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """One transistor below the tap of its source and body: its drain reached
 on m3 between the row and the tap and out to the cell's top edge, its gate
 reached on m3 below the row and out to the bottom edge, and its source

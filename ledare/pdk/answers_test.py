@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each PDK's answers of each set of readers (answers.bzl's `ANSWERS`) as
 their actions wrote them: the fill that those readers made in their
 processes before, from the same estimates, each from its library, read

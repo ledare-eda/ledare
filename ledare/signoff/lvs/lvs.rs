@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! LVS of a block's layout against its schematic, as LVS's program runs it
 //! (lvs_main.rs), which lvs_check.py's `lvs_report`, mim_sizes.py and
 //! eda.py's extraction for LVS were (proposals/done/layout_in_rust.md, step

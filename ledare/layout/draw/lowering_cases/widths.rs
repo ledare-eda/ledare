@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of widths_test.py: a graph's widths (graph.py's `Width`)
 //! as the lowering takes them from a graph written by hand, on a switch's
 //! rows placed from declarations, each a via from a pad of out's m1 above

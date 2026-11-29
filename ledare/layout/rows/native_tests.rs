@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the Python tests, which test the assembly through rows/native.py,
 //! don't reach: a tap row's rail on a matched group's net, which
 //! native_test once called by its private name, a reach's words and rows

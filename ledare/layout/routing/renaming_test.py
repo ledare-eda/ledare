@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests `ledare/layout/routing/renaming.py`: `fingerprints` through the shared
 lowering stand-in (`lower_stand_in.proxy(..., rename="reversed")`) on a real
 `gf180mcuD` lowering (including `single_cuts` stated vias), plus seed tests for

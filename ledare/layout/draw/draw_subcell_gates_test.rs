@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `finish`'s check of the same metal over a matched group's gates
 //! (`same_metal`), G13's keep-off and waiver rules, lowering steering, and
 //! split-group partial statements where a block's subcells draw the group

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The electromigration line, ported from table_test.py's cases of it
 //! (LinesTest's, ElectromigrationEstimatesTest's), on the toy block's
 //! report made up for them, as `_reports` and `_electromigration_reports`

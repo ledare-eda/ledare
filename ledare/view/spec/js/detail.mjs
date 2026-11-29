@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A line's detail opening and closing in its row, one at a time: each
 // line's state kept while closed, the old detail's copy while it closes,
 // the height's animation, and the opened row brought into view.

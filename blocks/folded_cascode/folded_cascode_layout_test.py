@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The folded cascode's layout, drawn from its stick diagram
 (folded_cascode.stk): each port's pin a strap over the cell's height in the
 cell that its layout action drew, and the parameters that the diagram

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A PDK's answers that a set of checks' programs reads, filled from
 Ledare's estimates as those programs filled them in their processes
 before, with the fill's record: a file of each PDK and set of readers

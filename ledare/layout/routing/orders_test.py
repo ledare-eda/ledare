@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Spatial orders: their axis and edges, and their labels, which no
 equality reads. How the lowering composes their constraints is the crate
 `constraints`' tests'."""

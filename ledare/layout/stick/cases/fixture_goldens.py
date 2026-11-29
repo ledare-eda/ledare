@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's cases on Stick: each of the pictures' fixture families as stick
 diagrams, drawn in a test's process as a tool draws a block's diagram
 (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), through the same golden

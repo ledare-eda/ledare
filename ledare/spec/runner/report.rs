@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec check's report (`ledare.SpecReport`), of one shard: what only
 //! Python makes of the block, which `dut` wrote
 //! (`BlockUnderTest.report`); the cap on the

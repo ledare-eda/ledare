@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The procedural layout of a block that places the block drawn from its diagram twice, continuing its tap rails.
 
 Two of the child side by side, each with its tap rail of s exported to both

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The StrongARM's bench's instances as its spec's tests call them
 (strongarm.bench, strongarm.spec), on a block under test, each picked at
 one condition (`call`) and run alone by its type (ledare/spec/data_run.py,

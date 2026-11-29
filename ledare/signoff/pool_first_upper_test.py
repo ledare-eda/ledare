@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crate `pool_reading`'s `first_upper`, held to the interpreter's
 `str.upper` over every non-surrogate Unicode code point, independently of
 Rust's Unicode tables: where Rust's newer Unicode upper-cases a character

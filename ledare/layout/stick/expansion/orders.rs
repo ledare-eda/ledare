@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The orders that a diagram's text binds, as the graph's orders
 //! (graph.proto's `SpatialOrder`) between what the expansion made and the
 //! rows' objects (stick_format.md, "What the order binds"; proposals/

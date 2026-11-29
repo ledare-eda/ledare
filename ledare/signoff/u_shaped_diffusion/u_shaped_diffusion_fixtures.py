@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The U-shaped diffusion's fixtures (fixture_files.py): cells drawn with the
 rows on both PDKs, and rectangles drawn by hand.
 

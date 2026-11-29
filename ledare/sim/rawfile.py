@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Reads ngspice's binary raw files.
 
 A raw file holds one or more plots. Each plot has an ASCII header that names

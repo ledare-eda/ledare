@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the mirror
 bank (blocks/mirror_bank), which draws from its own diagram,
 mirror_bank.stk: the counterparts on Stick of what its picture's test held
@@ -160,7 +163,7 @@ class BankShieldTest(unittest.TestCase):
         self.assertEqual(
             str(raised.exception),
             f"{_BLOCK}: its stick diagram fails in the variant:\n"
-            'mirror_bank.stk:137:9: "vss" doesn\'t shield `ibias`: nothing of "vss" '
+            'mirror_bank.stk:140:9: "vss" doesn\'t shield `ibias`: nothing of "vss" '
             "stands at its left on m3 at `t_ibias_r5` that the written order binds "
             "(in mirror_bank on gf180mcuD)\n"
             '        shield("ibias", by = "vss"),\n'
@@ -184,7 +187,7 @@ class BankSymmetryTest(unittest.TestCase):
         self.assertEqual(
             str(raised.exception),
             f"{_BLOCK}: Stick's expansion refuses its diagram on the rows placed:\n"
-            "mirror_bank.stk:23:17: M0/M1/M2/M3/M4 stand in rows `r5` to `r0` in "
+            "mirror_bank.stk:26:17: M0/M1/M2/M3/M4 stand in rows `r5` to `r0` in "
             "unequal shares, and the lowering derives the gaps r5 to r4, r4 to "
             "tap2, tap2 to r3, r2 to tap1, tap1 to r1, r1 to r0, which could move "
             "the members' centroids apart, as no symmetry statement pairs each "

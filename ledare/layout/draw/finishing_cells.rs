@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The drawn cell and the cells that it places, as `finish`'s checks read
 //! them: the cell's own `Geometry`, and each placed cell's tree
 //! (`cell_tree`), whose top is the cell placed. `_flattened` and `_flat` of

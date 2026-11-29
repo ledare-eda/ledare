@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Shared runfiles stand-in helpers for intercepting the lowering program (`lower`).
 
 The drawing program (`draw`) locates the lowering program at

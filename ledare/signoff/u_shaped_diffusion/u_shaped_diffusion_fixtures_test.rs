@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The U-shaped diffusion's check on cells drawn with the rows on both PDKs
 //! and on rectangles drawn by hand (u_shaped_diffusion_fixtures.py), read as
 //! the sign-off program reads them (`signoff_cells::Cells`), each finding

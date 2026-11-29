@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! How every check of a hazard names a device in its items, as a block
 //! lists it in `known_violations`, as items.py named it
 //! (proposals/done/layout_in_rust.md, step 14a): a crate of its own, which

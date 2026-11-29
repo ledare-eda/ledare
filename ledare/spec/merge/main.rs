@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Merges a stage's plan and makes its solver sessions
 //! (`preparation_merge::merge`), as simulation.bzl's `LedareMerge` actions
 //! and `preparation.merge` run it:

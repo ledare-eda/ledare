@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The MIM capacitors and resistors that a layout draws turned a quarter, and
 what LVS and the extraction make of them (decisions/layout_library.md, "A cell
 records each MIM capacitor and resistor that it turns a quarter, ...").

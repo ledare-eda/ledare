@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its procedural layout, drawn.stk.star, for testing
 the framework's actions that draw a block's layout from its script
 (ledare/layout/procedural/script_layout.py, the drawing step's script mode,

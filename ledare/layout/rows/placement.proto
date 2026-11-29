@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The rows' placement's entry, `place(PlaceRequest) -> PlaceResult`
 // (ledare.layout.rows._placement's `place`, rows/native.rs), which
 // `Layout.place_rows` and `place_frames` call, and the Stick front end in

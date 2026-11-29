@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SwitchedCapacitorStep: a switched-capacitor stage's output as its
 sampling capacitor's plate steps down and, a phase later, up again: how
 long each of the output's steps takes to settle within a tolerance of where

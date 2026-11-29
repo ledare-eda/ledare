@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the golden runner of the checks' fixtures' reports
 (report_goldens.py) on reports made up for it: a report that `--update`
 wrote passes on the same input, NaNs of any sign and payload among its

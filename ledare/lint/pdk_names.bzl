@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The `pdk_names` aspect: no Python of Ledare's but its tests' names a PDK
 (decisions/pdks_and_tools.md, "Ledare's Python names no PDK, ...").
 

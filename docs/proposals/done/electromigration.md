@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: an electromigration check
 
 Status: decided by the user ([Decisions](#decisions)) and built: steps 1 (!233),

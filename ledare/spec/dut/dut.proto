@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the runner of benches and specs as data (ledare/spec/runner) reads
 // of a spec check's block that only Python builds, which dut.py writes
 // (decisions/specs.md, "What only Python builds of a spec check's block,

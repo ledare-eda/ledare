@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks that the source and drain geometry in the PDKs' descriptors, which
 netlists give MOSFETs, is what Ledare's rows draw (`SourceDrain` in
 pdk.proto). check_test checks it against Magic's extraction too."""

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program drew of site_bounds_test.py's `SiteBoundsTest`
 //! request (rows_cases' `site_bounds`).
 

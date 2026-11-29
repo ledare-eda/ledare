@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fingers as fingers.py recognises them: each outcome of `_finger`,
 //! a finger along y with its source either side, one along x, and each
 //! refusal, in the Python's words; a dummy of the parallel devices told

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes, for the runner's tests (ledare/spec/runner/report_tests.rs),
 what the runner records gf180mcuD's mismatches of Ledare's choosing from:
 of each of three cases, the block under test's PDK and the records that

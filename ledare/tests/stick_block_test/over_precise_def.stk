@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The parent of a precise pair whose subcell `core` places it and crosses it with two nets of the
     block's own, a and n, on m4, which X1 leaves open, as over_precise.stk does, and waives X1's

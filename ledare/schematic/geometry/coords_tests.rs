@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use buffa::{EnumValue, MessageField};
 use symbol_rust_proto::ledare::schematic::{self as proto, path_segment, shape};
 

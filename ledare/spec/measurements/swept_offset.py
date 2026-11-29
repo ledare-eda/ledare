@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SweptOffset: a differential amplifier's input-referred offset, the inputs'
 difference at which its outputs are equal, from a DC sweep of one input.
 

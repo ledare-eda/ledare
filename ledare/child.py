@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A parent's child, as BUILD passes it to the tools that read it: the children
 test (children.py), sweeps (sweep.py), and layout child-cell loading; and whose
 code a module is, which the children test and the matching test

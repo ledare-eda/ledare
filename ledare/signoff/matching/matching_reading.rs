@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching test's verdict on its check's report, from the report alone
 //! (matching_reading.py; proposals/done/layout_in_rust.md, step 16i): the rules
 //! that the target lists for the check, by group and rule (`rules_of`),

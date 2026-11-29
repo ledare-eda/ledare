@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes cells.gds, the GDS that the gds crate's tests read and write back:
 every kind of element that gdstk writes, as Ledare's layouts and their fill
 use them, and the records that a reader is likeliest to get wrong.

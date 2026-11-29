@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the reference netlist that LVS compares a layout with: every module
 of a drawn circuit as a subcircuit (`spice_writer.subcircuits`), the circuit
 as the layout's drawing step wrote it, its cells' dummies and turned

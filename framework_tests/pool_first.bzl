@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Test helper rule exposing a `spec_simulations` pool's first-round `Requests`
 files (`RunnerPoolInfo.first`) so `framework_tests` can inspect the runner's
 real schematic and post-layout fixtures without running simulations."""

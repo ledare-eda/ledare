@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rings' schematics: `nmos` and `pmos`, a
 transistor of two fingers in guard rings, its sources at the row's ends,
 between the ring's two tap rows, as generators of the cases' parameters,

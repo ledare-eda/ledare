@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Selectors: what `--focus` and a link name, of the bench and of the results.
 
 use spec_report_rust_proto::ledare::spec_report::Netlist;

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The shield of `cells_shield_pass_through` over a subcell's row: the subcell passes its
     comparator's pins through, and the block's `pass_through` its row's, vss among them, which

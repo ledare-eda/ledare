@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! plate_reach_check_test.py's tests (plate_reach_check.rs): DRC of the
 //! landings on MIM capacitors' bottom plates that the lowering accepts. On
 //! gf180mcuD, a leg that reaches where the decks' plate ends, its pads

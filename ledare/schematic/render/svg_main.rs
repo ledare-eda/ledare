@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! CLI tool `schematic_svg`: renders a binary `ledare.schematic.Scene` proto
 //! (`--scene=<path.binpb>`) or standalone `ledare.schematic.Symbol` proto
 //! (`--symbol=<path.binpb>`) to a deterministic SVG file.

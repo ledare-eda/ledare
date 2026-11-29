@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The sign-off checks that read placed blocks' geometry, on `turned_checks`'
 cell as its layout action drew it, whose children are turned a quarter.
 

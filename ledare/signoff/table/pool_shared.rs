@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the lines of four checks of the electromigration check's pool
 //! share (proposals/done/signoff_table_in_rust.md, MR 12): the resistor
 //! currents and their guideline (resistor_currents.rs), the high-voltage

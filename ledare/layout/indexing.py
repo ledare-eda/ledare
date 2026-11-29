@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The index and the disjoint sets with which a layout's checks find and
 join shapes: rectangles by the squares of a grid that they overlap
 (`Index`), and disjoint sets over indices (`Sets`), which the

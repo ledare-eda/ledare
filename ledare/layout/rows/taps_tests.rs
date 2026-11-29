@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tap rows that reach a transistor row, and the check, once the rows
 //! are placed, that each is within the PDK's latch-up distance of its
 //! taps, as the sign-off check measures it (the crate `taps`); how far

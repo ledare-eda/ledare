@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The contact coverage's fixtures (fixture_files.py): the inverter of
 Ledare's layout tests drawn on both PDKs, shapes made up for the check, and
 DMF.4's layouts of a transistor's contacts on gf180mcuD, each cell of

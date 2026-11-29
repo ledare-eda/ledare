@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of requests_test.py's `PathsTest`, the program's paths on
 //! readable constructions through its public messages alone: a drawing
 //! request's message whose frames' alignment and rows' lists hold entries

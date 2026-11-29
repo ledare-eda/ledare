@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the hot carrier check's program (hot_carriers_report.rs) as a
 sweep runs it, through hot_carriers_program.py, of readings built in
 process, and what stays Python of the check: Ledare's estimates of

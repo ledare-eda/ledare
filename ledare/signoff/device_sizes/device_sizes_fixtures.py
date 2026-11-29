@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The device sizes' fixtures (fixture_files.py), circuits that its tests
 read, built by the schematic API, each on the PDK of its name, and the
 inverter of the sign-off tests' diagram drawn on gf180mcuD, whose reports

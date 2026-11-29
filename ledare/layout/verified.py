@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The extraction of a layout that passes LVS, for post-layout simulation,
 which a sweep and tests run (`extract_verified`): LVS and the extraction
 with parasitics, each its program run as a process (signoff/lvs/

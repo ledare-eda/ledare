@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """ComparatorOffset: a clocked comparator's input-referred offset from a
 scan of its decisions, `steps` cycles whose sources' differences rise
 evenly from `span` below 0 to `span` above it: the midpoint of the first

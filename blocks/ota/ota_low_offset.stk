@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 gf180 = pdk() == "gf180mcuD"
 outer_rows = None if gf180 else 2
 access_cuts = "two_x" if gf180 else None

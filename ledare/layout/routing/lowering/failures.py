@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The texts of the lowering's failures, rendered here alone from what each
 failure holds, so that no pass composes one (proposals/done/lowering.md, step
 11): a constraint that can't hold without a conflict (`HELD`), a conflict's

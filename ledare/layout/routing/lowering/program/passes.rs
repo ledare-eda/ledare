@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The passes of a lowering, run by the program's entries
 //! (decisions/routing.md, "The lowering is a pure function from
 //! data to data, ..."). A first request (`first`), a drawing request

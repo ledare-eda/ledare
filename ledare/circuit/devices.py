@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The kinds of device, what each kind is in a table (`KINDS`), and
 uniform access to the terminals of devices of every kind."""
 

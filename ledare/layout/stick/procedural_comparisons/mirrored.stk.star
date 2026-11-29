@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The default rows, the drawing stated its own image top to bottom, as a
 diagram's one frame states it by `mirror_y` without `within`, so that the
 block's fill is mirrored across its middle row too."""

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of `name_<pdk>_schematic_view`: the actions that write a
 drawn schematic's view, of a leaf block, of one that shares its file, of a
 hierarchical parent and its variant, and that a parent's circuit/front-end

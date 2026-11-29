@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Pin the current mirror's m3 variant (current_mirror_case.py), its
 diagram with the output collected on m3, which the block's own golden
 doesn't draw, and its native placement, on both PDKs: each entry the Drawing

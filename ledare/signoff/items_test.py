@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of how an item names a device (items.py), the crate's, against
 the f-string that items.py was, on names made up for them."""
 

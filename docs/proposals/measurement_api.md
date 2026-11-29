@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: a measurement API for measurement types, the deck compilation a step of its own, and sign-off's measuring in Rust
 
 Status: proposed on 2026-11-29; the lead answered its questions the same day

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure state helpers for the sign-off view.
 
 export const INITIAL_ITEMS_SHOWN = 8;

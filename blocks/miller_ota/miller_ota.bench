@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 input_level = r().input_level_per_supply * condition().vdd
 output_low = r().lowest_output_per_supply * condition().vdd
 output_high = r().highest_output_per_supply * condition().vdd

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The DRC test's files as answers_reading.py read them: the PDK's
 //! descriptor and sign-off file by its name, merged as `signoff.whole`
 //! merges them, the block's declines of the package guidelines, and

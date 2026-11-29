@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """voltage_divider_procedural's procedural layout
 (voltage_divider.stk.star), drawn in the test's process
 from its script as a tool draws it (`ScriptLayout`), at the sizes of its

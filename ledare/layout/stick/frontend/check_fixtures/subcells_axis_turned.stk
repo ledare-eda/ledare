@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell with an axis that draws no pair, M0's two fingers about it, `"M0 | M0"`, turned a
     quarter: it stands turned, as a child block's cell does, never refused for the pair that a

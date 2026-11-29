@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the fixture of variants_action_test: a layout as GDS whose top
 places a cell twice, once mirrored, that places a child with a too-narrow
 Metal1, on gf180mcuD, so that the deck, run hierarchically, reports the

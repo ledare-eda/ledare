@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The nets of the netlist that Magic extracted with resistance named as
 //! in the extraction of the same cell with every net labelled, as
 //! extraction.py's `_named_nets` names them: Magic puts a net at the same

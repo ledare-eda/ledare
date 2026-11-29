@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crates, binaries and tests in Rust of the package that calls
 `circuit_crates`, which ledare/circuit's guards hold to reach nothing of
 ledare/layout or ledare/signoff (//ledare/circuit:crates_test)."""

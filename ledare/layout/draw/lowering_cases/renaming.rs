@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Names reversed, for the test that the lowering draws a graph the same
 //! whatever its objects are called (routing/renaming.py's `reversing`,
 //! `renamed_statements` and `fingerprints`, built in Rust): ties in the

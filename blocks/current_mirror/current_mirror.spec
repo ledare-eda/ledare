@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 pvt = corners() * temperatures(-40, 27, 125)
 target = q("1 A/A") * p().ratio
 typical = q("10e-6 A")

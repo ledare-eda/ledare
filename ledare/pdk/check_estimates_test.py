@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of how Ledare's estimates of a check's figures fill a PDK's answers
 (check_estimates.py), on answers and estimates made up for them: what an
 estimate fills, and every refusal, the PDK's own figure always winning."""

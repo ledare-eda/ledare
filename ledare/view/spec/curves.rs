@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The curves of a check's calls (bench_view.proto, `Curves`): what each
 //! call's simulations saved, read from the check's pool as its extraction
 //! reads them, and kept small enough for a page.

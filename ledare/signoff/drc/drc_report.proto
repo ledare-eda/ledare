@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // DRC's report of a block's layout, which its action,
 // `<block>_<pdk>_drc_report`, writes and its test reads, in a file of its
 // own, so that a change to it reruns only DRC's actions and what reads its

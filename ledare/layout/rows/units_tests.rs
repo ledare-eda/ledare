@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A row of capacitor units, drawn and placed: its leg, by each PDK's
 //! figures; its pitch, its places and its terminals; its turned units, the
 //! leg on the row's side whatever the turn; its refusals, of a leg shorter

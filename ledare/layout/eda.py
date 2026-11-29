@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """eda.py's ToolError alone, the class that the programs which run the
 tools write their failures in, and signoff/programs.py raises again of them:
 LVS's (signoff/lvs/lvs_main.rs), the extraction's

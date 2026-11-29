@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/layout/stick/frontend/stick_test.proto
 # proto-message: ledare.stick_test.StickTestParameters
 # No gap and no unit: p().unit reads as a MosfetSize with no field set, as

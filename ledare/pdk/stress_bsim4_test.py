@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests Ledare's estimate of a finger's stress, as its copies of a PDK's
 models write it into a MOSFET subcircuit (ledare/pdk/stress_models.py,
 ledare/sim/stress.py), against BSIM4's own, which sky130A's cards have.

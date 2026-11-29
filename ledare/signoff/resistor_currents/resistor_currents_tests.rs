@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The resistor current check's measuring on plain data: a resistor's
 //! width, each PDK's figures and the guideline's, of their sign-off files
 //! as the build compiles them, a current held to its figure, each

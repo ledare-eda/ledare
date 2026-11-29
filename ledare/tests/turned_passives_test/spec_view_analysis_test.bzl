@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of `_bench_view` and `_spec_view`: output groups and actions.
 
 Verifies that:

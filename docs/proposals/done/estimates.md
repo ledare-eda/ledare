@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: Ledare's estimates of what the PDKs don't publish
 
 Status: decided by the user on 2026-10-31, every decision taken, and decision

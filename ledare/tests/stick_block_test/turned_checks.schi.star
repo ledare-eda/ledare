@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, turned_checks.stk, that puts the
 sign-off checks that read placed blocks' geometry under children turned a
 quarter: `matched`, a matched pair, turned 90, its group's gates running

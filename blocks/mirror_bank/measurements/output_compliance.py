@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """OutputCompliance, the mirror bank's own measurement type: a bank of
 current mirrors fed its reference current, every output held at one
 voltage by one source, swept from 0 V to a stop, each output's current and

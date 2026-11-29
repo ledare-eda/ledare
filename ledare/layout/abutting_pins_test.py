@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that a stick diagram drawn through the Rust pipeline
 (`stick_declarations`, `place_rows`, `stick_expand`, `draw`) places stated pins
 where the block's parameters state them (`testdata/abutting_stated.stk`).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The host of procedural schematics (proposals/done/procedural_schematics.md,
 //! "The crate and its program (2b)"; proposals/done/schematic_geometry.md, Step 5A):
 //! evaluates a schematic script in one variant of its block and writes its

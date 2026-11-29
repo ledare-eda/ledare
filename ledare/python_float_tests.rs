@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `parse` held to ASCII-digit float parsing and CPython 3.12's rounding.
 
 use super::*;

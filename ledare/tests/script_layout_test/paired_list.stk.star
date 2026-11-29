@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """paired.stk.star, its row of cells written as a list of its cells, `"|"` its axis.
 
 What paired's script draws: two of the child, X1 mirrored left of the row's

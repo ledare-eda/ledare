@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """End-to-end tests for geometry `.schi` blocks, renders, and CLI tools."""
 
 from __future__ import annotations

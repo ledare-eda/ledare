@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for `symbol(...)`, `box`, `triangle`, `trapezoid`, `drawn`,
 //! `pin`, `default_box` fallback, unused value tracking, and `Declarations`
 //! byte-invariance (proposals/done/schematic_geometry.md, Step 5A).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Floating conductors taken out of an extracted netlist exactly, as the
 //! couplings that they add between the nets around them, as floating.py
 //! takes them out (its docstring says why; decisions/verification.md, "A

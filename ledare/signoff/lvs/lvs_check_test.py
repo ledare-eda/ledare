@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of LVS as a sweep and the tests run it (lvs_check.py), its program
 run as a process in the wrapper's own runfiles, by fake tools: a tool's
 failure raised as eda.py's ToolError, which this test doesn't import, so

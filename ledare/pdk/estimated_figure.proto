@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A figure that a check held where its PDK gives none: one of Ledare's
 // estimates, in the words that the results quote, which a check's report
 // keeps beside its figures' `source`, so that the report says whose each

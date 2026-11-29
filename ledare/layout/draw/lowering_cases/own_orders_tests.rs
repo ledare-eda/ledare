@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program made of own_orders_test.py's requests (rows_cases'
 //! `own_orders`).
 

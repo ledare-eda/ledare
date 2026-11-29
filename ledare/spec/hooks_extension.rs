@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec._hooks`: a spec of data's DC states and activities, which
 //! data_spec.py makes a spec's class of, so that the checks that read a
 //! spec's hooks read a spec of data's through Python as they read a Python

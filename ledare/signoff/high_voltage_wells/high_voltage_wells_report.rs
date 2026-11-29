@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The high-voltage wells' check's program, of a block's
 //! `:<block>_<pdk>_high_voltage_wells_report` action (ledare/ledare.bzl),
 //! which high_voltage_wells_main.py was (proposals/done/layout_in_rust.md, step

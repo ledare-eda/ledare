@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Logical / Proportional Canvas 2D rendering pipeline, backdrop, vias,
 // frame scheduling, and hit testing.
 

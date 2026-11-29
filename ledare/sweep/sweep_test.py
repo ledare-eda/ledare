@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for sweeps: variants, merging parameters, the cells that no
 target declares, a variant's layout held to the electromigration limits,
 and the table."""

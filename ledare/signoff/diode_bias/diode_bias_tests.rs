@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The diode bias's Rust: of what diode_bias_test.py, which holds the
 //! check through its extension, can't reach, a diode's worst in NumPy's
 //! order of its maximum, and the figure of a junction that the voltage

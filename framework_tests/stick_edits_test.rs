@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Makes the track merges that are known to pack the StrongARM and the folded
 //! cascode better (proposals/done/stick_blocks.md, step 6b) on their diagrams in
 //! stick/, as `stick_frontend::edit` makes them, and holds that each is

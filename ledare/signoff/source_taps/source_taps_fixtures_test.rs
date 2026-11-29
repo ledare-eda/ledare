@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The source's distance to its taps' check on rows that the rows draw on
 //! both PDKs and cells made of them (source_taps_fixtures.py), read as the
 //! sign-off program reads them (`signoff_cells::Cells`): each source that it

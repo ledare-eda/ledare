@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The blocks of the tests that draw a stick diagram in a test's process,
 diagram_test's and draw/'s drawers_test's, which copy no block: the stick
 block test's transistor at parameters that state single cuts or their

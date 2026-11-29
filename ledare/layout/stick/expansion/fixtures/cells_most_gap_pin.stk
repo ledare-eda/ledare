@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_order_pin.stk, `up` held within a length of `b_left` by the point of X1's pin that it
     stands on, as it has no run.

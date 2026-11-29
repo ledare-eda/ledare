@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Batch Magic for the tests that run its scripts themselves (check_test,
 passives_check_test, extraction_rules_test and magic_coupling_test), as
 eda.py ran it for the Python extraction until step 11d-2b deleted it

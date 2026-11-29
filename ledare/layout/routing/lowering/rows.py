@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The native rows as the lowering reads them (decisions/routing.md,
 "The lowering is a pure function from data to data, ..."): frozen values of
 their own (`Rows`, `Row`, `Frame`, `Contact`), which the lowering's caller

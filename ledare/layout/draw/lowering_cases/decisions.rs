@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A lowering's decision built again field by field from its values
 //! (request_checks.py's `rebuilt`), so that a field that the rebuild leaves
 //! out fails its equality with the decision that the lowering returned:

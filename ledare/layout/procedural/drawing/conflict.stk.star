@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """transistor.stk.star, its drain's and gate's columns made by a function of
 the script's and ordered both ways round on m3 by another, which the
 lowering can't hold: its conflict names each of the script's things with

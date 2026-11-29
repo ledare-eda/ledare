@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Matched contacts keep the enclosure figure, the proof's spacing and the
 //! whole drawing's shields. Contact fills are derived from small conductor
 //! windows, their legal cut centres and the partition between shared vias.

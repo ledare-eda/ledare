@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The grammar of unit expressions (proposals/done/units.md, "The library"):
 //!
 //! ```text

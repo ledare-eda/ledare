@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.layout.rows._placement`: the rows' placement, of the crate
 //! `rows` (proposals/done/rows_in_rust.md, "The extension"), which the
 //! routing lowering may not import. Where the crate reads the crates of the

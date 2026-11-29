@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The drawers in a test's process (`child_cells.Drawer`), a stick
 diagram's (`DiagramLayout`) and a procedural layout's (`ScriptLayout`),
 drawing by the drawing program as the build's actions draw (7c-1, 7c-2a
@@ -181,7 +184,7 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
             "variant:\n"
-            'diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists '
+            'diagnostic.stk:18:55: `d_col` is on "d", where a wire on "g" lists '
             "only columns of its own net (in drawn on gf180mcuD)\n"
             '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
             "                                                      ^^^^^",
@@ -195,7 +198,7 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: Stick's expansion refuses its "
             "diagram on the rows placed:\n"
-            'refusal.stk:13:40: `m1`\'s contacts of "d" escape on m1 to a via up '
+            'refusal.stk:16:40: `m1`\'s contacts of "d" escape on m1 to a via up '
             "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
             '                t_d := track(wire("d", contacts(m1, "d"), d_col, '
             'layer = "m1")),\n'
@@ -211,31 +214,31 @@ class DiagramDrawerTest(unittest.TestCase):
             _diagram("conflict").draw(_DRAWN, _gf180())
         said = str(raised.exception)
         for named in (
-            "row.m1 (conflict.stk:14:17)",
-            "t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30)",
-            "t_d.d/m1.d.sd.1.via (conflict.stk:13:40)",
+            "row.m1 (conflict.stk:17:17)",
+            "t_d.d/m1.d.sd.1-d_col (conflict.stk:16:30)",
+            "t_d.d/m1.d.sd.1.via (conflict.stk:16:40)",
             # The tap's rail, which only the order completion names, at its
             # band's definition, as the provenance traces every rows' object.
-            "native.ground.rail (conflict.stk:12:17)",
+            "native.ground.rail (conflict.stk:15:17)",
         ):
             self.assertIn(named, said)
         self.assertIn(
             "Where the diagram writes them:\n"
-            "conflict.stk:14:17: row.m1: the bound of `m1`, as the rows place it\n"
+            "conflict.stk:17:17: row.m1: the bound of `m1`, as the rows place it\n"
             '                m1 := row("M1", sd = "up"),\n'
             "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-            "conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
+            "conflict.stk:16:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
             '"d" on `t_d`\n'
             '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
             "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-            "conflict.stk:13:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
+            "conflict.stk:16:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
             '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
             '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
             "                                       ^^^^^^^^^^^^^^^^^\n",
             said,
         )
         self.assertIn(
-            "conflict.stk:12:17: native.ground.rail: the rail of `ground`, as the rows "
+            "conflict.stk:15:17: native.ground.rail: the rail of `ground`, as the rows "
             "place it\n"
             '                ground := rail("s", contacts(m1, "s"), s_col),\n',
             said,
@@ -253,7 +256,7 @@ class DiagramDrawerTest(unittest.TestCase):
             "More room between the rows would let them all hold, at the least these, "
             "which the diagram pins nearer: raise each, or remove it to let the "
             "lowering derive the gap:\n"
-            "conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least "
+            "conflict.stk:23:9: exact_gap(ground, m1, 0): 515 nm at the least "
             "(placed 160)\n"
             "        exact_gap(ground, m1, 0),\n"
             "        ^^^^^^^^^^^^^^^^^^^^^^^^\n",
@@ -290,7 +293,7 @@ class DiagramDrawerTest(unittest.TestCase):
             with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                 layout.draw(_DRAWN, _gf180())
         self.assertIn(
-            f"wrapped.stk:20:9: exact_gap(ground, m1, {length}): 515 nm "
+            f"wrapped.stk:23:9: exact_gap(ground, m1, {length}): 515 nm "
             "at the least (placed 160)\n"
             "        exact_gap(\n"
             "        ^^^^^^^^^^\n",
@@ -429,7 +432,7 @@ class DiagramDrawerTest(unittest.TestCase):
             at("nested", 1).draw(_DRAWN, _gf180())
         self.assertEqual(caught.exception.stage, "declarations")
         self.assertIn(
-            "nested.stk:17:32: `single()` is called from the subcell `held`, at "
+            "nested.stk:20:32: `single()` is called from the subcell `held`, at "
             "level 2 of the block's subcells, but the block's `subcell_depth` is "
             "1, the levels that its build draws: nesting 2 levels deep needs "
             "`subcell_depth = 2` on the block (`ledare_block`)",
@@ -632,12 +635,12 @@ class ScriptDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/layout/procedural:transistor: its procedural layout fails in "
             "the variant:\n"
-            "ledare/layout/procedural/refused.stk.star:7:12: `width` is -1: a "
+            "ledare/layout/procedural/refused.stk.star:10:12: `width` is -1: a "
             "segment's width is a whole number of nm from 0, 0 for its layer's "
             "least\n"
             "    return segment(\n"
             "           ^^^^^^^^\n"
-            "ledare/layout/procedural/refused.stk.star:24:5: called here\n"
+            "ledare/layout/procedural/refused.stk.star:27:5: called here\n"
             '    _column("d_column", drain.landing, -1)\n'
             "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
@@ -653,8 +656,8 @@ class ScriptDrawerTest(unittest.TestCase):
             _script("conflict").draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn(
-            "order there: d_column (conflict.stk.star:10:12) left of g_column "
-            "(conflict.stk.star:10:12) on m3",
+            "order there: d_column (conflict.stk.star:13:12) left of g_column "
+            "(conflict.stk.star:13:12) on m3",
             said,
         )
         column = 'segment(name, start, edge, layer = "m3", direction = direction)'
@@ -663,20 +666,20 @@ class ScriptDrawerTest(unittest.TestCase):
 
         self.assertIn(
             "Where the script writes them:\n"
-            "conflict.stk.star:10:12: d_column: the segment `d_column` on m3, from "
+            "conflict.stk.star:13:12: d_column: the segment `d_column` on m3, from "
             "`d_reach.via` up to `d_column_edge`\n"
             f"    return {column}\n"
             f"           {'^' * len(column)}\n"
-            "conflict.stk.star:28:16: called here\n"
+            "conflict.stk.star:31:16: called here\n"
             f"    d_column = {d_call}\n"
             f"               {'^' * len(d_call)}\n"
-            "conflict.stk.star:10:12: g_column: the segment `g_column` on m3, from "
+            "conflict.stk.star:13:12: g_column: the segment `g_column` on m3, from "
             "`g_reach.via` down to `g_column_edge`\n",
             said,
         )
         for name, line, call in (
-            ("there", 14, 'left_of(one, other, layers = ["m3"], name = "there")'),
-            ("back", 15, 'left_of(other, one, layers = ["m3"], name = "back")'),
+            ("there", 17, 'left_of(one, other, layers = ["m3"], name = "there")'),
+            ("back", 18, 'left_of(other, one, layers = ["m3"], name = "back")'),
         ):
             with self.subTest(order=name):
                 self.assertIn(
@@ -686,7 +689,7 @@ class ScriptDrawerTest(unittest.TestCase):
                 self.assertIn(
                     f"    {call}\n"
                     f"    {'^' * len(call)}\n"
-                    "conflict.stk.star:37:5: called here\n"
+                    "conflict.stk.star:40:5: called here\n"
                     f"    {both}\n"
                     f"    {'^' * len(both)}",
                     said,
@@ -810,11 +813,11 @@ class ScriptDrawerTest(unittest.TestCase):
         self.assertIn("  frame right right of frame left: $frame.right >= ", said)
         call = 'right = _frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])'
         self.assertIn(
-            "frames_conflict.stk.star:16:12: $frame.right: the offset of the frame `right`, "
+            "frames_conflict.stk.star:19:12: $frame.right: the offset of the frame `right`, "
             "as the rows place it\n"
             "    return frame(name, rows)\n"
             f"           {'^' * len('frame(name, rows)')}\n"
-            "frames_conflict.stk.star:41:13: called here\n"
+            "frames_conflict.stk.star:44:13: called here\n"
             f"    {call}\n",
             said,
         )
@@ -1595,7 +1598,7 @@ class CellsDrawnTest(unittest.TestCase):
         self.assertEqual(finished.exception.stage, DrawFailure.FINISH)
         with self.assertRaisesRegex(
             diagram_drawer.DrawingRefused,
-            r"dac: meets\.stk:16:9: meet\(.*\): its pins don't meet on 'topp' in "
+            r"dac: meets\.stk:19:9: meet\(.*\): its pins don't meet on 'topp' in "
             r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
             r"touches no pin of the other set",
         ) as refused:

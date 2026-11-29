@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reads a `ledare.draw.Placed` drawing and runs one of three modes:
 //! - `--records=<path>`: writes its row finishing records via
 //!   `draw_finishing::row_records` without running `finish`'s checks;

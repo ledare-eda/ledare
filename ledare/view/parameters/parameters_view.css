@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Lumiary AB
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Parameters & Requirements view Shadow DOM styles (ledare/view/parameters),
  * layered after `view_common::html::CHROME_CSS`, `view_fold::FOLD_CSS`,
  * `view_common::html::TIP_CSS`, and `code_view::html::SYNTAX_CSS`.

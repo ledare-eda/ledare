@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching check's rules of a group of transistors, by its fingers,
 //! and of a group of resistors or capacitors, by their strips and plates
 //! (passives.rs), which matching_measures.py's and matching_passives.py's

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Floating gates: gates whose net no port of their module reaches through
 //! MOSFET channels and resistors, so that nothing gives it a DC potential:
 //! floating.py's `gates`, which validation calls, and its private steps,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What Stick's expansion holds of a landing that a script names, checked
 //! where the script names it: two terminals that share one landing face
 //! each other, as the expansion shares the upper one's via

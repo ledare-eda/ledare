@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The wiring's coupling into a sensitive net (dut.py's `coupling`) selects
 declared signals and preserves extracted net identity; and what the block
 under test carries of it for a spec, `layout().coupling`, is `coupling`'s of

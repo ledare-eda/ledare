@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that programs don't carry what they mustn't, judged when the build
 is analysed: that they don't carry a file in their runfiles, what keeps
 the sign-off file's messages out of the programs that draw and plan, which

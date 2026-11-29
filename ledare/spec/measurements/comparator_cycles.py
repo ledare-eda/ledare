@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """ComparatorCycles: a clocked comparator's cycles at a sequence of input
 differences, a cycle each, as a SAR conversion steps its inputs: each
 one's decision and its time, the inputs' difference at the clock's edge

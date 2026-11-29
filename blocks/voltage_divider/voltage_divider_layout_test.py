@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The divider's own rules for its layout, drawn from its stick diagram
 (voltage_divider.stk) at the sizes that its targets declare: the parameter
 files' chain of three units, and `voltage_divider_units2_2`'s even chain,

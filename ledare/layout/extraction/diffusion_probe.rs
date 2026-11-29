@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each transistor's diffusion of a layout, as the crate figures it
 //! (diffusions.rs), for the test that holds it to the fingers' SA and SB
 //! (ledare/layout/extraction_fingers_test.py), whose layouts Magic doesn't

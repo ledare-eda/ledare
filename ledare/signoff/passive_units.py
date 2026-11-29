@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The units of a cell's PDK resistors and MIM capacitors, each of a
 device of its module, as fingers.py recognises its MOSFETs' fingers.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests of formulas (formulas.rs; decisions/specs.md, "A bench or a
 //! spec binds formulas at its top, ..."): read at a file's top, before its
 //! fixtures and its call; each rule of their names, their order, their kinds

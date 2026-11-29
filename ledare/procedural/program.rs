@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words that a script's program alone may call, which a host calls
 //! once the script's top level has run (`evaluate_calling`): each refused
 //! at the top level at its call, before its arguments bind, so that the

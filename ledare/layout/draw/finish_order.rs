@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `Layout.finish`'s order of checks and records, as data
 //! (proposals/done/layout_in_rust.md, step 5): each check (`CHECKS`) with the
 //! facts that it runs on, which the caller gives when the check is reached,

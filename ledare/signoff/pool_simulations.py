@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What reads the electromigration check's pool in process: its benches of
 a block's DC states and activities at the conditions of its use, bound to
 its results, which must be its plan's (`bound`), and what a check's readings

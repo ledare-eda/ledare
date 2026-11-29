@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the routing IR states, as rows of the solve: the straight runs
 //! (`straight_runs`) and their least lengths (`least_length`), the landings'
 //! tracks (`Track`, `tracks`) and the vias whose pads on a layer are one

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     passive_straps.stk with its capacitor turned 90, its bottom plate's cuts, on the right of its
     top plates as drawn, above them, and its resistor laid across, turned 90: R1's end on outp at

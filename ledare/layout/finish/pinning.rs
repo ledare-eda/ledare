@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks of a cell's pins, made from the drawn cell: that each port's pins
 //! reach the edge where its schematic says that a parent joins it
 //! (`unreached`), and that they stand along it where the layout states

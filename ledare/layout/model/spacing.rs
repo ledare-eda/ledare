@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic clearance between independently placed shape sets: the
 //! logic of spacing.py, which calls it through ledare.layout._core
 //! (proposals/done/rows_in_rust.md, step 6), on the rules of the crate `tech`

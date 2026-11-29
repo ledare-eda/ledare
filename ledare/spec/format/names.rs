@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rules of the model's names, of a fixture's parameters' dimensions
 //! and of a doc, which the reader holds a file to and the checker holds any
 //! model to, as a GUI edits the proto without a file: one statement of each

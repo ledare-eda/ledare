@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The goldens of the network's golden cells (network_golden_cells.rs),
 //! as record_network_goldens.rs recorded them: a cell's networks'
 //! description's SHA-256, or the words of what their build raised.

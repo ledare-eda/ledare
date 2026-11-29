@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests of the rule itself, which both formats' readers and printers
 //! apply: how a block's text reads, which strings are wrap-safe, and how a
 //! block is laid out, each held to a literal read-back of the block's text.

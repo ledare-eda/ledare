@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks of the techniques that a cell's rows state, made from the drawn
 //! cell, which `finish` runs on every cell that has rows
 //! (proposals/done/layout_in_rust.md, step 3; techniques.py's docstring at

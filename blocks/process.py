@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """What the blocks' specs assume about the process beyond what its PDK
 publishes. Every spec reads it here, so that the blocks on one die don't
 each assume a process of their own."""

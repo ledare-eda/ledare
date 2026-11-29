@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The redundant cuts' fixtures (fixture_files.py): shapes made up for the
 check by sky130A's via1, each cell with a circuit of no module, as the
 check reads none; the inverter of Ledare's layout tests drawn on both PDKs;

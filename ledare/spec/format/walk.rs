@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A walk of a model that unsets every place and gives each expression to a
 //! function, in the order of the model, its formulas first, as its file
 //! writes them: so that two models compare but for

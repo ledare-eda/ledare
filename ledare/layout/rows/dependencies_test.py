@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """rows/ and rows/taps/ depend on nothing that the proposal's order places
 below rows/
 (proposals/done/layout_in_rust.md, "Its rules", 1): no target of the directories

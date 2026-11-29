@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Interactive jsdom + Alpine tests of the Rust-rendered sign-off view pages
 // (`fixture_page.html`, `fixture_fragment.html`, and `fixture_two_tabs.html`),
 // driving every `x-if` branch in `live()` true at least once: initial mount

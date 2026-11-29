@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Mirror images in a symmetric layout: of devices
 //! ([`images`]) and nets ([`mirror_map`]), from the rows of transistors.
 //!

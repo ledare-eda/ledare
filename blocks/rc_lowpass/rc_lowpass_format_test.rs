@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The RC low-pass's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against rc_lowpass.proto's messages, the condition's, the PDK's
@@ -139,7 +142,7 @@ fn the_gain_in_v_per_v_is_held_in_db() {
     assert_eq!(
         spec_with("q(\"0 dB\")", "q(\"0 dBm\")"),
         [
-            "rc_lowpass.spec:25:21: passband_gain's value is in V/V and its target in dBm, two dimensions: hold a figure to a limit of its own dimension"
+            "rc_lowpass.spec:28:21: passband_gain's value is in V/V and its target in dBm, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // Its tolerance is in its target's differences' unit, as the run holds
@@ -147,13 +150,13 @@ fn the_gain_in_v_per_v_is_held_in_db() {
     assert_eq!(
         spec_with("q(\"0 dB\")", "q(\"0 V/V\")"),
         [
-            "rc_lowpass.spec:26:21: passband_gain: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB"
+            "rc_lowpass.spec:29:21: passband_gain: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB"
         ]
     );
     assert_eq!(
         spec_with("q(\"0.05 dB\")", "q(\"0.05 Hz\")"),
         [
-            "rc_lowpass.spec:26:21: passband_gain's tolerance is a difference of its value's, in V/V, and this is in Hz"
+            "rc_lowpass.spec:29:21: passband_gain's tolerance is a difference of its value's, in V/V, and this is in Hz"
         ]
     );
 }
@@ -165,7 +168,7 @@ fn the_plates_floor_is_a_capacitance() {
     assert_eq!(
         spec_with("p().c_length, \"F\")", "p().c_length / p().c_width, \"F\")"),
         [
-            "rc_lowpass.spec:2:10: can't state (F/m^2)*m*m/m (at 2:13) in F: \"(F/m^2)*m*m/m\" doesn't convert to \"F\": they are of different dimensions; to(...) states a value in a unit of its own dimension"
+            "rc_lowpass.spec:5:10: can't state (F/m^2)*m*m/m (at 5:13) in F: \"(F/m^2)*m*m/m\" doesn't convert to \"F\": they are of different dimensions; to(...) states a value in a unit of its own dimension"
         ]
     );
 }
@@ -180,7 +183,7 @@ fn the_input_capacitance_reads_a_voltage_source() {
             "source = \"in\",\n            frequency"
         ),
         [
-            "rc_lowpass.bench:39:22: in is a net of unloaded, where source binds a voltage source of the fixture, by its element's name: of its elements, VIN is one"
+            "rc_lowpass.bench:42:22: in is a net of unloaded, where source binds a voltage source of the fixture, by its element's name: of its elements, VIN is one"
         ]
     );
 }

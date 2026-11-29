@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integration tests for the native `merge_parameters` CLI binary.
 
 use std::fs;

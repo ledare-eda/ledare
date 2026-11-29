@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integration tests for the full `layout_view` pipeline: IR coverage,
 //! plain-text summary, static SVG export, pure-IR discovery, `no_end_pads`,
 //! and wildcard `.lyp` mask key mapping.

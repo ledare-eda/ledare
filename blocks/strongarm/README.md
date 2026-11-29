@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # StrongARM comparator
 
 A clocked StrongARM latch comparator: an NMOS input pair over a clocked tail, a

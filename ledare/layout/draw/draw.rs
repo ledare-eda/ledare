@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The drawing program (proposals/done/layout_in_rust.md, step 6): what
 //! stick_layout.py's `draw` step does (draw_reference.py), for a diagram and
 //! for a script, a block and a subcell, on the same command line, which the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """check_test's nfet (1 or 2 fingers): M1 over a tap of its source s, with
 full-height m3 pin straps on G, D and S."""
 

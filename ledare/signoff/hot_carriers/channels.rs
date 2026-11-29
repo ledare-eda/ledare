@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hot carrier check's channels as its readings give them
 //! (channel_readings.py's `ChannelReadings.channels`): each activity's
 //! period at each condition, its times, and each MOSFET's current through

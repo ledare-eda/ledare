@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The build's rows step, of its inputs as their bytes (place_rows.rs's
 //! `main` reads them from its files and directories; the rows' extension
 //! gives a drawer's, placement_extension.rs's `placed_rows`): the

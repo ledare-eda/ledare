@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rules that a KLayout DRC deck checked, of its report, `drc.lyrdb` in
 //! DRC's action's files, as klayout_report.py's
 //! `read_klayout_categories` reads them with `xml.etree.ElementTree`: every

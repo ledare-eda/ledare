@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lines of the resistor current check and of its guideline beside it,
 //! the current that the PDK prefers, as table.py writes them
 //! (`resistor_currents_line`): each resistor's current per µm of its width

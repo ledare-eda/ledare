@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The foundry's fill kept out of a cell's MIM capacitors and of the areas
 //! that its block states fill-sensitive, and out of nothing else, which
 //! the drawing program's `finish` runs (draw/finishing_checks.rs;

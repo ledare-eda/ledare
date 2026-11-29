@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Small cut clouds derived from the array count, extent, closing and clearance rules.
 
 #[path = "../testing/request_testing.rs"]

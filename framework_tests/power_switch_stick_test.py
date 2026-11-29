@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the power
 switch (blocks/power_switch), which draws from its own diagram,
 power_switch.stk: the counterparts on Stick of what its picture's test held

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a block's arguments say, as listing.py reads them: each kind in
 //! the order of its arguments, listing's refusals, and the mode's file.
 

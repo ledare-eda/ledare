@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: GPL-3.0-only
+-->
+
 # Framework tests
 
 Tests of Ledare that need real blocks: they check the framework, using a block

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     half_turn_track.stk's statement with `nets`: its points have no image whatever the nets'
     partners, and the statement is refused.

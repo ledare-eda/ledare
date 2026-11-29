@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec.measurements._decode`: exposes the runner's Rust raw-plot
 //! decoder (`spec_decode::results::simulation_result`), fixture-view builder
 //! (`spec_decode::lookup::fixture_view`), and probe walk

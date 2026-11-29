@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The well bias's fixtures (fixture_files.py), circuits that its tests read,
 built by the schematic API on gf180mcuD, the cells of second rings, and the
 inverter of the sign-off tests' diagram drawn on gf180mcuD, whose reports

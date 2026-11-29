@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 5: per-frame top-down logical Y accumulation, flipped into Y-up
 //! world coordinates bottom-aligned at `y = 0`.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reads ngspice's binary raw files into their plots' named vectors, as
 //! rawfile.py reads them: each plot an ASCII header that names its
 //! variables, then for every point one little-endian float64 per variable,

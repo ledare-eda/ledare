@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that resistors of each class, capacitors, capacitor units, and diodes
 drawn from a PDK's layout rules through `script_layout` + `draw_for_tests`
 pass its DRC deck and LVS, over a few sizes, and that extraction leaves each

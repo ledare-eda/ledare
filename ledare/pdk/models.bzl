@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's copies of a PDK's models, which its simulations include (see
 models.py): each section of the PDK's libraries in a file of its own, with
 Ledare's estimate of each finger's stress where the models leave it out,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Builds the JSON-serializable [`PageModel`] from [`ParametersViewData`].
 //!
 //! All user-facing typography (`µm`, `µm²`, `°C`, `°`, `−`, SI prefixes via

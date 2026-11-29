@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Formulas' types (stick_format.md, "Typing from the parameters'
 //! descriptor"), found at reading without any variant's values.
 

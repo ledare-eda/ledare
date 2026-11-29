@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program made of within_test.py's requests (rows_cases'
 //! `within`): the dogleg's spine held at a band's right end, its edge flush
 //! with the band's where the grid reaches it; by its points within a band

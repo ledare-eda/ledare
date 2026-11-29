@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The block of drawn.schi.star drawn from a script whose subcells nest,
 drawn_nested.stk.star (procedural_layouts.md, "Subcells"): drawn_cut's
 subcell `pair`, placed mirrored by a second, `outer`, which the block's own

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The expectation core's `hypot` and a sensitivity's worsts, held to
 //! CPython 3.12's `math.hypot` to the bit on the random vectors of
 //! //ledare:testdata/hypot_cpython.txt, which ledare/testdata/hypot_cpython.py

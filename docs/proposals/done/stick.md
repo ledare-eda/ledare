@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: Stick, a stored form of a block's rows and routing
 
 Status: built, steps 1 to 5 ([Steps](#steps)). The front end, the crate

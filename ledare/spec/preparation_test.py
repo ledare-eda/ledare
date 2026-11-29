@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Contracts at the declaration, workflow and persisted-data boundaries."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The butted taps' rows, ends and findings on fingers and taps made up for
 //! them, and the work that a long row and many ends cost.
 //! butted_taps_fixtures_test holds the rest, on cells that the layout draws.

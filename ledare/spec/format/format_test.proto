@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters and requirements of the block that the format's own
 // tests read benches and specs of (tests.rs), an amplifier of Ledare's
 // own, which copies no block, with a field of each kind that an

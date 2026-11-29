@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The whole-pixel padding of a view of its natural height.
 
 import { listen, root, win } from "./context.mjs";

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That the cases reach each message of validation and of the floating
 gates, so that the parity holds the Rust's words of each: a message that
 no case reaches would leave every parity test green while the Rust lacks

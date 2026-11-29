@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Numbers and units as the page writes them: prefixes, digits, a unit's
 //! words.
 

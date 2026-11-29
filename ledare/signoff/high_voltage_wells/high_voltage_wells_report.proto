@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The high-voltage wells' check's report of a block's layout on a PDK
 // (ledare/signoff/high_voltage_wells/high_voltage_wells.py): each well's net's
 // voltage at the supply that the PDK's rule states, against the rule, and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `cell_records`: the records written without the
 // drawing, the geometry given back whole, written or refused, and a tree's
 // cells written back as read, sorted by name; cell_tree_test.py holds the

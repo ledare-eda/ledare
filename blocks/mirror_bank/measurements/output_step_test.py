@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """OutputStep (output_step.py): its reductions of a step's waveforms, its
 plan, the stepped ammeter driven from the held level less each voltage, its
 refusals, and its figure run through `output_step_program` on passive

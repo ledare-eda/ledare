@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec's tests evaluated at their conditions, as a Python spec's test
 //! methods stated their expectations (spec.py's `expect`), natively, through
 //! the expectation core (decisions/specs.md, "The expectation core is the

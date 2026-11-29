@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Both PDKs' layer properties, the `.lyp` files that the build fetches with
 //! them, which each block's GDS view shows its layers by: every entry read,
 //! and every stipple and line style that an entry names found, the file's

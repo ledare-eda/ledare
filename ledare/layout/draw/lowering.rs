@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing lowering of the drawing program (proposals/done/layout_in_rust.md,
 //! step 6c): what the Python drawing's `draw` did once the rows were placed, up to
 //! applying what the lowering drew. The cell's edges that abut and its

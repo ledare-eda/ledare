@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the production drawer diagnostic path (`draw_lowering::failed_of`),
 //! pre-routing shape guards (`draw_lowering::lowered`), and applied choices
 //! (`draw_lowering::applied::applied`) make of `room_test.py` and

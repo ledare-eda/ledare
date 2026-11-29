@@ -390,7 +390,7 @@ py_test(
 
 [
     multirun(
-        name = "format" + suffix,
+        name = "language_format" + suffix,
         commands = [
             "code_format" + suffix,
             "schi" + suffix,
@@ -399,6 +399,36 @@ py_test(
             "textproto" + suffix,
         ],
         jobs = 4,
+        keep_going = True,
+    )
+    for suffix in [
+        "",
+        ".check",
+    ]
+]
+
+[
+    command(
+        name = "spdx" + suffix,
+        arguments = [mode],
+        command = "//tools/lint:spdx_headers_tool",
+    )
+    for suffix, mode in [
+        ("", "fix"),
+        (".check", "check"),
+    ]
+]
+
+# Run HawkEye after the other formatters so that two tools never write the
+# same file at once.
+[
+    multirun(
+        name = "format" + suffix,
+        commands = [
+            "language_format" + suffix,
+            "spdx" + suffix,
+        ],
+        jobs = 1,
         keep_going = True,
     )
     for suffix in [

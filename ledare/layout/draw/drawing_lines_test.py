@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """drawing_lines.py's reading of a layout's manifest: each command line
 that it names, the block's own and each subcell's, its words that name the
 action's input files where the test's runfiles hold them, and a stale record

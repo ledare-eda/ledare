@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The source taps' check on `turned_checks`' cells as its layout action
 //! drew them, on gf180mcuD, read as the sign-off program reads them
 //! (`signoff_cells::Cells`): M5, whose source is off its body, measures to

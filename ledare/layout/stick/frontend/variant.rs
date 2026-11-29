@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The `Variant`: a stick diagram in one variant that passes every check,
 //! which the lowering reads (proposals/done/stick.md, "The functions";
 //! proposals/done/stick_blocks.md, "Scope").

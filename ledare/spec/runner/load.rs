@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec check's bench and spec read and checked, as `plan` and `report`
 //! read them: against the descriptors of the block's messages and the
 //! condition's, the types' descriptions and the ports of the block under

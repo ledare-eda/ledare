@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows placed one above the other ([`native_offsets`]), and their
 //! implants and wells ([`edged`], [`wells`]), on
 //! rows made for each test; the gap between diffusions that the rows'

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's width pass (relaxed_rules.py's `widen_lines`): metal added beside
 //! a cell's least-width lines by the PDK's relaxed figure, where the
 //! finished cell has room (the crate `relaxed_room`), each mirrored pair or

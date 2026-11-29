@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes the views of a scene alone that the script's tests read
 //! (schematic_view_test.mjs): `--output=` a fragment under `#scene-a` that
 //! holds its script, and `--shared=` the views `#scene-b` and `#scene-c`

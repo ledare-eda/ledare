@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The resistor currents' lines, ported from table_test.py's cases of them,
 //! on reports made up for them; what only the report decides of their
 //! items, held from a known report; and their structure held to their

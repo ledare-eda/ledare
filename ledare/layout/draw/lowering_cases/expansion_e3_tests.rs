@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for the next 39 order, symmetry, image-gap and statement cases ported
 //! from `ledare/layout/stick/expansion/lowered_test.py` (MR E3;
 //! `proposals/done/layout_in_rust.md`, step 17).

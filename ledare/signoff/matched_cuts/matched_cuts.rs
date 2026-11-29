@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matched cuts' geometry (proposals/done/layout_in_rust.md, step 15e): the
 //! cuts of a cell's matched transistors and resistors, from what their
 //! contacts land on up their straps to their first vias, and how far each

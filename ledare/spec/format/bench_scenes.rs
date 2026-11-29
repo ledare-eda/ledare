@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks every fixture's picture in a `.bench` file against a block's
 //! circuit (and optional symbol) and writes `<out-dir>/<fixture>.scene.binpb`
 //! for each fixture (proposals/done/schematic_geometry.md, Steps 7 & 9).

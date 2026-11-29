@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Two-stage Miller OTA
 
 A two-stage operational transconductance amplifier with Miller compensation, for

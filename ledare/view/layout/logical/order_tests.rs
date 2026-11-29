@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests of [`super`]: the sides, the distances and what is reported.
 
 use std::collections::{BTreeMap, BTreeSet};

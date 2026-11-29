@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 spec(
     no_dc_state = "resistors into an unloaded capacitor: no DC current",
     no_activity = "its current is its driver's signal",

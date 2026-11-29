@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the spec test, which reads a check's shards' reports together
 and fails, naming each failure (reading.main), on reports written as the
 runner writes them (ledare/spec/runner, `spec_runner report`): each

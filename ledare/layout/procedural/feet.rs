@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A capacitor unit's foot, the end of its leg, which the rows place as the
 //! unit's terminal b (`<row>.<capacitor>.b.<k>`, docs/layout.md, "Rows of
 //! capacitor units"), and what holds a pad off its own plate

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A runner pool's rounds (decisions/specs.md, "The runner's pool is the
 //! Python pool's rounds, ..."): each round's calls on its types' programs,
 //! the first round's plans (plan.rs) and each later round's advances of a

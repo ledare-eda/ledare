@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Repeatability of Ledare's extraction on the StrongARM, whose resistor
 topology formerly varied between fresh Magic processes (upstream #538).
 This tests the framework using a real block, drawn from its stick diagram

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A part's pins, and an instance of a child.
 
 use declarations_rust_proto::ledare::procedural as proto;

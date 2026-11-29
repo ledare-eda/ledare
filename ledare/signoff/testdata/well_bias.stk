@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The well bias's fixture's rows (hazard_fixtures.py, `well_bias`): the least PMOS under its
     n-well's tap and the least NMOS over its substrate's tap, and to their right an N+ diode over

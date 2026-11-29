@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Equal coverage, grid and arithmetic boundaries, and the inequality
 //! explanations for choices that keep conductors off matched gates.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Rectilinear regions on whole units, as the diffusions' figures read
 //! gdstk's booleans of the flat layout's polygons (extraction.py's
 //! `_diffusions`), which on these shapes, every one rectilinear on whole

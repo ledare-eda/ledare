@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The shared chain of two stages as Ledare's tests read it: what its
 build wrote on each process (`built`), its built parameters there, from
 its parameters library (`parameters`), and its diagram and its stage's,

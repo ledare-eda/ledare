@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Messages shared by blocks' parameter and requirement definitions.
 //
 // Parameter protos use editions rather than proto3 so that they can declare

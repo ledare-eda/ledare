@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The cases' library: each family's names, the PDKs that each case draws
 on and no other, and the shards' selection before drawing. It draws
 nothing, so it takes no arguments."""

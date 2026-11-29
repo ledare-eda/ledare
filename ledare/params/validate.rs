@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Validation of required fields (`LEGACY_REQUIRED` / proto2 `required`),
 //! numeric field bounds (`(ledare.at_least)` / `(ledare.at_most)`), and
 //! `ledare.Quantity` fields (`(ledare.dimension)`).

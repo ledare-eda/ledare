@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The page's compact data decoded: the saved curves (base64 float32 and
 // quantized uint16 series on shared axes), the types' figures, the
 // samples, and the operating points' snapshots joined to the block's

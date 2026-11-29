@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The keep-off of matched groups' gates, a technique, the same metal over
 //! a matched group's gates. The keep-off holds the routing's metal off the
 //! gates (a statement's coverage "none", and the matched groups that ask

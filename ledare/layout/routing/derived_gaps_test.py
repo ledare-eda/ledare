@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """derived_gaps.py's `orders_within`, which `compared` asks whether the
 drawing at stated gaps took an order that the drawing at derived gaps
 didn't (`Compared.same_orders`), on orders written by hand: a lowering may

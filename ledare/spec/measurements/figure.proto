@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a measurement type shows of one call (measurement_type.py, `show`):
 // the figure that it judges, as it reads its result from its simulations'
 // results, which the spec views draw (ledare/view/spec,

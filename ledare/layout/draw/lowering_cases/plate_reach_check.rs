@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of plate_reach_check_test.py's tests on each PDK, and the
 //! layouts that DRC checks of them: plate_reach_case.py's two units of one
 //! MIM capacitor, each bottom plate left downwards on its own metal and the

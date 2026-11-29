@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crate `guidelines`'s lower case of a str, by which it reads a DMF.5
 output's cut layer, as `str.lower` gives it, of every code point, by the
 interpreter's Unicode: where Rust's newer Unicode lower-cases a letter that

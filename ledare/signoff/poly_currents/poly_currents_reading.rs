@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The poly checks' tests' verdict on their reports, from a report alone
 //! (poly_currents_reading.py; proposals/done/layout_in_rust.md, step 16i): its
 //! target's opt-out, through `pool_reading` (`judge`); what kept the check

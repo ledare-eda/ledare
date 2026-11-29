@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Scene and Mask JSON decoding plus active-mode palette/group accessors.
 
 import * as G from "../gds/gds_render.mjs";

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The listing of the checks that a sweep runs beside the electromigration
 check (`pool_checks_listing` in ledare/ledare.bzl), which sweep_test runs
 from, held to the build: a block's real sweep arguments, read by the

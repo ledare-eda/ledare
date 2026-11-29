@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Across conditions tab: a line's values across its conditions, one
 // curve for each value of an axis, or one row for each condition, each a
 // figure's description that the shared renderer draws (ledare/view/common/figure).

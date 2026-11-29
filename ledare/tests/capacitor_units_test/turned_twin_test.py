@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The turned fixture's twin, drawn in the test's process as a tool draws a
 script (script_drawer.py, `ScriptLayout`): `turned`'s rows, CA and CB over
 CB and CA, units 5 um wide and 8 um long, the upper row's turned 90 and the

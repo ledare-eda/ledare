@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's failures as values: what a request's result holds where
 //! the lowering failed (lowering.proto's `Failure`), each failure by its
 //! fields, from which the caller's side raises it again of its class

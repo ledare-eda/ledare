@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """OutputNoise: small-signal noise of a fixture at its DC operating point,
 measured at one output net and referred to one driving voltage source.
 

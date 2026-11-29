@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 // The schemas of the RC low-pass's measurement type InputCapacitance
 // (input_capacitance.py).
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Which tabs a line's detail has, and which one shows.
 
 import { data, layoutView, stages } from "./context.mjs";

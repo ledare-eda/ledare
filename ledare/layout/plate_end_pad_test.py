@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """G13's end pads beside a MIM capacitor's bottom plate as its decks grow
 it (plate_end_pad_case.py): on gf180mcuD the pads that its reading asks at
 a via's two cuts 1.275 um below a leg's foot, where the decks' plate ends,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a line says of Ledare's estimates of a check's figures, as table.py
 //! writes it (proposals/done/estimates.md, "The sign-off table"): what
 //! checked it by an estimate (`_estimate`), what the block takes of the

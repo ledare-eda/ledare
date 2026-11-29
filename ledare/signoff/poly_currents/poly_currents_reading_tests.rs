@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `poly_currents_reading`: the marks that it makes on a
 // report, which a caller in Rust reads, as the events that the binding gave
 // the Python replayed them; its refusals as Python's. poly_currents_reading_test.py

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests a schematic's dummy switches (`DummySwitch`): the statement and
 its own refusals, its expansion into the circuit, the clocks' complements
 on their ports (`clock(..., complement=...)`), that a schematic whose

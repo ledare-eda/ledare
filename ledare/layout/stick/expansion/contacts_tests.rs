@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the placed rows' reading, on rows written by hand: a row's
 //! contacts selected by kind, net and half, left to right, about its
 //! frame's axis, and a contact's support by its name.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the lowering's solve places: shapes as edges that are variables of
 //! the solve plus offsets (`Expr`, `Footprint`), a wire's width, and the
 //! extent of a lowering's solve. A shape is the lowering's own

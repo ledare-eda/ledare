@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Safe JSON serialization for inline `<script type="application/json">`
 //! elements using `serde` and `serde_json`.
 

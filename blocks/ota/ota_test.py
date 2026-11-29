@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests that the OTA's parameters set its matched groups' levels."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What one lowering reads of its graph, with fields derived below, of
 //! the same request on both PDKs: two rows, a tap row's rail continued to
 //! the cell's edge, a landing on a track, a width and a spacing with its

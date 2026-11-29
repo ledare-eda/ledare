@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The raw plots' reader on malformed and edge inputs, through its public
 //! API: what it refuses and why, and what it reads of a file that is
 //! whitespace, or whose header says a field twice. A crate of its own, so

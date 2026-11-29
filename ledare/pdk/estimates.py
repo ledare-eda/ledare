@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's estimates of what a PDK doesn't publish (estimates.proto), apart
 from the PDK's descriptor and sign-off file, which hold the PDK's answers
 alone (docs/decisions/pdks_and_tools.md, "Estimates").

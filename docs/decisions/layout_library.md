@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: the layout library
 
 What a layout is, resistors, capacitors and diodes, hierarchy and pins, GDS, and

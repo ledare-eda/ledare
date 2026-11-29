@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The symmetry check's parasitic rules of matched groups and how it names
 its groups: what its program (mirror.py, through check.py) and its test's
 verdict (signoff/reading.py) share, in a library of their own, so that the

@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Lumiary AB
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* Sign-off view Shadow DOM styles (ledare/view/signoff), layered after
  * view_common::html::CHROME_CSS. Reads host CSS theme variables (`--foreground`,
  * `--muted-foreground`, `--border`, `--card`, `--secondary`, `--primary`,

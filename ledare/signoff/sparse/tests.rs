@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The factorization's figures against known resistances and a dense
 //! solve, its bits pinned, and what it refuses.
 

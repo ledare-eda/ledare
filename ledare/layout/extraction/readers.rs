@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the extraction reads of Magic's `.ext` and `.res.ext` files (see
 //! Magic's ext(5)), as extraction.py read them: each transistor's point
 //! (`points`), each MIM capacitor's top plate (`plate_points`), the

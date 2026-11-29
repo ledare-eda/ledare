@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A failure of the cells' checks as the Python raised it, with no Python:
 //! the error's class, by the name that Python's traceback gives it, and its
 //! words, `str` of the error, as the sign-off report's extension raised

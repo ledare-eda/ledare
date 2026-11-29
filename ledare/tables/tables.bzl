@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tables that Ledare renders from build outputs, and a test of one.
 
 A block's sign-off table, its qualification table and a project's own

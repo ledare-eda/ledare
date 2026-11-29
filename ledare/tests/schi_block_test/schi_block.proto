@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the fixture blocks whose schematics are drawn
 // schematics' files: stage.schi's common-source stage, which :stage and
 // :second_stage share, chain.schi's two stages in series, and bias.schi's

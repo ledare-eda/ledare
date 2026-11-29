@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Non-fatal style notes reported alongside a resolved `Scene`, plus shared
 //! provisional text bounding-box helpers reused by the SVG renderer
 //! (proposals/done/schematic_geometry.md, "Style notes").

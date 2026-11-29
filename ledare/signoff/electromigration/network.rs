@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A net's resistor network, built from a flat cell's shapes and pins, as
 //! network.py's `networks` built it (proposals/done/layout_in_rust.md, step 16g):
 //! each piece of its metal on each layer meshed on its own edges and its

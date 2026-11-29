@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The rows' declarations as a layout writes them, which the rows'
 // placement places (placement.proto's `PlaceRequest`): the frames, left to
 // right, each with its rows from the top down and its gaps, the gaps

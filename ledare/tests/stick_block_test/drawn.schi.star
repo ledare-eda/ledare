@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, drawn.stk, for testing the
 framework's actions that draw a block's layout from its diagram
 (ledare/layout/stick/diagram.py) as a block's BUILD reaches them

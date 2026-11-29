@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Protobuf `FileDescriptorSet` loading, deduplication, conflict detection,
 //! custom Ledare field-option indexing, and MessageSet extension handling.
 

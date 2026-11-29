@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' declarations of a stick diagram in a variant, as the message
 //! that the rows' placement reads (rows/declarations.proto's
 //! `Declarations`), written as Python's `place_rows` and `place_frames`

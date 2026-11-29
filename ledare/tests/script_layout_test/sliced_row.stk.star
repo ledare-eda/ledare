@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture of a script's subcells side by side in one row of cells,
 beside an instance: sliced.stk.star's three calls of `slice(i)`, each
 placing a call of `unit(i)`, Mi over its tap, in one row, the middle one

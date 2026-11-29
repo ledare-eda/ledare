@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each of a block's declared variants on a PDK drawn once from its stick
 diagram by the harness (stick_layouts.py; proposals/done/stick_blocks.md, "The
 harness"), through the placement, the expansion, the lowering and

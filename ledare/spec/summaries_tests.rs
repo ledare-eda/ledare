@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A report's summaries and the check of a label's units, as reports.py
 //! made them: the cases that reports_test checks through `summarize`, and
 //! the orders and words that it doesn't reach.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests child_cells.py: the cells of the blocks that a layout places, given
 to it as data, as the build reads them from the children's layout actions
 (`read`) and as a tool draws them in its process (`drawn`), by the layouts
