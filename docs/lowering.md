@@ -1344,24 +1344,24 @@ metric solve's work in CP-SAT's deterministic time and its conflicts, ..."), 10
 of CP-SAT's deterministic units and 100,000 conflicts a solve, 110 units a
 metric's solves in all and 1 CP-SAT worker, unless its flags give others:
 `--work-limit=<units>`, `--conflict-limit=<n>`, `--budget=<units>` and
-`--workers=<n>`, each as `--name value` too, a limit left out a build's. A work
-limit or a budget is a positive, finite double, a conflict limit a whole number
-from 1 to 2^63 - 1, and a worker count a whole number from 1 to 2^31 - 1
+`--workers=<n>`, each strictly as `--name=<value>` (every occurrence validated,
+with the last valid value winning, and a limit left out taking a build's). A
+work limit or a budget is a positive, finite double, a conflict limit a whole
+number from 1 to 2^63 - 1, and a worker count a whole number from 1 to 2^31 - 1
 (applied to `Solve`'s lead objectives and binary tie runs with open binaries;
 clearance queries, conflict narrowings and coordinate ties always run on 1
-worker); anything else is a wrong command line (exit 2). A value is told from an
-option as argparse tells them: `--work-limit -1` reads `-1` as the limit, and
-refuses it, as `--work-limit=-1` does, where `--work-limit -1e3` lacks its
-value. A limit below a build's is taken too. Only a tool that a designer runs,
-or a test, gives them, never a build, and the build enforces it:
-`routing.lowered` gives the program no flag, its functions taking no limits; the
-drawing program takes the same four as flags of its own and passes them on to
-each request (draw/draw_arguments.rs's `LIMITS`, given by a drawer's `limits=`
-and by the stick harness), which no line of the build's gives it, as the
-drawer-lines tests hold. The standalone draw report tool takes them as
-`stick_draw_report --limits=<work>,<conflicts>,<budget>` and `--workers=<n>`
-(opt-in on any draw; `stick_search` hands them to freed draws alone). A request
-(`LoweringRequest`) is one of the four that the entries take:
+worker); anything else is a wrong command line (exit 2). Use `--` before a
+positional path beginning with `-` (bare `-` reads stdin or writes stdout), and
+`-h` or `--help` to print help and exit 0. A limit below a build's is taken too.
+Only a tool that a designer runs, or a test, gives them, never a build, and the
+build enforces it: `routing.lowered` gives the program no flag, its functions
+taking no limits; the drawing program takes the same four as flags of its own
+and passes them on to each request (draw/draw_arguments.rs's `LIMITS`, given by
+a drawer's `limits=` and by the stick harness), which no line of the build's
+gives it, as the drawer-lines tests hold. The standalone draw report tool takes
+them as `stick_draw_report --limits=<work>,<conflicts>,<budget>` and
+`--workers=<n>` (opt-in on any draw; `stick_search` hands them to freed draws
+alone). A request (`LoweringRequest`) is one of the four that the entries take:
 
 - `first`, a first request (`Request`, `passes::first`): the PDK's descriptor,
   the schematic's module and its ports' edges, the statements, the placed

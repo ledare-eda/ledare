@@ -54,9 +54,11 @@
 //! It writes a result whole or not at all: to a file beside the result's,
 //! which replaces it once closed, so that a write that fails leaves what
 //! was there. It ignores SIGXFSZ, so that a write past the file-size limit
-//! fails, and it exits 4, rather than the signal ending it. Its paths are
-//! the command line's bytes, as the system gives them, which needn't be
-//! UTF-8.
+//! fails, and it exits 4, rather than the signal ending it. Options are
+//! parsed with `lexopt` strictly as `--flag=value` (with `--` ending option
+//! parsing before paths beginning with `-`, and `-h`/`--help` printing help
+//! and exiting 0); its paths (`<request>`, `<result>`, `--trace`) are the
+//! command line's bytes, as the system gives them, which needn't be UTF-8.
 
 use std::ffi::{OsStr, OsString, c_int};
 use std::fs::{File, OpenOptions};
@@ -69,6 +71,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use buffa::Message;
+use lexopt::Arg;
 use lowering_rust_proto::ledare::lowering;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Kind;
 use lowering_rust_proto::ledare::lowering::__buffa::oneof::result::Result as Given;
@@ -83,34 +86,33 @@ const USAGE: u8 = 2;
 const BUG: u8 = 3;
 const IO: u8 = 4;
 
-const USAGE_LINES: &str = "\
-usage: lower [-h] [--trace TRACE] [--work-limit UNITS]
-             [--conflict-limit CONFLICTS] [--budget UNITS] [--workers WORKERS]
-             request result";
+const USAGE_LINES: &str = "usage: lower [-h] [--trace=TRACE] [--work-limit=UNITS] \
+                           [--conflict-limit=CONFLICTS] [--budget=UNITS] [--workers=WORKERS] \
+                           request result";
 
 const HELP: &str = "\
-usage: lower [-h] [--trace TRACE] [--work-limit UNITS]
-             [--conflict-limit CONFLICTS] [--budget UNITS] [--workers WORKERS]
+usage: lower [-h] [--trace=TRACE] [--work-limit=UNITS]
+             [--conflict-limit=CONFLICTS] [--budget=UNITS] [--workers=WORKERS]
              request result
 
 Lower a LoweringRequest's file into its Result's (lower.rs).
 
 positional arguments:
-  request               the LoweringRequest's file, or -
-  result                the Result's file, or -
+  request                     the LoweringRequest's file, or - (use -- before
+                              paths beginning with -)
+  result                      the Result's file, or -
 
 options:
-  -h, --help            show this help message and exit
-  --trace TRACE         a directory for each request's trace
-  --work-limit UNITS    the deterministic time, in CP-SAT's units, that one
-                        solve may take (a build's: 10)
-  --conflict-limit CONFLICTS
-                        the conflicts that one solve may take (a build's:
-                        100000)
-  --budget UNITS        the deterministic time, in CP-SAT's units, that a
-                        metric's solves may take in all (a build's: 110)
-  --workers WORKERS     the CP-SAT workers for branching metric solves
-                        (a build's: 1)
+  -h, --help                  show this help message and exit
+  --trace=TRACE               a directory for each request's trace
+  --work-limit=UNITS          the deterministic time, in CP-SAT's units, that
+                              one solve may take (a build's: 10)
+  --conflict-limit=CONFLICTS  the conflicts that one solve may take (a build's:
+                              100000)
+  --budget=UNITS              the deterministic time, in CP-SAT's units, that a
+                              metric's solves may take in all (a build's: 110)
+  --workers=WORKERS           the CP-SAT workers for branching metric solves
+                              (a build's: 1)
 ";
 
 /// What the command line asks for.
@@ -127,64 +129,77 @@ enum Asked {
     Wrong(String),
 }
 
-/// The options that take a value.
-const VALUED: [&str; 5] = [
-    "--trace",
-    "--work-limit",
-    "--conflict-limit",
-    "--budget",
-    "--workers",
-];
-
-/// The command line `argv`, in its documented forms (lowering.md,
-/// "Lowering a request"): two paths, `-` among them, and the options that
-/// take a value (`VALUED`), each as `--name value` or `--name=value`, the
-/// last given of each counting, options anywhere before `--`, no
-/// abbreviation; a limit left out a build's. An argument is told from an
-/// option as argparse tells them (`argument`). Its usage, its help and its
-/// errors are worded as Python's argparse words them.
+/// Parses `argv` (program name excluded) on `lexopt` strictly as
+/// `--flag=value`, with `-h`/`--help` returning `Asked::Help`, `--` ending
+/// option parsing before positional paths beginning with `-`, and `-` accepted
+/// as a positional path. Filesystem paths (`<request>`, `<result>`, `--trace`)
+/// keep raw `OsString` bytes; every occurrence of a limit flag is validated as
+/// it is parsed, with the last valid value winning.
 fn asked(argv: &[OsString]) -> Asked {
     let mut paths: Vec<OsString> = Vec::new();
     let mut trace: Option<OsString> = None;
     let mut limits = Limits::DEFAULT;
-    let mut given = argv.iter();
-    let mut options = true;
-    while let Some(arg) = given.next() {
-        let bytes = arg.as_bytes();
-        let named = |name: &&str| bytes.strip_prefix(format!("{name}=").as_bytes());
-        let (name, value) = if !options {
-            paths.push(arg.clone());
-            continue;
-        } else if arg == "--" {
-            options = false;
-            continue;
-        } else if arg == "-h" || arg == "--help" {
-            return Asked::Help;
-        } else if let Some(name) = VALUED.iter().find(|n| arg == **n) {
-            match given.next() {
-                Some(value) if argument(value.as_bytes()) => (*name, value.as_os_str()),
-                _ => return Asked::Wrong(format!("argument {name}: expected one argument")),
+    let mut parser = lexopt::Parser::from_args(argv);
+    loop {
+        match parser.next() {
+            Ok(None) => break,
+            Ok(Some(Arg::Short('h'))) | Ok(Some(Arg::Long("help"))) => {
+                if parser.optional_value().is_some() {
+                    return Asked::Wrong("-h/--help does not take a value".into());
+                }
+                return Asked::Help;
             }
-        } else if let Some((name, value)) = VALUED.iter().find_map(|n| Some((*n, named(n)?))) {
-            (name, OsStr::from_bytes(value))
-        } else if !argument(bytes) {
-            return Asked::Wrong(format!("unrecognized arguments: {}", shown(arg)));
-        } else {
-            paths.push(arg.clone());
-            continue;
-        };
-        let read = match name {
-            "--trace" => {
-                trace = Some(value.to_os_string());
-                Ok(())
+            Ok(Some(Arg::Long(long_name))) => {
+                let flag = match long_name {
+                    "trace" => "--trace",
+                    "work-limit" => "--work-limit",
+                    "conflict-limit" => "--conflict-limit",
+                    "budget" => "--budget",
+                    "workers" => "--workers",
+                    other => {
+                        return Asked::Wrong(format!(
+                            "unexpected option {:?}",
+                            format!("--{other}")
+                        ));
+                    }
+                };
+                let Some(value) = parser.optional_value() else {
+                    return Asked::Wrong(format!("{flag} requires {flag}=<value>"));
+                };
+                let read = match flag {
+                    "--trace" => {
+                        trace = Some(value);
+                        Ok(())
+                    }
+                    "--work-limit" => units(flag, &value).map(|v| limits.work = v),
+                    "--conflict-limit" => conflicts(flag, &value).map(|v| limits.conflicts = v),
+                    "--budget" => units(flag, &value).map(|v| limits.budget = v),
+                    "--workers" => workers(flag, &value).map(|v| limits.workers = v),
+                    _ => unreachable!("known flags handled above"),
+                };
+                if let Err(why) = read {
+                    return Asked::Wrong(why);
+                }
             }
-            "--work-limit" => units(name, value).map(|v| limits.work = v),
-            "--conflict-limit" => conflicts(name, value).map(|v| limits.conflicts = v),
-            "--budget" => units(name, value).map(|v| limits.budget = v),
-            _ => workers(name, value).map(|v| limits.workers = v),
-        };
-        if let Err(why) = read {
-            return Asked::Wrong(why);
+            Ok(Some(Arg::Short(ch))) => {
+                return Asked::Wrong(format!("unexpected option {:?}", format!("-{ch}")));
+            }
+            Ok(Some(Arg::Value(raw))) => {
+                if paths.len() == 2 {
+                    return Asked::Wrong(format!(
+                        "unexpected argument {:?}",
+                        raw.to_string_lossy()
+                    ));
+                }
+                paths.push(raw);
+            }
+            Err(lexopt::Error::NonUnicodeValue(raw)) => {
+                return Asked::Wrong(format!(
+                    "invalid UTF-8 in option: {:?}",
+                    raw.to_string_lossy()
+                ));
+            }
+            Err(error) => return Asked::Wrong(error.to_string()),
         }
     }
     match <[OsString; 2]>::try_from(paths) {
@@ -194,33 +209,11 @@ fn asked(argv: &[OsString]) -> Asked {
             trace,
             limits,
         },
-        Err(paths) if paths.len() > 2 => {
-            let more: Vec<String> = paths[2..].iter().map(|p| shown(p)).collect();
-            Asked::Wrong(format!("unrecognized arguments: {}", more.join(" ")))
-        }
         Err(paths) => {
             let missing = ["request", "result"][paths.len()..].join(", ");
-            Asked::Wrong(format!("the following arguments are required: {missing}"))
+            Asked::Wrong(format!("missing {missing}"))
         }
     }
-}
-
-/// Whether `arg` is an argument, a path or an option's value, rather than an
-/// option, as argparse tells them apart where no option looks like a
-/// negative number (Python 3.12's `_parse_optional`): `-`, anything that
-/// doesn't begin with `-`, a negative decimal (`-1`, `-0.5`, `-.5`, not
-/// `-1e3`) and anything with a space. So `--work-limit -1` reads `-1` as the
-/// limit, which it then refuses as no limit, as `--work-limit=-1` does.
-fn argument(arg: &[u8]) -> bool {
-    let digits = |part: &[u8]| part.iter().all(u8::is_ascii_digit);
-    let negative = match arg.strip_prefix(b"-") {
-        Some(rest) => match rest.iter().position(|&b| b == b'.') {
-            Some(dot) => digits(&rest[..dot]) && rest.len() > dot + 1 && digits(&rest[dot + 1..]),
-            None => !rest.is_empty() && digits(rest),
-        },
-        None => false,
-    };
-    arg == b"-" || !arg.starts_with(b"-") || negative || arg.contains(&b' ')
 }
 
 /// An argument as stderr shows it, each byte that isn't UTF-8 replaced.
@@ -228,18 +221,21 @@ fn shown(arg: &OsStr) -> String {
     arg.to_string_lossy().into_owned()
 }
 
+fn require_utf8<'a>(name: &str, value: &'a OsStr) -> Result<&'a str, String> {
+    value
+        .to_str()
+        .ok_or_else(|| format!("{name} value is not UTF-8: {:?}", value.to_string_lossy()))
+}
+
 /// The option `name`'s `value` as a work limit or a budget, in CP-SAT's
 /// units: a positive, finite double, as Rust reads a decimal (`1e2`,
 /// `0.5`), which a solve's limit and the budget left must be for CP-SAT to
-/// bound by them; or the words that refuse it, as argparse words a value
-/// that its type refuses.
+/// bound by them; or the words that refuse it.
 fn units(name: &str, value: &OsStr) -> Result<f64, String> {
-    match value.to_str().and_then(|v| v.parse::<f64>().ok()) {
+    let text = require_utf8(name, value)?;
+    match text.parse::<f64>().ok() {
         Some(units) if units > 0.0 && units.is_finite() => Ok(units),
-        _ => Err(format!(
-            "argument {name}: {} is not a positive, finite double",
-            python_format::repr(&shown(value))
-        )),
+        _ => Err(format!("{name}: {text:?} is not a positive, finite double")),
     }
 }
 
@@ -247,11 +243,11 @@ fn units(name: &str, value: &OsStr) -> Result<f64, String> {
 /// to 2^63 - 1, which CP-SAT's parameter holds; or the words that refuse
 /// it.
 fn conflicts(name: &str, value: &OsStr) -> Result<i64, String> {
-    match value.to_str().and_then(|v| v.parse::<i64>().ok()) {
+    let text = require_utf8(name, value)?;
+    match text.parse::<i64>().ok() {
         Some(conflicts) if conflicts > 0 => Ok(conflicts),
         _ => Err(format!(
-            "argument {name}: {} is not a whole number from 1 to {}",
-            python_format::repr(&shown(value)),
+            "{name}: {text:?} is not a whole number from 1 to {}",
             i64::MAX
         )),
     }
@@ -261,11 +257,11 @@ fn conflicts(name: &str, value: &OsStr) -> Result<i64, String> {
 /// from 1 to 2^31 - 1, which CP-SAT's parameter holds; or the words that
 /// refuse it.
 fn workers(name: &str, value: &OsStr) -> Result<i32, String> {
-    match value.to_str().and_then(|v| v.parse::<i32>().ok()) {
+    let text = require_utf8(name, value)?;
+    match text.parse::<i32>().ok() {
         Some(workers) if workers > 0 => Ok(workers),
         _ => Err(format!(
-            "argument {name}: {} is not a whole number from 1 to {}",
-            python_format::repr(&shown(value)),
+            "{name}: {text:?} is not a whole number from 1 to {}",
             i32::MAX
         )),
     }
@@ -424,6 +420,11 @@ fn lowered(
     })
 }
 
+fn format_usage_error(why: &str) -> String {
+    let clean = why.replace('\n', "\\n").replace('\r', "\\r");
+    format!("{USAGE_LINES}\nlower: error: {clean}")
+}
+
 /// The program on `argv`, with `here` the directory that relative paths
 /// name, reading stdin's `input` and writing to `out` and `err`: its exit
 /// status.
@@ -446,7 +447,7 @@ fn run(
             return 0;
         }
         Asked::Wrong(why) => {
-            let _ = writeln!(err, "{USAGE_LINES}\nlower: error: {why}");
+            let _ = writeln!(err, "{}", format_usage_error(&why));
             return USAGE;
         }
     };
@@ -606,7 +607,8 @@ fn main() -> ExitCode {
         signal(SIGXFSZ, SIG_IGN);
     }
     let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let here = PathBuf::from(std::env::var("BUILD_WORKING_DIRECTORY").unwrap_or(".".into()));
+    let here = std::env::var_os("BUILD_WORKING_DIRECTORY")
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
     // A panic is a bug's: its message, which the panic's hook gives on
     // stderr, and no result.
     let status = guarded(|| {

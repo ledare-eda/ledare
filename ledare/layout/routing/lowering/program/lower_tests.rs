@@ -43,7 +43,7 @@ fn directory(name: &str) -> PathBuf {
 }
 
 #[test]
-fn the_command_line_is_read_as_lower_py_reads_its_own() {
+fn the_command_line_is_read_strictly_with_lexopt() {
     let lower = |request: &str, result: &str, trace: Option<&str>| Asked::Lower {
         request: request.into(),
         result: result.into(),
@@ -56,53 +56,90 @@ fn the_command_line_is_read_as_lower_py_reads_its_own() {
         lower("a", "b", Some("t"))
     );
     assert_eq!(
-        asked(&args(&["a", "--trace", "t", "b"])),
+        asked(&args(&["a", "--trace=t", "b"])),
         lower("a", "b", Some("t"))
     );
-    assert_eq!(asked(&args(&["--", "-x", "b"])), lower("-x", "b", None));
-    // A negative decimal, or anything with a space, is an argument, as
-    // argparse reads it where no option looks like one: a path, or an
-    // option's value; `-1e3` and `-x` are options.
-    assert_eq!(asked(&args(&["-1", "-0.5"])), lower("-1", "-0.5", None));
     assert_eq!(
-        asked(&args(&["--trace", "-1", "a", "b"])),
+        asked(&args(&["--trace=-1", "a", "b"])),
         lower("a", "b", Some("-1"))
     );
     assert_eq!(
-        asked(&args(&["--trace", "-x y", "a", "b"])),
+        asked(&args(&["--trace=-x y", "a", "b"])),
         lower("a", "b", Some("-x y"))
     );
+    assert_eq!(asked(&args(&["--", "-x", "b"])), lower("-x", "b", None));
+    assert_eq!(
+        asked(&args(&["--", "-1", "-0.5"])),
+        lower("-1", "-0.5", None)
+    );
+    assert_eq!(asked(&args(&["--", "-h", "b"])), lower("-h", "b", None));
     assert_eq!(asked(&args(&["a", "-h"])), Asked::Help);
+    assert_eq!(asked(&args(&["--help"])), Asked::Help);
     for (wrong, why) in [
+        (&["only-one"][..], "missing result"),
+        (&[][..], "missing request, result"),
+        (&["a", "b", "c"][..], "unexpected argument \"c\""),
+        (&["--", "a", "b", "--"][..], "unexpected argument \"--\""),
+        (&["--tr=t", "a", "b"][..], "unexpected option \"--tr\""),
+        (&["-1", "-0.5"][..], "unexpected option \"-1\""),
+        (&["-1e3", "a", "b"][..], "unexpected option \"-1\""),
         (
-            &["only-one"][..],
-            "the following arguments are required: result",
+            &["a", "--trace", "t", "b"][..],
+            "--trace requires --trace=<value>",
         ),
-        (
-            &[][..],
-            "the following arguments are required: request, result",
-        ),
-        (&["a", "b", "c"][..], "unrecognized arguments: c"),
-        (&["--tr=t", "a", "b"][..], "unrecognized arguments: --tr=t"),
-        (&["-1e3", "a", "b"][..], "unrecognized arguments: -1e3"),
         (
             &["a", "b", "--trace", "-x"][..],
-            "argument --trace: expected one argument",
+            "--trace requires --trace=<value>",
         ),
         (
             &["a", "b", "--trace"][..],
-            "argument --trace: expected one argument",
+            "--trace requires --trace=<value>",
         ),
+        (&["-h=x"][..], "-h/--help does not take a value"),
+        (&["--help=x"][..], "-h/--help does not take a value"),
+        (&["-hx"][..], "-h/--help does not take a value"),
+        (&["-hh"][..], "-h/--help does not take a value"),
     ] {
         assert_eq!(asked(&args(wrong)), Asked::Wrong(why.into()), "{wrong:?}");
     }
+    // Non-UTF-8 unexpected positional and non-UTF-8 option name format with
+    // lossy U+FFFD inside `{:?}` rather than byte escapes.
+    assert_eq!(
+        asked(&[
+            OsString::from("a"),
+            OsString::from("b"),
+            OsString::from_vec(b"extra_\xff".to_vec()),
+        ]),
+        Asked::Wrong("unexpected argument \"extra_\u{fffd}\"".into())
+    );
+    assert_eq!(
+        asked(&[OsString::from_vec(b"--bad_\xff=1".to_vec())]),
+        Asked::Wrong("unexpected option \"--bad_\u{fffd}\"".into())
+    );
+    assert_eq!(
+        asked(&[OsString::from_vec(b"-\xff".to_vec())]),
+        Asked::Wrong("unexpected option \"-\u{fffd}\"".into())
+    );
+    // Literal newline vs literal `\n` in an unexpected argument format
+    // distinctly on two lines.
+    let Asked::Wrong(why_nl) = asked(&args(&["a", "b", "bad\narg"])) else {
+        panic!("expected Wrong");
+    };
+    let Asked::Wrong(why_bs) = asked(&args(&["a", "b", "bad\\narg"])) else {
+        panic!("expected Wrong");
+    };
+    let err_nl = format_usage_error(&why_nl);
+    let err_bs = format_usage_error(&why_bs);
+    assert_eq!(err_nl.lines().count(), 2, "{err_nl:?}");
+    assert_eq!(err_bs.lines().count(), 2, "{err_bs:?}");
+    assert_ne!(err_nl, err_bs);
 }
 
 #[test]
-fn the_limits_are_read_in_either_form_the_last_counting() {
-    // Each limit as `--name value` or `--name=value`, among the paths and
-    // `--trace`, before `--`; one given twice counts as given last, as
-    // argparse reads it, and one left out is a build's: 10 units and 100,000
+fn the_limits_are_read_strictly_with_last_winning() {
+    // Each limit as `--name=value`, among the paths and `--trace`, before
+    // `--`; one given twice counts as given last (with every occurrence
+    // validated), and one left out is a build's: 10 units and 100,000
     // conflicts a solve and 110 units a metric
     // (decisions/routing.md, "Budget the metric solve's work ...").
     // A limit below a build's is a limit too. After `--` a flag is a path.
@@ -114,15 +151,12 @@ fn the_limits_are_read_in_either_form_the_last_counting() {
     };
     assert_eq!(
         asked(&args(&[
-            "--work-limit",
-            "20",
+            "--work-limit=20",
             "a",
             "--conflict-limit=200000",
             "b",
-            "--budget",
-            "220",
-            "--workers",
-            "4",
+            "--budget=220",
+            "--workers=4",
         ])),
         lower(Limits {
             work: 20.0,
@@ -139,7 +173,19 @@ fn the_limits_are_read_in_either_form_the_last_counting() {
         })
     );
     assert_eq!(
-        asked(&args(&["--budget=1e3", "a", "b"])),
+        asked(&args(&[
+            "--conflict-limit=10",
+            "--conflict-limit=20",
+            "a",
+            "b",
+        ])),
+        lower(Limits {
+            conflicts: 20,
+            ..Limits::DEFAULT
+        })
+    );
+    assert_eq!(
+        asked(&args(&["--budget=50", "--budget=1e3", "a", "b"])),
         lower(Limits {
             budget: 1000.0,
             ..Limits::DEFAULT
@@ -169,50 +215,67 @@ fn a_limit_that_isnt_one_is_a_wrong_command_line() {
     // limit a whole number from 1 to 2^63 - 1, CP-SAT's parameter: 0, a
     // negative, a word, an infinity, a NaN, a fraction of conflicts and a
     // number past 64 bits are refused, each in words that name the flag
-    // and quote the value; a flag without its value (at the end, or before
-    // another option) expects one. Each is exit 2, its usage first.
-    let units = |flag: &str, value: &str| {
-        format!("argument {flag}: '{value}' is not a positive, finite double")
-    };
+    // and quote the value; a flag without `=<value>` requires `--flag=<value>`.
+    // Every occurrence is validated, so a later valid value cannot mask an
+    // earlier invalid or non-UTF-8 one. Each is exit 2, its usage first.
+    let units =
+        |flag: &str, value: &str| format!("{flag}: {value:?} is not a positive, finite double");
     let whole = |value: &str| {
         format!(
-            "argument --conflict-limit: '{value}' is not a whole number from 1 to \
+            "--conflict-limit: {value:?} is not a whole number from 1 to \
              9223372036854775807"
         )
     };
-    let worker = |value: &str| {
-        format!("argument --workers: '{value}' is not a whole number from 1 to 2147483647")
-    };
+    let worker =
+        |value: &str| format!("--workers: {value:?} is not a whole number from 1 to 2147483647");
     let mut cases: Vec<(Vec<String>, String)> = Vec::new();
     for flag in ["--work-limit", "--budget"] {
         for value in ["0", "-1", "ten", "inf", "nan", "1e400", ""] {
             cases.push((vec![format!("{flag}={value}")], units(flag, value)));
         }
-        // A separated negative decimal is the flag's value, as argparse
-        // reads it, and refused as `--flag=-1` is; `-1e3` is no decimal,
-        // and so taken for an option, which leaves the flag without one.
-        cases.push((vec![flag.into(), "-1".into()], units(flag, "-1")));
-        cases.push((vec![flag.into(), "-0.5".into()], units(flag, "-0.5")));
+        // Repeated bad-first, valid-second must still be refused.
         cases.push((
-            vec![flag.into(), "-1e3".into()],
-            format!("argument {flag}: expected one argument"),
+            vec![format!("{flag}=0"), format!("{flag}=5")],
+            units(flag, "0"),
         ));
+        // Space-separated values and bare flags are refused.
+        for extra in ["-1", "5", "-1e3"] {
+            cases.push((
+                vec![flag.into(), extra.into()],
+                format!("{flag} requires {flag}=<value>"),
+            ));
+        }
+        cases.push((vec![flag.into()], format!("{flag} requires {flag}=<value>")));
     }
     for value in ["0", "-5", "1.5", "1e3", "9223372036854775808"] {
         cases.push((vec![format!("--conflict-limit={value}")], whole(value)));
     }
-    cases.push((vec!["--conflict-limit".into(), "-5".into()], whole("-5")));
+    cases.push((
+        vec!["--conflict-limit=0".into(), "--conflict-limit=10".into()],
+        whole("0"),
+    ));
+    cases.push((
+        vec!["--conflict-limit".into(), "-5".into()],
+        "--conflict-limit requires --conflict-limit=<value>".into(),
+    ));
     cases.push((
         vec!["--conflict-limit".into()],
-        "argument --conflict-limit: expected one argument".into(),
+        "--conflict-limit requires --conflict-limit=<value>".into(),
     ));
     for value in ["0", "-2", "1.5", "four", "2147483648"] {
         cases.push((vec![format!("--workers={value}")], worker(value)));
     }
-    cases.push((vec!["--workers".into(), "-2".into()], worker("-2")));
+    cases.push((
+        vec!["--workers=0".into(), "--workers=2".into()],
+        worker("0"),
+    ));
+    cases.push((
+        vec!["--workers".into(), "-2".into()],
+        "--workers requires --workers=<value>".into(),
+    ));
     cases.push((
         vec!["--workers".into()],
-        "argument --workers: expected one argument".into(),
+        "--workers requires --workers=<value>".into(),
     ));
     let here = directory("limits");
     for (flags, why) in cases {
@@ -226,6 +289,37 @@ fn a_limit_that_isnt_one_is_a_wrong_command_line() {
             "{flags:?}"
         );
     }
+    // Non-UTF-8 limit values are refused with lossy U+FFFD inside `{:?}`,
+    // including when followed by a valid repeat.
+    for (flag, valid) in [
+        ("--work-limit", "5"),
+        ("--conflict-limit", "100"),
+        ("--budget", "50"),
+        ("--workers", "2"),
+    ] {
+        let mut bad = format!("{flag}=bad").into_bytes();
+        bad.push(0xff);
+        let expected = format!("{flag} value is not UTF-8: \"bad\u{fffd}\"");
+        assert_eq!(
+            asked(&[
+                OsString::from_vec(bad.clone()),
+                OsString::from("-"),
+                OsString::from("-"),
+            ]),
+            Asked::Wrong(expected.clone()),
+            "{flag} single"
+        );
+        assert_eq!(
+            asked(&[
+                OsString::from_vec(bad),
+                OsString::from(format!("{flag}={valid}")),
+                OsString::from("-"),
+                OsString::from("-"),
+            ]),
+            Asked::Wrong(expected),
+            "{flag} bad-first"
+        );
+    }
 }
 
 #[test]
@@ -233,14 +327,79 @@ fn a_wrong_command_line_is_2_and_help_0() {
     let here = directory("usage");
     let (status, out, err) = ran(&["only-one"], &here, b"");
     assert_eq!((status, out.len()), (2, 0));
-    assert!(err.starts_with("usage: lower "), "{err}");
+    assert_eq!(
+        err,
+        format!("{USAGE_LINES}\nlower: error: missing result\n")
+    );
     let (status, out, err) = ran(&["--help"], &here, b"");
     assert_eq!((status, err.as_str()), (0, ""));
-    assert!(
-        String::from_utf8(out)
-            .expect("text")
-            .starts_with("usage: lower ")
-    );
+    assert_eq!(String::from_utf8(out).expect("text"), HELP);
+}
+
+#[test]
+fn process_exit_codes_and_streams_match_the_contract() {
+    let here = directory("process_cli");
+    let run_proc = |argv: &[OsString]| {
+        Command::new(program())
+            .args(argv)
+            .current_dir(&here)
+            .env("BUILD_WORKING_DIRECTORY", &here)
+            .output()
+            .expect("spawn lower")
+    };
+
+    // Parser refusals exit 2, write nothing to stdout, and write the two-line
+    // usage and error to stderr whole.
+    for (argv, expected_error) in [
+        (args(&["only-one"]), "missing result"),
+        (
+            args(&["--bogus=1", "-", "-"]),
+            "unexpected option \"--bogus\"",
+        ),
+        (
+            args(&["--work-limit", "5", "-", "-"]),
+            "--work-limit requires --work-limit=<value>",
+        ),
+        (
+            args(&["--work-limit=-1", "-", "-"]),
+            "--work-limit: \"-1\" is not a positive, finite double",
+        ),
+        (args(&["--help=1"]), "-h/--help does not take a value"),
+        (args(&["-hx"]), "-h/--help does not take a value"),
+        (
+            vec![
+                OsString::from_vec(b"--work-limit=bad\xff".to_vec()),
+                OsString::from("-"),
+                OsString::from("-"),
+            ],
+            "--work-limit value is not UTF-8: \"bad\u{fffd}\"",
+        ),
+    ] {
+        let output = run_proc(&argv);
+        assert_eq!(output.status.code(), Some(2), "argv={argv:?}");
+        assert!(
+            output.stdout.is_empty(),
+            "argv={argv:?}, stdout={:?}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            format!("{USAGE_LINES}\nlower: error: {expected_error}\n"),
+            "argv={argv:?}"
+        );
+    }
+
+    // `-h` and `--help` exit 0, write HELP to stdout, and write nothing to stderr.
+    for help in ["-h", "--help"] {
+        let output = run_proc(&args(&[help]));
+        assert_eq!(output.status.code(), Some(0), "help={help}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), HELP, "help={help}");
+        assert!(
+            output.stderr.is_empty(),
+            "help={help}, stderr={:?}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]
@@ -1250,16 +1409,20 @@ fn a_result_is_written_whole_or_not_at_all() {
 
 #[test]
 fn a_path_that_isnt_utf8_is_read_as_its_bytes() {
-    // Keep the path's bytes through argument parsing, whether or not the
-    // host filesystem permits that name. Diagnostics replace the byte.
+    // Keep the path's bytes through argument parsing for `<request>`,
+    // `<result>`, and `--trace`, whether or not the host filesystem permits
+    // those names. Diagnostics replace the byte.
     let here = directory("bytes");
     let name = OsString::from_vec(b"request-\xff.binpb".to_vec());
+    let result_name = OsString::from_vec(b"result-\xfe.binpb".to_vec());
+    let trace_flag = OsString::from_vec(b"--trace=trace-\xfd".to_vec());
+    let trace_dir = OsString::from_vec(b"trace-\xfd".to_vec());
     assert_eq!(
-        asked(&[name.clone(), "-".into()]),
+        asked(&[trace_flag.clone(), name.clone(), result_name.clone()]),
         Asked::Lower {
             request: name.clone(),
-            result: "-".into(),
-            trace: None,
+            result: result_name.clone(),
+            trace: Some(trace_dir.clone()),
             limits: Limits::DEFAULT,
         }
     );
@@ -1285,6 +1448,69 @@ fn a_path_that_isnt_utf8_is_read_as_its_bytes() {
         err.starts_with("lower: request-\u{fffd}.binpb is malformed: request: its kind"),
         "{err}"
     );
+    // Non-UTF-8 `--trace` and `<result>` write their files at the raw byte paths.
+    let ruleless_req = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(ruleless()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let (status, out, err) = ran_os(
+        &[trace_flag, "-".into(), result_name.clone()],
+        &here,
+        &ruleless_req,
+    );
+    assert_eq!((status, out.len(), err.as_str()), (0, 0, ""));
+    assert!(here.join(&result_name).exists());
+    assert!(here.join(&trace_dir).join("0.first.binpb").exists());
+}
+
+#[test]
+fn process_non_utf8_build_working_directory_resolves_relative_paths() {
+    // `main` reads `BUILD_WORKING_DIRECTORY` via `var_os`, so a non-UTF-8
+    // directory resolves relative `<request>` and `<result>` paths under it
+    // rather than falling back to `.` (`current_dir`).
+    let parent = directory("non_utf8_bwd");
+    let bwd = parent.join(OsString::from_vec(b"dir-\xff".to_vec()));
+    let request = lowering::LoweringRequest {
+        request: Some(Kind::First(Box::new(ruleless()))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    if std::fs::create_dir(&bwd).is_err() {
+        // APFS refuses non-UTF-8 directory names: placing `req.binpb` in
+        // `parent` (`.`) ensures a fallback to `.` would succeed (0) instead
+        // of failing to read under `bwd` (4).
+        std::fs::write(parent.join("req.binpb"), &request).expect("request written");
+        let output = Command::new(program())
+            .args(["req.binpb", "res.binpb"])
+            .current_dir(&parent)
+            .env("BUILD_WORKING_DIRECTORY", &bwd)
+            .output()
+            .expect("spawn lower");
+        assert_eq!(output.status.code(), Some(4));
+        assert!(output.stdout.is_empty());
+        assert!(!parent.join("res.binpb").exists());
+        return;
+    }
+    std::fs::write(bwd.join("req.binpb"), &request).expect("request written");
+    let output = Command::new(program())
+        .args(["req.binpb", "res.binpb"])
+        .current_dir(&parent)
+        .env("BUILD_WORKING_DIRECTORY", &bwd)
+        .output()
+        .expect("spawn lower");
+    assert_eq!(
+        (
+            output.status.code(),
+            output.stdout.len(),
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        ),
+        (Some(0), 0, String::new())
+    );
+    assert!(!parent.join("res.binpb").exists());
+    let written = std::fs::read(bwd.join("res.binpb")).expect("result written under bwd");
+    let result = lowering::Result::decode_from_slice(&written).expect("decoded result");
+    assert!(matches!(result.result, Some(Given::Failure(_))));
 }
 
 #[test]
