@@ -1021,6 +1021,25 @@ py_binary(
     ],
 )
 
+# The recorder's walk of a package's tests (lowering_requests_record_test.py):
+# each module named `*_test`, but a golden runner that `_RUNNERS` names, on a
+# package of its own. Small: it walks that package alone; fixture_goldens is
+# the recorder's own import, which its `main` makes.
+py_test(
+    name = "lowering_requests_record_test",
+    size = "small",
+    srcs = [
+        "lowering_requests_record.py",
+        "lowering_requests_record_test.py",
+    ],
+    deps = [
+        "//ledare/layout/routing/lowering:lowering_corpus_py_pb2",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
+        "//ledare/layout/routing/lowering:recording",
+        "//ledare/layout/stick/cases:fixture_goldens",
+    ],
+)
+
 # Records the two moved Stick `PathsTest` cases' four requests each (two
 # baseline `lowered.result_of` + two direct `ProgramChecks.program` requests
 # that `lowering_requests_record` skips), composing with a base recording for

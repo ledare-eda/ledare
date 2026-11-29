@@ -335,11 +335,9 @@ class Fixture:
         return diagram.DiagramLayout(self.schematic, self.stick(), _FILES.programs)
 
     def entry(self, pdk_name: str) -> golden.Entry:
-        layout = self.drawn(pdk_name)
-        return golden.drawn(
-            f"{pdk_name} {self.name}",
-            golden.cell_drawing(layout.cell, layout.drawn, layout.describe()),
-        )
+        """The case's golden entry on ``pdk_name``: the Drawing that the
+        drawing program wrote of it (`DrawnLayout.drawing`)."""
+        return golden.drawn(f"{pdk_name} {self.name}", self.drawn(pdk_name).drawing)
 
     def drawn(self, pdk_name: str) -> diagram.DrawnLayout:
         """The case drawn on ``pdk_name`` by the build's steps, the drawing

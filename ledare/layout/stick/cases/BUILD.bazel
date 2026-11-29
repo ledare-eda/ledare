@@ -286,6 +286,7 @@ py_test(
         tags = ["layout_golden"],
         deps = [
             ":fixture_goldens",
+            "//ledare/layout:block_golden",
             "//ledare/layout/golden",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
@@ -1374,6 +1375,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/layout",
+        "//ledare/layout:block_golden",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:draw_failure_py_pb2",
