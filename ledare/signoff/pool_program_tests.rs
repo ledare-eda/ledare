@@ -320,7 +320,13 @@ fn the_channels_apart_of_a_check_that_reads_them() {
     words.push(OsString::from("--channels-error=/nonexistent/words"));
     let found = arguments(&words, HOT_CARRIERS).unwrap();
     let refused = channels(&found).unwrap_err();
-    assert_eq!(refused.class, Class::Os("FileNotFoundError"));
+    assert_eq!(
+        refused,
+        Raised::new(
+            Class::Os("FileNotFoundError"),
+            "/nonexistent/words: No such file or directory (os error 2)"
+        )
+    );
 }
 
 #[test]
@@ -415,4 +421,48 @@ fn a_missing_descriptor_in_the_python_s_words() {
         "FileNotFoundError: _main/ledare/pdk/gf180mcuD.binpb is not in the runfiles; is the PDK a \
          dependency?"
     );
+}
+
+#[test]
+fn file_errors_use_rust_wording_and_open_paths_as_given() {
+    use std::ffi::OsStr;
+    let base = std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string());
+    let dir = PathBuf::from(&base).join(format!("pool_file_paths_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir_text = dir.display();
+    let unnormalized = format!("{dir_text}//./no_such_file.binpb");
+    assert_eq!(
+        read(Path::new(&unnormalized)).unwrap_err(),
+        Raised::new(
+            Class::Os("FileNotFoundError"),
+            format!("{unnormalized}: No such file or directory (os error 2)")
+        )
+    );
+    let missing = dir.join(OsStr::from_bytes(b"missing-\xff.binpb"));
+    assert_eq!(
+        read(&missing).unwrap_err(),
+        Raised::new(
+            Class::Os("FileNotFoundError"),
+            format!("{dir_text}/missing-\u{fffd}.binpb: No such file or directory (os error 2)")
+        )
+    );
+    // Distinct fixtures at the raw non-UTF-8 path and its U+FFFD lossy twin
+    // prove `read` and `write` open paths by raw OsStr rather than lossy text.
+    let raw = dir.join(OsStr::from_bytes(b"bad-\xff.binpb"));
+    let lossy = dir.join("bad-\u{fffd}.binpb");
+    std::fs::write(&raw, b"raw bytes").unwrap();
+    std::fs::write(&lossy, b"lossy bytes").unwrap();
+    assert_eq!(read(&raw), Ok(b"raw bytes".to_vec()));
+    assert_eq!(read(&lossy), Ok(b"lossy bytes".to_vec()));
+    write(&raw, b"updated raw").unwrap();
+    assert_eq!(std::fs::read(&raw).unwrap(), b"updated raw");
+    assert_eq!(std::fs::read(&lossy).unwrap(), b"lossy bytes");
+    assert_eq!(
+        write(&dir, b"").unwrap_err(),
+        Raised::new(
+            Class::Os("IsADirectoryError"),
+            format!("{dir_text}: Is a directory (os error 21)")
+        )
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

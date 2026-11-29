@@ -51,7 +51,6 @@ use calibration_asked_rust_proto::ledare::CalibrationAsked;
 use calibration_asked_rust_proto::ledare::calibration_asked::{Request, request};
 use circuit_rust_proto::ledare::Package;
 use python_format::repr;
-use python_os::{fs_repr, fs_words};
 use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, write};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
@@ -113,8 +112,8 @@ fn arguments(argv: &[OsString]) -> Result<Given, String> {
         }
         if let Some(value) = bytes.strip_prefix(b"--plan=") {
             return Err(format!(
-                "argument --plan: ignored explicit argument {}",
-                fs_repr(value)
+                "argument --plan: ignored explicit argument {:?}",
+                String::from_utf8_lossy(value)
             ));
         }
         let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
@@ -126,7 +125,10 @@ fn arguments(argv: &[OsString]) -> Result<Given, String> {
                     .next()
                     .filter(|value| !optional(value.as_bytes()))
                     .ok_or_else(|| {
-                        format!("argument {}: expected one argument", fs_words(bytes))
+                        format!(
+                            "argument {}: expected one argument",
+                            String::from_utf8_lossy(bytes)
+                        )
                     })?;
                 (bytes, value.clone())
             }
@@ -162,7 +164,12 @@ fn arguments(argv: &[OsString]) -> Result<Given, String> {
                 found.asked = Some(PathBuf::from(value));
                 "--asked"
             }
-            other => return Err(format!("unrecognized argument: {}", fs_words(other))),
+            other => {
+                return Err(format!(
+                    "unrecognized argument: {}",
+                    String::from_utf8_lossy(other)
+                ));
+            }
         };
         seen.push(option);
     }
@@ -428,7 +435,7 @@ mod tests {
         );
         assert_eq!(
             arguments(&argv(&[&asked[..], &["--plan=yes"]].concat())),
-            Err("argument --plan: ignored explicit argument 'yes'".to_string())
+            Err("argument --plan: ignored explicit argument \"yes\"".to_string())
         );
     }
 }

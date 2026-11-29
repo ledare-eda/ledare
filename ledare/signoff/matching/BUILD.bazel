@@ -280,7 +280,6 @@ rust_binary(
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff:pool_program_rust",
-        "//ledare/signoff:python_os_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:signoff_file_rust",
         "@crates//:buffa",

@@ -98,7 +98,6 @@ rust_binary(
         "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:pool_program_rust",
-        "//ledare/signoff:python_os_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:signoff_file_rust",
         "//ledare/signoff/voltages:devices_rust",

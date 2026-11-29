@@ -1088,29 +1088,6 @@ rust_test(
     crate = ":argument_files_rust",
 )
 
-# A program's paths and files as Python's took them, and the system's
-# errors in Python's classes and words, which the sign-off program and the
-# pool checks' programs share (python_os.rs).
-rust_library(
-    name = "python_os_rust",
-    srcs = [
-        "python_os.rs",
-        "python_os_tests.rs",
-    ],
-    crate_name = "python_os",
-    crate_root = "python_os.rs",
-    deps = ["//ledare:python_format_rust"],
-)
-
-rust_test(
-    name = "python_os_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":python_os_rust",
-)
-
 # What the Rust program of a check that reads the pool does of its action's
 # files, as pool.py's `main` did: the crate `signoff_pool_program`
 # (pool_program.rs), of the voltage check's and the diode bias's programs.
@@ -1125,9 +1102,9 @@ rust_library(
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":items_rust",
-        ":python_os_rust",
         ":readings_rust",
         ":readings_rust_proto",
+        "//ledare:os_error_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",

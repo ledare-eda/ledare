@@ -15,8 +15,8 @@
 //! descriptor by the command line's name, the bins by the name that the
 //! descriptor gives (`files::runfile`). Its answers file is the catalogue
 //! filled from Ledare's estimates (ledare/pdk/answers.bzl). Each path is
-//! taken as `pathlib.Path` took it, its bytes as the system gave them,
-//! and its error is Python's (`files`).
+//! opened as given by `OsStr`, and its I/O error is reported as
+//! `<path>: <io::Error>` under Python's matching `OSError` subclass (`files`).
 //!
 //!     signoff cells --cells=<path> --circuit=<path>
 //!
@@ -39,7 +39,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use signoff_program::files::{self, fs_words};
+use signoff_program::files;
 use signoff_program::{Files, Raised};
 
 const USAGE: &str = "usage: signoff report --cells=<path> --circuit=<path> \
@@ -231,7 +231,7 @@ fn taken<'a>(
         let names: Vec<&str> = readings.iter().map(|r| r.option).collect();
         return Err(format!(
             "ambiguous option: {} could match {}",
-            fs_words(arg),
+            String::from_utf8_lossy(arg),
             names.join(", ")
         ));
     }
@@ -261,8 +261,8 @@ fn taken<'a>(
     while let Some(tail) = explicit {
         if !short || tail.is_empty() || separated || tail[0] == b'-' {
             return Err(format!(
-                "argument -h/--help: ignored explicit argument {}",
-                files::fs_repr(tail)
+                "argument -h/--help: ignored explicit argument {:?}",
+                String::from_utf8_lossy(tail)
             ));
         }
         if tail[0] != b'h' {
@@ -315,8 +315,8 @@ fn asked(args: &[OsString]) -> Asked {
     let Some(&(command, options)) = COMMANDS.iter().find(|(c, _)| c.as_bytes() == command) else {
         let choices: Vec<&str> = COMMANDS.iter().map(|(name, _)| *name).collect();
         return Asked::Refused(format!(
-            "argument command: invalid choice: {} (choose from {})",
-            files::fs_repr(command),
+            "argument command: invalid choice: {:?} (choose from {})",
+            String::from_utf8_lossy(command),
             choices.join(", ")
         ));
     };

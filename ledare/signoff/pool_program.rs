@@ -32,7 +32,6 @@ use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::repr;
-use python_os::{fs_words, pathlib};
 use readings_rust_proto::ledare::PoolReadings;
 use signoff_readings::{Class, PoolPart, Raised};
 
@@ -155,9 +154,9 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
         let (name, value): (&[u8], OsString) = match bytes.iter().position(|&b| b == b'=') {
             Some(at) => (&bytes[..at], OsString::from_vec(bytes[at + 1..].to_vec())),
             None => {
-                let value = given
-                    .next()
-                    .ok_or_else(|| Usage(format!("{} takes a value", fs_words(bytes))))?;
+                let value = given.next().ok_or_else(|| {
+                    Usage(format!("{} takes a value", String::from_utf8_lossy(bytes)))
+                })?;
                 (bytes, value.clone())
             }
         };
@@ -255,7 +254,7 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
                 let (Some(at), Some(k)) = (at, k) else {
                     return Err(Usage(format!(
                         "argument --unrecorded-error: not <fill>:<path>: {}",
-                        fs_words(bytes)
+                        String::from_utf8_lossy(bytes)
                     )));
                 };
                 found.unrecorded_error.push((
@@ -283,7 +282,10 @@ pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
                 "--pool-part"
             }
             other => {
-                return Err(Usage(format!("unrecognized argument: {}", fs_words(other))));
+                return Err(Usage(format!(
+                    "unrecognized argument: {}",
+                    String::from_utf8_lossy(other)
+                )));
             }
         };
         seen.push(field);
@@ -360,7 +362,7 @@ pub fn cells(given: &Arguments, package: &Package) -> Result<Tree, Raised> {
             Class::ValueError,
             format!(
                 "{} has the cells of {}, not of {}",
-                fs_words(given.cells.as_os_str().as_bytes()),
+                given.cells.display(),
                 library.top,
                 package.top
             ),
@@ -384,17 +386,16 @@ pub fn decoded<M: Message + MessageName>(bytes: &[u8]) -> Result<M, Raised> {
         })
 }
 
-/// The system's error of the file at `path`, in Python's class and words
-/// (python_os.rs's `os_error`).
+/// The system's error of the file at `path`, in Rust's `<path>: <error>`
+/// wording under its matching Python `OSError` subclass name.
 fn os_error(error: &std::io::Error, path: &Path) -> Raised {
-    let (class, words) = python_os::os_error(error, path);
+    let (class, words) = os_error::os_error(error, path);
     Raised::new(Class::Os(class), words)
 }
 
-/// The bytes of the file at `path`, as `Path(path).read_bytes()` read them.
+/// The bytes of the file at `path`, opened directly as given.
 pub fn read(path: &Path) -> Result<Vec<u8>, Raised> {
-    let path = pathlib(path.as_os_str());
-    std::fs::read(&path).map_err(|e| os_error(&e, &path))
+    std::fs::read(path).map_err(|e| os_error(&e, path))
 }
 
 /// The file at `path`, decoded as `M`.
@@ -788,11 +789,9 @@ pub fn refuse(program: &str, takes: Takes, usage: &Usage) -> ! {
     std::process::exit(2);
 }
 
-/// The report's bytes, written to `path`, as `Path(path).write_bytes()`
-/// wrote them.
+/// The report's bytes, written to `path`, opened directly as given.
 pub fn write(path: &Path, bytes: &[u8]) -> Result<(), Raised> {
-    let path = pathlib(path.as_os_str());
-    std::fs::write(&path, bytes).map_err(|e| os_error(&e, &path))
+    std::fs::write(path, bytes).map_err(|e| os_error(&e, path))
 }
 
 #[cfg(test)]

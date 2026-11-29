@@ -289,77 +289,11 @@ pub fn environment(
     found
 }
 
-/// The class of Python's OSError of the system's error `code`, as Python
-/// maps codes to classes (PEP 3151).
-fn os_class(code: i32) -> &'static str {
-    match code {
-        1 | 13 => "PermissionError",
-        2 => "FileNotFoundError",
-        3 => "ProcessLookupError",
-        4 => "InterruptedError",
-        10 => "ChildProcessError",
-        11 | 114 | 115 => "BlockingIOError",
-        17 => "FileExistsError",
-        20 => "NotADirectoryError",
-        21 => "IsADirectoryError",
-        32 | 108 => "BrokenPipeError",
-        103 => "ConnectionAbortedError",
-        104 => "ConnectionResetError",
-        110 => "TimeoutError",
-        111 => "ConnectionRefusedError",
-        _ => "OSError",
-    }
-}
-
-/// `path` as Python's repr writes the str that `os.fsdecode` makes of it:
-/// each byte that isn't UTF-8 a surrogate, written `\udcXX`; each
-/// character else as `python_format::repr` writes it, in the quotes that
-/// it chooses of the whole.
-fn path_repr(path: &Path) -> String {
-    let bytes = path.as_os_str().as_bytes();
-    let valid: String = bytes.utf8_chunks().map(|chunk| chunk.valid()).collect();
-    let quote = if valid.contains('\'') && !valid.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut written = String::from(quote);
-    for chunk in bytes.utf8_chunks() {
-        for c in chunk.valid().chars() {
-            if c == quote {
-                written.push('\\');
-                written.push(c);
-            } else if c == '\'' || c == '"' {
-                written.push(c);
-            } else {
-                let alone = python_format::repr(&c.to_string());
-                written.push_str(&alone[1..alone.len() - 1]);
-            }
-        }
-        for byte in chunk.invalid() {
-            written.push_str(&format!("\\udc{byte:02x}"));
-        }
-    }
-    written.push(quote);
-    written
-}
-
-/// What Python raised of the system's `error` at the file `path`: its
-/// OSError, by the error's code, `[Errno N] <words>: '<path>'`, the path as
-/// Python's str of it (`path_repr`).
+/// The system's `error` at `path`, in Rust's `<path>: <error>` wording under
+/// Python's matching `OSError` subclass name.
 pub fn os_raised(error: &std::io::Error, path: &Path) -> Raised {
-    let Some(code) = error.raw_os_error() else {
-        return Raised {
-            class: "OSError",
-            words: error.to_string(),
-        };
-    };
-    let words = std::io::Error::from_raw_os_error(code).to_string();
-    let words = words.split(" (os error").next().unwrap_or_default();
-    Raised {
-        class: os_class(code),
-        words: format!("[Errno {code}] {words}: {}", path_repr(path)),
-    }
+    let (class, words) = os_error::os_error(error, path);
+    Raised { class, words }
 }
 
 /// CPython's UnicodeDecodeError of the UTF-8 decoder's `input`, refused at
@@ -432,62 +366,9 @@ fn run(
     Ok(stdout)
 }
 
-/// `path` as Python's str of it (`os.fsdecode`) is written to stderr, as a
-/// traceback's words write it: each byte that isn't UTF-8 a surrogate,
-/// which stderr writes as `\udcXX`; the rest as it is.
+/// `path` formatted with lossy UTF-8 (replacing non-UTF-8 bytes with U+FFFD).
 pub fn fs_str(path: &OsStr) -> String {
-    let mut written = String::new();
-    for chunk in path.as_bytes().utf8_chunks() {
-        written.push_str(chunk.valid());
-        for byte in chunk.invalid() {
-            written.push_str(&format!("\\udc{byte:02x}"));
-        }
-    }
-    written
-}
-
-/// Python's UnicodeEncodeError of writing the str of `text`'s bytes as
-/// UTF-8, as `write_text` writes it, where a byte isn't UTF-8 and so is a
-/// surrogate in the str (`os.fsdecode`): of the first run of surrogates, at
-/// its place in the str's code points; None where `text` is UTF-8.
-fn unencodable(text: &[u8]) -> Option<Raised> {
-    let mut at = 0;
-    let mut run: Option<(usize, usize, u8)> = None;
-    for chunk in text.utf8_chunks() {
-        if let Some((start, length, first)) = run {
-            if !chunk.valid().is_empty() {
-                return Some(surrogates(start, length, first));
-            }
-            run = Some((start, length + chunk.invalid().len(), first));
-            continue;
-        }
-        at += chunk.valid().chars().count();
-        if let Some(&first) = chunk.invalid().first() {
-            run = Some((at, chunk.invalid().len(), first));
-        }
-    }
-    run.map(|(start, length, first)| surrogates(start, length, first))
-}
-
-/// The UnicodeEncodeError of `length` surrogates from `start`, the first of
-/// the byte `first`, as CPython's UTF-8 encoder words it.
-fn surrogates(start: usize, length: usize, first: u8) -> Raised {
-    let words = if length == 1 {
-        format!(
-            "'utf-8' codec can't encode character '\\udc{first:02x}' in position {start}: \
-             surrogates not allowed"
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
-             allowed",
-            start + length - 1
-        )
-    };
-    Raised {
-        class: "UnicodeEncodeError",
-        words,
-    }
+    path.to_string_lossy().into_owned()
 }
 
 /// `workdir` made, with the directories above it, as `mkdir(parents=True,
@@ -578,9 +459,8 @@ pub fn run_magic(
 }
 
 /// Runs `script` in batch Magic, in `workdir`, started with `start`, its
-/// rc file or its tech file (eda.py's `_magic`): the UnicodeEncodeError
-/// that `write_text` raised of a script whose path's bytes aren't UTF-8,
-/// which no tool is given.
+/// rc file or its tech file (eda.py's `_magic`): refuses a script whose
+/// bytes aren't UTF-8 with a ValueError before Magic runs.
 fn magic_script(
     magic: &Path,
     runfiles: &[(OsString, OsString)],
@@ -591,8 +471,14 @@ fn magic_script(
 ) -> Result<Vec<String>, Failure> {
     made(workdir)?;
     let source = workdir.join("script.tcl");
-    if let Some(raised) = unencodable(script) {
-        return Err(Failure::Raised(raised));
+    if std::str::from_utf8(script).is_err() {
+        return Err(Failure::Raised(Raised {
+            class: "ValueError",
+            words: format!(
+                "Magic's Tcl script isn't UTF-8: {:?}",
+                String::from_utf8_lossy(script)
+            ),
+        }));
     }
     std::fs::write(&source, [script, b"\nquit -noprompt\n"].concat())
         .map_err(|error| Failure::Raised(os_raised(&error, &source)))?;
@@ -639,12 +525,18 @@ pub fn write_text(path: &Path, text: &str) -> Result<(), Raised> {
 
 /// `value`, the bytes of a str or a path's, as a Tcl word in braces, which
 /// Tcl takes literally; the words of the ValueError of one that braces
-/// can't quote, `value` as Python's repr writes the str of it.
+/// can't quote or that isn't UTF-8, quoted with lossy `{:?}`.
 pub fn tcl_string(value: &[u8]) -> Result<Vec<u8>, String> {
     if value.iter().any(|b| b"{}\\\n".contains(b)) {
         return Err(format!(
-            "cannot quote {} for Tcl",
-            path_repr(Path::new(OsStr::from_bytes(value)))
+            "cannot quote {:?} for Tcl",
+            String::from_utf8_lossy(value)
+        ));
+    }
+    if std::str::from_utf8(value).is_err() {
+        return Err(format!(
+            "path {:?} isn't UTF-8 and can't be written into Magic's Tcl script",
+            String::from_utf8_lossy(value)
         ));
     }
     Ok([b"{", value, b"}"].concat())
@@ -939,14 +831,14 @@ pub fn resolve(path: &Path) -> Result<PathBuf, Raised> {
 /// The system's error code of a symlink loop, ELOOP, on Linux.
 const ELOOP: i32 = 40;
 
-/// What `pathlib.Path.resolve` raised of the system's `error` at `path`:
-/// the RuntimeError "Symlink loop from <path>" of a loop, the path as
-/// Python's repr writes it; else its OSError.
+/// What `resolve` raises of the system's `error` at `path`: the RuntimeError
+/// `Symlink loop from "<path>"` of a loop, quoted with lossy `{:?}`; else
+/// its OSError.
 fn loop_or(error: &std::io::Error, path: &Path) -> Raised {
     if error.raw_os_error() == Some(ELOOP) {
         return Raised {
             class: "RuntimeError",
-            words: format!("Symlink loop from {}", path_repr(path)),
+            words: format!("Symlink loop from {:?}", path.to_string_lossy()),
         };
     }
     os_raised(error, path)

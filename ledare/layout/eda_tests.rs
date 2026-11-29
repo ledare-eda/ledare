@@ -364,7 +364,7 @@ fn a_tool_that_isnt_there_is_pythons_file_not_found_error() {
         Err(Failure::Raised(Raised {
             class: "FileNotFoundError",
             words: format!(
-                "[Errno 2] No such file or directory: '{}'",
+                "{}: No such file or directory (os error 2)",
                 missing.display()
             ),
         }))
@@ -374,7 +374,7 @@ fn a_tool_that_isnt_there_is_pythons_file_not_found_error() {
 }
 
 #[test]
-fn a_path_that_isnt_utf8_is_named_as_pythons_str_names_it() {
+fn a_path_that_isnt_utf8_is_named_with_lossy_utf8() {
     let at = directory("undecodable");
     let missing = at.join(OsStr::from_bytes(b"no tool\xff"));
     let failed = run_klayout(
@@ -390,21 +390,11 @@ fn a_path_that_isnt_utf8_is_named_as_pythons_str_names_it() {
         Err(Failure::Raised(Raised {
             class: "FileNotFoundError",
             words: format!(
-                "[Errno 2] No such file or directory: '{}/no tool\\udcff'",
+                "{}/no tool\u{fffd}: No such file or directory (os error 2)",
                 at.display()
             ),
         }))
     );
-}
-
-#[test]
-fn a_path_is_quoted_as_python_quotes_a_str() {
-    let repr = |bytes: &[u8]| path_repr(Path::new(OsStr::from_bytes(bytes)));
-    assert_eq!(repr(b"/a b"), "'/a b'");
-    assert_eq!(repr(b"it's"), "\"it's\"");
-    assert_eq!(repr(b"it's \"x\""), "'it\\'s \"x\"'");
-    assert_eq!(repr(b"a\\b\tc\xe2\x82"), "'a\\\\b\\tc\\udce2\\udc82'");
-    assert_eq!(repr("é\u{200b}".as_bytes()), "'é\\u200b'");
 }
 
 #[test]
@@ -631,31 +621,46 @@ fn a_temporary_directory_is_new_and_its_owners_alone() {
     let refused = temporary_directory(&missing, "ledare_test").expect_err("no root");
     assert_eq!(refused.class, "FileNotFoundError");
     assert!(
-        refused.words.starts_with(&format!(
-            "[Errno 2] No such file or directory: '{}/ledare_test_",
-            missing.display()
-        )),
+        refused
+            .words
+            .starts_with(&format!("{}/ledare_test_", missing.display()))
+            && refused
+                .words
+                .ends_with(": No such file or directory (os error 2)"),
         "{}",
         refused.words
     );
 }
 
 #[test]
-fn tcl_words_are_eda_pys() {
+fn tcl_words_quote_and_reject_invalid_values() {
     assert_eq!(tcl_string(b"/a b/c.gds"), Ok(b"{/a b/c.gds}".to_vec()));
     assert_eq!(
         tcl_string(b"a{b"),
-        Err("cannot quote 'a{b' for Tcl".to_string())
+        Err("cannot quote \"a{b\" for Tcl".to_string())
     );
     assert_eq!(
         tcl_string(b"a\nb"),
-        Err("cannot quote 'a\\nb' for Tcl".to_string())
+        Err("cannot quote \"a\\nb\" for Tcl".to_string())
     );
-    // A path's bytes as they are, which Python's repr names as its str.
-    assert_eq!(tcl_string(b"/a\xff"), Ok(b"{/a\xff}".to_vec()));
+    assert_eq!(
+        tcl_string(b"/a\xff"),
+        Err(
+            "path \"/a\u{fffd}\" isn't UTF-8 and can't be written into Magic's Tcl script"
+                .to_string()
+        )
+    );
     assert_eq!(
         tcl_string(b"{\xff"),
-        Err("cannot quote '{\\udcff' for Tcl".to_string())
+        Err("cannot quote \"{\u{fffd}\" for Tcl".to_string())
+    );
+    assert_eq!(
+        load_top_cell(Path::new(OsStr::from_bytes(b"/w/bad-\xff.gds"))),
+        Err(
+            "path \"/w/bad-\u{fffd}.gds\" isn't UTF-8 and can't be written into Magic's Tcl \
+             script"
+                .to_string()
+        )
     );
     let script = load_top_cell(Path::new("/w/cell.gds")).expect("quoted");
     assert_eq!(
@@ -668,59 +673,34 @@ fn tcl_words_are_eda_pys() {
 }
 
 #[test]
-fn a_paths_bytes_are_written_as_pythons_stderr_writes_its_str() {
+fn a_paths_bytes_are_written_with_lossy_utf8() {
     assert_eq!(
         fs_str(OsStr::from_bytes(b"/w/bad-\xff.gds")),
-        "/w/bad-\\udcff.gds"
+        "/w/bad-\u{fffd}.gds"
     );
     assert_eq!(fs_str(OsStr::new("/w/é.gds")), "/w/é.gds");
 }
 
 #[test]
-fn a_script_that_isnt_utf8_is_pythons_unicode_encode_error_and_runs_nothing() {
-    // Each answer is Python's, of the str of the bytes (`os.fsdecode`).
-    assert_eq!(
-        unencodable(b"\ngds read {/w/bad-\xff.gds}\n"),
-        Some(Raised {
-            class: "UnicodeEncodeError",
-            words: "'utf-8' codec can't encode character '\\udcff' in position 18: surrogates \
-                    not allowed"
-                .to_string(),
-        })
-    );
-    assert_eq!(
-        unencodable(b"\ngds read {/w/\xc3\xa9-\xff\xfe.gds}\n").map(|raised| raised.words),
-        Some(
-            "'utf-8' codec can't encode characters in position 16-17: surrogates not allowed"
-                .to_string()
-        )
-    );
-    assert_eq!(
-        unencodable(b"ab\xe2\x82").map(|raised| raised.words),
-        Some(
-            "'utf-8' codec can't encode characters in position 2-3: surrogates not allowed"
-                .to_string()
-        )
-    );
-    assert_eq!(unencodable("é".as_bytes()), None);
+fn a_script_that_isnt_utf8_is_refused_and_runs_nothing() {
     let at = directory("unencodable");
     let tool = fake(&at, 0);
-    let script = load_top_cell(Path::new(OsStr::from_bytes(b"/w/bad-\xff.gds"))).expect("quoted");
     let failed = run_magic(
         &tool,
         &runfiles(),
         Path::new("/pdk"),
         "rc",
-        &script,
+        b"\ngds read {/w/bad-\xff.gds}\n",
         &at.join("run"),
     );
-    assert!(matches!(
+    assert_eq!(
         failed,
         Err(Failure::Raised(Raised {
-            class: "UnicodeEncodeError",
-            ..
+            class: "ValueError",
+            words: "Magic's Tcl script isn't UTF-8: \"\\ngds read {/w/bad-\u{fffd}.gds}\\n\""
+                .to_string(),
         }))
-    ));
+    );
     assert!(!at.join("seen").exists(), "the tool didn't run");
 }
 
@@ -745,7 +725,7 @@ fn netgen_is_given_a_paths_bytes() {
     assert_eq!(
         loaded_cell(&[], Path::new(OsStr::from_bytes(b"/w/bad-\xff.gds"))),
         Err(ToolError(
-            "magic did not read /w/bad-\\udcff.gds".to_string()
+            "magic did not read /w/bad-\u{fffd}.gds".to_string()
         ))
     );
 }
@@ -763,6 +743,8 @@ fn a_path_is_resolved_as_pythons_resolve_resolves_it() {
     link("d", "dir");
     link("loopb", "loopa");
     link("loopa", "loopb");
+    let bad_loop = OsStr::from_bytes(b"loop-\xff");
+    std::os::unix::fs::symlink(bad_loop, root.join(bad_loop)).unwrap();
     let at = |path: &str| resolve(&root.join(path));
     assert_eq!(at("dangling"), Ok(root.join("missing")));
     assert_eq!(at("dir/../dangling"), Ok(root.join("missing")));
@@ -774,8 +756,21 @@ fn a_path_is_resolved_as_pythons_resolve_resolves_it() {
             at(looped),
             Err(Raised {
                 class: "RuntimeError",
-                words: format!("Symlink loop from '{}'", root.join(looped).display()),
+                words: format!(
+                    "Symlink loop from {:?}",
+                    root.join(looped).to_string_lossy()
+                ),
             })
         );
     }
+    assert_eq!(
+        resolve(&root.join(bad_loop)),
+        Err(Raised {
+            class: "RuntimeError",
+            words: format!(
+                "Symlink loop from {:?}",
+                format!("{}/loop-\u{fffd}", root.display())
+            ),
+        })
+    );
 }

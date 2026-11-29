@@ -134,7 +134,6 @@ rust_binary(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:pool_program_rust",
-        "//ledare/signoff:python_os_rust",
         "@crates//:buffa",
     ],
 )

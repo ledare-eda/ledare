@@ -3216,10 +3216,18 @@ Each MR's hand-in bar, for its review's findings:
         `<Class>: <words>`, and extended `docs/decisions/layout_library.md`.
         Kept `_os_error` in `programs.py::raised` until 19d-3b because the
         sign-off action programs and `lvs` still emit `[Errno N]`.
-      - **19d-3b:** retire `python_os_rust` from the sign-off action programs
-        (`program`, `pool_program`, `matching_report`, `symmetry_report`, unused
-        dep in `high_voltage_wells_report`), simplify `programs.py::raised`
-        (Option A1), and delete `python_os_rust`.
+      - **19d-3b, done:** retired `//ledare/signoff:python_os_rust` from the
+        remaining sign-off action programs (`program`, `pool_program`,
+        `matching_report`, `symmetry_report`, unused dep in
+        `high_voltage_wells_report`), retired `[Errno N]` wording and CPython's
+        `\udcXX` / `path_repr` / `UnicodeEncodeError` path diagnostics from
+        `ledare/layout/eda.rs` (serving LVS, fill, and extraction) in favor of
+        Rust's `<path>: <io::Error>` under Python's matching `OSError` subclass
+        name and lossy U+FFFD with `{:?}` quoting, removed `_os_error` from
+        `ledare/signoff/programs.py::raised` (updating `lvs_check_test.py`,
+        `measuring_test.py`, and `programs_test.py` to hold whole messages),
+        deleted `python_os.rs`, `python_os_tests.rs`, `python_os_rust`, and
+        `python_os_rust_test`, and extended `docs/decisions/layout_library.md`.
       - **19d-4:** switch `//ledare/signoff:items_rust` and all sign-off callers
         (`matching_rules`, `symmetry/groups`, `cells`, `tap_contacts`,
         `speed_critical_fanout`, `table`, `reading_tests/checks`,

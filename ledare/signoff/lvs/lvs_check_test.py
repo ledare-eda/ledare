@@ -2,9 +2,9 @@
 run as a process in the wrapper's own runfiles, by fake tools: a tool's
 failure raised as eda.py's ToolError, which this test doesn't import, so
 that only the wrapper's dependency gives it; the caller's PDK's descriptor
-read, not the stock one; a path's bytes refused as Python refused to write
-them; the paths resolved as Python resolved them; and, as the action runs
-the program, its temporary directory the owner's alone and its tools' logs
+read, not the stock one; a non-UTF-8 path refused before Magic runs; the
+paths resolved as Python resolved them; and, as the action runs the
+program, its temporary directory the owner's alone and its tools' logs
 printed as Python read them."""
 
 from __future__ import annotations
@@ -104,26 +104,25 @@ class LvsCheckTest(unittest.TestCase):
         bad.write_bytes(b"gds bits")
         (self.root / "bad-�.gds").write_bytes(b"other bits")
         magic = self._magic(_netlist(1))
-        with self.assertRaises(UnicodeEncodeError) as raised:
+        with self.assertRaises(ValueError) as raised:
             lvs_check.lvs_report(
                 magic, self.netgen, self.pdk, bad, self.spice, self.root / "work"
             )
-        at = len("\ngds read {") + len(str(bad)) - len("\udcff.gds")
         self.assertEqual(
             str(raised.exception),
-            f"'utf-8' codec can't encode character '\\udcff' in position {at}: "
-            "surrogates not allowed",
+            f"path \"{self.root}/bad-\ufffd.gds\" isn't UTF-8 and can't be written "
+            "into Magic's Tcl script",
         )
         self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
 
     def test_a_link_whose_bytes_arent_utf8_is_refused_on_its_own_path(self) -> None:
         # Though it leads to a GDS of a UTF-8 path, the script is refused on
-        # the path as given, as the Python refused it, before Magic runs.
+        # the path as given, before Magic runs.
         valid = self.root / "valid.gds"
         valid.write_bytes(b"gds bits")
         bad = self.root / os.fsdecode(b"bad-\xff.gds")
         bad.symlink_to(valid)
-        with self.assertRaises(UnicodeEncodeError) as raised:
+        with self.assertRaises(ValueError) as raised:
             lvs_check.lvs_report(
                 self._magic(_netlist(1)),
                 self.netgen,
@@ -132,11 +131,10 @@ class LvsCheckTest(unittest.TestCase):
                 self.spice,
                 self.root / "work",
             )
-        at = len("\ngds read {") + len(str(bad)) - len("\udcff.gds")
         self.assertEqual(
             str(raised.exception),
-            f"'utf-8' codec can't encode character '\\udcff' in position {at}: "
-            "surrogates not allowed",
+            f"path \"{self.root}/bad-\ufffd.gds\" isn't UTF-8 and can't be written "
+            "into Magic's Tcl script",
         )
         self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
 
@@ -148,13 +146,20 @@ class LvsCheckTest(unittest.TestCase):
             lvs_check.lvs_report(
                 magic, self.netgen, self.pdk, dangling, self.spice, self.root / "a"
             )
-        self.assertEqual(missing.exception.filename, str(self.root / "missing.gds"))
+        self.assertEqual(
+            str(missing.exception),
+            f"{self.root / 'missing.gds'}: No such file or directory (os error 2)",
+        )
         looped = self.root / "self.gds"
         looped.symlink_to(looped)
-        with self.assertRaisesRegex(RuntimeError, "^Symlink loop from '.*self.gds'$"):
+        with self.assertRaises(RuntimeError) as looping:
             lvs_check.lvs_report(
                 magic, self.netgen, self.pdk, looped, self.spice, self.root / "b"
             )
+        self.assertEqual(
+            str(looping.exception),
+            f'Symlink loop from "{self.root.resolve() / "self.gds"}"',
+        )
 
     def _action(self, netgen: Path) -> subprocess.CompletedProcess[bytes]:
         """The program run as the action runs it, in a temporary directory

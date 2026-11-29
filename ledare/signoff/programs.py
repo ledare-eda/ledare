@@ -81,16 +81,13 @@ def raised(written: str) -> BaseException:
       "Rect(x0=1, y0=2, x1=3, y1=4)", of a stand-in whose repr is the words,
       its `str()` the Python's and its `args` not, a departure, as no
       process gives another its objects;
-    - an OSError, its subclasses among them, of its errno, its strerror and
-      its file's name, `[Errno 21] Is a directory: '<path>'`, or of the
-      first two where the words name no file;
     - a UnicodeDecodeError of its codec, its place and its reason, of an
       object that is a stand-in, which holds the byte that the words name
       at their place; and a UnicodeEncodeError so, of a stand-in str that
       holds the character that they name;
     - of another class whose constructor takes more than words, one made
       bare whose `args` are the words;
-    - any other of its words alone;
+    - any other of its words alone (including `OSError` and its subclasses);
     - of a class alone, as a traceback writes one whose words are empty, a
       bare StopIteration among them, one of no args.
 
@@ -126,8 +123,6 @@ def raised(written: str) -> BaseException:
         rebuilt = _decode_error(found, words)
     elif issubclass(found, UnicodeEncodeError):
         rebuilt = _encode_error(found, words)
-    elif issubclass(found, OSError):
-        rebuilt = _os_error(found, words)
     if rebuilt is not None:
         return rebuilt
     try:
@@ -142,11 +137,8 @@ def raised(written: str) -> BaseException:
     return error
 
 
-# The words of a Rust `io::Error` (`... (os error N)`), a legacy CPython
-# OSError (`[Errno N] ...`), and a UnicodeDecodeError of one byte or of
-# several, as CPython writes them (Objects/exceptions.c).
-_RUST_OS_ERROR = re.compile(r".* \(os error -?\d+\)\Z", re.DOTALL)
-_ERRNO = re.compile(r"\[Errno (-?\d{1,4})\] (.*)", re.DOTALL)
+# The words of a UnicodeDecodeError of one byte or of several, as CPython
+# writes them (Objects/exceptions.c).
 _BYTE = re.compile(
     r"'(.*)' codec can't decode byte 0x([0-9a-f]{2}) in position (\d+): (.*)", re.DOTALL
 )
@@ -167,38 +159,6 @@ _CHARACTERS = re.compile(
 # The longest stand-in object that a UnicodeDecodeError is made of, past
 # which one is made bare.
 _LONGEST = 1 << 20
-
-
-def _os_error(found: type[OSError], words: str) -> OSError | None:
-    """`found` of its errno, strerror and file's name as `words` write them,
-    or None where `words` is in Rust's `<path>: <error> (os error N)` form or
-    none is that whose `str()` is the words."""
-    if _RUST_OS_ERROR.match(words) is not None:
-        return None
-    match = _ERRNO.fullmatch(words)
-    if match is None:
-        return None
-    errno, rest = int(match[1]), match[2]
-    candidates: list[tuple[object, ...]] = []
-    for quote in ("'", '"'):
-        at = rest.rfind(": " + quote)
-        if at < 0:
-            continue
-        try:
-            filename = ast.literal_eval(rest[at + 2 :])
-        except (ValueError, SyntaxError, MemoryError, RecursionError):
-            continue
-        if isinstance(filename, str):
-            candidates.append((errno, rest[:at], filename))
-    candidates.append((errno, rest))
-    for arguments in candidates:
-        try:
-            error = found(*arguments)
-        except Exception:  # noqa: BLE001 - a subclass's own refusal.
-            continue
-        if str(error) == words:
-            return error
-    return None
 
 
 def _decode_error(

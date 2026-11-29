@@ -1,9 +1,12 @@
-//! The program's files (proposals/layout_in_rust.md, steps 15g6 and 19d-2):
-//! file reads/writes and runfiles lookup via `@rules_rust//rust/runfiles`.
+//! The program's files (proposals/layout_in_rust.md, steps 15g6, 19d-2, and
+//! 19d-3b): file reads/writes opened as given by `OsStr` and runfiles lookup
+//! via `@rules_rust//rust/runfiles`.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+
+pub use os_error::os_class;
 
 use crate::Raised;
 
@@ -11,25 +14,22 @@ use crate::Raised;
 #[path = "files_tests.rs"]
 mod tests;
 
-pub use python_os::{fs_repr, fs_words, os_class, pathlib};
-
-/// Python's `OSError` of `error`, of the file at `path`, as `open` raises
-/// it (python_os.rs's, which the pool checks' programs share).
+/// The system's error of the file at `path`, in Rust's `<path>: <error>`
+/// wording under its matching Python `OSError` subclass name.
 pub fn os_error(error: &std::io::Error, path: &Path) -> Raised {
-    python_os::os_error(error, path).into()
+    os_error::os_error(error, path).into()
 }
 
-/// The bytes of the file at `path`, as `Path(path).read_bytes()` read them.
+/// The bytes of the file at `path`, opened directly as given by `OsStr`.
 pub fn read(path: &OsStr) -> Result<Vec<u8>, Raised> {
-    let path = pathlib(path);
-    std::fs::read(&path).map_err(|e| os_error(&e, &path))
+    let path = Path::new(path);
+    std::fs::read(path).map_err(|e| os_error(&e, path))
 }
 
-/// `bytes` written to the file at `path`, as `Path(path).write_bytes()`
-/// wrote them.
+/// `bytes` written to the file at `path`, opened directly as given by `OsStr`.
 pub fn write(path: &OsStr, bytes: &[u8]) -> Result<(), Raised> {
-    let path = pathlib(path);
-    std::fs::write(&path, bytes).map_err(|e| os_error(&e, &path))
+    let path = Path::new(path);
+    std::fs::write(path, bytes).map_err(|e| os_error(&e, path))
 }
 
 fn missing(path: &OsStr) -> Raised {
@@ -37,7 +37,7 @@ fn missing(path: &OsStr) -> Raised {
         "FileNotFoundError",
         format!(
             "{} is not in the runfiles; is the PDK a dependency?",
-            fs_words(path.as_bytes())
+            path.to_string_lossy()
         ),
     )
 }
@@ -102,8 +102,7 @@ fn runfiles_error(error: runfiles::RunfilesError, path: &OsStr) -> Raised {
         | runfiles::RunfilesError::RunfilesDirIoError(io_err)
         | runfiles::RunfilesError::RepoMappingIoError(io_err)
         | runfiles::RunfilesError::RunfileIoError(io_err) => {
-            let class = io_err.raw_os_error().map(os_class).unwrap_or("OSError");
-            Raised::new(class, format!("runfiles: {io_err}"))
+            Raised::new(os_class(&io_err), format!("runfiles: {io_err}"))
         }
         runfiles::RunfilesError::RunfilesManifestInvalidFormat => {
             Raised::new("ValueError", "runfiles: manifest could not be parsed")

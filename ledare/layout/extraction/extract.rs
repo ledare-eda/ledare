@@ -85,7 +85,7 @@ pub struct Schematic<'a> {
     pub turned: Vec<turned::Box4>,
 }
 
-/// `path` as Python's str of it is written in a traceback.
+/// `path` for diagnostics, replacing non-UTF-8 bytes with U+FFFD.
 fn named(path: &Path) -> String {
     eda::fs_str(path.as_os_str())
 }
