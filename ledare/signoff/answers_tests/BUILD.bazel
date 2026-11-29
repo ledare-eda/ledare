@@ -61,6 +61,7 @@ rust_library(
         "//ledare/signoff/guidelines:guidelines_rust",
         "//ledare/signoff/reading_tests:shortfalls_rust_proto",
         "//ledare/signoff/reading_tests:tests_program_rust",
+        "//third_party/cpython:shutil",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:libc",

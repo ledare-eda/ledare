@@ -189,7 +189,7 @@ pub fn sensitivity(numbers: &[f64; COUNT], stated: &str) -> Result<GradientSensi
 }
 
 /// The length of the vector of `coordinates`, computed with the portable
-/// `hypot` (`//ledare:portable_hypot_rust`, CPython 3.12's algorithm, kept
+/// `hypot` (`//third_party/cpython:portable_hypot`, CPython 3.12's algorithm, kept
 /// for cross-platform bit-exactness across Linux and macOS).
 pub use portable_hypot::hypot;
 

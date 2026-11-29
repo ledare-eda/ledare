@@ -1,0 +1,116 @@
+load("@rules_license//rules:license.bzl", "license")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(
+    default_package_metadata = [":license"],
+    default_visibility = ["//ledare:__subpackages__"],
+)
+
+license(
+    name = "license",
+    package_name = "CPython",
+    copyright_notice = "Copyright (c) 2001 Python Software Foundation; All Rights Reserved.",
+    license_kinds = ["@rules_license//licenses/spdx:PSF-2.0"],
+    license_text = "//third_party/licenses:CPython-LICENSE.txt",
+    package_url = "https://github.com/python/cpython/tree/v3.12.12",
+    package_version = "3.12",
+)
+
+license(
+    name = "mt19937_license",
+    package_name = "MT19937",
+    copyright_notice = "Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji Nishimura, All rights reserved.",
+    license_kinds = ["@rules_license//licenses/spdx:BSD-3-Clause"],
+    license_text = "//third_party/licenses:MT19937-LICENSE.txt",
+    package_url = "https://github.com/python/cpython/blob/v3.12.12/Modules/_randommodule.c",
+)
+
+license(
+    name = "textwrap_license",
+    package_name = "CPython textwrap",
+    copyright_notice = "Copyright (C) 1999-2001 Gregory P. Ward. Copyright (C) 2002, 2003 Python Software Foundation.",
+    license_kinds = ["@rules_license//licenses/spdx:PSF-2.0"],
+    license_text = "//third_party/licenses:CPython-LICENSE.txt",
+    package_url = "https://github.com/python/cpython/blob/v3.12.12/Lib/textwrap.py",
+    package_version = "3.12",
+)
+
+rust_library(
+    name = "portable_hypot",
+    srcs = ["portable_hypot.rs"],
+)
+
+rust_library(
+    name = "python_hash",
+    srcs = [
+        "python_hash.rs",
+        "python_hash_tests.rs",
+    ],
+    crate_root = "python_hash.rs",
+)
+
+rust_library(
+    name = "python_sort",
+    srcs = ["python_sort.rs"],
+)
+
+rust_library(
+    name = "py_random",
+    testonly = True,
+    srcs = [
+        "py_random.rs",
+        "py_random_tests.rs",
+    ],
+    crate_root = "py_random.rs",
+    package_metadata = [
+        ":license",
+        ":mt19937_license",
+    ],
+    rustc_flags = ["-Coverflow-checks=on"],
+)
+
+rust_library(
+    name = "rows_random",
+    testonly = True,
+    srcs = ["rows_random.rs"],
+    package_metadata = [
+        ":license",
+        ":mt19937_license",
+    ],
+    deps = ["@crates//:sha2"],
+)
+
+rust_library(
+    name = "math",
+    srcs = ["math.rs"],
+    crate_name = "cpython_math",
+)
+
+rust_library(
+    name = "textwrap",
+    srcs = ["textwrap.rs"],
+    crate_name = "cpython_textwrap",
+    package_metadata = [":textwrap_license"],
+)
+
+rust_library(
+    name = "shutil",
+    srcs = [
+        "shutil.rs",
+        "shutil_tests.rs",
+    ],
+    crate_name = "cpython_shutil",
+    crate_root = "shutil.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare:os_error_rust",
+        "@crates//:libc",
+    ],
+)
+
+rust_test(
+    name = "shutil_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":shutil",
+)

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: PSF-2.0
+// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+
 //! A portable, platform-independent vector norm (`hypot`), computing
 //! identical IEEE-754 bits for every non-NaN result on Linux and macOS (and
 //! any other IEEE-754 target) — and a NaN wherever CPython returns one —
@@ -144,7 +147,7 @@ mod tests {
 
     #[test]
     fn hypot_matches_cpython_3_12_vectors_to_the_bit() {
-        let cases: Vec<(Vec<f64>, f64)> = include_str!("testdata/hypot_cpython.txt")
+        let cases: Vec<(Vec<f64>, f64)> = include_str!(env!("HYPOT_CPYTHON"))
             .lines()
             .filter(|line| !line.starts_with('#') && !line.is_empty())
             .map(|line| {

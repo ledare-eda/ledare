@@ -706,50 +706,50 @@ the bit: IEEE's operations in its order; Python's `min`, which keeps the first
 of those that tie and of a NaN and a number the first, where `f64::min` gives
 the number; numpy's sum, pairwise in blocks of eight within numpy's default
 buffers of 8192 values, which no program of Ledare's changes (`np.setbufsize`),
-and `np.std`'s two passes; the portable `hypot` (`//ledare:portable_hypot_rust`,
-CPython 3.12's `math.hypot` algorithm kept for cross-platform bit-exactness
-across Linux and macOS, re-exported in `gradients.rs`), which
-`//ledare:portable_hypot_rust_test` and `hypot_cpython_test` hold to the CPython
-3.12 test vectors bit by bit, where Rust's `f64::hypot` is libm's; and in its
-words, Python's formats, which are one crate, the layout's `python_format`,
-which the layout's crates and `expectations`, `reports` and `reading` read: a
-float as Python's `repr` writes it, the nearest of the shortest decimals, a tie
-to the even digit, where Rust's shortest form rounds a tie up, and as its
-formats "g", "f" and "%" do, with "+", and a str's lines as `str.splitlines`
-splits them. Its first slice holds a limit made from its bounds, a value's
-margins at it, the bound of a statistic that it checks, the value nearest
-failing of several, and a label's worst measurement (`worst`, `least`); its
-second a report's summaries and the one check of a label's units (`summarize`,
-`unit_problems`, in `reports`) and the merge of a check's shards (`merge`, in
-`reading`), in Python's orders of dicts and of tuples of strs, but for a
-report's unknown fields, which only a report of another schema holds: the crate
-keeps them in their order and compares two in it, where Python compares them as
-sets, and writes a varint among them canonically; its third, recording a
-measurement: a statement's values, each quantity checked whole, and what its
-limit holds; its limit made of quantities, into whose unit its values convert;
-and the measurement that it records, but its test and condition, which spec.py's
-recording gave and the runner gives; its fourth, several values in one statement
-(`every`, `each`): their keys, a mapping's as spec.py named them, by `str`, and
-positions, a label's `{}` and two keys that name one measurement, a limit by
-key, every key's limit made before any is recorded, and a functional check's
-conditions; its fifth, statistics of Monte Carlo samples: the samples in one
-unit, `sigma` and `mean` with their bounds, of scipy's quantiles, which the
-crate compiles in ("The quantiles that bound a statistic are scipy's, ..."), and
-an estimate's arithmetic by kind; its sixth, gradient sensitivities: a
-measurement's parts odd in each gradient, in the cases' order, which
-gradient_cases.bzl writes for the crate (netlists_and_simulation.md, "Gradient
-case order is shared by planning and reduction"), and their units, a
-sensitivity's worsts, and the gradients' sizes, which spec.py reads from the
-crate; and of its seventh, the reports' text, in which the runner writes them
-(`reports`' `text_format`, `reports.text`), as the pinned protobuf's Python
-`text_format.MessageToString` writes it, by a writer of descriptors, buffa's
-reflection of spec_report.proto's, which the crate compiles in, so that a field
-that the report gains needs no code of its own: each spec check's
-`<check>_report_text_test` holds every report that a build writes to Python's
-text of what it holds, and text_format_python_test the crate to Python's on
-random messages of every kind of field; and the spec test's and the tables'
-words (`words`, in `reading`): a measurement's value, margin and limit, a
-condition, the cap on the supplies, the mismatches and the stress of Ledare's
+and `np.std`'s two passes; the portable `hypot`
+(`//third_party/cpython:portable_hypot`, CPython 3.12's `math.hypot` algorithm
+kept for cross-platform bit-exactness across Linux and macOS, re-exported in
+`gradients.rs`), which `//ledare:portable_hypot_rust_test` and
+`hypot_cpython_test` hold to the CPython 3.12 test vectors bit by bit, where
+Rust's `f64::hypot` is libm's; and in its words, Python's formats, which are one
+crate, the layout's `python_format`, which the layout's crates and
+`expectations`, `reports` and `reading` read: a float as Python's `repr` writes
+it, the nearest of the shortest decimals, a tie to the even digit, where Rust's
+shortest form rounds a tie up, and as its formats "g", "f" and "%" do, with "+",
+and a str's lines as `str.splitlines` splits them. Its first slice holds a limit
+made from its bounds, a value's margins at it, the bound of a statistic that it
+checks, the value nearest failing of several, and a label's worst measurement
+(`worst`, `least`); its second a report's summaries and the one check of a
+label's units (`summarize`, `unit_problems`, in `reports`) and the merge of a
+check's shards (`merge`, in `reading`), in Python's orders of dicts and of
+tuples of strs, but for a report's unknown fields, which only a report of
+another schema holds: the crate keeps them in their order and compares two in
+it, where Python compares them as sets, and writes a varint among them
+canonically; its third, recording a measurement: a statement's values, each
+quantity checked whole, and what its limit holds; its limit made of quantities,
+into whose unit its values convert; and the measurement that it records, but its
+test and condition, which spec.py's recording gave and the runner gives; its
+fourth, several values in one statement (`every`, `each`): their keys, a
+mapping's as spec.py named them, by `str`, and positions, a label's `{}` and two
+keys that name one measurement, a limit by key, every key's limit made before
+any is recorded, and a functional check's conditions; its fifth, statistics of
+Monte Carlo samples: the samples in one unit, `sigma` and `mean` with their
+bounds, of scipy's quantiles, which the crate compiles in ("The quantiles that
+bound a statistic are scipy's, ..."), and an estimate's arithmetic by kind; its
+sixth, gradient sensitivities: a measurement's parts odd in each gradient, in
+the cases' order, which gradient_cases.bzl writes for the crate
+(netlists_and_simulation.md, "Gradient case order is shared by planning and
+reduction"), and their units, a sensitivity's worsts, and the gradients' sizes,
+which spec.py reads from the crate; and of its seventh, the reports' text, in
+which the runner writes them (`reports`' `text_format`, `reports.text`), as the
+pinned protobuf's Python `text_format.MessageToString` writes it, by a writer of
+descriptors, buffa's reflection of spec_report.proto's, which the crate compiles
+in, so that a field that the report gains needs no code of its own: each spec
+check's `<check>_report_text_test` holds every report that a build writes to
+Python's text of what it holds, and text_format_python_test the crate to
+Python's on random messages of every kind of field; and the spec test's and the
+tables' words (`words`, in `reading`): a measurement's value, margin and limit,
+a condition, the cap on the supplies, the mismatches and the stress of Ledare's
 choosing that a report rests on, what a target leaves unsimulated, what fails a
 report and the spec test's summary, in Python's orders of dicts, of sorted strs
 and of tuples of strs, and its groups of tuples of floats, -0.0 with 0.0 and no
@@ -6215,16 +6215,16 @@ per %/mm for the current factor, with each parameter's `worst`: the sum of the
 two polarities' lengths of (x, y), the most that two gradients of size one, one
 per polarity, each in its own direction, move it by. The expectation core
 computes both, from the cases in gradient_cases.bzl's order, each length with
-`//ledare:portable_hypot_rust` (CPython 3.12's `math.hypot` algorithm kept for
-cross-platform bit-exactness, re-exported in ledare/spec/gradients.rs; "The
-expectation core is the crate `expectations`, ..."), and holds the reference
-gradients' sizes, which the conditions read. A spec bounds the worst with a
-limit, from its budget and the gradients that it assumes, and the figures are in
-its report, its datasheet and a sweep's table like any other measurement, before
-and after layout. Of the low-offset OTA at its sizes, the base OTA's plain pair
-gives 23.4 µm (gf180mcuD) and 139.1 µm (sky130A) after layout, the quads 0.025
-and 0.056 µm; per %/mm, 27.6 and 82.5 µV against 0.11 and 0.04 µV, as the
-proposal's spike measured them. ledare/spec/gradients_tests.rs holds the
+`//third_party/cpython:portable_hypot` (CPython 3.12's `math.hypot` algorithm
+kept for cross-platform bit-exactness, re-exported in ledare/spec/gradients.rs;
+"The expectation core is the crate `expectations`, ..."), and holds the
+reference gradients' sizes, which the conditions read. A spec bounds the worst
+with a limit, from its budget and the gradients that it assumes, and the figures
+are in its report, its datasheet and a sweep's table like any other measurement,
+before and after layout. Of the low-offset OTA at its sizes, the base OTA's
+plain pair gives 23.4 µm (gf180mcuD) and 139.1 µm (sky130A) after layout, the
+quads 0.025 and 0.056 µm; per %/mm, 27.6 and 82.5 µV against 0.11 and 0.04 µV,
+as the proposal's spike measured them. ledare/spec/gradients_tests.rs holds the
 reduction on made-up measurements: the cases in gradient_cases.bzl's order; the
 parts odd in each gradient, per unit of it, a common shift left out, in IEEE's
 order and their unit; and polarities whose parts cancel under one gradient,

@@ -45,7 +45,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cut_room_rust",
-    deps = ["//ledare/layout/routing/lowering/testing:py_random_rust"],
+    deps = ["//third_party/cpython:py_random"],
 )
 
 # A technique, the spacings (decisions/routing.md, "A spacing
@@ -246,7 +246,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":raster_rust",
-    deps = ["//ledare/layout/routing/lowering/testing:py_random_rust"],
+    deps = ["//third_party/cpython:py_random"],
 )
 
 # The lowering's fixtures that the requests' tests read (request_testing.bzl);

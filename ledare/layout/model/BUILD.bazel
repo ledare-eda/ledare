@@ -571,6 +571,7 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
+        "//third_party/gdstk:repetition",
         "@crates//:buffa",
     ],
 )

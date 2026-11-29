@@ -14,11 +14,6 @@
 //! (proposals/done/layout_in_rust.md, step 16h); the potentials are solved
 //! (`networks`), on sign-off's sparse LU, and their means are NumPy's
 //! (`signoff_numpy::sum`).
-//!
-//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
-//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
-//! Rights Reserved; under the PSF License Agreement, as
-//! third_party/licenses/README.md says.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -418,31 +413,8 @@ fn sqrt(x: f64) -> Result<f64, Raised> {
     Ok(x.sqrt())
 }
 
-/// Python's `sum` of `values`, floats, from its start, the int 0, since
-/// 3.12: the first added to 0, then each of the rest with Neumaier's
-/// compensation, added at the end where it is finite and not 0 (CPython's
-/// `builtin_sum_impl`), as mos_capacitors.rs's `builtin_sum` adds them,
-/// which this crate doesn't link; 0 of none.
 fn builtin_sum(values: impl IntoIterator<Item = f64>) -> f64 {
-    let mut values = values.into_iter();
-    let Some(first) = values.next() else {
-        return 0.0;
-    };
-    let mut total = 0.0 + first;
-    let mut compensation = 0.0;
-    for value in values {
-        let next = total + value;
-        if total.abs() >= value.abs() {
-            compensation += (total - next) + value;
-        } else {
-            compensation += (value - next) + total;
-        }
-        total = next;
-    }
-    if compensation != 0.0 && compensation.is_finite() {
-        total += compensation;
-    }
-    total
+    cpython_math::builtin_sum(values).unwrap_or(0.0)
 }
 
 /// Python's `max` of two floats.

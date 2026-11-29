@@ -159,29 +159,9 @@ pub fn os_error_of(error: &std::io::Error) -> Raised {
     Raised::from(report_files::os_error_of(error))
 }
 
-/// The file at `src` copied to `dst`, as `shutil.copyfile` copies it: the
-/// SameFileError of one file, the SpecialFileError of a named pipe, and
-/// the OSError of each file that can't be opened, the source's first.
+/// Copies a test report with the shutil compatibility diagnostics.
 pub fn copyfile(src: &Path, dst: &Path) -> Result<(), Raised> {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    if let (Ok(a), Ok(b)) = (std::fs::metadata(src), std::fs::metadata(dst))
-        && (a.dev(), a.ino()) == (b.dev(), b.ino())
-    {
-        return Err(Raised::new(
-            "shutil.SameFileError",
-            format!("{} and {} are the same file", src.display(), dst.display()),
-        ));
-    }
-    for path in [src, dst] {
-        if std::fs::metadata(path).is_ok_and(|m| m.file_type().is_fifo()) {
-            return Err(Raised::new(
-                "shutil.SpecialFileError",
-                format!("`{}` is a named pipe", path.display()),
-            ));
-        }
-    }
-    let bytes = bytes_of(src)?;
-    std::fs::write(dst, bytes).map_err(|error| os_error(&error, dst).into())
+    cpython_shutil::copyfile(src, dst).map_err(Raised::from)
 }
 
 /// The reader of a listing's file at an rlocation, as listing.py's reads

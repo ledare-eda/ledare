@@ -46,7 +46,7 @@
 //! intervening_rows.py once read and wrote it, its sorts stable as Python's are;
 //! a midpoint of a boundary's grid is a float of Python's `/`, compared
 //! with a rectangle's ints exactly, as Python compares an int with a float;
-//! a separation is a float of the portable `hypot` (`//ledare:portable_hypot_rust`,
+//! a separation is a float of the portable `hypot` (`//third_party/cpython:portable_hypot`,
 //! CPython 3.12's algorithm) of the two ints, each
 //! made a float as Python makes one; and the words write a length in um as
 //! Python's format "g" does. A corridor whose edge passes 64 bits is refused

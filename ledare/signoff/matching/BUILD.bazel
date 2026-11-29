@@ -26,6 +26,7 @@ rust_library(
         ":matching_rules_rust",
         "//ledare:listing_rust",
         "//ledare:python_format_rust",
+        "//third_party/cpython:textwrap",
     ],
 )
 
@@ -328,13 +329,14 @@ rust_library(
     ],
     deps = [
         ":matching_rules_rust",
-        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff/electromigration:network_rust",
+        "//third_party/cpython:math",
+        "//third_party/cpython:portable_hypot",
         "@crates//:num-bigint",
         "@crates//:num-traits",
     ],

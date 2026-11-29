@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-FileCopyrightText: Copyright (c) 2005-2023, NumPy Developers
+
 //! NumPy's operations on float64 arrays, as the checks that read the
 //! electromigration check's pool computed with them, to the bit: the
 //! voltage check's and the diode bias's measuring (voltages.py,

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: PSF-2.0
+// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+
 //! CPython 3.12's `list.sort` (Objects/listobject.c, `list_sort_impl`), by
 //! a `<` of its keys alone, as Python's `sorted(..., key=...)` orders them:
 //! its runs (`count_run`), a run short of `minrun` extended by binary

@@ -3,11 +3,6 @@
 //! (`Num`), its `sum` of floats, a float squared by the C library, a value
 //! to three digits and a list in words, `three_digits` and `in_words`, the
 //! crate `matching_rules`' that the test's verdict shares.
-//!
-//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
-//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
-//! Rights Reserved; under the PSF License Agreement, as
-//! third_party/licenses/README.md says.
 
 use std::cmp::Ordering;
 
@@ -132,29 +127,7 @@ pub fn min_float(values: impl IntoIterator<Item = f64>) -> Option<f64> {
         .reduce(|best, next| if next < best { next } else { best })
 }
 
-/// Python's `sum` of `values`, floats, from its start, the int 0, since
-/// 3.12: the first added to 0, then each of the rest with Neumaier's
-/// compensation, added at the end where it is finite and not 0 (CPython's
-/// `builtin_sum_impl`), as mos_capacitors.rs's `builtin_sum` adds them;
-/// None of none, where Python's is the int 0.
-pub fn builtin_sum(values: impl IntoIterator<Item = f64>) -> Option<f64> {
-    let mut values = values.into_iter();
-    let mut total = 0.0 + values.next()?;
-    let mut compensation = 0.0;
-    for value in values {
-        let next = total + value;
-        if total.abs() >= value.abs() {
-            compensation += (total - next) + value;
-        } else {
-            compensation += (value - next) + total;
-        }
-        total = next;
-    }
-    if compensation != 0.0 && compensation.is_finite() {
-        total += compensation;
-    }
-    Some(total)
-}
+pub use cpython_math::builtin_sum;
 
 unsafe extern "C" {
     /// pow(3), from the C library that the standard library links, which

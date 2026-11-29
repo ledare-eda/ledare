@@ -51,12 +51,6 @@
 //! than the file's polygons have, `most`, which gdstk cut into pieces. And
 //! the placements that arrays are written as, where they are, may take at
 //! most `EXPANDED` bytes of the file (gdstk wrote them all).
-//!
-//! `references`' choice of an AREF or each placement an SREF, by whether
-//! the array's vectors lie along the placed cell's axes (`normalized`,
-//! `along`, `ALONG`), is derived from gdstk 0.9.62's src/reference.cpp
-//! (`Reference::to_gds`), Copyright 2020 Lucas Heitzmann Gabrielli; under
-//! the Boost Software License 1.0, as third_party/licenses/README.md says.
 
 use super::{DATES, PRECISION, Refusal, UNIT};
 use cell_rust_proto::ledare::{ExternalGds, Library, cell};
@@ -461,29 +455,6 @@ fn turned(angle: Real) -> Real {
     Real::from_f64(angle.to_f64() * (PI / 180.0) * (180.0 / PI)).unwrap_or(angle)
 }
 
-/// How near ±1 the dot of an array's vector, normalized, and an axis must
-/// be for the vector to lie along the axis, as gdstk judged it
-/// (`GDSTK_REFERENCE_REPETITION_TOLERANCE`).
-const ALONG: f64 = 1e-12;
-
-/// `vector` normalized, as gdstk's `Vec2::normalize` made it, and its
-/// length; a vector of no length as it is.
-fn normalized(vector: (f64, f64)) -> ((f64, f64), f64) {
-    let length = (vector.0 * vector.0 + vector.1 * vector.1).sqrt();
-    if length > 0.0 {
-        ((vector.0 / length, vector.1 / length), length)
-    } else {
-        (vector, length)
-    }
-}
-
-/// Whether the vector of `length` whose direction is `unit` lies along the
-/// axis `axis`, either way, as gdstk judged it: of no length, or its dot
-/// with the axis within `ALONG` of ±1.
-fn along(unit: (f64, f64), length: f64, axis: (f64, f64)) -> bool {
-    length == 0.0 || ((unit.0 * axis.0 + unit.1 * axis.1).abs() - 1.0).abs() < ALONG
-}
-
 /// The bytes of the file that the placements of arrays written each as a
 /// reference may take, of all of a library's cells drawn elsewhere: some 2
 /// million references, where gdstk wrote any count.
@@ -533,45 +504,33 @@ fn references<E>(
             scale.whose, array.columns, array.rows, reference.structure
         )));
     }
-    // gdstk's micrometres: the origin and the vectors from a column to the
-    // next and from a row to the next, by the file's three points.
     let um = |raw: i32| f64::from(raw) * scale.factor;
-    let (ox, oy) = (um(reference.origin.x), um(reference.origin.y));
-    let (columns, rows) = (f64::from(array.columns), f64::from(array.rows));
-    let v1 = (
-        (um(array.columns_end.x) - ox) / columns,
-        (um(array.columns_end.y) - oy) / columns,
-    );
-    let v2 = (
-        (um(array.rows_end.x) - ox) / rows,
-        (um(array.rows_end.y) - oy) / rows,
+    let repetition = gdstk_repetition::Repetition::new(
+        (um(reference.origin.x), um(reference.origin.y)),
+        (um(array.columns_end.x), um(array.columns_end.y)),
+        (um(array.rows_end.x), um(array.rows_end.y)),
+        array.columns,
+        array.rows,
     );
     let turn = reference
         .transform
         .and_then(|transform| transform.angle)
         .map_or(0.0, |angle| (PI / 180.0) * angle.to_f64());
-    let (sa, ca) = (turn.sin(), turn.cos());
-    let (x, y) = ((ca, sa), (-sa, ca));
-    let ((u1, length1), (u2, length2)) = (normalized(v1), normalized(v2));
     let at = |x: f64, y: f64| {
         Ok::<_, Refusal<E>>(Point {
             x: scale.nm(x, what)?,
             y: scale.nm(y, what)?,
         })
     };
-    let lying = (along(u1, length1, x) && along(u2, length2, y))
-        || (along(u1, length1, y) && along(u2, length2, x));
-    if lying {
-        let origin = at(ox, oy)?;
-        let columns_end = at(ox + columns * v1.0, oy + columns * v1.1)?;
-        let rows_end = at(ox + rows * v2.0, oy + rows * v2.1)?;
+    if repetition.lies_on_axes(turn) {
+        let [origin, columns_end, rows_end] = repetition.array_points();
         placed(
-            origin,
+            at(origin.0, origin.1)?,
             Some(Array {
                 columns: array.columns,
                 rows: array.rows,
-                columns_end,
-                rows_end,
+                columns_end: at(columns_end.0, columns_end.1)?,
+                rows_end: at(rows_end.0, rows_end.1)?,
             }),
         );
         return Ok(());
@@ -603,11 +562,8 @@ fn references<E>(
     *budget -= bytes;
     for i in 0..array.columns {
         for j in 0..array.rows {
-            let (i, j) = (f64::from(i), f64::from(j));
-            placed(
-                at(ox + (i * v1.0 + j * v2.0), oy + (i * v1.1 + j * v2.1))?,
-                None,
-            );
+            let (x, y) = repetition.placement(i, j);
+            placed(at(x, y)?, None);
         }
     }
     Ok(())

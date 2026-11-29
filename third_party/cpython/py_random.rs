@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: PSF-2.0 AND BSD-3-Clause
+// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji Nishimura
+
 //! Python's random numbers, from which the seeded tests of the lowering's
 //! crates draw their cases (proposals/done/lowering_in_rust.md,
 //! "Exactness", "Seeded cases"): CPython's `random.Random`, its Mersenne

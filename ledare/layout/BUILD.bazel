@@ -495,7 +495,6 @@ pyo3_module(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/compat:mirrored_rust",
-        "//ledare/layout/compat:python_hash_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:dummies_rust",
         "//ledare/layout/devices:fingers_rust",
@@ -530,6 +529,7 @@ pyo3_module(
         "//ledare/layout/subcells:flatten_rust",
         "//ledare/pdk:figures_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//third_party/cpython:python_hash",
         "@crates//:buffa",
     ],
 )

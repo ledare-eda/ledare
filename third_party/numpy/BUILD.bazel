@@ -1,0 +1,39 @@
+load("@rules_license//rules:license.bzl", "license")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(
+    default_package_metadata = [":license"],
+    default_visibility = ["//ledare:__subpackages__"],
+)
+
+license(
+    name = "license",
+    package_name = "NumPy",
+    copyright_notice = "Copyright (c) 2005-2023, NumPy Developers.",
+    license_kinds = ["@rules_license//licenses/spdx:BSD-3-Clause"],
+    license_text = "//third_party/licenses:NumPy-LICENSE.txt",
+    package_url = "https://github.com/numpy/numpy/tree/v1.26.4",
+    package_version = "1.26.4",
+)
+
+rust_library(
+    name = "signoff_numpy",
+    srcs = [
+        "numpy.rs",
+        "numpy_tests.rs",
+    ],
+    crate_root = "numpy.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+)
+
+rust_library(
+    name = "statistics",
+    srcs = ["statistics.rs"],
+    crate_name = "numpy_statistics",
+)
+
+rust_library(
+    name = "size",
+    srcs = ["size.rs"],
+    crate_name = "numpy_size",
+)

@@ -60,13 +60,13 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff:holding_rust",
-        "//ledare/signoff:python_sort_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:readings_rust_proto",
         "//ledare/signoff/electromigration:check_rust",
         "//ledare/signoff/electromigration:network_rust",
         "//ledare/signoff/electromigration:poly_rust",
         "//ledare/signoff/voltages:devices_rust",
+        "//third_party/cpython:python_sort",
     ],
 )
 

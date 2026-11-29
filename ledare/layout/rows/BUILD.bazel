@@ -643,10 +643,8 @@ rust_test(
     deps = [
         "//ledare/layout/model:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//third_party/cpython:rows_random",
         "@crates//:buffa",
-        # Python's random's seeding of a str, for the random pictures and
-        # gaps.
-        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -968,9 +966,9 @@ rust_library(
         "//ledare/layout/draw:__pkg__",
     ],
     deps = [
-        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
+        "//third_party/cpython:portable_hypot",
     ],
 )
 

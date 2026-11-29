@@ -23,6 +23,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
+        "//third_party/cpython:math",
     ],
 )
 
