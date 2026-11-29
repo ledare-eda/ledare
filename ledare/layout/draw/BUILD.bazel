@@ -270,7 +270,7 @@ rust_library(
 )
 
 # The drawing program's routing lowering (proposals/layout_in_rust.md, step
-# 6c): what diagram.py's `draw` does once the rows are placed, up to
+# 6c): what the Python drawing's `draw` did once the rows were placed, up to
 # applying what the lowering drew, each request handed to the lowering's
 # program, found in the runfiles, as lowered.py hands it.
 rust_library(

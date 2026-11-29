@@ -91,8 +91,8 @@ message DrawFailure {
     LOWERING = 3;
     // What the lowering drew applied (`Layout.apply`).
     APPLY = 4;
-    // What the expansion says of the drawn cell (diagram.py's `mark`, `met`
-    // and `cells`).
+    // What the expansion says of the drawn cell (as the Python drawing's `mark`, `met`
+    // and `cells` did).
     SAID = 5;
     // `finish`: a check's failure or its refusal.
     FINISH = 6;

@@ -1509,11 +1509,10 @@ class CellsDrawnTest(unittest.TestCase):
     they state fill-sensitive, kept from the fill together, the parent's
     exclusion spanning the gap between them. Its arrays grouped and placed
     again alike are held in Rust (draw/lowering_cases' expansion_e1_tests.rs,
-    `grouped_arrays_are_placed_again_alike`); the crossed meet refused on the
-    Python's `Layout` stays with stick/expansion's cells_drawn_test until the
-    Python's drawing step goes, its transaction, a refused meet leaving the
-    layout as given, gone, as the program draws each run afresh and writes
-    none of a refused layout."""
+    `grouped_arrays_are_placed_again_alike`). cells_drawn_test, which drew
+    the crossed meet by the Python's drawing step, went with that step
+    (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+    state")."""
 
     def test_its_meets_are_checked_on_the_drawn_cell(self) -> None:
         block, libraries = _dac("gf180mcuD", clean=True)

@@ -17,27 +17,23 @@ place:
 2. `rows`: the rows placed from those declarations by a program of
    Rust's, `place_rows` (ledare/layout/rows/place_rows.rs), which runs no
    Python: through the rows' crate, with the inputs that the rows' inputs'
-   crate derives from the schematic's intents and the statements, as
-   `place` places them here (`Layout.place_declarations`), and writes the
-   placed rows (rows/placed.proto's `Rows`);
+   crate derives from the schematic's intents and the statements, and
+   writes the placed rows (rows/placed.proto's `Rows`);
 3. `expand`: Stick's expansion, `stick_expand`, on those rows: the graph,
    its statements, the cell's abutting edges, its pins' places, the layers
    that it leaves open and each name's provenance;
-4. `draw`: the rows placed again in a `Layout` of the variant's circuit,
-   which must place them as step 2 did, a row of cells' cells as
-   instances of the layout's cell (ledare/layout/draw/draw_reference.py),
-   the expansion's statements, edges
-   and pins stated, the graph lowered once, through routing/lowered.py,
-   which runs the lowering's program, and the layout finished; the action
-   then writes what every layout action writes (ledare/layout/generate.py,
-   `write`).
+4. `draw`: the drawing program (ledare/layout/draw), which places the
+   rows again as step 2 placed them, a row of cells' cells as instances of
+   the layout's cell, states the expansion's statements, edges and pins,
+   lowers the graph once, through the lowering's program, and finishes the
+   layout, then writes what every layout action writes.
 
 A diagram's subcells (stick_format.md, "Subcells") are drawn by chains of
 their own: the front end, given `Subcells`, writes each one's files, at its
 level, and the block's own declarations of its derived source, and the
 build chains each subcell's rows, expansion (`expand` given its `part`)
-and drawing, a `Layout` of the block's whole circuit masked by its part,
-from those files alone and the parts and cells of the subcells that it
+and drawing, of the block's whole circuit masked by its part, from those
+files alone and the parts and cells of the subcells that it
 calls, the level below its own (`callees`), deepest level first; the
 block's steps then read its derived source, level 1's parts
 (`called_parts`) and their cells (`subcells`), which its rows of cells
@@ -62,9 +58,9 @@ steps in its process, Stick's programs as processes of their own, through
 `DiagramLayout` (ledare/layout/drawers/diagram_drawer.py), which the build
 names to it by a reference (`DiagramLayout.of`,
 ledare/layout/references.py), and which stands after stick/, as stick/'s
-code may not depend on it; the steps that it runs are here. The Python's
-drawing step draws a diagram's subcells first, level by level, then the
-block, at a depth given (`drawn_with_subcells`).
+code may not depend on it; the steps that it runs are here, a diagram's
+subcells drawn first, level by level, then the block, at a depth given
+(`drawn_by_program`).
 """
 
 from __future__ import annotations
@@ -80,30 +76,13 @@ from typing import Any
 from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import Message
 
-from ledare import units
 from ledare.circuit.net_images import images
-from ledare.layout import abutment, cell_pb2
-from ledare.layout.cell import Edge
-from ledare.layout.child_cells import ChildCells
+from ledare.layout import cell_pb2
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import (
-    Layout,
-    NativeRows,
-    parameters_no_matched_enclosures,
-    parameters_pins_field,
-    parameters_single_cuts,
-)
 from ledare.layout.model import part_pb2
-from ledare.layout.routing.graph_messages import graph_of_message
-from ledare.layout.routing.lowered import (
-    DrawnGraph,
-    apply_lowering,
-    objects_of,
-)
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
-from ledare.layout.routing.lowering.messages import choices_message, drawn_of_message
+from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
     FRAME,
@@ -119,8 +98,6 @@ from ledare.layout.routing.lowering.results import Drawn as LoweringDrawn
 from ledare.layout.routing.lowering.results import Unproven
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow, StatedGap
-from ledare.layout.statements_messages import statement_of_message
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import choices_pb2, diagram_choices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk.pdk import Pdk
@@ -457,54 +434,6 @@ def subcells(directory: Path, cells: Path) -> list[placement_pb2.Subcell]:
     return sorted(found, key=lambda s: s.part.name)
 
 
-def place(
-    layout: Layout,
-    parameters: Message,
-    declared: Declarations,
-    statements: Statements,
-    block: str,
-    subcell: str = "",
-) -> NativeRows:
-    """Step 4, and step 2 where a tool runs the steps in its process
-    (`drawn`): the rows that `declared` declares placed on `layout`,
-    as `Layout.place_declarations` places them, after the statements that
-    the rows draw by, `statements`, and the parameters' matched devices
-    that keep their layers' least enclosures are stated. A block on a
-    diagram states its single cuts there, and its exceptions file gives their
-    reasons (decisions/routing.md, "A stick diagram states cuts in the
-    forms of today's statements, ..."), so parameters that state any
-    (`single_cuts`) are a LayoutError, as are parameters that state their
-    pins' places in two fields (`stated_pins`), before anything is placed.
-    The rows' errors are a DiagramError at the stage `placement`, each
-    naming the diagram's line that declares the row
-    (`Declaration.source`), of the block's subcell `subcell`, where they
-    are its rows, whose lines are its derived source's. The build's step
-    2, `place_rows`, places them and refuses the parameters alike, in
-    these words. A subcell's own drawing (`Layout.part`) reads none of the
-    block's pins' places, as its pins stand at no edge of the block's."""
-    if layout.part is None:
-        stated_pins(parameters, block)
-    if parameters_single_cuts(parameters):
-        raise LayoutError(
-            f"{block}: its parameters state single cuts (`single_cuts`), but it "
-            "draws from its stick diagram, which states them itself, their "
-            "reasons given in its exceptions file (`guideline_decline` for "
-            "`redundant_cuts`): remove them from its parameters"
-        )
-    layout.state(*parameters_no_matched_enclosures(parameters))
-    try:
-        layout.state(*(statement_of_message(m) for m in statements.statements))
-        return layout.place_declarations(declared)
-    except ValueError as error:
-        raise DiagramError("placement", block, str(error), subcell) from error
-
-
-def rows_of(native: NativeRows) -> bytes:
-    """The placed rows that `stick_expand` reads (`--rows`), in binary."""
-    assert native.placed is not None
-    return native.placed.rows.SerializeToString(deterministic=True)
-
-
 def expand(
     programs: Programs,
     diagram: Diagram,
@@ -544,326 +473,6 @@ def expand(
         raise DiagramError("expansion", diagram.block, ran.stdout, diagram.subcell)
     if ran.stdout:
         sys.stdout.write(ran.stdout)
-
-
-def _edges(words: Sequence[str]) -> tuple[Edge, ...]:
-    """The edges that `words` name, as `Layout.abut` takes them."""
-    found: list[Edge] = []
-    for word in words:
-        edge = next((e for e in abutment.SIDES if e == word), None)
-        if edge is None:
-            raise LayoutError(f"{word!r} is no edge of a cell")
-        found.append(edge)
-    return tuple(found)
-
-
-# A pin's place as `stated_pins` gives it: its port and where it stands
-# along its edge, in nm, None where it states no place.
-type _Pin = tuple[str, int | None]
-
-
-def _pin(pin: Any) -> _Pin:
-    """`pin`, a `ledare.EdgePin` of any pool, as `stated_pins` gives it."""
-    return pin.port, units.length_nm(pin.at) if pin.HasField("at") else None
-
-
-def stated_pins(parameters: Message, block: str) -> list[_Pin]:
-    """The pins' places that `parameters`, a message of the parameters'
-    own pool, state, in their one top-level repeated `ledare.EdgePin`
-    field, found by its type (`parameters_pins_field`):
-    a LayoutError naming `block` for a message with two such fields, rather
-    than one read and the other ignored. Each is its port and its place in nm,
-    as the expansion writes the diagram's `pins_at`, so that `at { um: 1 }`
-    and `at { nm: 1000 }` are one place."""
-    name = parameters_pins_field(parameters, block)
-    return [_pin(pin) for pin in getattr(parameters, name)] if name else []
-
-
-def draw(
-    layout: Layout,
-    parameters: Message,
-    native: NativeRows,
-    expanded: expansion_pb2.Expanded,
-    diagram: Diagram,
-    declared: Declarations | None = None,
-) -> DrawnGraph:
-    """Step 4: `expanded`'s graph lowered once on `layout`, whose rows
-    `native` it was expanded on, and the layout finished: the cell's
-    abutting edges and its pins' places stated as `Layout.abut` and
-    `Layout.pins_at`, which must be those that the parameters state, if
-    they state any: the same ports in the same order, at the same places in
-    nm (`stated_pins`);
-    its statements stated; the graph lowered; and, once it is lowered,
-    what the expansion says of the drawn cell (`mark`) and of its rows of
-    cells' statements (`cells`).
-
-    All of it is one transaction (`Layout.transaction`): drawn on a copy
-    of `layout`, which `layout` takes in one commit once everything has
-    succeeded, `finish` included. So a failure anywhere, a statement
-    refused, a lowering's conflict, a `meet` that the drawn cell refuses
-    (`met`), a problem that `finish` finds, leaves `layout` exactly as it
-    was given, every field of it, whatever a later change of this step
-    writes. A failure of the lowering's whose records name the graph's things (`LOCATED`) is raised
-    with each thing of the diagram's in it named by its place, and each
-    place's line shown after it, and the room that a conflict needs said
-    by the diagram's gap statements, which `declared`, the rows'
-    declarations, place (`located`). Gives what
-    the lowering drew, with the rows that it drew on, which a tool that
-    inspects the routes reads (ledare/layout/routing/inspection.py). A
-    subcell's own drawing (`Layout.part`) reads none of the block's pins'
-    places."""
-    stated = stated_pins(parameters, diagram.block) if layout.part is None else []
-    if stated and [_pin(p) for p in expanded.pins_at] != stated:
-        raise LayoutError(
-            f"{diagram.block}: the parameters state where its pins stand, but its "
-            f"{diagram.kind}, {diagram.name}, doesn't place them there "
-            f"(`pins_at`): give the parameters' pins to the {diagram.writer}'s "
-            "`pins_at`"
-        )
-    graph = graph_of_message(expanded.graph)
-    with layout.transaction() as drawing:
-        if expanded.abut:
-            drawing.abut(*_edges(expanded.abut))
-        if expanded.pins_at:
-            drawing.pins_at(expanded.pins_at)
-        drawing.state(*(statement_of_message(m) for m in expanded.statements))
-        try:
-            lowered = apply_lowering(drawing, graph, native.pins, objects_of(native))
-        except LOCATED as error:
-            raise located(error, diagram, expanded, declared) from None
-        mark(drawing, expanded)
-        cells(drawing, expanded, diagram)
-        drawing.finish()
-    return lowered
-
-
-def chosen(
-    layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram
-) -> choices_pb2.DiagramChoices:
-    """What the lowering of `expanded` on `layout` chose, once `draw` has
-    drawn it from `diagram`, in the diagram's names
-    (`diagram_choices.reported`): each record of its choices
-    (`Layout.lowered_choices`, the last, as a diagram's drawing lowers
-    once) with its names at their places in the file that the drawing
-    read, its derived source, named as its diagnostics name it, a
-    subcell's by its def's name, and with the statements that would state
-    its rooms and its gaps (proposals/done/stick_blocks.md, 6e). The build's
-    drawing writes it beside the cell, a subcell's in its level's
-    directory (the drawing program's `--choices`)."""
-    if not layout.lowered_choices:
-        raise RuntimeError(
-            f"{diagram.block}: its {diagram.kind}, {diagram.name}, was drawn "
-            "with no lowering whose choices it reports, which `draw` lowers "
-            "once: a fault of Ledare's"
-        )
-    return diagram_choices.reported(
-        choices_message(layout.lowered_choices[-1]),
-        expanded,
-        diagram.name,
-        diagram.path.read_bytes(),
-        diagram.subcell,
-    )
-
-
-def cells(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> None:
-    """What `expanded` says of the diagram's rows of cells, done on
-    `layout` once its graph is lowered, where the rows stand then
-    (`Layout.native_rows`), before `finish` checks the cell: each pin that a
-    `pass_through` passes (`Expanded.passed`) drawn as a copy of the cell's
-    pin, its contact's metal, on the port's net, of the drawing that drew
-    the pin, which the contact carries (`Layout.pass_pin`), and pinned as
-    the port, as a Python parent pins a
-    placed block's pin; but of a port that the
-    schematic places at an edge (`Block.edges`), where a parent joins it,
-    the pins that reach that edge of the cell drawn so far alone, where one
-    does (`_at_edge`), of every pin that any statement passes of the port
-    (`_by_port`), so that one statement for each row passes what one for
-    both does: the DAC comparator's `topp` at its arrays' top plates'
-    columns, which reach its bottom edge, and not at the comparator's input
-    that each meets; each `meet` checked on the drawn
-    cell (`met`); and each `exclude_fill` stated as `Layout.exclude_fill`,
-    its rows' instances its members."""
-    native = layout.native_rows
-    edges = layout.schematic.edges
-    box = layout.cell.bbox if expanded.passed else None
-    for port, contacts in _by_port(expanded).items():
-        assert native is not None, "a pin passed through is a row's"
-        assert box is not None, "a cell with rows of cells drawn"
-        pins = [
-            (_placed(native, contact), native.contact(contact)) for contact in contacts
-        ]
-        edge = edges.get(port)
-        if edge is not None:
-            pins = [
-                (i, c) for i, c in pins if _at_edge(c.shape.rect, box, edge)
-            ] or pins
-        for instance, contact in pins:
-            layout.pass_pin(instance, contact, port)
-    met(layout, expanded, diagram)
-    for excluded in expanded.fill_exclusions:
-        layout.exclude_fill(*excluded.members, why=excluded.why)
-
-
-def _placed(native: NativeRows, contact: str) -> str:
-    """The instance that places the cell whose pin is the rows' `contact`,
-    by the name that its row gives its cells' pins
-    (`<row>.<instance>.<port>`, rows/native.rs)."""
-    return next(
-        placement.name
-        for row in native.rows
-        for placement in row.placements
-        if contact.startswith(f"{row.name}.{placement.name}.")
-    )
-
-
-def _by_port(expanded: expansion_pb2.Expanded) -> dict[str, list[str]]:
-    """The contacts that `expanded`'s `pass_through` statements pass
-    (`Expanded.passed`), by the port that they pass, in their order, each
-    once: a port's pins are passed together, whichever statements pass them
-    (`pass_through(x1, x2)` or `pass_through(x1)` and `pass_through(x2)`)."""
-    found: dict[str, list[str]] = {}
-    for passed in expanded.passed:
-        contacts = found.setdefault(passed.port, [])
-        for contact in passed.contacts:
-            if contact not in contacts:
-                contacts.append(contact)
-    return found
-
-
-def _at_edge(rect: Rect, box: Rect, edge: Edge) -> bool:
-    """Whether `rect` reaches `edge` of `box`, as `pinning.unreached` takes
-    a pin to reach it."""
-    if edge == "top":
-        return rect.y1 >= box.y1
-    if edge == "bottom":
-        return rect.y0 <= box.y0
-    if edge == "right":
-        return rect.x1 >= box.x1
-    return rect.x0 <= box.x0
-
-
-def met(layout: Layout, expanded: expansion_pb2.Expanded, diagram: Diagram) -> None:
-    """Each `meet` of `expanded` (`Expanded.meets`) on the cell drawn on
-    `layout`, where its rows stand (`Layout.native_rows`): its two sets'
-    pins on the meet's net, each pin of one touching a pin of the other on
-    its layer, as the rows' placement placed them to, and the drawn metal
-    of the meet's net on that layer, merged, every shape of it, those that
-    cross the seam among them, crossing the seam at each two that touch
-    over stretches each at least the layer's least width (`necks`), as the
-    rows' placement holds it (rows/instances.rs's `seam`). A LayoutError at
-    the meet's place
-    where they don't, as a lowering that placed the rows again could leave
-    them, naming the pins that touch none, or the neck."""
-    native = layout.native_rows
-    if not expanded.meets:
-        return
-    assert native is not None, "a meet's pins are its rows'"
-    text = diagram.path.read_bytes()
-    flat = layout.flat_shapes()
-    for meet in expanded.meets:
-        a = [(name, native.pins[name]) for name in meet.a]
-        b = [(name, native.pins[name]) for name in meet.b]
-        wrong = [
-            f"{name} is on {pin.net!r}" for name, pin in (*a, *b) if pin.net != meet.net
-        ]
-        for these, those in ((a, b), (b, a)):
-            for name, pin in these:
-                if not any(
-                    p.layer == pin.layer and p.rect.touches(pin.rect) for _, p in those
-                ):
-                    wrong.append(f"{name} touches no pin of the other set")
-        if wrong:
-            place = _at(diagram.name, text, Place(meet.start, meet.end, ""))
-            raise LayoutError(
-                f"{diagram.block}: {place}: {meet.name}: its pins don't meet on "
-                f"{meet.net!r} in the drawn cell: {'; '.join(wrong)}"
-            )
-        narrow: list[str] = []
-        for name, pin in a:
-            for other, there in b:
-                if there.layer != pin.layer or not pin.rect.touches(there.rect):
-                    continue
-                if pin.rect.y0 == there.rect.y1:
-                    seam = pin.rect.y0
-                elif pin.rect.y1 == there.rect.y0:
-                    seam = pin.rect.y1
-                else:
-                    continue
-                on = [
-                    s.rect for s in flat if s.layer == pin.layer and s.net == meet.net
-                ]
-                width = layout.tech.layer(pin.layer).min_width_nm
-                reach = (
-                    min(pin.rect.x0, there.rect.x0),
-                    max(pin.rect.x1, there.rect.x1),
-                )
-                narrow += [
-                    f"{name} and {other} meet on {pin.layer} only from x = {x0} to "
-                    f"{x1} nm at y = {seam} nm, {x1 - x0} nm, under its least width "
-                    f"of {width} nm"
-                    for x0, x1 in necks(on, seam, width)
-                    if x0 < reach[1] and reach[0] < x1
-                ]
-        if narrow:
-            place = _at(diagram.name, text, Place(meet.start, meet.end, ""))
-            raise LayoutError(
-                f"{diagram.block}: {place}: {meet.name}: its pins' metal joins in a "
-                f"neck in the drawn cell: {'; '.join(sorted(set(narrow)))}"
-            )
-
-
-def necks(rects: Sequence[Rect], seam: int, width: int) -> list[tuple[int, int]]:
-    """Where the merged metal of `rects`, one net's on one layer, crosses
-    the line y = `seam` over a stretch shorter than `width`, the layer's
-    least, each stretch from x to x: of the rectangles that hold the line
-    from just below it, those that end at it and those that cross it, and
-    of those that hold it from just above, those that start at it and those
-    that cross it, each side's stretches along it merged, and each stretch
-    of both, which the merged metal crosses the line by, a neck between two
-    inner corners where it is shorter than the width (an m3 bar below from
-    0 to 1000 nm and one above from 900 to 1900, which share 100, under
-    gf180mcuD's M3.1 of 280). A pad that ends at the line within a wider
-    rectangle that crosses it adds no stretch of its own."""
-
-    def merged(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
-        found: list[tuple[int, int]] = []
-        for x0, x1 in sorted(spans):
-            if found and x0 <= found[-1][1]:
-                found[-1] = (found[-1][0], max(found[-1][1], x1))
-            else:
-                found.append((x0, x1))
-        return found
-
-    below = merged([(r.x0, r.x1) for r in rects if r.y0 < seam <= r.y1])
-    above = merged([(r.x0, r.x1) for r in rects if r.y0 <= seam < r.y1])
-    shared = [
-        (max(a0, b0), min(a1, b1))
-        for a0, a1 in below
-        for b0, b1 in above
-        if max(a0, b0) < min(a1, b1)
-    ]
-    return [(x0, x1) for x0, x1 in merged(shared) if x1 - x0 < width]
-
-
-def mark(layout: Layout, expanded: expansion_pb2.Expanded) -> None:
-    """What `expanded` says of the drawn cell beside its graph, its
-    statements, its edges and its pins, set on `layout` once its graph is
-    lowered: a drawing
-    that is its own image top to bottom as a whole
-    (`Expanded.top_to_bottom`, a `mirror_y` of the layout's one frame
-    without `within`) marks the cell so (`Cell.top_to_bottom`), so that its
-    fill is mirrored across its middle row too (ledare/layout/fill/fill.py;
-    decisions/layout_library.md, "A block carries its own fill, ..."). The
-    harness of framework_tests marks what it draws by it too, so that the
-    two draw alike. And the layers that the diagram leaves open
-    (`Expanded.open_layers`, its `leave_open` statements) are stated as
-    `Layout.leave_open`, one call each, with its reason, so that the fill
-    leaves them to a parent (decisions/layout_library.md, "A block carries
-    its own fill, ...")."""
-    if expanded.top_to_bottom:
-        layout.cell.top_to_bottom = True
-    for opened in expanded.open_layers:
-        layout.leave_open(*opened.layers, why=opened.why)
 
 
 @dataclass(frozen=True)
@@ -1197,7 +806,7 @@ def located(
     `declared`, the rows' declarations, place, where given
     (`_room_words`); and where finding that room, as its message asks for
     it, meets a work limit, the message gives the limit's words located, as
-    one met finding the room at once is raised to `draw` and located there.
+    a limit met at once is located itself.
 
     A subcell's own drawing names its derived source (`Diagram.name`), as
     its steps' errors do, and a script's places show their callers. The
@@ -1550,149 +1159,6 @@ def variant_files(
     )
 
 
-@dataclass(frozen=True)
-class Drawn:
-    """A layout drawn from its diagram in a tool's or a test's process: the
-    layout, finished, and what the lowering drew (`DrawnGraph`), each shape
-    by its thing's name, with the rows that it drew on, which a tool that
-    inspects the routes reads, as the double tail's inspection does, as a
-    procedural layout's `Drawn` gives them (script_layout.py); and what
-    each of its lowerings chose, in the diagram's names (`chosen`), as the
-    build's drawings write them: each subcell's, level by level from the
-    deepest, each level's by its defs' names, then the block's own, the
-    last."""
-
-    layout: Layout
-    lowered: DrawnGraph
-    choices: tuple[choices_pb2.DiagramChoices, ...] = ()
-
-
-def drawn(
-    programs: Programs,
-    diagram: Diagram,
-    variant: Variant,
-    layout: Layout,
-    parameters: Message,
-    work: Path,
-) -> Drawn:
-    """`layout` drawn from `diagram` in `variant`, the four steps run one
-    after another in `work`, as a tool draws at parameters that no target
-    declares: the same steps as the build's actions, but the rows placed
-    once, here, for the expansion and the lowering both, as `place_rows`
-    places them through the same Rust; with what its lowering chose
-    (`chosen`)."""
-    declared, statements = work / "declarations.binpb", work / "statements.binpb"
-    declarations(programs, diagram, variant, declared, statements)
-    rows_declared = Declarations.FromString(declared.read_bytes())
-    native = place(
-        layout,
-        parameters,
-        rows_declared,
-        Statements.FromString(statements.read_bytes()),
-        diagram.block,
-    )
-    rows = work / "rows.binpb"
-    rows.write_bytes(rows_of(native))
-    output = work / "expanded.binpb"
-    expand(programs, diagram, variant, rows, output)
-    expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    lowered = draw(layout, parameters, native, expanded, diagram, rows_declared)
-    return Drawn(layout, lowered, (chosen(layout, expanded, diagram),))
-
-
-def drawn_with_subcells(
-    programs: Programs,
-    diagram: Diagram,
-    variant: Variant,
-    block: Block,
-    pdk: Pdk,
-    children: ChildCells | None,
-    parameters: Message,
-    work: Path,
-    subcell_depth: int = 1,
-) -> Drawn:
-    """The layout of `block` on `pdk` drawn from `diagram` in `variant`,
-    given `children`, in `work`, as the build's actions draw it, its
-    subcells among it (stick_format.md, "Subcells"): the front end given
-    the subcells' directories (`declarations`, `Subcells`), at the block's
-    `subcell_depth`, which refuses a call deeper than that; then each level,
-    the deepest first, each of its subcells drawn on its own files and the
-    parts and cells of those that it calls, the level below, its rows
-    placed of its part, its derived source expanded and drawn, a `Layout` of
-    the block's whole circuit masked by its part (`Layout.part`), whose
-    cells' Library is all that its placer reads of it, as the build's
-    template of each level draws it (ledare/layout/layout.bzl,
-    `_subcells_level`); then the block's own layout, its `Layout` given
-    level 1's subcells, their parts and cells (`subcells`), drawn from its
-    own layout's derived source. Each step places the rows once, here, for
-    its expansion and its lowering both, as `drawn` does. A diagram without
-    subcells draws as `drawn` draws it, its derived source being the diagram
-    itself, byte for byte, where it has no note; the drawing is the same
-    either way. What each lowering chose comes with the layout, each
-    subcell's as its level's template writes it and then the block's own
-    (`Drawn.choices`), for a tool's process that reads them."""
-    given = Subcells(work / "subcells", work / "parts", work / "source")
-    declared, statements = work / "declarations.binpb", work / "statements.binpb"
-    declarations(programs, diagram, variant, declared, statements, subcell_depth, given)
-    written = levels(given.directory, subcell_depth)
-    choices: list[choices_pb2.DiagramChoices] = []
-    # Each level's subcells, the deepest first, as each template's actions
-    # draw them, each given its callees' cells from the level below.
-    for level in range(len(written), 0, -1):
-        cells = work / f"level_{level}_cells"
-        below = work / f"level_{level + 1}_cells"
-        for at in written[level - 1]:
-            parts = [
-                given.directory / f"level_{level + 1}" / name / "part.binpb"
-                for name in callees_of(at)
-            ]
-            called = [
-                placement_pb2.Subcell(
-                    part=part_pb2.Part.FromString(path.read_bytes()),
-                    cells=cell_pb2.Library.FromString(
-                        (below / path.parent.name / "cells.binpb").read_bytes()
-                    ),
-                )
-                for path in parts
-            ]
-            drawn_cells = cells / at.name / "cells.binpb"
-            drawn_cells.parent.mkdir(parents=True)
-            library, chose = _subcell_drawn(
-                programs,
-                diagram,
-                variant,
-                block,
-                pdk,
-                children,
-                parameters,
-                at,
-                work,
-                called,
-                parts,
-            )
-            drawn_cells.write_bytes(library.SerializeToString(deterministic=True))
-            choices.append(chose)
-    layout = Layout(block, pdk, children, subcells(given.parts, work / "level_1_cells"))
-    own = Diagram(
-        derived_source(given.source), diagram.descriptors, diagram.pdks, diagram.block
-    )
-    rows_declared = Declarations.FromString(declared.read_bytes())
-    native = place(
-        layout,
-        parameters,
-        rows_declared,
-        Statements.FromString(statements.read_bytes()),
-        diagram.block,
-    )
-    rows = work / "rows.binpb"
-    rows.write_bytes(rows_of(native))
-    output = work / "expanded.binpb"
-    expand(programs, own, variant, rows, output, subcells=given.parts)
-    expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    lowered = draw(layout, parameters, native, expanded, own, rows_declared)
-    return Drawn(layout, lowered, (*choices, chosen(layout, expanded, own)))
-
-
 def drawn_before_refusal(
     work: Path,
 ) -> tuple[LoweringDrawn | None, choices_pb2.DiagramChoices | None]:
@@ -1719,8 +1185,8 @@ def choices_of(data: bytes) -> choices_pb2.DiagramChoices:
 def callees_of(at: Path) -> list[str]:
     """The subcells that the subcell whose files the front end wrote in `at`
     calls, each named by its marker, `call.<callee>`, sorted, as a
-    procedural layout's plan writes them too (ledare/layout/procedural/
-    script_layout.py, `drawn_with_subcells`)."""
+    procedural layout's plan writes them too (ledare/layout/drawers/
+    script_drawer.py, `drawn_by_program`)."""
     return sorted(
         f.name.removeprefix("call.") for f in at.iterdir() if f.name.startswith("call.")
     )
@@ -1737,7 +1203,7 @@ def levels(directory: Path, depth: int) -> list[list[Path]]:
     of Ledare's, as the build's template fails at it (ledare/layout/
     layout.bzl, `_subcells_level`). A procedural layout's plan writes the
     same directories, which its drawing in a process reads so too
-    (script_layout.py, `drawn_with_subcells`)."""
+    (drawers/script_drawer.py, `drawn_by_program`)."""
     found = [
         sorted(at.iterdir()) if (at := directory / f"level_{level}").is_dir() else []
         for level in range(1, depth + 1)
@@ -1759,53 +1225,3 @@ def levels(directory: Path, depth: int) -> list[list[Path]]:
                     "holds them"
                 )
     return found
-
-
-def _subcell_drawn(
-    programs: Programs,
-    diagram: Diagram,
-    variant: Variant,
-    block: Block,
-    pdk: Pdk,
-    children: ChildCells | None,
-    parameters: Message,
-    at: Path,
-    work: Path,
-    called: Sequence[placement_pb2.Subcell] = (),
-    parts: Sequence[Path] = (),
-) -> tuple[cell_pb2.Library, choices_pb2.DiagramChoices]:
-    """The cells' Library of the subcell whose files the front end wrote in
-    `at` (`level_<k>/<def>/`), drawn and finished as its chain's actions
-    draw it: of the block's whole circuit, masked by its part, given the
-    subcells that it calls, `called`, their parts and cells, which its rows
-    of cells place and its finishing flattens, its rows placed of its
-    declarations, its derived source expanded on them, given its callees'
-    parts' files, `parts`, as the front end wrote them, and drawn, its
-    diagnostics naming the subcell; and what its lowering chose, at its
-    derived source's lines under its def's name (`chosen`), as its
-    drawing's action writes them."""
-    part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
-    layout = Layout(block, pdk, children, called, part=part)
-    own = Diagram(
-        at / "source.stk",
-        diagram.descriptors,
-        diagram.pdks,
-        diagram.block,
-        subcell=part.name,
-    )
-    rows_declared = Declarations.FromString((at / "declarations.binpb").read_bytes())
-    native = place(
-        layout,
-        parameters,
-        rows_declared,
-        Statements.FromString((at / "rows_statements.binpb").read_bytes()),
-        diagram.block,
-        part.name,
-    )
-    rows = work / f"{part.name}_rows.binpb"
-    rows.write_bytes(rows_of(native))
-    output = work / f"{part.name}_expanded.binpb"
-    expand(programs, own, variant, rows, output, part=at / "part.binpb", callees=parts)
-    expanded = expansion_pb2.Expanded.FromString(output.read_bytes())
-    draw(layout, parameters, native, expanded, own, rows_declared)
-    return layout.cell.library(pdk.name), chosen(layout, expanded, own)

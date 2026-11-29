@@ -19,8 +19,9 @@ statement that would state it (stick_format.md, "Stating a choice"):
   the designer writes once they label the frame there.
 
 It reads the expansion and the text of the file that the drawing read, its
-derived source, and nothing else: the drawing step writes it beside the
-cell (diagram.py, `chosen`), as text (`text_of`)."""
+derived source, and nothing else, as the drawing program does, which
+writes it beside the cell (draw/choices.rs, `reported`), as text
+(`text_of`)."""
 
 from __future__ import annotations
 

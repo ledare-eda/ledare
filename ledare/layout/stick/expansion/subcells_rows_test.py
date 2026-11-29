@@ -1,7 +1,8 @@
 """A row of cells that places a subcell (stick_format.md, "Subcells") on the
-Python `Layout` API: `Layout` places the subcell's rows and the block's as the
-drawing step places them (`diagram.place`), through a request equal byte for
-byte to `place_rows`', and so in rows equal byte for byte; and
+Python `Layout` API: `Layout` places the subcell's rows and the block's of
+their declarations and statements (`Layout.place_declarations`), through a
+request equal byte for byte to `place_rows`', and so in rows equal byte for
+byte; and
 `Layout.place_rows` enforces the pre-request rules on a subcell with an axis or
 a pair's member. The `place_rows` binary's own request, child-order, and
 `--part` tests are in `subcells_place_rows_test.py`; drawing the subcell as its
@@ -36,6 +37,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.rows import native, placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
@@ -99,6 +101,12 @@ def _first(unit: cell_pb2.Library) -> cell_pb2.Library:
     for pin in cell.geometry.pins:
         top.geometry.pins.add(net=joins[pin.net], layer=pin.layer, rect=pin.rect)
     return cell_pb2.Library(cells=[top, cell], top="top/first", pdk=PDK)
+
+
+def _rows(placed: NativeRows) -> bytes:
+    """The rows that `placed` placed, as place_rows writes them (`--rows`)."""
+    assert placed.placed is not None
+    return placed.placed.rows.SerializeToString(deterministic=True)
 
 
 class _Recorder:
@@ -257,20 +265,20 @@ class SubcellsRowsTest(unittest.TestCase):
         declared: Declarations,
         statements: statements_pb2.Statements,
     ) -> tuple[list[bytes], NativeRows]:
-        """`declared` placed on `layout` as the drawing step places it, and
-        the requests that the placement was sent."""
-        parameters = diagram.parameters_of(
-            Path(_file("--descriptors")), PARAMETERS, b""
-        )
+        """`declared` placed on `layout` (`Layout.place_declarations`), the
+        statements that the rows draw by, `statements`, stated first, as
+        place_rows takes them, and the requests that the placement was
+        sent."""
+        layout.state(*(statement_of_message(m) for m in statements.statements))
         recorder = _Recorder(native._placement)
         with mock.patch.object(native, "_placement", recorder):
-            placed = diagram.place(layout, parameters, declared, statements, "top")
+            placed = layout.place_declarations(declared)
         return recorder.requests, placed
 
     def test_the_blocks_rows_are_placed_alike_by_place_rows_and_in_python(self) -> None:
         requests, placed = self.place(self.layout(), self.declared, self.statements)
         self.assertEqual(requests, [self.request])
-        self.assertEqual(diagram.rows_of(placed), self.rows)
+        self.assertEqual(_rows(placed), self.rows)
 
     def test_a_subcell_with_an_axis_stands_alone_in_its_row(self) -> None:
         # first, which has no axis of its own and draws no member of a pair,
@@ -348,7 +356,7 @@ class SubcellsRowsTest(unittest.TestCase):
             self.layout(subcells=False), self.first, self.first_statements
         )
         self.assertEqual(requests, [self.first_request])
-        self.assertEqual(diagram.rows_of(placed), self.first_rows)
+        self.assertEqual(_rows(placed), self.first_rows)
 
     def test_without_its_subcells_the_blocks_rows_are_refused(self) -> None:
         with self.assertRaisesRegex(

@@ -1,7 +1,7 @@
 //! The crate `stated_parameters`: what a block's built parameters state of
 //! its layout, found by their messages' types, never by a field's name, as
 //! layout.py's `parameters_single_cuts`, `parameters_no_matched_enclosures`
-//! and diagram.py's `stated_pins` find them, for the Rust programs that
+//! and the Python drawing's `stated_pins` found them, for the Rust programs that
 //! place a block's rows without Python: Stick's rows step (place_rows.rs)
 //! and the procedural layout's host (ledare/layout/procedural/), which
 //! state them before the rows are placed (proposals/done/procedural_layouts.md,
@@ -108,7 +108,7 @@ pub enum PinsRefused {
 /// Checks the pins' places that `parameters` state, in their one top-level
 /// repeated `ledare.EdgePin` field: refused, naming `block`, where they
 /// have two such fields, and where a pin's place is no whole number of nm
-/// (diagram.py's `stated_pins`, which `place` reads before it places).
+/// (as the Python drawing's `stated_pins` did before its `place` placed them).
 pub fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), PinsRefused> {
     let field = stated_field(parameters, "ledare.EdgePin", |count, fields| {
         format!(
@@ -138,7 +138,7 @@ pub fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), PinsR
     Ok(())
 }
 
-/// The pins' places that `parameters` state (diagram.py's `stated_pins`),
+/// The pins' places that `parameters` state (as the Python drawing's `stated_pins` gave them),
 /// each its port and its place in nm as the decimal of Python's int, past
 /// 64 bits too, None where it states none, in their field's order; refused
 /// as [`stated_pins`] refuses them.

@@ -1735,7 +1735,7 @@ def _drawn_parameters(pdk: pdk_lib.Pdk) -> DrawnParameters:
     return DrawnParameters(w=nm(560), l=nm(pdk.device_class("core").min_length_nm))
 
 
-# The rows' fixture's DAC, as stick/expansion/cells_drawn_test.py draws it:
+# The rows' fixture's DAC, as stick/expansion/cells_drawn_test.py drew it, until it went:
 # a comparator, latch.txtpb's cell, over two arrays, half.txtpb's, its
 # meets and its pass-through between them.
 _DAC = """layout(
@@ -4433,7 +4433,7 @@ class LoweringTest(_Expected):
         # The expansion's statement of g's single cuts, which the front end
         # didn't state before the rows were placed: the rows placed again
         # where they stand, their heads on g drawing one cut, the first
-        # request alike, byte for byte. diagram.py's `draw` gives the
+        # request alike, byte for byte. The Python drawing's `draw` gave the
         # lowering the pins and objects of the rows as first placed, which
         # it refuses where the rows placed again moved them, alike.
         argv = self.line("transistor")

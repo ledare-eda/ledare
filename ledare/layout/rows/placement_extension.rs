@@ -825,7 +825,7 @@ mod _placement {
     /// that place_rows writes, empty where it places none, and of the
     /// placement's whole result (`ledare.rows.Placed`), or why they can't be
     /// placed, each part apart, of its kind, which inputs.py's `placed_rows`
-    /// gives the drawer to raise as the Python's `diagram.place` raised it.
+    /// gives the drawer to raise (drawers/diagram_drawer.py, `rows_refused`).
     #[pyfunction]
     #[pyo3(signature = (
         script, block, message, descriptors, parameters, circuit, pdk, declarations,

@@ -1,5 +1,5 @@
 """What the stick cases' lowerings chose, in their diagrams' names, as the
-drawing step writes them (ledare/layout/stick/diagram.py, `chosen`;
+drawing program writes them (`draw --choices`;
 proposals/done/stick_blocks.md, 6e), each record the lowering's own, field for
 field (`Layout.lowered_choices`), and every name in it placed at a whole
 piece of the text that writes a label of the name's, at the line and the

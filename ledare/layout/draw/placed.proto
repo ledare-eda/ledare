@@ -3,7 +3,7 @@
 // the drawn cell and its rows of cells done (`--lowered=<path>`), which
 // draw_test.py holds to the state of
 // stick_layout.py's `Layout` on the same command line, where it placed
-// them (diagram.py's `place`, script_layout.py's `placed`) and checked them
+// them (the Python drawing's `place`, script_layout.py's `placed`) and checked them
 // against the rows that the build placed, or where it would finish the
 // cell: step 5's state, the statements stated, the fingers drawn of each
 // device and the rows as placed, with what placing them again needs; what

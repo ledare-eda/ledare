@@ -1,6 +1,6 @@
 //! The rows placed by the drawing program (proposals/layout_in_rust.md,
 //! step 6b), on step 5's state (`draw_state`), as stick_layout.py's `draw`
-//! step placed them in its `Layout`: of a diagram, `diagram.place`, of a
+//! step placed them in its `Layout`: of a diagram, the Python drawing's `place`, of a
 //! script, `script_layout.placed`, each through `Layout.place_declarations`
 //! and `_draw_native`, then checked against the rows that the build placed
 //! (`_same_rows`, `drawn_on`).

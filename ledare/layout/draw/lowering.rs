@@ -1,5 +1,5 @@
 //! The routing lowering of the drawing program (proposals/layout_in_rust.md,
-//! step 6c): what diagram.py's `draw` does once the rows are placed, up to
+//! step 6c): what the Python drawing's `draw` did once the rows were placed, up to
 //! applying what the lowering drew. The cell's edges that abut and its
 //! pins' places are stated, as `Layout.abut` and `Layout.pins_at` state
 //! them, those of the parameters first held to the expansion's; the
@@ -23,7 +23,7 @@
 //! once the rows are placed, place them again where they stand
 //! (`Layout._replaced`), as `apply` places rows again
 //! (`applied::placed_again`); the lowering is given the pins and objects of
-//! the rows as first placed, as diagram.py's `draw` gives them.
+//! the rows as first placed, as the Python drawing's `draw` gave them.
 //!
 //! A refusal that is the lowering's own carries, besides its words, what
 //! they were made from (`Refusal`, `LoweringRefusal`), which the program
@@ -194,8 +194,8 @@ impl Said<'_> {
     }
 }
 
-/// The graph of `expanded` lowered on `drawing`, as diagram.py's `draw`
-/// lowers it, its cell's edges, pins and statements stated first, each
+/// The graph of `expanded` lowered on `drawing`, as the Python drawing's `draw`
+/// lowered it, its cell's edges, pins and statements stated first, each
 /// request run with `flags`, the program's own flags of the lowering's
 /// limits (draw_arguments.rs's `LIMITS`), each as `--name=value`, none of a
 /// build's: what the
@@ -345,7 +345,7 @@ fn prepare(
 ) -> Result<Prepared, Refusal> {
     stated_pins(inputs, expanded, said)?;
     // The graph as graph_messages.py's `graph_of_message` reads it, before
-    // the cell's edges, as diagram.py's `draw` reads it, and as its
+    // the cell's edges, as the Python drawing's `draw` read it, and as its
     // `message_of` writes it again: of the fields that graph.proto knows.
     // Its refusal a ValueError, as `graph_of_message` raises each.
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
@@ -353,7 +353,7 @@ fn prepare(
         .map_err(|words| Refusal::raised_as("ValueError", words))?;
     let graph = request::known(graph);
     // The rows as the placement placed them, whose pins and objects
-    // diagram.py's `draw` gives the lowering, as they were before its
+    // the Python drawing's `draw` gave the lowering, as they were before its
     // statements of single cuts place them again.
     let given = placed(drawing)?;
     abut(drawing, expanded)?;
@@ -567,12 +567,12 @@ fn top(inputs: &Inputs) -> Result<&Module, Failure> {
         .ok_or_else(|| Failure::Unread(format!("the circuit has no module {}", package.top)))
 }
 
-/// A pin's place as diagram.py's `_pin` reads it: its port and its place
+/// A pin's place as the Python drawing's `_pin` read it: its port and its place
 /// in nm, as the decimal of Python's int, None where it states none.
 type Placed_ = (String, Option<String>);
 
 /// The expansion's pins' places held to those that the parameters state,
-/// where they state any (diagram.py's `draw`): the same ports in the same
+/// where they state any (the Python drawing's `draw`): the same ports in the same
 /// order at the same places, refused in its words otherwise. A subcell's
 /// own drawing reads none of the block's. The parameters' own refusals,
 /// of two fields of pins or a place of no whole nm, the rows' step makes

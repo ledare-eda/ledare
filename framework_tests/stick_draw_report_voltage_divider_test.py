@@ -242,7 +242,7 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertEqual(xs, sorted(xs))
         # What its lowering chose, in the diagram's names, as the build's
         # drawing writes it beside the cell (`name_<pdk>_choices`), which the
-        # report's draw gives by the same function (`diagram.chosen`).
+        # report's draw writes by the same program (`draw --choices`).
         built = text_format.Parse(
             Path(_located(ARGS.choices)).read_text(), DiagramChoices()
         )

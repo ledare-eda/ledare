@@ -9,9 +9,9 @@
 //! `stick_expand` and the drawing step read.
 //!
 //! It places them as the drawing step places them again in a `Layout`
-//! (ledare/layout/stick/diagram.py, `place`), with no Python: of the
+//! (ledare/layout/draw/draw_rows.rs), with no Python: of the
 //! parameters it refuses single cuts, which a block on a diagram states in
-//! the diagram, and pins stated in two fields, each in `diagram.place`'s
+//! the diagram, and pins stated in two fields, each in the Python place's
 //! words; it states their matched devices' least enclosures before the
 //! diagram's statements, each stating checked as `Layout.state` checks it
 //! (`statements::state_problem`) on a layout of nothing drawn yet, so that

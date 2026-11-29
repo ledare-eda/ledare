@@ -2523,49 +2523,50 @@ each row, offset so that they share 100 nm, its pins those 100 nm, under M3.1's
 280), which the drawing step checks again on the drawn cell, on the meet's net's
 merged metal there, every shape of it, those that cross the seam among them, so
 that a pad that ends at the seam within a wider route adds no neck of its own
-(`diagram.necks`); metal of two layers keeps no space between them, and a
-rectangle that another of its row's covers adds nothing; and metal that the meet
-joins, every cell of its two rows where it stands, merged across the seam, that
-asks more than a piece of one of its cells' within it (`stacking::joined_more`:
-wide metal of narrow pieces, a MIM capacitor's bottom plate of metal that isn't
-one, a layer that the seam's table holds further with the cells' layers
-together), which that cell kept from its other metal only by its own pieces
-(gf180mcuD: two m5 plates 11 um across and 5.5 tall join along their long edges
-into wide metal, and a stub of one would stand 510 nm from its cell's pad, under
-MT.2b's 600). The author asks for the join, so the placement refuses it rather
-than fall back. The stacking keeps no space between the meet's pins' metal ("A
-row of cells stacks by the rules between its cells' shapes and the other rows'
-where they face, ..."), every shape of each pin's conductor on its layer: a
-shape that the pin overlaps, and every shape of its net there merged with one
-(`instances::pin_metal`), as the strips that a cell's own lowering draws beside
-a line that it widens under gf180mcuD's G13, outside the pin (the CDAC's
-top-plate column, 280 nm wide as its pin, to 310), which as other metal would
-keep the relaxed 310 nm from the comparator's input pin of their own net, the
-rows 310 nm apart and the pins not touching. Every other shape of the two rows
-keeps its space, so that `exact_gap(comparator, arrays, 0)` can hold, and the
-meet's own check reads the same metal, so that a pin's conductor that stops
-short of the seam, as a bar on its stem under the other row's wider metal, is
-refused there for its notch. A meet has no Python of its own: only a diagram
-states one, and `Layout.place_declarations` sends a message's meets to the
-placement's request beside its rows, as `place_rows` does, so that the drawing
-step places a diagram's rows as the build's step does, and again with the rows
-that a lowering moves. *Rejected:* `aligned` (Stick joins only what is written,
-and the pins join by touching: proposals/done/stick_hierarchy.md, "The DAC
-comparator"); a meet that moves `a` too, or both rows towards each other (one
-row stands first, which the meet names); the pins' edges aligned rather than
-their middles (an input pin and an array's column of other widths stand centred,
-as the Python placed them); a move rounded to the grid (a mirrored row's two
-meets could round apart, the pins off each other's middles); the gap implied by
-a meet (the diagram states each gap, `exact_gap`, which the refusal asks for); a
-meet checked only once drawn (the drawing step checks the drawn pins too, but
-the placement refuses before a solve, with the meet's source); the exception for
-the metal within a pin's window alone, the rest of its shapes and of its
-conductor keeping their space (a line that its cell widened beside its pin under
-G13 parted the DAC comparator's rows on gf180mcuD, 310 nm apart); the CDAC
-drawing its pin as wide as its widened line (every child whose lowering widens a
-pin's line, or draws its net's metal on it, would have to, and the pin is what
-the child states, before its lowering widens it); the exception for every shape
-that a pin overlaps with no check of its notch (a bar on a pin's stem that stops
+(draw/applied.rs, `necks`); metal of two layers keeps no space between them, and
+a rectangle that another of its row's covers adds nothing; and metal that the
+meet joins, every cell of its two rows where it stands, merged across the seam,
+that asks more than a piece of one of its cells' within it
+(`stacking::joined_more`: wide metal of narrow pieces, a MIM capacitor's bottom
+plate of metal that isn't one, a layer that the seam's table holds further with
+the cells' layers together), which that cell kept from its other metal only by
+its own pieces (gf180mcuD: two m5 plates 11 um across and 5.5 tall join along
+their long edges into wide metal, and a stub of one would stand 510 nm from its
+cell's pad, under MT.2b's 600). The author asks for the join, so the placement
+refuses it rather than fall back. The stacking keeps no space between the meet's
+pins' metal ("A row of cells stacks by the rules between its cells' shapes and
+the other rows' where they face, ..."), every shape of each pin's conductor on
+its layer: a shape that the pin overlaps, and every shape of its net there
+merged with one (`instances::pin_metal`), as the strips that a cell's own
+lowering draws beside a line that it widens under gf180mcuD's G13, outside the
+pin (the CDAC's top-plate column, 280 nm wide as its pin, to 310), which as
+other metal would keep the relaxed 310 nm from the comparator's input pin of
+their own net, the rows 310 nm apart and the pins not touching. Every other
+shape of the two rows keeps its space, so that
+`exact_gap(comparator, arrays, 0)` can hold, and the meet's own check reads the
+same metal, so that a pin's conductor that stops short of the seam, as a bar on
+its stem under the other row's wider metal, is refused there for its notch. A
+meet has no Python of its own: only a diagram states one, and
+`Layout.place_declarations` sends a message's meets to the placement's request
+beside its rows, as `place_rows` does, so that the drawing step places a
+diagram's rows as the build's step does, and again with the rows that a lowering
+moves. *Rejected:* `aligned` (Stick joins only what is written, and the pins
+join by touching: proposals/done/stick_hierarchy.md, "The DAC comparator"); a
+meet that moves `a` too, or both rows towards each other (one row stands first,
+which the meet names); the pins' edges aligned rather than their middles (an
+input pin and an array's column of other widths stand centred, as the Python
+placed them); a move rounded to the grid (a mirrored row's two meets could round
+apart, the pins off each other's middles); the gap implied by a meet (the
+diagram states each gap, `exact_gap`, which the refusal asks for); a meet
+checked only once drawn (the drawing step checks the drawn pins too, but the
+placement refuses before a solve, with the meet's source); the exception for the
+metal within a pin's window alone, the rest of its shapes and of its conductor
+keeping their space (a line that its cell widened beside its pin under G13
+parted the DAC comparator's rows on gf180mcuD, 310 nm apart); the CDAC drawing
+its pin as wide as its widened line (every child whose lowering widens a pin's
+line, or draws its net's metal on it, would have to, and the pin is what the
+child states, before its lowering widens it); the exception for every shape that
+a pin overlaps with no check of its notch (a bar on a pin's stem that stops
 short of the seam, facing wider metal of the other row, would leave a notch
 under the space: the review of !907 found one of 200 nm against gf180mcuD's
 280); each pair of rectangles taken alone (it refused a legal meet whose m2 and
@@ -6995,7 +6996,7 @@ the statement passes everything else of its comparator and arrays, the bottom
 plates whatever their number. Of a port that the schematic places at an edge,
 where a parent joins it, the drawing step pins the passed pins that reach that
 edge of the cell drawn so far, where one does, and those alone
-(ledare/layout/stick/diagram.py's `cells`): the DAC comparator's `topp` at its
+(ledare/layout/draw/applied.rs's `cells`): the DAC comparator's `topp` at its
 arrays' top plates' columns, which reach its bottom edge, as its Python pinned
 them, and not at the comparator's input that each meets inside the cell, which
 made a second pin of the port, so that the matching check measured the arrays'
@@ -10229,9 +10230,9 @@ names, beside its cell, and writes nothing back into the diagram: each of the
 lowering's records of its choices as it is, each name in it at its place, and,
 of a room and of a gap, the statement that would state it; a subcell's into its
 level's own directory, which no step reads.** (proposals/done/stick_blocks.md,
-6e, and its "Decided", 9.) `diagram.chosen` gives it
+6e, and its "Decided", 9.) The drawing program gives it (`--choices`)
 (`ledare.stick.DiagramChoices`, ledare/layout/stick/choices.proto): of the
-drawing's one lowering (`Layout.lowered_choices`), its rooms, orders, sides,
+drawing's one lowering (draw/choices.rs, `reported`), its rooms, orders, sides,
 gaps and frames' gaps, each the lowering's own record (lowering.proto's
 `RoomTaken`, ...), with its names placed by the expansion's provenance and index
 at the file that the drawing read, its derived source ("A step of a diagram's
@@ -10248,20 +10249,20 @@ items' places and no statement, as Stick states neither. The block's drawing
 writes its own, `name_<pdk>_choices.txtpb`, and each subcell's drawing its own
 in its level's template's `choices` directory, `<def>/choices.txtpb`, a name of
 each def's; `name_<pdk>_choices` gathers them. A tool's process gives the same
-of each drawing, level by level (`Drawn.choices`), and the draw report holds its
-draw's, by the same function (`DrawReport.choices`). *Rejected:* fields of the
-report's own for each value (a second vocabulary for what the lowering reports,
-which a test could compare only through a translation); the subcells' choices in
-their level's `cells` (the block's drawing reads that directory whole, so a
-record that changed where the cells didn't would rerun its solve), or beside
-their Drawings (the target would gather those too); writing the statements back
-into the diagram, or offering statements of orders and sides (the user's
-decision of 2026-11-22: a writer of pins, and Stick's statements of orders and
-sides, wait for a block that needs them); a frame's gap stated by its declared
-name, its top labelled band's label (a statement takes that label for the band,
-and `resolve` refuses it); a room stated by a statement of the layout's naming
-its vias (`two_cuts(at = ...)`, which a diagram doesn't write: its `cuts` is
-written on the join).
+of each drawing, level by level (`DrawnLayout.choices`), and the draw report
+holds its draw's, by the same function (`DrawReport.choices`). *Rejected:*
+fields of the report's own for each value (a second vocabulary for what the
+lowering reports, which a test could compare only through a translation); the
+subcells' choices in their level's `cells` (the block's drawing reads that
+directory whole, so a record that changed where the cells didn't would rerun its
+solve), or beside their Drawings (the target would gather those too); writing
+the statements back into the diagram, or offering statements of orders and sides
+(the user's decision of 2026-11-22: a writer of pins, and Stick's statements of
+orders and sides, wait for a block that needs them); a frame's gap stated by its
+declared name, its top labelled band's label (a statement takes that label for
+the band, and `resolve` refuses it); a room stated by a statement of the
+layout's naming its vias (`two_cuts(at = ...)`, which a diagram doesn't write:
+its `cuts` is written on the join).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order
@@ -10915,43 +10916,41 @@ has a `layout_script`, and `name_<pdk>_layout_script` shows the host's outputs:
 the rows' declarations, the statements that they draw by, the rows placed and
 the `Expanded`, and their text. The drawing, the drawing program's
 `draw --script=` in place of `--diagram=`, draws as stick_layout.py's script
-mode did, a function of its own (ledare/layout/procedural/script_layout.py,
-`drawn_from`), which draws by diagram.py's `draw`: it places the rows again in a
-`Layout` of the variant's circuit (`placed`, the script's `place`) and fails
-where they differ from the host's, a fault of Ledare's, as one Rust places both;
-states the host's rows' statements, the parameters' among them, in one call,
-where for a diagram it refuses the parameters' single cuts and states their
-least enclosures itself; holds the parameters' stated pins to the script's
-`pins_at`; states the `Expanded`'s statements in one call, as for a diagram, so
-that statements that are each other's images, a net's relaxation and its image's
-stated by two calls of the script's, pass together, as the host checked them;
-lowers the graph once, finishes, and writes what a diagram's drawing writes. The
-host's action reruns on every edit of the script, a comment's included, and
-places the rows again in milliseconds; the drawing reads the script too, for the
-places of its diagnostics, a conflict's lines, so it reruns on every edit,
-through that input, even where the host's outputs come out the same bytes; an
-edit that draws the same cells reruns nothing that reads them alone, the checks
-after it. Neither reads the nets' images or pdk.proto's descriptors, which only
-Stick's front end reads. A parent's two are given its children's cells, each
-child's Library as its own layout action drew it, the host's a `--cells` each,
-as Stick's rows step, and the drawing's a `--child-cells` each, as a diagram's
-drawing, which places them in a `Layout` of the circuit's blocks
-(`Block.of_package`) and draws what the `Expanded` says of rows of cells, the
-pins passed through, the meets' check and the fill's exclusions (diagram.py,
-`cells`), as for a diagram: the host writes what Stick's chain writes, so no
-step after it is the script's own (proposals/done/stick_hierarchy.md, Phase 3).
-The two are given the subcells of a script that places them too, level 1's parts
-and cells, which the host's plan, an action before them, and each level's
-template draw first, and `name_<pdk>_layout_script` shows the plan's and each
-level's directories beside the block's own outputs ("A diagram's subcells are
-drawn by chains of their own, ..."). *Rejected:* a rows step of its own, as a
-diagram's (the host places in milliseconds; Stick's rows step is apart as a
-diagram's declarations are a program of their own); a drawing step of the
-script's own (the drawing is the framework's Python, `Layout`, the lowering's
-caller and the finish, one for a diagram and a script); the `Expanded`'s
-statements stated one by one, as the script's calls state them (a net's
-relaxation stated before its image's would fail alone, where the host, which
-checks images after the run, passed both).
+mode did, which drew by the Python drawing's `draw` until both went: it places
+the rows again in the variant's circuit and fails where they differ from the
+host's, a fault of Ledare's, as one Rust places both; states the host's rows'
+statements, the parameters' among them, in one call, where for a diagram it
+refuses the parameters' single cuts and states their least enclosures itself;
+holds the parameters' stated pins to the script's `pins_at`; states the
+`Expanded`'s statements in one call, as for a diagram, so that statements that
+are each other's images, a net's relaxation and its image's stated by two calls
+of the script's, pass together, as the host checked them; lowers the graph once,
+finishes, and writes what a diagram's drawing writes. The host's action reruns
+on every edit of the script, a comment's included, and places the rows again in
+milliseconds; the drawing reads the script too, for the places of its
+diagnostics, a conflict's lines, so it reruns on every edit, through that input,
+even where the host's outputs come out the same bytes; an edit that draws the
+same cells reruns nothing that reads them alone, the checks after it. Neither
+reads the nets' images or pdk.proto's descriptors, which only Stick's front end
+reads. A parent's two are given its children's cells, each child's Library as
+its own layout action drew it, the host's a `--cells` each, as Stick's rows
+step, and the drawing's a `--child-cells` each, as a diagram's drawing, which
+places them in a `Layout` of the circuit's blocks (`Block.of_package`) and draws
+what the `Expanded` says of rows of cells, the pins passed through, the meets'
+check and the fill's exclusions (draw/applied.rs, `cells`), as for a diagram:
+the host writes what Stick's chain writes, so no step after it is the script's
+own (proposals/done/stick_hierarchy.md, Phase 3). The two are given the subcells
+of a script that places them too, level 1's parts and cells, which the host's
+plan, an action before them, and each level's template draw first, and
+`name_<pdk>_layout_script` shows the plan's and each level's directories beside
+the block's own outputs ("A diagram's subcells are drawn by chains of their own,
+..."). *Rejected:* a rows step of its own, as a diagram's (the host places in
+milliseconds; Stick's rows step is apart as a diagram's declarations are a
+program of their own); a drawing step of the script's own (the drawing is the
+framework's Python, `Layout`, the lowering's caller and the finish, one for a
+diagram and a script); the `Expanded`'s statements stated one by one, as the
+script's calls state them (a net's relaxation stated before its image's would
+fail alone, where the host, which checks images after the run, passed both).
 
 **Adopt routing on placed terminals one complete block at a time.** The
 interleaved current mirror owns its native-row/M1/M2 construction and uses it by

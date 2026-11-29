@@ -165,8 +165,8 @@ def rows(
 ) -> NativeRows:
     """The rows that the diagram `name`, one of the test's arguments
     (`fixture_goldens.configured`), declares for `layout`'s schematic at
-    `parameters`, placed on `layout` as the drawing step places them
-    (`diagram.place`), its statements stated, and nothing routed or
+    `parameters`, placed on `layout` as the Python's drawing step placed
+    them (`_place`), its statements stated, and nothing routed or
     finished: for a test that reads rows as placed, as `Layout.place_rows`
     placed the rows that it wrote in Python. The diagram reads its options
     from `parameters`, the cases' own (cases.proto), which say nothing of
@@ -200,10 +200,11 @@ def rows(
         )
         declared = Declarations.FromString(declared_path.read_bytes())
         statements = Statements.FromString(statements_path.read_bytes())
-        native = diagram.place(layout, given, declared, statements, label)
+        native = _place(layout, declared, statements, label)
         if expanded:
+            assert native.placed is not None
             placed, output = work / "rows.binpb", work / "expanded.binpb"
-            placed.write_bytes(diagram.rows_of(native))
+            placed.write_bytes(native.placed.rows.SerializeToString(deterministic=True))
             diagram.expand(fixture_goldens.programs(), stick, variant, placed, output)
             expansion = expansion_pb2.Expanded.FromString(output.read_bytes())
             if expansion.abut:
@@ -212,6 +213,24 @@ def rows(
                 layout.pins_at(expansion.pins_at)
             layout.state(*(statement_of_message(m) for m in expansion.statements))
     return native
+
+
+def _place(
+    layout: Layout, declared: Declarations, statements: Statements, label: str
+) -> NativeRows:
+    """The rows that `declared` declares placed on `layout`
+    (`Layout.place_declarations`), after the statements that the rows draw
+    by, `statements`, are stated: their errors a DiagramError at the stage
+    `placement` naming `label`, as the build's rows step's are. The part of
+    the Python's drawing step's `place` that `rows` needs, moved here, into
+    its one caller, when that step went from diagram.py, as the cases'
+    parameters state no pins, cuts or enclosures; it goes with `rows` and
+    the Python `Layout` (proposals/layout_in_rust.md, step 17, MR 10)."""
+    try:
+        layout.state(*(statement_of_message(m) for m in statements.statements))
+        return layout.place_declarations(declared)
+    except ValueError as error:
+        raise diagram.DiagramError("placement", label, str(error)) from error
 
 
 def declarations(

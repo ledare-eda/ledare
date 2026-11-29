@@ -1,6 +1,6 @@
 //! The rows that a block's drawing declares placed as the drawing step
-//! places them, with no Python: a stick diagram's (ledare/layout/stick/
-//! diagram.py, `place`), which the rows step (place_rows.rs) places and the
+//! places them, with no Python: a stick diagram's (as the Python drawing's
+//! `place` did), which the rows step (place_rows.rs) places and the
 //! drawing program places again, and a procedural layout's, which the
 //! drawing program places again as the drawing step's script mode did
 //! (ledare/layout/procedural/script_layout.py, `placed`); each refusal in
@@ -193,7 +193,7 @@ fn top<'a>(inputs: &Inputs<'a>) -> Result<(&'a Module, Option<&'a str>), Failed>
 /// the drawing step read it in a `Layout` of the circuit: the parameters'
 /// pins read, refused in two fields; of a diagram, the parameters' single
 /// cuts refused and their matched devices' least enclosures stated, then
-/// the diagram's statements (diagram.py's `place`), and of a script, the
+/// the diagram's statements (the Python drawing's `place`), and of a script, the
 /// statements that the host wrote, in one call (script_layout.py's
 /// `placed`), each stating checked as `Layout.state` checks it on a layout
 /// of nothing drawn yet (`stating`); and the declarations read as
@@ -238,7 +238,7 @@ pub fn read(inputs: &Inputs<'_>) -> Result<Read, Failed> {
                      them from its parameters"
                 )));
             }
-            // Refused in the check's own words, as `diagram.place` states
+            // Refused in the check's own words, as the Python drawing's `place` stated
             // them before its `try`.
             let declined = parameters_no_matched_enclosures(parameters).map_err(Failed::Refused)?;
             stating(&layout, Vec::new(), declined)?

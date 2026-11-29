@@ -55,8 +55,8 @@ from ledare.layout.routing.lowering.metric import (
     WorkLimit,
 )
 from ledare.layout.routing.lowering.results import Lack, Unproven
+from ledare.layout.rows import inputs as rows_inputs
 from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.drawer_fixtures import BLOCK, DRAWN, pinned
 from ledare.layout.stick.expansion.expansion_pb2 import Expanded
@@ -100,7 +100,8 @@ def _gf180() -> Pdk:
 
 def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:
     """The fixture `name`.stk and its `Expanded`, on its rows placed as the
-    build places them, of the block's schematic on gf180mcuD."""
+    build places them, by the crate that place_rows runs, in this process
+    (rows/inputs.py, `placed_rows`), of the block's schematic on gf180mcuD."""
     pdk = _gf180()
     block = drawn(_DRAWN, pdk)
     fixture = _diagram(name)
@@ -109,24 +110,29 @@ def _expanded(name: str) -> tuple[diagram.Diagram, Expanded]:
         variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
         declared, stated = work / "declarations.binpb", work / "statements.binpb"
         diagram.declarations(_Files.programs, fixture, variant, declared, stated)
-        native = diagram.place(
-            Layout(block, pdk),
-            _DRAWN,
-            Declarations.FromString(declared.read_bytes()),
-            Statements.FromString(stated.read_bytes()),
-            fixture.block,
+        placed = rows_inputs.placed_rows(
+            block=fixture.block,
+            message=variant.message,
+            descriptors=fixture.descriptors.read_bytes(),
+            parameters=variant.parameters.read_bytes(),
+            circuit=variant.circuit.read_bytes(),
+            pdk=variant.descriptor.read_bytes(),
+            declarations=declared.read_bytes(),
+            statements=stated.read_bytes(),
         )
+        assert isinstance(placed, rows_inputs.RowsPlaced), placed
         rows = work / "rows.binpb"
-        rows.write_bytes(diagram.rows_of(native))
+        rows.write_bytes(placed.rows)
         output = work / "expanded.binpb"
         diagram.expand(_Files.programs, fixture, variant, rows, output)
         return fixture, Expanded.FromString(output.read_bytes())
 
 
 class DrawTest(unittest.TestCase):
-    """The Python's drawing step (`diagram.draw`), its own state: a
-    subcell's own `Layout` and its edges; and a call's end in the words that
-    a conflict quotes. A subcell's own drawing, of a `Layout.part`, and its
+    """What stays of the Python's drawing step, which went with diagram.py's
+    Python drawing: a subcell's own `Layout` and its edges, the Python
+    `Layout`'s, until step 17; and a call's end in the words that a conflict
+    quotes (`_call_end`). A subcell's own drawing, of a `Layout.part`, and its
     request, draw/'s draw_test holds of the drawing program
     (`SubcellDrawingTest`); and, of a drawing that fails, what the program
     hands the lowering and that it writes no file, where the Python's step

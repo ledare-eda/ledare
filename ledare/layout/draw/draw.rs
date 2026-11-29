@@ -11,7 +11,7 @@
 //! places the rows on step 5's state, as the Python's step placed them in
 //! its `Layout`, and checks them against the rows that the build placed
 //! (`draw_rows`), the cells that its rows of cells place among them; and
-//! it lowers the expansion's graph on them as diagram.py's `draw` lowers
+//! it lowers the expansion's graph on them as the Python drawing's `draw` lowered
 //! it, each request handed to the lowering's program, found in its
 //! runfiles, as Python's lowered.py hands it (`draw_lowering`); then it
 //! applies what the lowering drew to step 5's state, as `Layout.apply`
