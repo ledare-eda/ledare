@@ -361,7 +361,7 @@ pub(crate) fn asking_more(
 ///   cell's shape that overlaps its own rail is of the rail's metal, which
 ///   joins the other's. Two shapes both within their edges keep each
 ///   cell's margin from the edge, which `finish` checks of each cell drawn
-///   (`abutment.crowded`; layout_library.md, "A cell states that it abuts
+///   (finishing_techniques.rs's `abutment`; layout_library.md, "A cell states that it abuts
 ///   its neighbours, ..."): half its layer's ordinary space, so that their
 ///   sum meets it, which the seam's table, the most of any rule whatever
 ///   the shapes' widths, would ask more of, defeating `abut` for cells

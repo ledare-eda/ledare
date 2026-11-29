@@ -67,7 +67,7 @@ pub(crate) fn bool_of(value: &rows::text::Value) -> bool {
 /// The shapes that may reach a side, each its layer, rectangle and net.
 pub(crate) type Reaching = Vec<(String, Rect, String)>;
 
-/// The sides of an abutting cell, in abutment.py's order.
+/// The sides of an abutting cell, in the order that abutment.py read them.
 const SIDES: [(&str, Side); 4] = [
     ("top", Side::Top),
     ("bottom", Side::Bottom),
@@ -75,7 +75,7 @@ const SIDES: [(&str, Side); 4] = [
     ("right", Side::Right),
 ];
 
-/// `rect`'s extent along an edge on `side` (abutment.py's `_along`).
+/// `rect`'s extent along an edge on `side` (as abutment.py's `_along` was).
 pub(crate) fn along(rect: &Rect, side: Side) -> (i64, i64) {
     match side {
         Side::Top | Side::Bottom => (rect.x0, rect.x1),
@@ -256,8 +256,8 @@ impl Finishing<'_, '_> {
         tech::LeastRows::of(names.iter().map(String::as_str))
     }
 
-    /// The shapes that may reach each side, in abutment.py's order of the
-    /// sides (`abutment.edge_shapes`): the wires that the routing ended
+    /// The shapes that may reach each side, in the order of the sides
+    /// (`SIDES`): the wires that the routing ended
     /// there to meet a neighbour's, then the pins of the ports that the
     /// schematic joins at an edge, each its layer, rectangle and net.
     pub(crate) fn edge_shapes(&self) -> Result<Vec<(Side, Reaching)>, Stop> {
@@ -309,7 +309,7 @@ impl Finishing<'_, '_> {
     }
 
     /// The shapes of the abutting cell nearer an edge where it abuts than
-    /// their margins (`abutment.crowded`), but those allowed there.
+    /// their margins (the crate `margins`), but those allowed there.
     fn abutment(&self) -> Result<Vec<String>, Stop> {
         let allowed = self.allowed_shapes()?;
         let flat = self.flat()?;

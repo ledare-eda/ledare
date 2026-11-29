@@ -1,5 +1,5 @@
 //! How far shapes keep from an abutting edge, as abutment.py's `margins`
-//! gives it on gf180mcuD's and sky130A's descriptors: supplies_test.py's
+//! gave it on gf180mcuD's and sky130A's descriptors: supplies_test.py's
 //! m3; a narrow and a wide shape of every layer and cut of each, a layer
 //! that neither has, and so with the rows' figures at the least; a MIM
 //! capacitor's bottom plate under its top plate; and a grid of 0, where the
@@ -138,7 +138,7 @@ fn a_bottom_plate_keeps_what_its_capacitor_needs() {
     // A MIM capacitor's bottom plate under its top plate keeps its
     // capacitor's space less the half that a neighbour keeps; the top
     // plate half its own; the plate's metal beside it, of another net,
-    // half the metal's, as abutment.py gives them.
+    // half the metal's, as abutment.py gave them.
     for (name, expected) in [
         ("gf180mcuD", [1045, 300, 155]),
         ("sky130A", [1050, 420, 150]),

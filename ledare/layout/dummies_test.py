@@ -11,7 +11,7 @@ from typing import Any, cast
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout import dummies, reported_dummies
+from ledare.layout import dummies
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
@@ -72,13 +72,12 @@ class DummiesTest(unittest.TestCase):
         return top
 
     def test_by_module(self) -> None:
-        """Each module's cell's dummies, once however often it is placed,
-        from the cells or from their library; modules without leave none."""
+        """Each module's cell's dummies, once however often it is placed;
+        modules without leave none."""
         cell = self._cells()
         found = dummies.by_module(cell)
         self.assertEqual(list(found), [self.leaf])
         self.assertEqual([d.name for d in found[self.leaf]], ["dummy1"])
-        self.assertEqual(reported_dummies.of_library(cell.library("gf180mcuD")), found)
 
     def test_the_circuit_as_drawn(self) -> None:
         """Each module's netlist with its cell's dummies among its devices,

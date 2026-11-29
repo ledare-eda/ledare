@@ -580,7 +580,7 @@ impl Finishing<'_, '_> {
                 _ => None,
             })
             .collect();
-        // The shapes that may reach each side (`abutment.edge_shapes`).
+        // The shapes that may reach each side (finishing_techniques.rs's `edge_shapes`).
         let allowed = self.edge_shapes()?;
         let allowed: Vec<(Side, Vec<Kept>)> = allowed
             .into_iter()

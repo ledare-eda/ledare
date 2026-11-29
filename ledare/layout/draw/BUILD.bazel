@@ -290,7 +290,7 @@ descriptor_set(
 )
 
 # What a stick diagram's lowering chose, in the diagram's names, which the
-# drawing program writes beside the cell (`--choices`; diagram_choices.py;
+# drawing program writes beside the cell (`--choices`;
 # proposals/done/layout_in_rust.md, step 6d-4c).
 rust_library(
     name = "draw_choices_rust",

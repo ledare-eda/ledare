@@ -217,19 +217,6 @@ class Variant:
         return "--variant=" + ":".join([self.name, self.pdk, *map(str, files)])
 
 
-def message_of(text: str, source: str) -> str:
-    """The full name of a parameters message, `text`, the file `source`, from
-    its header's `# proto-message:` line, which the build writes for steps
-    that expect `--parameters-text`: a ValueError where it has none."""
-    for line in text.splitlines():
-        if not line.startswith("#"):
-            break
-        _, colon, name = line.partition("# proto-message:")
-        if colon:
-            return name.strip()
-    raise ValueError(f"{source} has no `# proto-message:` header")
-
-
 # A descriptor set, a protoc's FileDescriptorSet. (descriptor_pb2 has no
 # stubs, so the class comes from its descriptor, and what it holds is Any.)
 _FILE_SET: Any = message_factory.GetMessageClass(

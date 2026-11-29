@@ -262,15 +262,6 @@ py_test(
     deps = [":ir"],
 )
 
-# The sides that a reflection or a turn takes a side to
-# (transforms.py's `transformed_side`).
-py_test(
-    name = "transforms_test",
-    size = "small",
-    srcs = ["transforms_test.py"],
-    deps = [":ir"],
-)
-
 # The authors' graphs lowered on segment_cases' specimens
 # (testdata/<name>.txtpb), encoded for the drawing's cases built in Rust
 # (draw/lowering_cases/lowered_graphs.rs's `graph`).

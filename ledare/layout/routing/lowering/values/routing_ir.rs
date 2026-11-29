@@ -1,6 +1,6 @@
 //! The routing IR's own small methods that the lowering reads: a segment's
-//! direction (`horizontal`); orders.py's `SpatialOrder.axis`, `edges`,
-//! `labelled` and its equality, and transforms.py's `transformed_side`,
+//! direction (`horizontal`); orders.py's `SpatialOrder.axis`, `edges`
+//! and its equality, and its `labelled` and transforms.py's `transformed_side` as they were,
 //! copied as Decided 03 of proposals/done/lowering_in_rust.md allows a
 //! trivial helper from outside the lowering's package, on graph.proto's
 //! messages, each computing what its original does; and how the lowering
@@ -61,7 +61,7 @@ pub fn same_order(a: &SpatialOrder, b: &SpatialOrder) -> bool {
 }
 
 /// How the lowering names `order`, at `index` among the graph's, in its
-/// constraints' reasons (orders.py's `labelled`): by its label where its
+/// constraints' reasons (as orders.py's `labelled` did): by its label where its
 /// client gives one, else `order <name>`, and one without a name by its
 /// index.
 pub fn labelled(order: &SpatialOrder, index: usize) -> String {
@@ -98,7 +98,7 @@ pub fn distance_labelled(distance: &Distance) -> String {
 }
 
 /// The cell's edge that `side` becomes under `transform`
-/// (transforms.py's `transformed_side`): mirror_x swaps left and right,
+/// (as transforms.py's `transformed_side` did): mirror_x swaps left and right,
 /// mirror_y top and bottom, and half_turn both. None for a transform that
 /// graph.proto doesn't name, which the graph's decoding refuses first.
 pub fn transformed_side(side: Side, transform: Transform) -> Option<Side> {

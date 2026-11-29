@@ -66,7 +66,7 @@ impl Way {
         }
     }
 
-    /// Its image under `kind` (transforms.py's `transformed`): a mirror
+    /// Its image under `kind` (as transforms.py's `transformed` was): a mirror
     /// across x turns right and left about, one across y up and down, and a
     /// half turn both.
     pub fn under(self, kind: Transform) -> Way {
@@ -123,8 +123,8 @@ impl Edge {
         }
     }
 
-    /// The edge that it becomes under `kind` (transforms.py's
-    /// `transformed_side`).
+    /// The edge that it becomes under `kind` (as transforms.py's
+    /// `transformed_side` did).
     pub fn under(self, kind: Transform) -> Edge {
         let way = match self {
             Edge::Top => Way::Up,

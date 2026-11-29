@@ -1458,8 +1458,8 @@ abut("top", "bottom")
 routing places that edge (a diagram's wire reaches it), so a cell names the
 sides where it meets its neighbours.
 
-It then keeps every shape its margin from those edges (`abutment.margins`): half
-its layer's spacing, or, for a shape that needs more space around it (wide
+It then keeps every shape its margin from those edges (the crate `margins`):
+half its layer's spacing, or, for a shape that needs more space around it (wide
 metal, a MIM capacitor's bottom plate), what it needs less the half that a
 neighbour's narrow shape keeps. So two such cells keep the rules' spacing across
 them, but for the shapes that are to meet a neighbour's: a wire that the routing

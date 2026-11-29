@@ -4,7 +4,7 @@
 // place in the diagram of each name in it and, of a room and of a gap, the
 // diagram's statement that would state it (stick_format.md, "Stating a
 // choice"). Each drawing writes its own as text beside its cell
-// (ledare/layout/stick/diagram_choices.py), the block's own layout's
+// (ledare/layout/draw/choices.rs), the block's own layout's
 // `name_<pdk>_choices.txtpb` and each subcell's in its level's directory,
 // which `name_<pdk>_choices` gathers; the draw report holds those of its
 // draw (`DrawReport.choices`). It writes nothing back: a designer who pins

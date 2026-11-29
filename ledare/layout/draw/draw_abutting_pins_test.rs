@@ -499,6 +499,154 @@ fn finish_refuses_a_shape_at_an_abutting_edge() {
     finish_ok(&mut free, &mut free_inputs, "abut_nwell_free");
 }
 
+/// A shape of the test's, `layer` at `rect` of `net`, drawn by the block.
+fn metal(layer: &str, rect: Rect, net: &str) -> Shape {
+    Shape {
+        layer: layer.into(),
+        rect: rect_msg(rect),
+        net: net.into(),
+        source: ShapeSource::BLOCK.into(),
+        ..Default::default()
+    }
+}
+
+/// A pin of the test's, `layer` at `rect` of `net`.
+fn pin(layer: &str, rect: Rect, net: &str) -> cell_rust_proto::ledare::Pin {
+    cell_rust_proto::ledare::Pin {
+        net: net.into(),
+        layer: layer.into(),
+        rect: rect_msg(rect),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn only_an_edges_own_shapes_reach_it_and_others_keep_their_margin() {
+    // abutting_pins_test.py's `test_only_an_edges_own_wires_may_reach_it`,
+    // on the drawn cell abutting at every side: m3, which keeps 155 nm
+    // (half the 310 nm that the layout draws two nets' metal at), at the
+    // cell's top and bottom edges, ina's pins joined at the top, outa's at
+    // the bottom (`DEFAULT_EDGES`). Each case is apart from the others and
+    // from the cell's own pins of ina and inb, and the refusal names each
+    // shape that comes too near its edge, and no other, as `finish` lists
+    // every problem.
+    let (mut drawing, mut inputs) = drawn(
+        "GF180MCUD",
+        "SUPPLIES_RAILS",
+        ALL_SIDES,
+        &[],
+        "abut_own_shapes",
+    );
+    let b = cell_bbox(&drawing);
+    let pins: Vec<Rect> = drawing
+        .cell
+        .pins
+        .iter()
+        .map(|p| rect_of(p.rect.as_option()))
+        .collect();
+    // Places along an edge, 500 nm apart, that no pin of the cell's at that
+    // edge stands within 100 nm of, past a shape's 100 nm widening.
+    let free = |at_edge: &dyn Fn(&Rect) -> bool| -> Vec<i64> {
+        (0..)
+            .map(|k| b.x0 + 200 + 500 * k)
+            .take_while(|x| x + 380 <= b.x1)
+            .filter(|x| {
+                pins.iter()
+                    .filter(|r| at_edge(r))
+                    .all(|r| r.x1 + 200 <= *x || x + 380 <= r.x0)
+            })
+            .collect()
+    };
+    let free_top = free(&|r| r.y1 == b.y1);
+    let free_bottom = free(&|r| r.y0 == b.y0);
+    assert!(
+        free_top.len() >= 7,
+        "room along the top of {b:?}: {free_top:?}"
+    );
+    assert!(
+        free_bottom.len() >= 2,
+        "room along the bottom of {b:?}: {free_bottom:?}"
+    );
+    let top = |x: i64, short: i64| Rect::new(x, b.y1 - 1000, x + 280, b.y1 - short);
+    let bottom = |x: i64| Rect::new(x, b.y0, x + 280, b.y0 + 1000);
+    let mut add = |shape: Rect, net: &str, pinned: Option<(Rect, &str)>| {
+        drawing.cell.shapes.push(metal("m3", shape, net));
+        if let Some((rect, port)) = pinned {
+            drawing.cell.pins.push(pin("m3", rect, port));
+        }
+        shape
+    };
+    // Its port's pin at the edge where the schematic joins it lets it reach.
+    let own = add(
+        top(free_top[0], 0),
+        "ina",
+        Some((top(free_top[0], 0), "ina")),
+    );
+    // Not at another edge: outa is joined at the bottom.
+    let elsewhere = add(
+        top(free_top[1], 0),
+        "outa",
+        Some((top(free_top[1], 0), "outa")),
+    );
+    // Nor a wider shape there, 100 nm past its pin's left end.
+    let pinned = top(free_top[2], 0);
+    let wider = Rect::new(pinned.x0 - 100, pinned.y0, pinned.x1, pinned.y1);
+    let wider = add(wider, "ina", Some((pinned, "ina")));
+    // Nor another net's on its pin.
+    let other = add(
+        top(free_top[3], 0),
+        "zz",
+        Some((top(free_top[3], 0), "ina")),
+    );
+    // A pin that stops short of the edge, by 10 nm, lets nothing reach it.
+    let short = add(
+        top(free_top[4], 10),
+        "ina",
+        Some((top(free_top[4], 10), "ina")),
+    );
+    // A port's pin at its own edge, the bottom, and ina's at the bottom, not
+    // its own.
+    let at_own = add(
+        bottom(free_bottom[0]),
+        "outa",
+        Some((bottom(free_bottom[0]), "outa")),
+    );
+    let not_own = add(
+        bottom(free_bottom[1]),
+        "ina",
+        Some((bottom(free_bottom[1]), "ina")),
+    );
+    // 155 nm away is far enough; a grid step less isn't.
+    let away = add(top(free_top[5], 155), "zz", None);
+    let near = add(top(free_top[6], 150), "zz", None);
+    let refusal = finish_refused(&mut drawing, &mut inputs, "abut_own_shapes");
+    let named = |rect: Rect, net: &str| refusal.contains(&format!("m3 {rect}, {net} is "));
+    let line = |rect: Rect, net: &str, nm: i64, edge: &str| {
+        format!(
+            "m3 {rect}, {net} is {} um from the cell's {edge} edge, where the cell abuts its \
+             neighbours (Layout.abut): it keeps 0.155 um",
+            fmt_um(nm)
+        )
+    };
+    for (rect, net, nm, edge) in [
+        (elsewhere, "outa", 0, "top"),
+        (wider, "ina", 0, "top"),
+        (other, "zz", 0, "top"),
+        (short, "ina", 10, "top"),
+        (not_own, "ina", 0, "bottom"),
+        (near, "zz", 150, "top"),
+    ] {
+        let expected = line(rect, net, nm, edge);
+        assert!(
+            refusal.contains(&expected),
+            "expected {expected:?} in {refusal:?}"
+        );
+    }
+    for (rect, net) in [(own, "ina"), (at_own, "outa"), (away, "zz")] {
+        assert!(!named(rect, net), "{rect} of {net} named in {refusal:?}");
+    }
+}
+
 #[test]
 fn a_cell_that_doesnt_abut_isnt_checked() {
     let (mut drawing, mut inputs) = drawn(

@@ -181,8 +181,9 @@ rust_test(
 # The routing IR's own small methods that the lowering's crates read: a
 # segment's direction (`horizontal`), and those copied as
 # proposals/done/lowering_in_rust.md's Decided 03 allows (orders.py's
-# `SpatialOrder.axis`, `edges` and `labelled`, transforms.py's
-# `transformed_side`), the crate `routing_ir`, of its own so that any of the
+# `SpatialOrder.axis` and `edges`, and orders.py's `labelled` and
+# transforms.py's `transformed_side` as they were), the crate `routing_ir`,
+# of its own so that any of the
 # lowering's crates may read them.
 rust_library(
     name = "routing_ir_rust",

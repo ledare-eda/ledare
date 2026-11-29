@@ -760,8 +760,8 @@ fn intended(
 }
 
 /// The dummies that the cells of `cells` report, by module, as
-/// reported_dummies.py's `of_library` gives them: of cells of one name, the
-/// last's, at the first's place.
+/// reported_dummies.py's `of_library` gave them: of cells of one name,
+/// the last's dummies.
 #[must_use]
 pub fn reported_dummies(cells: &cell_rust_proto::ledare::Library) -> HashMap<String, Vec<Device>> {
     let mut found: BTreeMap<usize, (String, Vec<Device>)> = BTreeMap::new();

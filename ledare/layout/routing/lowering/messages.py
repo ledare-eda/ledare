@@ -490,7 +490,7 @@ def choices_message(choices: Choices) -> lowering_pb2.Choices:
     each side's relation as an order's statement numbers it, and each gap's
     statement as the rows' message holds one. A drawing's result holds it
     (`Result.choices`), and a stick diagram's report of its choices each
-    record of it (ledare/layout/stick/diagram_choices.py)."""
+    record of it (draw/choices.rs)."""
     return lowering_pb2.Choices(
         rooms=[
             lowering_pb2.RoomTaken(

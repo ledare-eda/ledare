@@ -638,7 +638,7 @@ fn cut_layers<'t>(tech: &'t Tech, layer: &str) -> Vec<&'t str> {
         .collect()
 }
 
-/// `rect`'s extent along an edge on `side` (abutment.py's `_along`).
+/// `rect`'s extent along an edge on `side` (as abutment.py's `_along` was).
 fn along(rect: &Rect, side: Side) -> (i64, i64) {
     match side {
         Side::Top | Side::Bottom => (rect.x0, rect.x1),
@@ -648,8 +648,8 @@ fn along(rect: &Rect, side: Side) -> (i64, i64) {
 
 /// Whether `shape` comes closer to a side where the cell abuts its
 /// neighbours than its margin, but for a shape that an allowed shape of
-/// its layer and net that reaches that side lets reach it: abutment.py's
-/// `crowded` of the one shape, whose answer G13 reads as true or false.
+/// its layer and net that reaches that side lets reach it: the abutment
+/// check of the one shape, whose answer G13 reads as true or false.
 fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>) -> Result<bool, Failure> {
     let kept = margins::margins(
         tech,

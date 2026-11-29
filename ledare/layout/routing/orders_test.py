@@ -1,39 +1,55 @@
-"""Spatial orders as a list gives them: their items copied, their axis and
-edges, and their names and labels. How the lowering composes their
-constraints is the crate `constraints`' tests'."""
+"""Spatial orders: their axis and edges, and their labels, which no
+equality reads. How the lowering composes their constraints is the crate
+`constraints`' tests'."""
 
 import unittest
-from collections.abc import Callable
-from typing import cast
 
-from ledare.layout.routing.graph import Graph, Spacing, Width
-from ledare.layout.routing.orders import (
-    SpatialOrder,
-    bottom_to_top,
-    left_to_right,
-    top_to_bottom,
-)
+from ledare.layout.routing.graph import Spacing, Width
+from ledare.layout.routing.orders import SpatialOrder
 
 
 class OrdersTest(unittest.TestCase):
-    def test_a_list_is_copied_and_gives_its_direction(self) -> None:
-        items = ["C", "B", "A"]
-        order = top_to_bottom(items)
-        items.reverse()
+    def test_an_order_gives_its_axis_and_its_edges_upwards(self) -> None:
+        order = SpatialOrder("top_to_bottom", ("C", "B", "A"))
         self.assertEqual(order.axis, "y")
         self.assertEqual(order.edges(), (("A", "B"), ("B", "C")))
-        self.assertEqual(bottom_to_top(items).edges(), order.edges())
-        self.assertEqual(left_to_right(["A", "B"]).axis, "x")
+        upwards = SpatialOrder("bottom_to_top", ("A", "B", "C"))
+        self.assertEqual(upwards.edges(), order.edges())
+        self.assertEqual(SpatialOrder("left_to_right", ("A", "B")).axis, "x")
 
-    def test_an_order_is_named_by_its_label_else_by_its_name(self) -> None:
-        # The lowering's reasons quote a client's label as it is; without
-        # one, ``order <name>``, whatever the name, and a nameless order by
-        # its index among the graph's.
-        labelled = SpatialOrder("left_to_right", ("a", "b"), "order.a.b", label="x")
-        self.assertEqual(labelled.labelled(3), "x")
-        named = SpatialOrder("left_to_right", ("a", "b"), "order.a.b")
-        self.assertEqual(named.labelled(3), "order order.a.b")
-        self.assertEqual(left_to_right(["a", "b"]).labelled(3), "orders[3]")
+    def test_a_label_shows_in_a_repr_only_where_it_is_set(self) -> None:
+        # Each repr leaves an empty label out and keeps one that its client
+        # sets, as `without_empty_label` writes it.
+        for item, plain in (
+            (
+                SpatialOrder("left_to_right", ("a", "b")),
+                "SpatialOrder(direction='left_to_right', items=('a', 'b'), name='', "
+                "layers=(), own=False)",
+            ),
+            (
+                Spacing("s", ("a",), ("b",), 2),
+                "Spacing(name='s', a=('a',), b=('b',), times=2)",
+            ),
+            (
+                Width("w", ("a",), 1000),
+                "Width(name='w', nets=('a',), nm=1000, layers=())",
+            ),
+        ):
+            with self.subTest(item=plain):
+                self.assertEqual(repr(item), plain)
+        self.assertEqual(
+            repr(SpatialOrder("left_to_right", ("a", "b"), "o", label="order o")),
+            "SpatialOrder(direction='left_to_right', items=('a', 'b'), name='o', "
+            "layers=(), own=False, label='order o')",
+        )
+        self.assertEqual(
+            repr(Spacing("s", ("a",), ("b",), 2, "spacing s")),
+            "Spacing(name='s', a=('a',), b=('b',), times=2, label='spacing s')",
+        )
+        self.assertEqual(
+            repr(Width("w", ("a",), 1000, label="width w")),
+            "Width(name='w', nets=('a',), nm=1000, layers=(), label='width w')",
+        )
 
     def test_a_label_takes_no_part_in_an_items_equality(self) -> None:
         # How a client writes an order, a spacing or a width, not what it
@@ -49,33 +65,6 @@ class OrdersTest(unittest.TestCase):
             with self.subTest(plain=plain):
                 self.assertEqual(plain, labelled)
                 self.assertEqual(len({plain, labelled}), 1)
-
-    def test_a_graphs_program_prints_a_label_only_where_it_is_set(self) -> None:
-        unset = Graph(
-            (),
-            (),
-            orders=(SpatialOrder("left_to_right", ("a", "b")),),
-            spacings=(Spacing("s", ("a",), ("b",), 2),),
-            widths=(Width("w", ("a",), 1000),),
-        )
-        self.assertNotIn("label", unset.python())
-        labelled = Graph(
-            (),
-            (),
-            orders=(SpatialOrder("left_to_right", ("a", "b"), "o", label="order o"),),
-            spacings=(Spacing("s", ("a",), ("b",), 2, label="spacing s"),),
-            widths=(Width("w", ("a",), 1000, label="width w"),),
-        )
-        for graph in (unset, labelled):
-            namespace: dict[str, object] = {}
-            exec(graph.python(), namespace)
-            built = cast(Callable[[], Graph], namespace["build"])()
-            self.assertEqual(built, graph)
-            # The labels, which the graph's equality doesn't compare.
-            self.assertEqual(
-                [x.label for x in (*built.orders, *built.spacings, *built.widths)],
-                [x.label for x in (*graph.orders, *graph.spacings, *graph.widths)],
-            )
 
 
 if __name__ == "__main__":

@@ -294,7 +294,7 @@ pub fn prepare_stated(
     }
 }
 
-/// An order of `items` from left to right (orders.py's `left_to_right`).
+/// An order of `items` from left to right (as orders.py's `left_to_right` was).
 pub fn left_to_right(items: &[&str]) -> graph::SpatialOrder {
     graph::SpatialOrder {
         direction: Order::LEFT_TO_RIGHT.into(),

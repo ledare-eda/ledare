@@ -1,8 +1,8 @@
-"""Tests the boundary rules (`abutment`) of a cell drawn to abut its
-neighbours, and that a stick diagram drawn through the Rust pipeline
+"""Tests that a stick diagram drawn through the Rust pipeline
 (`stick_declarations`, `place_rows`, `stick_expand`, `draw`) places stated pins
 where the block's parameters state them (`testdata/abutting_stated.stk`).
-The lowering and `finish` checks on the kept graphs live in
+The boundary rules of a cell drawn to abut its neighbours, the lowering's and
+`finish`'s checks on the kept graphs, live in
 `//ledare/layout/draw:draw_abutting_pins_test`."""
 
 from __future__ import annotations
@@ -15,16 +15,14 @@ from pathlib import Path
 
 from google.protobuf.message import Message
 
-from ledare.layout import abutment, cell_pb2, placed_rows_testing
-from ledare.layout.cell import Cell, Pin, Shape, from_library
+from ledare.layout import cell_pb2, placed_rows_testing
+from ledare.layout.cell import Cell, Pin, from_library
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
-from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Block, Edge
+from ledare.schematic.schematic import Block
 from ledare.units_pb2 import Length
 
 _STICK_EXPAND = "_main/ledare/layout/stick/expansion/stick_expand"
@@ -130,88 +128,6 @@ def _draw_stated(block: Block, parameters: Message, pdk: pdks.Pdk) -> Cell:
 
 def _pins(cell: Cell, net: str) -> Sequence[Pin]:
     return [p for p in cell.pins if p.net == net]
-
-
-class AbutmentTest(unittest.TestCase):
-    def test_only_an_edges_own_wires_may_reach_it(self) -> None:
-        tech = Tech(pdks.load("gf180mcuD"))
-        box = Rect(0, 0, 10000, 10000)
-        pin = Shape("m3", Rect(4000, 9000, 4280, 10000), "a")
-        allowed: dict[Edge, list[Shape]] = {"top": [pin]}
-        self.assertEqual(abutment.crowded(tech, [pin], box, ("top",), allowed), [])
-        # Not at another edge; nor a wider shape there, nor another net's.
-        self.assertEqual(
-            len(abutment.crowded(tech, [pin], box, ("top",), {"bottom": [pin]})), 1
-        )
-        wider = Shape("m3", Rect(3900, 9000, 4280, 10000), "a")
-        self.assertEqual(
-            len(abutment.crowded(tech, [wider], box, ("top",), allowed)), 1
-        )
-        other = Shape("m3", Rect(4000, 9000, 4280, 10000), "b")
-        self.assertEqual(
-            len(abutment.crowded(tech, [other], box, ("top",), allowed)), 1
-        )
-        # An allowed shape that stops short of the edge allows nothing.
-        short = Shape("m3", Rect(4000, 9000, 4280, 9990), "a")
-        self.assertEqual(
-            len(abutment.crowded(tech, [short], box, ("top",), {"top": [short]})), 1
-        )
-        # A port's pins may reach its own edge, not another.
-        pins = [Pin("a", "m3", Rect(4000, 0, 4280, 1000))]
-        at_bottom = abutment.edge_shapes([], pins, {"a": "top"})
-        self.assertEqual(at_bottom["bottom"], [])
-        shape = Shape("m3", pins[0].rect, "a")
-        self.assertEqual(
-            len(abutment.crowded(tech, [shape], box, ("bottom",), at_bottom)), 1
-        )
-        at_own = abutment.edge_shapes([], pins, {"a": "bottom"})
-        self.assertEqual(abutment.crowded(tech, [shape], box, ("bottom",), at_own), [])
-        # Half the space that the layout draws two nets' metal at
-        # (`Tech.drawn_space`, 0.31 um on m3) away is far enough; a grid
-        # step less isn't.
-        [keep] = abutment.margins(tech, [other])
-        self.assertEqual(keep, 155)
-        away = Shape("m3", Rect(4000, 9000, 4280, 10000 - keep), "b")
-        self.assertEqual(abutment.crowded(tech, [away], box, ("top",), {}), [])
-        near = Shape("m3", Rect(4000, 9000, 4280, 10000 - keep + 5), "b")
-        self.assertEqual(len(abutment.crowded(tech, [near], box, ("top",), {})), 1)
-
-    def test_a_shape_that_needs_more_space_keeps_more(self) -> None:
-        # A narrow shape keeps half its layer's spacing from the edge, the
-        # space that the layout draws two nets' metal at, so a shape that
-        # needs more space around it keeps the rest: wide metal (gf180mcuD
-        # M1.2b, sky130A met3.3d), and a MIM capacitor's bottom plate (its
-        # capacitor rules' space).
-        cases = (
-            ("gf180mcuD", "m1", 255, 300),
-            ("sky130A", "m3", 300, 400),
-        )
-        for name, layer, space, wide in cases:
-            with self.subTest(pdk=name):
-                tech = Tech(pdks.load(name))
-                narrow = Shape(layer, Rect(19000, 0, 20000, 20000), "a")
-                broad = Shape(layer, Rect(0, 0, 20000, 20000), "a")
-                half = tech.snap_up(-(-space // 2))
-                self.assertEqual(
-                    abutment.margins(tech, [narrow, broad]), [half, wide - half]
-                )
-                box = Rect(-5000, -5000, 20000 + half, 25000)
-                self.assertEqual(
-                    abutment.crowded(tech, [narrow], box, ("right",), {}), []
-                )
-                self.assertEqual(
-                    len(abutment.crowded(tech, [broad], box, ("right",), {})), 1
-                )
-        tech = Tech(pdks.load("sky130A"))
-        [rules] = tech.rules.capacitors
-        bottom = Shape(rules.bottom, Rect(0, 0, 2000, 2000), "b")
-        plate = Shape(rules.plate, Rect(140, 140, 1860, 1860), "t")
-        half = tech.snap_up(-(-tech.space(rules.bottom) // 2))
-        self.assertEqual(
-            abutment.margins(tech, [bottom, plate])[0], rules.space_nm - half
-        )
-        # Alone, with no plate over it, the same metal is a narrow shape.
-        self.assertEqual(abutment.margins(tech, [bottom]), [half])
 
 
 class StatedPinsTest(unittest.TestCase):

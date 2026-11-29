@@ -1,8 +1,8 @@
 //! Checks of a cell's pins, made from the drawn cell: that each port's pins
 //! reach the edge where its schematic says that a parent joins it
 //! (`unreached`), and that they stand along it where the layout states
-//! (`misplaced`, `Layout.pins_at`), which pinning.py calls through
-//! ledare.layout._core for `Layout.finish` (proposals/done/layout_in_rust.md,
+//! (`misplaced`, `Layout.pins_at`), which the drawing program's `finish`
+//! calls (draw/finishing_checks.rs; proposals/done/layout_in_rust.md,
 //! step 3; decisions/layout_library.md, "`finish` checks the pins from the
 //! drawn cell.").
 //!
@@ -11,7 +11,7 @@
 //! it the pin stands is technique, which the block's parameters may state.
 //! Both are checked from the cell's pins, given as each one's net and
 //! rectangle, not from the code that drew them, so that they hold whoever
-//! chose the technique. The words are pinning.py's, lengths in um as
+//! chose the technique. The words are those pinning.py wrote, lengths in um as
 //! Python's `/` and its format "g" write them (`python_format`).
 
 use geometry::{Rect, Side};

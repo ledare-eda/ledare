@@ -47,8 +47,8 @@ package_group(
 )
 
 # The checks of a cell's pins against the edges where its schematic joins
-# its ports and the places that the layout states, of pinning.py, which
-# `Layout.finish` runs on every cell (decisions/layout_library.md,
+# its ports and the places that the layout states, which the drawing
+# program's `finish` runs on every cell (decisions/layout_library.md,
 # "`finish` checks the pins from the drawn cell.").
 rust_library(
     name = "pinning_rust",
@@ -63,7 +63,8 @@ rust_library(
     ],
 )
 
-# Each rule broken and kept, and an edge of no side, in pinning.py's words;
+# Each rule broken and kept, and an edge of no side, in the words that
+# pinning.py wrote;
 # centres past 64 bits. pinning_test.py tests the checks through `finish`.
 rust_test(
     name = "pinning_rust_test",

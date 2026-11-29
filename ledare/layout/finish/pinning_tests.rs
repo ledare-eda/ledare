@@ -1,6 +1,6 @@
 //! The checks of pins on a cell 10 um by 20 um, each answer the words that
 //! pinning.py gave on the same pins before its port; pinning_test.py tests
-//! them through `Layout.finish` on drawn cells.
+//! them through `finish` on drawn cells.
 
 use super::*;
 
@@ -46,6 +46,26 @@ fn a_port_short_of_its_edge_is_reported_by_its_name() {
              says that a parent joins it: they reach y = 0.001 um at least",
         ]
     );
+}
+
+#[test]
+fn a_port_short_of_its_left_or_right_edge_is_reported_by_its_name() {
+    let pins = [
+        ("a", r(500, 1000, 10000, 1300)),
+        ("y", r(0, 3000, 9000, 3300)),
+        ("y", r(2000, 5000, 8500, 5300)),
+    ];
+    assert_eq!(
+        unreached(&pins, &BOX, &[("a", "left"), ("y", "right")]),
+        [
+            "port a's pins don't reach the cell's left edge, at x = 0 um, where the schematic \
+             says that a parent joins it: they reach x = 0.5 um at least",
+            "port y's pins don't reach the cell's right edge, at x = 10 um, where the schematic \
+             says that a parent joins it: they reach x = 9 um at most",
+        ]
+    );
+    // Each reaches the other side.
+    assert!(unreached(&pins, &BOX, &[("a", "right"), ("y", "left")]).is_empty());
 }
 
 #[test]

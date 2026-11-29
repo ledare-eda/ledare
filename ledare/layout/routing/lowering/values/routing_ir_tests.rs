@@ -1,5 +1,5 @@
 //! The routing IR's methods, held to recorded answers that their originals
-//! in graph.py, orders.py and transforms.py give too, so that an answer
+//! in graph.py, orders.py and transforms.py gave too, so that an answer
 //! that moves parts a copy from its original: a segment's horizontality by
 //! each direction; an order's axis, edges and label by each direction, of
 //! no item, one and three, with and without a name and a label; each side

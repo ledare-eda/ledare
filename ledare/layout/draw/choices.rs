@@ -90,7 +90,7 @@ fn decoded(text: &[u8], start: usize, end: usize) -> Result<String, Undecoded> {
 }
 
 /// The line and the column, each from 1, the column in characters, of the
-/// byte `offset` in `text`, as a diagnostic names a place (`_line_column`):
+/// byte `offset` in `text`, as a diagnostic names a place (as Python's `_line_column` did):
 /// refused where the line's text before it doesn't decode.
 pub(crate) fn line_column(text: &[u8], offset: usize) -> Result<(u32, u32), Undecoded> {
     let offset = offset.min(text.len());

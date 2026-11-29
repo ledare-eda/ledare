@@ -83,15 +83,13 @@ buffa_rust_library(
     deps = ["//ledare/layout/routing/lowering:lowering_rust_proto"],
 )
 
-# The report of them, of the lowering's records and the expansion's places
-# (diagram_choices.py).
+# The report's words and its file's text (diagram_choices.py), which the
+# drawing program writes (draw/choices.rs).
 py_library(
     name = "diagram_choices",
     srcs = ["diagram_choices.py"],
     deps = [
         ":choices_py_pb2",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//tools/python:protobuf",
     ],
 )
