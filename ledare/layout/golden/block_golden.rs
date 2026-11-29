@@ -1,13 +1,13 @@
 //! A block's own golden test, `<block>_layout_golden` (ledare.bzl's
-//! `_block_golden_test`), as block_golden.py's `--drawing` half ran it
-//! through golden.py: the Drawing, the cells and the circuit that the
+//! `_block_golden_test`), as block_golden.py's `--drawing` half once ran
+//! it: the Drawing, the cells and the circuit that the
 //! block's layout action wrote on each process, read, held to each other,
 //! their fingers recognised (tree_fingers.rs), and compared with the golden
 //! file, or written into it with `--update` (the crate `golden`). It draws
 //! nothing. And the runner of the size variants' golden tests
 //! (`layout_golden_test`), whose drawing half, block_golden.py, draws each
 //! entry in its process, recognises its fingers and hands what it drew over
-//! (`--entries`, drawn_entries.proto), as golden.py's `run` took it.
+//! (`--entries`, drawn_entries.proto), which it compares alike.
 //!
 //!     block_golden --drawing=<pdk>=<rlocation> --cells=<pdk>=<rlocation>
 //!                  --circuit=<pdk>=<rlocation> ...
@@ -612,10 +612,11 @@ fn rect_corners(rect: Option<&cell_rust_proto::ledare::Rect>) -> (i64, i64, i64,
     (r.x0, r.y0, r.x1, r.y1)
 }
 
-/// `cell`, a cell's message, in golden.py's canonical form (`_canonical`):
-/// whole, its repeated fields whose order means nothing sorted, each by its
-/// key (`_SORTED`), a subcell scope's records by their bytes
-/// (`_SCOPE_SORTED`), and its shapes without their sources.
+/// `cell`, a cell's message, in the canonical form that the drawing
+/// program writes (draw/finishing_files.rs's `canonical`): whole, its
+/// repeated fields whose order means nothing sorted, each by its key, a
+/// subcell scope's records by their bytes, and its shapes without their
+/// sources.
 fn canonical(mut cell: Cell) -> Cell {
     fn bytes<M: Message>(message: &M) -> Vec<u8> {
         message.encode_to_vec()
@@ -918,7 +919,7 @@ fn test(
 }
 
 /// Where the test writes and reads, from the environment that `variable`
-/// gives, each as golden.py reads it, empty as unset.
+/// gives, each as Python's tests read it, empty as unset.
 fn place(variable: &dyn Fn(&str) -> Option<String>) -> Place {
     let set = |name: &str| variable(name).filter(|v| !v.is_empty());
     Place {
@@ -929,7 +930,7 @@ fn place(variable: &dyn Fn(&str) -> Option<String>) -> Place {
 }
 
 /// The text of the golden file at `rlocation` in the runfiles (`runfile`),
-/// as golden.py reads it; none where no golden file is given.
+/// as Python's `Path.read_text` reads it; none where no golden file is given.
 fn golden_text(
     rlocation: &str,
     runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,

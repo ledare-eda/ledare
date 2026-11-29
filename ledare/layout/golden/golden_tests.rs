@@ -1,8 +1,8 @@
 // Tests of the crate `golden`: an entry's facts and hashes, whole and in
 // their parts; the golden file's text and its reading, and the reading's
 // refusals in Python's words; how two files' entries differ; a test's run,
-// its files and its words; and a Drawing written for a diff, as golden.py
-// gives each.
+// its files and its words; and a Drawing written for a diff, each in the
+// words that golden.py gave, which golden.rs keeps.
 
 use super::*;
 use cell_rust_proto::ledare::{Cell, Pin, Placement, Rect, Shape};
@@ -250,7 +250,7 @@ fn a_golden_file_has_its_header_and_its_entries_a_line_each() {
 }
 
 #[test]
-fn a_golden_file_is_read_in_the_forms_that_golden_py_writes() {
+fn a_golden_file_is_read_in_the_forms_that_it_is_written_in() {
     let new = golden(&drawn("gf180mcuD", drawing()));
     let failed = golden(&failing(
         "e",
@@ -262,7 +262,7 @@ fn a_golden_file_is_read_in_the_forms_that_golden_py_writes() {
     );
     assert_eq!(parse(&written).unwrap(), [new, failed]);
     // Its entries across lines, as a formatter leaves them, between
-    // comments; a field left out, as older versions of golden.py did.
+    // comments; a field left out, as older golden files hold it.
     let spread = "# a\nentries {\n  name: \"a\"  # b\n  drawn {\n    shapes: 1\n    bbox { x0: -0.0 y1: \
                   1e-05 }\n  }\n}\nentries { name: \"b\" error: \"\" }\n";
     let read = parse(spread).unwrap();
@@ -283,10 +283,10 @@ fn a_golden_file_is_read_in_the_forms_that_golden_py_writes() {
 }
 
 #[test]
-fn a_form_that_golden_py_doesnt_write_is_refused_by_name() {
+fn a_form_that_no_golden_file_holds_is_refused_by_name() {
     let refused = |text: &str| parse(text).unwrap_err().0;
-    // Integers that Python reads, as 462 or another, or refuses: none is
-    // golden.py's.
+    // Integers that Python reads, as 462 or another, or refuses: no golden
+    // file holds one.
     for value in [
         "++462",
         "--462",
@@ -304,8 +304,8 @@ fn a_form_that_golden_py_doesnt_write_is_refused_by_name() {
         assert_eq!(
             refused(&text),
             format!(
-                "1:27 : '{text}': golden.py doesn't write the integer {value}: it writes one in \
-                 decimal, as Python's str does"
+                "1:27 : '{text}': a golden file doesn't hold the integer {value}: it holds one in \
+                 decimal, as Python's str writes it"
             )
         );
     }
@@ -318,13 +318,13 @@ fn a_form_that_golden_py_doesnt_write_is_refused_by_name() {
         assert_eq!(
             refused(&text),
             format!(
-                "1:30 : '{text}': golden.py doesn't write the float {value}: it writes one as \
-                 Python's repr does"
+                "1:30 : '{text}': a golden file doesn't hold the float {value}: it holds one as \
+                 Python's repr writes it"
             )
         );
     }
-    // Escapes and characters, each but as golden.py escapes it.
-    let every = "it escapes a tab, a line feed and a return as \\t, \\n and \\r, another \
+    // Escapes and characters, each but as `text` escapes it.
+    let every = "it holds a tab, a line feed and a return as \\t, \\n and \\r, another \
                  control character in three octal digits, and a quote, an apostrophe and a \
                  backslash after a backslash";
     for (name, why) in [
@@ -339,75 +339,75 @@ fn a_form_that_golden_py_doesnt_write_is_refused_by_name() {
         (r"\q", format!(r"the escape \q: {every}")),
         (
             r"\400",
-            "\\400 for '\u{100}': it writes it as \u{100}".to_string(),
+            "\\400 for '\u{100}': it holds it as \u{100}".to_string(),
         ),
-        (r"\101", r"\101 for 'A': it writes it as A".to_string()),
-        (r"\011", r"\011 for '\t': it writes it as \t".to_string()),
-        (r"\0", r"\0 for '\x00': it writes it as \000".to_string()),
-        ("a'b", r#""'" unescaped: it writes it as \'"#.to_string()),
-        ("a\tb", r"'\t' unescaped: it writes it as \t".to_string()),
+        (r"\101", r"\101 for 'A': it holds it as A".to_string()),
+        (r"\011", r"\011 for '\t': it holds it as \t".to_string()),
+        (r"\0", r"\0 for '\x00': it holds it as \000".to_string()),
+        ("a'b", r#""'" unescaped: it holds it as \'"#.to_string()),
+        ("a\tb", r"'\t' unescaped: it holds it as \t".to_string()),
     ] {
         let text = format!("entries {{ name: \"{name}\" }}");
         assert_eq!(
             refused(&text),
-            format!("1:17 : '{text}': golden.py doesn't write {why}"),
+            format!("1:17 : '{text}': a golden file doesn't hold {why}"),
             "{name}"
         );
     }
     let cases = [
         (
             "entries { name: \"abc\\\"",
-            "1:17 : 'entries { name: \"abc\\\"': golden.py doesn't write a backslash at a \
-             string's end: it writes a backslash as \\\\",
+            "1:17 : 'entries { name: \"abc\\\"': a golden file doesn't hold a backslash at a \
+             string's end: it holds a backslash as \\\\",
         ),
         (
             "entries { name: 'a' }",
-            "1:17 : 'entries { name: 'a' }': golden.py doesn't write the string 'a': it writes a \
+            "1:17 : 'entries { name: 'a' }': a golden file doesn't hold the string 'a': it holds a \
              string in double quotes",
         ),
         (
             "entries { name: \"a\" \"b\" }",
-            "1:21 : 'entries { name: \"a\" \"b\" }': golden.py doesn't write a string in parts, \
-             one after another: it writes a string in one pair of quotes",
+            "1:21 : 'entries { name: \"a\" \"b\" }': a golden file doesn't hold a string in parts, \
+             one after another: it holds a string in one pair of quotes",
         ),
         (
             "entries < name: \"a\" >",
-            "1:9 : 'entries < name: \"a\" >': golden.py doesn't write < after entries: it writes \
+            "1:9 : 'entries < name: \"a\" >': a golden file doesn't hold < after entries: it holds \
              a message's fields in braces",
         ),
         (
             "entries: [{ name: \"a\" }]",
-            "1:8 : 'entries: [{ name: \"a\" }]': golden.py doesn't write a colon after entries: \
-             it writes a message's fields after its name, in braces",
+            "1:8 : 'entries: [{ name: \"a\" }]': a golden file doesn't hold a colon after entries: \
+             it holds a message's fields after its name, in braces",
         ),
         (
             "entries { name: \"a\"; }",
-            "1:20 : 'entries { name: \"a\"; }': golden.py doesn't write ; after a field: it \
+            "1:20 : 'entries { name: \"a\"; }': a golden file doesn't hold ; after a field: it \
              parts fields by whitespace alone",
         ),
         (
             "entries { name: \"a\", }",
-            "1:20 : 'entries { name: \"a\", }': golden.py doesn't write , after a field: it \
+            "1:20 : 'entries { name: \"a\", }': a golden file doesn't hold , after a field: it \
              parts fields by whitespace alone",
         ),
         (
             "entries { [test]: 1 }",
-            "1:11 : 'entries { [test]: 1 }': golden.py doesn't write an extension's field, \
+            "1:11 : 'entries { [test]: 1 }': a golden file doesn't hold an extension's field, \
              [...]: golden.proto's messages have no extensions",
         ),
         (
             "entries { error: \"x\" name: \"a\" }",
-            "1:22 : golden.py doesn't write name after error: it writes ledare.Golden's fields \
+            "1:22 : a golden file doesn't hold name after error: it holds ledare.Golden's fields \
              in their order, each once",
         ),
         (
             "entries { name: \"\" name: \"a\" }",
-            "1:20 : golden.py doesn't write name after name: it writes ledare.Golden's fields in \
+            "1:20 : a golden file doesn't hold name after name: it holds ledare.Golden's fields in \
              their order, each once",
         ),
         (
             "entries { drawn { shapes: 1 sha256: \"s\" } }",
-            "1:29 : golden.py doesn't write sha256 after shapes: it writes ledare.Drawn's fields \
+            "1:29 : a golden file doesn't hold sha256 after shapes: it holds ledare.Drawn's fields \
              in their order, each once",
         ),
     ];
@@ -418,7 +418,7 @@ fn a_form_that_golden_py_doesnt_write_is_refused_by_name() {
 
 #[test]
 fn a_golden_file_that_python_refuses_is_refused_in_its_words() {
-    // Each as golden.py's `parse` refused it, by protobuf 6.33.4's
+    // Each as Python's reader of golden files refused it, by protobuf 6.33.4's
     // text_format: an error of the token read quotes its line, one of the
     // token before doesn't.
     let refused = |text: &str| parse(text).unwrap_err().0;
@@ -491,7 +491,7 @@ fn entry(name: &str, shapes: i32, sha: &str) -> Golden {
 }
 
 #[test]
-fn how_entries_differ_is_golden_pys_words() {
+fn how_entries_differ_is_worded() {
     let old = [entry("a", 3, "x"), entry("b", 3, "x"), entry("c", 3, "x")];
     assert!(differences(&old, &old).is_empty());
     let new = [entry("a", 4, "y"), entry("b", 3, "z"), entry("d", 3, "x")];
@@ -603,7 +603,7 @@ fn entries_are_equal_as_pythons_protobuf_compares_them() {
             }
         })
     };
-    // A float by its bits: -0.0 isn't 0.0, as golden.py found, in a golden
+    // A float by its bits: -0.0 isn't 0.0, as Python's protobuf finds, in a golden
     // file that holds it, read as Python reads it.
     let signed = boxed(&|b| b.y0 = Some(-0.0));
     let read = parse(&text(std::slice::from_ref(&signed), "//p:t")).unwrap();
@@ -921,7 +921,7 @@ fn a_dumped_drawing_has_each_flat_message_on_a_line() {
          3660 y1: 14480\n}\ndescription: \"rows\"\n"
     );
     // A cell drawn elsewhere: its name as it is, its GDS's bytes past ASCII
-    // in octal, as golden.py's `dumped` wrote them.
+    // in octal, as Python's printer writes them.
     let mut elsewhere = drawing();
     elsewhere.cells = vec![elsewhere.cells.swap_remove(1)];
     elsewhere.cells[0].name = "els\u{e9}".into();
@@ -960,7 +960,7 @@ fn parts_changed(base: &Drawing, change: &dyn Fn(&mut Drawing)) -> [bool; 3] {
     [0, 1, 2].map(|k| after[k] != before[k])
 }
 
-/// How `change` makes `base`'s entry differ, in golden.py's words.
+/// How `change` makes `base`'s entry differ, in the run's words.
 fn worded(base: &Drawing, change: &dyn Fn(&mut Drawing)) -> Vec<String> {
     let mut changed = base.clone();
     change(&mut changed);
@@ -1499,4 +1499,75 @@ fn a_dump_writes_the_drawn_entries_alone_and_never_two_to_a_file() {
         ))
     );
     assert!(!other.join("drawings").exists());
+}
+
+/// The bytes of `field` set, as a message holding it alone writes them: a
+/// number or a choice of 1, a text of "set", an empty message; one element
+/// of a repeated field.
+fn set_field(field: &buffa_descriptor::FieldDescriptor) -> Vec<u8> {
+    use buffa_descriptor::ScalarType;
+    let kind = match field.kind() {
+        FieldKind::Singular(kind) | FieldKind::List(kind) => kind,
+        FieldKind::Map { .. } => panic!("{} is a map, which cell.proto has none of", field.name()),
+    };
+    // (wire type, value)
+    let (wire, value): (u32, Vec<u8>) = match kind {
+        SingularKind::Scalar(ScalarType::Double | ScalarType::Fixed64 | ScalarType::Sfixed64) => {
+            (1, 1.5f64.to_bits().to_le_bytes().to_vec())
+        }
+        SingularKind::Scalar(ScalarType::Float | ScalarType::Fixed32 | ScalarType::Sfixed32) => {
+            (5, 1.5f32.to_bits().to_le_bytes().to_vec())
+        }
+        SingularKind::Scalar(ScalarType::String | ScalarType::Bytes) => (2, b"\x03set".to_vec()),
+        SingularKind::Message(_) => (2, vec![0]),
+        SingularKind::Scalar(_) | SingularKind::Enum(_) => (0, vec![1]),
+    };
+    let mut tag = (field.number() << 3) | wire;
+    let mut bytes = Vec::new();
+    while tag >= 0x80 {
+        bytes.push((tag & 0x7f) as u8 | 0x80);
+        tag >>= 7;
+    }
+    bytes.push(tag as u8);
+    bytes.extend(value);
+    bytes
+}
+
+#[test]
+fn every_field_of_a_geometry_changes_the_whole_hash_and_its_parts() {
+    // Each field of Geometry, as golden.proto's descriptors list them, so
+    // also one that a later version of cell.proto adds: set in the top
+    // cell, it changes the drawing's hash and the hashes of the parts that
+    // keep it, the other data's but of its shapes, its pins and its
+    // placements.
+    let pool = Arc::clone(&POOL);
+    let geometry = pool
+        .message_index("ledare.Geometry")
+        .expect("golden.proto's descriptors hold ledare.Geometry");
+    let base = drawing();
+    let fields = pool.message(geometry).fields();
+    assert!(fields.len() > 20, "{}", fields.len());
+    for field in fields {
+        let mut bytes = geometry_of(&mut base.clone(), 2).encode_to_vec();
+        bytes.extend(set_field(field));
+        let changed = Geometry::decode_from_slice(&bytes).expect("a geometry");
+        let parts = match field.name() {
+            "shapes" => [false, true, false],
+            "pins" => [true, false, false],
+            "placements" => [true, true, false],
+            _ => [false, false, true],
+        };
+        assert_eq!(
+            parts_changed(&base, &|d| *geometry_of(d, 2) = changed.clone()),
+            parts,
+            "{}",
+            field.name()
+        );
+    }
+    // A shape that G13's relaxation added as a strip, which GDS writes
+    // merged with its net's metal, draws its shapes otherwise.
+    assert_eq!(
+        parts_changed(&base, &|d| geometry_of(d, 0).shapes[1].relaxed_strip = true),
+        [false, true, false]
+    );
 }

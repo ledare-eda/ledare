@@ -1777,6 +1777,11 @@ fn a_childs_pin_ends_no_piece_in_its_parent() {
 /// pins for `a`, `y`, `vdd`, and `vss` so the GDS geometry matches the
 /// declared `ExternalGds.pins`.
 fn external_gds_chain_without_vss() -> (Drawing, Inputs) {
+    external_gds_chain_named("chain")
+}
+
+/// `external_gds_chain_without_vss`'s chain, its top module named `top`.
+fn external_gds_chain_named(top: &str) -> (Drawing, Inputs) {
     let tech = tech_of("GF180MCUD");
     let child_mod = inverter_module_named(&tech, "inverter_1um", 1, "MP", "MN", Vec::new());
     let gds_pin_rects = [
@@ -1827,7 +1832,7 @@ fn external_gds_chain_without_vss() -> (Drawing, Inputs) {
     let child_bytes = child_lib.encode_to_vec();
 
     let parent_mod = Module {
-        name: "chain".into(),
+        name: top.into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
         ports: vec![
             port_msg("a", port::Direction::INPUT, port::Role::SIGNAL),
@@ -1869,7 +1874,7 @@ fn external_gds_chain_without_vss() -> (Drawing, Inputs) {
         parameters: empty_parameters(),
         tech,
         package: Package {
-            top: "chain".into(),
+            top: top.into(),
             modules: vec![parent_mod, child_mod.clone()],
             ..Default::default()
         },
@@ -1918,6 +1923,28 @@ fn cells_drawn_elsewhere_stand_for_what_they_hold() {
     add_block(&mut drawing, "m4", vss, "vss");
     add_pin(&mut drawing, "vss", "m4", vss);
     finish_cell(&mut drawing, &mut inputs, "external_gds_chain");
+}
+
+#[test]
+fn the_drawings_cells_are_sorted_by_name() {
+    // The Drawing that the golden test hashes (`--drawing`): its cells by
+    // name, the top, `zeta`, after the cell that it places, `inverter_1um`.
+    let (mut drawing, mut inputs) = external_gds_chain_named("zeta");
+    let vss = Rect::new(3_000, 0, 3_500, 2_500);
+    add_block(&mut drawing, "m4", vss, "vss");
+    add_pin(&mut drawing, "vss", "m4", vss);
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert_eq!(checked.terminal, "freeze", "{:?}", checked.refusal);
+    let written = checked.written.expect("written files");
+    let (_, bytes) = written
+        .files
+        .iter()
+        .find(|(flag, _)| *flag == "--drawing")
+        .expect("--drawing output");
+    let drawn = golden_rust_proto::ledare::Drawing::decode_from_slice(bytes).expect("a Drawing");
+    let names: Vec<&str> = drawn.cells.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["inverter_1um", "zeta"]);
 }
 
 #[test]

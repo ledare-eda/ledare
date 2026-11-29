@@ -7268,7 +7268,7 @@ def _block_golden_test(name, block, prefix, processes, golden, size):
     the test recognises the fingers. The test is a Rust program's,
     //ledare/layout/golden:block_golden (block_golden.rs), which reads them
     as block_golden.py's `--drawing` half did, and takes its arguments and
-    golden.py's flags. So the test draws nothing, and needs neither the
+    the golden tests' flags. So the test draws nothing, and needs neither the
     block's code nor a PDK, nor Python. A rule, `name_arguments`, writes
     its arguments from the layouts' LedareLayoutInfo. It is tagged
     `layout_golden`, as `layout_golden_test` tags the others, for

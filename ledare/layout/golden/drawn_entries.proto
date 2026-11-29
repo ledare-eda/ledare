@@ -26,7 +26,7 @@ message DrawnEntry {
   oneof result {
     // What it drew, in its canonical form.
     Drawing drawing = 2;
-    // Why it couldn't be drawn, in golden.py's words (`failed`): the
+    // Why it couldn't be drawn, in block_golden.py's words (`failed`): the
     // error's class and text, a source's line left out.
     string error = 3;
   }

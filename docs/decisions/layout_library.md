@@ -3401,59 +3401,60 @@ the size variants of some blocks' layouts (framework_tests/golden) and the stick
 cases' layouts: see the next three decisions for what they pin, and what they
 don't) and put each in a canonical form (`Drawing` in `golden.proto`: the cells,
 sorted by name, each whole, with every field of its geometry, so that a field
-added to `Geometry` later is hashed with no change to `golden.py`, its shapes
-sorted by layer, net, rectangle and whether G13 added them (`relaxed_strip`,
-which GDS reads: it writes a net's metal on a layer merged into polygons where
-G13 added some) and without what drew them (`source`, checking metadata, which
-the checks read to attribute what they find and GDS hasn't), its placements by
-name, its pins, also those of a cell drawn elsewhere, by net, layer and
-rectangle, and the other repeated fields whose order means nothing, which
-`golden.py` names (the records and statements that the fill, the checks and the
-sign-off read, such as its tap rows and G13 outcomes), by their bytes; what was
-drawn of each device; the bounding box; and `describe()`). A textproto golden
-file in the test's package has an entry per line: the SHA-256 of the Drawing
-without its description, the numbers of shapes, pins and cells, the bounding box
-in um, and the SHA-256 of the description; or the error of an entry that can't
-be drawn. Supplementary hashes separate the pins, shapes and other drawing data,
-preserving the complete hash: each keeps cell names and hierarchy, placement
-transforms affect both pins and shapes, external GDS bytes affect shapes and its
-declared pins affect pins. The other hash retains bounding boxes, device counts,
-dummies and the geometry's other fields, so a pin-only change can be identified
-without overlooking other changes. Adding these hashes to an older baseline
-reports added metadata separately from a changed complete drawing hash. The
-description is hashed apart so that a change that rewords it changes only the
-description's hashes, and the others still show that nothing drawn changed; only
-an entry that `Layout.finish` fails would show another error, as `finish` puts
-the description below what is wrong, and none of the pinned errors is one of
-those. A cell's name is part of its Drawing, as it is of the GDS, and placements
-name the cells they place; a block's cells are named after the hash of their
-schematic's circuit (`ota_7694ef19bb9d`, as `Layout`'s errors name them too), so
-a change to a block's schematic, or to the circuit format, that draws the same
-shapes changes every entry of the block and of the blocks that place it, each as
-"the drawing differs, its facts don't", and its diff shows the schematic's
-change beside them. Nothing in a Drawing depends on the order in which it was
-drawn or on `PYTHONHASHSEED`, and nothing in it is a float; but the description
-prints columns' positions in um with Python's `%g`, which a port has to
-reproduce to match its hashes. What is hashed is the bytes that Python's
-protobuf writes for the Drawing with `deterministic=True`: each message's fields
-in the order of their numbers, a scalar that is 0 or empty left out and a
-message field written whenever it is set, even if empty. `golden.proto` says so
-where a port will read it, as protobuf doesn't promise those bytes across
-languages: a port writes them whatever its own protobuf library does. An error
-is pinned word for word, as its type's name and its message, with the numbers
-that some messages print with `%g` (such as how far the nearest tap row is): a
-port has to give the same errors, and a change that rewords one shows it as
-another error, both texts in the golden file's diff for its reviewer to read.
-But not its places in source files, which an edit above them moves: a Python
-file's line, and a schematic file's (`.schi`, `.schi.star`) line and column,
-with the file's line and the carets that its front end prints under them, are
-dropped, the file's name, the messages and their values kept, so that a refused
-variant's `require` stays one entry however its `.schi` file's lines move
-(block_golden.py, `failed`); the front ends' own fixtures pin the rendering with
-its places. *Rejected:* the places pinned too (an edit of a `.schi` file that
-moved its lines changed the golden of a block's size variants). A size variant's
-error is pinned without the listing of the rows that ends a placement's error, a
-line `Rows:` or `Rows of frame(...):` after a blank line and the rows to the end
+added to `Geometry` later is hashed with no change to the drawing program's
+`canonical` (draw/finishing_files.rs), its shapes sorted by layer, net,
+rectangle and whether G13 added them (`relaxed_strip`, which GDS reads: it
+writes a net's metal on a layer merged into polygons where G13 added some) and
+without what drew them (`source`, checking metadata, which the checks read to
+attribute what they find and GDS hasn't), its placements by name, its pins, also
+those of a cell drawn elsewhere, by net, layer and rectangle, and the other
+repeated fields whose order means nothing, which `canonical` names (the records
+and statements that the fill, the checks and the sign-off read, such as its tap
+rows and G13 outcomes), by their bytes; what was drawn of each device; the
+bounding box; and `describe()`). A textproto golden file in the test's package
+has an entry per line: the SHA-256 of the Drawing without its description, the
+numbers of shapes, pins and cells, the bounding box in um, and the SHA-256 of
+the description; or the error of an entry that can't be drawn. Supplementary
+hashes separate the pins, shapes and other drawing data, preserving the complete
+hash: each keeps cell names and hierarchy, placement transforms affect both pins
+and shapes, external GDS bytes affect shapes and its declared pins affect pins.
+The other hash retains bounding boxes, device counts, dummies and the geometry's
+other fields, so a pin-only change can be identified without overlooking other
+changes. Adding these hashes to an older baseline reports added metadata
+separately from a changed complete drawing hash. The description is hashed apart
+so that a change that rewords it changes only the description's hashes, and the
+others still show that nothing drawn changed; only an entry that `Layout.finish`
+fails would show another error, as `finish` puts the description below what is
+wrong, and none of the pinned errors is one of those. A cell's name is part of
+its Drawing, as it is of the GDS, and placements name the cells they place; a
+block's cells are named after the hash of their schematic's circuit
+(`ota_7694ef19bb9d`, as `Layout`'s errors name them too), so a change to a
+block's schematic, or to the circuit format, that draws the same shapes changes
+every entry of the block and of the blocks that place it, each as "the drawing
+differs, its facts don't", and its diff shows the schematic's change beside
+them. Nothing in a Drawing depends on the order in which it was drawn or on
+`PYTHONHASHSEED`, and nothing in it is a float; but the description prints
+columns' positions in um with Python's `%g`, which a port has to reproduce to
+match its hashes. What is hashed is the bytes that Python's protobuf writes for
+the Drawing with `deterministic=True`: each message's fields in the order of
+their numbers, a scalar that is 0 or empty left out and a message field written
+whenever it is set, even if empty. `golden.proto` says so where a port will read
+it, as protobuf doesn't promise those bytes across languages: a port writes them
+whatever its own protobuf library does. An error is pinned word for word, as its
+type's name and its message, with the numbers that some messages print with `%g`
+(such as how far the nearest tap row is): a port has to give the same errors,
+and a change that rewords one shows it as another error, both texts in the
+golden file's diff for its reviewer to read. But not its places in source files,
+which an edit above them moves: a Python file's line, and a schematic file's
+(`.schi`, `.schi.star`) line and column, with the file's line and the carets
+that its front end prints under them, are dropped, the file's name, the messages
+and their values kept, so that a refused variant's `require` stays one entry
+however its `.schi` file's lines move (block_golden.py, `failed`); the front
+ends' own fixtures pin the rendering with its places. *Rejected:* the places
+pinned too (an edit of a `.schi` file that moved its lines changed the golden of
+a block's size variants). A size variant's error is pinned without the listing
+of the rows that ends a placement's error, a line `Rows:` or
+`Rows of frame(...):` after a blank line and the rows to the end
 (block_golden.py, `without_listing`): every refused variant of a diagram on a
 PDK repeats it, so a change of its wording moved each with every hash the same.
 A blank line elsewhere, as between a script's `fail`'s paragraphs and its call,
@@ -3469,31 +3470,32 @@ its entry pins it, not shortened. The summary, also when updating, names the
 entries that drew before and now fail, so accepting new errors doesn't hide lost
 coverage; `--dump` writes each entry's Drawing with a shape, pin or placement
 per line, so that a diff of two runs shows each one that changed whole, with its
-layer and net. `layout/golden:golden_test`, `block_golden_test` and
-`golden:golden_update_test` test the machinery itself, so that a mistake in it
-doesn't first show when the golden files are needed. *Rejected:* hashing GDS
-bytes (they follow the order in which shapes were added, which a refactor may
-change without changing the layout, and say nothing of the fingers drawn or the
-rows' description); a cell's shapes, placements, pins and dummies alone, as the
-Drawing had them (a change to what the fill, the checks or the sign-off read of
-a cell, such as whether a stick diagram's cell is drawn top to bottom, passed
-every golden, and so would one to a field added later); sorting every repeated
-field of `Geometry`, also one added later (a field whose order means something
-would hide a change of its order, where one kept in its order at worst shows a
-refactor's reordering); checking in GDS files (binary diffs that say nothing, of
-megabytes); the drawings themselves as golden files (hundreds of thousands of
-lines to review, where a hash with facts says which layouts changed and `--dump`
-how); hashing only the shapes (a change to the fingers drawn or to the rows'
-description would pass); one hash of the drawing and its description (rewording
-the description would change the hash of every entry with rows, and the update
-would accept any shape that the same change moved); pinning only an error's type
-(a picture that fails for another reason, another net shorted or another rule
-broken, would pass); hashing an error's message apart, as the description is
-(the diff would show that an error changed, not what it says now; the
-description is hashed as every entry with rows has one, of many lines, where
-errors are few); the orders that a layout's lowerings took
-(`Layout.lowered_choices`), hashed apart as the routing pictures' completed
-orders were until they went with the pictures
+layer and net. The crate `golden`'s tests (golden_tests.rs), draw_finishing's of
+the canonical form (finishing_tests.rs), `block_golden_test`,
+`golden:block_golden_test` and `golden:golden_update_test` test the machinery
+itself, so that a mistake in it doesn't first show when the golden files are
+needed. *Rejected:* hashing GDS bytes (they follow the order in which shapes
+were added, which a refactor may change without changing the layout, and say
+nothing of the fingers drawn or the rows' description); a cell's shapes,
+placements, pins and dummies alone, as the Drawing had them (a change to what
+the fill, the checks or the sign-off read of a cell, such as whether a stick
+diagram's cell is drawn top to bottom, passed every golden, and so would one to
+a field added later); sorting every repeated field of `Geometry`, also one added
+later (a field whose order means something would hide a change of its order,
+where one kept in its order at worst shows a refactor's reordering); checking in
+GDS files (binary diffs that say nothing, of megabytes); the drawings themselves
+as golden files (hundreds of thousands of lines to review, where a hash with
+facts says which layouts changed and `--dump` how); hashing only the shapes (a
+change to the fingers drawn or to the rows' description would pass); one hash of
+the drawing and its description (rewording the description would change the hash
+of every entry with rows, and the update would accept any shape that the same
+change moved); pinning only an error's type (a picture that fails for another
+reason, another net shorted or another rule broken, would pass); hashing an
+error's message apart, as the description is (the diff would show that an error
+changed, not what it says now; the description is hashed as every entry with
+rows has one, of many lines, where errors are few); the orders that a layout's
+lowerings took (`Layout.lowered_choices`), hashed apart as the routing pictures'
+completed orders were until they went with the pictures
 (proposals/done/routing_pictures.md): the cell's geometry, which the drawing's
 hash pins, holds what the orders produce, so a hash of them would change every
 golden that a refactor of the solve's ties churns for no geometry that the hash
@@ -3556,38 +3558,40 @@ which the test draws it by (references.py), as the double tail's procedural
 layout's. Each test gets `@<its path in the runfiles>`, as the checks of a
 layout do, and `bazel run` adds `--update` after it: a block's own, the Rust
 program //ledare/layout/golden:block_golden (block_golden.rs), which reads what
-the layout actions wrote, hashes, writes and words as golden.py did through the
-crate `golden` (golden.rs), and takes golden.py's flags, so that golden_update
-runs it as any golden test; the others, a py_test of
-ledare/layout/block_golden.py, which draws in its process, as the block's code
-is Python, recognises each layout's fingers, and hands what it drew, each
+the layout actions wrote, hashes, writes and words them through the crate
+`golden` (golden.rs), as golden.py did, and takes the golden tests' flags
+(block_golden.py's `parser`), so that golden_update runs it as any golden test;
+the others, a py_test of ledare/layout/block_golden.py, which makes the size
+variants of the block's parameters, which are Python messages, draws each in its
+process through the drawing program, as the layout's drawer runs it
+(`Drawer.draw`), recognises each layout's fingers, and hands what it drew, each
 entry's Drawing or the error that kept it from being drawn, to that program
 (`--entries`, golden/drawn_entries.proto), which compares, writes, dumps and
 words them as for a block's own (proposals/layout_in_rust.md, step 12c). The
-error's words are block_golden.py's (`failed`, golden.py's before), which the
-Python makes of the Python error. What is chosen when BUILD files load stays
-there: the test's name, size, shards and tag, the golden file, which a glob
-finds, and the processes, whose PDKs' descriptors a test that draws depends on,
-and which must be the block's. A block's own golden test has a macro of its own
-(`_block_golden_test`, which `ledare_block` and `ledare_variant` call), and
-`layout_golden_test` makes the others, as they read different things: the
-block's own the files of layout actions that only the macros that make them
-name, and needs neither the block's code nor a PDK; the others the target's
-layout generator and parameters, with the code and the PDKs that draw them. One
-rule, `_golden_arguments`, writes both's arguments, in two modes, so that a
-test's arguments are still written in one place. golden.rs reads a golden file
-in the forms that golden.py wrote alone: each value as golden.py spelled it,
-each field in its order, where it may be absent, as older versions of golden.py
-left the description's and the parts' hashes out, and whitespace and comments as
-Python's reader takes them, as framework_tests' golden files, formatted across
-lines, hold them; it refuses another form by name, and one that Python refuses
-too in Python's words, and compares two entries as Python's protobuf does, a
-float by its bits, so that -0.0 isn't 0.0. block_golden.rs reads the layout
-action's three files as every Rust reader of the build's files does
-(pdks_and_tools.md), its two refusals named. *Rejected:* golden.rs reading every
-form that Python's text format reads (a port of protobuf's lenient reader, whose
-numbers and escapes a review found read otherwise, for forms that no golden file
-holds and golden.py didn't write); a block's own golden test left a py_test
+error's words are block_golden.py's (`failed`), which the Python makes of the
+Python error. What is chosen when BUILD files load stays there: the test's name,
+size, shards and tag, the golden file, which a glob finds, and the processes,
+whose PDKs' descriptors a test that draws depends on, and which must be the
+block's. A block's own golden test has a macro of its own (`_block_golden_test`,
+which `ledare_block` and `ledare_variant` call), and `layout_golden_test` makes
+the others, as they read different things: the block's own the files of layout
+actions that only the macros that make them name, and needs neither the block's
+code nor a PDK; the others the target's layout generator and parameters, with
+the code and the PDKs that draw them. One rule, `_golden_arguments`, writes
+both's arguments, in two modes, so that a test's arguments are still written in
+one place. golden.rs reads a golden file in the forms that its `text` writes
+alone, those that golden.py, which wrote the files first, wrote: each value as
+`text` spells it, each field in its order, where it may be absent, as older
+golden files left the description's and the parts' hashes out, and whitespace
+and comments as Python's reader takes them, as framework_tests' golden files,
+formatted across lines, hold them; it refuses another form by name, and one that
+Python refuses too in Python's words, and compares two entries as Python's
+protobuf does, a float by its bits, so that -0.0 isn't 0.0. block_golden.rs
+reads the layout action's three files as every Rust reader of the build's files
+does (pdks_and_tools.md), its two refusals named. *Rejected:* golden.rs reading
+every form that Python's text format reads (a port of protobuf's lenient reader,
+whose numbers and escapes a review found read otherwise, for forms that no
+golden file holds and none writes); a block's own golden test left a py_test
 until every golden test could move (it only reads, and every block runs it); a
 block's own golden test drawing the layout again, as it did (half a minute for
 the folded cascode, after its layout action had drawn it); one macro for every

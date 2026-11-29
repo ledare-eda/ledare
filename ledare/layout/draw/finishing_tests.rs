@@ -634,10 +634,10 @@ fn a_nested_scope_stands_where_its_transform_and_then_the_placement_put_it() {
 }
 
 #[test]
-fn a_cell_is_drawn_canonical_as_golden_py_draws_it() {
-    // golden.py's `_canonical`: its shapes sorted by layer, net, rectangle,
-    // strip and scope, without their sources; its placements by name; a
-    // record by its bytes; another field as it stands.
+fn a_cell_is_drawn_canonical_its_shapes_without_their_sources() {
+    // The canonical form: its shapes sorted by layer, net, rectangle, strip
+    // and scope, without their sources; its placements by name; a record by
+    // its bytes; another field as it stands.
     use cell_rust_proto::ledare::{Cell, Shape, shape};
     let shape = |layer: &str, x0: i64, source: shape::Source| Shape {
         layer: layer.into(),
@@ -693,6 +693,476 @@ fn a_cell_is_drawn_canonical_as_golden_py_draws_it() {
     let names: Vec<&str> = g.placements.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["X1", "X2"]);
     assert!(g.top_to_bottom);
+}
+
+// The canonical form of a cell (`files::canonical`), which the golden
+// tests hash: what was drawn in any order the same form, sorted; every
+// field kept, one that a later version of cell.proto adds too, but what
+// drew a shape; and a record's own order kept.
+
+/// A rectangle's message.
+fn rect_message(
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+) -> buffa::MessageField<cell_rust_proto::ledare::Rect, buffa::Inline<cell_rust_proto::ledare::Rect>>
+{
+    buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    })
+}
+
+/// A record of any message with something set: a field of a number that
+/// no version of the message has (1000, a varint), which buffa keeps and
+/// writes again, as it would a field that a later version adds.
+fn unknown_record<M: Message + Default>() -> M {
+    M::decode_from_slice(&[0xC0, 0x3E, 0x01]).expect("a record of a field unknown to it")
+}
+
+/// The cell "top" of `geometry`.
+fn geometry_cell(geometry: Geometry) -> cell_rust_proto::ledare::Cell {
+    cell_rust_proto::ledare::Cell {
+        name: "top".into(),
+        body: Some(cell::Body::Geometry(Box::new(geometry))),
+        ..Default::default()
+    }
+}
+
+/// The canonical form of `geometry`'s cell, its geometry.
+fn canonical_geometry(geometry: Geometry) -> Geometry {
+    match files::canonical(geometry_cell(geometry)).body {
+        Some(cell::Body::Geometry(g)) => *g,
+        other => panic!("a geometry, not {other:?}"),
+    }
+}
+
+/// Shapes that differ from the first in one field each, each in another,
+/// so that sorting them looks at every field of their key: layer, net,
+/// rectangle, strip and scope.
+fn drawn_shapes() -> Vec<cell_rust_proto::ledare::Shape> {
+    let shape = |layer: &str, r: [i64; 4], net: &str| cell_rust_proto::ledare::Shape {
+        layer: layer.into(),
+        net: net.into(),
+        rect: rect_message(r[0], r[1], r[2], r[3]),
+        ..Default::default()
+    };
+    let mut shapes = vec![
+        shape("m1", [0, 0, 100, 50], "a"),
+        shape("m1", [5, 0, 100, 50], "a"),
+        shape("m1", [0, 5, 100, 50], "a"),
+        shape("m1", [0, 0, 105, 50], "a"),
+        shape("m1", [0, 0, 100, 55], "a"),
+        shape("m1", [0, 0, 100, 50], "b"),
+        shape("m2", [0, 0, 100, 50], "a"),
+        shape("nwell", [-50, -50, 200, 200], ""),
+    ];
+    let mut relaxed = shape("m1", [0, 0, 100, 50], "a");
+    relaxed.relaxed_strip = true;
+    let mut scoped = shape("m1", [0, 0, 100, 50], "a");
+    scoped.scope = "s".into();
+    shapes.extend([relaxed, scoped]);
+    shapes
+}
+
+/// Pins that differ from the first in one field each: net, layer and
+/// rectangle.
+fn drawn_pins() -> Vec<cell_rust_proto::ledare::Pin> {
+    let pin = |net: &str, layer: &str, r: [i64; 4]| cell_rust_proto::ledare::Pin {
+        net: net.into(),
+        layer: layer.into(),
+        rect: rect_message(r[0], r[1], r[2], r[3]),
+        ..Default::default()
+    };
+    vec![
+        pin("a", "m1", [0, 0, 20, 50]),
+        pin("a", "m1", [5, 0, 20, 50]),
+        pin("a", "m1", [0, 5, 20, 50]),
+        pin("a", "m1", [0, 0, 25, 50]),
+        pin("a", "m1", [0, 0, 20, 55]),
+        pin("a", "m2", [0, 0, 20, 50]),
+        pin("b", "m1", [0, 0, 20, 50]),
+    ]
+}
+
+fn drawn_placements() -> Vec<Placement> {
+    [("X1", 0, 1000), ("X2", 500, 0), ("X3", 500, 1000)]
+        .into_iter()
+        .map(|(name, x, y)| Placement {
+            name: name.into(),
+            cell: "child".into(),
+            x,
+            y,
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn dummy(name: &str) -> Device {
+    Device {
+        name: name.into(),
+        ..Default::default()
+    }
+}
+
+/// `items` in each order that rotating them and reversing them gives.
+fn orders<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+    let mut found = Vec::new();
+    for k in 0..items.len() {
+        let mut rotated = items.to_vec();
+        rotated.rotate_left(k);
+        found.push(rotated.clone());
+        rotated.reverse();
+        found.push(rotated);
+    }
+    found
+}
+
+fn shape_key(s: &cell_rust_proto::ledare::Shape) -> (String, String, [i64; 4], bool, String) {
+    let r = s.rect.as_option().expect("a rectangle");
+    (
+        s.layer.clone(),
+        s.net.clone(),
+        [r.x0, r.y0, r.x1, r.y1],
+        s.relaxed_strip,
+        s.scope.clone(),
+    )
+}
+
+fn pin_key(p: &cell_rust_proto::ledare::Pin) -> (String, String, [i64; 4]) {
+    let r = p.rect.as_option().expect("a rectangle");
+    (p.net.clone(), p.layer.clone(), [r.x0, r.y0, r.x1, r.y1])
+}
+
+#[test]
+fn what_is_drawn_in_any_order_is_one_canonical_form_sorted() {
+    let drawn = |shapes, pins, placements, dummies| Geometry {
+        shapes,
+        pins,
+        placements,
+        dummies,
+        ..Default::default()
+    };
+    let dummies = vec![dummy("dummy1"), dummy("dummy2"), dummy("dummy3")];
+    let want = canonical_geometry(drawn(
+        drawn_shapes(),
+        drawn_pins(),
+        drawn_placements(),
+        dummies.clone(),
+    ));
+    let (shapes, pins) = (orders(&drawn_shapes()), orders(&drawn_pins()));
+    let (placements, dummies) = (orders(&drawn_placements()), orders(&dummies));
+    for k in 0..shapes.len() {
+        let found = canonical_geometry(drawn(
+            shapes[k].clone(),
+            pins[k % pins.len()].clone(),
+            placements[k % placements.len()].clone(),
+            dummies[k % dummies.len()].clone(),
+        ));
+        assert_eq!(found, want, "order {k}");
+    }
+    // Each sorted by its key: the shapes by layer, net, rectangle, strip and
+    // scope; the pins by net, layer and rectangle; the placements and the
+    // dummies by name.
+    let keys: Vec<_> = want.shapes.iter().map(shape_key).collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    assert_eq!(keys, sorted);
+    assert_eq!(keys.len(), drawn_shapes().len());
+    let keys: Vec<_> = want.pins.iter().map(pin_key).collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    assert_eq!(keys, sorted);
+    let names = |items: &[String]| items.to_vec();
+    assert_eq!(
+        names(
+            &want
+                .placements
+                .iter()
+                .map(|p| p.name.clone())
+                .collect::<Vec<_>>()
+        ),
+        ["X1", "X2", "X3"]
+    );
+    assert_eq!(
+        names(
+            &want
+                .dummies
+                .iter()
+                .map(|d| d.name.clone())
+                .collect::<Vec<_>>()
+        ),
+        ["dummy1", "dummy2", "dummy3"]
+    );
+    // A cell without dummies keeps none.
+    assert!(
+        canonical_geometry(drawn(drawn_shapes(), Vec::new(), Vec::new(), Vec::new()))
+            .dummies
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_pins_of_a_cell_drawn_elsewhere_are_sorted() {
+    let external = |pins: Vec<cell_rust_proto::ledare::Pin>| {
+        files::canonical(cell_rust_proto::ledare::Cell {
+            name: "child".into(),
+            body: Some(cell::Body::ExternalGds(Box::new(
+                cell_rust_proto::ledare::ExternalGds {
+                    gds: b"GDS".to_vec(),
+                    cell: "child".into(),
+                    pins,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        })
+    };
+    let want = external(drawn_pins());
+    for pins in orders(&drawn_pins()) {
+        assert_eq!(external(pins), want);
+    }
+    let Some(cell::Body::ExternalGds(e)) = &want.body else {
+        panic!("drawn elsewhere");
+    };
+    // Every pin it declares, sorted, and its GDS as it is.
+    let mut every: Vec<_> = drawn_pins().iter().map(pin_key).collect();
+    every.sort();
+    let keys: Vec<_> = e.pins.iter().map(pin_key).collect();
+    assert_eq!((keys, e.gds.as_slice()), (every, &b"GDS"[..]));
+}
+
+#[test]
+fn each_record_whose_order_means_nothing_is_sorted_by_its_bytes() {
+    // Two records of each, an empty one and one set, in either order: the
+    // same form, and not the form without them.
+    macro_rules! sorted {
+        ($($field:ident),* $(,)?) => {$({
+            let either = |first: bool| {
+                let (set, empty) = (unknown_record(), Default::default());
+                let mut g = Geometry::default();
+                g.$field = if first { vec![set, empty] } else { vec![empty, set] };
+                canonical_geometry(g)
+            };
+            assert_eq!(either(true), either(false), stringify!($field));
+            assert_ne!(either(true), Geometry::default(), stringify!($field));
+        })*};
+    }
+    sorted!(
+        single_cuts,
+        named_cuts,
+        least_widths,
+        no_end_pads,
+        g13_lines,
+        end_pad_outcomes,
+        g13_outcomes,
+        guard_rings,
+        no_matched_enclosures,
+        least_rows,
+        open_layers,
+        tap_rows,
+        transistor_rows,
+        allow_unrelated_conductors,
+        partial_same_metal,
+        gaps_alike,
+    );
+    // A flattened subcell's scope, by its path, and its own records by
+    // their bytes.
+    macro_rules! scope_sorted {
+        ($($field:ident),* $(,)?) => {$({
+            let either = |first: bool| {
+                let (set, empty) = (unknown_record(), Default::default());
+                let mut scope = cell_rust_proto::ledare::SubcellScope {
+                    path: "s".into(),
+                    ..Default::default()
+                };
+                scope.$field = if first { vec![set, empty] } else { vec![empty, set] };
+                canonical_geometry(Geometry {
+                    subcells: vec![scope],
+                    ..Default::default()
+                })
+            };
+            assert_eq!(either(true), either(false), stringify!($field));
+        })*};
+    }
+    scope_sorted!(
+        transistor_rows,
+        tap_rows,
+        guard_rings,
+        least_rows,
+        gaps_alike,
+        single_cuts,
+        no_end_pads,
+        least_widths,
+        named_cuts,
+        allow_unrelated_conductors,
+    );
+    let scoped = |paths: &[&str]| {
+        let g = canonical_geometry(Geometry {
+            subcells: paths
+                .iter()
+                .map(|path| cell_rust_proto::ledare::SubcellScope {
+                    path: (*path).into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        g.subcells
+            .iter()
+            .map(|s| s.path.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(scoped(&["b", "a"]), ["a", "b"]);
+}
+
+#[test]
+fn a_records_own_order_is_kept() {
+    // A transistor row's groups are left to right: the canonical form
+    // sorts the rows, not what is in them.
+    let row = |devices: [&str; 2]| {
+        canonical_geometry(Geometry {
+            transistor_rows: vec![cell_rust_proto::ledare::TransistorRow {
+                groups: devices
+                    .iter()
+                    .map(|device| cell_rust_proto::ledare::RowGroup {
+                        device: (*device).into(),
+                        fingers: 2,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+    };
+    assert_ne!(row(["M1", "M2"]), row(["M2", "M1"]));
+}
+
+#[test]
+fn every_field_is_kept_but_what_drew_a_shape() {
+    // A geometry of one of each record, so that sorting moves none, and of
+    // its fields that aren't records: kept whole, each field as it stands.
+    let mut whole = Geometry {
+        shapes: drawn_shapes()[..1].to_vec(),
+        pins: drawn_pins()[..1].to_vec(),
+        placements: drawn_placements()[..1].to_vec(),
+        dummies: vec![dummy("dummy1")],
+        single_cuts: vec![unknown_record()],
+        named_cuts: vec![unknown_record()],
+        least_widths: vec![unknown_record()],
+        no_end_pads: vec![unknown_record()],
+        g13_lines: vec![unknown_record()],
+        end_pad_outcomes: vec![unknown_record()],
+        g13_outcomes: vec![unknown_record()],
+        guard_rings: vec![unknown_record()],
+        no_matched_enclosures: vec![unknown_record()],
+        least_rows: vec![unknown_record()],
+        open_layers: vec![unknown_record()],
+        tap_rows: vec![unknown_record()],
+        transistor_rows: vec![unknown_record()],
+        allow_unrelated_conductors: vec![unknown_record()],
+        partial_same_metal: vec![unknown_record()],
+        gaps_alike: vec![unknown_record()],
+        subcells: vec![unknown_record()],
+        turned: vec![unknown_record()],
+        top_to_bottom: true,
+        subcell: true,
+        ..Default::default()
+    };
+    whole.abutting.push(buffa::EnumValue::from(port::Edge::TOP));
+    assert_eq!(canonical_geometry(whole.clone()), whole);
+    // A field that a later version of cell.proto adds, which this program
+    // reads as unknown: kept, as it was read.
+    let later: Geometry = unknown_record();
+    assert_eq!(
+        canonical_geometry(later.clone()).encode_to_vec(),
+        later.encode_to_vec()
+    );
+    assert_ne!(later.encode_to_vec(), Geometry::default().encode_to_vec());
+    // What drew a shape goes; that G13's relaxation added it as a strip,
+    // which GDS writes merged with its net's metal, stays.
+    let with = |source: cell_rust_proto::ledare::shape::Source, relaxed: bool| {
+        let mut shapes = drawn_shapes()[..1].to_vec();
+        shapes[0].source = buffa::EnumValue::from(source);
+        shapes[0].relaxed_strip = relaxed;
+        canonical_geometry(Geometry {
+            shapes,
+            ..Default::default()
+        })
+    };
+    use cell_rust_proto::ledare::shape::Source;
+    assert_eq!(with(Source::BLOCK, false), with(Source::GENERATED, false));
+    assert_ne!(with(Source::BLOCK, false), with(Source::BLOCK, true));
+}
+
+/// cell.proto's descriptors (BUILD.bazel's `cell_descriptors`), by their
+/// path in the test's runfiles.
+fn cell_descriptors() -> Vec<u8> {
+    let path = std::env::var("CELL_DESCRIPTORS").expect("CELL_DESCRIPTORS is set");
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// The bytes of `field` set, as a message holding it alone writes them: a
+/// number or a choice of 1, a text of "set", an empty message; one element
+/// of a repeated field.
+fn set_field(field: &buffa_descriptor::FieldDescriptor) -> Vec<u8> {
+    use buffa_descriptor::{FieldKind, ScalarType, SingularKind};
+    let kind = match field.kind() {
+        FieldKind::Singular(kind) | FieldKind::List(kind) => kind,
+        FieldKind::Map { .. } => panic!("{} is a map, which cell.proto has none of", field.name()),
+    };
+    // (wire type, value)
+    let (wire, value): (u32, Vec<u8>) = match kind {
+        SingularKind::Scalar(ScalarType::Double | ScalarType::Fixed64 | ScalarType::Sfixed64) => {
+            (1, 1.5f64.to_bits().to_le_bytes().to_vec())
+        }
+        SingularKind::Scalar(ScalarType::Float | ScalarType::Fixed32 | ScalarType::Sfixed32) => {
+            (5, 1.5f32.to_bits().to_le_bytes().to_vec())
+        }
+        SingularKind::Scalar(ScalarType::String | ScalarType::Bytes) => (2, b"\x03set".to_vec()),
+        SingularKind::Message(_) => (2, vec![0]),
+        SingularKind::Scalar(_) | SingularKind::Enum(_) => (0, vec![1]),
+    };
+    let mut tag = (field.number() << 3) | wire;
+    let mut bytes = Vec::new();
+    while tag >= 0x80 {
+        bytes.push((tag & 0x7f) as u8 | 0x80);
+        tag >>= 7;
+    }
+    bytes.push(tag as u8);
+    bytes.extend(value);
+    bytes
+}
+
+#[test]
+fn every_field_of_a_geometry_that_its_descriptor_lists_is_kept() {
+    // Each field of Geometry, as cell.proto's descriptors list them, so
+    // also one that a later version adds, set alone: the canonical form
+    // keeps it as it was, which golden_tests.rs's
+    // `every_field_of_a_geometry_changes_the_whole_hash_and_its_parts`
+    // holds the hashes to changing with.
+    let pool = buffa_descriptor::DescriptorPool::decode(&cell_descriptors())
+        .expect("cell.proto's descriptors decode");
+    let geometry = pool
+        .message_index("ledare.Geometry")
+        .expect("cell.proto's descriptors hold ledare.Geometry");
+    let fields = pool.message(geometry).fields();
+    assert!(fields.len() > 20, "{}", fields.len());
+    for field in fields {
+        let set = Geometry::decode_from_slice(&set_field(field)).expect("a geometry");
+        assert_ne!(set, Geometry::default(), "{}", field.name());
+        assert_eq!(
+            canonical_geometry(set.clone()).encode_to_vec(),
+            set.encode_to_vec(),
+            "{}",
+            field.name()
+        );
+    }
 }
 
 /// A cell's message of `name`: a shape of m1 at each x0 of `shapes`, of

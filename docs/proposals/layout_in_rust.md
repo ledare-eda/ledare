@@ -1378,10 +1378,21 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         private to its package. Gate: the crate `golden`'s rlib and the programs
         block_golden and golden_update the same bytes, so that no golden test's
         words or files change; every test that the change reaches passing.
-      - **12c-last-b:** golden_test's 12 cases of the canonical form into
-        draw_finishing's tests (finishing_tests.rs), then golden.py and
-        golden_test deleted. Gate: the `draw` program's bytes before and after;
-        where they move, the drawing and golden gates.
+      - **12c-last-b, done, golden.py and golden_test deleted:** golden_test's
+        12 cases of the canonical form are draw_finishing's tests: of
+        `canonical`, in finishing_tests.rs (what is drawn in any order one form,
+        sorted; a cell drawn elsewhere's pins, every one; each record whose
+        order means nothing, by its bytes, by a record of a field unknown to it;
+        a record's own order; every field kept, each as cell.proto's descriptors
+        list it, so one that a later version adds too, but what drew a shape),
+        and of the Drawing's cells and devices by name, in
+        draw_layout_finish_test and draw_subcells_test; and golden_tests.rs
+        holds every field of Geometry, by golden.proto's descriptors, changing
+        the whole hash and its parts'. The golden file reader's refusals are
+        worded by the format ("a golden file doesn't hold ..."), and
+        golden_update's hint names block_golden.py's flags. Gate: the `draw`
+        program the same bytes; every golden test passing against the committed
+        files, none changed.
     - **12d, golden.py out of `ledare/layout`,** done, so that `golden/` can
       hold Python: a module of that name hid the directory, as Python took
       `ledare.layout.golden` to be golden.py. golden.py is golden/golden.py, its

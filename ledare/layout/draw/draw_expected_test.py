@@ -2,9 +2,9 @@
 program: what a run's words are written as, how a test's runs that differ
 from the golden file, or that it lacks, fail it, naming the commands that
 rewrite it, and that `--update` writes the golden file only once every test
-ran and passed, as golden.py's does (layout_library.md, "draw_test records
-each run of the drawing program that its comparison holds as an expectation
-in a golden file, ...")."""
+ran and passed (layout_library.md, "draw_test records each run of the
+drawing program that its comparison holds as an expectation in a golden
+file, ...")."""
 
 from __future__ import annotations
 
@@ -242,7 +242,7 @@ class ExpectedTest(unittest.TestCase):
             written = Path(workspace, "ledare/layout/draw/draw_test_expected.txtpb")
             self.assertFalse(written.exists())
             # Every test ran and passed: written into the source tree, and
-            # named in `--written`, as golden.py's are.
+            # named in `--written`, as every golden test's are.
             written.parent.mkdir(parents=True)
             names = Path(workspace, "written.txt")
             recorder.args = _args(update=True, written=str(names))
