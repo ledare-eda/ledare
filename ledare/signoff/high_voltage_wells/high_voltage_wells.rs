@@ -1,6 +1,6 @@
 //! The high-voltage wells' check's measuring (high_voltage_wells.py's
 //! docstring says what it holds and why), in Rust
-//! (proposals/layout_in_rust.md, step 16e): the crate
+//! (proposals/done/layout_in_rust.md, step 16e): the crate
 //! `signoff_high_voltage_wells`, which the check's extension,
 //! `ledare.signoff.high_voltage_wells._high_voltage_wells`, binds for
 //! high_voltage_wells.py, and the check's program runs, and which gives

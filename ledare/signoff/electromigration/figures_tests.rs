@@ -523,7 +523,7 @@ fn a_period_of_the_least_step_has_its_figures() {
 
 // What figures_test.py held figures.py's `over_period`, `over_periods` and
 // `period_carried` to through the extension, which went with figures.py
-// (proposals/layout_in_rust.md, step 16j). Its `figure_limits` case is
+// (proposals/done/layout_in_rust.md, step 16j). Its `figure_limits` case is
 // measuring_tests.rs's, where the crate's are.
 
 /// figures_test.py's `_integrated`: the `FIGURES` of each row of

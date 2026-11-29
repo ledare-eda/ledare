@@ -3,7 +3,7 @@
 //! findings (docs/proposals/done/signoff.md, "Guidelines with a figure").
 //! The sign-off program runs it on a cell's fingers and taps (signoff/cells,
 //! `Cells::tap_contacts`); its tests of cells read this package's fixtures
-//! (tap_contacts_fixtures_test.rs; proposals/layout_in_rust.md, step 15j).
+//! (tap_contacts_fixtures_test.rs; proposals/done/layout_in_rust.md, step 15j).
 //!
 //! GF180MCU's LU.7 asks that the "total equivalent contact area to the
 //! channel area generating substrate current (Poly2 intersecting COMP)" be

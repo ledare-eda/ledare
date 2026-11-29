@@ -32,7 +32,7 @@ drain beside them, as fingers.py recognises them.
 
 The rows' checks, `bands`, `undummied`, `unbutted` and `unmarked_sharing`,
 are the crate `techniques` (finish/techniques.rs), which this module calls
-through ledare.layout._core (proposals/layout_in_rust.md, step 3). They take
+through ledare.layout._core (proposals/done/layout_in_rust.md, step 3). They take
 exactly what they state: `shapes` a list or a tuple of `Shape`s, or a cell's
 `Shapes` (`Cell.shapes`), its shapes as they stand, `rows` a `Rect`, `cells`
 a list or a tuple of the rows' `Transistors` and `Taps`, `devices` a dict of

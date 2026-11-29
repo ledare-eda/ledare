@@ -1,6 +1,6 @@
 //! `stick_steps`, the program of a stick diagram's declarations and
 //! expansion steps, which the build's actions run in the place of
-//! stick_layout.py's since step 8c-2 of proposals/layout_in_rust.md: on the
+//! stick_layout.py's since step 8c-2 of proposals/done/layout_in_rust.md: on the
 //! same command line, it runs Stick's front end (`stick_declarations`) or its
 //! expansion (`stick_expand`):
 //!
@@ -22,7 +22,7 @@
 //!     --pdk-descriptor=<the PDK's descriptor, binary>
 //!
 //! As a native Rust program (decisions/layout_library.md, "The Rust programs
-//! behave as Rust programs: ..."; proposals/layout_in_rust.md, step 19c-3):
+//! behave as Rust programs: ..."; proposals/done/layout_in_rust.md, step 19c-3):
 //!
 //! - Ignores CPython startup and text-I/O environment variables (`PYTHONUTF8`,
 //!   `PYTHONINTMAXSTRDIGITS`, `PYTHONIOENCODING`, `PYTHONCOERCECLOCALE`,

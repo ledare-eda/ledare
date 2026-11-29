@@ -1,5 +1,5 @@
 """Every member comparison of the matched groups' comparison, the crate's
-(groups.rs), for the tests (proposals/layout_in_rust.md, step 16j): the
+(groups.rs), for the tests (proposals/done/layout_in_rust.md, step 16j): the
 check's report keeps a rule's shortfalls alone, so that the comparisons
 that pass are read of group_lines.rs's lines, of the readings and the
 calibration that the report's program took, built in process of a test's

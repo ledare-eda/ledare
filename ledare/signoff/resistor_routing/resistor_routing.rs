@@ -4,7 +4,7 @@
 //! findings (G4 of docs/proposals/done/pdk_rules.md). The sign-off program runs
 //! it on a cell's shapes (signoff/cells, `Cells::resistor_routing`); its tests
 //! of cells read this package's fixtures (resistor_routing_fixtures_test.rs;
-//! proposals/layout_in_rust.md, step 15j).
+//! proposals/done/layout_in_rust.md, step 15j).
 //!
 //! SKY130's rcx.rst says that "Routing and placement of devices over or under
 //! Precision resistors (xhrpoly_X_X) should be avoided", as their coupling "is

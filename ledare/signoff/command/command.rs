@@ -1,5 +1,5 @@
 //! The sign-off programs' command lines, the crate `signoff_command`, on
-//! `lexopt` (proposals/layout_in_rust.md, steps 19d-1 and 19e): a program's
+//! `lexopt` (proposals/done/layout_in_rust.md, steps 19d-1 and 19e): a program's
 //! subcommand, where it has any, then its options, each exactly
 //! `--option=value`, stored or appended, or a flag that takes no value.
 //!

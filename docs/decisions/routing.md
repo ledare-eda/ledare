@@ -1968,13 +1968,13 @@ rows in a well ("A passive row is outside wells, ..."); the statements' checks
 read it as a passive row of its own kind (`RowKind::Diodes`), which `clear`
 refuses as it refuses the others. No block's layout draws a diode outside a row:
 `Layout.diode` went with `Layout`'s drawing API
-([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5 and
-step 1), a test's fixture whose check reads a diode's shapes writes the device
-library's drawing into its cell (Decided 5), as the conformance suite's repaired
-antenna fixture does (`passives.diode`), and the fixtures that drew one by
-`Layout.diode` are diagrams (the repo owner's choice of 2026-11-24):
-ledare/tests/passives_fixture's `diode`, `diode.stk`, and the rows of
-ledare/signoff/hazard_fixtures.py's well bias, `testdata/well_bias.stk`.
+([proposals/done/layout_in_rust.md](../proposals/done/layout_in_rust.md),
+Decided 5 and step 1), a test's fixture whose check reads a diode's shapes
+writes the device library's drawing into its cell (Decided 5), as the
+conformance suite's repaired antenna fixture does (`passives.diode`), and the
+fixtures that drew one by `Layout.diode` are diagrams (the repo owner's choice
+of 2026-11-24): ledare/tests/passives_fixture's `diode`, `diode.stk`, and the
+rows of ledare/signoff/hazard_fixtures.py's well bias, `testdata/well_bias.stk`.
 Ledare's case family `diodes` (ledare/layout/stick/cases) holds a row of an N+
 diode alone, one of a P+ diode above it and one below an NMOS row and its tap,
 through DRC, LVS and the extraction's names, areas and perimeters on both PDKs,
@@ -9514,10 +9514,10 @@ drawing program, `draw` (ledare/layout/draw), a program of Rust's too, which
 takes stick_layout.py's `draw` step's command line and writes its files byte for
 byte as that step wrote them, as draw_test's expectations hold it, which its
 comparison with that step recorded until the Python drawing went
-(proposals/layout_in_rust.md, steps 7 and 8); and each other a run of
+(proposals/done/layout_in_rust.md, steps 7 and 8); and each other a run of
 `stick_steps` (ledare/layout/stick/stick_steps.rs), a program of Rust's too,
 which runs Stick's front end and expansion on stick_layout's command line as
-diagram.py's functions ran them (proposals/layout_in_rust.md, step 8c):
+diagram.py's functions ran them (proposals/done/layout_in_rust.md, step 8c):
 
 1. `declarations` runs `stick_declarations` on the diagram and the variant's
    built files (its parameters in binary, its circuit from its schematic, its
@@ -9958,7 +9958,7 @@ drawers/script_edits.py, `TestEdits`, `drawn_with_test_edits`, which run a
 drawer's steps for a layout without subcells, a script's rows placed again from
 the host's declarations), and read what the lowering drew and chose from
 `--drawn`; derived_gaps_test's 41 layouts drew their four drawings each the
-cells that the Python drew (proposals/layout_in_rust.md, "The tests of the
+cells that the Python drew (proposals/done/layout_in_rust.md, "The tests of the
 Python drawing's own state"). Bazel's testonly keeps every block's build from
 the library, and the program reads the edited files as it reads the build's, so
 nothing that the build runs changes. The statements are the graph's, as a
@@ -10436,49 +10436,49 @@ hatch has a diagram's reach). What neither states no block draws: Python's
 direct drawing on `Layout`, children placed by `Cell.place` and joined by the
 parent's own wires and vias, and passives drawn by `Layout`'s own `resistors`
 and `capacitor`, was a block's layout of Python's until step 1 of
-proposals/layout_in_rust.md deleted it, and only `Cell.place` and the shapes and
-pins that `add` and `pin` write stay, for Ledare's tests; no Starlark dialect is
-planned for it (proposals/done/procedural_layouts.md, the user's decisions 1 and
-6). A diagram leaves a layer open by `leave_open`, and a script by the same
-word, Stick's, its arguments, its reason required and its refusals (a call that
-names no layer, a layer that the PDK doesn't draw, one left open twice by one
-call or two, a reason left out or blank), an `Expanded.open_layers` entry for
-each call, which the drawing states as a diagram's; the host checks it at the
-call, in code of its own, as the front end's checks are the front end's (below),
-and `procedural_comparisons_test` holds the two formats' entries to the same
-bytes. Stick is to say most blocks and not grow without bound to say the rest,
-some layouts can be said only by a program, and the user's direction is to keep
-Python only as a block API surface where it is needed. A construction needs of a
-language its loops, conditionals, functions and integer arithmetic on the PDK's
-figures and the placed windows, which Starlark has; the host gives a script no
-file, clock or environment, so it is pure by construction, with the schematic
-scripts' dialect and bounds (schematics.md, "A schematic in code is a script,
-..."). Its name says its dialect, as a schematic script's, `<block>.schi.star`,
-says its own: the two dialects' words don't mix, so a reader, an editor or an
-agent tells from the name which host runs a file, and the build refuses a bare
-`.star` with that reason; the double extension pairs it with `.stk` by what it
-writes, the layout IR that a diagram's expansion writes, though the script is no
-diagram, and keeps `.star` last, which editors, GitLab and Buildifier know (the
-user's decision of 2026-11-20). The lowering, a CP-SAT solve, runs in the
-drawing's action, after the script (the user's decision 3). The host shares with
-the schematic's host what every host is (`procedural_host`, ledare/procedural/),
-and with Stick the IR, the rows' crate and the `Expanded`'s message and its
-text's writer, never the front end's or the expansion's code ("Stick's expansion
-depends on its front end, never the reverse, ..."). *Rejected:* `Design` kept as
-a front end beside scripts (two front ends of one IR to keep alike, the user's
-decision 5); two scripts, or one of two entry points, the rows apart (the user's
-decision 2, and the placement costs milliseconds); the script calling the
-lowering or reading its result (the user's decision 3); a message of the
-script's own for its output (the drawing step reads an `Expanded` already, the
-user's decision 13); a generated Python module, as a schematic script's (no
-Python imports a layout's construction: a tool draws a script from its
-reference, as a diagram); `<block>_layout.star`, the first name, the dialect
-told by the BUILD's word alone (a file read alone doesn't say which host runs
-it); a single extension of its own, `.pstk` (editors, GitLab and Buildifier
-don't know it); `leave_open`'s check moved from the front end to a crate that
-both use (three rules, which the front end reports layer by layer at a diagram's
-ranges, where the host stops at the call; `Layout.leave_open` holds again in the
-drawing only the duplicates within one call).
+proposals/done/layout_in_rust.md deleted it, and only `Cell.place` and the
+shapes and pins that `add` and `pin` write stay, for Ledare's tests; no Starlark
+dialect is planned for it (proposals/done/procedural_layouts.md, the user's
+decisions 1 and 6). A diagram leaves a layer open by `leave_open`, and a script
+by the same word, Stick's, its arguments, its reason required and its refusals
+(a call that names no layer, a layer that the PDK doesn't draw, one left open
+twice by one call or two, a reason left out or blank), an `Expanded.open_layers`
+entry for each call, which the drawing states as a diagram's; the host checks it
+at the call, in code of its own, as the front end's checks are the front end's
+(below), and `procedural_comparisons_test` holds the two formats' entries to the
+same bytes. Stick is to say most blocks and not grow without bound to say the
+rest, some layouts can be said only by a program, and the user's direction is to
+keep Python only as a block API surface where it is needed. A construction needs
+of a language its loops, conditionals, functions and integer arithmetic on the
+PDK's figures and the placed windows, which Starlark has; the host gives a
+script no file, clock or environment, so it is pure by construction, with the
+schematic scripts' dialect and bounds (schematics.md, "A schematic in code is a
+script, ..."). Its name says its dialect, as a schematic script's,
+`<block>.schi.star`, says its own: the two dialects' words don't mix, so a
+reader, an editor or an agent tells from the name which host runs a file, and
+the build refuses a bare `.star` with that reason; the double extension pairs it
+with `.stk` by what it writes, the layout IR that a diagram's expansion writes,
+though the script is no diagram, and keeps `.star` last, which editors, GitLab
+and Buildifier know (the user's decision of 2026-11-20). The lowering, a CP-SAT
+solve, runs in the drawing's action, after the script (the user's decision 3).
+The host shares with the schematic's host what every host is (`procedural_host`,
+ledare/procedural/), and with Stick the IR, the rows' crate and the `Expanded`'s
+message and its text's writer, never the front end's or the expansion's code
+("Stick's expansion depends on its front end, never the reverse, ...").
+*Rejected:* `Design` kept as a front end beside scripts (two front ends of one
+IR to keep alike, the user's decision 5); two scripts, or one of two entry
+points, the rows apart (the user's decision 2, and the placement costs
+milliseconds); the script calling the lowering or reading its result (the user's
+decision 3); a message of the script's own for its output (the drawing step
+reads an `Expanded` already, the user's decision 13); a generated Python module,
+as a schematic script's (no Python imports a layout's construction: a tool draws
+a script from its reference, as a diagram); `<block>_layout.star`, the first
+name, the dialect told by the BUILD's word alone (a file read alone doesn't say
+which host runs it); a single extension of its own, `.pstk` (editors, GitLab and
+Buildifier don't know it); `leave_open`'s check moved from the front end to a
+crate that both use (three rules, which the front end reports layer by layer at
+a diagram's ranges, where the host stops at the call; `Layout.leave_open` holds
+again in the drawing only the duplicates within one call).
 
 **A script's program is a function of no parameters, `def layout():`, which the
 host calls once the script's top level has run; the top level holds functions

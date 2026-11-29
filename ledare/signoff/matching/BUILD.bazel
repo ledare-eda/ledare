@@ -11,7 +11,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 package(default_visibility = ["//ledare:users"])
 
 # The matching test's verdict in Rust, the crate `matching_reading`
-# (matching_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+# (matching_reading.rs), a judge's (proposals/done/layout_in_rust.md, step 16i).
 rust_library(
     name = "matching_reading_rust",
     srcs = [

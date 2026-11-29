@@ -3,7 +3,7 @@
 //! sign-off report's findings (docs/proposals/done/signoff.md, "Guidelines with
 //! a figure"). The sign-off program runs it on a cell's shapes (signoff/cells,
 //! `Cells::contact_coverage`); its tests of cells read this package's fixtures
-//! (contact_coverage_fixtures_test.rs; proposals/layout_in_rust.md, step 15j).
+//! (contact_coverage_fixtures_test.rs; proposals/done/layout_in_rust.md, step 15j).
 //!
 //! SKY130's licon.12 bounds a source or drain's width without a licon, 5.7 um,
 //! and li.2 a stretch of li without a licon or an mcon, 10 times its width,

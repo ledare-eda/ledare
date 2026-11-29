@@ -6,7 +6,7 @@
 //! which every addition of its layer keeps its space from (`near_plate`,
 //! `plate_breaks`). relaxed_rules.py calls these through
 //! ledare.layout._core for its passes, which are Python still
-//! (proposals/layout_in_rust.md, step 4; decisions/layout_library.md, "A
+//! (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
 //! finished cell draws G13's wider metal lines ...").
 //!
 //! Each answer is relaxed_rules.py's on the same data, its words and its

@@ -1,7 +1,7 @@
 //! The electromigration check of a target, as its report's action measures
 //! it (check.py's `measure_target`), of the cells' message read as a tree
 //! (`cell_tree`) and the readings that the readings' action wrote
-//! (signoff_readings), with no Python (proposals/layout_in_rust.md, step
+//! (signoff_readings), with no Python (proposals/done/layout_in_rust.md, step
 //! 16g): its layout measured at every condition of its use, or reported as
 //! unchecked; the cell read flat, as shapes.py's `Flat` reads it, its
 //! fingers (tree_fingers) and its devices' inlets (entering.rs); what

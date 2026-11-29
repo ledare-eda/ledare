@@ -286,7 +286,7 @@ rust_test(
 )
 
 # The high-voltage wells' test's verdict in Rust, the crate `high_voltage_wells_reading`
-# (high_voltage_wells_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+# (high_voltage_wells_reading.rs), a judge's (proposals/done/layout_in_rust.md, step 16i).
 rust_library(
     name = "high_voltage_wells_reading_rust",
     srcs = [

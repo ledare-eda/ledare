@@ -35,7 +35,7 @@ answers needs a fixture, as nothing else checks the claim.
 
 The sign-off report of a fixture (`_report`) is the one that the sign-off
 checks' action writes, which the build writes of the suite's fixtures
-(conformance_fixtures.py, step 15j of proposals/layout_in_rust.md), and
+(conformance_fixtures.py, step 15j of proposals/done/layout_in_rust.md), and
 DRC's report of one whose hazard a deck answers is of its layout drawn here
 (`_drc`): the findings of Ledare's checks, the tap distance's since step 5a,
 the well bias's since 8a, the tap contacts' and the contact coverage's since

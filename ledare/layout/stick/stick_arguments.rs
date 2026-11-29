@@ -1,5 +1,5 @@
 //! `stick_layout`'s command line, parsed on `lexopt` for the programs that
-//! run its steps (proposals/layout_in_rust.md, steps 6, 8c, and 19c-4): the
+//! run its steps (proposals/done/layout_in_rust.md, steps 6, 8c, and 19c-4): the
 //! drawing program (`ledare/layout/draw/draw_arguments.rs`, `draw`) and
 //! `stick_steps` (`stick_steps.rs`, `declarations` and `expand`).
 //!

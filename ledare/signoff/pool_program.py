@@ -1,6 +1,6 @@
 """A Rust program of a check that reads the electromigration check's pool,
 run as a process on the files that its action reads, as a sweep and a test
-measure a block with it (proposals/layout_in_rust.md, Decided 18), where
+measure a block with it (proposals/done/layout_in_rust.md, Decided 18), where
 they called its Python's `measure` in process: `run` writes those files of
 what `given` (signoff/pool.py's `Given`) has, the circuit, the readings,
 the PDK's descriptor, and its sign-off file of a check that reads it, the

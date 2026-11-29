@@ -1,7 +1,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
-# The statements' crates (proposals/layout_in_rust.md, "The directory
+# The statements' crates (proposals/done/layout_in_rust.md, "The directory
 # structure"): the statements' checks and `Layout.state`'s, each a function
 # of plain data, which statements.py calls through ledare.layout._core.
 # statements.py, its messages' module and statements.proto stay at the

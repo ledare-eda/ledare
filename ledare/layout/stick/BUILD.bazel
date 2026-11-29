@@ -13,7 +13,7 @@ package(default_visibility = ["//ledare:users"])
 # Who may take stick/'s crates of stick_layout's command line and failures
 # (`stick_arguments`, `stick_failures`): stick/ and the directories after it,
 # the drawing program's among them, never those that stick/ stands on
-# (proposals/layout_in_rust.md, "Where today's files go"), as rows/'s and
+# (proposals/done/layout_in_rust.md, "Where today's files go"), as rows/'s and
 # finish/'s groups keep their order. Narrower than the order on purpose:
 # routing/ and finish/ are left out too, though they come after stick/, as
 # the routing IR, the lowering and finish's checks are what a front end and
@@ -357,7 +357,7 @@ rust_test(
 # stick_layout's command line, parsed on `lexopt` (`--flag=value` only, no
 # abbreviations or `-h`/`--help`), shared by the drawing program's `draw`
 # (//ledare/layout/draw:draw_arguments_rust) and `stick_steps`'s declarations
-# and expansion (proposals/layout_in_rust.md, steps 8c and 19c-4).
+# and expansion (proposals/done/layout_in_rust.md, steps 8c and 19c-4).
 rust_library(
     name = "stick_arguments_rust",
     srcs = [
@@ -410,7 +410,7 @@ rust_test(
 )
 
 # A stick diagram's declarations and expansion steps on stick_layout's
-# command line (proposals/layout_in_rust.md, steps 8c and 19c-3): runs
+# command line (proposals/done/layout_in_rust.md, steps 8c and 19c-3): runs
 # Stick's front end and expansion as a native Rust program without CPython
 # startup, text-I/O, pathlib, or surrogate-escape shims (stick_steps.rs).
 rust_library(

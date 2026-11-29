@@ -1,5 +1,5 @@
 //! The units of a cell's PDK resistors and MIM capacitors, each of a device
-//! of its module, as passive_units.py found them (proposals/layout_in_rust.md,
+//! of its module, as passive_units.py found them (proposals/done/layout_in_rust.md,
 //! step 15c), which passive_units.py calls through an extension of its own,
 //! `ledare.signoff._passive_units`, and which the routing over resistors
 //! reads; the matching test reads them through passive_units.py, which

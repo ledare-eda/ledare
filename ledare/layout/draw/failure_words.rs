@@ -1,5 +1,5 @@
 //! The texts of the lowering's failures, as the Python's caller of the
-//! lowering wrote them (proposals/layout_in_rust.md, step 6e): of each
+//! lowering wrote them (proposals/done/layout_in_rust.md, step 6e): of each
 //! failure that a request's result holds (the crate `failures`), what
 //! `str(messages.error_of_message(m))` writes (`text`), and what a stick
 //! diagram's or a script's drawing writes of it in its own names

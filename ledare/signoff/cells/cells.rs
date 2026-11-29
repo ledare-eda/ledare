@@ -1,6 +1,6 @@
 //! The sign-off checks of a layout's cells read of the cells' message as a
 //! tree (`cell_tree::Tree`), with no Python, each on the crates that its
-//! module calls (proposals/layout_in_rust.md, steps 15g2 to 15g4): the
+//! module calls (proposals/done/layout_in_rust.md, steps 15g2 to 15g4): the
 //! taps' checks, the tap distance, the tap contacts and the butted taps,
 //! which share the cell's MOSFET fingers (the crate `fingers`) and its taps'
 //! drawing (the crate `taps`); the checks of its conductors, the contact

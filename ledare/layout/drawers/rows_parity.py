@@ -3,7 +3,7 @@ rows' extension, against place_rows, the program of the build's rows step):
 within `held`, each rows step that a drawer runs in its process is run
 again by place_rows, on the same inputs, written as the build gives them,
 and the two held to each other, so that the drawer's path, which no build
-action takes, can't drift from the build's (proposals/layout_in_rust.md,
+action takes, can't drift from the build's (proposals/done/layout_in_rust.md,
 step 8, the drawers without a Python `Layout`); and `held_to_build` holds
 a drawer's rows steps of a block that the build draws to the rows files
 that the build wrote. A testonly library, for the tests that draw: draw/'s

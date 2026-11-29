@@ -2,7 +2,7 @@
 scripts through Ledare's Rust binaries (`stick_declarations`, `place_rows`,
 `script_layout`, `draw`), so `ledare/layout` and `ledare/signoff` tests and
 fixtures carry neither Python's `Layout` nor `case_drawing`/`script_rows`
-(proposals/layout_in_rust.md, step 17).
+(proposals/done/layout_in_rust.md, step 17).
 
 Callers supply each fixture's Bazel label and parameter descriptor set
 (`label`, `descriptors`) so this library stays free of package-specific

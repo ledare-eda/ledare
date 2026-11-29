@@ -1,7 +1,7 @@
 //! NumPy's operations on float64 arrays, as the checks that read the
 //! electromigration check's pool computed with them, to the bit: the
 //! voltage check's and the diode bias's measuring (voltages.py,
-//! diode_bias.py) as they move to Rust (proposals/layout_in_rust.md, step
+//! diode_bias.py) as they move to Rust (proposals/done/layout_in_rust.md, step
 //! 16d), so that each report keeps its bytes. Each is NumPy 1.26.4's, the
 //! version that requirements_lock.txt pins, on x86-64 with AVX-512, where
 //! its SIMD kernels are chosen at run time, held to its bytes by a test

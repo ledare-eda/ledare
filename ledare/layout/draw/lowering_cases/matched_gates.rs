@@ -1,5 +1,5 @@
 //! The cases of `ledare/layout/routing/lowering/matched_gates_test.py` built
-//! in Rust (proposals/layout_in_rust.md, step 17k):
+//! in Rust (proposals/done/layout_in_rust.md, step 17k):
 //!
 //! - `LoweringTest` (2 cases, both PDKs): keeping a free column off a matched
 //!   group's gates, and refusing a fixed column over a gate;

@@ -2595,7 +2595,7 @@ a process of its own, the lowering's program, which `perf` follows as a child. A
 subcell's drawing is an action of its level's (`LedareSubcellsLevel<k>`), whose
 command line an execution log holds. The cProfile target that profiled the
 Python drawing, `<name>_<pdk>_profile`, went with it
-(proposals/layout_in_rust.md, step 7).
+(proposals/done/layout_in_rust.md, step 7).
 
 ## Changing what layout code draws
 

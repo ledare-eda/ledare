@@ -12,7 +12,7 @@ technique: a block's author, an agent or a solver. `Layout.finish` runs
 them on every cell, in milliseconds, as it checks the connections.
 
 The checks are the crate `pinning` (finish/pinning.rs), which this module
-calls through ledare.layout._core (proposals/layout_in_rust.md, step 3),
+calls through ledare.layout._core (proposals/done/layout_in_rust.md, step 3),
 giving it each pin's net and rectangle. They take exactly what they state:
 `pins` `Pin`s, `bbox` a `Rect`, `edges` a dict of str to str and
 `positions` a dict of str to int, each a dict itself, not a subclass or

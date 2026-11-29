@@ -1,4 +1,4 @@
-//! The drawing program (proposals/layout_in_rust.md, step 6): what
+//! The drawing program (proposals/done/layout_in_rust.md, step 6): what
 //! stick_layout.py's `draw` step does (draw_reference.py), for a diagram and
 //! for a script, a block and a subcell, on the same command line, which the
 //! build's drawing actions run in the Python's place since step 7b, and the

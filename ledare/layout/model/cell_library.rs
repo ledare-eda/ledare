@@ -1,4 +1,4 @@
-//! cell.py's library, its encoding and its decoding (proposals/
+//! cell.py's library, its encoding and its decoding (proposals/done/
 //! layout_in_rust.md, step 2): a cell as cell.proto's message, its
 //! fingerprint, a library of cells, and a library's drawing read back
 //! (`read_library`), each a function of plain data, which the extension

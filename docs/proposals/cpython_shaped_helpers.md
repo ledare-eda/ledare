@@ -1,7 +1,7 @@
 # Proposal: the CPython-shaped helpers retired
 
 Status: proposed on 2026-11-29, for what
-[layout_in_rust.md](layout_in_rust.md)'s step 19 leaves: the Rust that
+[layout_in_rust.md](done/layout_in_rust.md)'s step 19 leaves: the Rust that
 reproduces CPython's behaviour, not because Ledare chose that behaviour, but
 because a Python value crosses into Rust or a Python program once wrote the same
 words. layout_in_rust's step 19 retired the helpers whose last reason went with
@@ -172,7 +172,15 @@ the same way.
 
 - **Who uses it:** listing.rs (the tests' judges read an argument's value),
   signoff/lvs/lvs.rs (Magic's values) and extraction/readers.rs (the extraction
-  tools' values). 19d-5 made its digits ASCII.
+  tools' values). 19d-5 made its digits ASCII. pool_program.rs holds a narrower
+  copy of its own, `python_float`, of the temperature in a check's error that no
+  limits cover: it reads ASCII digits, points and a leading minus alone, which
+  its caller (`uncovered_celsius`) finds. limits.py's pattern `-?[\d.]+` also
+  takes the other Unicode decimal digits, such as `١`, as Python's `\d` does, so
+  the two agree on the ASCII subset alone: there the caller finds the same text,
+  and the copy agrees with `float`, as `float` refuses what it refuses ("." and
+  "1.2.3"). It goes with this helper, or takes the crate's with the next MR that
+  reruns the pool's reports (layout_in_rust's follow-up, 16i-1).
 - **What crosses:** nothing. It reads text that tools and arguments write, as
   Python's `float()` read it.
 - **For it to go:** Rust's `str::parse::<f64>`, with each caller's inputs

@@ -5,7 +5,7 @@ sign-off program records, which the DMF.5 marker's reader reads
 end pad ..."), on gf180mcuD, each with a circuit of its cells' modules
 alone, each placing the others as the cells do. Ledare's own cells, which
 excepted_end_pads_test.py drew until step 16i-15f of
-proposals/layout_in_rust.md moved its verdicts to the crate's tests
+proposals/done/layout_in_rust.md moved its verdicts to the crate's tests
 (end_pads_fixtures_test.rs):
 
 - `perpendicular_*`: a cell that placed a subcell `first` mirrored and

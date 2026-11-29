@@ -1,5 +1,5 @@
 """The voltage check's fixtures (fixture_files.py,
-proposals/layout_in_rust.md, step 16j): a circuit whose modules state
+proposals/done/layout_in_rust.md, step 16j): a circuit whose modules state
 forward-biased junctions, and the readings of the electromigration check's
 inverter, at voltages made up for it or simulated in process, and of other
 blocks, as voltages_test.py measured them before the check's Python was

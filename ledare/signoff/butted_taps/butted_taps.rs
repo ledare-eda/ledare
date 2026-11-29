@@ -3,7 +3,7 @@
 //! net, against a tap butted there, in the sign-off report's findings. The
 //! sign-off program runs it on a cell's fingers and taps (signoff/cells,
 //! `Cells::butted_taps`); its tests of cells read this package's fixtures
-//! (butted_taps_fixtures_test.rs; proposals/layout_in_rust.md, step 15j).
+//! (butted_taps_fixtures_test.rs; proposals/done/layout_in_rust.md, step 15j).
 //!
 //! GF180MCU's LU.8 asks that "Butted substrate contact to source is always
 //! the best for latch-up immunity wherever possible", and its 14.3.4 item 3

@@ -42,7 +42,7 @@ py_proto_library(
 # A net's mesh and resistor network in Rust (network.rs, mesh.rs), which
 # the check's program, the poly checks' and the matching check's build,
 # and a piece of it factored by sign-off's sparse crate (solve.rs), which
-# the check's measuring solves with (measuring.rs; proposals/layout_in_rust.md,
+# the check's measuring solves with (measuring.rs; proposals/done/layout_in_rust.md,
 # steps 16g and 16j).
 rust_library(
     name = "network_rust",
@@ -205,7 +205,7 @@ py_test(
 
 # The check of a target in Rust (check.rs, check.py's `measure_target`),
 # of the cells' message read as a tree and the readings, which the check's
-# program calls (proposals/layout_in_rust.md, step 16g).
+# program calls (proposals/done/layout_in_rust.md, step 16g).
 rust_library(
     name = "check_rust",
     srcs = [
@@ -287,7 +287,7 @@ rust_test(
 
 # The check's program (electromigration_report.rs), which a block's
 # `:<block>_<pdk>_electromigration_report` action runs, given the PDK's
-# descriptor, as main.py was (proposals/layout_in_rust.md, step 16g).
+# descriptor, as main.py was (proposals/done/layout_in_rust.md, step 16g).
 rust_binary(
     name = "electromigration_report",
     srcs = ["electromigration_report.rs"],
@@ -467,7 +467,7 @@ py_library(
 
 # The electromigration test's verdict in Rust, the crate
 # `electromigration_reading` (electromigration_reading.rs), a judge's
-# (proposals/layout_in_rust.md, step 16i), which marks a report as the
+# (proposals/done/layout_in_rust.md, step 16i), which marks a report as the
 # verdict sees it, for a caller in Rust too, the sign-off table's.
 rust_library(
     name = "electromigration_reading_rust",
@@ -524,7 +524,7 @@ rust_test(
 )
 
 # The planner of the check's pool, a program of its own apart from the
-# report's, which holds none of its measuring (proposals/layout_in_rust.md,
+# report's, which holds none of its measuring (proposals/done/layout_in_rust.md,
 # step 16b): what blocks' `<block>_<pdk>_electromigration_simulations`
 # run.
 py_library(
@@ -965,7 +965,7 @@ py_test(
 
 # The planner carries none of the report's measuring, so that the report's
 # program could move to Rust while the planning stays Python
-# (proposals/layout_in_rust.md, step 16b); and the check's own test does
+# (proposals/done/layout_in_rust.md, step 16b); and the check's own test does
 # carry it, so that the test can tell. The network has no Python since
 # its binding went (step 16j): plan_crates_test holds the planner to none
 # of its crate.
@@ -974,7 +974,7 @@ no_dependency_test(
     size = "small",
     forbidden = ["ledare/signoff/electromigration/check.py"],
     programs = [":plan_run"],
-    why = "The electromigration check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
+    why = "The electromigration check's planner is a program of its own, apart from its report's (proposals/done/layout_in_rust.md, step 16b)",
 )
 
 no_dependency_test(
@@ -992,7 +992,7 @@ no_target_test(
     size = "small",
     forbidden = [":network_rust"],
     programs = [":plan_run"],
-    why = "The electromigration check's planner links no network, so that an edit of the network reruns no plan (proposals/layout_in_rust.md, step 16g)",
+    why = "The electromigration check's planner links no network, so that an edit of the network reruns no plan (proposals/done/layout_in_rust.md, step 16g)",
 )
 
 no_target_test(

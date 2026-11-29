@@ -1,7 +1,7 @@
 """What a block's arguments say it takes of Ledare's estimates, its own
 figures for its devices' transients, and the checks that its listings and its
 children's opt out of, as the tests' program reads them (`reading
-arguments`, arguments.rs; proposals/layout_in_rust.md, step 16i-14), for the
+arguments`, arguments.rs; proposals/done/layout_in_rust.md, step 16i-14), for the
 Python that reads them but judges nothing: the qualification table
 (ledare/spec/qualification.py), the sweep (ledare/sweep/sweep.py) and the
 children test (ledare/children.py). Each call runs the program as a process,

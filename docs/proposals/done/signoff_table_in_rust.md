@@ -2341,13 +2341,13 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
 
 ## 8. Docs and decisions to change
 
-- **docs/proposals/layout_in_rust.md** (this commit): Decided 18, which keeps
-  the table Python and gives it modes; "What stays Python"; the "Not chosen"
-  entries "The sign-off table ported with the judges" and "The checks' and
-  judges' Python bindings kept for the sweep and the table"; 16i's entry, whose
-  modes and bindings name the table, and whose 16i-15 now waits on the sweep and
-  the tests alone; "Decisions to revise", for "Ledare renders every block's and
-  variant's sign-off table, ...". Each points here.
+- **docs/proposals/done/layout_in_rust.md** (this commit): Decided 18, which
+  keeps the table Python and gives it modes; "What stays Python"; the "Not
+  chosen" entries "The sign-off table ported with the judges" and "The checks'
+  and judges' Python bindings kept for the sweep and the table"; 16i's entry,
+  whose modes and bindings name the table, and whose 16i-15 now waits on the
+  sweep and the tests alone; "Decisions to revise", for "Ledare renders every
+  block's and variant's sign-off table, ...". Each points here.
 - **docs/decisions/verification.md** (MR 14):
   - "Ledare renders every block's and variant's sign-off table, ..."
     (5236-5308): table.py on a file of arguments, `signoff.load`, "the functions

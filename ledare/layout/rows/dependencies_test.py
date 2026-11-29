@@ -1,6 +1,6 @@
 """rows/ and rows/taps/ depend on nothing that the proposal's order places
 below rows/
-(proposals/layout_in_rust.md, "Its rules", 1): no target of the directories
+(proposals/done/layout_in_rust.md, "Its rules", 1): no target of the directories
 after it, nor the package root's `Layout` or extension (`_core`), which link
 it. Visibility checks who depends on rows/, not what it depends on, so this
 test holds that side, on the graph of the dependencies that the build gives

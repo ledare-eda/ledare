@@ -13,7 +13,7 @@ The file is written in Rust, by the crate `cell_gds`, of the cells'
 `Library` message, through ledare.layout._core, as gdstk wrote it, but the
 union of a net's shapes on a layer where G13 added a relaxed strip, which
 the crate `outlines` makes, a polygon of each region, in a form of its own
-(proposals/layout_in_rust.md). The cells drawn elsewhere are read from their
+(proposals/done/layout_in_rust.md). The cells drawn elsewhere are read from their
 GDS by the crate `gds` and written as gdstk held them, their content
 gdstk's but not their bytes (decisions/layout_library.md, "Cells drawn
 elsewhere are read and written on gds/, ...").

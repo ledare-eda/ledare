@@ -3,7 +3,7 @@
 //! solved by a crate from crates.io, faer, which only this crate names
 //! (decisions/verification.md, "Resistances between terminals come from a
 //! sparse factorization of the net's network."; the crate was chosen by
-//! trial, proposals/layout_in_rust.md, step 16a).
+//! trial, proposals/done/layout_in_rust.md, step 16a).
 //!
 //! The matrix is factored as `P A Q = L U` by faer's simplicial LU, on one
 //! thread, whose arithmetic is scalar, its rows pivoted by the largest

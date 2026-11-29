@@ -1,4 +1,4 @@
-"""The lowering's directories and their order (proposals/layout_in_rust.md,
+"""The lowering's directories and their order (proposals/done/layout_in_rust.md,
 step 9, and "The directory structure", "The lowering's directories").
 
 The lowering's crates are in directories by group, each a Bazel package

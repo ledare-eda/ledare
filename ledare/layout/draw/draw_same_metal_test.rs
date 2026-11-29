@@ -1,6 +1,6 @@
 //! Tests `finish`'s check of the same metal over a matched group's gates
 //! (`same_metal`) against the drawn cell (moved from
-//! `ledare/layout/same_metal_test.py`, `docs/proposals/layout_in_rust.md`
+//! `ledare/layout/same_metal_test.py`, `docs/proposals/done/layout_in_rust.md`
 //! step 17):
 //!
 //! - metal drawn after routing over one member's gate parts equal shares and

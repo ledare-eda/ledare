@@ -1,5 +1,5 @@
 //! The voltage test's verdict on its check's report, from the report alone
-//! (voltages_reading.py; proposals/layout_in_rust.md, step 16i):
+//! (voltages_reading.py; proposals/done/layout_in_rust.md, step 16i):
 //! the report as its target holds it before the test judges it (`hold`),
 //! by what it takes of Ledare's estimates (`as_taken`), by its own figures
 //! for its devices' transients (`own_figures`), and by its statements of

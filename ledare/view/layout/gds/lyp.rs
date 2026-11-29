@@ -1,5 +1,5 @@
 //! KLayout's layer properties, a `.lyp` file, which a PDK ships for the look
-//! that designers know from KLayout (docs/proposals/layout_in_rust.md, "How
+//! that designers know from KLayout (docs/proposals/done/layout_in_rust.md, "How
 //! it looks"): each entry's source, its name, its fill and frame colours
 //! with their brightness, its stipple (KLayout's dither pattern), its line
 //! style and width, and whether it shows, is transparent or is crossed, the

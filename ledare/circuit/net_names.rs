@@ -1,5 +1,5 @@
 //! The schematic's net names in a flat netlist extracted from a layout, as
-//! ledare/layout's names.py reads them (proposals/layout_in_rust.md, step
+//! ledare/layout's names.py reads them (proposals/done/layout_in_rust.md, step
 //! 11c): a node's net (`net`), the schematic's devices flat
 //! (`schematic_devices`) and the dummies that a layout's cells report
 //! (`dummy_devices`), the flat netlist's nets (`flat_nets`), the extracted

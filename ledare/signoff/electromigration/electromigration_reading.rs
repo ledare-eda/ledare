@@ -1,5 +1,5 @@
 //! The electromigration test's verdict on its check's report, from the
-//! report alone (report.py; proposals/layout_in_rust.md, step 16i): its
+//! report alone (report.py; proposals/done/layout_in_rust.md, step 16i): its
 //! target's opt-out, through `pool_reading` (`judge`); the spec's steered
 //! states, what kept the check from measuring, and current with no way out;
 //! what the target takes of Ledare's estimates of the limits, a decline or

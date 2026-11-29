@@ -4,7 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 package(default_visibility = [":users"])
 
 # Who may take drawers/'s targets: the directories after it
-# (proposals/layout_in_rust.md, "Its rules", 1), stick/cases among them, a
+# (proposals/done/layout_in_rust.md, "Its rules", 1), stick/cases among them, a
 # package of tests that draws through the drawers, never stick/ nor
 # procedural/, whose steps the drawers run, nor those that they stand on.
 package_group(
@@ -90,7 +90,7 @@ py_library(
 # test's edits of the program's data between them, the rows' declarations
 # and the statements before the `Expanded`'s (diagram_edits.py), for the
 # tests that patched the Python drawing's own placement
-# (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+# (proposals/done/layout_in_rust.md, "The tests of the Python drawing's own
 # state"). Testonly, so that no block's build can depend on it.
 py_library(
     name = "diagram_edits",

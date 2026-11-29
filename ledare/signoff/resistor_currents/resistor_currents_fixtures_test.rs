@@ -2,7 +2,7 @@
 //! (resistor_currents_fixtures.py), each report as the program of its
 //! hazard wrote it, run as its action runs it, held to what
 //! resistor_currents_test.py held the check to in process before its Python
-//! was deleted (proposals/layout_in_rust.md, step 16j): what has nothing to
+//! was deleted (proposals/done/layout_in_rust.md, step 16j): what has nothing to
 //! read is unchecked, a block without a resistor reads nothing, with its
 //! spec and without one, the loaded inverter's load at every condition of
 //! its use, a guideline held alike and marked, an answer by a deck naming

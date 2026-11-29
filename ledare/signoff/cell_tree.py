@@ -1,5 +1,5 @@
 """A rectangle of a finished cell as sign-off's crates take it, as plain
-data (proposals/layout_in_rust.md, step 15). The checks' tree of cells,
+data (proposals/done/layout_in_rust.md, step 15). The checks' tree of cells,
 which the circuit's and the taps' checks' Python gave the crates, is read
 of the cells' message by the sign-off program (signoff/cells), as step 15j
 deleted their Python."""

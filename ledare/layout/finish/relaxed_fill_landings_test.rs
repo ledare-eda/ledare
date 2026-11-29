@@ -1,6 +1,6 @@
 //! Standalone test of `relaxed_fill::landings` and `relaxed_fill::Drawn`
 //! (moved from `ledare/layout/hierarchy_test.py`'s `DrawnLandingsTest`,
-//! `docs/proposals/layout_in_rust.md` step 17): at a `via1` cut on `gf180mcuD`
+//! `docs/proposals/done/layout_in_rust.md` step 17): at a `via1` cut on `gf180mcuD`
 //! where `X1`'s `m1` line runs along `y` and the cell's own `m1` line runs
 //! along `x`, verifies exact `(axis, layer, line, pad, scope)` membership for
 //! directed (`end_pads`) and undirected (`enclosures`-style) ownership,

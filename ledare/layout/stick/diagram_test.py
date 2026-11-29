@@ -17,7 +17,7 @@ the drawer's cache, what it raises of the program's failures and its
 reference being drawers/'s diagram_drawer_test's, and what a drawer does
 around the drawing program, its steps' refusals at their places and what it
 reads back of the program's drawing among it, draw/'s drawers_test's, which
-may take the program (7c-2b of proposals/layout_in_rust.md);
+may take the program (7c-2b of proposals/done/layout_in_rust.md);
 - the parameters decode by the descriptor set of their protos, as the
   actions decode them, and a parameters file's header names its message.
 

@@ -1,5 +1,5 @@
 //! The high-voltage wells' test's verdict on its check's report, from the
-//! report alone (high_voltage_wells_reading.py; proposals/layout_in_rust.md,
+//! report alone (high_voltage_wells_reading.py; proposals/done/layout_in_rust.md,
 //! step 16i): its target's opt-out (`judge`, through `pool_reading`), what
 //! kept the check from measuring, and each net above the rule's voltage with
 //! a well that the marker doesn't cover against what the target lists

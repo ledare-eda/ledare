@@ -3,7 +3,7 @@
 //! `draw_rows::placed`, `rows::declarations::parse_row`, and
 //! `draw_finishing::checked` (moved from `ledare/layout/techniques_test.py`'s
 //! `DummiesTest` finish tests, `DummySwitchesTest`, and `MarksTest`,
-//! `docs/proposals/layout_in_rust.md` step 17).
+//! `docs/proposals/done/layout_in_rust.md` step 17).
 
 use std::path::PathBuf;
 use std::sync::Arc;

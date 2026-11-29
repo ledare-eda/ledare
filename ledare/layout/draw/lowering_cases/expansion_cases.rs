@@ -1,6 +1,6 @@
 //! Reusable Rust harness for the Stick expansion lowering cases ported from
 //! `ledare/layout/stick/expansion/lowered_test.py`
-//! (`proposals/layout_in_rust.md`, step 17, MRs E2–E5).
+//! (`proposals/done/layout_in_rust.md`, step 17, MRs E2–E5).
 //!
 //! Each fixture is expanded by `stick_declarations` and `stick_expand` on the
 //! test block (`block`), its inputs loaded by production `draw_arguments::parse`

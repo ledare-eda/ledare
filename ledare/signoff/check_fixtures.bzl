@@ -1,4 +1,4 @@
-"""A check's fixtures (fixture_files.py; proposals/layout_in_rust.md, steps
+"""A check's fixtures (fixture_files.py; proposals/done/layout_in_rust.md, steps
 15j and 16j): the files that its package's test-only generator writes as a
 build's action, the test that holds the generator's program to contain no
 test's judging code, and the golden tests of the reports that the sign-off

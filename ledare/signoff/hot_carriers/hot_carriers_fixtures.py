@@ -1,4 +1,4 @@
-"""The hot carriers' fixtures (fixture_files.py, proposals/layout_in_rust.md,
+"""The hot carriers' fixtures (fixture_files.py, proposals/done/layout_in_rust.md,
 step 16j): a circuit whose modules state aging-critical devices, and the
 readings of the check's program (hot_carriers_report.rs), which reads the
 electromigration check's pool and the check's own pool of channels

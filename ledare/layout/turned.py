@@ -27,7 +27,7 @@ width and length along its strip, whatever its turn, so neither LVS nor the
 extraction changes it.
 
 The functions are the crate `turned` (devices/turned.rs), which this module
-calls through ledare.layout._core (proposals/layout_in_rust.md, step 3).
+calls through ledare.layout._core (proposals/done/layout_in_rust.md, step 3).
 They take exactly what they state: `library` a cell_pb2 `Library`, `pdk` a
 pdk_pb2 `Pdk`, `module` a circuit_pb2 `Module`, `turned` a set or frozenset
 of str, `spice` an external_spice `Spice` of `Card`s and strs, `points` a

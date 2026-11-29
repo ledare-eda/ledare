@@ -1,5 +1,5 @@
 //! The voltage check's measuring (voltages.py's docstring says what it
-//! holds and why), in Rust (proposals/layout_in_rust.md, step 16d): the
+//! holds and why), in Rust (proposals/done/layout_in_rust.md, step 16d): the
 //! crate `signoff_voltages`, which the check's extension,
 //! `ledare.signoff.voltages._voltages`, binds for voltages.py, and which
 //! gives every report the bytes that voltages.py gave. Each function is

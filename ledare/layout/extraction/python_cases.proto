@@ -1,6 +1,6 @@
 // What extraction.py and floating.py gave of each input that their tests
 // and the parities' fixtures fed them, recorded from the live Python before
-// step 11d-2b deleted it (docs/proposals/layout_in_rust.md), which the
+// step 11d-2b deleted it (docs/proposals/done/layout_in_rust.md), which the
 // crate's tests hold the Rust to, every float to its bits
 // (python_cases_tests.rs).
 

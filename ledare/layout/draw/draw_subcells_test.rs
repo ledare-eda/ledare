@@ -2,7 +2,7 @@
 //! `finish` (`draw_rows::placed`, `draw_lowering::{state_of, snapshot_of,
 //! request, applied::{said, placed_again, open_layers}}`, and
 //! `draw_finishing::checked`; moved from `ledare/layout/subcells_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17).
+//! `docs/proposals/done/layout_in_rust.md` step 17).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;

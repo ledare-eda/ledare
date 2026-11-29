@@ -2,7 +2,7 @@
 // test give it in process (symmetry_program.py): what the report's program
 // asks of the operating point and the passive units, request by request in
 // the order that the comparison asks them (groups.rs's `compare_groups`),
-// each occurrence apart, and what they answered (proposals/layout_in_rust.md,
+// each occurrence apart, and what they answered (proposals/done/layout_in_rust.md,
 // step 16h). The action's readings hold the
 // calibration keyed instead (symmetry_readings.proto).
 syntax = "proto3";

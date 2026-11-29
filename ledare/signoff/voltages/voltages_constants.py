@@ -3,7 +3,7 @@
 build's action: the simulator's tolerances, the figures that the supply
 bounds, the PDK's devices, and the fields of the voltage figures that the
 check's quantities hold, which voltages_fixtures_test.rs holds the crate's
-constants to (proposals/layout_in_rust.md, step 16j). It holds no judging
+constants to (proposals/done/layout_in_rust.md, step 16j). It holds no judging
 code."""
 
 from __future__ import annotations

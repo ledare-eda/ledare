@@ -1,6 +1,6 @@
 //! What the Rust program of a check that reads the electromigration check's
 //! pool does of its action's files, as pool.py's `main` did for its Python
-//! (proposals/layout_in_rust.md, step 16d): the crate
+//! (proposals/done/layout_in_rust.md, step 16d): the crate
 //! `signoff_pool_program`, of the voltage check's, the diode bias's and the
 //! resistor currents' programs. Its `report` command (`Arguments`), with
 //! the PDK's descriptor

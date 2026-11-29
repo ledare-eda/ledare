@@ -17,10 +17,10 @@ width and contacts and its space from the marked diffusion; and the tap
 distance of the other polarity's diffusion near a marked one, on the
 assembled cell, its children's markers among them (`near_taps`). The layout draws by
 the statement, never by a simulation; the voltage check holds the
-statement to the simulations (ledare/signoff/voltages/voltages.py).
+statement to the simulations (ledare/signoff/voltages/voltages.rs).
 
 The checks are the crate `latchup` (finish/latchup.rs), which this module
-calls through ledare.layout._core (proposals/layout_in_rust.md, step 3).
+calls through ledare.layout._core (proposals/done/layout_in_rust.md, step 3).
 They take exactly the types that they state, read whole before they run:
 `shapes` a list or a tuple of `Shape`s or a cell's `Shapes`, `mosfets` a dict of strs to the
 circuit's `Mosfet`s, `stated` a set, a frozenset, a dict, a list or a tuple

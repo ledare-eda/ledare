@@ -2,7 +2,7 @@
 //! (`same_metal`), G13's keep-off and waiver rules, lowering steering, and
 //! split-group partial statements where a block's subcells draw the group
 //! (moved from `ledare/layout/subcell_gates_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17).
+//! `docs/proposals/done/layout_in_rust.md` step 17).
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;

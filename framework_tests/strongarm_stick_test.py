@@ -365,7 +365,7 @@ class StrongArmRulesTest(unittest.TestCase):
         # (`least_spaces(layers = ["diff"])`), a layout's own option of its
         # rules, which the drawing's `Tech` keeps, as the Python's `Layout`
         # kept it once drawn (Sol's review of !1415), which it no longer
-        # draws to compare (proposals/layout_in_rust.md, "The tests of the
+        # draws to compare (proposals/done/layout_in_rust.md, "The tests of the
         # Python drawing's own state").
         drawn = _drawn("strongarm", "gf180mcuD")
         self.assertEqual(drawn.tech.least_rows, {"diff"})

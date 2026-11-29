@@ -1,5 +1,5 @@
 //! The matching check's report of a cell, as matching.py's `report` made it
-//! (proposals/layout_in_rust.md, step 16g): its module's matched groups
+//! (proposals/done/layout_in_rust.md, step 16g): its module's matched groups
 //! and those of the blocks placed in it, each with its level, why it isn't
 //! checked, its waivers and its rules as measured; the cells placed that
 //! another block's code made and that no test of its own draws; and the

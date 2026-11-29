@@ -1,7 +1,7 @@
 //! Tests `finish`'s check of stated routing orders (`order`) on real placed
 //! rows lowered through `draw_lowering::lowered` and finished through
 //! `draw_finishing::checked` (moved from `ledare/layout/stated_orders_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17):
+//! `docs/proposals/done/layout_in_rust.md` step 17):
 //!
 //! - an order whose two objects the lowering held (`vq` left of `vp`) passes
 //!   `finish`;

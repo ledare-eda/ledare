@@ -131,7 +131,7 @@ _STATED_TECHNIQUES = [
 # action's command line, with metal of another net drawn over a row that it
 # keeps clear, or between its shielded column and the shield, before
 # `finish`, which refuses it in the check's words
-# (stated_techniques_test.rs; proposals/layout_in_rust.md, "The tests of the
+# (stated_techniques_test.rs; proposals/done/layout_in_rust.md, "The tests of the
 # Python drawing's own state"). A case a shard, as the current DAC's
 # dominates: unoptimized, its case took 60 s, the resistor-load
 # preamplifier's 25 s, the mirror bank's and the Miller OTA's 18 s, the
@@ -1480,7 +1480,7 @@ py_test(
 # of its parameters has one more finger, twice the fingers, each half as
 # wide, or twice the length, on each PDK, as hashes beside the blocks' own
 # goldens, which pin their parameters (decisions/layout_library.md, "The
-# picture layouts' size variants are Ledare's tests, of three changes").
+# stick-diagram and procedural layouts' size variants are Ledare's tests, of three changes").
 # They show what a change to Ledare draws at sizes that no block declares,
 # and how far each picture draws beyond its block's sizes. Each varies its
 # block's built parameters, which it reads, with the block's layout

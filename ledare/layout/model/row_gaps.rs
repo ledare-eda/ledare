@@ -5,7 +5,7 @@
 //!
 //! A function of the rows' frames' names alone, it is here, before every
 //! reader in the proposal's order, so that the statements' checks, which
-//! come before the rows (proposals/layout_in_rust.md, "Its rules", 1), read
+//! come before the rows (proposals/done/layout_in_rust.md, "Its rules", 1), read
 //! it without the rows' crate.
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 //! The lowering cases ported from `ledare/layout/stick/cases/` into Rust
-//! (proposals/layout_in_rust.md, step 17): each case expanded by
+//! (proposals/done/layout_in_rust.md, step 17): each case expanded by
 //! `stick_declarations` and `stick_expand` on its schematic and PDK, its rows
 //! placed by `rows_placing::placement` and `draw_rows::placed`, its setup,
 //! requests, widening, room requests and diagnostics built by `draw_lowering`'s

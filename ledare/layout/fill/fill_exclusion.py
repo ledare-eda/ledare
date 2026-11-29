@@ -22,7 +22,7 @@ checks a routing's techniques: each layer covers what it is to cover, and
 nothing else.
 
 The checks are the crate `fill_exclusion` (finish/fill_exclusion.rs),
-which this module calls through ledare.layout._core (proposals/
+which this module calls through ledare.layout._core (proposals/done/
 layout_in_rust.md, step 3), giving it what it reads of the cell, its
 blocks and the PDK's rules as plain data: `FillExclusion` and its
 `written_problem`, which read whatever a block states, and `bottom_plates`
@@ -142,7 +142,7 @@ def over_reserved(cell: Cell, edges: dict[str, int]) -> list[str]:
     and at which the cell joins it; and each two blocks that it places
     whose boxes overlap, of which either has fill of its own. So a parent
     routes over a block only on a layer that it leaves open, and beside it
-    anywhere (fill.py)."""
+    anywhere (fill.rs)."""
     _cell(cell)
     placed = [
         (

@@ -1,5 +1,5 @@
 //! What the tests' program judges itself of a layout's checks, from their
-//! reports alone (proposals/layout_in_rust.md, step 16i): the symmetry test's
+//! reports alone (proposals/done/layout_in_rust.md, step 16i): the symmetry test's
 //! verdict, by what the target lists for `symmetry` and `drops`
 //! (`listing_of`, `parasitic_problems`, `rule_problems`,
 //! `drops_opt_out_problem`, `drops_problems`), its report for people

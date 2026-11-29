@@ -349,7 +349,7 @@ fn many_dc_states_found_in_linear_time() {
 }
 
 // What poly_test.py's PolyTest held poly.py's `measure_poly` to, of cells
-// drawn, through the extension (proposals/layout_in_rust.md, step 16j): the
+// drawn, through the extension (proposals/done/layout_in_rust.md, step 16j): the
 // crate's own measuring of a target (`measure_target`), on cells that the
 // electromigration check's generator draws, each run of poly in the
 // report, which lists them all.

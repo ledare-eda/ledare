@@ -1,5 +1,5 @@
 //! The diode bias check's measuring (diode_bias.py's docstring says what it
-//! holds and why), in Rust (proposals/layout_in_rust.md, step 16d): the
+//! holds and why), in Rust (proposals/done/layout_in_rust.md, step 16d): the
 //! crate `signoff_diode_bias`, which the check's extension,
 //! `ledare.signoff.diode_bias._diode_bias`, binds for diode_bias.py, and
 //! which gives every report the bytes that diode_bias.py gave. It reads

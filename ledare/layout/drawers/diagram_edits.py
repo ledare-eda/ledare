@@ -4,7 +4,7 @@ test's edits of the files that one step hands the next (`TestEdits`): the
 rows' declarations before the rows are placed, and statements added to the
 `Expanded` that the drawing program states. For the tests that patched the
 Python drawing's own placement and stated on its `Layout`, which edit the
-program's data instead (proposals/layout_in_rust.md, "The tests of the
+program's data instead (proposals/done/layout_in_rust.md, "The tests of the
 Python drawing's own state"): the rows' gaps pinned
 (routing/derived_gaps.py's `pinned_declarations`) and the lowering's
 choices stated (`chosen`). It adds no input to the drawing program, which

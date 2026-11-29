@@ -1,4 +1,4 @@
-//! The rows placed by the drawing program (proposals/layout_in_rust.md,
+//! The rows placed by the drawing program (proposals/done/layout_in_rust.md,
 //! step 6b), on step 5's state (`draw_state`), as stick_layout.py's `draw`
 //! step placed them in its `Layout`: of a diagram, the Python drawing's `place`, of a
 //! script, `script_layout.placed`, each through `Layout.place_declarations`

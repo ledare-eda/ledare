@@ -4,7 +4,7 @@
 //! `draw_rows::placed`, `draw_finishing::checked`,
 //! `techniques::matched_gates::covered_gates`, and `statements::by_path`)
 //! (moved from `ledare/layout/placed_gates_test.py`,
-//! `docs/proposals/layout_in_rust.md` step 17).
+//! `docs/proposals/done/layout_in_rust.md` step 17).
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;

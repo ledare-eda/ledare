@@ -1,6 +1,6 @@
 //! `drc_adapt`, the program of a layout's DRC report action's adapting
 //! step (ledare/layout/layout.bzl's `layout_drc`), in Rust
-//! (proposals/layout_in_rust.md, step 15i):
+//! (proposals/done/layout_in_rust.md, step 15i):
 //!
 //!     drc_adapt --report=<path> [--cells=<path>] --drc=<path>
 //!         [--run-files=<dir> --files=<dir>]

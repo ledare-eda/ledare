@@ -1,6 +1,6 @@
 //! The SPICE text of a module of external SPICE in Rust, as
 //! ledare/circuit/external_spice.py reads and writes it
-//! (proposals/layout_in_rust.md, step 11b): its strict grammar of what
+//! (proposals/done/layout_in_rust.md, step 11b): its strict grammar of what
 //! Magic's extraction and the tools that derive from it write (`parse`),
 //! with the PDK's cells and their parameters (`vocabulary`), a value's
 //! number (`number`), and the text that it writes again (`Spice::text`,

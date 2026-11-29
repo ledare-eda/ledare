@@ -1,4 +1,4 @@
-//! The matched cuts' geometry (proposals/layout_in_rust.md, step 15e): the
+//! The matched cuts' geometry (proposals/done/layout_in_rust.md, step 15e): the
 //! cuts of a cell's matched transistors and resistors, from what their
 //! contacts land on up their straps to their first vias, and how far each
 //! conductor that the PDK names encloses a cut, which the sign-off program's

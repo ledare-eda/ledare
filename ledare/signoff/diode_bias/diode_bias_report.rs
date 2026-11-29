@@ -1,6 +1,6 @@
 //! The diode bias check's program, of a block's
 //! `:<block>_<pdk>_diode_bias_report` action (ledare/ledare.bzl), which
-//! diode_bias_main.py was (proposals/layout_in_rust.md, step 16d):
+//! diode_bias_main.py was (proposals/done/layout_in_rust.md, step 16d):
 //!
 //!     diode_bias_report report --circuit=<path> --pdk=gf180mcuD
 //!         --descriptor=<path> --signoff=<path> --block=<label>

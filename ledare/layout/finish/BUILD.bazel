@@ -3,7 +3,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 # What `Layout.finish` runs, each check a crate of its own, a function of
 # plain data, which its Python calls through ledare.layout._core until the
-# drawing is Rust (proposals/layout_in_rust.md, step 3, and "The directory
+# drawing is Rust (proposals/done/layout_in_rust.md, step 3, and "The directory
 # structure").
 #
 # A directory of ledare/layout depends only on those above it in the
@@ -428,7 +428,7 @@ rust_test(
 # `devices`); the same metal over matched gates (matched_gates.rs), the
 # dummy switches (dummy_switches.rs) and the guard rings (rings.rs), which
 # read the fingers' and the statements' crates; each that reads shapes near
-# shapes by the crate `meeting` (proposals/layout_in_rust.md, step 3).
+# shapes by the crate `meeting` (proposals/done/layout_in_rust.md, step 3).
 rust_library(
     name = "techniques_rust",
     srcs = [

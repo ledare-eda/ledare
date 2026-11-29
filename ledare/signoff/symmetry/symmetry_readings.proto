@@ -12,7 +12,7 @@ package ledare;
 // (signoff/symmetry/calibration.py), which the pool's readings action
 // writes (signoff/symmetry/read.py) and the check's report reads in place
 // of them (signoff/symmetry/symmetry_readings.py), as the electromigration
-// check's pool's readers read `PoolReadings` (proposals/layout_in_rust.md,
+// check's pool's readers read `PoolReadings` (proposals/done/layout_in_rust.md,
 // step 16c).
 message SymmetryReadings {
   // Whether the block has a spec (`spec_class is not None`).

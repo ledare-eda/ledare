@@ -2,7 +2,7 @@
 //! package's test-only generator wrote (fixture_files.py), in the test's
 //! runfiles under `<package>/fixtures/`, each decoded as the sign-off
 //! program, or a pool check's own program, decodes it
-//! (proposals/layout_in_rust.md, steps 15j and 16j). A file that isn't
+//! (proposals/done/layout_in_rust.md, steps 15j and 16j). A file that isn't
 //! there, or doesn't decode, fails the test that asked for it, naming it.
 
 use buffa::Message;
@@ -200,7 +200,7 @@ pub fn answers(package: &str, pdk: &str) -> Signoff {
 }
 
 /// The readings of the pool check's fixture `fixture`, as its programs
-/// read them (proposals/layout_in_rust.md, step 16j).
+/// read them (proposals/done/layout_in_rust.md, step 16j).
 pub fn readings(package: &str, fixture: &str) -> PoolReadings {
     decoded(package, &format!("{fixture}.readings.binpb"))
 }

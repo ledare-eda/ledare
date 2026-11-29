@@ -20,7 +20,7 @@ drawing program by its arguments, as //framework_tests:derived_gaps_test
 gets a block's diagram, each file by its rlocation path (`ARGUMENTS`,
 `configured`): its BUILD gives them as the package's `_STICK_ARGS` and
 `_STICK_DATA` do, the drawing program a test-only data dependency, which
-links nothing of draw/'s (proposals/layout_in_rust.md, "Its rules", 4)."""
+links nothing of draw/'s (proposals/done/layout_in_rust.md, "Its rules", 4)."""
 
 from __future__ import annotations
 

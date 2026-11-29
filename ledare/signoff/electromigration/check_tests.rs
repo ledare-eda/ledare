@@ -357,7 +357,7 @@ fn the_pool_s_currents() {
 // it to of a capacitor's plates: the measuring of check.rs (`measure`),
 // which the check's program measures a target with, of the check's
 // fixtures drawn (electromigration_fixtures.py), measure.py and its binding
-// having gone (proposals/layout_in_rust.md, step 16j).
+// having gone (proposals/done/layout_in_rust.md, step 16j).
 
 /// The package whose fixtures these are.
 const FIXTURES: &str = "ledare/signoff/electromigration";

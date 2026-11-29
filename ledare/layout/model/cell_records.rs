@@ -1,4 +1,4 @@
-//! A cell's records written in Rust (proposals/layout_in_rust.md, step 2;
+//! A cell's records written in Rust (proposals/done/layout_in_rust.md, step 2;
 //! decisions/layout_library.md, the step-2 entry): `Geometry`'s fields
 //! after its drawing, the dummies, the statements and the rows' records
 //! (cell.proto), as protobuf writes them deterministically, which cell.py's

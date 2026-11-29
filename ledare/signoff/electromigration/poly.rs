@@ -1,6 +1,6 @@
 //! The current in a cell's poly at its block's DC states, which the poly
 //! checks hold (poly.py's `measure_poly_entering`), found by the crate
-//! (proposals/layout_in_rust.md, step 16g): each net's network built with
+//! (proposals/done/layout_in_rust.md, step 16g): each net's network built with
 //! its poly meshed as metal is, at poly's resistance per square
 //! (`Sheets`), joined to its metal by its contacts, a device's current
 //! entering it where the cell's faces say; split over it at every set of

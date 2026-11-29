@@ -1,6 +1,6 @@
 //! Tests for the first 36 lowering cases ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E2;
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 
 use expansion_cases::expansion_e2;
 

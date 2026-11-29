@@ -3,7 +3,7 @@
 // for a sweep (`reading counts`, ledare/signoff/reading_tests/counts.rs),
 // and the answers program of the sign-off report (`answers_reading counts`,
 // ledare/signoff/answers_tests/counts.rs), which the sweep counts in its
-// columns (ledare/sweep/sweep.py; proposals/layout_in_rust.md, Decided 18).
+// columns (ledare/sweep/sweep.py; proposals/done/layout_in_rust.md, Decided 18).
 
 syntax = "proto3";
 

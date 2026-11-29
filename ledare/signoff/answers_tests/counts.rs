@@ -1,5 +1,5 @@
 //! The sign-off report's shortfalls that a sweep counts in its `signoff`
-//! column (`answers_reading counts`; proposals/layout_in_rust.md, Decided
+//! column (`answers_reading counts`; proposals/done/layout_in_rust.md, Decided
 //! 18, step 16i-15b), as the target's `known_violations` keys them, nothing
 //! listed: each finding that falls short (`answers_reading::falls_short`),
 //! by its hazard and its item, "tap_distance: M3", once each, in the order

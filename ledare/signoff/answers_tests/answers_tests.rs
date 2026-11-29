@@ -1,5 +1,5 @@
 //! Tests for `answers_reading`'s native `--option=value` command-line parser
-//! and command dispatch (proposals/layout_in_rust.md, step 19d-1).
+//! and command dispatch (proposals/done/layout_in_rust.md, step 19d-1).
 
 use tests_program::command;
 

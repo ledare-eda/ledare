@@ -1,6 +1,6 @@
 //! The matching check's same wiring (matching_wiring.py's module says what
 //! the rule holds and why), as its Python measured it
-//! (proposals/layout_in_rust.md, step 16g): a member's wiring to each net
+//! (proposals/done/layout_in_rust.md, step 16g): a member's wiring to each net
 //! that the group's members share, the resistance from its terminal there
 //! to the net's node through the electromigration check's network of the
 //! net (em_network), its poly meshed at the sign-off file's typical poly

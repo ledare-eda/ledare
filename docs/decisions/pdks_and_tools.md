@@ -654,7 +654,7 @@ a claim that nothing else checks: that the rules it names catch the hazard.
 fixture of `hazard_fixtures.FIXTURES` as the PDK answers its hazard, by DRC's
 code (`drc_check.drc_report`) on the fixture drawn in the test, or by the
 sign-off program's report of it, which the build writes
-(`conformance_fixture_files`, step 15j of proposals/layout_in_rust.md):
+(`conformance_fixture_files`, step 15j of proposals/done/layout_in_rust.md):
 
 - by a deck: that each rule that the answer names is one of the deck's, among
   every category of a KLayout deck's `drc.lyrdb`, violated or not; that the deck
@@ -1595,8 +1595,8 @@ current to the steady limit. It refuses anything else, a figure that the PDK
 gives above all, as the PDK's own figure always wins, and a figure that drawing
 reads or that two estimates give. An action of ledare/pdk's writes the answers
 of each PDK and set of readers (`ANSWERS` in ledare/pdk/answers.bzl, answers.py,
-proposals/layout_in_rust.md, Decided 17), filled as their programs filled them
-in their processes before, with the fill's record in its order, which their
+proposals/done/layout_in_rust.md, Decided 17), filled as their programs filled
+them in their processes before, with the fill's record in its order, which their
 reports name: the catalogue of those that load the sign-off file
 (signoff_answers.proto), the sign-off checks', the matching check's, the poly
 checks' and the hot carrier check's, and the descriptor's answers of those that
@@ -1866,34 +1866,35 @@ first JavaScript is the layout/GDS view's script (ledare/view/layout), which a
 page holds inline, and its tests are why Node is in the build: they run in
 `bazel test //...` by Node's own test runner (`node:test`), with no browser and
 no display, on a canvas that records the calls made on it, written in the tests,
-in a document of jsdom's (proposals/layout_in_rust.md, "The GDS view"). One test
-draws pixels, to hold the script's look to KLayout's render (layout_library.md,
-"A GDS file is shown by `gds_view`, ..."), on `@napi-rs/canvas` 1.1.0, which is
-jsdom's own optional canvas peer: the canvas API on Skia, built in, with no
-display. Its native binary is a package for each platform, which its optional
-dependencies select, pinned by integrity in the lockfile as every package is,
-with no install script; on Linux it links glibc and libgcc alone. It draws text
-in the host's fonts, which a build may not have, so no test holds pixels of
-text. *Rejected for it:* node-canvas (`canvas`), whose binary comes from its
-install script, which fetches one from GitHub, outside the lockfile, or builds
-one against the host's Cairo and Pango, neither hermetic, and which no install
-script may run here anyway. A test uses one CPU: one process, one test at a time
-(`--test-concurrency=1`, `--test-isolation=none`). rules_js fetches the Node
-that MODULE.bazel pins and never runs the host's; the npm packages that
-package.json names exactly, with their dependencies, are pinned by integrity in
-pnpm-lock.yaml, which the pnpm that rules_js pins writes. Alpine is the first
-that a build output holds: a view's whole page embeds its build for a page,
-which ledare/view/common/alpine copies out of the package, so that the page
-loads nothing (schematics.md, "The schematic view is a fragment that its host
-supplies Alpine to, ..."). Bazel installs the lockfile's versions alone and
-checks each one's integrity. pnpm-workspace.yaml lets no package run an install
-script, and has pnpm resolve no version younger than two weeks; that guards a
-fresh resolution only, as a relock keeps a younger version that the lockfile
-already holds, so a relock's versions are checked for their age too.
-package.json, pnpm-lock.yaml and pnpm-workspace.yaml are npm's and pnpm's own
-files, not formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives
-JavaScript, CSS (`ledare/view/**/*.css`), and the JSON that rules_lint counts
-with it, package.json among them, to Prettier, in its default style, reading no
+in a document of jsdom's (proposals/done/layout_in_rust.md, "The GDS view"). One
+test draws pixels, to hold the script's look to KLayout's render
+(layout_library.md, "A GDS file is shown by `gds_view`, ..."), on
+`@napi-rs/canvas` 1.1.0, which is jsdom's own optional canvas peer: the canvas
+API on Skia, built in, with no display. Its native binary is a package for each
+platform, which its optional dependencies select, pinned by integrity in the
+lockfile as every package is, with no install script; on Linux it links glibc
+and libgcc alone. It draws text in the host's fonts, which a build may not have,
+so no test holds pixels of text. *Rejected for it:* node-canvas (`canvas`),
+whose binary comes from its install script, which fetches one from GitHub,
+outside the lockfile, or builds one against the host's Cairo and Pango, neither
+hermetic, and which no install script may run here anyway. A test uses one CPU:
+one process, one test at a time (`--test-concurrency=1`,
+`--test-isolation=none`). rules_js fetches the Node that MODULE.bazel pins and
+never runs the host's; the npm packages that package.json names exactly, with
+their dependencies, are pinned by integrity in pnpm-lock.yaml, which the pnpm
+that rules_js pins writes. Alpine is the first that a build output holds: a
+view's whole page embeds its build for a page, which ledare/view/common/alpine
+copies out of the package, so that the page loads nothing (schematics.md, "The
+schematic view is a fragment that its host supplies Alpine to, ..."). Bazel
+installs the lockfile's versions alone and checks each one's integrity.
+pnpm-workspace.yaml lets no package run an install script, and has pnpm resolve
+no version younger than two weeks; that guards a fresh resolution only, as a
+relock keeps a younger version that the lockfile already holds, so a relock's
+versions are checked for their age too. package.json, pnpm-lock.yaml and
+pnpm-workspace.yaml are npm's and pnpm's own files, not formats of Ledare's
+(AGENTS.md, "Conventions"). `//:format` gives JavaScript, CSS
+(`ledare/view/**/*.css`), and the JSON that rules_lint counts with it,
+package.json among them, to Prettier, in its default style, reading no
 configuration file or .editorconfig, so that none outside the repository changes
 it. `--config=lint` runs ESLint's recommended rules on each `js_library`'s
 sources (//:eslint.config.mjs), every warning an error: a `.js` file as a
@@ -2102,11 +2103,11 @@ where it has them, as Python's hashlib does: a stage's requests can be hundreds
 of megabytes. The runfiles library is rules_rust's own
 (`@rules_rust//rust/runfiles`), the argument parser that replaces the programs'
 ports of Python's argparse is `lexopt` (default features off, no dependencies;
-proposals/layout_in_rust.md, step 19), and the protobuf runtime is buffa but in
-the kernel and the merge tool ("Ledare's Rust reads and writes protobuf with
-buffa, ..."). What the kernel links is in every solver action's key, so a crate
-added to it, or upgraded, reruns every simulation: it uses std where a crate
-would save a few lines, as for its session's directory. Within a crate
+proposals/done/layout_in_rust.md, step 19), and the protobuf runtime is buffa
+but in the kernel and the merge tool ("Ledare's Rust reads and writes protobuf
+with buffa, ..."). What the kernel links is in every solver action's key, so a
+crate added to it, or upgraded, reruns every simulation: it uses std where a
+crate would save a few lines, as for its session's directory. Within a crate
 repository, each crate is built once per platform with the union of the features
 that its users ask for. So a large dependency that one program alone uses, such
 as the schematic host's `starlark` (`@starlark_crates`, lockfiles in
@@ -2373,8 +2374,8 @@ them (a manifest where the caller names one, else the tree, each file under it,
 not where its link leads), the PDK's root among them; with `PDK_ROOT` and UTC
 (below). It reads a tool's output as `subprocess.run(text=True)` did, and gives
 what that raised in Python's class and words. The fill, LVS and the extraction
-run their tools through it (proposals/layout_in_rust.md, steps 10 and 11). What
-Python's launcher and interpreter add to every program's environment
+run their tools through it (proposals/done/layout_in_rust.md, steps 10 and 11).
+What Python's launcher and interpreter add to every program's environment
 (`PYTHONSAFEPATH`, a coerced `LC_CTYPE`, bash's own) isn't the runners', and no
 tool's output depends on it. *Rejected:* the runners in the fill's crate (the
 extraction would carry the fill, or a copy of the runners); rules_rust's

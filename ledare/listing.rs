@@ -1,5 +1,5 @@
 //! What a block lists for its checks, as a check's test reads it from its
-//! arguments, as listing.py read it (proposals/layout_in_rust.md, step 16i):
+//! arguments, as listing.py read it (proposals/done/layout_in_rust.md, step 16i):
 //! the extracted `CheckExceptions` files that its `--listed` and
 //! `--listed-child` arguments name (`listed`, `listed_children`), and its
 //! `--declined-estimate`, `--estimate-override`, `--estimate-figure` and

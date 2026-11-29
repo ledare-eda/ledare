@@ -1,5 +1,5 @@
 """Records the sparse systems that sign-off's Python solves, as step 16a of
-proposals/layout_in_rust.md did to choose the crate by trial: each matrix
+proposals/done/layout_in_rust.md did to choose the crate by trial: each matrix
 that the electromigration, symmetry and matching checks give SciPy's
 `splu`, with the right-hand sides that they solve and SciPy's solutions,
 every block's, about 2,800 systems and 10 GB, too many to keep in the

@@ -240,7 +240,7 @@ py_test(
 )
 
 # What a block lists for its checks, as a test reads it, in Rust: the crate
-# `listing` (listing.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+# `listing` (listing.rs), a judge's (proposals/done/layout_in_rust.md, step 16i).
 rust_library(
     name = "listing_rust",
     srcs = [
@@ -376,7 +376,7 @@ no_target_test(
         ":python_float_rust",
         ":python_format_rust",
     ],
-    why = "os_error, portable_hypot and Python's formats and float stand at //ledare, below every directory that reads them (proposals/layout_in_rust.md, \"Where today's files go\")",
+    why = "os_error, portable_hypot and Python's formats and float stand at //ledare, below every directory that reads them (proposals/done/layout_in_rust.md, \"Where today's files go\")",
 )
 
 # Python's `float` of a str for ASCII digits, the crate `python_float`

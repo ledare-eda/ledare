@@ -10,7 +10,7 @@ same order, but for the files that they name, which each draws in a
 directory of its own; and the block's cells that the drawer drew held to
 the build's, byte for byte, and the cell that it gives (`__call__`) the
 build's cells. So the line that a drawer writes in Python can't drift from
-layout.bzl's (proposals/layout_in_rust.md, step 7c-1). And no line of the
+layout.bzl's (proposals/done/layout_in_rust.md, step 7c-1). And no line of the
 build's, the block's own drawing's or a subcell's of any level, gives the
 drawing program its flags of the lowering's limits, which a tool or a test
 gives it (drawers/diagram_drawer.py's `limit_words`), so that a build's

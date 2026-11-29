@@ -1,7 +1,7 @@
 //! The strips of a PDK's resistors and the plates of its MIM capacitors
 //! among a cell's shapes, as the descriptor's layout rules draw them, which
 //! passive_shapes.py calls through ledare.layout._core
-//! (proposals/layout_in_rust.md, step 3; passive_shapes.py's docstring
+//! (proposals/done/layout_in_rust.md, step 3; passive_shapes.py's docstring
 //! says who reads them and why).
 //!
 //! The words and the orders are the Python's: the body layers, and the

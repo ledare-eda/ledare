@@ -16,7 +16,7 @@ actions don't hold, a line that lacks an output of its action's, or a level
 without a subcell's line that its plan holds, is refused (`lines_of`). Each
 word that names a file of the action's inputs is read where the test's
 runfiles hold it, a path of the execution root mapped to its place there
-(`mapped`). Until step 8 of proposals/layout_in_rust.md, the drawing program
+(`mapped`). Until step 8 of proposals/done/layout_in_rust.md, the drawing program
 was held to stick_layout.py's drawing on these lines, byte for byte, by each
 layout's `<name>_<pdk>_draw_comparison`; the program draws the build alone
 since step 7b."""

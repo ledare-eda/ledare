@@ -1,5 +1,5 @@
 //! The expansion cases ported from `ledare/layout/stick/expansion/` into Rust
-//! (proposals/layout_in_rust.md, step 17, MR E1):
+//! (proposals/done/layout_in_rust.md, step 17, MR E1):
 //!
 //! - `strap_span_drawn_test.py`: a strap's and a wire's pins over three
 //!   contacts with two columns landed among them, drawn under

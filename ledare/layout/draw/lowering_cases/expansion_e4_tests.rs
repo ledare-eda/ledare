@@ -1,6 +1,6 @@
 //! Tests for the 35 cells, `most_gap` and `unordered` cases ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E4;
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 
 use expansion_cases::expansion_e4;
 

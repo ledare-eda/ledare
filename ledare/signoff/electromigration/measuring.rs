@@ -1,6 +1,6 @@
 //! The current in each wire and cut of a cell, at each of its block's
 //! states and over each of its activities' periods (measure.py's
-//! `measure_entering`), found by the crate (proposals/layout_in_rust.md,
+//! `measure_entering`), found by the crate (proposals/done/layout_in_rust.md,
 //! step 16g): what enters each net's regions split over its network, at
 //! every set of resistances and every exit, the worst kept wire by wire and
 //! figure by figure (worst.rs), the figures over a period (figures.rs); and

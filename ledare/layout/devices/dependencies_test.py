@@ -1,5 +1,5 @@
 """devices/' crates depend on nothing that the proposal's order places below
-it (proposals/layout_in_rust.md, "Its rules", 1): no target of the
+it (proposals/done/layout_in_rust.md, "Its rules", 1): no target of the
 directories after it, which is every directory of the layout's library in
 the order but gds/ and model/, nor the package root's `Layout` or extension
 (`_core`), which link it.
@@ -41,7 +41,7 @@ BELOW = (
 DRAWING = ("//ledare/layout:layout", "//ledare/layout:core_extension")
 
 # The package root's targets of the statements, their protos, which
-# statements/ takes with statements.py's port (proposals/layout_in_rust.md,
+# statements/ takes with statements.py's port (proposals/done/layout_in_rust.md,
 # "Where today's files go").
 STATEMENTS = ("//ledare/layout:statements",)
 

@@ -1,6 +1,6 @@
 //! How a check holds a simulated value to a figure, within the tolerance of
 //! the analysis that gave it (`tolerance`), and what it finds (`held`), as
-//! holding.py held it (proposals/layout_in_rust.md, step 14a): the rule of
+//! holding.py held it (proposals/done/layout_in_rust.md, step 14a): the rule of
 //! every check that reads the electromigration check's pool and holds a
 //! value to a figure, and of the tests' verdicts that hold a value within
 //! its tolerance. A crate of its own, which depends on `signoff_numpy`'s

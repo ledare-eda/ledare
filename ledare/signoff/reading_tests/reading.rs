@@ -1,5 +1,5 @@
 //! The tests of a block's layout's checks, reading.py's program in Rust
-//! (proposals/layout_in_rust.md, step 16i-11): each reads the report that
+//! (proposals/done/layout_in_rust.md, step 16i-11): each reads the report that
 //! its check's action wrote and judges it by what the block lists, in a
 //! program that no action's program contains, so that an edit of how a
 //! test judges reruns tests alone (decisions/verification.md, "No action's

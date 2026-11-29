@@ -1,7 +1,7 @@
 """The drawers in a test's process (`child_cells.Drawer`), a stick
 diagram's (`DiagramLayout`) and a procedural layout's (`ScriptLayout`),
 drawing by the drawing program as the build's actions draw (7c-1, 7c-2a
-of proposals/layout_in_rust.md): what each does around the program, the
+of proposals/done/layout_in_rust.md): what each does around the program, the
 steps that it runs in the process and their refusals, and what it reads
 back of the program's drawing (`DrawnLayout`), the program's refusals in
 their words among it; and its steps run with a test's edits of the
@@ -1470,7 +1470,7 @@ def _crossed(expanded: Any) -> Any:
 class CellsDrawnTest(unittest.TestCase):
     """A row of cells' statements drawn by the drawing program (moved from
     stick/expansion's cells_drawn_test and meets_test at 3c-2 of
-    proposals/layout_in_rust.md's follow-ups, as they may not depend on the
+    proposals/done/layout_in_rust.md's follow-ups, as they may not depend on the
     program): the DAC of the rows' fixtures (rows/testdata/cells_circuit.txtpb's
     `dac`: a comparator XC, latch.txtpb's cell, over two arrays XP and XN,
     half.txtpb's, mirror images), its `meet`s checked on the drawn cell, a
@@ -1481,7 +1481,7 @@ class CellsDrawnTest(unittest.TestCase):
     again alike are held in Rust (draw/lowering_cases' expansion_e1_tests.rs,
     `grouped_arrays_are_placed_again_alike`). cells_drawn_test, which drew
     the crossed meet by the Python's drawing step, went with that step
-    (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+    (proposals/done/layout_in_rust.md, "The tests of the Python drawing's own
     state")."""
 
     def test_its_meets_are_checked_on_the_drawn_cell(self) -> None:
@@ -1766,7 +1766,7 @@ class StrapsDrawnTest(unittest.TestCase):
     """Straps and wires drawn by the drawing program from the expansion's
     fixtures, to `finish` (moved from stick/expansion's strap_wide_drawn_test
     and, at the order completion's own rule, strap_span_drawn_test, as it
-    may not depend on the program; proposals/layout_in_rust.md, "The tests
+    may not depend on the program; proposals/done/layout_in_rust.md, "The tests
     of the Python drawing's own state"): a strap at the wide metal's width
     and one just under it, on sky130A, whose wide metal is at least 3 um
     wide and long; and pins between columns landed among bracketed sets, on

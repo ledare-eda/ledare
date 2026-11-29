@@ -4,7 +4,7 @@
 //! them (`end_caps`), G13's check of the finished cell's end caps
 //! (`end_cap_findings`) and of its spaces between nets (`space_findings`).
 //! relaxed_rules.py calls these through ledare.layout._core
-//! (proposals/layout_in_rust.md, step 4; decisions/layout_library.md, "A
+//! (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
 //! finished cell draws G13's wider metal lines ...").
 //!
 //! Each answer is relaxed_rules.py's on the same shapes, its words and its

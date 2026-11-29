@@ -2,10 +2,10 @@
 it (`measure_target`): its Rust program (electromigration_report.rs, of the
 crate `signoff_electromigration`'s check.rs), run as a process on the files
 that its action reads (signoff/pool_program.py), as a sweep measures a
-block with it (proposals/layout_in_rust.md, step 16g), on the answers of the
+block with it (proposals/done/layout_in_rust.md, step 16g), on the answers of the
 PDK's limits that it is given (`answers`), which the check's fixtures are
 measured by too (electromigration_fixtures.py, step 16j). Its test's verdict
-is report.py's, which no action's program contains."""
+is electromigration_reading.rs's, which no action's program contains."""
 
 from __future__ import annotations
 

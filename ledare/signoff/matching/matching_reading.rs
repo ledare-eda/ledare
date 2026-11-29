@@ -1,5 +1,5 @@
 //! The matching test's verdict on its check's report, from the report alone
-//! (matching_reading.py; proposals/layout_in_rust.md, step 16i): the rules
+//! (matching_reading.py; proposals/done/layout_in_rust.md, step 16i): the rules
 //! that the target lists for the check, by group and rule (`rules_of`),
 //! marked in the report (`mark_known`), the report as the target takes
 //! Ledare's estimates (`as_taken`), the report for people (`summary`), and

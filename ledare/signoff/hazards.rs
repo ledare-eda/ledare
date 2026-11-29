@@ -1,7 +1,7 @@
 //! The hazards of a PDK's catalogue (`Signoff` in ledare/pdk/signoff.proto),
 //! found from the catalogue's descriptor, not by a list of names, so that a
 //! hazard added to the catalogue reaches every reader at once, as hazards.py
-//! found them by Python's reflection (proposals/layout_in_rust.md, step 14a),
+//! found them by Python's reflection (proposals/done/layout_in_rust.md, step 14a),
 //! and those that the PDK answers as unchecked. A crate of its own, with a
 //! binding of its own, `ledare.signoff._hazards`, so that the sign-off
 //! report's crate (`signoff_report`), which an action's program links, and

@@ -2,7 +2,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
-# The sign-off programs' command lines (command.rs; proposals/layout_in_rust.md,
+# The sign-off programs' command lines (command.rs; proposals/done/layout_in_rust.md,
 # steps 19d-1 and 19e), the crate `signoff_command`, on `lexopt`: a program's
 # subcommand, then exact `--option=value` options and flags, each value a text
 # or a path, and its refusals in two lines, its usage and `<prog>: error:`,

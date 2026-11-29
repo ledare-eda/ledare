@@ -1321,7 +1321,7 @@ under two cuts is padded 400, then 520, then 640 nm about the cut, its room 430.
 A room that reads again as G13 does moved ten gf180mcuD blocks' layout goldens,
 in a first sketch, and left the folded cascode's decide pass past CP-SAT's work
 limit, so it waits for an MR of its own, after the drawing's port
-([proposals/layout_in_rust.md, Follow-ups](proposals/layout_in_rust.md#follow-ups)).
+([proposals/done/layout_in_rust.md, What stays open](proposals/done/layout_in_rust.md#what-stays-open)).
 Meanwhile G13 keeps the drawing sound: it draws no pad that the finished cell
 has no room for, skipping it with the reason that its outcome records, as beside
 a MIM capacitor's bottom plate as its decks grow it ("the MIM plate's space",

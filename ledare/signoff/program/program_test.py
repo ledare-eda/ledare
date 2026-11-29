@@ -1,6 +1,6 @@
 """Holds the sign-off program in Rust (program.rs, main.rs), run as the action
 runs it, a process on files, to what main.py, which step 15g6b of
-proposals/layout_in_rust.md deleted, gave of the same files and runfiles,
+proposals/done/layout_in_rust.md deleted, gave of the same files and runfiles,
 and its command line as the sign-off programs' parser reads it (step 19e):
 its paths and the system's errors of them, its PDK's runfiles as rules_python found them, and
 each error, with status 1, in the class and the words that Python raised.

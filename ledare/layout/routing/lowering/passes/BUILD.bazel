@@ -4,7 +4,7 @@ load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TE
 load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test")
 
 # The lowering's passes, fifth of its directories (directories.bzl;
-# proposals/layout_in_rust.md, step 9): the graph's order, its rows and
+# proposals/done/layout_in_rust.md, step 9): the graph's order, its rows and
 # footprints, the open orders, keeping off, the least gaps, the rows'
 # places, the sides, the via rows, the proofs, the reading, the widths and
 # the array rule, which the program assembles.

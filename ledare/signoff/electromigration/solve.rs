@@ -1,7 +1,7 @@
 //! A piece of a net's network with an exit's nodes at 0 V, its unknowns'
 //! conductance matrix assembled and factored by sign-off's sparse crate
 //! (`sparse`, 16a's LU, as SuperLU pivots), as solving.py's `factor` factored it
-//! with SciPy's LU (proposals/layout_in_rust.md, step 16g): its figures
+//! with SciPy's LU (proposals/done/layout_in_rust.md, step 16g): its figures
 //! within the tolerance that the step's MR states (Decided 8), as a
 //! factorization's rounding moves them.
 

@@ -1,5 +1,5 @@
 //! A cell's hierarchy walked flat, as cell.py's `Cell.flat` and `Cell.walk`
-//! walked it (proposals/layout_in_rust.md, step 2): every shape of a cell
+//! walked it (proposals/done/layout_in_rust.md, step 2): every shape of a cell
 //! and of the cells below it, where it is in the top cell, with the path of
 //! instances that it is in, or every cell with its path, depth first, in
 //! the order that they were drawn and placed.

@@ -1,5 +1,5 @@
 """The electromigration check's fixtures (fixture_files.py,
-proposals/layout_in_rust.md, step 16j): the cells, the circuit and the
+proposals/done/layout_in_rust.md, step 16j): the cells, the circuit and the
 readings that the check's program reads (electromigration_report.rs), and
 the reports that it writes of them, run as its action runs it, by the
 answers of the PDK's limits that check_test.py measured the check by in

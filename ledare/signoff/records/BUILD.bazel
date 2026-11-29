@@ -3,7 +3,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 package(default_visibility = ["//ledare:users"])
 
 # The records read of the cells' message as a tree (records.rs), which the
-# sign-off program writes (proposals/layout_in_rust.md, step 15g1).
+# sign-off program writes (proposals/done/layout_in_rust.md, step 15g1).
 rust_library(
     name = "records_rust",
     srcs = [

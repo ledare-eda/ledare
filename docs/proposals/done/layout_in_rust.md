@@ -1,14 +1,15 @@
 # Proposal: the layout and its checks in Rust
 
-Status: proposed on 2026-11-24; steps 0b and 1 built, and the first MRs of steps
-2 and 3. It plans four things together: the port to Rust of the Python that
-draws a block's layout, the port of the rest of `ledare/layout` and of
+Status: done on 2026-11-29: every step built, 0a to 19, step 18's decisions and
+guides in 18a to 18d and 18g. A block's drawing, finishing, fill, extraction,
+the checks' adapters and the golden tooling are Rust; the pool's planners and
+readings stay Python (Decided 16). The Python left in ledare/layout is listed
+under [What stays open](#what-stays-open), and its CPython-shaped helpers are
+[cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s. Proposed on
+2026-11-24, it planned four things together: the port to Rust of the Python that
+drew a block's layout, the port of the rest of `ledare/layout` and of
 `ledare/signoff`, a directory structure for `ledare/layout`, which each piece
-moves into as it is ported, and a view of a GDS file, which is wanted soon and
-goes first. The GDS library, the view and Part A, the drawing, are planned step
-by step. Parts B and C are planned by their order and their gates, and each is
-detailed into its MRs before it starts, as step 7 of
-[stick_blocks.md](done/stick_blocks.md) was.
+moved into as it was ported, and a view of a GDS file, which went first.
 
 The figures here were measured on 2026-11-24 at `057551313`
 ([Where the code stands](#where-the-code-stands) says how). Nothing was profiled
@@ -68,9 +69,9 @@ step 1's to measure.
     and writes one page that shows it, zoomed as KLayout zooms
     ([The GDS view](#the-gds-view)). It shows the finished layout, the file that
     goes to the foundry, as a designer expects to see it, whatever made the
-    file. It is not the routing view ([routing_view.md](done/routing_view.md)),
-    which shows what a stick diagram and its IR mean and is another design. It
-    writes a whole page or, asked, a fragment that another page embeds.
+    file. It is not the routing view ([routing_view.md](routing_view.md)), which
+    shows what a stick diagram and its IR mean and is another design. It writes
+    a whole page or, asked, a fragment that another page embeds.
 12. Tooling for JavaScript comes with the first JavaScript, the view's script,
     in the MR that adds it (step 0c): a formatter in `//:format`, a linter in
     `--config=lint`, as every other language here has, and tests that Bazel runs
@@ -140,7 +141,7 @@ step 1's to measure.
     children, and the pool checks' shortfalls as `known_violations` keys them
     (shortfalls.py). Each swap gates the modes that it gives. The sign-off table
     moves to Rust by a proposal of its own,
-    [signoff_table_in_rust.md](done/signoff_table_in_rust.md) (the repo owner's
+    [signoff_table_in_rust.md](signoff_table_in_rust.md) (the repo owner's
     decision of 2026-11-26, ahead of a sign-off view that reads its lines as
     protobuf): a crate that links the judging crates as libraries, as no action
     runs the table, so that the judges' programs give it no mode.
@@ -148,14 +149,14 @@ step 1's to measure.
 ## Why
 
 Every block draws from a stick diagram or a procedural layout, and the pictures'
-package is deleted ([stick_blocks.md](done/stick_blocks.md), step 7). The
-drawing step is the one step of a block's layout build that still runs Python:
-the front end, the rows' placement, the expansion and the lowering are Rust
-programs. The standing decision already moves the layout's core to Rust in
-stages ([layout_library.md](../decisions/layout_library.md#the-layout-library),
-"The layout's geometric core moves to Rust in stages, ..."), and gives the
-reasons that still hold: Rust's types show what Python's don't, and enumeration
-and a solver need the speed. It kept three things in Python, the block APIs, GDS
+package is deleted ([stick_blocks.md](stick_blocks.md), step 7). The drawing
+step is the one step of a block's layout build that still runs Python: the front
+end, the rows' placement, the expansion and the lowering are Rust programs. The
+standing decision already moves the layout's core to Rust in stages
+([layout_library.md](../../decisions/layout_library.md#the-layout-library), "The
+layout's geometric core moves to Rust in stages, ..."), and gives the reasons
+that still hold: Rust's types show what Python's don't, and enumeration and a
+solver need the speed. It kept three things in Python, the block APIs, GDS
 writing and the tools' orchestration, when blocks wrote their layouts in Python.
 No block does now.
 
@@ -221,21 +222,20 @@ Two ways of porting are recorded, and each fits a part of this work.
 crate; its Python module becomes calls of the extension, with its functions and
 types as they are; Python's tests then test the Rust, and the layout goldens
 gate the step against the Python that it replaces. No logic is in both
-languages. The rows' placement moved so
-([rows_in_rust.md](done/rows_in_rust.md)), and layout_library.md's "A ported
-piece's Python holds its Rust value and keeps its API, ..." says how a value
-crosses. Steps 2 to 5 below move so, as sign-off and about 150 files of tests
-and fixtures that import `Layout` call those pieces through a fine-grained API
-that a program on messages can't replace.
+languages. The rows' placement moved so ([rows_in_rust.md](rows_in_rust.md)),
+and layout_library.md's "A ported piece's Python holds its Rust value and keeps
+its API, ..." says how a value crosses. Steps 2 to 5 below move so, as sign-off
+and about 150 files of tests and fixtures that import `Layout` call those pieces
+through a fine-grained API that a program on messages can't replace.
 
 **As a program beside the Python, for a piece with one coarse entry.** The
-lowering moved so ([lowering_in_rust.md](done/lowering_in_rust.md)): written
-whole beside the Python, compared with it on every request, then switched to,
-and the Python deleted. The drawing step is such a piece. Its action reads files
-(the declarations, the statements, the expansion, the circuit, the descriptor,
-the children's cells, the parameters) and writes files (the cells, the Drawing,
-the circuit as drawn, the circuit, the GDS, the choices); LVS's netlist is
-written of the circuit as drawn by an action of its own, ledare/sim's
+lowering moved so ([lowering_in_rust.md](lowering_in_rust.md)): written whole
+beside the Python, compared with it on every request, then switched to, and the
+Python deleted. The drawing step is such a piece. Its action reads files (the
+declarations, the statements, the expansion, the circuit, the descriptor, the
+children's cells, the parameters) and writes files (the cells, the Drawing, the
+circuit as drawn, the circuit, the GDS, the choices); LVS's netlist is written
+of the circuit as drawn by an action of its own, ledare/sim's
 `reference_netlist`, whichever program drew it (step 6d-4a). Steps 6 to 8 move
 it so.
 
@@ -263,8 +263,8 @@ it so.
   tolerance that the check's MR states with what it measured, compared end to
   end, resistances and verdicts (Decided 8; [Open questions](#open-questions),
   2). The tables are rendered before and after
-  ([Rendering the tables](../writing_a_block.md#rendering-the-tables)), and the
-  MR shows each line that differs.
+  ([Rendering the tables](../../writing_a_block.md#rendering-the-tables)), and
+  the MR shows each line that differs.
 - Each crate has unit tests of its own, in Rust beside it, written with the
   port.
 
@@ -1058,8 +1058,8 @@ These depend on no other step, start at once, and run beside Part A.
    environment, ..."). Its readers are three, the fill's, LVS's and the
    extraction's programs, and it moves to `fill/`, the first directory that runs
    a tool, rather than `extraction/`, which comes after `fill/` and which
-   `fill/` may not read, with the next MR that changes the fill (Follow-ups,
-   "The fill's copies of gdstk's reading"), as the move reruns the three.
+   `fill/` may not read, with the next MR that changes the fill (What stays
+   open, "The fill's copies of gdstk's reading"), as the move reruns the three.
 
    The crate `straight_runs` stays in `routing/`, and with it an open question
    of the order, settled with graph.py's port. graph.proto can't leave
@@ -1119,10 +1119,10 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     - **10b, done: the switch.** The layout's fill action, the sweep, which runs
       it as a process, and the known failure's test run the program; fill.py,
       fill_layout.py and fill_parity.bzl are deleted, and eda.py's runners of
-      the fill go with step 11 (Follow-ups, "The comments that name the fill's
-      deleted Python"). Gate: every layout's filled GDS the same bytes, so that
-      no extraction, DRC, LVS or sign-off reruns. A fill that fails is the
-      sweep's refusal in the program's words. fill_test.py and
+      the fill go with step 11 (What stays open, "The comments that name the
+      fill's deleted Python"). Gate: every layout's filled GDS the same bytes,
+      so that no extraction, DRC, LVS or sign-off reruns. A fill that fails is
+      the sweep's refusal in the program's words. fill_test.py and
       fill_pattern_test.py stayed Python, ran the program as the fill action
       does (fill_testing.py) and read its output with gdstk, as an independent
       check, until 11d-3 moved them to Rust: fill_test.py at 11d-3a, and
@@ -1284,11 +1284,11 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         the fingers test; the tests of the Python's internals; and
         record_python_cases.py, python_cases.py and python_cases_test, the
         recorded cases, whose header says where and how they were recorded, and
-        the crate's tests of them staying. eda.py is cut to its ToolError
-        (Follow-ups, "eda.py's ToolError"), its runners in a testonly
+        the crate's tests of them staying. eda.py is cut to its ToolError (What
+        stays open, "eda.py's ToolError"), its runners in a testonly
         magic_testing.py for the four tests that run Magic themselves, and
         `extracted_cells` is inlined; names.py's `check` stays, uncalled, until
-        the next MR that edits names.py anyway (Follow-ups, "names.py's
+        the next MR that edits names.py anyway (What stays open, "names.py's
         `check`"). The marks' Python readers stay until ledare/spec's proposal:
         extracted_marks_rust_test holds them to read back what the Rust writes
         (extraction's `marks_lines`), field for field, with no binding. The
@@ -1667,7 +1667,7 @@ Each MR's hand-in bar, for its review's findings:
     - **15i. The DRC report's adapter,** drc_check.py's reading of the DRC
       package's structured report (its `Report`) with the cells, a program of an
       action of its own, split from the run of the package's decks, which stays
-      the package's ([drc/README.md](../../drc/README.md)). The run's native
+      the package's ([drc/README.md](../../../drc/README.md)). The run's native
       KLayout database, which the package names `klayout_drc.lyrdb` and Ledare
       publishes as `drc.lyrdb` for the test and the table, stays its output.
       Gate: every block's adapted report the same bytes; each database checked
@@ -1906,7 +1906,7 @@ Each MR's hand-in bar, for its review's findings:
       they call the Python; the bindings are temporary, and go in 16i-15, when
       the sweep and the tests read the programs' results. The sign-off table
       linked the crates themselves
-      ([signoff_table_in_rust.md](done/signoff_table_in_rust.md)), whose last MR
+      ([signoff_table_in_rust.md](signoff_table_in_rust.md)), whose last MR
       deleted table.py, so 16i-15 waited on the sweep and the tests alone. The
       electromigration judge's crate and the poly currents reading's each leave
       their marks on a `&mut` report, or give a plain function that does, beside
@@ -2233,7 +2233,7 @@ Each MR's hand-in bar, for its review's findings:
       tests, the sweep and the fixtures' generator did, through
       `:electromigration`'s deps. entering_test.py keeps entering.py's own
       cases, and shapes.py's `Flat`, `plates`, `regions` and `Face`, which only
-      the deleted modules called, stay with shapes_test.py (Follow-ups).
+      the deleted modules called, stay with shapes_test.py (What stays open).
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
     the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
@@ -3203,7 +3203,7 @@ Each MR's hand-in bar, for its review's findings:
     spec's and the sweep's Python and Ledare's words: the mirrored value types'
     check, `python_hash`, `python_format`'s float repr and printable table,
     `python_float` and `python_str`'s layout side, whose end
-    [cpython_shaped_helpers.md](cpython_shaped_helpers.md) plans.
+    [cpython_shaped_helpers.md](../cpython_shaped_helpers.md) plans.
 
     - **Done in `19a` (`set_order` dropped):** removed `python_hash::set_order`
       from `//ledare/layout/finish:latchup_rust` (now ordering rectangles
@@ -3401,8 +3401,8 @@ Each MR's hand-in bar, for its review's findings:
           `arguments.py`, `sweep/sweep.py`) to UTF-8 `&str`/`String`, refusing
           non-UTF-8 wire bytes and lone surrogates plainly (keeping the layout
           side's `surrogatepass` uses for
-          [cpython_shaped_helpers.md](cpython_shaped_helpers.md)), and updated
-          `docs/decisions/layout_library.md`.
+          [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)), and
+          updated `docs/decisions/layout_library.md`.
 
     - **19e, remaining `argparse` ports:** move the remaining `argparse` ports
       onto `lexopt`: on the sign-off side `ledare/signoff/program/main.rs`,
@@ -3503,9 +3503,181 @@ Each MR's hand-in bar, for its review's findings:
 
 ### Follow-ups
 
-What the port found that its gates leave as they are, as each step's outputs are
-base's: a change of what a block draws, or a worst case that base shares. Each
-is an MR of its own, at the point that it names.
+What the port found that its gates left as they were, as each step's outputs
+were base's: a change of what a block draws, or a worst case that base shares,
+each an MR of its own. Those done are the record here; those still open are
+under [What stays open](#what-stays-open).
+
+- **`stick_steps`'s Python-environment checks** — done in step 19c-3: its
+  emulation of CPython's startup and text-I/O environment went from
+  `ledare/layout/stick/stick_steps.rs` (`python_text::startup_refusal`,
+  `text_io_refusal`, `reads_utf8` and the locale's UTF-8 check), and
+  `stick_steps_tests.rs` now checks that the program ignores
+  `PYTHONINTMAXSTRDIGITS`, `PYTHONUNBUFFERED` and the other variables.
+
+- **The tests of the Python drawing's own state,** done by step 17: those that
+  7c-2a left drawing by the Python's step by name (`drawn_by_python`) read the
+  program's data or moved to Rust, so that the Python's in-process drawing could
+  go:
+
+  - **derived_gaps.py and the tests that patch `Layout.finish`**, done:
+    framework_tests' derived_gaps_test and decided_points_test, the stick cases'
+    tests and stated_techniques_test read what the program writes, a test's
+    edits between its steps (edited_steps); drawn_choices_test,
+    script_layout_test's SplitGroupTest and StrongArmRulesTest hold the
+    program's own outputs.
+  - **the inspection**, done: it reads the lowering's `Drawn` and the rows'
+    message that the program writes (`DrawnLayout.lowered`, `lowered_rows`).
+  - **the conflicts' rooms**, done: the program's record of its failure
+    (draw_failure.proto) holds what a refusal's words were made from, its limits
+    and its room, which the stick tests and draw_test read, and the program
+    takes the lowering's limits as flags of its own.
+  - **The stick_layouts harness**, done: framework_tests' stick_layouts.py runs
+    the drawing program once on the build's line of the block's drawing and
+    builds its `Outcome` from what the program wrote.
+  - **The lowering's and the cases' tests on the Python `Layout`**, done:
+    widths_test, the renaming cases, the expansion's drawings (drawers_test,
+    applied_tests.rs, expansion_e1_tests.rs), `drawn_by_python` (draw_test's
+    `SubcellDrawingTest`) and the drawing's transaction (draw_test's
+    `LoweringTest`).
+    - **Done, diagram.py's Python drawing:** its drawing step went, `place`,
+      `draw`, `chosen`, `mark`, `cells`, `met` and `necks`, with its drawings in
+      a process, so diagram.py imports neither layout.py nor routing/lowered.py;
+      its steps stay, with the failures' words.
+  - **draw_test, as recorded expectations**, done: draw_test holds the program
+    to its recorded expectations alone (draw_test_expected.txtpb,
+    draw/draw_expected.py), and reads the requests that the program hands the
+    lowering's program through the shared stand-in (lower_stand_in.py,
+    lower_proxy.rs); draw_compare.py and draw_reference.py went.
+  - **Done, the drawers' own package:** `DiagramLayout` and `ScriptLayout`, with
+    `DrawnLayout`, `drawn_by_program`, `read_drawn` and `run_drawing`, moved to
+    drawers/ (layout_library.md, "The drawers are a package of their own, ...").
+
+  The two fake drawers of tests, `_CapacitorRow` and `_CountingLayout`, went at
+  step 17 with `Layout`.
+
+- **The contact arrays past 64 bits** (`devices/primitives.rs`'s `cuts`), done:
+  its sums, products and divisions are exact within 64 bits and refuse past them
+  (`tech::Error::Overflow`), where they panicked. A very wide region still gets
+  a cut at every pitch, bounded by the devices' sizes that a layout declares:
+  the most cuts of one layer in any one cell that the build draws is 10,171.
+
+- **The devices' crate's other sums past 64 bits**, done: `tap_row` and the
+  strap stack under it, a row's gates, pitches and span, the guard rings'
+  columns, `via`, `row_regions`, `enclose_rects`, `at_least` and `via_pad`
+  refuse past 64 bits by the crate's checked sums (!1481, !1494), within -2 to
+  +3 % of main's time but `cuts`' 2 %, every answer and refusal main's on
+  100,000 random calls of each.
+
+- **The pins' cover within one layer and net**, done: each group that eight pins
+  or more read is indexed once by the crate `relaxed_room`'s `Near`, in the
+  drawing program's `pins_off_metal` (draw/finishing.rs), every answer the
+  scan's: 40,000 pins on one layer and net take 45 ms where they took 1,164.
+
+- **The fingers' runs read against every diffusion of the cell** (fingers.rs's
+  `recognised`), done: the runs index the flat cell's diffusion (`Bands`,
+  !1378), a cell's own polys, regions and implants are indexed (`RectIndex`,
+  `MosfetIndex`), and the matching report builds the modules once for every
+  sibling (`read_with_modules` and its kin), so that 10,000 distinct tested
+  siblings take 1.61 s where they took 153.3 s. The two scans that it left are
+  under [What stays open](#what-stays-open).
+
+- **The rows' result message serialized at each placing again**
+  (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
+  step 8, as the program makes the message itself.
+
+- **block_golden.py's reading half,** done at 12c: its `--drawing`, `--cells`
+  and `--circuit` mode, `Drawn` and `read`, and block_golden_test.py's tests of
+  them went.
+
+- **The comments that name `DescriptorTest` as the catalogue's test** (16i-15f's
+  catalogue MR), done: catalogue.py went at 15i, and catalogue.rs names it no
+  more.
+
+- **The comment that names the render's old path** (13), done in 18f:
+  gds_view_klayout_test.mjs names ledare/view/layout/render.py.
+
+- **golden.proto's comment that names ledare/layout/golden.py** (12d), done:
+  golden.proto names golden.py no more, which 12c's last MR deleted.
+
+- **Python's `float` of a str, read twice** (16i-1): pool_program.rs's own
+  `python_float`, moved to
+  [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s `python_float`,
+  whose end takes it.
+
+- **The reading program's `Report:` line** (16i-15d's review), closed: it asked
+  for a path's bytes as Python's stdout wrote them under surrogateescape, which
+  layout_library.md's "The Rust programs behave as Rust programs: they don't
+  reproduce CPython's startup checks, text-I/O environment, surrogate escapes,
+  ..." rules out (19c, 19d): a message writes a path with lossy U+FFFD.
+
+- **The fixture generators' models** (!1406, Sol's review), done: the six that
+  carried them read the processes' descriptors, and the checks' record_readings
+  and recordings tests, which simulate, carry the models themselves. Their
+  kernel is under [What stays open](#what-stays-open).
+
+## What stays open
+
+Each an MR of its own, at the point that it names: what 18f left, and the
+follow-ups that the port left open. The CPython-shaped helpers that outlive the
+port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
+
+- **ledare/layout's remaining Python.** At `590dd7375`, ledare/layout holds 251
+  .py files, 137 of them tests (`*_test.py`), and 114 others, by what reaches
+  them (`bazel query`: the sources of ledare/layout's `py_library` and
+  `py_binary` targets in the deps of the blocks' targets that aren't tests or
+  manual, without their Python binaries, libraries and test suites, then with
+  them):
+
+  - **17 files, 3,987 lines, that the blocks' build rules reach:** the Python
+    cell model (cell.py, geometry.py, tech.py, places.py, indexing.py,
+    child_cells.py) and its readers (connectivity.py, fingers.py, dummies.py,
+    passive_shapes.py, spacing.py, extracted.py, extracted_marks.py,
+    parasitics.py, names.py, native_ports.py, errors.py). Their users are
+    sign-off's Python planners and readings, the blocks' under-test descriptions
+    and the table launchers, Python by Decided 16. They end with the cell
+    model's port, which no proposal has.
+  - **40 files, 16,400 lines, that only tools and test suites reach:** the
+    drawers, the lowering's message decoding and the Stick steps' wrappers, for
+    the sweeps (Python by this proposal), the inspection and sensitivity tools,
+    and tests.
+  - **57 files, 14,353 lines, that no block's target reaches:** test fixtures
+    and helpers (rows/testing.py and the `*_testing.py` among them), Python for
+    good, and Python with a Rust twin kept alive only by its own tests, such as
+    relaxed_rules.py, techniques.py, message_edits.py and statements.py, which a
+    later change retires.
+
+- **The citations of this proposal at its old path** (18f): 25, which say
+  proposals/layout_in_rust.md still. 17 are in 16 Python files that every
+  block's actions carry: ledare/layout's connectivity.py, dummies.py, errors.py,
+  fingers.py, geometry.py and passive_shapes.py, and ledare/signoff's
+  electromigration/plan.py, hot_carriers/hot_carriers_plan.py, pool_readings.py,
+  programs.py, readings.py and symmetry's mirror.py, plan.py (two), read.py,
+  symmetry_program.py and symmetry_readings.py. An edit of any reruns the
+  blocks' Python actions that carry it, their plans, readings, views and
+  sign-off data, with the same outputs (no solver action, whose keys hold no
+  Python file). 8 are in the four Python extensions' own crate sources:
+  core_extension.rs (5), hazards_extension.rs, items_extension.rs and
+  passive_units_extension.rs. An edit of one of those, even of a comment,
+  changes its extension's bytes, as the ids that PyO3's introspection embeds for
+  the stubs change with the crate's own sources, so every Python action and test
+  that loads the extension reruns; an edit of a crate that it links leaves its
+  bytes alone (18f's gate). One MR rewrites them together, with the follow-ups
+  below that wait on the same files, such as fingers.py's and dummies.py's
+  comments, programs.py's raising of `ToolError` and core_extension.rs's
+  `fingerprint`, as procedural_layouts.md's citations were (!896).
+
+- **graph_messages.py's `Unheld`** (18c): its docstring says that the lowering's
+  caller refuses the request that holds it, a LayoutError in its words
+  (routing/lowered.py), which step 17's MR 10 deleted. The next MR that edits
+  graph_messages.py says who refuses it now.
+
+- **block_golden.py's quote of the size variants' decision** (18d): its
+  docstring quotes "The picture layouts' size variants are Ledare's tests, of
+  three changes", which 18d renamed "The stick-diagram and procedural layouts'
+  size variants are Ledare's tests, of three changes". An edit of it reruns the
+  158 tests that carry it, so the next MR that edits block_golden.py quotes the
+  new title.
 
 - **A case that tells the lengths' level's weights apart,** with the next MR
   that edits the lowering's lengths' level (solve/constraints.rs's `LENGTHS_K`)
@@ -3527,291 +3699,6 @@ is an MR of its own, at the point that it names.
   neither holds it. A fixture of an object whose space neither holds tells them
   apart.
 
-- **block_golden.py's reading half,** at 12c or the first MR that reruns its
-  users anyway: its `--drawing`, `--cells` and `--circuit` mode (`Drawn`,
-  `read`) and block_golden_test.py's tests of it, which no block's test runs
-  after 12a-2. Deleting them reruns every test that carries block_golden.py, 99
-  by `bazel query 'tests(rdeps(//..., //ledare/layout:block_golden))'`: the 72
-  goldens that `layout_golden_test` makes, framework_tests' 23 proof-soundness
-  tests and 2 variant-check tests, generate_test and block_golden_test.
-
-- **The tests of the Python drawing's own state,** at step 8 or before step 17:
-  those that 7c-2a left drawing by the Python's step by name
-  (`drawn_by_python`), as they read what only it holds, move to the program's
-  data, so that the Python's in-process drawing that step 8 keeps for them can
-  go:
-
-  - **derived_gaps.py and the tests that patch `Layout.finish`**:
-    derived_gaps.py patched `Layout.place_rows`, `place_frames` and `state` and
-    read `Layout.lowered_choices`; framework_tests' derived_gaps_test and
-    decided_points_test read the program's data, done: their layouts drawn by
-    the program, the derived gaps pinned in the rows' declarations and the
-    choices stated before the `Expanded`'s statements by the drawers' steps with
-    a test's edits between them (stick/ and procedural/'s edited_steps,
-    testonly), and the lowering read from `--drawn`, all 41 layouts' four
-    drawings the cells that the Python drew; and so do the stick cases' tests,
-    done: fixture_goldens' `Fixture.drawn` draws by the program, which
-    stick/cases' tests take as a test-only data dependency ("Its rules", 4), and
-    its derived_gaps_test, choices_alone_test, distances_met_test (its distances
-    added to the `Expanded`'s graph) and tap_distance_test read its data, as the
-    check tests' cells and the families' goldens do; shapes_before_test and
-    `Fixture.drawn_by_python` moved to `draw/lowering_cases:stick_cases_test` in
-    step 17 (along with `room_test`'s three direct-`apply_lowering` conflict
-    cases); the stick tests of current_dac, mirror_bank, miller_ota, ota,
-    ota_low_offset and resistor_preamp patched `Layout.finish`, added metal of
-    another net to the drawn cell and finished it again, done: framework_tests'
-    stated_techniques_test runs the drawing program's own steps on each block's
-    drawing line in its process, the metal drawn between the lowering and
-    `finish`, which refuses each in its check's words, `clear` or `shield`, as
-    no input of the program carries metal past the lowering; and
-    stick_block_test's drawn_choices_test, which read `Layout.lowered_choices`,
-    and script_layout_test's SplitGroupTest, which read the `Layout`'s MOSFETs,
-    done: the first holds the choices that the program writes (`--choices`) to
-    its lowering's records in what it drew (`--drawn`), its copy with the
-    choices written back drawn by the program too, and the second recognises the
-    gates in the program's cell by the schematic's MOSFETs (statements.py's
-    `mosfets`), all that `Layout._mosfets` read; and framework_tests'
-    StrongArmRulesTest, done: it holds the drawing's rules (`DrawnLayout.tech`)
-    to its own assertion, diff's rows kept at the PDK's least, and no longer to
-    the Python `Layout`'s;
-  - **the inspection** (routing/inspection.py's `inspect`, the double tail's
-    inspection and its procedural test), done: it reads the lowering's `Drawn`
-    and the rows' message that the program writes (`DrawnLayout.lowered`,
-    `lowered_rows`), in place of the Python's `DrawnGraph` and `NativeRows`, and
-    the two draw by the program; and so does the specimen, a symmetric pair
-    (ledare/tests/assisted_pair), whose build's drawn result and lowered rows
-    its inspection test and example read, assistance_case.py, which lowered a
-    `Layout` built in Python, deleted;
-  - **the conflicts' rooms**, done: the program's record of its failure
-    (draw_failure.proto) holds, of a refusal that is the lowering's own, what
-    its words were made from: the lowering's failure as its result gives one
-    (the conflict as the room's request asks of it, led by what no gaps fix, or
-    the work limit met finding its room), the limits that the request that
-    failed was solved at, and the room that the words asked for, as its request
-    found it, none, or why it couldn't be found; none of another refusal. A
-    drawer's `DrawingRefused` carries them decoded (`lowering`, `limits`,
-    `room`), and the program takes the lowering's limits as flags of its own,
-    passed on to each request (`--work-limit`, `--conflict-limit`, `--budget`,
-    `--workers`), which a tool or a test gives a drawer (`limits=`) and no
-    layout action does, as the drawer-lines tests hold (decisions/routing.md,
-    "Budget the metric solve's work ..."). The stick tests of the preamp (two
-    cases) and the StrongARM (one) read the room and the conflict from it;
-    draw_test holds the record of each result of the room's request; and
-    room_test's 12 cases that draw a case read the program's drawing and its
-    refusal (`Fixture.edited`, its PDK and limits given). Three of its direct
-    `apply_lowering` conflict cases (conflict across x, no gaps that would do,
-    and the lead on free gaps) moved to `draw/lowering_cases:stick_cases_test`
-    in step 17; its 11 others stay on the Python until step 17 deletes
-    `lowered.py`: they lower the case through lowered.py (`lower`,
-    `apply_lowering`, the room found once asked, the rows placed again for
-    authored routing, a failed lowering leaving the layout, its rows and what
-    its room reads as given), stage the Python's drawing step (nothing drawn
-    before or after the rows left behind), or patch lowered.py (`room_of`, a
-    work limit met finding the room, located where nothing is placed, a room
-    that fails otherwise; `drawing`, TwoTapRowsTest's first request failing with
-    no drawing asked for), which draw_test holds the program's own room alike
-    to, of every result of the room's request.
-  - **The stick_layouts harness**, done: framework_tests' stick_layouts.py
-    (`draw`), with stick_draw_report, stick_search, stick_layouts_check_test and
-    stick_layouts_failures, drew by the Python by name. It places the rows and
-    expands them as before, then runs the drawing program once on the build's
-    line of the block's own drawing, at the search's limits as the program's own
-    flags (the conflicts' rooms above), and builds its `Outcome` from what the
-    program wrote: its cell (`DrawnLayout`), what its lowering drew (`--drawn`:
-    the objective's levels, the discovery's passes, the CP-SAT work), its
-    choices, and of a refusal its record (the lowering's own failure for
-    `failure_kind`, `limit_met` and the places, the limits). A refusal is at the
-    stage that the record names, the program's step that refused it (`stage`):
-    its lowering, `apply`, the expansion's sayings and its choices at
-    `lowering`, `finish` at `finish`, any other a fault of Ledare's; and another
-    refusal than the lowering's own has the kind that the Python's class gave
-    it, and its name before the words, which the record names where it wasn't
-    LayoutError (`refusal_class`). The program's one run is the stage
-    `lowering`'s time, `finish` within it. A variant that `finish` refuses has
-    what its lowering drew and chose, and one whose choices can't be said what
-    it drew, which the program writes before it refuses where its caller asks
-    for its record, but no cell, as the program writes none of a refused layout,
-    so no golden entry, where the Python kept its unfinished cell; none fails
-    there. The harness's CPU deadline went with its Python lowering, as the
-    program is the build's, bounded by `lower`'s work limits and Bazel's
-    timeouts; stick_draw_report gives the program a deadline of its own, an hour
-    of wall-clock time, as no Bazel timeout bounds a tool, the report's DEADLINE
-    where it is met. routing/tool_limits.py, the Python runner at a tool's
-    limits, went with its visibility test, as the harness was its one tool. The
-    record's stage, its class and the room's limit changed the program, so every
-    layout drew again, the same.
-  - **The lowering's and the cases' tests on the Python `Layout`**, which 7c-2b
-    left as they are:
-    - **The files:** stick/expansion's cells_drawn, strap_span_drawn,
-      strap_wide_drawn, meets, subcells_rows and lowered; stick/cases' widths
-      and room, and its check tests' renaming cases, ten families' (the frames'
-      reversed names among them), which lower a case again with its objects'
-      names reversed (`Fixture.renaming`, routing/renaming.py's `fingerprints`);
-      and diagram_test's cases of the drawing's transaction, of a subcell's own
-      drawing and of its request.
-    - **What each reads that only the Python holds:** a ConstraintError's `room`
-      and the lowered graph (room, widths); placing the rows again, snapshots
-      and requests (meets, subcells_rows, diagram_test's subcells' cases); the
-      transaction (cells_drawn, diagram_test's); `lowered.routed`
-      (strap_span_drawn, strap_wide_drawn); and lowered.py itself (lowered_test
-      and the renaming cases, which lower through it, on rows that the Python
-      places again, and so move no earlier than step 17, which deletes it).
-    - **Where each goes:** a Rust test in the crate that holds its check, the
-      lowering's application, the rows' placement or `finish`, or a fixture of
-      the program's data.
-    - **What it needs first:** nothing more of the program: the record's fields
-      that a test reads of a failure's structure, the lowering's `Failure`, its
-      room and its limits, are there since the conflicts' rooms above.
-    - **Done:** stick/cases' widths_test, its 18 cases drawn by the program, the
-      widths and the rows' gaps edited between the steps (`Fixture.edited`),
-      each case's assertions read of what the program wrote (the cell,
-      `--drawn`'s shapes and runs, the rows drawn on) or of its refusal.
-    - **Done, the renaming cases:** the ten families' renaming cases draw a case
-      by the program twice, the second time through `lower_stand_in`'s
-      `--rename=reversed` (`Fixture.fingerprints`, routing/renaming.py's
-      `fingerprints`), and compare the two cells' fingerprints, every request's
-      reversed names and every drawn pair's `vias_found`; none lowers through
-      lowered.py.
-    - **Done, the expansion's drawings:** what stick/expansion's tests drew by
-      the Python's drawing step moved to draw/'s drawers_test, as the package
-      may not depend on the program ("Its rules", 4; strap_pins_drawn's and
-      pass_through_drawn's way at 7c-2b), their fixtures in `drawn_fixtures`,
-      drawn by the program, edited between the steps where a case changes its
-      `Expanded` or its declarations (`TestEdits`): cells_drawn's DAC, its meets
-      checked on the drawn cell, a crossed one refused at its place, a meet's
-      half choosing its pins, and its arrays' exclusion over the gap between
-      them; meets' drawn cell; strap_wide_drawn's two straps, whose test goes;
-      and strap_span_drawn's pins between landings, with the parents that land
-      on them, at the order completion's own rule. NeckTest of cells_drawn,
-      `met`'s and `necks`' cases, moved to draw/ applied_tests.rs, a test
-      source, so no program's bytes change. cells_drawn's crossed meet refused,
-      the last of it on the Python, went with diagram.py's Python drawing (its
-      transaction went with diagram_test's, below). Its arrays placed again
-      alike, strap_span_drawn's order completion's rule reversed and
-      subcells_rows' `finish` of the block
-      (`test_the_subcell_is_drawn_as_its_cell_and_placed_again`) moved to Rust
-      at step 17 (MR E1, draw/lowering_cases' expansion_e1_tests.rs).
-    - **Done, `drawn_by_python`:** diagram_test's cases of a subcell's own
-      drawing and of its request moved to draw/'s draw_test
-      (`SubcellDrawingTest`), the subcell drawn by the program on a `--part`
-      line of the stick fixtures, its first request recorded by draw_compare's
-      stand-in for the lowering's program, the block's own refusals that they
-      set it beside drawn by the drawer; diagram_test's and script_test's cache
-      cases stand a fixed library in for the cells drawn; and framework_tests'
-      StrongArmRulesTest holds its own assertion. Then the drawers'
-      `drawn_by_python` (`DiagramLayout`'s and `ScriptLayout`'s) went, and
-      diagram_test's `test_a_subcells_layout_reads_no_edges` (of the Python
-      `Layout`'s own `edges` of a part) went with Python `Layout` in step 17's
-      MR 10. shapes_before_test, which drew through `Fixture.drawn_by_python`,
-      moved to Rust at step 17 (draw/lowering_cases'
-      stick_shapes_before_tests.rs).
-    - **Done, the drawing's transaction:** diagram_test's three cases of it (a
-      failed lowering, a failure leaving the edges and pins, a failed `finish`)
-      and cells_drawn's (a refused meet leaves the layout as given) went. What
-      each read of the Python `Layout`'s own state, every field of it as it was
-      given, has no counterpart in the program, which draws each run afresh and
-      writes none of a refused layout. What the program must hold of the same
-      failures, draw_test's `LoweringTest` holds. Two new cases run outside its
-      comparison, each request kept by draw_runs' stand-in, so that no
-      expectation records them: a refused lowering's first request carries the
-      drawing's own `no_end_pads`, and the run writes no file; and the first
-      request carries the abutting edges and the parameters' pins' places,
-      whole, and `finish`'s refusal of a crowded fill exclusion, in its words
-      and, by its record, at its stage, writes no file. And
-      `test_a_refusal_of_finish_writes_what_its_lowering_drew_for_a_record`,
-      whose runs its expectations record, its requests by their hashes
-      (`whole`), holds that a refused `finish` writes no file, and its
-      `--failure` run that its record names `finish` and that it writes no cell.
-    - **Done, diagram.py's Python drawing:** its drawing step went, `place`,
-      `draw`, `chosen`, `mark`, `cells`, `met` and `necks`, with its drawings in
-      a process, `drawn`, `drawn_with_subcells` and `Drawn`, and what only they
-      used, so diagram.py imports neither layout.py nor routing/lowered.py. Its
-      steps stay, with the failures' words (`located`, `placed`) and
-      `drawn_before_refusal`. Its last callers moved: diagram_test's LocatedTest
-      places its rows by the rows' extension (rows/inputs.py's `placed_rows`),
-      as the drawers do; cells_drawn_test went whole, drawers_test's
-      `CellsDrawnTest` holding the program to its crossed meet; and
-      stick/expansion's meets_test and subcells_rows_test and stick/cases'
-      `case_drawing.rows` then went with `layout.py` in step 17's MR 10.
-      Comments that named it as their reference name the Python drawing as it
-      was, or the program that does its work now.
-  - **draw_test, as recorded expectations:** draw_test held the program to
-    draw/draw_reference.py, stick_layout.py's draw step, which 8b moved there
-    for it, case by case through the whole command, and now to its recorded
-    expectations alone.
-    - **Done, the expectations recorded:** each run of the program that a
-      comparison holds is recorded too, its exit status, its outputs, its
-      failure's words and the files that it writes, as an expectation of
-      draw_test_expected.txtpb (draw/draw_expected.py), which the test holds the
-      program to beside the comparison, rewritten by `--update`, as a golden is
-      (layout_library.md, "draw_test records each run of the drawing program
-      that its comparison holds as an expectation in a golden file, ...").
-    - **Done, the requests:** what draw_test reads of the requests that the
-      program hands the lowering's program outside a comparison, as
-      `SubcellDrawingTest` reads a subcell's first request, it reads through the
-      shared stand-in for that program (//ledare/layout/routing/lowering's
-      lower_stand_in.py and lower_proxy.rs), which records each request and
-      forwards it to the lowering's program itself, rather than
-      draw_compare.py's stand-in, which replays the Python's recorded runs; the
-      requests that a comparison sees are its runs' expectations.
-    - **Done, draw_test without the Python:** draw_compare.py and
-      draw_reference.py went, and generate.py, which only draw_reference.py
-      still imported, and the expectations hold the program alone
-      (layout_library.md, "draw_test holds each run of the drawing program to
-      its expectation in a golden file, ..."). draw/draw_runs.py runs the
-      program at each point of its step, and its stand-in for the lowering's
-      program replays a case's changed run by its request's bytes and hands any
-      other request to the lowering's program itself, keeping each request and
-      its run, so that each case that changed a result changes one that the
-      lowering's program returned live, never a stored run, and a changed run
-      that no request consumed fails its case; a case's rows' file is placed by
-      the build's rows step (rows/inputs.py's `placed_rows`), 364 of the 365
-      rows' files that the test writes the bytes that the Python placed, and the
-      one apart, of a cell near 2^63 that the Python's `Rect` refused to place
-      and the rows step places, ends the program in the same OverflowError; a
-      subcell level's cells are the program's (`drawn_by_program`), the same
-      bytes as the Python drew. Every case moved, none dropped, but for the
-      comparison's own tests, of outcomes made by hand
-      (`test_a_tracebacks_words_are_compared_of_every_class`,
-      `test_a_result_left_unwritten_is_apart`, and
-      `test_the_files_are_written_where_the_comparison_puts_them`'s two), whose
-      six expectations went with them, and
-      `test_a_problems_words_are_carried_as_pythons_bytes`, of the Python's
-      `_Finishing` alone, which recorded none: the golden file is the same bytes
-      but for those, its header's words, and the one run that the comparison
-      left unrecorded and is now held, the 300-level hierarchy's refusal
-      (`test_a_hierarchy_of_cells_is_walked_to_the_programs_limit#1`). Each
-      assertion that held the program alike of the Python holds it alone, in its
-      words: the program's usage literally, a traceback's class and the input
-      that it names, and the words of an OSError of a path as Python's `str()`
-      writes them. `draw --placed` stays, as `ledare/signoff/placed_rows.py`
-      uses it for the rows-only sign-off fixtures and tests.
-  - **Done, the drawers' own package:** `DiagramLayout` and `ScriptLayout`, with
-    `DrawnLayout`, `drawn_by_program`, `read_drawn` and `run_drawing`, the
-    edited steps and rows_parity, moved from stick/ and procedural/ to drawers/,
-    which stands after them in rule 1's order and takes no target of draw/, as
-    their callers give them the programs (layout_library.md, "The drawers are a
-    package of their own, ..."). stick/cases and every other user take them from
-    there; rule 4 is unchanged, so stick/cases still takes nothing of draw/ but
-    the program. diagram_test's and script_test's cases of the drawers, their
-    cache, `run_drawing`, the children's cells given and the references, moved
-    into drawers/'s own tests (diagram_drawer_test, script_drawer_test). What
-    stays in stick/ and procedural/ is the steps that the drawers run: the
-    Python drawing of each went, diagram.py's ("The tests of the Python
-    drawing's own state", "Done, diagram.py's Python drawing") and
-    script_layout.py's script mode (step 17, piece 2).
-
-  Two fake drawers of tests, `_CapacitorRow` (subcells_test) and
-  `_CountingLayout` (spec/dut's block_test), draw their cell with the Python
-  `Layout`'s own API, a private method of theirs, their `draw`, which nothing
-  calls, typed as `child_cells.Drawer` asks: they go at step 17 with that
-  `Layout`.
-
-- **`stick_steps`'s Python-environment checks** — done in step 19c-3 (removed
-  `python_text::startup_refusal`, `text_io_refusal`, `reads_utf8`,
-  `PYTHONINTMAXSTRDIGITS`, `PYTHONUNBUFFERED`, and the locale's UTF-8 check from
-  `ledare/layout/stick/stick_steps.rs` and `stick_steps_tests.rs`).
-
 - **The end pads' room read as G13 reads it,** after step 8, when one program
   draws, so that the layouts that it moves move once. Neither the via rooms nor
   G13's end pads are a step of this port, both being Rust already. The room that
@@ -3827,47 +3714,6 @@ is an MR of its own, at the point that it names.
   (2026-11-23) went past, with 333 orders left open; the goldens of the blocks
   that it moves, ten gf180mcuD blocks then, updated in the MR; and every block's
   DRC as clean as before.
-
-- **The contact arrays past 64 bits** (`devices/primitives.rs`'s `cuts`): its
-  arithmetic panics past 64 bits, and it draws a cut at every pitch of a region
-  that holds in 64 bits but is very wide, as base did (!1269). With the next MR
-  that changes the crate, or alone. Done: its sums and products are exact within
-  64 bits and refuse past them, as the rules refuse a length past them
-  (`tech::Error::Overflow`, Python's `OverflowError`), where they panicked. A
-  very wide region still gets a cut at every pitch, bounded by the devices'
-  sizes that a layout declares alone: the most cuts of one layer in any one cell
-  that the build draws is 10,171 (buck_stage's contacts on sky130A), and an
-  array of a million takes 0.7 s and 0.4 GB through Python, of nine million 6 s
-  and 3.2 GB, so that no refusal past a count is needed for what blocks draw.
-  Past the memory, a huge array is no refusal but an allocation's failure or the
-  process killed for its memory: a tap row from 0 to i64::MAX - 1000 asks for
-  about 2^63 nm over a pitch of cuts. The crate's divisions (`floor`, `ceil`)
-  refuse past 64 bits too, where they panicked at i64::MIN.
-
-- **The devices' crate's other sums past 64 bits,** which panic as base's did,
-  each before what !1461 made refuse, of a layout that no declaration reaches
-  (!1461's review): a tap row's fit (`mos.rs`'s `tap_row`, its inner span and
-  the columns' width: on gf180mcuD, from i64::MIN to i64::MAX with 4 rows of
-  contacts); a stack of vias (`primitives::via`: its squares centred, its
-  regions moved and grown, and their widths, for via1's region from i64::MIN to
-  i64::MAX, or sky130A's via at x = i64::MAX - 100); a row of cuts' regions
-  (`primitives::row_regions`, `cuts * size`:
-  `row_regions(tech, "m1", "m2", 2**62)`); and the pads' growth (`enclose` and
-  `at_least`, `grown` near i64::MAX). Each function's arithmetic in the crate's
-  checked sums, with a test at each edge, in one MR, as their fixes run past the
-  arrays' small one. Done: `tap_row` and the strap stack under it
-  (`strap_stack`, `at_least_cut`, `around`), a row's gates, pitches and span
-  (`mos_row`, `pitches`, `span`, `overhang`; !1481's re-check and !1494's
-  review), the guard rings' columns (`tap_column`), `via`, `row_regions`,
-  `enclose_rects`, `at_least` and `via_pad` refuse past 64 bits, as the rules
-  do, by the crate's checked sums (devices.rs' `plus`, `minus`, `times`,
-  `negated` and the rectangles' `width_of`, `grown` and the like), inlined and
-  their refusal built off the path of an answer. Built unoptimised, as a test's
-  in-process drawing builds them, `cuts` costs 2 % more than main's, `tap_row`,
-  `via`, `enclose_rects` and `row_regions` within −2 to +3 %, and `at_least` 2 %
-  less, where !1461's helpers made `cuts` 28 % dearer. Against main's crate, on
-  100,000 random calls of each over gf180mcuD and sky130A, every answer and
-  refusal is main's and each of main's panics a refusal.
 
 - **A drawing too large for memory,** whose sums hold in 64 bits: a checked sum
   refuses only within the last few hundred nm of i64::MAX, and long before that
@@ -3901,79 +3747,26 @@ is an MR of its own, at the point that it names.
   that link it, every block's sign-off report and its matching report (through
   `matching_check_rust`).
 
-- **The pins' cover within one layer and net** (layout.py's `pins_on_metal`,
-  which `finish` runs): the shapes are grouped by layer and net once, but each
-  pin scans every shape of its group, quadratic within one, as base's scan of
-  every shape was: 126 ms for 2,000 pins on one layer and net (!1286's
-  re-check). The drawing program's `pins_on_metal` scans so too (draw/
-  finishing.rs, 6d-1, as Sol's review of !1310 found). A spatial index within
-  each group, its candidates given to `rects_cover` in the cell's order, with
-  step 3's `finish/` or alone, in both. Done: each group that eight pins or more
-  read is indexed once by the crate `relaxed_room`'s `Near`, its rectangles
-  alone (`_core.RelaxedNear` in layout.py's `_pins_off_metal`, directly in
-  draw/finishing.rs' `pins_off_metal`), its candidates in the cell's order,
-  those that overlap the pin kept, so that every answer is the scan's; a group
-  that fewer read, and in the program a pin whose rectangle is inverted, is
-  scanned. For pins on one layer and net, each over two shapes of its own: the
-  Python 203 ms, 5.6 s and 92 s for 2,000, 10,000 and 40,000 pins before, 6, 31
-  and 98 ms after; the program, built optimised, 5.1, 91 and 1,164 ms before, 2,
-  11 and 45 ms after; and eight shapes 500 µm square with one pin, 2 µs in the
-  Python and 0.6 µs in the program, where an index of them took 333 ms.
+- **The two quadratic scans that the fingers' runs left** (fingers.rs's
+  `recognised`): `matching_measures::contact_places` (48 % of `measured`
+  instructions by callgrind at 5,000 siblings, scanning all of the parent's
+  `measured.diffusion` and `measured.contacts` per finger; `dummies`,
+  `compactness`, `metal_over` and `conductors_at` scan linearly similarly), and
+  `fingers.rs`'s n-well outline/region scans (`edges(&wells)`, `region.lying`,
+  `outline.iter()`), which add 78 ms, 365 ms and 2.87 s optimized when 1,000,
+  3,000 and 10,000 siblings each carry a distinct n-well.
 
-- **The fingers' runs read against every diffusion of the cell** (fingers.rs's
-  `recognised`): the runs' part is done by !1378 (`b1e8bbc68`), which added
-  `Bands` to index the flat cell's diffusion for each finger's run instead of
-  scanning every diffusion shape (which took 3.9 s for 10,000 fingers and 88 s
-  for 40,000 in placed cells of a thousand each, !1319's review). Within one
-  cell is done too: `recognised` and `channels_at` index the cell's own polys,
-  diffusion regions and (lazily, where two polarities meet) implants by a static
-  BVH (`RectIndex`, returning candidates in the cell's order, with strict
-  overlap for polys and implants and edge-touch for diffusion regions so
-  edge-only polys/implants and corner-only touches prune at subtree bounds),
-  sort and index the cell's MOSFETs once by gate and unordered ends
-  (`MosfetIndex`), build `dict_of` in one pass, and count each device's and
-  dummy's fingers in one pass; on one cell of 2,500, 10,000 and 40,000
-  one-finger devices (best of five, where base took 0.163, 3.58 and 105.0 s
-  optimized and 1.71, 23.19 and 279.4 s unoptimized), `recognised` now takes
-  6.2, 29.0 and 123 ms optimized and 26.9, 113 and 481 ms unoptimized
-  (`fastbuild`), and on 8,000 identical edge-only polys ending at x = 0 beside
-  8,000 channels starting at x = 0, 6.4 ms optimized (vs 31.3 ms at base) and
-  35.3 ms unoptimized (vs 240 ms at base). Across cells' per-sibling module
-  rebuild is done too: profiling 2,000 distinct tested siblings on base showed
-  96.2 % of `matching_check::report` in `matching_cell::read` rebuilding and
-  cloning over all `package.modules` per sibling (`tree_fingers::modules` 46.8 %
-  \+ drop 18.5 % + `fingers::recognised` `by_name` 8.4 %, `cell_tree::Nets::new`
-  8.4 %, `matching_cell::read`'s own `modules` map ~4.3 %; plus
-  `passive_units_of` when any passive exists, and `Flat::of`/`inlets_holding`
-  for `same wiring`). `report.rs` now passes its already-built `modules` map
-  into `matching_cell::read_with_modules`, `tree_fingers::of_tree_with_modules`
-  (cloning MOSFETs only once per distinct non-external module placed in the
-  tree), `Nets::with_modules` (with a leaf fast-path and per-visited-cell
-  netlist map), `passive_units_with_modules` /
-  `passive_units::units_with_modules`, and `Flat::of_with_modules` /
-  `inlets_holding_with_modules` / `inlets_of_with_modules`. On 1,000, 3,000 and
-  10,000 distinct tested siblings, each a minimal pair (best of five, where base
-  at `e4769012e` took 0.650, 12.29 and 153.3 s optimized and 3.37, 36.49 and
-  224.2 s unoptimized), `report` now takes 64.3 ms, 276 ms and 1.61 s optimized
-  (10.1×, 44.5× and 95.2× faster) and 586 ms, 2.20 s and 16.56 s unoptimized
-  (`fastbuild`; 5.7×, 16.6× and 13.5× faster); with an unplaced resistor
-  activating `passive_units_with_modules`, 66.4 ms, 301 ms and 1.64 s optimized
-  (vs 0.975 and 11.15 s at base for 1,000 and 3,000). Two separate quadratic
-  scans remain outside the module lookup: `matching_measures::contact_places`
-  (48 % of `measured` instructions by callgrind at 5,000 siblings, scanning all
-  of the parent's `measured.diffusion` and `measured.contacts` per finger;
-  `dummies`, `compactness`, `metal_over` and `conductors_at` scan linearly
-  similarly), and `fingers.rs`'s n-well outline/region scans (`edges(&wells)`,
-  `region.lying`, `outline.iter()`), which add 78 ms, 365 ms and 2.87 s
-  optimized when 1,000, 3,000 and 10,000 siblings each carry a distinct n-well.
-
-- **The layout's taps.py after the taps' checks' Python** (15j's first MR):
-  `measure`, `limit` and `Measured` have no caller but taps_test.py, and its
+- **The layout's taps.py after the taps' checks' Python** (15j's first MR): the
+  file, now rows/taps/taps.py, still holds `measure`, `limit` and `Measured`,
+  which only tests call: its own taps_test.py, rows/native_test.py and
+  signoff/measuring_test.py, which holds `limit`'s refusal to the program's. Its
   docstrings name the deleted signoff/tap_distance/tap_distance.py and
-  tap_contacts.py. An edit of it reruns every block's layout, so the next MR
-  that edits it, or core_extension.rs' `tap_limit` and `tap_describe_space`,
-  removes them with their bindings, the tests of `limit` moving to the crate
-  `taps`.
+  tap_contacts.py, and core_extension.rs still binds `tap_limit` and
+  `tap_describe_space` for them. The next MR that edits the wrapper or its
+  bindings removes them together, the tests of `limit` moving to the crate
+  `taps`. An edit of core_extension.rs changes the extension's bytes (see the
+  citations above), so the dead-code MRs, or the MR that rewrites the citations,
+  may take it.
 
 - **The comments that name the sign-off checks' deleted Python** (15j's second
   to sixth MRs): ledare/layout/cell.proto's `GuardRing` names
@@ -3996,26 +3789,24 @@ is an MR of its own, at the point that it names.
   and its tests, and matching_measures.rs, wiring.rs and its tests, passives.rs
   and python_numbers.rs; so do matching_report.rs and matching_report.proto,
   matching_origins.py and matching_rules.py, of the Python, ledare/child.py,
-  ledare/layout/fingers.py, ledare/signoff/passive_units.py and table.py,
-  ledare/pdk/signoff.proto and sky130A_estimates.txtpb,
-  signoff/table/matching.rs and its tests, and the electromigration package's
-  `__init__.py`. An edit of the crates, the program or the report's schema
-  reruns every block's matching report; of matching_origins.py every block's
-  origins; of matching_rules.py the matching test's verdict and what carries it;
-  of child.py, fingers.py or passive_units.py the actions and tests that carry
-  them; of signoff.proto or the estimates every check that reads them; so the
-  next MR that edits each names the crate in its place.
+  ledare/layout/fingers.py and table.py, ledare/pdk/signoff.proto and
+  sky130A_estimates.txtpb, signoff/table/matching.rs and its tests, and the
+  electromigration package's `__init__.py`. An edit of the crates, the program
+  or the report's schema reruns every block's matching report; of
+  matching_origins.py every block's origins; of matching_rules.py the matching
+  test's verdict and what carries it; of child.py or fingers.py the actions and
+  tests that carry them; of signoff.proto or the estimates every check that
+  reads them; so the next MR that edits each names the crate in its place.
 
 - **The comments that name the resistor currents' deleted Python** (16j's
   resistor currents MR): signoff/resistor_currents/resistor_currents.rs's
   docstrings name resistor_currents.py and its extension throughout, as
   resistor_currents_report.rs and resistor_currents_report.proto name
-  resistor_currents.py; ledare/pdk/signoff.proto's `ResistorCurrentFigures`,
-  signoff/python_int.rs and signoff/poly_currents/poly_currents.py name it too.
-  An edit of the crate, the program or its report reruns every block's resistor
-  currents' reports, of signoff.proto every check that reads it, of
-  python_int.rs every program that links it, and of poly_currents.py the poly
-  checks' reports, so the next MR that edits each names the crate in its place.
+  resistor_currents.py; ledare/pdk/signoff.proto's `ResistorCurrentFigures` and
+  signoff/python_int.rs name it too. An edit of the crate, the program or its
+  report reruns every block's resistor currents' reports, of signoff.proto every
+  check that reads it, and of python_int.rs every program that links it, so the
+  next MR that edits each names the crate in its place.
 
 - **The comments that name the high-voltage wells' deleted Python** (16j's wells
   MR): signoff/high_voltage_wells/high_voltage_wells.rs's docstrings and its
@@ -4054,16 +3845,15 @@ is an MR of its own, at the point that it names.
   diode_bias_report.proto; and signoff/numpy.rs, readings.proto,
   electromigration/entering.py, simulation.py and simulation.proto,
   resistor_currents_report.proto, ledare/pdk/pdk.proto and signoff.proto,
-  ledare/parameters.proto, ledare/layout/latchup.py,
-  ledare/schematic/intents.py, ledare/spec/conditions.py and
-  ledare/sim/tolerances.py name voltages.py or diode_bias.py, and so do
-  blocks/cdac/requirements/sar_adc.bzl's comment of the lifetimes and
-  signoff/pool_program.py's `_unread`, of voltages.py's `pool_of` (!1365's
-  review). An edit of each reruns the actions that read it, every block's of the
-  protos and of conditions.py, of pool_program.py every block's poly currents'
-  and narrow poly's reports and arguments, which their Python programs import,
-  and of sar_adc.bzl the analysis of the blocks that load it, so the next MR
-  that edits each names the crate in its place.
+  ledare/parameters.proto, ledare/schematic/intents.py,
+  ledare/spec/conditions.py and ledare/sim/tolerances.py name voltages.py or
+  diode_bias.py, and so do blocks/cdac/requirements/sar_adc.bzl's comment of the
+  lifetimes and signoff/pool_program.py's `_unread`, of voltages.py's `pool_of`
+  (!1365's review). An edit of each reruns the actions that read it, every
+  block's of the protos and of conditions.py, of pool_program.py every block's
+  poly currents' and narrow poly's reports and arguments, which their Python
+  programs import, and of sar_adc.bzl the analysis of the blocks that load it,
+  so the next MR that edits each names the crate in its place.
 
 - **The comments that name check.py's deleted steering, measure.py, figures.py,
   solving.py and poly.py** (16j's first, third, fourth, fifth and seventh
@@ -4159,18 +3949,6 @@ is an MR of its own, at the point that it names.
   The tests that link no report name the deleted modules only as where their
   cases came from.
 
-- **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
-  `python_float`, of the temperature in a check's error that no limits cover,
-  reads digits, points and a leading minus alone, where the crate `python_float`
-  reads all of `float`. On every input that its caller gives, the text that
-  limits.py's pattern `-?[\d.]+` finds, the two agree, as `float` refuses what
-  the narrower one refuses ("." and "1.2.3"); pool_program takes the crate's
-  with the next MR that reruns the pool's reports.
-
-- **The rows' result message serialized at each placing again**
-  (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
-  step 8, as the program makes the message itself.
-
 - **The rows' placement of a long row of cells** (`rows/instances.rs`'s
   `side_by_side` and `abutted`), which grows as the square of its cells: each
   placement of a cell beside another clones the shapes of every cell before it
@@ -4189,28 +3967,23 @@ is an MR of its own, at the point that it names.
   `joins_more` by the neighbourhood that its joined metal chains through; both
   to prove before it is changed, the chain the harder.
 
-- **The comment that names the render's old path** (13):
-  ledare/view/layout/gds_view_klayout_test.mjs names ledare/layout/render.py,
-  which step 13 moved beside it. An edit of it reruns the view's comparison
-  test, so the next MR that edits that test names render.py in its place.
-
 - **The comments that name the fill's deleted Python** (10b): fill/
   fill_cells.py's docstring and extracted_marks.py's `OWN_FILL` name fill.py,
   and so do core_extension.rs's `fingerprint`, rows/instances.rs's
-  `declares_pairs`, fill/fill_exclusion.py's `over_reserved`, and the comments
-  of ledare/layout/cell.proto's and stick/expansion/expansion.proto's
-  `top_to_bottom`. An edit of fill_cells.py reruns none of the blocks' actions,
-  as none carries it since 11d-2b deleted extraction.py, only its tests; of
-  extracted_marks.py, every block's block under test, post-layout block under
-  test and symmetry readings; of instances.rs, every block's layout; of
-  fill_exclusion.py, every block's block under test and post-layout block under
-  test; of core_extension.rs, the Python's extension (`_core`), those and every
-  block's electromigration plan and readings and hot carriers' plan too, unless
-  the rebuilt extension is the same bytes; and of either proto, every action
-  that reads it. So the next MR that edits each names fill.rs in its place.
-  (eda.py's docstring, which named fill.py as what ran its KLayout and tech-file
-  runners, went with them at 11d-2b, and stick/diagram.py's `mark`, which named
-  it too, with diagram.py's Python drawing.)
+  `declares_pairs`, and the comments of ledare/layout/cell.proto's and
+  stick/expansion/expansion.proto's `top_to_bottom`. An edit of fill_cells.py
+  reruns none of the blocks' actions, as none carries it since 11d-2b deleted
+  extraction.py, only its tests; of extracted_marks.py, every block's block
+  under test, post-layout block under test and symmetry readings; of
+  instances.rs, every block's layout; of core_extension.rs, the Python's
+  extension (`_core`), those and every block's electromigration plan and
+  readings and hot carriers' plan too, unless the rebuilt extension is the same
+  bytes; and of either proto, every action that reads it. So the next MR that
+  edits each names fill.rs in its place. (fill_exclusion.py's `over_reserved`,
+  which named it too, names fill.rs since 18f; eda.py's docstring, which named
+  fill.py as what ran its KLayout and tech-file runners, went with them at
+  11d-2b, and stick/diagram.py's `mark`, which named it too, with diagram.py's
+  Python drawing.)
 
 - **eda.py's ToolError** (11d-2b): eda.py holds the class alone, which the
   fill's, LVS's and the extraction's programs write their tools' failures in by
@@ -4269,10 +4042,7 @@ is an MR of its own, at the point that it names.
   voltages, carry the solver kernel and ngspice in their runfiles, though none
   simulates: the pool checks' read their readings as recorded, and
   electromigration's and conformance's never simulated. A change of the kernel
-  or of ngspice reruns them, their outputs the same bytes. Their models are
-  done: the six that carried them read the processes' descriptors, and the
-  checks' record_readings and recordings tests, which simulate, carry the models
-  themselves.
+  or of ngspice reruns them, their outputs the same bytes.
 
   The kernel is data of `//ledare/sim:kernel_lib`, and ngspice of the kernel and
   of `//ledare/sim:simulator`, which the generators reach through about 36
@@ -4349,35 +4119,19 @@ is an MR of its own, at the point that it names.
   programs' Python, and signoff/voltages/voltages_program.py and
   signoff/resistor_currents/resistor_currents_program.py, which name each its
   check's `*_reading.py` as the verdict that the program doesn't contain;
-  signoff/electromigration's `__init__.py`, at.py and check.py, and
-  signoff/poly_currents/poly_currents.py, which name report.py or
-  poly_currents_reading.py as the verdict; matching_rules.py, which names
-  matching_reading.py as the copy's other reader; signoff/pool_measuring.py and
-  ledare/spec/spec.py, which name pool_reading.py's `opt_out_problem`; and the
-  reports' schemas, signoff/voltages/voltages_report.proto and
-  signoff/table/signoff_table.proto, which name voltages_reading.py's and
-  resistor_currents_reading.py's functions, each carried by its check's or the
-  table's actions, or spec.py by every spec's.
+  signoff/electromigration's `__init__.py` and at.py, which name report.py as
+  the verdict (check.py's and poly_currents.py's name the crates since 18f);
+  matching_rules.py, which names matching_reading.py as the copy's other reader;
+  signoff/pool_measuring.py and ledare/spec/spec.py, which name
+  pool_reading.py's `opt_out_problem`; and the reports' schemas,
+  signoff/voltages/voltages_report.proto and signoff/table/signoff_table.proto,
+  which name voltages_reading.py's and resistor_currents_reading.py's functions,
+  each carried by its check's or the table's actions, or spec.py by every
+  spec's.
 
-- **The reading program's `Report:` line** (16i-15d's review): it prints its
-  path by Rust's `Path::display()`, which writes U+FFFD for a byte that isn't
-  UTF-8, where Python's stdout, under Bazel's coerced UTF-8 locale and its
-  surrogateescape, wrote the byte. The next MR that changes tests_program
-  anyway, 15h's deletions likely, writes the path's bytes as they are, so that
-  the check tests rerun once.
-
-- **The comments that name `DescriptorTest` as the catalogue's test** (16i-15f's
-  catalogue MR): catalogue.rs's crate doc and catalogue.py's docstring name
-  tech_test.py's `DescriptorTest` as what holds every PDK to `unanswered`;
-  ledare/signoff's `pdk_catalogues_test` does. An edit of catalogue.rs reruns
-  the 848 tests that carry it, and of catalogue.py 387, so the next MR that
-  edits catalogue.rs names the Rust test, and 15i deletes catalogue.py.
-
-- **The comments that name table.py** (the sign-off table's MR 14): ledare/pdk/
-  signoff.proto's (lines 171 and 201) and ledare/spec/holds.proto's (line 8),
-  which the next MR that edits either rewrites; ledare/spec/reports.py's, in
-  16i-15c; resistor_currents_reading.py's and voltages_reading.py's, deleted
-  with them in 15j; ledare/pdk/answers_test.py's, rewritten in 16i-15a.
+- **The comments that name table.py** (the sign-off table's MR 14):
+  ledare/pdk/signoff.proto's (lines 171 and 201) and ledare/spec/holds.proto's
+  (line 8), which the next MR that edits either rewrites.
 
 - **pdk.proto's comment that names ledare/layout/tech.rs** (step 9's move of the
   rules into `model/`): its `current` figures' note names the crate's file at
@@ -4401,12 +4155,6 @@ is an MR of its own, at the point that it names.
   certificates_tests.rs reruns the values' crate's test, so the next MR that
   edits it names lowered_graphs_cases in its place.
 
-- **golden.proto's comment that names ledare/layout/golden.py** (12d): its
-  header names golden.py at the package root, which is golden/golden.py. An edit
-  of golden.proto may change the code that buffa generates of its comments and
-  rebuild every crate that reads a Drawing, the drawing program among them, so
-  the next MR that edits golden.proto names golden/golden.py.
-
 ## What stays Python
 
 Not this proposal's, each a later one: `ledare/spec` (47 files, 6,600 lines),
@@ -4417,7 +4165,7 @@ Not this proposal's, each a later one: `ledare/spec` (47 files, 6,600 lines),
 Rust program from step 7 on, and are otherwise untouched. The Rust that
 reproduces CPython for their sake, as their Python holds `_core`'s values or
 wrote Ledare's words, is
-[cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s.
+[cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
 
 Python for good, as it isn't production code or is Python by decision (Decided
 1): measurement types, whose API is Python; tests, and the fixtures that write
@@ -4425,7 +4173,7 @@ their shapes directly (Decided 5); and the render, with KLayout's Python module
 (Decided 9). What is distributed as binaries is the rest. The sweep, a tool too,
 is ledare/sweep's, Python for this proposal, and runs the checks' and judges'
 programs. The sign-off table (table.py) moved to Rust by
-[signoff_table_in_rust.md](done/signoff_table_in_rust.md) (Decided 18).
+[signoff_table_in_rust.md](signoff_table_in_rust.md) (Decided 18).
 
 Of sign-off's code, what reads the pool stays with ledare/spec and ledare/sim
 until their proposal (Decided 16): the benches of the electromigration check,
@@ -4441,20 +4189,21 @@ read of the circuit (its devices, intents and symmetry), of which the crate
 
 ## Decisions to revise
 
-Each in the step that makes it untrue, by editing the entry:
+Each closed in the step that made it untrue, or in step 18:
 
 - layout_library.md, "The layout's geometric core moves to Rust in stages, ...":
-  that Python retains the block APIs, GDS writing and the tools' orchestration.
-  Done for the drawn and filled layouts' GDS and the fill's and LVS's tools
-  (10b, 11a); the extraction's flat.gds, which extraction.py writes with gdstk,
-  and its tools at 11d.
-- layout_library.md, "A value type's data may be in both languages, ...": its
-  mirrored-method provisions as each registry's last mirrored method goes, and
-  its value-type contract, the exact hash included, only as those types go
-  ([cpython_shaped_helpers.md](cpython_shaped_helpers.md), steps 3 and 5; its
-  open question was answered at step 2).
-- rows.md, "Blocks write their rows in Python.", at step 1: nothing does. Done:
-  "A block writes its rows in its stick diagram or its procedural layout, ...".
+  done for the drawn and filled layouts' GDS and the fill's and LVS's tools
+  (10b, 11a) and the extraction's (11d); its claims of the deleted callers in
+  the past tense, each with what calls the code now, and "Python retains the
+  block APIs" as "No block API is Python" (18d, !1707).
+- layout_library.md, "A value type's data may be in both languages, ...":
+  carried to [cpython_shaped_helpers.md](../cpython_shaped_helpers.md), whose
+  steps 3 and 5 revise its value-type contract and its mirrored-method
+  provisions as the types and the registries go (its open question was answered
+  at step 2).
+- rows.md, "Blocks write their rows in Python.", at step 1: done, "A block
+  writes its rows in its stick diagram or its procedural layout, ..."; and
+  rows.md's other mentions of the Python `Layout` (18d).
 - decisions.md, "Python for block code, ..." and "Strict scope, ...", and
   concepts.md's "Layout", at step 1: a block's layout is a diagram or a script,
   never Python, and the purity test admits no layout module. Done.
@@ -4462,44 +4211,45 @@ Each in the step that makes it untrue, by editing the entry:
   1: `layout_py_srcs`. Done.
 - routing.md, "A block's stick diagram is drawn by a chain of build actions,
   ...", at step 7: the drawing step's program. Done at 7b, with the subcells'
-  and the procedural layouts' entries that name it.
-- layout_library.md's entries on the golden tests, at step 12, where they name
+  and the procedural layouts' entries that name it, and the drawing program as
+  the lowering's caller (18c, !1704).
+- layout_library.md's entries on the golden tests, at step 12, where they named
   the Python that hashes and updates: a block's own golden test's program at
-  12a, done; golden_update's at 12b, done; the others' at 12c.
+  12a, golden_update's at 12b and the others' at 12c, done; golden.py's mentions
+  in the past tense (18d).
 - verification.md, "The checks that read the electromigration check's pool,
-  ...", as its programs move: at 16c, that they read the readings' file; at 16d,
-  that a check's command and the sweep no longer call one Python `measure`, as
-  the first report's program swaps; and at 16g, its last reference to pool.py's
-  `main`.
+  ...", as its programs moved: at 16c, 16d and 16g, done; the pool's `Given` and
+  `Simulations`, bound to their benches by signoff/pool_simulations.py (18a,
+  !1706).
 - verification.md, "Resistances between terminals come from a sparse
-  factorization of the net's network.", at 16a: the trial's crate in place of
-  SciPy's `splu`.
+  factorization of the net's network.", at 16a: done, every check that factors
+  with faer (18a).
 - verification.md, "The sign-off checks that read the cell or the circuit are
-  one action ...", at 15g, where it names main.py; and "Ledare renders every
-  block's and variant's sign-off table, ...", where it names table.py's
-  in-process verdicts, by signoff_table_in_rust.md's last MR.
+  one action ...", at 15g, and "Ledare renders every block's and variant's
+  sign-off table, ...", by signoff_table_in_rust.md's last MR: done, as 18a
+  found.
 - specs.md, "Sweeps run the block's own spec, through layout." and "A sweep has
-  two sign-off columns, ...", at 15g and 16i, where the sweep calls the checks
-  and counts the shortfalls in its process.
+  two sign-off columns, ...", at 15g and 16i: done; the pool's `Given` read by
+  each of its callers, and a sweep's layout drawn by the drawers' programs, in
+  "A spec bounds the area drawn from the block's layout." (18a).
 - pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
-  Ledare's estimate ...", at 14b: the answers are files, scoped to their
-  readers.
+  Ledare's estimate ...", at 14b: done, the answers as files; a sweep runs the
+  checks' programs on files (18a).
 
-Step 0c adds an entry to layout_library.md, beside the render's, for the GDS
-view: what it shows, that it reads the file alone, and that it isn't the routing
-view. Step 0c also records JavaScript in pdks_and_tools.md, with its tools.
+Step 0c added an entry to layout_library.md, beside the render's, for the GDS
+view, and recorded JavaScript in pdks_and_tools.md, with its tools.
 
 Three stand. routing.md's "The lowering is a pure function from data to data, a
-program, ...": its caller becomes Rust and still runs the program (Decided 7).
-verification.md's "Finished-block checks live in `ledare/signoff`, ...": the
-extraction stays in `ledare/layout`, in a directory of its own.
-layout_library.md's "Layouts are rendered to PNG by KLayout's view, ...": the
-render stays (Decided 9).
+program, ...": its caller is the drawing program, in Rust, and still runs the
+program (Decided 7). verification.md's "Finished-block checks live in
+`ledare/signoff`, ...": the extraction stays in `ledare/layout`, in a directory
+of its own. layout_library.md's "Layouts are rendered to PNG by KLayout's view,
+...": the render stays (Decided 9).
 
 ## Open questions
 
 1. **Which GDS crate** (Decided 10). Answered by step 0a: `gdsii`, which
-   [layout_library.md, "GDS and rendering"](../decisions/layout_library.md#gds-and-rendering)
+   [layout_library.md, "GDS and rendering"](../../decisions/layout_library.md#gds-and-rendering)
    records with the rejected candidates ("GDS's records are framed, and its
    reals converted, by the gdsii crate, ..."); the trial's measurements are in
    its MR, !1150.
@@ -4517,7 +4267,7 @@ render stays (Decided 9).
    tolerance, however small the figure's move. Step 16a answered the first part:
    faer, simplicial, on one thread, its LU with COLAMD and partial pivoting as
    SuperLU's, which
-   [verification.md](../decisions/verification.md#the-symmetry-test) records
+   [verification.md](../../decisions/verification.md#the-symmetry-test) records
    with the rejected candidates ("Resistances between terminals come from a
    sparse factorization of the net's network."), with the tolerance that a port
    starts from: 1e-7 of the largest figure of its kind, about 23 times the
@@ -4581,7 +4331,7 @@ render stays (Decided 9).
 - **The sign-off table kept in Python, running the judges' programs as
   processes** (Decided 18 until 2026-11-26). The repo owner wants its lines as
   protobuf, for a sign-off view; a Rust table links the crates and needs no mode
-  of the programs ([signoff_table_in_rust.md](done/signoff_table_in_rust.md)).
+  of the programs ([signoff_table_in_rust.md](signoff_table_in_rust.md)).
 - **One MR for each check of the sign-off report.** Each reruns every block's
   report and test, and the trains are bound by throughput; an MR of a few small
   checks costs one train.

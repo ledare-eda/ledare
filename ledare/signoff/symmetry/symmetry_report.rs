@@ -1,6 +1,6 @@
 //! The symmetry check's program, of a block's
 //! `:<block>_<pdk>_symmetry_report` action (ledare/ledare.bzl), which
-//! check.py's `symmetry-report` was (proposals/layout_in_rust.md, step 16h):
+//! check.py's `symmetry-report` was (proposals/done/layout_in_rust.md, step 16h):
 //!
 //!     symmetry_report report --circuit=<path> --pdk=gf180mcuD
 //!         --descriptor=<path> --readings=<path> --report=<path>

@@ -260,7 +260,7 @@ def counted(
     """What `program`, a tests' program by its path in the runfiles
     (`READING`, `ANSWERS`), counts of `report`, `check`'s, of a file of the
     report (`counts`), run as a process, as the build runs it
-    (proposals/layout_in_rust.md, Decided 18), the block's own figures for
+    (proposals/done/layout_in_rust.md, Decided 18), the block's own figures for
     its devices' transients, `figures`, given to the tests' program of a
     layout's checks. The program runs in the files' directory, which it names
     them in, so that its command line is ASCII whatever the directory's name.

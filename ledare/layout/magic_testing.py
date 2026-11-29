@@ -1,7 +1,7 @@
 """Batch Magic for the tests that run its scripts themselves (check_test,
 passives_check_test, extraction_rules_test and magic_coupling_test), as
 eda.py ran it for the Python extraction until step 11d-2b deleted it
-(proposals/layout_in_rust.md): `run_magic`, which loads the PDK's rc file or
+(proposals/done/layout_in_rust.md): `run_magic`, which loads the PDK's rc file or
 its parasitic extraction's, a Tcl script that reads a GDS's one top cell
 (`load_top_cell`), and a GDS's SHA-256. Programs run Magic by eda.rs."""
 

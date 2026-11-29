@@ -17,7 +17,7 @@
 //!   all-matched acceptance (`NoMatchedEnclosuresTest`);
 //! - native-row dummy verification surviving geometry edits (`NativeRowsTest`).
 //!
-//! Moved from `ledare/layout/layout_test.py` (`docs/proposals/layout_in_rust.md`
+//! Moved from `ledare/layout/layout_test.py` (`docs/proposals/done/layout_in_rust.md`
 //! step 17).
 
 use std::collections::{BTreeMap, BTreeSet};

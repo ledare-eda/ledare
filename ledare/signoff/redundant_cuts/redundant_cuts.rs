@@ -5,7 +5,7 @@
 //! to two cuts ..."). The sign-off program runs it on a cell's shapes
 //! (signoff/cells, `Cells::redundant_cuts`); its tests of cells read this
 //! package's fixtures (redundant_cuts_fixtures_test.rs;
-//! proposals/layout_in_rust.md, step 15j).
+//! proposals/done/layout_in_rust.md, step 15j).
 //!
 //! SKY130's x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
 //! redundant mcon, via, via2, via3 and via4"; "Locations where additional

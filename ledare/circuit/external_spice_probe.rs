@@ -1,4 +1,4 @@
-//! The parity's probe of the crate `external_spice` (proposals/
+//! The parity's probe of the crate `external_spice` (proposals/done/
 //! layout_in_rust.md, step 11b): what the crate makes of texts and values,
 //! written as external_spice_parity.py writes what the Python makes of
 //! them, so that the two compare as messages:

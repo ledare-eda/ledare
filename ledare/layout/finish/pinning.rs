@@ -2,7 +2,7 @@
 //! reach the edge where its schematic says that a parent joins it
 //! (`unreached`), and that they stand along it where the layout states
 //! (`misplaced`, `Layout.pins_at`), which pinning.py calls through
-//! ledare.layout._core for `Layout.finish` (proposals/layout_in_rust.md,
+//! ledare.layout._core for `Layout.finish` (proposals/done/layout_in_rust.md,
 //! step 3; decisions/layout_library.md, "`finish` checks the pins from the
 //! drawn cell.").
 //!

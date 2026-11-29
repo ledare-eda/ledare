@@ -1,6 +1,6 @@
 //! LVS's program, of a block's `:<block>_<pdk>_lvs_report` action
 //! (ledare/layout/layout.bzl's `layout_lvs`), which lvs.py was
-//! (proposals/layout_in_rust.md, step 11a):
+//! (proposals/done/layout_in_rust.md, step 11a):
 //!
 //!     lvs_program report --gds=<path> --spice=<path>
 //!         (--pdk=<pdk> | --descriptor=<path>) --magic=<path> --netgen=<path>

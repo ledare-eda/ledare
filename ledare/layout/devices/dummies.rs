@@ -2,7 +2,7 @@
 //! module's netlist with the dummies that its cell reports added, and the
 //! MIM capacitors that its cell turns a quarter with their width and length
 //! swapped, as Magic reads them in the cell's frame, which dummies.py calls
-//! through ledare.layout._core (proposals/layout_in_rust.md, step 3;
+//! through ledare.layout._core (proposals/done/layout_in_rust.md, step 3;
 //! dummies.py's docstring says what reads it).
 //!
 //! The words are dummies.py's, and the corners its Python's: a module named

@@ -1,6 +1,6 @@
 //! The high-voltage wells' check's program, of a block's
 //! `:<block>_<pdk>_high_voltage_wells_report` action (ledare/ledare.bzl),
-//! which high_voltage_wells_main.py was (proposals/layout_in_rust.md, step
+//! which high_voltage_wells_main.py was (proposals/done/layout_in_rust.md, step
 //! 16e), its Python's command line, pool.py's `main` with the cells:
 //!
 //!     high_voltage_wells_report report --cells=<path> --circuit=<path>

@@ -4,7 +4,7 @@ so that an edit of either fails here: its rules and their levels, the level
 that a group meets and a group's name, of the crate's own program for the
 test, matching_rules_probe.rs, as no binding of the crate's stands
 (matching_reading_test.py held them through one until
-proposals/layout_in_rust.md's step 16i-15j). A figure to three digits is
+proposals/done/layout_in_rust.md's step 16i-15j). A figure to three digits is
 held so too, by matching_rules.py's outputs that three_digits_cases.py writes
 for matching_reading_rust_test."""
 

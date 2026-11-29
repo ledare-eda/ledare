@@ -1,5 +1,5 @@
 """The files of a check's fixtures, which a test-only generator of the
-check's package writes as a build's action (proposals/layout_in_rust.md,
+check's package writes as a build's action (proposals/done/layout_in_rust.md,
 steps 15j and 16j): the cells that the generator's Python draws, as the
 checks' tests drew them before their Python was deleted, the circuit and
 the PDK's descriptor that they are read with, the PDK's catalogue of

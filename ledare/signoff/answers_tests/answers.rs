@@ -1,6 +1,6 @@
 //! The tests of a block's layout's checks whose verdicts read the PDK's
 //! sign-off answers, answers_reading.py's program in Rust
-//! (proposals/layout_in_rust.md, step 16i-12), apart from the other
+//! (proposals/done/layout_in_rust.md, step 16i-12), apart from the other
 //! checks' (signoff/reading_tests), whose code it shares and which carries
 //! none of this one's, so that a new hazard reruns these tests alone of a
 //! layout's checks', and no action's program contains either

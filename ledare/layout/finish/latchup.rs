@@ -1,6 +1,6 @@
 //! The junctions that a block states its circuit may forward-bias, as its
 //! layout draws them, of latchup.py, which calls them through
-//! ledare.layout._core for `Layout.finish` (proposals/layout_in_rust.md,
+//! ledare.layout._core for `Layout.finish` (proposals/done/layout_in_rust.md,
 //! step 3): GF180MCU's 14.3 asks that "those diffusions must be marked by
 //! the "Latchup_MK" layer with zero overlap to that diffusion and follow
 //! the I/O latchup rules", whose IO.1 (a1) and IO.3 (a1) surround the

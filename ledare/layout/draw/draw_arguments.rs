@@ -1,5 +1,5 @@
 //! The drawing program's command line, parsed on `stick_arguments` (`lexopt`,
-//! `--flag=value` only; proposals/layout_in_rust.md, steps 6 and 19c-4).
+//! `--flag=value` only; proposals/done/layout_in_rust.md, steps 6 and 19c-4).
 //!
 //! `parse` delegates shared option parsing to `stick_arguments::parse` with
 //! this program's own flags (`OWN`), refuses any step other than `draw`,

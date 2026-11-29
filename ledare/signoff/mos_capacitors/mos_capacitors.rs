@@ -3,7 +3,7 @@
 //! findings (docs/proposals/done/pdk_rules.md, G19). The sign-off program runs
 //! it on a block's circuit and its cells' dummies; its tests of circuits read
 //! this package's fixtures (mos_capacitors_fixtures_test.rs;
-//! proposals/layout_in_rust.md, step 15j).
+//! proposals/done/layout_in_rust.md, step 15j).
 //!
 //! GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by
 //! random process defects, avoid using large gate oxide areas as decoupling

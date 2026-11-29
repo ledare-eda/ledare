@@ -1,5 +1,5 @@
 //! The blocks' stated techniques held by the drawing program's `finish`
-//! (proposals/layout_in_rust.md, "The tests of the Python drawing's own
+//! (proposals/done/layout_in_rust.md, "The tests of the Python drawing's own
 //! state"): each of six blocks drawn by the program's own steps, in this
 //! process, on the command line that its layout action ran (its drawing
 //! lines' manifest, `<block>_<pdk>_drawing_lines`), as the program's `main`

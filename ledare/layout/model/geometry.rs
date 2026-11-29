@@ -7,7 +7,7 @@
 //! `Rect` and `Transform` are the one implementation of Python's values of
 //! those names: `_core`'s `Rect` and `Transform` (core_extension.rs) each
 //! hold one and call its methods, and geometry.py gives them under its
-//! names (proposals/layout_in_rust.md, step 2), so that nothing of theirs
+//! names (proposals/done/layout_in_rust.md, step 2), so that nothing of theirs
 //! is in both languages. Where a method answers what a function of
 //! Python's did, the function calls it through `_core` (`facing_gap`,
 //! connectivity.py's, and `reach`, abutment.py's); the rest of what the

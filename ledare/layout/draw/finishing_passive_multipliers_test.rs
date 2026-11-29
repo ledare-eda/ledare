@@ -1,6 +1,6 @@
 //! Passive device count checks in `draw_finishing::checked` (moved from
 //! `ledare/layout/devices/passives_test.py`'s `FinishTest`,
-//! `docs/proposals/layout_in_rust.md` step 17):
+//! `docs/proposals/done/layout_in_rust.md` step 17):
 //!
 //! - a device of the schematic left undrawn (`resistors("r", "R")` placed on
 //!   an RC schematic, leaving `C` undrawn) is refused;

@@ -1,5 +1,5 @@
 """The tests' programs of a layout's checks run as processes, as a block's
-test runs them (proposals/layout_in_rust.md, step 16i-15d), for Ledare's
+test runs them (proposals/done/layout_in_rust.md, step 16i-15d), for Ledare's
 tests that ran reading.py's or answers_reading.py's `main` in process: the
 program, by its path in the runfiles (`READING`, `ANSWERS`), on a command
 line of the test's, its undeclared outputs a directory of the test's; its

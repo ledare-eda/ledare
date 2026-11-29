@@ -360,7 +360,7 @@ crate.spec(
 
 # The command-line argument parser that replaces the Rust programs' ports of
 # Python's argparse (decisions/pdks_and_tools.md, "Rust crates come from
-# crates.io ..."; proposals/layout_in_rust.md, step 19). Pure Rust with no
+# crates.io ..."; proposals/done/layout_in_rust.md, step 19). Pure Rust with no
 # dependencies; operates directly on OsString.
 crate.spec(
     default_features = False,

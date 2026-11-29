@@ -1,6 +1,6 @@
 """The parity of external SPICE's grammar in Rust, the crate
 `external_spice` (external_spice.rs), with external_spice.py's
-(proposals/layout_in_rust.md, step 11b): a text and mutations of it
+(proposals/done/layout_in_rust.md, step 11b): a text and mutations of it
 (`mutations`), each parsed by both, with and without the names that Magic
 makes up, and the values that it holds read by both, and the descriptor's
 vocabulary, compared as messages (external_spice_probe.proto), the Rust's

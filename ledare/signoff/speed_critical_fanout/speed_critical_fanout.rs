@@ -3,7 +3,7 @@
 //! figure, in the sign-off report's findings (docs/proposals/done/pdk_rules.md,
 //! G12). The sign-off program runs it on a block's circuit; its tests of
 //! circuits read this package's fixtures
-//! (speed_critical_fanout_fixtures_test.rs; proposals/layout_in_rust.md, step
+//! (speed_critical_fanout_fixtures_test.rs; proposals/done/layout_in_rust.md, step
 //! 15j).
 //!
 //! GF180MCU's 14.1.4.1 c reads: "In the event of high fanout (>10),

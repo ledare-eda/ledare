@@ -15,7 +15,7 @@
 //! implementation of the
 //! step, so that a drawer in a tool's or a test's process places the rows
 //! as the build does, and neither path can drift from the other
-//! (proposals/layout_in_rust.md, step 8d).
+//! (proposals/done/layout_in_rust.md, step 8d).
 
 use std::sync::Arc;
 

@@ -1,5 +1,5 @@
 """The high-voltage wells' fixtures (fixture_files.py,
-proposals/layout_in_rust.md, step 16j): cells that Ledare draws, and the
+proposals/done/layout_in_rust.md, step 16j): cells that Ledare draws, and the
 readings of the check's program (high_voltage_wells_report.rs), which reads
 the drawn cells too, as high_voltage_wells_test.py measured them in process
 before the check's Python was deleted, by the PDK's sign-off file or one

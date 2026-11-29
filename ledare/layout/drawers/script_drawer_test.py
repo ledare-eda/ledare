@@ -14,7 +14,7 @@ scripts of procedural/drawing/:
 what a drawer does around the drawing program, the host's refusals at their
 places and what it reads back of the program's drawing among it, being
 draw/'s drawers_test's, which may take the program (7c-2b of
-proposals/layout_in_rust.md).
+proposals/done/layout_in_rust.md).
 
     script_drawer_test --host=<rlocation> --descriptors=<rlocation>
         --scripts="<rlocation> ..."

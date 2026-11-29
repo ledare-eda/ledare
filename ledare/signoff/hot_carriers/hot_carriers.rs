@@ -1,5 +1,5 @@
 //! The hot carrier check's measuring (hot_carriers.py's docstring says what
-//! it holds and why), in Rust (proposals/layout_in_rust.md, step 16f): the
+//! it holds and why), in Rust (proposals/done/layout_in_rust.md, step 16f): the
 //! crate `signoff_hot_carriers`, which the check's extension,
 //! `ledare.signoff.hot_carriers._hot_carriers`, binds for hot_carriers.py,
 //! and which gives every report the bytes that hot_carriers.py gave. It

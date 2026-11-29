@@ -1,6 +1,6 @@
 //! Next 39 lowering, order, symmetry, image-gap and statement tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E3;
-//! `proposals/layout_in_rust.md`, step 17).
+//! `proposals/done/layout_in_rust.md`, step 17).
 //!
 //! 36 cases send their requests exclusively through production
 //! `draw_lowering::lowered`, which E3's parity gate held at its merge; 1

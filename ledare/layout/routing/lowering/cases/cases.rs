@@ -1,5 +1,5 @@
 //! The routing's cases that the Python's tests lowered through lowered.py,
-//! built in Rust (proposals/layout_in_rust.md, step 17): each case's
+//! built in Rust (proposals/done/layout_in_rust.md, step 17): each case's
 //! requests, in the order that its Python test made them, built of the
 //! same inputs, which the cases' tests (cases_test) run through the
 //! lowering's program as lowered.py's `result_of` ran them, and which

@@ -1,6 +1,6 @@
 //! The extraction's program, which the layout's extraction action runs
 //! (`LedareExtract`), and a sweep and the tests as a process
-//! (ledare/layout/extraction_check.py; proposals/layout_in_rust.md, step
+//! (ledare/layout/extraction_check.py; proposals/done/layout_in_rust.md, step
 //! 11): a layout extracted with its parasitics, flat, with the net names of
 //! its schematic (a binary Package), whose devices are the schematic's and
 //! the dummies that the layout's cells report (a binary Library), each

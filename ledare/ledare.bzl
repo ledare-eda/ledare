@@ -5688,7 +5688,7 @@ def _symmetry_readings_impl(ctx):
 # state, and the calibration reduced. Bazel keys the report on its bytes
 # alone of what the spec, the netlist and the pool give, so that an edit
 # of the block's code, its spec or the calibration's benches that leaves
-# them the same reruns no report (proposals/layout_in_rust.md, step 16c).
+# them the same reruns no report (proposals/done/layout_in_rust.md, step 16c).
 _symmetry_readings = rule(
     implementation = _symmetry_readings_impl,
     attrs = {
@@ -6071,7 +6071,7 @@ def _matching_check(name, block, pdk, drawn):
 #   (`threads_main`, ledare/threads.bzl); of a check whose program is
 #   Rust's (`binary`), the library whose `measure` a sweep calls, which
 #   runs that program as a process (ledare/signoff/pool_program.py);
-# - `binary`, of a check whose program is Rust's (proposals/
+# - `binary`, of a check whose program is Rust's (proposals/done/
 #   layout_in_rust.md, step 16d): the program, one for every block and
 #   PDK, which its action runs itself and gives the PDK's descriptor and,
 #   where it loads it (`signoff`), its sign-off file, so that it carries
@@ -6079,7 +6079,7 @@ def _matching_check(name, block, pdk, drawn):
 # - `planner`: the library of the program that plans its pool, of which
 #   `_layout_checks` makes a binary, `<block>_<pdk>_<check>_plan_tool`,
 #   which the pool's rule runs, apart from its report's program,
-#   `<block>_<pdk>_<check>_tool` (proposals/layout_in_rust.md, step 16b),
+#   `<block>_<pdk>_<check>_tool` (proposals/done/layout_in_rust.md, step 16b),
 #   or "" for a check that plans none: the electromigration check's of the
 #   pool, and the hot carrier check's of its channels;
 # - `plans`: whether its planner plans the pool that the others read, the
@@ -6861,7 +6861,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see
     # ledare/signoff/symmetry/mirror.py. The pool's planner and the report's
-    # program are two programs (proposals/layout_in_rust.md, step 16b),
+    # program are two programs (proposals/done/layout_in_rust.md, step 16b),
     # each a binary of the check's, as a spec check's planner is, which
     # depends on the block's code without its layout's (`schematic`), as it
     # draws nothing: the pool runs the planner, the report the other.
@@ -6988,7 +6988,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         target = name + "_" + check
 
         # The report's program, `<target>_tool`, and, of a check that plans
-        # a pool, its planner, a program of its own (proposals/
+        # a pool, its planner, a program of its own (proposals/done/
         # layout_in_rust.md, step 16b), `<target>_plan_tool`, which the
         # pool's rule runs.
         tool = target + "_tool"
@@ -8235,7 +8235,7 @@ def _check_test(check, **kwargs):
 
 # The checks of a layout whose tests the tests' Rust programs judge, every
 # one's (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests
-# of `drc` and `signoff`; proposals/layout_in_rust.md, steps 16i-11 and
+# of `drc` and `signoff`; proposals/done/layout_in_rust.md, steps 16i-11 and
 # 16i-12), so that none ran ledare/signoff/reading.py, which 16i-15h
 # deleted.
 _READING_PROGRAM_CHECKS = [

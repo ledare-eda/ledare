@@ -2,7 +2,7 @@
 //! diffusion and taps, in the sign-off report's findings. The sign-off program
 //! runs it on a cell's shapes (signoff/cells, `Cells::u_shaped_diffusion`); its
 //! tests of cells read this package's fixtures
-//! (u_shaped_diffusion_fixtures_test.rs; proposals/layout_in_rust.md, step
+//! (u_shaped_diffusion_fixtures_test.rs; proposals/done/layout_in_rust.md, step
 //! 15j).
 //!
 //! GF180MCU's SH.6 asks for "No U-shaped COMP, especially when X <1.0um and/or

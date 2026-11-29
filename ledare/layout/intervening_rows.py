@@ -42,7 +42,7 @@ butted tap. The figures are the descriptor's; a PDK that asks for no such
 row leaves `intervening_rows` unset, and the check holds nothing.
 
 The check is the crate `intervening_rows` (ledare/layout/finish/), which
-this module calls through ledare.layout._core (proposals/layout_in_rust.md,
+this module calls through ledare.layout._core (proposals/done/layout_in_rust.md,
 step 3), with the descriptor's figures as it reads them from its message:
 each takes exactly the types that it states, a str, exactly a list or a
 tuple of `Shape`s or of `Rect`s, a boundary's edges exactly tuples of a

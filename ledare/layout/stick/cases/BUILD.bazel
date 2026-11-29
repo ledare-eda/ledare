@@ -1305,6 +1305,6 @@ py_test(
 # that isn't a test depends on anything of ledare/layout/draw, through any
 # attribute, a link or a build's tool among them, and its tests on the
 # drawing program alone, by `draw_for_tests`, which they run as a process
-# (proposals/layout_in_rust.md, "Its rules", 4). Last, so that it reads
+# (proposals/done/layout_in_rust.md, "Its rules", 4). Last, so that it reads
 # every target defined above.
 draw_dependency_tests(name = "draw_dependency_test")

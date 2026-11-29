@@ -515,7 +515,7 @@ py_test(
     ],
 )
 
-# The view held to KLayout's render (docs/proposals/layout_in_rust.md, step
+# The view held to KLayout's render (docs/proposals/done/layout_in_rust.md, step
 # 0d): of each comparison file, the PNG that render.py writes, KLayout's own
 # view, and the view's page, both of the window that a 400 by 400 view fits
 # it to, at 20 pixels a µm with the origin at (16, 384), whole periods of

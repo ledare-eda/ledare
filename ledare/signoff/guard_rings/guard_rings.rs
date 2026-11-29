@@ -1,4 +1,4 @@
-//! The guard rings' check of a finished cell (proposals/layout_in_rust.md,
+//! The guard rings' check of a finished cell (proposals/done/layout_in_rust.md,
 //! step 15d): of each ring that a block states, the contacts of its sides
 //! against those that fit, whether its metal is closed, and the room beside
 //! its sides for wider metal and another row of contacts, which the sign-off

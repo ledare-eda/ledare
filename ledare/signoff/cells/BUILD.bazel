@@ -4,7 +4,7 @@ package(default_visibility = ["//ledare:users"])
 
 # The sign-off checks read of the cells' message as a tree (cells.rs): the
 # checks on their crates, which the sign-off program calls, and the checks'
-# tests read of their packages' fixtures (proposals/layout_in_rust.md, steps
+# tests read of their packages' fixtures (proposals/done/layout_in_rust.md, steps
 # 15g2 and 15j).
 # A layout's MOSFET fingers of the cells' message read as a tree
 # (tree_fingers.rs), which the sign-off checks' cells and the

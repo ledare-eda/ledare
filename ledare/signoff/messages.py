@@ -1,5 +1,5 @@
 """How sign-off's checks hand their messages to their crates, which read
-them as their bytes (proposals/layout_in_rust.md, step 15a): a message of
+them as their bytes (proposals/done/layout_in_rust.md, step 15a): a message of
 the kind that the check reads, serialized; of anything else, the error that
 the check's first read of it raised before the crate, so that a check
 refuses what it refused, then a TypeError of what passes that read, as a

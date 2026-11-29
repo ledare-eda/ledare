@@ -2,7 +2,7 @@
 //! statement naming the given vias, writing the finished `Library` (`--cells`)
 //! and circuit `Package` (`--circuit`) for
 //! `ledare/signoff/redundant_cuts/redundant_cuts_fixtures.py`
-//! (proposals/layout_in_rust.md, step 17).
+//! (proposals/done/layout_in_rust.md, step 17).
 //!
 //! Test-only binary built on `rows_cases::segment_cases::three_vias`,
 //! `lowering_cases::result_of`, and `draw_finishing::checked`, so that

@@ -1,6 +1,6 @@
 //! Checks of the techniques that a cell's rows state, made from the drawn
 //! cell, which techniques.py calls through ledare.layout._core for
-//! `Layout.finish` (proposals/layout_in_rust.md, step 3; techniques.py's
+//! `Layout.finish` (proposals/done/layout_in_rust.md, step 3; techniques.py's
 //! docstring says what each checks and why): the dummy fingers at the
 //! native rows' ends (`undummied`), the taps butted against them
 //! (`unbutted`), and the marks between neighbours that share their

@@ -1,5 +1,5 @@
 //! Command-line table of the layout-check tests' programs (`reading` and
-//! `answers_reading`; proposals/layout_in_rust.md, steps 19d-1 and 19e):
+//! `answers_reading`; proposals/done/layout_in_rust.md, steps 19d-1 and 19e):
 //! `reading`'s subcommands and their options, parsed by the sign-off
 //! programs' shared parser, the crate `signoff_command`, in the tests'
 //! programs' style (`READING_STYLE`).
