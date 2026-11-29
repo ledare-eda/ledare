@@ -3371,6 +3371,22 @@ Each MR's hand-in bar, for its review's findings:
         `extract_program: error:` wording); updated `extract_main.rs`'s unit
         tests and added the `extract_program` bullet to
         `docs/decisions/layout_library.md`.
+      - **19e-L4, done:** replaced
+        `ledare/layout/routing/lowering/program/lower.rs` (`lower`)'s argparse
+        loop and negative-number heuristic with `@crates//:lexopt` (strict
+        `--flag=value`, keeping `-h`/`--help` -> exit 0, bare `-` for
+        stdin/stdout, and `--` before paths beginning with `-`; keeping
+        `<request>`, `<result>`, `--trace`, and `BUILD_WORKING_DIRECTORY` as raw
+        `OsString`/`PathBuf` bytes; validating UTF-8 and range on every
+        occurrence of `--work-limit`, `--conflict-limit`, `--budget`, and
+        `--workers` with last valid repeat winning; refusing `-h=x`, `--help=x`,
+        `-hx`, `-hh`, `--flag value`, prefix abbreviations, unknown options, and
+        extra/missing positionals with two-line `usage:` / `lower: error:`
+        stderr using lossy U+FFFD inside `{:?}` and exit 2); dropped
+        `//ledare:python_format_rust` from `lower_binary`, updated
+        `docs/lowering.md` and `lower_tests.rs` (including process-level
+        exit-code and stream checks), and added the `lower` bullet to
+        `docs/decisions/layout_library.md`.
 
 ### Follow-ups
 

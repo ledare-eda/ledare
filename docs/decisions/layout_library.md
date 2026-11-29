@@ -890,6 +890,17 @@ checks (unending churn for behavior no block build depends on).
   unexpected positionals, missing required flags, and missing or combined
   `--pdk`/`--descriptor` with two-line `usage:` / `extract_program: error:`
   stderr and exit 2, quoting unexpected arguments with `{:?}`.
+- **`lower`** (`ledare/layout/routing/lowering/program/lower.rs`; step 19e-L4):
+  parses arguments on `@crates//:lexopt` strictly as `--flag=value`, keeping
+  `-h`/`--help` printing help and exiting 0, bare `-` for stdin/stdout, and `--`
+  ending option parsing before positional paths beginning with `-`, while
+  refusing `-h=x`, `--help=x`, `-hx`, `-hh`, `--flag value`, prefix
+  abbreviations, the negative-number heuristic, unknown options, extra or
+  missing positionals, and invalid or non-UTF-8 limit values (checked on every
+  occurrence, with the last valid repeat winning) with two-line `usage:` /
+  `lower: error:` stderr (lossy U+FFFD inside `{:?}`) and exit 2; keeps
+  `<request>`, `<result>`, `--trace`, and `BUILD_WORKING_DIRECTORY` as raw
+  `OsString`/`PathBuf` bytes.
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
