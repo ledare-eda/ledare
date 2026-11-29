@@ -68,7 +68,7 @@ py_library(
         "//ledare/quantity",
         "//ledare/sim:gradient",
         "//ledare/sim:mismatch",
-        "//ledare/sim:simulator",
+        "//ledare/sim:simulator_lib",
     ],
 )
 
@@ -1143,6 +1143,7 @@ py_library(
         "//ledare/sim:simulator",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:compile_library",
         "//ledare/spec/measurements:description_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//tools/python:protobuf",

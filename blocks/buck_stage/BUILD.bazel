@@ -73,6 +73,7 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements:compile_library",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",

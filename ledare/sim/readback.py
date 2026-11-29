@@ -41,6 +41,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Protocol
 
 from ledare.circuit import circuit_pb2
@@ -216,9 +217,23 @@ class Shown:
         return shown(outputs[output].decode(), output)
 
 
+# The known sources by name, which the deck compiler selects explicitly
+# (`named`) rather than reading the process global `SOURCE`.
+SOURCES: Mapping[str, Source] = MappingProxyType({Shown.name: Shown()})
+
 # The source that decks read back by, which readers parse with: ngspice's
 # `show`, which lists every instance from its state.
 SOURCE: Source | None = Shown()
+
+
+def named(name: str) -> Source:
+    """The read-back source called `name`, independent of the process global
+    `SOURCE`; raises ReadbackError where `name` names no known source."""
+    found = SOURCES.get(name)
+    if found is None:
+        known = ", ".join(repr(key) for key in sorted(SOURCES))
+        raise ReadbackError(f"unknown read-back source {name!r} (known: {known})")
+    return found
 
 
 def source(name: str) -> Source:

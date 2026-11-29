@@ -1,20 +1,24 @@
 """The protocol's messages (protocol.proto), and what a type sees of them.
 
 A type's program reads a fixture, a condition and parameters as messages,
-gives its type a `Fixture`, a `Condition` and the parameters, lowers the
-simulations that the type plans into requests as today's planning does
-(`plan_stage` in ledare/spec/preparation.py), and reads their results into
-`Results`. The other way, what makes requests of today's Python (a test, or
-a bridge from a bench) makes a fixture's and a condition's messages
-(`fixture_proto`, `condition_proto`), and the results of a planned
-simulation from its session's (`simulation_result`).
+gives its type a `Fixture`, a `Condition` and the parameters, writes the
+simulations that the type plans as plan messages (`simulation_proto`), and
+reads their results into `Results`. The deck compiler (compile.py) reads
+those plan messages (`simulation_of`) and compiles them into requests as
+today's planning does (`planned`, matching `plan_stage` in
+ledare/spec/preparation.py). The other way, what makes requests of today's
+Python (a test, or a bridge from a bench) makes a fixture's and a
+condition's messages (`fixture_proto`, `condition_proto`), and the results
+of a planned simulation from its session's (`simulation_result`).
 """
 
 from __future__ import annotations
 
 import numbers
 import operator
-from collections.abc import Sequence
+import os
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TypeVar
 
@@ -26,7 +30,7 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.sim import kernel, rawfile, session_pb2
+from ledare.sim import kernel, rawfile, readback, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.sim.simulator import Ac, Analysis, Dc, Noise, Op, Result, Tran
@@ -41,6 +45,33 @@ from ledare.spec.measurements.measurement_type import (
 )
 
 M = TypeVar("M", bound=Message)
+
+# As ledare/spec/dut/block.py's: where a program ran, and an object's address.
+_RUNFILES_ROOT = re.compile(r"[^\s\"']*\.runfiles/")
+_EXECUTION_ROOT = re.compile(r"[^\s\"']*/execroot/_main/")
+_ADDRESS = re.compile(r"\b0x[0-9a-fA-F]{6,}\b")
+
+# What says something of the machine rather than of a request.
+_TRANSIENT = (OSError, MemoryError)
+
+
+def portable_error(message: str) -> str:
+    """`message` with each file named by its path in the runfiles or the
+    execution root, and no object's address, as block.py's `portable`."""
+    message = message.replace(os.getcwd() + "/", "")
+    message = _EXECUTION_ROOT.sub("", _RUNFILES_ROOT.sub("", message))
+    return _ADDRESS.sub("0x...", message)
+
+
+def is_transient(error: BaseException) -> bool:
+    """Whether `error` or its cause chain names an OS or memory error, which
+    should fail the action rather than be recorded as a call's error."""
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, _TRANSIENT):
+            return True
+        cause = cause.__cause__
+    return False
 
 
 class ProtocolError(ValueError):
@@ -445,6 +476,15 @@ def _integer(value: object, what: str) -> int:
     return operator.index(value)
 
 
+def _uint32(value: object, what: str) -> int:
+    """`value` as a plain uint32 int; raises ProtocolError where it is no
+    integer, a bool, or outside `[0, 2**32)`."""
+    found = _integer(value, what)
+    if not 0 <= found < (1 << 32):
+        raise ProtocolError(f"{what} is {found}, outside uint32")
+    return found
+
+
 def _text(value: object, what: str) -> str:
     """`value`, a plain str; raises ProtocolError where it is anything else,
     a subclass of str too."""
@@ -456,20 +496,18 @@ def _text(value: object, what: str) -> str:
 def _rebuilt(analysis: object) -> Analysis:
     """`analysis`, one of the framework's, `Op`, `Dc`, `Ac`, `Tran` or `Noise`,
     made again of its fields, each read once and made a plain float, int or
-    str, or a dict of them, so that nothing that a type holds in it reaches
-    the copy; raises ProtocolError for an analysis of another class, whose
-    command the program couldn't hold to one text, or a field of another
+    str, so that nothing that a type holds in it reaches the copy; raises
+    ProtocolError for an analysis of another class, whose command the program
+    couldn't hold to one text, an `Op` with `sources`, or a field of another
     kind."""
     kind = type(analysis)
     if kind is Op and isinstance(analysis, Op):
-        return Op(
-            sources={
-                _text(name, "an operating point's source's name"): _real(
-                    value, f"the operating point's value of {name}"
-                )
-                for name, value in dict(analysis.sources).items()
-            }
-        )
+        if analysis.sources:
+            raise ProtocolError(
+                "an operating point with sources is refused; drive sources "
+                "with Simulation.drives instead"
+            )
+        return Op()
     if kind is Dc and isinstance(analysis, Dc):
         return Dc(
             _text(analysis.source, "a DC sweep's source"),
@@ -481,7 +519,7 @@ def _rebuilt(analysis: object) -> Analysis:
         return Ac(
             _real(analysis.start_hz, "an AC analysis's start"),
             _real(analysis.stop_hz, "an AC analysis's stop"),
-            _integer(analysis.points_per_decade, "an AC analysis's points a decade"),
+            _uint32(analysis.points_per_decade, "an AC analysis's points a decade"),
         )
     if kind is Tran and isinstance(analysis, Tran):
         max_step = analysis.max_step_s
@@ -500,7 +538,7 @@ def _rebuilt(analysis: object) -> Analysis:
             _text(analysis.source, "a noise analysis's source"),
             _real(analysis.start_hz, "a noise analysis's start"),
             _real(analysis.stop_hz, "a noise analysis's stop"),
-            _integer(analysis.points_per_decade, "a noise analysis's points a decade"),
+            _uint32(analysis.points_per_decade, "a noise analysis's points a decade"),
         )
     raise ProtocolError(
         f"an analysis of {kind.__name__} planned, where the framework's Op, Dc, "
@@ -541,11 +579,156 @@ def taken(simulation: object) -> Simulation:
     )
 
 
+def _analysis_proto(analysis: Analysis) -> protocol_pb2.Analysis:
+    """`analysis` (already validated by `_rebuilt`) as a plan message."""
+    if type(analysis) is Op and isinstance(analysis, Op):
+        return protocol_pb2.Analysis(op=protocol_pb2.Op())
+    if type(analysis) is Dc and isinstance(analysis, Dc):
+        return protocol_pb2.Analysis(
+            dc=protocol_pb2.Dc(
+                source=analysis.source,
+                start=Quantity(value=analysis.start, unit="V"),
+                stop=Quantity(value=analysis.stop, unit="V"),
+                step=Quantity(value=analysis.step, unit="V"),
+            )
+        )
+    if type(analysis) is Ac and isinstance(analysis, Ac):
+        return protocol_pb2.Analysis(
+            ac=protocol_pb2.Ac(
+                start=Quantity(value=analysis.start_hz, unit="Hz"),
+                stop=Quantity(value=analysis.stop_hz, unit="Hz"),
+                points_per_decade=analysis.points_per_decade,
+            )
+        )
+    if type(analysis) is Tran and isinstance(analysis, Tran):
+        tran = protocol_pb2.Tran(
+            step=Quantity(value=analysis.step_s, unit="s"),
+            stop=Quantity(value=analysis.stop_s, unit="s"),
+            method=(
+                protocol_pb2.Tran.TRAPEZOIDAL
+                if analysis.method == "trapezoidal"
+                else protocol_pb2.Tran.GEAR
+            ),
+        )
+        if analysis.max_step_s is not None:
+            tran.max_step.CopyFrom(Quantity(value=analysis.max_step_s, unit="s"))
+        return protocol_pb2.Analysis(tran=tran)
+    if type(analysis) is Noise and isinstance(analysis, Noise):
+        return protocol_pb2.Analysis(
+            noise=protocol_pb2.Noise(
+                output=analysis.output,
+                source=analysis.source,
+                start=Quantity(value=analysis.start_hz, unit="Hz"),
+                stop=Quantity(value=analysis.stop_hz, unit="Hz"),
+                points_per_decade=analysis.points_per_decade,
+            )
+        )
+    raise ProtocolError(
+        f"an analysis of {type(analysis).__name__} planned, where the "
+        "framework's Op, Dc, Ac, Tran or Noise is"
+    )
+
+
+def simulation_proto(simulation: object) -> protocol_pb2.Simulation:
+    """`simulation`, taken as `taken` takes it, as a plan message
+    (`protocol.proto`'s `Simulation`), ready to cross the process boundary
+    to the deck compiler."""
+    checked = taken(simulation)
+    if not checked.analyses:
+        raise ProtocolError("a simulation needs at least one analysis")
+    return protocol_pb2.Simulation(
+        analyses=[_analysis_proto(analysis) for analysis in checked.analyses],
+        probes=checked.probes,
+        drives=[
+            protocol_pb2.Drive(source=found.source, value=found.value)
+            for found in checked.drives
+        ],
+    )
+
+
+def _required_quantity(message: Message, field: str, unit: str, what: str) -> float:
+    """The required quantity `field` of `message` converted to `unit`; raises
+    ProtocolError where unset."""
+    if not message.HasField(field):
+        raise ProtocolError(f"{what} is unset")
+    return value_in(getattr(message, field), unit)
+
+
+def _analysis_of(message: protocol_pb2.Analysis) -> Analysis:
+    """The simulator `Analysis` that `message` holds; raises ProtocolError
+    for an unset kind, an unset required quantity or an unknown transient
+    integration method."""
+    match message.WhichOneof("kind"):
+        case "op":
+            return Op()
+        case "dc":
+            dc = message.dc
+            return Dc(
+                dc.source,
+                _required_quantity(dc, "start", "V", "a DC sweep's start"),
+                _required_quantity(dc, "stop", "V", "a DC sweep's stop"),
+                _required_quantity(dc, "step", "V", "a DC sweep's step"),
+            )
+        case "ac":
+            ac = message.ac
+            return Ac(
+                _required_quantity(ac, "start", "Hz", "an AC analysis's start"),
+                _required_quantity(ac, "stop", "Hz", "an AC analysis's stop"),
+                ac.points_per_decade,
+            )
+        case "tran":
+            tran = message.tran
+            if tran.method == protocol_pb2.Tran.TRAPEZOIDAL:
+                method = "trapezoidal"
+            elif tran.method == protocol_pb2.Tran.GEAR:
+                method = "gear"
+            else:
+                raise ProtocolError(
+                    f"a transient's method {tran.method!r} is unspecified or unknown"
+                )
+            max_step = (
+                value_in(tran.max_step, "s") if tran.HasField("max_step") else None
+            )
+            return Tran(
+                _required_quantity(tran, "step", "s", "a transient's step"),
+                _required_quantity(tran, "stop", "s", "a transient's stop"),
+                max_step,
+                method=method,
+            )
+        case "noise":
+            noise = message.noise
+            return Noise(
+                noise.output,
+                noise.source,
+                _required_quantity(noise, "start", "Hz", "a noise analysis's start"),
+                _required_quantity(noise, "stop", "Hz", "a noise analysis's stop"),
+                noise.points_per_decade,
+            )
+        case _:
+            raise ProtocolError("an analysis with no kind")
+
+
+def simulation_of(message: protocol_pb2.Simulation) -> Simulation:
+    """The `Simulation` that `message` holds, for the deck compiler."""
+    if not message.analyses:
+        raise ProtocolError("a simulation needs at least one analysis")
+    return Simulation(
+        analyses=tuple(_analysis_of(analysis) for analysis in message.analyses),
+        probes=tuple(message.probes),
+        drives=tuple(Drive(found.source, found.value) for found in message.drives),
+    )
+
+
 def planned(
-    fixture: Fixture, condition: Condition, simulation: Simulation
+    fixture: Fixture,
+    condition: Condition,
+    simulation: Simulation,
+    *,
+    read_back: readback.Source | None = None,
+    cell_devices: Mapping[str, tuple[str, ...]] | None = None,
 ) -> protocol_pb2.PlannedSimulation:
     """`simulation` of `fixture` at `condition`, taken as `taken` takes it,
-    lowered into its request, of a copy of the fixture whose sources are
+    compiled into its request, of a copy of the fixture whose sources are
     driven as the simulation drives them (`driven`), and its session as
     today's planning records it (`plan_stage`), with what its netlist has
     of Ledare's estimate of each finger's stress."""
@@ -559,6 +742,8 @@ def planned(
         driven(fixture, simulation.drives).testbench,
         simulation.analyses,
         simulation.probes,
+        read_back=read_back,
+        cell_devices=cell_devices,
     )
     request = lowered.request
     digest = kernel.digest(request)

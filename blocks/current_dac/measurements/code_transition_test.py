@@ -33,6 +33,7 @@ from ledare.sim import kernel
 from ledare.sim.simulator import Op, Tran, _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, Results
@@ -345,14 +346,15 @@ def _run_program_with_results(
     path = program(_PROGRAM)
 
     def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
-        (response,) = run(
-            path,
-            protocol_pb2.Requests(
-                pdk=_PDK.descriptor,
-                fixtures={"dac": fixture},
-                requests=[request],
-            ),
-        ).responses
+        requests = protocol_pb2.Requests(
+            pdk=_PDK.descriptor,
+            fixtures={"dac": fixture},
+            requests=[request],
+        )
+        responses = run(path, requests)
+        if request.WhichOneof("call") in ("plan", "advance"):
+            responses = compile_responses(requests, responses)
+        (response,) = responses.responses
         return response
 
     planned = call(

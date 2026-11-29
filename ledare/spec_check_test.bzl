@@ -153,12 +153,18 @@ def _runner_simulations_test_impl(ctx):
 
     # A search advances between the stages, where the spec measures; where
     # it measures nothing, its planning writes their mark, and no type
-    # answers a call.
+    # answers a call or compiles a deck.
     advances = [action for action in actions if action.mnemonic == "LedareRunnerAdvance"]
     asserts.equals(env, ctx.attr.stages if ctx.attr.measures else 0, len(advances), "%s's advances" % target.label)
+    compiles = [action for action in actions if action.mnemonic == "LedareMeasurementCompile"]
     if not ctx.attr.measures:
-        asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMeasurementCalls"])
+        asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic in ("LedareMeasurementCalls", "LedareMeasurementCompile")])
         asserts.equals(env, 1, len([argument for argument in plan.argv if argument.startswith("--checked=")]), "%s's planning writes the mark" % target.label)
+    else:
+        asserts.true(env, len(compiles) > 0, "%s compiles its types' plans" % target.label)
+        for action in compiles:
+            asserts.true(env, "--read-back=show" in action.argv, "%s's deck compiler names --read-back=show" % target.label)
+            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--cell-devices=")]), "%s's deck compiler takes --cell-devices" % target.label)
 
     # Each call's extraction reads every stage's results, of the sessions
     # that simulate with either models, by their flags.
@@ -246,8 +252,8 @@ def _measures_nothing_test_impl(ctx):
     asserts.equals(env, [output.path for output in plan.outputs.to_list()], checked, "%s's planning writes the mark alone" % target.label)
     asserts.equals(env, [], [argument for argument in plan.argv if argument.startswith(("--type=", "--requests="))], "%s's planning names no type" % target.label)
 
-    # No type answers a call, and no search advances.
-    asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic in ("LedareMeasurementCalls", "LedareRunnerAdvance")])
+    # No type answers a call, no deck compiler runs, and no search advances.
+    asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic in ("LedareMeasurementCalls", "LedareMeasurementCompile", "LedareRunnerAdvance")])
 
     # The rounds take the mark, so that the check runs its planning.
     (first,) = [action for action in actions if action.mnemonic == "LedarePlan"][:1]

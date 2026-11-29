@@ -11,17 +11,20 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
 
     open_loop_response --requests=<path> --responses=<path>
 
-One run serves every instance of its type in an action. Each request is
-answered on its own: one whose parameters aren't the type's, whose roles
-its fixture doesn't have, whose call the type raises in, or whose advance
-would plan a stage past the type's `max_stages`, is answered with its
-error, and the others as they would be alone, as nothing that a type does
-to the fixture that it is given, or keeps of it, reaches a request
-(`respond`). A show, which a spec view's actions alone call, of a type
-that has `show`, is answered with its figure, which `figure.check` holds to
-the result (`Shows`). With `--describe=<path>`, it writes its type's
-description (`describe`) instead, which `ledare_measurement` makes at
-build time. The responses are
+One run serves every instance of its type in an action. A `plan` or
+`advance` response writes what the type planned as data (`Planned.plans`,
+with `Planned.state` for a search's stage) and compiles nothing; the
+framework's deck compiler (compile.py) compiles those plans into
+`PlannedSimulation`s. Each request is answered on its own: one whose
+parameters aren't the type's, whose roles its fixture doesn't have, whose
+call the type raises in, or whose advance would plan a stage past the
+type's `max_stages`, is answered with its error, and the others as they
+would be alone, as nothing that a type does to the fixture that it is
+given, or keeps of it, reaches a request (`respond`). A show, which a spec
+view's actions alone call, of a type that has `show`, is answered with its
+figure, which `figure.check` holds to the result (`Shows`). With
+`--describe=<path>`, it writes its type's description (`describe`) instead,
+which `ledare_measurement` makes at build time. The responses are
 deterministic: an error's traceback names files by their paths in the
 runfiles, and no object by its address, as a spec's report does
 (ledare/spec/dut/block.py, `portable`). An OSError or a MemoryError, which
@@ -32,8 +35,6 @@ program, so that Bazel caches no response of it.
 from __future__ import annotations
 
 import argparse
-import os
-import re
 import sys
 import traceback
 from collections.abc import Sequence
@@ -62,52 +63,26 @@ from ledare.spec.measurements.protocol import (
     ProtocolError,
     condition_of,
     fixture_of,
+    is_transient,
     pack,
-    planned,
+    portable_error,
     results_of,
+    simulation_proto,
     state_proto,
-    taken,
     unpack,
 )
-
-# As ledare/spec/dut/block.py's: where a program ran, and an object's address.
-_RUNFILES_ROOT = re.compile(r"[^\s\"']*\.runfiles/")
-_EXECUTION_ROOT = re.compile(r"[^\s\"']*/execroot/_main/")
-_ADDRESS = re.compile(r"\b0x[0-9a-fA-F]{6,}\b")
-
-# What says something of the machine rather than of a request.
-_TRANSIENT = (OSError, MemoryError)
-
-
-def _portable(message: str) -> str:
-    """`message` with each file named by its path in the runfiles or the
-    execution root, and no object's address, as block.py's `portable`."""
-    message = message.replace(os.getcwd() + "/", "")
-    message = _EXECUTION_ROOT.sub("", _RUNFILES_ROOT.sub("", message))
-    return _ADDRESS.sub("0x...", message)
-
-
-def _transient(error: BaseException) -> bool:
-    cause: BaseException | None = error
-    while cause is not None:
-        if isinstance(cause, _TRANSIENT):
-            return True
-        cause = cause.__cause__
-    return False
 
 
 def _simulations(
     measurement_type: MeasurementType[Any, Any],
-    fixture: Fixture,
-    condition: Condition,
     plan: Plan,
     search: bool,
 ) -> protocol_pb2.Planned:
-    """What a plan or an advance gave, lowered from `fixture`, the
-    program's own, which no type sees: a search's `Step`, or a type's
-    simulations. Each simulation and the state are taken at once, before
-    any is lowered (`taken`, `state_proto`), so that nothing that the type
-    holds or calls changes a request."""
+    """What a plan or an advance gave, written as plan messages without
+    compiling any deck: a search's `Step`, or a type's simulations. Each
+    simulation and the state are taken at once (`simulation_proto`,
+    `state_proto`), so that nothing that the type holds or calls changes
+    the plan."""
     if type(plan) is Step:
         if not search:
             raise ProtocolError(
@@ -123,12 +98,10 @@ def _simulations(
             )
         given = plan if isinstance(plan, tuple) else (plan,)
         state = None
-    simulations = [taken(simulation) for simulation in given]
-    if not simulations:
+    plans = [simulation_proto(simulation) for simulation in given]
+    if not plans:
         raise ProtocolError("a stage must plan simulations")
-    found = protocol_pb2.Planned(
-        simulations=[planned(fixture, condition, s) for s in simulations]
-    )
+    found = protocol_pb2.Planned(plans=plans)
     if state is not None:
         found.state.CopyFrom(state)
     return found
@@ -152,9 +125,8 @@ def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Mes
 class _Given:
     """What a file's requests give their calls: each call's type a view of
     its own of its fixture and of its condition's PDK, each made from the
-    requests' message, and the program its own of each, which it lowers
-    from and no type sees, so that nothing that a type does to a view,
-    during its call or after it, kept from one call to another, reaches any
+    requests' message, so that nothing that a type does to a view, during
+    its call or after it, kept from one call to another, reaches any other
     request or the requests themselves."""
 
     def __init__(self, requests: protocol_pb2.Requests) -> None:
@@ -164,8 +136,6 @@ class _Given:
             if requests.HasField("pdk")
             else None
         )
-        self.pdk = self._pdk()
-        self.own: dict[str, Fixture] = {}
 
     def _pdk(self) -> Pdk | None:
         descriptor = self._descriptor()
@@ -186,22 +156,13 @@ class _Given:
         of its own."""
         return fixture_of(self._fixture(name), self._descriptor())
 
-    def lowered_from(self, name: str) -> Fixture:
-        """The program's own fixture `name`, which it lowers from."""
-        if name not in self.own:
-            self.own[name] = fixture_of(self._fixture(name), self._descriptor())
-        return self.own[name]
-
-    def conditions(
-        self, message: protocol_pb2.Condition, call: str
-    ) -> tuple[Condition, Condition]:
-        """The condition of `message`: a call's type's, on a PDK of its own,
-        and the program's, on the program's, which it lowers at; raises
-        ProtocolError where the requests name no PDK."""
+    def condition(self, message: protocol_pb2.Condition, call: str) -> Condition:
+        """The condition of `message` for a call's type, on a PDK of its
+        own; raises ProtocolError where the requests name no PDK."""
         view = self._pdk()
-        if view is None or self.pdk is None:
+        if view is None:
             raise ProtocolError(f"{call} requests name no PDK")
-        return condition_of(message, view), condition_of(message, self.pdk)
+        return condition_of(message, view)
 
 
 def respond(
@@ -209,8 +170,8 @@ def respond(
 ) -> protocol_pb2.Responses:
     """The responses to `requests`, calls on instances of `measurement_type`,
     one a request in their order: what each call gives, or its error. Each
-    call's type is given views of its own of its fixture and its PDK, and
-    the program lowers from its own (`_Given`)."""
+    call's type is given views of its own of its fixture and its PDK
+    (`_Given`)."""
     given = _Given(requests)
     return protocol_pb2.Responses(
         responses=[
@@ -239,8 +200,7 @@ def _respond(
     given: _Given,
 ) -> protocol_pb2.Response:
     """The response to `request`, its type given views of its fixture and
-    its condition, and its simulations lowered from the program's own, as
-    `given` makes them."""
+    its condition, as `given` makes them."""
     response = protocol_pb2.Response(id=request.id)
     name = type(measurement_type).__name__
     search = isinstance(measurement_type, Search)
@@ -250,17 +210,9 @@ def _respond(
         bound_roles(parameters, fixture)
         match request.WhichOneof("call"):
             case "plan":
-                condition, own = given.conditions(request.plan.condition, "a plan's")
+                condition = given.condition(request.plan.condition, "a plan's")
                 plan = measurement_type.plan(parameters, fixture, condition)
-                response.planned.CopyFrom(
-                    _simulations(
-                        measurement_type,
-                        given.lowered_from(request.fixture),
-                        own,
-                        plan,
-                        search,
-                    )
-                )
+                response.planned.CopyFrom(_simulations(measurement_type, plan, search))
             case "advance":
                 if not isinstance(measurement_type, Search):
                     raise ProtocolError(f"{name} is no search, which alone advances")
@@ -271,7 +223,7 @@ def _respond(
                         f"{name}, request {request.id!r}: an advance from stage "
                         f"{advance.stage}, of a search of at most {limit}"
                     )
-                condition, own = given.conditions(advance.condition, "an advance's")
+                condition = given.condition(advance.condition, "an advance's")
                 step = measurement_type.advance(
                     parameters,
                     fixture,
@@ -288,13 +240,7 @@ def _respond(
                     )
                 else:
                     response.planned.CopyFrom(
-                        _simulations(
-                            measurement_type,
-                            given.lowered_from(request.fixture),
-                            own,
-                            step,
-                            search,
-                        )
+                        _simulations(measurement_type, step, search)
                     )
             case "extract":
                 extract = request.extract
@@ -322,9 +268,9 @@ def _respond(
             case _:
                 raise ProtocolError("a request that names no call")
     except Exception as error:
-        if _transient(error):
+        if is_transient(error):
             raise
-        response.error = _portable(traceback.format_exc())
+        response.error = portable_error(traceback.format_exc())
     return response
 
 

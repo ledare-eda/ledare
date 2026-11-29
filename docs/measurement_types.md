@@ -103,18 +103,19 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   block's, is read, at a plan and at an extraction. What the type needs of its
   values it reads through a role: AmplifierSwing sweeps about its source's DC
   value, which the fixture set, rather than taking the common mode again as a
-  parameter. The fixture and the condition's PDK are the call's own: the program
-  lowers the simulations from its own, so what a type does to its views, or
-  keeps of them, reaches no request.
+  parameter. The fixture and the condition's PDK are the call's own: the type's
+  program writes only the plan messages and the framework's deck compiler
+  compiles them from the requests' fixture and PDK, so what a type does to its
+  views, or keeps of them, reaches no request.
 
 - **`plan`** gives the simulations of its fixture at the condition that it is
   given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac`,
-  `Tran` or `Noise` of plain numbers and strings, in their order, the nets
-  inside the fixture's instances that it saves (`probes`), and the sources that
-  it drives otherwise than the fixture (`drives`), or a tuple of several. Plan
-  only what `extract` reads. A figure at another condition, as the OTA's drift
-  reads its offset at the nominal one, is another instance, which the bench's
-  expression combines.
+  `Tran` or `Noise` of plain numbers and strings (`Op(sources=...)` is refused:
+  drive sources through `drives`), in their order, the nets inside the fixture's
+  instances that it saves (`probes`), and the sources that it drives otherwise
+  than the fixture (`drives`), or a tuple of several. Plan only what `extract`
+  reads. A figure at another condition, as the OTA's drift reads its offset at
+  the nominal one, is another instance, which the bench's expression combines.
 
 - **Drives** are how one fixture serves simulations of other stimuli. A
   comparator's scan drives its inputs' sources with the scan's differences:
@@ -133,8 +134,9 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 
   `drive(source, dc, ac=..., transient=...)` makes a source's whole value as
   `parts.vsource` makes it, of the source that a `ledare.Source` role binds or
-  of an element by its name; the program lowers each simulation from a copy of
-  the fixture with its drives applied, which is the testbench that a bench would
+  of an element by its name. The drives cross the protocol in the plan message,
+  and the framework's deck compiler compiles each simulation from a copy of the
+  fixture with its drives applied, which is the testbench that a bench would
   build with those values, its request to the byte, as the comparators' types
   were held to their benches' until their ports.
 
@@ -438,17 +440,24 @@ amplifier_swing --requests=<file> --responses=<file>
 
 - A **plan** gives the instance's parameters, its fixture's name, of the
   fixtures that the file holds once each, and a condition, and its response the
-  simulations, lowered into the requests and sessions that today's planning
-  makes (`PlannedSimulation`), and of a search its state.
+  simulations planned as data (`Planned.plans`), compiling nothing, and of a
+  search its state. The framework's deck compiler
+  (`ledare/spec/measurements/compile.py`, `//ledare/spec/measurements:compile`)
+  compiles those plans against the requests' fixtures, PDK and conditions into
+  the solver requests and sessions that planning records (`Planned.simulations`,
+  each a `PlannedSimulation`).
 - An **advance** gives a search's condition, its state, its last stage's results
-  and that stage's number, from 1, and its response the next stage, or its end.
+  and that stage's number, from 1, and its response the next stage's plans, or
+  its end (`done`), which the deck compiler passes through unchanged.
 - An **extract** gives the last stage's results, each analysis's raw plot, and
   its response the result.
 
 A call that fails is answered with its error, and the others as they would be
-alone. `protocol.py` makes a request's messages of today's Python:
-`fixture_proto(testbench)`, `condition_proto(condition)`, `pack(parameters)`,
-and the results of a planned simulation from the solver's (`simulation_result`).
+alone; the deck compiler passes type errors through unchanged and isolates any
+compilation error to its own call. `protocol.py` makes a request's messages of
+today's Python: `fixture_proto(testbench)`, `condition_proto(condition)`,
+`pack(parameters)`, `simulation_proto(simulation)` and the results of a planned
+simulation from the solver's (`simulation_result`).
 
 ## Testing a type
 
@@ -456,14 +465,16 @@ Run it as its program, which `harness.py` does without the runner: a test that
 depends on the program (`data`) gives it requests and reads its responses,
 
 ```python
-responses = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
+plans = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
+compiled = compile_responses(requests, plans)
 ```
 
 and
 `bazel run //ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
 prints the responses to a file of requests; `measured.py` measures an instance
-through its program, planned, simulated, of a search advanced stage by stage,
-and extracted, at the nominal condition or one that the test gives, a gradient's
+through its program, planned, compiled through the deck compiler's
+`compile_responses`, simulated, of a search advanced stage by stage, and
+extracted, at the nominal condition or one that the test gives, a gradient's
 too. Ledare's library is tested on fixtures of its own, whose figures their
 circuits give (`library_test.py`; the comparators' on an ideal comparator and on
 a latch of gf180mcuD's transistors, `comparator_cycles_test.py` and
@@ -475,11 +486,11 @@ call them: `data_run.calls(found, block, ["test_<name>"])` gives each type's
 requests of the test, each instance at each of its conditions with the fixtures
 that place the block, of which it picks one by its condition and changes its
 parameters if it will, and `data_run.answered_alone(made, requests, pdk)` plans,
-simulates and extracts each alone through the type's class, a search's through
-its advances. `data_run.call` picks a test's one call at a condition, and
-`data_run.measured` gives its result, as the current DAC's bench tests and its
-characterization do, and the mirror bank's bench test
-(blocks/current_dac/bench_calls.py,
+compiles through `compile_responses`, simulates and extracts each alone through
+the type's class, a search's through its advances. `data_run.call` picks a
+test's one call at a condition, and `data_run.measured` gives its result, as the
+current DAC's bench tests and its characterization do, and the mirror bank's
+bench test (blocks/current_dac/bench_calls.py,
 blocks/mirror_bank/mirror_bank_bench_test.py;
 [decisions/specs.md](decisions/specs.md#the-runner), "A block's test or script
 that measures beyond its spec runs its bench's instances as its spec's tests

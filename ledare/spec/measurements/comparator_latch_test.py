@@ -50,6 +50,7 @@ from ledare.spec.measurements.comparator_offset_pb2 import (
     ComparatorOffsetParameters,
     ComparatorOffsetResult,
 )
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measured import library_program, measured, shown
@@ -289,22 +290,22 @@ class LatchTest(unittest.TestCase):
             with self.subTest(gate_source=source):
                 testbench = _clocked(dac=False, gate_source=source)
                 fixture = fixture_proto(testbench)
-                (plan,) = run(
-                    path,
-                    protocol_pb2.Requests(
-                        pdk=_PDK.descriptor,
-                        fixtures={"fixture": fixture},
-                        requests=[
-                            protocol_pb2.Request(
-                                id="plan",
-                                parameters=pack(parameters),
-                                fixture="fixture",
-                                plan=protocol_pb2.Plan(
-                                    condition=condition_proto(condition)
-                                ),
-                            )
-                        ],
-                    ),
+                plan_requests = protocol_pb2.Requests(
+                    pdk=_PDK.descriptor,
+                    fixtures={"fixture": fixture},
+                    requests=[
+                        protocol_pb2.Request(
+                            id="plan",
+                            parameters=pack(parameters),
+                            fixture="fixture",
+                            plan=protocol_pb2.Plan(
+                                condition=condition_proto(condition)
+                            ),
+                        )
+                    ],
+                )
+                (plan,) = compile_responses(
+                    plan_requests, run(path, plan_requests)
                 ).responses
                 self.assertEqual(plan.WhichOneof("outcome"), "planned")
                 sim_results = [

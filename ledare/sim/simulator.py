@@ -732,18 +732,22 @@ class _Simulator:
         them does (`PreparedSession.mismatch_models`)."""
         return self.mismatch and self.seed > 0 and self.pdk is not None
 
-    @property
-    def _readback(self) -> readback.Source | None:
+    def _readback_for(
+        self, read_back: readback.Source | None
+    ) -> readback.Source | None:
         """The source by which this simulator's decks read back what ngspice
         simulated of Ledare's estimate of each finger's stress, on a PDK whose
-        subcircuits take its scale (`Simulation.stress_subcircuits`): the
-        run's (`readback.SOURCE`), without which such a deck is an error, as
-        the read-back is what holds the estimate; none on another PDK, as
-        sky130A's models take BSIM4's own stress."""
+        subcircuits take its scale (`Simulation.stress_subcircuits`):
+        `read_back` when given explicitly (independent of `readback.SOURCE`),
+        else the run's (`readback.SOURCE`), without which such a deck is an
+        error, as the read-back is what holds the estimate; none on another
+        PDK, as sky130A's models take BSIM4's own stress."""
         if self.pdk is None:
             return None
         if not self.pdk.descriptor.simulation.HasField("stress_subcircuits"):
             return None
+        if read_back is not None:
+            return read_back
         if readback.SOURCE is None:
             raise SimulationError(
                 f"{self.pdk.name}'s subcircuits take the scale of Ledare's estimate "
@@ -791,6 +795,9 @@ class _Simulator:
         probes: Sequence[str],
         root: Path,
         stressed: list[spice_writer.Stressed] | None = None,
+        *,
+        read_back: readback.Source | None = None,
+        devices_by_cell: Mapping[str, tuple[str, ...]] | None = None,
     ) -> _Deck:
         """The deck (`_Deck`): of one that `shares` its session with the
         decks of testbenches that differ from `bench` only in their own
@@ -802,7 +809,7 @@ class _Simulator:
         up to what that saves. Then, for a sample that deals mismatch, what
         dealt it, which keeps what of Ledare's choosing it dealt; and the
         outputs of its read-backs of what ngspice simulated of Ledare's
-        estimate of each finger's stress (`_readback`), which each seed
+        estimate of each finger's stress (`_readback_for`), which each seed
         writes after its analyses, and of a sample that deals mismatch,
         once more after it reads the circuit with every dealt value negated
         (ledare/sim/readback.py): in the deck's own lines without Monte
@@ -813,7 +820,7 @@ class _Simulator:
         the copy of the PDK's models that it simulates with (`_root`), or
         the kernel's placeholder for it."""
         shares = self.shares(analyses)
-        reading = self._readback
+        reading = self._readback_for(read_back)
         package = _structure(bench) if shares else bench.package
         lines = [f"* ledare testbench {package.top}"]
         # KLU, which ngspice has but doesn't select (SPARSE is its default):
@@ -894,7 +901,9 @@ class _Simulator:
             stressed,
             counted,
             devices if has_noise else None,
-            cell_devices(self.pdk) if has_noise and self.pdk is not None else None,
+            (devices_by_cell if devices_by_cell is not None else cell_devices(self.pdk))
+            if has_noise and self.pdk is not None
+            else None,
         )
         # Each device's random values, which each seed sets (below), each
         # written times SIGN, which each seed sets to 1.
@@ -1086,10 +1095,18 @@ class _Simulator:
         return lowered.request, lowered.shared
 
     def lowered(
-        self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
+        self,
+        bench: Block,
+        analyses: Sequence[Analysis],
+        probes: Sequence[str] = (),
+        *,
+        read_back: readback.Source | None = None,
+        cell_devices: Mapping[str, tuple[str, ...]] | None = None,
     ) -> Lowered:
         """The request, as `shared_request` gives it, and what of Ledare's
-        choosing its netlist deals (`Lowered`)."""
+        choosing its netlist deals (`Lowered`). When `read_back` or
+        `cell_devices` is given explicitly, it is used in place of the
+        process global `readback.SOURCE` or runfiles lookup."""
         if bench.module.kind != circuit_pb2.Module.TESTBENCH:
             raise SimulationError(f"{bench.name} is not a testbench")
         if not analyses:
@@ -1099,7 +1116,14 @@ class _Simulator:
         # needs no copy of the models, only the descriptor.
         stressed: list[spice_writer.Stressed] = []
         deck = self._deck(
-            bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS), stressed
+            bench,
+            analyses,
+            Path(kernel.OUTPUT),
+            probes,
+            Path(kernel.MODELS),
+            stressed,
+            read_back=read_back,
+            devices_by_cell=cell_devices,
         )
         dealer, mosfets = deck.dealer, deck.mosfets
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
@@ -1126,7 +1150,7 @@ class _Simulator:
                 *deck.read,
             ],
         )
-        reading = self._readback
+        reading = self._readback_for(read_back)
         return Lowered(
             request,
             deck.shared,
@@ -1510,6 +1534,14 @@ def _captured(
     ]
 
 
+def load_cell_devices(path: Path) -> Mapping[str, tuple[str, ...]]:
+    """The devices that ngspice builds of each subcircuit cell, by the
+    cell's name in lower case, from a compiled `ledare.CellDevices` binary
+    proto at `path`."""
+    message = cell_devices_pb2.CellDevices.FromString(path.read_bytes())
+    return MappingProxyType({c.cell.lower(): tuple(c.devices) for c in message.cells})
+
+
 @functools.cache
 def _cell_devices_of(name: str) -> Mapping[str, tuple[str, ...]]:
     """The devices that ngspice builds of each subcircuit cell of PDK
@@ -1526,8 +1558,7 @@ def _cell_devices_of(name: str) -> Mapping[str, tuple[str, ...]]:
             f"{name} has no file of the devices of its subcircuit cells in the "
             "runfiles; depend on //ledare/pdk:cell_devices"
         )
-    message = cell_devices_pb2.CellDevices.FromString(Path(found).read_bytes())
-    return MappingProxyType({c.cell.lower(): tuple(c.devices) for c in message.cells})
+    return load_cell_devices(Path(found))
 
 
 def cell_devices(pdk: pdk_lib.Pdk) -> Mapping[str, tuple[str, ...]]:

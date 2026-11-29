@@ -28,6 +28,7 @@ from ledare.spec.measurements.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
 )
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.harness import program as found_program
 from ledare.spec.measurements.harness import run
 from ledare.spec.measurements.measurement_type import (
@@ -106,16 +107,21 @@ def _answers(
     *requests: protocol_pb2.Request,
     pdk: bool = True,
     bench: Block | None = None,
+    compile_plans: bool = False,
 ) -> list[protocol_pb2.Response]:
     """The responses to `requests`, together in one file, with the
-    divider's fixture and, unless `pdk` is false, its PDK."""
+    divider's fixture and, unless `pdk` is false, its PDK. With
+    `compile_plans`, passes the responses through the deck compiler."""
     given = protocol_pb2.Requests(
         requests=requests,
         fixtures={"divider": fixture_proto(bench or _testbench())},
     )
     if pdk:
         given.pdk.CopyFrom(_PDK.descriptor)
-    return list(program.respond(measurement_type, given).responses)
+    responses = program.respond(measurement_type, given)
+    if compile_plans:
+        responses = compile_responses(given, responses)
+    return list(responses.responses)
 
 
 def _answer(
@@ -124,9 +130,12 @@ def _answer(
     *,
     pdk: bool = True,
     bench: Block | None = None,
+    compile_plans: bool = False,
 ) -> protocol_pb2.Response:
     """The response to `request`, alone in its requests."""
-    (response,) = _answers(measurement_type, request, pdk=pdk, bench=bench)
+    (response,) = _answers(
+        measurement_type, request, pdk=pdk, bench=bench, compile_plans=compile_plans
+    )
     return response
 
 
@@ -269,12 +278,19 @@ def _error(response: protocol_pb2.Response) -> str:
 
 class RequestTest(unittest.TestCase):
     def test_a_plan_is_its_simulations(self) -> None:
-        response = _answer(AmplifierOffset(), _request(_offset()))
-        (simulation,) = response.planned.simulations
-        self.assertEqual(response.id, "plan")
+        raw = _answer(AmplifierOffset(), _request(_offset()))
+        self.assertEqual(raw.id, "plan")
+        self.assertEqual(len(raw.planned.simulations), 0)
+        (plan,) = raw.planned.plans
+        self.assertEqual([a.WhichOneof("kind") for a in plan.analyses], ["op"])
+        self.assertFalse(raw.planned.HasField("state"))
+
+        compiled = _answer(AmplifierOffset(), _request(_offset()), compile_plans=True)
+        self.assertEqual(len(compiled.planned.plans), 0)
+        (simulation,) = compiled.planned.simulations
         self.assertEqual(simulation.session.commands, [Op().command()])
         self.assertEqual(simulation.session.seed, 0)
-        self.assertFalse(response.planned.HasField("state"))
+        self.assertFalse(compiled.planned.HasField("state"))
 
     def test_a_request_is_refused_with_why(self) -> None:
         wrong = _request(OperatingPointParameters(voltages=[Net(name="out")]))
@@ -342,7 +358,7 @@ class SearchTest(unittest.TestCase):
         """Each stage drives VIN with a waveform of its own, whose request
         is the divider's built with it."""
         search = _Search()
-        response = _answer(search, _request(_offset()))
+        response = _answer(search, _request(_offset()), compile_plans=True)
         counts, requests = [], []
         while True:
             (simulation,) = response.planned.simulations
@@ -354,6 +370,7 @@ class SearchTest(unittest.TestCase):
             response = _answer(
                 search,
                 _request(_offset(), "advance", stage=len(counts), state=state),
+                compile_plans=True,
             )
             if response.WhichOneof("outcome") == "done":
                 state = response.done
@@ -412,7 +429,11 @@ class DriveTest(unittest.TestCase):
                 drives=(drive(Source(name="VIN"), 0.7, ac=1.0, transient=pulsed),),
             ),
         )
-        response = _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+        response = _answer(
+            _Gives(AmplifierOffsetResult(), plan),
+            _request(_offset()),
+            compile_plans=True,
+        )
         first, second = (s.request for s in response.planned.simulations)
         self.assertNotEqual(first, second)
         self.assertEqual(first, _undriven(parts.vsource(0.3)))
@@ -431,8 +452,10 @@ class DriveTest(unittest.TestCase):
         """Requests in one file on one fixture plan as each would alone,
         though a type changes the copy of a source that its fixture gives
         it."""
-        alone = _answer(_Copies(), _request(_offset()))
-        first, second = _answers(_Copies(), _request(_offset()), _request(_offset()))
+        alone = _answer(_Copies(), _request(_offset()), compile_plans=True)
+        first, second = _answers(
+            _Copies(), _request(_offset()), _request(_offset()), compile_plans=True
+        )
         self.assertEqual(first, alone)
         self.assertEqual(second, alone)
         self.assertEqual(
@@ -440,10 +463,12 @@ class DriveTest(unittest.TestCase):
         )
 
     def test_a_type_that_changes_its_view_changes_no_request(self) -> None:
-        """A type's fixture is its view, and its simulations are lowered from
-        the program's own: what it changes of its view, during its plan,
+        """A type's fixture is its view, and its simulations are compiled from
+        the requests' own: what it changes of its view, during its plan,
         reaches no request."""
-        for response in _answers(_Changes(), _request(_offset()), _request(_offset())):
+        for response in _answers(
+            _Changes(), _request(_offset()), _request(_offset()), compile_plans=True
+        ):
             self.assertEqual(
                 response.planned.simulations[0].request, _undriven(parts.vsource(1.0))
             )
@@ -460,21 +485,19 @@ class DriveTest(unittest.TestCase):
         requests = [_request(_offset()) for _ in ("A", "B", "A")]
         for index, (request, name) in enumerate(zip(requests, ("A", "B", "A"))):
             request.id, request.fixture = str(index), name
-        kept = program.respond(
-            _Keeps(),
-            protocol_pb2.Requests(
-                pdk=_PDK.descriptor, fixtures=fixtures, requests=requests
-            ),
-        ).responses
+        batch = protocol_pb2.Requests(
+            pdk=_PDK.descriptor, fixtures=fixtures, requests=requests
+        )
+        kept = compile_responses(batch, program.respond(_Keeps(), batch)).responses
         for request, found in zip(requests, kept):
             with self.subTest(request=request.id, fixture=request.fixture):
-                (alone,) = program.respond(
-                    AmplifierOffset(),
-                    protocol_pb2.Requests(
-                        pdk=_PDK.descriptor,
-                        fixtures={request.fixture: fixtures[request.fixture]},
-                        requests=[request],
-                    ),
+                single = protocol_pb2.Requests(
+                    pdk=_PDK.descriptor,
+                    fixtures={request.fixture: fixtures[request.fixture]},
+                    requests=[request],
+                )
+                (alone,) = compile_responses(
+                    single, program.respond(AmplifierOffset(), single)
                 ).responses
                 self.assertEqual(found, alone)
         self.assertEqual(
@@ -496,17 +519,19 @@ class DriveTest(unittest.TestCase):
             request.CopyFrom(_request(_offset()))
             request.id, request.fixture = str(index), name
         before = requests.SerializeToString(deterministic=True)
-        kept = program.respond(_KeepsPdk(), requests).responses
+        kept = compile_responses(
+            requests, program.respond(_KeepsPdk(), requests)
+        ).responses
         self.assertEqual(requests.SerializeToString(deterministic=True), before)
         for request, found in zip(requests.requests, kept):
             with self.subTest(request=request.id, fixture=request.fixture):
-                (alone,) = program.respond(
-                    AmplifierOffset(),
-                    protocol_pb2.Requests(
-                        pdk=_PDK.descriptor,
-                        fixtures={request.fixture: fixtures[request.fixture]},
-                        requests=[request],
-                    ),
+                single = protocol_pb2.Requests(
+                    pdk=_PDK.descriptor,
+                    fixtures={request.fixture: fixtures[request.fixture]},
+                    requests=[request],
+                )
+                (alone,) = compile_responses(
+                    single, program.respond(AmplifierOffset(), single)
                 ).responses
                 self.assertEqual(found, alone)
                 self.assertNotIn("* kept", found.planned.simulations[0].request.deck)
@@ -532,7 +557,9 @@ class DriveTest(unittest.TestCase):
             with self.subTest(analysis=type(analysis.start_hz).__name__):
                 plan = Simulation((analysis,))
                 response = _answer(
-                    _Gives(AmplifierOffsetResult(), plan), _request(_offset())
+                    _Gives(AmplifierOffsetResult(), plan),
+                    _request(_offset()),
+                    compile_plans=True,
                 )
                 (found,) = response.planned.simulations
                 self.assertEqual(found, plain)
@@ -561,6 +588,7 @@ class DriveTest(unittest.TestCase):
                     _Gives(AmplifierOffsetResult(), plan),
                     _request(_offset()),
                     bench=ac_bench,
+                    compile_plans=True,
                 )
                 (found,) = response.planned.simulations
                 self.assertEqual(found, plain_noise)
@@ -576,8 +604,8 @@ class DriveTest(unittest.TestCase):
                 "a transient's method is a _Text, not a str",
             ),
             (
-                Op(sources={_Text("VIN"): 0.5}),
-                "an operating point's source's name is a _Text, not a str",
+                Op(sources={"VIN": 0.5}),
+                "an operating point with sources is refused",
             ),
             (
                 Noise(_Text("out"), "VIN", 1.0, 1e3, 1),
@@ -623,7 +651,11 @@ class DriveTest(unittest.TestCase):
             with self.subTest(words=words):
                 plan = Simulation((Op(),), drives=drives)
                 error = _error(
-                    _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+                    _answer(
+                        _Gives(AmplifierOffsetResult(), plan),
+                        _request(_offset()),
+                        compile_plans=True,
+                    )
                 )
                 self.assertIn(words, error)
 
@@ -870,8 +902,14 @@ class ServeTest(unittest.TestCase):
             ["planned", "error", "planned"],
         )
         self.assertEqual(
-            found.responses[0].planned.simulations[0].request,
-            found.responses[2].planned.simulations[0].request,
+            found.responses[0].planned.plans,
+            found.responses[2].planned.plans,
+        )
+        self.assertEqual(len(found.responses[0].planned.simulations), 0)
+        compiled = compile_responses(requests, found)
+        self.assertEqual(
+            compiled.responses[0].planned.simulations[0].request,
+            compiled.responses[2].planned.simulations[0].request,
         )
 
 

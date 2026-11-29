@@ -24,6 +24,7 @@ from ledare.sim.simulator import Tran
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
+from ledare.spec.measurements.compile import compile_responses
 from ledare.spec.measurements.protocol import fixture_of
 
 
@@ -101,7 +102,9 @@ class ThresholdStepTest(unittest.TestCase):
         ]
         for given, transient in cases:
             with self.subTest(gear=transient.method):
-                (response,) = program.respond(DecisionThreshold(), given).responses
+                (response,) = compile_responses(
+                    given, program.respond(DecisionThreshold(), given)
+                ).responses
                 (simulation,) = response.planned.simulations
                 self.assertEqual(
                     list(simulation.session.commands), [transient.command()]
