@@ -2472,7 +2472,7 @@ struct Shares {
 /// over them before the routing (`Gate::counts_before`): over a record's,
 /// those that stand there wherever the rows stand; over the layout's own,
 /// those that stand there where the pass places the rows. The union of
-/// their parts over each channel, as statements.py's `covered_area`
+/// their parts over each channel, as statements.rs's `covered_area`
 /// measures it, each channel's union held in the rules' 128 bits
 /// (`union_held`) of statement `name`. A shape that moves with other rows
 /// or frames than a record's gate may stand elsewhere where the rows

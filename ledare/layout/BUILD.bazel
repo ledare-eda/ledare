@@ -264,11 +264,11 @@ py_library(
     ],
 )
 
-# The statements that a layout and its routing state (Layout.state), and
-# the pure functions on them, the crate `statements`'s through `_core`: what
-# is wrong with one, what a block's statements state, and the gates that a
-# statement of the same metal reads. Plain values, apart from layout.py,
-# techniques.py and the rows' placement, which the routing lowering reads.
+# The statements that a layout and its routing state (Layout.state), their
+# text and their constructors, and what is wrong with one as written
+# (`stated_problem`, the crate `statements`' through `_core`). Plain values,
+# apart from layout.py, techniques.py and the rows' placement, which the
+# routing lowering reads.
 py_library(
     name = "statements",
     srcs = [
@@ -343,24 +343,19 @@ rust_test(
     ],
 )
 
-# The statements' checks through `_core` where a value's type, a statement's
-# class or the shares' arithmetic could make them answer otherwise than a
-# check written for the field's type, and the gates' own rectangles.
+# A statement's own check (`stated_problem`) and the constructors through
+# `_core` where a value's type or a statement's class could make them
+# answer otherwise than a check written for the field's type.
 py_test(
     name = "statements_test",
     size = "small",
     srcs = ["statements_test.py"],
     deps = [
-        ":cells",
         ":errors",
         ":layout_test_py_pb2",
         ":statements",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -1828,8 +1823,8 @@ py_test(
     ],
 )
 
-# `drawn_gates`' boundary, and the rows' butted taps, shields and guard
-# rings as placed (`techniques_test.py`). The checks of the drawn cell are
+# `drawn_gates`' boundary, and the rows' butted taps and guard rings as
+# placed (`techniques_test.py`). The checks of the drawn cell are
 # tested in Rust: //ledare/layout/finish:techniques_rust_test, and on placed
 # rows //ledare/layout/draw:check_placed_rows_test and draw_techniques_test.
 py_test(
@@ -1838,7 +1833,6 @@ py_test(
     srcs = ["techniques_test.py"],
     deps = [
         ":cells",
-        ":errors",
         ":statements",
         ":techniques",
         "//ledare/circuit:circuit_py_pb2",

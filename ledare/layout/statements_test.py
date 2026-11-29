@@ -1,29 +1,26 @@
-"""Tests statements.py's checks through `_core` where a value's type, a
-statement's class or the shares' arithmetic could make them answer
-otherwise than a check written for the field's type: a cyclic or a deeply
-nested field; a set, a dict, a range and a generator, read in their order
-and as often as the check reads them; a str's subclass, which keeps its
-repr, and a str that doesn't encode to UTF-8; a value whose repr or format
-the check never needs, or raises; a subclass of a statement and a class of
-a statement's name; the cross-checks' comparisons of tuples, lists and
-sets, and of a net in a spacing's side; the shares of no gate area and of
-no member; a PDK of no metals; and the gates' own rectangles."""
+"""Tests statements.py's check of a statement as written
+(`stated_problem`) and its constructors through `_core` where a value's
+type or a statement's class could make them answer otherwise than a check
+written for the field's type: a cyclic or a deeply nested field; a set, a
+dict, a range and a generator, read in their order and as often as the
+check reads them; a str's subclass, which keeps its repr, and a str that
+doesn't encode to UTF-8; a value whose repr or format the check never
+needs, or raises; and a subclass of a statement and a class of a
+statement's name. The checks of a statement against others, of a block's
+vias, of a group's gates and their shares, and of the paths are the crate
+`statements`', tested in statements_tests.rs."""
 
 from __future__ import annotations
 
 import enum
 import unittest
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from typing import Any, cast
 
 from ledare import units
-from ledare.circuit import circuit_pb2
 from ledare.layout import statements as rules
 from ledare.layout import statements_messages
-from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
 from ledare.layout.layout_test_pb2 import (
     Declined,
     Pinned,
@@ -44,23 +41,11 @@ from ledare.layout.statements import (
     Spaced,
     Stated,
     Widened,
-    block_width_problem,
-    covered_area,
-    gates,
-    layers_problem,
-    shares,
-    sized_layers,
-    spaced_from_shield,
     stated_problem,
-    unequal_shares,
     widened,
-    width_problem,
 )
-from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
-from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 
 
 class _Mode(enum.StrEnum):
@@ -163,12 +148,6 @@ class _Twice:
 
     def count(self, item: object) -> int:
         return 2
-
-
-@dataclass(frozen=True)
-class _WidenedSpacing(Widened, Spaced):
-    """Both a width and a spacing, which a check of widths reads as a
-    width."""
 
 
 class StatedProblemTest(unittest.TestCase):
@@ -341,9 +320,6 @@ class StatedProblemTest(unittest.TestCase):
             if expected is not None:
                 self.assertEqual(found, ("answered", expected))
         self.assertEqual(
-            _answer(lambda: width_problem(cast(Any, {"a"}), 600)), ("answered", "")
-        )
-        self.assertEqual(
             _answer(
                 lambda: stated_problem(SingleCuts(("n",), "why", cast(Any, {"v"})))
             ),
@@ -427,47 +403,7 @@ class StatedProblemTest(unittest.TestCase):
 
 
 class CrossChecksTest(unittest.TestCase):
-    """The checks of a statement against others compare their values as
-    Python does."""
-
-    def test_a_statement_that_a_check_reads_raises_as_it_raises(self) -> None:
-        # A width of other nm, whose nets raise where they are read, raises
-        # what reading them raises; a statement of another kind, which the
-        # check of widths doesn't read, isn't read, so a's width alone
-        # answers, with nothing wrong.
-        tech = Tech(pdk_lib.load("sky130A"))
-        a = widened("a", 600)
-        for other, expected in (
-            (
-                Widened(cast(Any, _Nets(fails=0)), 800),
-                ("raised", "RuntimeError", "read again"),
-            ),
-            (SingleCuts(cast(Any, _Nets(fails=0)), "why"), ("answered", "")),
-        ):
-            with self.subTest(other=type(other).__name__):
-                self.assertEqual(
-                    _answer(
-                        lambda: block_width_problem(tech, a, [a, other], {"a"}, "b")
-                    ),
-                    expected,
-                )
-
-    def test_a_check_reads_a_statement_of_the_kind_that_it_asks_for(self) -> None:
-        # A width that is a spacing too is a width to the check of widths,
-        # as its `isinstance` finds it, though its own check is a spacing's.
-        tech = Tech(pdk_lib.load("sky130A"))
-        a = widened("a", 600)
-        other = _WidenedSpacing(("p",), ("q",), 2, ("a",), 800)
-        found = block_width_problem(tech, a, [a, other], {"a"}, "b")
-        self.assertIn("already 0.8 um wide", found)
-
-    def test_a_shield_finds_its_own_net_in_a_spacing_by_pythons_in(self) -> None:
-        # `held.net in apart.a` reads the shield's own net, whose `==`
-        # finds it in a side that holds "x".
-        shield = Shielded(_Like("q"), "vss")
-        spacing = Spaced(("x",), ("vss",), 2)
-        found = spaced_from_shield(shield, [shield, spacing])
-        self.assertTrue(found)
+    """A statement's own check compares its values as Python does."""
 
     def test_a_check_hands_python_the_callers_own_str(self) -> None:
         # A name compared with a subclass's `==` is the caller's own object,
@@ -484,96 +420,6 @@ class CrossChecksTest(unittest.TestCase):
 
         statement = Shielded(original, Name("shield"))
         self.assertEqual(stated_problem(statement), "")
-
-    def test_widths_compare_their_layers_as_python_does(self) -> None:
-        tech = Tech(pdk_lib.load("sky130A"))
-        for one, other, refused in (
-            (("m2",), ["m2"], True),
-            ({"m2", "m3"}, {"m3", "m2"}, False),
-            ({"m2"}, ["m2"], True),
-            (("m2",), ("m2",), False),
-        ):
-            a = Widened(("a",), 600, cast(Any, one))
-            b = Widened(("a",), 600, cast(Any, other))
-            with self.subTest(one=one, other=other):
-                found = block_width_problem(tech, a, [a, b], {"a"}, "block")
-                self.assertEqual(bool(found), refused)
-
-    def test_a_shield_finds_its_nets_in_a_spacing_as_python_does(self) -> None:
-        # "ab" is in the str "abc", which Python's `in` reads as a substring,
-        # and in no side of the names "a" and "b", which `in` reads item by
-        # item.
-        shield = Shielded("ab", "x")
-        self.assertTrue(
-            spaced_from_shield(shield, [shield, Spaced(cast(Any, "abc"), ("x",), 2)])
-        )
-        self.assertEqual(
-            spaced_from_shield(shield, [shield, Spaced(("a", "b"), ("x",), 2)]), ""
-        )
-
-    def test_a_pdk_of_no_metals_raises_where_python_read_its_first(self) -> None:
-        descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(pdk_lib.load("sky130A").descriptor)
-        del descriptor.layout.metals[:]
-        tech = Tech(pdk_lib.Pdk(descriptor))
-        named = widened("a", 600, ["m2"])
-        for check in (
-            lambda: layers_problem(tech, named),
-            lambda: block_width_problem(tech, named, [named], {"a"}, "block"),
-        ):
-            self.assertEqual(
-                _answer(check), ("raised", "IndexError", "tuple index out of range")
-            )
-        self.assertEqual(sized_layers(tech, widened("a", 600)), ())
-
-
-class SharesTest(unittest.TestCase):
-    """The gates of a same metal and their shares under metal raise as
-    Python raised, and give back the shapes' own rectangles."""
-
-    def test_the_shares_arithmetic_raises_as_python_did(self) -> None:
-        for check, raised in (
-            (
-                lambda: shares({"M": []}, [], "m2"),
-                ("ZeroDivisionError", "division by zero"),
-            ),
-            (
-                lambda: unequal_shares({}, []),
-                ("ValueError", "max() iterable argument is empty"),
-            ),
-            (
-                lambda: unequal_shares({"M": []}, []),
-                ("ZeroDivisionError", "division by zero"),
-            ),
-            (
-                lambda: covered_area(
-                    [Rect(-(2**63), -(2**63), 2**63 - 1, 2**63 - 1)],
-                    [Shape("m2", Rect(-(2**63), -(2**63), 2**63 - 1, 2**63 - 1), "n")],
-                ),
-                ("OverflowError", "an area past 128 bits"),
-            ),
-        ):
-            with self.subTest(raised=raised):
-                self.assertEqual(_answer(check), ("raised", *raised))
-
-    def test_gates_are_the_shapes_own_rectangles(self) -> None:
-        # Two equal channels, each a Rect of its own: each comes back as
-        # itself, in the shapes' order, as Python's `gates` gave them.
-        first, second = Rect(1, 0, 2, 2), Rect(1, 0, 2, 2)
-        shapes = [
-            Shape("poly", Rect(1, -1, 2, 3), "g"),
-            Shape("diff", Rect(0, 0, 1, 2), "s"),
-            Shape("diff", first),
-            Shape("diff", second),
-            Shape("diff", Rect(2, 0, 3, 2), "d"),
-        ]
-        mosfet = circuit_pb2.Mosfet(d="d", g="g", s="s", b="b")
-        found = gates(shapes, SameMetal(("M", "N"), "none"), {"M": mosfet})
-        self.assertEqual(list(found), ["M", "N"])
-        self.assertEqual(len(found["M"]), 2)
-        self.assertIs(found["M"][0], first)
-        self.assertIs(found["M"][1], second)
-        self.assertEqual(found["N"], [])
 
 
 class BindingRulesTest(unittest.TestCase):
@@ -634,16 +480,6 @@ class BindingRulesTest(unittest.TestCase):
             f"{alike}: ('a',): name a gap by the row above it and the row below it",
         )
 
-    def test_width_layer_checks_report_the_first_invalid_layer(self) -> None:
-        # m2 passes; via1 and nope fail different PDK-layer rules. Checking
-        # layers in reverse would report the unknown metal instead of the cut.
-        tech = Tech(pdk_lib.load("sky130A"))
-        statement = Widened(("a",), 400, ("m2", "via1", "nope"))
-        self.assertEqual(
-            layers_problem(tech, statement),
-            f"{statement}: via1 is a cut, not a metal; a width sizes m2, m3, m4, m5",
-        )
-
     def test_python_containers_sort_and_deduplicate_diagnostic_names(self) -> None:
         # Python containers use Held's count/set/sort path, separate from
         # Rust values. z occurs three times, a twice, in reverse order;
@@ -677,23 +513,8 @@ class BindingRulesTest(unittest.TestCase):
         class Int(int):
             pass
 
-        # Python's bool and an int subclass aren't `type(value) is int`.
-        # A numeric coercion would accept them. The field helpers impose no
-        # message limit; the statement check imposes it only after the rule.
-        for value in (True, False, Int(2), 2.5, None):
-            with self.subTest(value=value):
-                self.assertEqual(
-                    width_problem(("a",), value),
-                    f"{value!r}: a width is a whole number of nm, more than 0",
-                )
-                self.assertEqual(
-                    rules.spacing_problem(("a",), ("b",), value),
-                    f"times={value!r}: a whole number of times each layer's least "
-                    "spacing, at least 2 (once is the rule's own)",
-                )
+        # The statement check imposes the message limit only after the rule.
         for value in (2**63 - 1, 2**63):
-            self.assertEqual(width_problem(("a",), value), "")
-            self.assertEqual(rules.spacing_problem(("a",), ("b",), value), "")
             for statement, prefix in (
                 (Widened(("a",), value), ""),
                 (Spaced(("a",), ("b",), value), "times="),
@@ -748,8 +569,6 @@ class BindingRulesTest(unittest.TestCase):
                         f"{statement}: a value of no type that a statement's message holds",
                     )
                     self.assertEqual(stated_problem(make(Word(word))), "")
-        # The raw field check has no typed-enum step.
-        self.assertEqual(rules.same_metal_problem(("M1", "M2"), EqualWord("none")), "")
         for statement, words in (
             (rules.TwoCuts(("v", "v"), cast(Any, EqualWord("x"))), "names v twice"),
             (Ordered("a", "a", cast(Any, EqualWord("below"))), "names a twice"),
@@ -807,11 +626,6 @@ class BindingRulesTest(unittest.TestCase):
         # A set supplies iteration but no count; a generator supplies no
         # len. These fail in different operations, rather than returning
         # an invalid-name diagnostic or normalizing the container first.
-        self.assertEqual(width_problem(cast(Any, range(2)), 1), "name a net, or nets")
-        self.assertEqual(
-            width_problem(cast(Any, frozenset()), 1), "name a net, or nets"
-        )
-        self.assertEqual(width_problem(("a",), 1, cast(Any, frozenset())), "")
         for statement, kind, words in (
             (
                 rules.TwoCuts(cast(Any, {"v"}), "x"),
@@ -894,19 +708,6 @@ class BindingRulesTest(unittest.TestCase):
                 stated_problem(Alike((cast(Any, gap), cast(Any, gap)), "w"))
             self.assertEqual(str(raised.exception), words)
 
-    def test_name_validation_stops_at_the_first_invalid_item(self) -> None:
-        visited: list[str] = []
-
-        def names() -> Iterator[object]:
-            visited.append("first")
-            yield " "
-            raise AssertionError("read beyond the invalid name")
-
-        # The raw helper doesn't format its input on refusal. Eagerly
-        # collecting the iterator would run past the rejected first name.
-        self.assertEqual(width_problem(cast(Any, names()), 1), "name a net, or nets")
-        self.assertEqual(visited, ["first"])
-
     def test_python_operation_exceptions_are_reraised_as_the_same_object(self) -> None:
         class ReadError(LookupError):
             pass
@@ -940,10 +741,6 @@ class BindingRulesTest(unittest.TestCase):
             def isspace(self) -> bool:
                 raise error
 
-        class FailingHash(str):
-            def __hash__(self) -> int:
-                raise error
-
         class FailingSort(str):
             def __lt__(self, other: str) -> bool:
                 raise error
@@ -953,20 +750,11 @@ class BindingRulesTest(unittest.TestCase):
                 raise error
 
         checks: tuple[tuple[str, Callable[[], object]], ...] = (
-            ("truth", lambda: width_problem(cast(Any, Failing()), 1)),
-            ("iteration", lambda: width_problem(("a",), 1, cast(Any, Failing()))),
             ("length", lambda: stated_problem(Alike(cast(Any, Failing()), "w"))),
-            ("repr", lambda: width_problem(("a",), Failing())),
             ("comparison", lambda: stated_problem(CutChoices(cast(Any, Failing())))),
             ("count", lambda: stated_problem(rules.TwoCuts(FailingCount(("v",)), "x"))),
             ("strip", lambda: stated_problem(Ordered(FailingName("a"), "b", "below"))),
             ("isspace", lambda: stated_problem(Shielded(FailingName("a"), "vss"))),
-            # Blank-name checks use no hashing on an exact str. This
-            # subclass hashes only in the subsequent distinct-members set.
-            (
-                "hash",
-                lambda: rules.same_metal_problem((FailingHash("M1"), "M2"), "none"),
-            ),
             (
                 "sort",
                 lambda: stated_problem(
@@ -1020,169 +808,6 @@ class BindingRulesTest(unittest.TestCase):
             stated_problem(Shielded(cast(Any, value), "vss")),
             'shield("pretend", by="vss"): name the net to shield',
         )
-
-    def test_cross_widths_use_python_layer_equality_and_typed_diagnostics(self) -> None:
-        tech = Tech(pdk_lib.load("sky130A"))
-        for own, other, words in (
-            (
-                ("m2",),
-                ["m2"],
-                'width("a", 600, layers="m2"): a is already sized on m2 '
-                '(width("a", 600, layers="m2")): one statement sizes a net\'s wires',
-            ),
-            (
-                {"m2"},
-                ["m2"],
-                'width("a", 600, layers="m2"): a is already sized on m2 '
-                '(width("a", 600, layers="m2")): one statement sizes a net\'s wires',
-            ),
-            ({"m2", "m3"}, {"m3", "m2"}, ""),
-            (("m2",), ("m2",), ""),
-        ):
-            # Equal contents in a tuple and list aren't equal Python
-            # scopes; two sets are. Comparing normalized records loses it.
-            a = Widened(("a",), 600, cast(Any, own))
-            b = Widened(("a",), 600, cast(Any, other))
-            self.assertEqual(
-                block_width_problem(tech, a, [a, b], {"a"}, "block"), words
-            )
-
-    def test_cross_shields_use_equality_membership_and_the_callers_objects(
-        self,
-    ) -> None:
-        shield = Shielded("ab", "vss")
-        spacing = Spaced(cast(Any, "abc"), ("vss",), 2)
-        # Python substring membership finds "ab" in "abc"; character
-        # iteration or conversion to a set would lose that relation.
-        words = (
-            'spacing(("a", "b", "c"), "vss", times=2): vss shields ab '
-            '(shield("ab", by="vss")) within room for another wire of it, '
-            "which a spacing of the two contradicts once it asks for that room "
-            "(from 3 times the least spacing, where a layer's wires are as wide "
-            "as its spacing) and short of it narrows: state one or the other"
-        )
-        # Equal but distinct queries must be relevant too, not just the
-        # object present in the statements list.
-        self.assertEqual(
-            spaced_from_shield(Shielded("ab", "vss"), [shield, spacing]), words
-        )
-        self.assertEqual(
-            spaced_from_shield(shield, [shield, Spaced(("a", "b"), ("vss",), 2)]), ""
-        )
-
-        original = "".join(("original_", "net_name_123456789"))
-        received: list[object] = []
-
-        class Side(tuple[str, ...]):
-            def __contains__(self, value: object) -> bool:
-                received.append(value)
-                return value is original
-
-        shield = Shielded(original, "vss")
-        apart = Spaced(Side(("x",)), ("vss",), 2)
-        # The custom container sees the caller's exact str, not a new str
-        # made from its Rust text. Its iteration deliberately yields "x".
-        self.assertEqual(
-            spaced_from_shield(shield, [shield, apart]),
-            f"{apart}: vss shields {original} ({shield}) within room for another wire of it, "
-            "which a spacing of the two contradicts once it asks for that room "
-            "(from 3 times the least spacing, where a layer's wires are as wide "
-            "as its spacing) and short of it narrows: state one or the other",
-        )
-        self.assertEqual(len(received), 1)
-        self.assertIs(received[0], original)
-
-    def test_cross_checks_ignore_other_kinds_and_records_refused_by_their_own_rule(
-        self,
-    ) -> None:
-        tech = Tech(pdk_lib.load("sky130A"))
-        a = Widened(("a",), 600)
-        # An invalid later width is not typed for a cross-check; its own
-        # check will refuse it on its turn. The unrelated kind must not
-        # read its raising nets, either.
-        invalid = Widened(("a",), -1)
-        unrelated = SingleCuts(cast(Any, _Nets(fails=0)), "w")
-        self.assertEqual(
-            block_width_problem(tech, a, [a, invalid, unrelated], {"a"}, "b"), ""
-        )
-        # A relevant width's field exception propagates; skipping an
-        # invalid record must not catch and swallow an operation's error.
-        with self.assertRaises(RuntimeError) as raised:
-            block_width_problem(
-                tech, a, [a, Widened(cast(Any, _Nets(fails=0)), 800)], {"a"}, "b"
-            )
-        self.assertEqual(str(raised.exception), "read again")
-        self.assertEqual(
-            stated_problem(invalid),
-            'width("a", -1): -1: a width is a whole number of nm, more than 0',
-        )
-        # A well-formed conflicting width is read, and its number is
-        # converted from nm to um: 800 / 1000 = 0.8.
-        self.assertEqual(
-            block_width_problem(tech, a, [a, Widened(("a",), 800)], {"a"}, "b"),
-            'width("a", 600): a is already 0.8 um wide (width("a", 800)): '
-            "a net's wires are one width",
-        )
-        # Cross-checks write typed records' text, even when the given
-        # subclass has its own __str__; its own check still uses that str.
-        self.assertEqual(
-            block_width_problem(tech, _W(("a",), 600), [_W(("a",), 800)], {"a"}, "b"),
-            'width("a", 600): a is already 0.8 um wide (width("a", 800)): '
-            "a net's wires are one width",
-        )
-
-    def test_via_maps_keep_input_order_latest_owners_and_original_statement_identity(
-        self,
-    ) -> None:
-        first = SingleCuts(("a",), "first", ("z", "a"))
-        second = SingleCuts(("b",), "second", ("a", "m"))
-        two_x = rules.TwoCuts(("z", "a"), "x")
-        two_y = rules.TwoCuts(("a", "m"), "y")
-        # Include unrelated kinds and an untypable record before the
-        # owners: binding indices must refer to the original list.
-        stated: list[Stated] = [
-            CutChoices("auto"),
-            SingleCuts((), "w"),
-            first,
-            two_x,
-            second,
-            two_y,
-        ]
-        one = rules.single_vias(stated)
-        two = rules.stated_two_cut_vias(stated)
-        # Updating a dict key replaces its value at its original place.
-        self.assertEqual(list(one), ["z", "a", "m"])
-        self.assertEqual(list(two), ["z", "a", "m"])
-        for via, owner in (("z", first), ("a", second), ("m", second)):
-            self.assertIs(one[via], owner)
-        for via, axis, owner in (
-            ("z", "x", two_x),
-            ("a", "y", two_y),
-            ("m", "y", two_y),
-        ):
-            self.assertEqual(two[via][0], axis)
-            self.assertIs(two[via][1], owner)
-
-    def test_gate_member_order_follows_the_statement_instead_of_sorting(self) -> None:
-        channel = Rect(1, 0, 2, 2)
-        shapes = [
-            Shape("poly", Rect(1, -1, 2, 3), "g"),
-            Shape("diff", Rect(0, 0, 1, 2), "s"),
-            Shape("diff", channel),
-            Shape("diff", Rect(2, 0, 3, 2), "d"),
-        ]
-        # Z's channel lies between source and drain; A has no device.
-        # Put the known member first but lexicographically last so a
-        # binding that sorts the result cannot accidentally pass.
-        found = gates(
-            shapes,
-            SameMetal(("Z", "A"), "none"),
-            {"Z": circuit_pb2.Mosfet(d="d", g="g", s="s", b="b")},
-        )
-        self.assertEqual(list(found), ["Z", "A"])
-        self.assertEqual(found["A"], [])
-        self.assertEqual(len(found["Z"]), 1)
-        self.assertIs(found["Z"][0], channel)
 
 
 class ConstructorsTest(unittest.TestCase):
@@ -1450,13 +1075,6 @@ class ParametersStatementsTest(unittest.TestCase):
                 with self.assertRaises(LayoutError) as refused:
                     call()
                 self.assertEqual(str(refused.exception), expected)
-
-
-class PathTest(unittest.TestCase):
-    def test_a_placed_blocks_devices_are_named_by_their_paths(self) -> None:
-        self.assertTrue(rules.by_path(("XC/M1", "XC/M2")))
-        self.assertTrue(rules.by_path(("XC/M1", "M2")))
-        self.assertFalse(rules.by_path(("M1", "M2")))
 
 
 if __name__ == "__main__":

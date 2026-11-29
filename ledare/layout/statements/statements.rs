@@ -1905,8 +1905,8 @@ pub fn stated_problem(statement: &Stated) -> Option<String> {
 }
 
 /// What is wrong with keeping the metal over devices `members`' gates by
-/// `coverage`, of any values, as statements.py's `same_metal_problem`
-/// finds it; None if nothing is; what Python raises where it raises.
+/// `coverage`, of any values, as the old statements.py's `same_metal_problem`
+/// found it; None if nothing is; what Python raises where it raised.
 pub fn written_same_metal_problem(
     members: &Value,
     coverage: &Value,
@@ -1942,9 +1942,9 @@ fn same_metal(members: &Value, coverage: &Value) -> Result<Result<Vec<String>, S
 }
 
 /// What is wrong with drawing nets `nets`' wires `nm` wide, on every metal
-/// from "m2" up or on `layers`, of any values, as statements.py's
-/// `width_problem` finds it; None if nothing is; what Python raises where
-/// it raises.
+/// from "m2" up or on `layers`, of any values, as the old statements.py's
+/// `width_problem` found it; None if nothing is; what Python raises where
+/// it raised.
 pub fn written_width_problem(
     nets: &Value,
     nm: &Value,
@@ -1985,8 +1985,8 @@ fn width(
 }
 
 /// What is wrong with keeping nets `a` from nets `b` `times` the least
-/// spacing apart, of any values, as statements.py's `spacing_problem`
-/// finds it; None if nothing is; what Python raises where it raises.
+/// spacing apart, of any values, as the old statements.py's `spacing_problem`
+/// found it; None if nothing is; what Python raises where it raised.
 pub fn written_spacing_problem(
     a: &Value,
     b: &Value,

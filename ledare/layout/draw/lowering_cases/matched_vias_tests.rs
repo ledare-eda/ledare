@@ -13,7 +13,7 @@ fn rect(shape: &Shape) -> geometry::Rect {
 }
 
 /// What b's shield by vss lacks among `shapes`, the shields' metal its pins
-/// (techniques.py's `unshielded_columns`, statements.rs's).
+/// (statements.rs's `unshielded_columns`).
 fn unshielded(tech: &Tech, shapes: &[Shape], shields: &[Shape]) -> Vec<String> {
     let read: Vec<spacing::Shape> = shapes
         .iter()
