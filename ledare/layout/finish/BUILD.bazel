@@ -166,7 +166,7 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-# fill/fill_exclusion.py's checks that the foundry's fill is kept out of a
+# The checks that the foundry's fill is kept out of a
 # cell's MIM capacitors and the areas that its block states, and out of
 # nothing else (`unexcluded`), that a cell keeps off the fill of the blocks
 # that it places (`over_reserved`, `open_over_blocks`, `reaching_fill`), and
@@ -190,9 +190,10 @@ rust_library(
     ],
 )
 
-# Each check's words on cells, blocks and areas, the expected words
-# fill_exclusion.py's on the same inputs before its port;
-# fill_exclusion_test.py tests the checks through `finish`.
+# Each check's words on cells, blocks and areas, the expected words those
+# that fill_exclusion.py gave on the same inputs before its port, and its
+# test's cases of the checks alone; fill_exclusion_test.py tests the checks
+# through `finish`.
 rust_test(
     name = "fill_exclusion_rust_test",
     size = "small",
@@ -209,8 +210,8 @@ rust_test(
     ],
 )
 
-# latchup.py's checks of the junctions that a block states forward-biased,
-# which `Layout.finish` runs on every cell that states one: the marker over
+# The checks of the junctions that a block states forward-biased,
+# which `finish` runs on every cell that states one: the marker over
 # their runs of diffusion, the guard ring and the second ring around their
 # rows, and the tap distance near a marked run.
 rust_library(

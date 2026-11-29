@@ -1464,19 +1464,6 @@ py_library(
     ],
 )
 
-# The junctions that a block states forward-biased, as its layout draws
-# them: their marker, and the guard ring that they ask for.
-py_library(
-    name = "latchup",
-    srcs = ["latchup.py"],
-    deps = [
-        ":cells",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/rows:placement",
-        "//ledare/pdk:pdk_py_pb2",
-    ],
-)
-
 # latchup_test's diagrams: its unringed rows, the inverter, the parents that
 # place it beside the marked NMOS, and the rings' case's doubly ringed NMOS,
 # drawn through the Rust stick pipeline (`stick_declarations`, `place_rows`,
@@ -1498,7 +1485,6 @@ py_test(
         ":cell_py_pb2",
         ":cells",
         ":errors",
-        ":latchup",
         ":placed_rows_testing",
         "//ledare:units",
         "//ledare:units_py_pb2",
@@ -1538,35 +1524,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
-    ],
-)
-
-# The substrate tie that a PDK asks for between a large fill-excluding
-# marker and a channel near it, as the DRC package's deck reads it.
-py_library(
-    name = "intervening_rows",
-    srcs = ["intervening_rows.py"],
-    deps = [
-        ":cells",
-        ":core_extension",
-        "//ledare/pdk:pdk_py_pb2",
-    ],
-)
-
-# Its reading on shapes made up for it, against gf180mcuD's figures. The
-# finishing tests on real placed rows live in
-# `//ledare/layout/draw:finishing_intervening_rows_test`.
-py_test(
-    name = "intervening_rows_test",
-    size = "small",
-    srcs = ["intervening_rows_test.py"],
-    deps = [
-        ":cells",
-        ":intervening_rows",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
     ],
 )
 

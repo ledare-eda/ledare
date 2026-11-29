@@ -1533,7 +1533,7 @@ fn fill_markers(tech: &Tech) -> BTreeSet<&str> {
 /// group, of a cell in one ([`Placed::fill`]), where its cell's stated
 /// areas cover it, the shapes of the PDK's first stated fill exclusion
 /// (`stated_fill_exclusions`, GF180MCU's PMNDMY), as
-/// `fill_exclusion.stated_areas` reads a placed block's; None for every
+/// the drawing's `stated_areas` reads a placed block's; None for every
 /// other shape. A group's statement draws the PDK's fill exclusions over the box of its
 /// members' stated areas wherever two of them stand nearer than the fill
 /// exclusion's space (`Layout._excluded_areas`): two markers that the
@@ -1706,7 +1706,7 @@ fn waiver_holds(tech: &Tech, left: &[&Placed], right: &[&Placed], dx: i64) -> Re
 /// `exclude_fill` group's cells among them, a cluster or a lone area
 /// joining another where its box stands nearer the other's than the fill
 /// exclusion's space, transitively, with its group, over which the group's
-/// statement draws the PDK's fill exclusion (`fill_exclusion.bridges`);
+/// statement draws the PDK's fill exclusion (`fill_exclusion::bridges`);
 /// none on a PDK without one.
 fn bridges(tech: &Tech, cells: &[&Placed]) -> Vec<(usize, Rect)> {
     let layout = &tech.pdk().layout;
@@ -1728,7 +1728,7 @@ fn bridges(tech: &Tech, cells: &[&Placed]) -> Vec<(usize, Rect)> {
         }
     }
     // A cluster, or a lone area, joins another where its box stands nearer
-    // the other's than the space, as `fill_exclusion.bridges` joins them.
+    // the other's than the space, as `fill_exclusion::bridges` joins them.
     let square = u128::from(space.unsigned_abs()).pow(2);
     let near = |a: &[Rect], b: &[Rect]| {
         let (x, y) = (

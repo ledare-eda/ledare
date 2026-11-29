@@ -172,6 +172,23 @@ class DescriptorTest(unittest.TestCase):
                             f"{sigma}*mm_{restored.parameter.lower()}",
                         )
 
+    def test_the_intervening_rows_markers_are_the_rules(self) -> None:
+        """gf180mcuD's descriptor asks for a row between RES_MK or NDMY and a
+        channel near it (DCF.8b and DCF.11b), at the rules' figures; sky130A's,
+        whose rules ask for no such row, names no marker. The drawing
+        program's `finish` holds a cell to the row where the descriptor names
+        a marker, and to nothing else."""
+        rows = pdk.load("gf180mcuD").descriptor.layout.intervening_rows
+        self.assertEqual(
+            [(m.layer, m.rule) for m in rows.markers],
+            [("res_mk", "DCF.8b"), ("ndmy", "DCF.11b")],
+        )
+        self.assertEqual(
+            (rows.marker_side_nm, rows.reach_nm, rows.gap_nm), (80000, 20000, 3000)
+        )
+        sky = pdk.load("sky130A").descriptor.layout.intervening_rows
+        self.assertEqual(list(sky.markers), [])
+
     def test_verification_files_exist(self) -> None:
         for name in _PDKS:
             loaded = pdk.load(name)

@@ -2443,7 +2443,7 @@ impl Reserving {
     /// `ring` nm wide at a block's edge (`fill_ring`): its box within that
     /// ring, of each such cell wider and taller than twice it, with its
     /// instance, as `finish` holds a parent's metal off a cell
-    /// (fill_exclusion.py's `over_reserved`), cell by cell, by what each
+    /// (`fill_exclusion::over_reserved`), cell by cell, by what each
     /// leaves open; a cell that leaves `layer` open, or is no wider or no
     /// taller, has no fill on it (`regions`).
     pub fn regions(&self, layer: &str, ring: i64) -> Vec<(&str, Rect)> {

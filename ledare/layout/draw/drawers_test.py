@@ -55,7 +55,6 @@ from ledare.layout.drawers import (
 )
 from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
-from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.procedural import script_fixtures as scripts
@@ -1565,11 +1564,14 @@ class CellsDrawnTest(unittest.TestCase):
         text = _with(_DAC, 'exclude_fill(arrays, why = "the arrays keep the fill out")')
         cell = _dac_drawn(text, libraries, block).cell
         rules = pdk_lib.load("gf180mcuD").descriptor.layout
+        # Each array's stated area, its first stated fill exclusion's shapes,
+        # where the parent places it.
         areas = [
-            a
+            i.transform.rect(shape.rect)
             for i in cell.instances
             if i.name in ("XP", "XN")
-            for a in fill_exclusion.stated_areas(i, rules)
+            for _, shape in i.cell.flat()
+            if shape.layer == rules.stated_fill_exclusions[0]
         ]
         self.assertEqual(len(areas), 2)
         span = Rect.bounding(areas)

@@ -2299,21 +2299,21 @@ passive rows' devices beside them), keep no space between two fill markers on
 one layer, the PDK's fill exclusion and its stated fill exclusions (gf180mcuD's
 NDMY and PMNDMY, sky130A's waffle drops), each within the areas that its cell
 states, the shapes of the PDK's first stated fill exclusion, as
-`fill_exclusion.stated_areas` reads a placed block's, side by side and one above
-the other (`instances::fill_tags`, `beside_cells`, `Cells::fills`): An
-`exclude_fill` draws the PDK's fill exclusions over the box of each cluster of a
-statement's members' stated areas, an area or a cluster joining another whose
-box stands nearer than the fill exclusion's space (layout_library.md, "A block
-states where the foundry's fill is kept out, ..."), so that two such markers
-nearer than the space have their areas nearer too, of one cluster, and the
-statement draws its box, which covers both. `finish` checks the fill exclusion's
-space on every shape of it that the cell and its blocks draw, merged, notches
-included, so that a break of DE.4 among them is refused before its DRC; a block
-drawn elsewhere, an external GDS, is left to DRC at sign-off
-(`fill_exclusion.crowded`; layout_library.md, "A block states where the
-foundry's fill is kept out, ..."). The placement waives the space only where it
-shows the layer keeps it, never nearer, though sometimes further than it need:
-side by side, a cell's markers keep the space from that box over the cells
+draw/finishing_checks.rs's `stated_areas` reads a placed block's, side by side
+and one above the other (`instances::fill_tags`, `beside_cells`,
+`Cells::fills`): An `exclude_fill` draws the PDK's fill exclusions over the box
+of each cluster of a statement's members' stated areas, an area or a cluster
+joining another whose box stands nearer than the fill exclusion's space
+(layout_library.md, "A block states where the foundry's fill is kept out, ..."),
+so that two such markers nearer than the space have their areas nearer too, of
+one cluster, and the statement draws its box, which covers both. `finish` checks
+the fill exclusion's space on every shape of it that the cell and its blocks
+draw, merged, notches included, so that a break of DE.4 among them is refused
+before its DRC; a block drawn elsewhere, an external GDS, is left to DRC at
+sign-off (`fill_exclusion::crowded`; layout_library.md, "A block states where
+the foundry's fill is kept out, ..."). The placement waives the space only where
+it shows the layer keeps it, never nearer, though sometimes further than it
+need: side by side, a cell's markers keep the space from that box over the cells
 before it (`instances::bridges`), but its group's own, and a cell of a group
 waives the space only where the box that its group then forms or grows, an area
 joining a cluster near its box as the statement joins it, stands the space from
@@ -4918,16 +4918,16 @@ within one of the row's pins on that layer; the separation proof holds it for
 every shape, ordered or not, and the order completion offers a shape's relations
 to the row's bound where the differences prove neither.** `finish` refuses a
 parent's metal over a block on a layer that the block fills (decisions.md, "A
-block carries its own fill, ..."; fill_exclusion.py's `over_reserved`), and
-before this the lowering kept a wire off a child's reserved metal only by a
-stated order: a row of cells' own track takes one ("A wire or a strap lands on a
-row of cells' pins ..."), and a column written outside a row's ends one too, but
-a column that `unordered` frees against the row had none, so the expansion
-refused it on such a layer (proposals/done/stick_column_places.md, step 1), as
-the lowering could have returned it over the cells, and a column that `over`
-fixes across their interior, where no drawn shape of a cell's contests it, it
-did return, for `finish` to refuse. The rule is `over_reserved`'s, read where
-the lowering can, cell by cell: the rows' placement gives each cell of a row of
+block carries its own fill, ..."; `fill_exclusion::over_reserved`), and before
+this the lowering kept a wire off a child's reserved metal only by a stated
+order: a row of cells' own track takes one ("A wire or a strap lands on a row of
+cells' pins ..."), and a column written outside a row's ends one too, but a
+column that `unordered` frees against the row had none, so the expansion refused
+it on such a layer (proposals/done/stick_column_places.md, step 1), as the
+lowering could have returned it over the cells, and a column that `over` fixes
+across their interior, where no drawn shape of a cell's contests it, it did
+return, for `finish` to refuse. The rule is `over_reserved`'s, read where the
+lowering can, cell by cell: the rows' placement gives each cell of a row of
 cells with the row's bound (placed.proto's `Object.cells`), its instance, its
 box and the layers that it doesn't leave open, as it gives the bound, the box of
 the cells, so the lowering still looks inside no cell. A cell's layers are its
@@ -4943,41 +4943,41 @@ cell's rail pin to the next crosses ("A wire or a strap on a cell's rail pin's
 own layer continues the rail from its ends, ..."). A subcell's cell gives an
 entry for each block that it places, at any depth, and none of its own box: its
 box is no block's, and the blocks inside it are what fill, as `finish` reads
-them over the cell assembled with the subcell (`_assembled`; fill_exclusion.py's
-`over_reserved` and `open_over_blocks`). The rows read them from the subcell's
-cell, whose own drawing flattened what it calls into it, each placement of it a
-block's at its own path, and give each its box where it stands, its placement
-composed with the subcell's, mirrored or turned as the row stands it, and the
-layers that the block's own cell doesn't leave open, its neighbour's and the
-subcell's own aside (`instances::Inner`, `native::instance_row`): so a route
-through the subcell's empty space beside its blocks, or over a block of it that
-leaves the layer open, stays open to the lowering, and one over a block's
-reserved interior is refused, naming the block, as over a block that the row
-places itself. The regions are `finish`'s, and the exemption the lowering's own,
-one of the row's pins, which is stricter ("Where the proof is stricter than
-`finish`", below). *Rejected:* an entry of the subcell's own box (it would
-reserve the room between its blocks, which `finish` leaves to the parent); the
-bound's layers for the blocks inside (a block that leaves a layer open would
-reserve it, as the subcell's `leave_open`, a claim to its placer, would be read
-for its blocks); reading the blocks' boxes in the lowering (the lowering looks
-inside no cell, and the rows read the cells already). A shape stands on a pin
-where the pin holds what of it stands over the region: within the pin on each
-side but where the pin reaches the region's edge, or past it (`proofs::on_pin`),
-so that a column standing on a pin that reaches the cell's edge goes on beyond
-it, a via's pad on the pin's layer stands within the pin as its window holds it,
-and a wire that continues a rail pin stands within it across, its start within
-its end. "Within the pad of a via that lands on one", the step's words, is that
-pad: its cut stands within it, on a layer that no fill reaches, and a via that
-rises from a pin through a filled layer stands its pad there over the cell,
-which `finish` refuses on sky130A, and no exemption covers. The proof
-(`proofs::reserved`, in `lacks`) takes each routing shape on such a layer and
-each region, and asks the differences, where the solve put the shape, to prove
-it either clear of the region, touching it at least, or on one of the row's pins
-on its layer (`proofs::over_cell`), the pins and regions fixed where the drawing
-request places the rows, as the proof holds the shapes drawn before the routing,
-and moved with the rows where the decide pass widened a gap
-(`row_places::moved_again`); else it lacks the shape and the bound,
-`By::Reserved`, an Unproven naming both and the cell's instance
+them over the cell assembled with the subcell (`_assembled`;
+`fill_exclusion::over_reserved` and `open_over_blocks`). The rows read them from
+the subcell's cell, whose own drawing flattened what it calls into it, each
+placement of it a block's at its own path, and give each its box where it
+stands, its placement composed with the subcell's, mirrored or turned as the row
+stands it, and the layers that the block's own cell doesn't leave open, its
+neighbour's and the subcell's own aside (`instances::Inner`,
+`native::instance_row`): so a route through the subcell's empty space beside its
+blocks, or over a block of it that leaves the layer open, stays open to the
+lowering, and one over a block's reserved interior is refused, naming the block,
+as over a block that the row places itself. The regions are `finish`'s, and the
+exemption the lowering's own, one of the row's pins, which is stricter ("Where
+the proof is stricter than `finish`", below). *Rejected:* an entry of the
+subcell's own box (it would reserve the room between its blocks, which `finish`
+leaves to the parent); the bound's layers for the blocks inside (a block that
+leaves a layer open would reserve it, as the subcell's `leave_open`, a claim to
+its placer, would be read for its blocks); reading the blocks' boxes in the
+lowering (the lowering looks inside no cell, and the rows read the cells
+already). A shape stands on a pin where the pin holds what of it stands over the
+region: within the pin on each side but where the pin reaches the region's edge,
+or past it (`proofs::on_pin`), so that a column standing on a pin that reaches
+the cell's edge goes on beyond it, a via's pad on the pin's layer stands within
+the pin as its window holds it, and a wire that continues a rail pin stands
+within it across, its start within its end. "Within the pad of a via that lands
+on one", the step's words, is that pad: its cut stands within it, on a layer
+that no fill reaches, and a via that rises from a pin through a filled layer
+stands its pad there over the cell, which `finish` refuses on sky130A, and no
+exemption covers. The proof (`proofs::reserved`, in `lacks`) takes each routing
+shape on such a layer and each region, and asks the differences, where the solve
+put the shape, to prove it either clear of the region, touching it at least, or
+on one of the row's pins on its layer (`proofs::over_cell`), the pins and
+regions fixed where the drawing request places the rows, as the proof holds the
+shapes drawn before the routing, and moved with the rows where the decide pass
+widened a gap (`row_places::moved_again`); else it lacks the shape and the
+bound, `By::Reserved`, an Unproven naming both and the cell's instance
 (`Unseparated.cell`). The drawing checks the same again on its final geometry,
 the cuts that it fills after the solve among it (assembly.rs's
 `declared_checked`). So the promise holds whatever the solve prefers ("The
@@ -7107,9 +7107,9 @@ and against the row's bound, above it from `above` and below it from `below`, on
 the track's layer where the bound stands for it, a layer that a cell of the row
 fills ("A row of cells places the schematic's instances ..."), so that the
 lowering keeps the track off the metal that a child reserves, over which
-`finish` refuses a parent's metal (fill_exclusion.py's `over_reserved`), at the
-side that the text writes: the lowering holds that exclusion for every wire too
-("A row of cells' cells hold the routing's metal off the layers that they fill,
+`finish` refuses a parent's metal (`fill_exclusion::over_reserved`), at the side
+that the text writes: the lowering holds that exclusion for every wire too ("A
+row of cells' cells hold the routing's metal off the layers that they fill,
 ..."), and refuses where it can't, but the side of a track that `above` or
 `below` places is the text's, which the order states. On a layer that every cell
 leaves open it takes none, as it passes over the row there and the cells' shapes
@@ -7166,8 +7166,8 @@ pins, columns on m2 from edge to edge, to its ground so, a via1 joining each
 column to the ground rail continued on m1 (proposals/done/stick_hierarchy.md,
 "The DAC comparator"). Over a cell, a parent's metal on a layer that the cell
 fills stands on the cell's own metal alone, which `finish` checks
-(fill_exclusion.py's `over_reserved`): the lowering holds a pin's window shrunk
-by the square of each segment's end at it, so the column's end, and the straight
+(`fill_exclusion::over_reserved`): the lowering holds a pin's window shrunk by
+the square of each segment's end at it, so the column's end, and the straight
 column across, stands within the pin, and a column wider than the pin is a
 conflict that names the pin's window and both widths; along it, the pin holds
 the column up to the edge where it reaches it, so the expansion refuses at the

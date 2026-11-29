@@ -1,16 +1,16 @@
 //! The foundry's fill kept out of a cell's MIM capacitors and of the areas
 //! that its block states fill-sensitive, and out of nothing else, which
-//! fill/fill_exclusion.py calls through ledare.layout._core for
-//! `Layout.finish` (proposals/done/layout_in_rust.md, step 3;
+//! the drawing program's `finish` runs (draw/finishing_checks.rs;
+//! proposals/done/layout_in_rust.md, step 3;
 //! decisions/layout_library.md, "A block states where the foundry's fill is
 //! kept out, ...").
 //!
-//! Each check is a function of plain data, which fill_exclusion.py reads
+//! Each check is a function of plain data, which its caller reads
 //! from its cell, its blocks and its PDK's rules: the cell's shapes, each
 //! block that it places as its name, its cell's name, its box, the layers
 //! that it leaves open and what of it the check reads, and each area that
 //! the block states as its statement's words and its rectangle. The words
-//! are fill_exclusion.py's, a rectangle as Python's `str` of a `Rect`
+//! are those fill_exclusion.py wrote, a rectangle as Python's `str` of a `Rect`
 //! writes it, lengths in um as Python's `/` and its formats "g" and ".3f"
 //! write them (`python_format`).
 
@@ -21,7 +21,7 @@ use geometry::{Rect, Transform};
 use python_format::{format_fixed, format_g, true_divide};
 
 /// An area that a block states fill-sensitive (`Layout.exclude_fill`): its
-/// statement's words, as Python's `str` of its `FillExclusion` writes
+/// statement's words, as Python's `str` of its `FillExclusion` wrote
 /// them, and its rectangle.
 #[derive(Clone, Copy, Debug)]
 pub struct Area<'a> {
@@ -143,8 +143,8 @@ type Check<'a> = (&'a str, &'a [(String, Rect)], &'a str);
 /// MIM capacitors' bottom `plates` and the `areas` that its block states: a
 /// bottom plate that the first doesn't cover, or a stated area that one of
 /// them doesn't; and a shape of one beyond what it is to cover. A layer
-/// that the PDK doesn't have, "", holds nothing (fill_exclusion.py's
-/// `unexcluded`).
+/// that the PDK doesn't have, "", holds nothing (as fill_exclusion.py's
+/// `unexcluded` did).
 pub fn unexcluded(
     shapes: &[(&str, Rect)],
     fill_exclusion: &str,
@@ -208,7 +208,7 @@ pub fn unexcluded(
 /// beyond the ring at its edge that its fill keeps clear, `edges` nm wide
 /// by layer, and beyond its own shapes and pins on that layer; and each two
 /// blocks whose boxes overlap, of which either has fill of its own
-/// (fill_exclusion.py's `over_reserved`). `edges` are a dict's items, a
+/// (as fill_exclusion.py's `over_reserved` did). `edges` are a dict's items, a
 /// layer once each. A ring is a width, which a PDK gives of 0 or more; one
 /// less than 0 grows the box, as Python's `Rect.grown` did, which refused
 /// one past 64 bits (`Overflow`).
@@ -295,7 +295,7 @@ pub fn over_reserved(
 
 /// Each layer that the PDK fills, of `filled`, that a cell leaves open, of
 /// `opened`, while a block among `placed` fills it, by the layers' names
-/// and then the blocks' order (fill_exclusion.py's `open_over_blocks`).
+/// and then the blocks' order (as fill_exclusion.py's `open_over_blocks` did).
 pub fn open_over_blocks(opened: &[&str], placed: &[Block<'_>], filled: &[&str]) -> Vec<String> {
     let mut layers: Vec<&str> = opened
         .iter()
@@ -360,7 +360,7 @@ pub const EXACT_SPACE: i64 = 1 << 26;
 /// `areas`: the box of each cluster of more than one of them, an area or a
 /// cluster joining another where its box stands nearer the other's than
 /// `space`, transitively, the first such pair in the clusters' order each
-/// time (fill_exclusion.py's `bridges`). Refused, in words, where two areas
+/// time (as fill_exclusion.py's `bridges` did). Refused, in words, where two areas
 /// are compared at a space of `EXACT_SPACE` or more, which no PDK's is,
 /// rather than answered otherwise than glibc's `pow` answered.
 pub fn bridges(areas: &[Rect], space: i64) -> Result<Vec<Rect>, String> {
@@ -403,7 +403,7 @@ pub fn bridges(areas: &[Rect], space: i64) -> Result<Vec<Rect>, String> {
 /// cover, and the merged layer meeting itself corner to corner under it,
 /// each naming the statement whose box is one of the two, or the instances
 /// whose markers they are, each problem once, in the order found. Nothing
-/// where `layer` is "" or `space` 0 (fill_exclusion.py's `crowded`). The
+/// where `layer` is "" or `space` 0 (as fill_exclusion.py's `crowded` did). The
 /// corners are the decks' space check as the crate `cornered` computes it,
 /// whose arguments are the caller's to read as KLayout, which the decks
 /// run, reads them: a side within 32 bits, and `space` as KLayout's
@@ -501,7 +501,7 @@ pub fn crowded(
 /// and the strips between them and its box's edge, or across a strip
 /// deeper, from the edge toward the area, than the least of the rings,
 /// `rings` nm by layer, that its fill keeps inside its box on the layers
-/// that it doesn't leave open (fill_exclusion.py's `reaching_fill`).
+/// that it doesn't leave open (as fill_exclusion.py's `reaching_fill` did).
 /// `rings` are a dict's items, a layer once each.
 pub fn reaching_fill(
     areas: &[Area<'_>],

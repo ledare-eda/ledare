@@ -1,4 +1,4 @@
-//! fill_exclusion.py's checks' words, each the old Python's on the same
+//! The checks' words, each what fill_exclusion.py gave on the same
 //! inputs before its port (on gf180mcuD's layers, ndmy and pmndmy, ndmy's
 //! space 20 um, and sky130A's, which has no ndmy); fill_exclusion_test.py
 //! tests the checks through `Layout.finish` on drawn cells.
@@ -90,7 +90,7 @@ const C2_PLATE: Rect = Rect {
 /// as `Layout`'s own `capacitor`, since deleted, drew them: C1, a MIM
 /// capacitor 6 um square, at the origin, mirrored about x, which no row
 /// states, and turned by each quarter, and C2 upright; at each turn, C1's
-/// bottom plate, as `bottom_plates` found it, the NDMY that it drew over the
+/// bottom plate, as `bottom_plates` found it then, the NDMY that it drew over the
 /// plate, the same rectangle, and where a drawing that mirrored the plate
 /// but not its NDMY would have drawn that, the regression that the Python
 /// test's mirrored case guarded: (rotation, plate, NDMY unmirrored). Each
@@ -527,5 +527,454 @@ fn an_area_reaching_past_a_blocks_strips_into_its_fill_is_found() {
     assert_eq!(
         reaching_fill(&areas, &placed, &[("m1", 4000), ("m2", 6000)]),
         expected
+    );
+}
+
+// fill_exclusion_test.py's cases of the checks alone, ported with their
+// figures: gf180mcuD's rings of its fill, the diffusion's 4 um, the poly's
+// 29.7 um and the metals' 6 um, and NDMY's space, 20 um.
+
+/// The rings of gf180mcuD's fill, by layer.
+const RINGS: [(&str, i64); 7] = [
+    ("diff", 4000),
+    ("poly", 29700),
+    ("m1", 6000),
+    ("m2", 6000),
+    ("m3", 6000),
+    ("m4", 6000),
+    ("m5", 6000),
+];
+
+const WHY: &str = r#"exclude_fill("C1", why='its parasitics would change')"#;
+
+#[test]
+fn a_notch_within_one_piece_under_the_space_is_found_and_at_it_isnt() {
+    // The deck fixture's U (drc/gf180mcuD/deck_fixtures.py, "notch"): three
+    // rectangles merged into one, its mouth 19.995 um, under DE.4's 20, which
+    // the deck refuses; at 20 um, none.
+    let um = 1000;
+    for (mouth, refused) in [(19_995, true), (20_000, false)] {
+        let u = [
+            r(0, 0, 2 * um + mouth, um),
+            r(0, um, um, 5 * um),
+            r(um + mouth, um, 2 * um + mouth, 5 * um),
+        ];
+        let shapes: Vec<Flat<'_>> = u
+            .iter()
+            .map(|&rect| Flat {
+                path: "X1",
+                layer: "ndmy",
+                rect,
+            })
+            .collect();
+        let found = crowded(&shapes, &[], "ndmy", 20_000, 20_000);
+        if refused {
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(
+                found[0].contains("face each other 19.995 um apart"),
+                "{found:?}"
+            );
+        } else {
+            assert_eq!(found, Vec::<String>::new());
+        }
+    }
+}
+
+#[test]
+fn a_lone_area_near_a_clusters_box_joins_it() {
+    // Two areas 5 um apart, their box from 0 to 15 um, and a third 19 um
+    // above the box but 20.6 um from each area, corner to corner: near the
+    // box, it joins, and one box spans the three.
+    let um = 1000;
+    let areas = [
+        r(0, 0, 5 * um, 5 * um),
+        r(10 * um, 0, 15 * um, 5 * um),
+        r(5 * um + 500, 24 * um, 9 * um + 500, 28 * um),
+    ];
+    assert_eq!(
+        bridges(&areas, 20 * um),
+        Ok(vec![r(0, 0, 15 * um, 28 * um)])
+    );
+}
+
+#[test]
+fn an_area_that_both_layers_cover_whole_or_in_pieces_is_covered() {
+    // A capacitor's bottom plate and a stated area over it: uncovered, each
+    // layer's problem; covered by each layer, none, and so by pieces that
+    // together cover it.
+    let top = ("capm", r(0, 0, 6000, 6000));
+    let bottom = ("m4", r(-600, -600, 6600, 6600));
+    let area = r(-1000, -1000, 7000, 7000);
+    let areas = [Area {
+        statement: WHY,
+        rect: area,
+    }];
+    let plates = [bottom.1];
+    let found = unexcluded(&[top, bottom], "ndmy", &["pmndmy"], &plates, &areas);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(
+        found.iter().all(|p| p.contains("doesn't cover")),
+        "{found:?}"
+    );
+    let covering = [top, bottom, ("ndmy", area), ("pmndmy", area)];
+    assert_eq!(
+        unexcluded(&covering, "ndmy", &["pmndmy"], &plates, &areas),
+        Vec::<String>::new()
+    );
+    let halves = [
+        top,
+        bottom,
+        ("ndmy", r(-1000, -1000, 3000, 7000)),
+        ("ndmy", r(3000, -1000, 7000, 7000)),
+        ("pmndmy", area),
+    ];
+    assert_eq!(
+        unexcluded(&halves, "ndmy", &["pmndmy"], &plates, &areas),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_pdk_without_the_layers_holds_nothing() {
+    let areas = [Area {
+        statement: WHY,
+        rect: r(0, 0, 50, 50),
+    }];
+    assert_eq!(
+        unexcluded(&[("m1", r(0, 0, 100, 100))], "", &[], &[], &areas),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_merged_areas_strip_is_held_to_the_least_ring() {
+    // A parent's area that merges another's area, 1 um left of X1's box,
+    // with X1's own, 20 um wide and 3 um tall, `depth` inside its left
+    // edge: 3 um deep, within the least ring, 4 um, of the diffusion's fill;
+    // 16 um deep, though only 3 um tall, where the block's fill may stand.
+    let found = |depth: i64| {
+        let stated = [r(10_000 + depth, 8000, 30_000 + depth, 11_000)];
+        let placed = [Reaching {
+            block: Block {
+                name: "X1",
+                cell: "stated",
+                opened: &[],
+            },
+            bbox: r(10_000, 0, 50_000, 20_000),
+            stated: &stated,
+        }];
+        let areas = [Area {
+            statement: r#"exclude_fill("X0", "X1", why='its parasitics would change')"#,
+            rect: r(9000, 8000, 30_000 + depth, 11_000),
+        }];
+        reaching_fill(&areas, &placed, &RINGS)
+    };
+    assert_eq!(found(3000), Vec::<String>::new());
+    let deep = found(16_000);
+    assert_eq!(deep.len(), 1, "{deep:?}");
+    assert!(
+        deep[0].contains("reaches into X1 (stated) where its own fill"),
+        "{deep:?}"
+    );
+}
+
+/// `over_reserved` of one block X1, `child` of fill_exclusion_test.py, 30
+/// um square of m3 with an m1 pin at its left edge, placed at (10, 0) um,
+/// leaving `opened` open, and the parent's `shape` over it.
+fn over_child(opened: &'static [&'static str], shape: (&'static str, Rect)) -> Vec<String> {
+    let flat = [
+        ("m3", r(0, 0, 30_000, 30_000)),
+        ("m1", r(0, 14_000, 3000, 16_000)),
+    ];
+    let pins = [("m1", r(10_000, 14_000, 13_000, 16_000))];
+    let placed = [Reserving {
+        block: Block {
+            name: "X1",
+            cell: "child",
+            opened,
+        },
+        bbox: r(10_000, 0, 40_000, 30_000),
+        transform: t(10_000, 0, 0, false),
+        shapes: &flat,
+        pins: &pins,
+    }];
+    let shapes = [Shape {
+        layer: shape.0,
+        rect: shape.1,
+        relaxed_strip: false,
+    }];
+    over_reserved(&shapes, &placed, &RINGS).expect("no overflow")
+}
+
+#[test]
+fn a_shape_where_the_blocks_fill_isnt_is_taken() {
+    // Over a filled layer, beyond the ring: found.
+    let found = over_child(&[], ("m2", r(15_000, 10_000, 35_000, 11_000)));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0]
+            .starts_with("m2 at (15, 10)-(35, 11) um is over X1 (child), whose own fill is on m2"),
+        "{found:?}"
+    );
+    // On a layer that it leaves open; within its fill's ring, 6 um on the
+    // metals; over its own shapes and pins; beside it; and on a layer that
+    // the PDK doesn't fill.
+    for (opened, shape) in [
+        (&["m2"][..], ("m2", r(15_000, 10_000, 35_000, 11_000))),
+        (&[][..], ("m2", r(10_000, 10_000, 15_900, 11_000))),
+        (&[][..], ("m3", r(15_000, 10_000, 35_000, 11_000))),
+        (&[][..], ("m1", r(10_000, 14_000, 13_000, 16_000))),
+        (&[][..], ("m2", r(0, 10_000, 10_000, 11_000))),
+        (&[][..], ("via1", r(15_000, 10_000, 16_000, 11_000))),
+    ] {
+        assert_eq!(over_child(opened, shape), Vec::<String>::new(), "{shape:?}");
+    }
+}
+
+#[test]
+fn an_open_layer_over_three_levels() {
+    // A wrapper that leaves m2 open over a leaf block that fills m2 is found,
+    // which would hide the leaf's fill from a grandparent's m2 over the
+    // wrapper; where the leaf leaves m2 open too, the wrapper passes, and so
+    // does the grandparent's m2 over both. A layer that the PDK doesn't fill
+    // asks nothing of the leaf.
+    let filled: Vec<&str> = RINGS.iter().map(|(layer, _)| *layer).collect();
+    let leaf = |opened: &'static [&'static str]| Block {
+        name: "X1",
+        cell: "child",
+        opened,
+    };
+    let found = open_over_blocks(&["m2"], &[leaf(&[])], &filled);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("it leaves m2 open, but X1 (child) has its own fill on m2"),
+        "{found:?}"
+    );
+    assert_eq!(
+        open_over_blocks(&["m2"], &[leaf(&["m2"])], &filled),
+        Vec::<String>::new()
+    );
+    // The grandparent's m2 over the wrapper, which leaves m2 open.
+    let flat = [("m3", r(0, 0, 30_000, 30_000))];
+    let placed = [Reserving {
+        block: Block {
+            name: "X1",
+            cell: "wrapper",
+            opened: &["m2"],
+        },
+        bbox: r(10_000, 0, 40_000, 30_000),
+        transform: t(10_000, 0, 0, false),
+        shapes: &flat,
+        pins: &[],
+    }];
+    let over = [Shape {
+        layer: "m2",
+        rect: r(15_000, 10_000, 35_000, 11_000),
+        relaxed_strip: false,
+    }];
+    assert_eq!(over_reserved(&over, &placed, &RINGS), Ok(Vec::new()));
+    assert_eq!(
+        open_over_blocks(&["m2"], &[leaf(&[])], &["m3"]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_statement_draws_over_each_cluster_of_its_areas_and_its_box_keeps_the_space() {
+    // Sol's case: three blocks' areas, each 5 um square under its own NDMY,
+    // at x = 0 to 5, 10 to 15 and 75 to 80 um on one baseline, and another
+    // block's NDMY in no statement, X4, 5 um above them.
+    let um = 1000;
+    let space = 20 * um;
+    let areas = [
+        r(0, 0, 5 * um, 5 * um),
+        r(10 * um, 0, 15 * um, 5 * um),
+        r(75 * um, 0, 80 * um, 5 * um),
+    ];
+    let statement = r#"exclude_fill("X1", "X2", "X3", why='its parasitics would change')"#;
+    let drawn = |other: Rect, boxes: &[Rect]| -> Vec<Flat<'static>> {
+        let mut found: Vec<Flat<'static>> = ["X1", "X2", "X3"]
+            .iter()
+            .zip(areas)
+            .map(|(&path, rect)| Flat {
+                path,
+                layer: "ndmy",
+                rect,
+            })
+            .collect();
+        found.push(Flat {
+            path: "X4",
+            layer: "ndmy",
+            rect: other,
+        });
+        found.extend(boxes.iter().map(|&rect| Flat {
+            path: "",
+            layer: "ndmy",
+            rect,
+        }));
+        found
+    };
+    let stated = |boxes: &[Rect]| -> Vec<Area<'static>> {
+        boxes.iter().map(|&rect| Area { statement, rect }).collect()
+    };
+    // Over the first two, 5 um apart, not the third, 60 um on.
+    let bridged = bridges(&areas, space).expect("under the bound");
+    assert_eq!(bridged, [r(0, 0, 15 * um, 5 * um)]);
+    let far = r(40 * um, 10 * um, 45 * um, 15 * um);
+    assert_eq!(
+        crowded(
+            &drawn(far, &bridged),
+            &stated(&bridged),
+            "ndmy",
+            space,
+            space
+        ),
+        Vec::<String>::new()
+    );
+    // One box over all three, as a statement drew it, stands 5 um under X4's
+    // NDMY, which clears every block's own: the check finds it.
+    let whole = [r(0, 0, 80 * um, 5 * um)];
+    let found = crowded(&drawn(far, &whole), &stated(&whole), "ndmy", space, space);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains(&format!(
+        "the ndmy that {statement} draws over its members'"
+    )));
+    assert!(
+        found[0].contains("ndmy at (40, 10)-(45, 15) um of X4"),
+        "{found:?}"
+    );
+    assert!(found[0].contains("face each other 5 um apart"), "{found:?}");
+    // X4 5 um right of the first two's box and 5 um above it, under the
+    // space from the box: the check names the statement, each edge pair
+    // under the space corner to corner, at 7.071 um the nearest.
+    let near = r(20 * um, 10 * um, 25 * um, 15 * um);
+    let found = crowded(
+        &drawn(near, &bridged),
+        &stated(&bridged),
+        "ndmy",
+        space,
+        space,
+    );
+    assert!(!found.is_empty());
+    for problem in &found {
+        assert!(problem.contains(&format!(
+            "the ndmy that {statement} draws over its members'"
+        )));
+        assert!(
+            problem.contains("ndmy at (20, 10)-(25, 15) um of X4"),
+            "{problem}"
+        );
+    }
+    assert!(
+        found[0].contains("meet corner to corner 7.071 um apart"),
+        "{found:?}"
+    );
+    // Two clusters, the middle areas 19 um apart, under the space, which so
+    // join them: one box over all four.
+    let apart = [
+        r(0, 0, 5 * um, 30 * um),
+        r(10 * um, 0, 15 * um, 5 * um),
+        r(34 * um, 0, 39 * um, 5 * um),
+        r(44 * um, 0, 49 * um, 30 * um),
+    ];
+    assert_eq!(bridges(&apart, space), Ok(vec![r(0, 0, 49 * um, 30 * um)]));
+}
+
+#[test]
+fn a_bottom_plates_own_diffusion_exclusion_needs_no_statement_and_the_other_does() {
+    // fill_exclusion_test.py's case: with no statement, the bottom plate may
+    // carry the diffusion fill's exclusion, NDMY, at its rectangle; PMNDMY
+    // there too is refused, once.
+    let top = ("capm", r(0, 0, 6000, 6000));
+    let bottom = ("m4", r(-600, -600, 6600, 6600));
+    let plates = [bottom.1];
+    assert_eq!(
+        unexcluded(
+            &[top, bottom, ("ndmy", bottom.1)],
+            "ndmy",
+            &["pmndmy"],
+            &plates,
+            &[]
+        ),
+        Vec::<String>::new()
+    );
+    let found = unexcluded(
+        &[top, bottom, ("ndmy", bottom.1), ("pmndmy", bottom.1)],
+        "ndmy",
+        &["pmndmy"],
+        &plates,
+        &[],
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("pmndmy at (-0.6, -0.6)-(6.6, 6.6) um"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn two_blocks_each_with_its_fill_that_overlap_are_found() {
+    // fill_exclusion_test.py's `test_overlapping_blocks`: X1 and X2, each
+    // `child`, a block 30 um square of m3 with an m1 pin at its left edge,
+    // the second 29 um right of the first, so that they overlap.
+    let flat = [
+        ("m3", r(0, 0, 30_000, 30_000)),
+        ("m1", r(0, 14_000, 3000, 16_000)),
+    ];
+    let child = |name: &'static str, x: i64, pins: &'static [(&'static str, Rect)]| Reserving {
+        block: Block {
+            name,
+            cell: "child",
+            opened: &[],
+        },
+        bbox: r(x, 0, x + 30_000, 30_000),
+        transform: t(x, 0, 0, false),
+        shapes: &flat,
+        pins,
+    };
+    const PINS_1: [(&str, Rect); 1] = [(
+        "m1",
+        Rect {
+            x0: 0,
+            y0: 14_000,
+            x1: 3000,
+            y1: 16_000,
+        },
+    )];
+    const PINS_2: [(&str, Rect); 1] = [(
+        "m1",
+        Rect {
+            x0: 29_000,
+            y0: 14_000,
+            x1: 32_000,
+            y1: 16_000,
+        },
+    )];
+    let placed = [child("X1", 0, &PINS_1), child("X2", 29_000, &PINS_2)];
+    assert_eq!(
+        over_reserved(&[], &placed, &RINGS),
+        Ok(vec![
+            "X1 (child) and X2 (child) overlap, each with its own fill".to_owned()
+        ])
+    );
+}
+
+#[test]
+fn a_block_that_draws_nothing_and_fills_a_layer_left_open_is_found() {
+    // fill_exclusion_test.py's `EmptyBlockTest.test_open_over_blocks`: a
+    // block that draws nothing, X1 (empty), its parent leaving m1 open, on
+    // a PDK that fills m1 and m2: found, in its words.
+    let empty = [Block {
+        name: "X1",
+        cell: "empty",
+        opened: &[],
+    }];
+    assert_eq!(
+        open_over_blocks(&["m1"], &empty, &["m1", "m2"]),
+        vec![
+            "it leaves m1 open, but X1 (empty) has its own fill on m1, which what places this \
+             cell could route over: leave it open in X1 too (Layout.leave_open), or not here"
+                .to_owned()
+        ]
     );
 }

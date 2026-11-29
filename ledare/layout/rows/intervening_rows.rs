@@ -6,7 +6,7 @@
 //! substrate tie) between" the marker "and the transistor channel active
 //! if" the marker's "both side (x and y) dimensions are greater than" 80
 //! um (`LayoutRules.intervening_rows`, `InterveningRows` in
-//! ledare/pdk/pdk.proto). intervening_rows.py calls it through `_core`.
+//! ledare/pdk/pdk.proto). The drawing program's `finish` runs it.
 //!
 //! `unprotected` holds a finished cell to the rule as the DRC package's own
 //! deck reads it (drc/gf180mcuD/sections/dummy_rows.drc), flat, whoever drew
@@ -43,7 +43,7 @@
 //! row leaves `intervening_rows` unset, and the check holds nothing.
 //!
 //! Exactness: every collection is read and written in the order that
-//! intervening_rows.py read and wrote it, its sorts stable as Python's are;
+//! intervening_rows.py once read and wrote it, its sorts stable as Python's are;
 //! a midpoint of a boundary's grid is a float of Python's `/`, compared
 //! with a rectangle's ints exactly, as Python compares an int with a float;
 //! a separation is a float of the portable `hypot` (`//ledare:portable_hypot_rust`,

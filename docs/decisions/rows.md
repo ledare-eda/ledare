@@ -476,20 +476,20 @@ it within DCF.1a's 20 um, where the foundry's fill would draw no row, and lets
 the row's pieces stand DCF.2a's 3 um apart
 (drc/gf180mcuD/sections/dummy_rows.drc). The descriptor gives the markers, their
 rules and the figures (`LayoutRules.intervening_rows`; sky130A, whose rules ask
-for no such row, none), and `intervening_rows.unprotected` reads them from the
-finished cell, flat, as the deck does: whoever drew the marker (a capacitor's
-bottom plate, a stated fill-excluded area, a resistor's body, a child), the
-channel (a row's, a dummy's, whose channel the deck reads as any other's) or the
-tie (a tap row, a resistor row's tap, a butted tap, and a guard ring of
-substrate taps, G6's `ring`, whose tap between them is one). A tie inside the
-marker isn't between them, so a stated area's tap rows must stand outside it.
-The reading is the deck's where a simpler one differs: shapes merged as KLayout
-merges them, those that touch at a corner alone joined, which Ledare's
-connectivity doesn't join; a channel selected by the deck's `separation`,
-parallel edges facing each other, by their Euclidean distance, so that a
-diffusion wholly inside the marker, as a child's under a stated exclusion over
-it, needs none; and the corridor's corners sorted as `RBA::Box` sorts them, so
-that a channel inside a concave marker's box has its corridor all the same.
+for no such row, none), and the crate `intervening_rows`' `unprotected` reads
+them from the finished cell, flat, as the deck does: whoever drew the marker (a
+capacitor's bottom plate, a stated fill-excluded area, a resistor's body, a
+child), the channel (a row's, a dummy's, whose channel the deck reads as any
+other's) or the tie (a tap row, a resistor row's tap, a butted tap, and a guard
+ring of substrate taps, G6's `ring`, whose tap between them is one). A tie
+inside the marker isn't between them, so a stated area's tap rows must stand
+outside it. The reading is the deck's where a simpler one differs: shapes merged
+as KLayout merges them, those that touch at a corner alone joined, which
+Ledare's connectivity doesn't join; a channel selected by the deck's
+`separation`, parallel edges facing each other, by their Euclidean distance, so
+that a diffusion wholly inside the marker, as a child's under a stated exclusion
+over it, needs none; and the corridor's corners sorted as `RBA::Box` sorts them,
+so that a channel inside a concave marker's box has its corridor all the same.
 Fixtures compare `finish` with DRC on each kind of tie (a ring's column beside
 the marker, a resistor row's tap, a row's butted taps, which cross no corridor)
 and on such a child. Where none crosses the space between them, `finish` refuses
@@ -699,18 +699,20 @@ draws the marker and refuses a stated device outside a ring (G7 of
 proposals/done/pdk_rules.md).** GF180MCU's 14.3 and its IO.0 (b) mark a
 forward-biased diffusion by Latchup_MK at zero overlap of its COMP, and IO.1
 (a1) and IO.3 (a1) surround it by its region's own taps (schematics.md, "A block
-states the junctions that its circuit may forward-bias, ...").
-ledare/layout/latchup.py marks every diffusion shape that joins a run holding a
-stated device's channels, so that the markers' union is the COMP polygon, which
-a mirrored row's shared run makes its image's too, and holds the device's row to
-a ring (`ring`). The descriptor names the layer (`LayoutRules.latchup_mark`,
-gf180mcuD's 137/5); sky130A has none, and the ring still goes around a stated
-row. Where the PDK gives a second ring's figures, the ring must stand in a
-second ring of the other region's taps (IO.1 a2, IO.3 a2; "A ring may surround
-one ring of the other region's taps, ...", below). The stick cases' marked NMOS
-and PMOS rings pass DRC and LVS on sky130A, and on gf180mcuD in their second
-rings, the marker exactly their runs; latchup_test holds a mirrored row's run
-whole, and checks that `finish` refuses a stated device without a ring on both
+states the junctions that its circuit may forward-bias, ..."). The crate
+`latchup` (finish/latchup.rs) marks every diffusion shape that joins a run
+holding a stated device's channels, so that the markers' union is the COMP
+polygon, which a mirrored row's shared run makes its image's too, and holds the
+device's row to a ring (`ring`). The descriptor names the layer
+(`LayoutRules.latchup_mark`, gf180mcuD's 137/5); sky130A has none, and the ring
+still goes around a stated row. Where the PDK gives a second ring's figures, the
+ring must stand in a second ring of the other region's taps (IO.1 a2, IO.3 a2;
+"A ring may surround one ring of the other region's taps, ...", below). The
+stick cases' marked NMOS and PMOS rings pass DRC and LVS on sky130A, and on
+gf180mcuD in their second rings, the marker exactly their runs; the crate's
+recordings of latchup_test's placements (finish/latchup_tests.rs,
+`marks_{gf180mcuD,sky130A}_M1`) hold a mirrored row's run whole, and
+latchup_test checks that `finish` refuses a stated device without a ring on both
 PDKs. *Rejected:* a marker over the junction's own region alone (the marker is
 to coincide with the COMP polygon, IO.0 b's zero overlap); marking by the
 simulations (rows draw by statements); a ring drawn by the marker (a ring is the

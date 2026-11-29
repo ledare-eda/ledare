@@ -1,4 +1,4 @@
-//! latchup.py's checks on latchup_test.py's placements and a few more, on
+//! The checks on latchup_test.py's placements as they were then, and a few more, on
 //! gf180mcuD's and sky130A's rows, each answer what the Python gave on the
 //! same shapes, MOSFETs and rows before its port: the marks of a stated
 //! device's mirrored run, of none, and of runs whose diffusion ties at its
@@ -183,7 +183,8 @@ fn a_float_is_at_most_an_int_as_python_compares_them() {
 
 #[test]
 fn a_ring_whose_tap_row_no_row_names_is_the_pythons_key_error() {
-    // A ring whose tap row no row names: the Python's KeyError of it.
+    // A ring whose tap row no row names, latchup_test.py's `nowhere`: the
+    // Python's KeyError of it.
     let figures = SecondRing::default();
     let stated = vec!["M1".to_owned()];
     let native = Native {
@@ -204,7 +205,7 @@ fn a_ring_whose_tap_row_no_row_names_is_the_pythons_key_error() {
             Ring {
                 name: "second".to_owned(),
                 net: "vdd".to_owned(),
-                taps: vec!["otop".to_owned(), "obot".to_owned()],
+                taps: vec!["nowhere".to_owned(), "obot".to_owned()],
                 rows: vec!["row".to_owned()],
                 columns: vec![
                     Rect::new(-300, 0, -200, 1000),
@@ -215,7 +216,7 @@ fn a_ring_whose_tap_row_no_row_names_is_the_pythons_key_error() {
         ],
     };
     let found = second_rings(&[], Some(&native), &[], &stated, &figures);
-    assert_eq!(found, Err(Refusal::NoRow("otop".to_owned())));
+    assert_eq!(found, Err(Refusal::NoRow("nowhere".to_owned())));
 }
 
 const SHAPES_0: &[Drawn] = &[

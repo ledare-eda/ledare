@@ -202,7 +202,7 @@ impl Finishing<'_, '_> {
     }
 
     /// Every channel near a large marker without a row between them
-    /// (`intervening_rows.unprotected`), on the cell's flat shapes.
+    /// (`intervening_rows::unprotected`), on the cell's flat shapes.
     fn intervening(&self) -> Result<Vec<String>, Stop> {
         let flat = self.flat()?;
         let rules = self.rules();

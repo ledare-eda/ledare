@@ -410,7 +410,7 @@ rules {
       answer: "Has: NDMY over every MIM\'s bottom plate, a unit\'s too, for DCF.1a (passives.py), and NDMY and PMNDMY over each stated area, its members\' bounding box as drawn (layout.py)"
     }
     check {
-      answer: "Has: `Layout.finish` (ledare/layout/fill/fill_exclusion.py): NDMY covers every MIM\'s bottom plate and each stated area, PMNDMY each stated area, and neither anything else"
+      answer: "Has: `Layout.finish` (ledare/layout/finish/fill_exclusion.rs): NDMY covers every MIM\'s bottom plate and each stated area, PMNDMY each stated area, and neither anything else"
       refs { ledger_key: "39_Dummy_layers_104.csv:2:DE.1" }
     }
     outcome {
@@ -1850,8 +1850,8 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: a tap row of the substrate\'s net between the marker and the channel, which a block states, `tap(\"vss\")`, and `Layout.finish` holds every channel within DCF.1a\'s 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; intervening_rows.py, gf180mcuD.txtpb)"
-      refs { file: "ledare/layout/intervening_rows.py" }
+      answer: "Has: a tap row of the substrate\'s net between the marker and the channel, which a block states, `tap(\"vss\")`, and `Layout.finish` holds every channel within DCF.1a\'s 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; rows/intervening_rows.rs, gf180mcuD.txtpb)"
+      refs { file: "ledare/layout/rows/intervening_rows.rs" }
     }
     check {
       answer: "Has: the package\'s own deck checks each channel within DCF.1a\'s 20 µm fill reach of such a marker for a row between them, which may have DCF.2a\'s 3 µm gaps"
@@ -1870,8 +1870,8 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: a tap row of the substrate\'s net between the marker and the channel, which a block states, `tap(\"vss\")`, and `Layout.finish` holds every channel within DCF.1a\'s 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; intervening_rows.py, gf180mcuD.txtpb)"
-      refs { file: "ledare/layout/intervening_rows.py" }
+      answer: "Has: a tap row of the substrate\'s net between the marker and the channel, which a block states, `tap(\"vss\")`, and `Layout.finish` holds every channel within DCF.1a\'s 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; rows/intervening_rows.rs, gf180mcuD.txtpb)"
+      refs { file: "ledare/layout/rows/intervening_rows.rs" }
     }
     check {
       answer: "Has: the package\'s own deck checks each channel within DCF.1a\'s 20 µm fill reach of such a marker for a row between them, which may have DCF.2a\'s 3 µm gaps"
@@ -2548,7 +2548,7 @@ rules {
       answer: "Has: (a1) a ring of the substrate\'s taps around the stated NMOS\'s row, `ring(...)` (G6); (a2) a second ring of an n-well\'s taps around it, an annulus of n-well, `ring(tap(...), *ring(...), tap(...), name=...)` (G7); (b) tap rows on both sides of a PMOS row near it where its fingers are wide, which the block states. The exclusion, an NMOS whose full width is butted to a tap: not taken, as `finish` rings every stated device"
     }
     check {
-      answer: "Has: `Layout.finish` requires a stated NMOS\'s ring in a second ring, each row\'s, its space from the marked diffusion at most 15 µm, and, on the assembled cell, the furthest point of PCOMP in an n-well within 15 µm of a marked NCOMP at most 2 µm from the n-well\'s taps\' contacts, as LU.4\'s tap distance is measured (latchup.py, G7); `well_bias` the second ring\'s net, a SUPPLY port\'s, through its parents"
+      answer: "Has: `Layout.finish` requires a stated NMOS\'s ring in a second ring, each row\'s, its space from the marked diffusion at most 15 µm, and, on the assembled cell, the furthest point of PCOMP in an n-well within 15 µm of a marked NCOMP at most 2 µm from the n-well\'s taps\' contacts, as LU.4\'s tap distance is measured (finish/latchup.rs, G7); `well_bias` the second ring\'s net, a SUPPLY port\'s, through its parents"
       refs { check: "Layout.finish" }
       refs { check: "well_bias" }
     }
@@ -2566,7 +2566,7 @@ rules {
       answer: "Has: the rows draw a second ring at least the descriptor\'s 2 µm wide, as many rows of contacts in it as fit (`LayoutRules.second_ring`, `tap(..., width=...)`, G7)"
     }
     check {
-      answer: "Has: `Layout.finish` holds each side of the second ring to 2 µm and its contacts to more than 5 % of its tap\'s area (latchup.py, G7)"
+      answer: "Has: `Layout.finish` holds each side of the second ring to 2 µm and its contacts to more than 5 % of its tap\'s area (finish/latchup.rs, G7)"
       refs { check: "Layout.finish" }
     }
     outcome { answer: "No: latch-up, as the legend's" }
@@ -2588,7 +2588,7 @@ rules {
       answer: "Has: (a1) a ring of its n-well\'s taps around the stated PMOS\'s row, `ring(...)` (G6); (a2) a second ring of the substrate\'s taps outside the n-well, `ring(tap(...), *ring(...), tap(...), name=...)` (G7); (b) tap rows near NMOS rows near it, which the block states. The exclusion: as IO.1\'s"
     }
     check {
-      answer: "Has: `Layout.finish` requires a stated PMOS\'s ring in a second ring, each row\'s, its space from the marked diffusion at most 15 µm, and, on the assembled cell, the furthest point of NCOMP outside n-wells within 10 µm of a marked PCOMP at most 5 µm from the substrate\'s taps\' contacts, as LU.3\'s tap distance is measured (latchup.py, G7); `well_bias` the second ring\'s net, a GROUND port\'s, through its parents"
+      answer: "Has: `Layout.finish` requires a stated PMOS\'s ring in a second ring, each row\'s, its space from the marked diffusion at most 15 µm, and, on the assembled cell, the furthest point of NCOMP outside n-wells within 10 µm of a marked PCOMP at most 5 µm from the substrate\'s taps\' contacts, as LU.3\'s tap distance is measured (finish/latchup.rs, G7); `well_bias` the second ring\'s net, a GROUND port\'s, through its parents"
       refs { check: "Layout.finish" }
       refs { check: "well_bias" }
     }
