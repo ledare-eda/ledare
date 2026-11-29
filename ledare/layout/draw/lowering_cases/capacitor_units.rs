@@ -50,58 +50,6 @@ pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 /// and tall they are, which the shields run between (the test's `_COLUMN`).
 const COLUMN: (i64, i64, i64) = (2500, 1000, 14000);
 
-/// The id of the Python's test `name` on `pdk`, as the recorder named it.
-fn id(pdk: &str, name: &str) -> String {
-    format!("ledare.layout.rows.capacitor_units_check_test.{pdk}.CapacitorUnitsCheckTest.{name}")
-}
-
-/// Each case here by its Python test's id on each PDK, with its requests,
-/// in their order; the test of the shortest leg on gf180mcuD alone, as the
-/// Python's skips sky130A, whose decks don't grow the plate.
-pub fn cases() -> Vec<(String, Vec<lowering::LoweringRequest>)> {
-    let mut all = Vec::new();
-    for pdk in PDKS {
-        all.push((
-            id(pdk, "test_a_channel_below_the_row_passes_drc"),
-            channel(pdk).asked,
-        ));
-        if pdk == "gf180mcuD" {
-            all.push((
-                id(
-                    pdk,
-                    "test_the_shortest_leg_with_its_pad_at_the_bounds_space_passes_drc",
-                ),
-                tight(pdk)
-                    .into_iter()
-                    .flat_map(|(_, run)| run.asked)
-                    .collect(),
-            ));
-        }
-        all.push((
-            id(
-                pdk,
-                "test_what_the_lowering_makes_of_a_track_that_no_order_holds",
-            ),
-            unordered(pdk).asked,
-        ));
-        all.push((
-            id(
-                pdk,
-                "test_a_track_ordered_above_a_legs_down_rows_bound_is_refused",
-            ),
-            reversed(pdk).asked,
-        ));
-        all.push((
-            id(
-                pdk,
-                "test_what_the_lowering_makes_of_an_order_of_the_tracks_metal_alone",
-            ),
-            layers(pdk).asked,
-        ));
-    }
-    all
-}
-
 /// The block of capacitors C1 and C2 of `pdk`'s MIM class, two units each,
 /// 5 um wide and `length` long, from top to b1 and to b2, its ports those
 /// three and vss, ground, which no device connects (the test's `_layout`'s

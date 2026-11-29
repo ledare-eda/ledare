@@ -3,37 +3,12 @@
 //! again by the rules at its widened heights, and its room holding two gaps
 //! of one frame equal (`alike`).
 
-use buffa::MessageField;
 use lowering_cases::{Given, needed_room, result_of};
 use lowering_rust_proto::ledare::lowering;
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 
 use crate::StickPrepared;
 use crate::stick_schematics::frames_wide;
-
-macro_rules! id {
-    ($name:literal) => {
-        concat!("ledare.layout.stick.cases.frames_test.FreeGapsTest.", $name)
-    };
-}
-
-/// Each case here by its Python test's id, with its requests, in their order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let mut heights_requests = Vec::new();
-    let _ = frames_at_new_heights(&mut heights_requests);
-    let mut alike_requests = Vec::new();
-    let _ = room_holds_gaps_equal(&mut alike_requests);
-    vec![
-        (
-            id!("test_frames_are_placed_again_by_the_rules_at_their_new_heights"),
-            heights_requests,
-        ),
-        (
-            id!("test_a_frames_room_holds_gaps_of_a_frame_equal"),
-            alike_requests,
-        ),
-    ]
-}
 
 /// `frames/wide gaps=auto` on `gf180mcuD`: its `needed_room` as first placed,
 /// then its lowering (first + drawing) and the rows before and after.
@@ -123,6 +98,3 @@ pub fn no_end_pads_message(why: &str) -> Statement {
         ..Default::default()
     }
 }
-
-#[allow(dead_code)]
-fn _keep_message_field_import(_: MessageField<Alike>) {}

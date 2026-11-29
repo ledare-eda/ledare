@@ -122,15 +122,3 @@ pub fn run_case(
         pinned,
     }
 }
-
-/// Each case here by its Python test's id, with its requests, in their order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    all_cases()
-        .iter()
-        .map(|case| {
-            let mut requests = Vec::new();
-            let _ = run_case(case, &mut requests);
-            (case.id, requests)
-        })
-        .collect()
-}

@@ -36,18 +36,6 @@ use statements_rust_proto::ledare::{Statement, TwoCuts, two_cuts};
 /// The processes, in the Python's order.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
-/// The Python's tests: the accepted landings' DRC, and the one PDK's whose
-/// capacitor states a reach, its two cuts across below a leg.
-pub const ACCEPTED: &str = "test_the_accepted_landings_pass_drc";
-pub const TWO_CUTS: &str = "test_two_cuts_across_below_a_leg_finish_clean";
-
-/// The id of the Python's test `name` on `pdk`, as the recorder named it.
-pub fn id(pdk: &str, name: &str) -> String {
-    format!(
-        "ledare.layout.routing.lowering.plate_reach_check_test.{pdk}.PlateReachCheckTest.{name}"
-    )
-}
-
 /// Each PDK's accepted cases, each its leg's length and whether its units
 /// are held (the test's `CASES`).
 pub fn accepted(pdk: &str) -> &'static [(i64, bool)] {
@@ -274,21 +262,4 @@ fn two_cuts_along_x(at: &[&str]) -> Statement {
         }))),
         ..Default::default()
     }
-}
-
-/// Each case here by its Python test's id on each PDK, with its requests,
-/// in their order.
-pub fn cases() -> Vec<(String, Vec<lowering::LoweringRequest>)> {
-    let mut all = Vec::new();
-    for pdk in PDKS {
-        let requests = accepted(pdk)
-            .iter()
-            .map(|&(leg, held)| first(build(pdk, leg, held, Vec::new(), false).request))
-            .collect();
-        all.push((id(pdk, ACCEPTED), requests));
-        if pdk == "gf180mcuD" {
-            all.push((id(pdk, TWO_CUTS), vec![first(two_cuts_across().request)]));
-        }
-    }
-    all
 }

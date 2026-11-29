@@ -11,11 +11,6 @@
 //! Kept in its own library crate depending on `:rows_cases` rather than
 //! editing `:rows_cases`'s sources.
 
-#![allow(
-    dead_code,
-    reason = "each case's test reads what it needs of the builders"
-)]
-
 pub mod stick_frames_rooms;
 pub mod stick_passives;
 pub mod stick_requests;
@@ -50,18 +45,6 @@ use stick_schematics::CaseSpec;
 
 const CASE_MESSAGE: &str = "ledare.layout.stick.cases.CaseParameters";
 const CASE_PDKS: &str = "gf180mcuD,sky130A";
-
-/// Every ported Stick case by the id of the Python test that made its
-/// requests, with its requests in order, as its parity gate held them to the
-/// base recording.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let mut all = stick_passives::cases();
-    all.extend(stick_frames_rooms::cases());
-    all.extend(stick_room::cases());
-    all.extend(stick_shapes_before::cases());
-    all.extend(stick_requests::cases());
-    all
-}
 
 /// A drawing request of `d`.
 pub fn drawing(d: lowering::Drawing) -> lowering::LoweringRequest {

@@ -22,16 +22,6 @@ use crate::no_rows::{request_on, segment_block, top};
 use crate::request_testing::{descriptor, junction, object, pin, rect, request_pin, segment, via};
 use crate::{drawn, first, result_of};
 
-/// The id of segments_test.py's test `$name`.
-macro_rules! id {
-    ($name:literal) => {
-        concat!(
-            "ledare.layout.routing.lowering.segments_test.SegmentsTest.",
-            $name
-        )
-    };
-}
-
 /// The PDKs that these cases run on, in their order.
 pub const PDKS: [&str; 2] = ["sky130A", "gf180mcuD"];
 
@@ -47,73 +37,6 @@ pub const KINDS: [&str; 6] = [
 
 /// The run's directions, in the tests' order.
 pub const DIRECTIONS: [Direction; 2] = [Direction::RIGHT, Direction::UP];
-
-/// Each case here by its Python test's id, with its requests, in their
-/// order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let each = |f: &dyn Fn(&str) -> Vec<lowering::Request>| -> Vec<lowering::LoweringRequest> {
-        PDKS.iter().flat_map(|pdk| f(pdk)).map(first).collect()
-    };
-    vec![
-        (
-            id!("test_native_area_requires_existing_qualified_metal"),
-            each(&|pdk| KINDS.iter().map(|kind| native_area(pdk, kind)).collect()),
-        ),
-        (
-            id!("test_automatic_native_area_credit_falls_back_to_sized_access"),
-            each(&|pdk| [false, true].map(|q| automatic(pdk, q)).into()),
-        ),
-        (
-            id!("test_connected_via_pads_close_only_subspacing_run_notches"),
-            each(&|pdk| {
-                DIRECTIONS
-                    .iter()
-                    .flat_map(|&d| [true, false].map(|close| connected(pdk, d, close).request))
-                    .collect()
-            }),
-        ),
-        (
-            id!("test_a_runs_minimum_area_counts_the_pads_at_its_ends"),
-            each(&|pdk| DIRECTIONS.map(|d| joined(pdk, d, None, true)).into()),
-        ),
-        (
-            id!("test_vias_that_a_run_joins_merge_without_a_notch_or_a_neck"),
-            each(&|pdk| {
-                DIRECTIONS
-                    .iter()
-                    .flat_map(|&d| {
-                        merge_gaps(pdk).into_iter().flat_map(move |gap| {
-                            [
-                                joined(pdk, d, None, false),
-                                joined(pdk, d, Some(gap), false),
-                            ]
-                        })
-                    })
-                    .collect()
-            }),
-        ),
-        (
-            id!("test_a_pad_just_past_its_native_metal_closes_only_a_subspacing_notch"),
-            each(&|pdk| {
-                [true, false]
-                    .map(|close| just_past(pdk, close).request)
-                    .into()
-            }),
-        ),
-        (
-            id!("test_the_fill_joins_the_straps_on_its_native_metal"),
-            each(&|pdk| vec![straps(pdk).request]),
-        ),
-        (
-            id!("test_run_area_still_rejects_a_too_short_split_wire"),
-            each(&|pdk| vec![too_short(pdk)]),
-        ),
-        (
-            id!("test_interior_joint_keeps_branch_via_order_and_export"),
-            each(&|pdk| [false, true].map(|blocked| interior(pdk, blocked)).into()),
-        ),
-    ]
-}
 
 /// `pdk`'s rules.
 pub fn tech(pdk: &str) -> Tech {

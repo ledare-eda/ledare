@@ -2,12 +2,13 @@
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E3;
 //! `proposals/layout_in_rust.md`, step 17).
 //!
-//! The 36 cases whose requests come exclusively from production
-//! `draw_lowering::lowered` are listed in `cases()`, as E3's parity gate held them;
-//! the 1 direct `NeededRoom` query case (`image_gaps` room comparison) is
-//! returned separately by `direct_room_cases()`; and the 2 pure `stick_expand`
-//! cases (`half_turn_swapped_refused` and `centroids_*`) run in
-//! `expansion_e3_test` and send no lowering requests.
+//! 36 cases send their requests exclusively through production
+//! `draw_lowering::lowered`, which E3's parity gate held at its merge; 1
+//! asks a `NeededRoom` directly (`image_gaps`' room comparison); and 2 send
+//! no lowering requests: `half_turn_swapped_refused`, which `stick_expand`
+//! refuses, and `centroids_*`, whose expanded graph production
+//! `draw_lowering::prepared_of` prepares before the test reads its
+//! correspondence.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -25,191 +26,6 @@ use statements::{
 use tech::LeastRows;
 
 use crate::{LoweredFixture, PDKS, PlacedFixture, fixture_path, gaps_of};
-
-const PREFIX: &str = "ledare.layout.stick.expansion.lowered_test.LoweredTest.";
-
-type CaseEntry = (&'static str, fn(&mut Vec<lowering::LoweringRequest>));
-
-/// All 36 E3 cases whose requests are captured from production
-/// `draw_lowering::lowered`, in Python definition order.
-const PARITY_CASES: &[CaseEntry] = &[
-    (
-        "test_tracks_lower_in_their_order_against_the_straps_on_the_rails",
-        run_tracks_lower_in_their_order_against_the_straps_on_the_rails,
-    ),
-    (
-        "test_a_track_lowers_below_a_strap_on_a_row_of_resistors_body",
-        run_a_track_lowers_below_a_strap_on_a_row_of_resistors_body,
-    ),
-    (
-        "test_a_left_of_lowers_against_the_order_of_columns",
-        run_a_left_of_lowers_against_the_order_of_columns,
-    ),
-    (
-        "test_an_above_lowers_against_the_order_of_rows",
-        run_an_above_lowers_against_the_order_of_rows,
-    ),
-    (
-        "test_columns_whose_heights_another_frame_splits_lower_in_their_order",
-        run_columns_whose_heights_another_frame_splits_lower_in_their_order,
-    ),
-    (
-        "test_a_left_of_on_a_layer_of_a_wires_interior_join_lowers",
-        run_a_left_of_on_a_layer_of_a_wires_interior_join_lowers,
-    ),
-    (
-        "test_a_left_of_that_the_text_binds_too_keeps_its_pads",
-        run_a_left_of_that_the_text_binds_too_keeps_its_pads,
-    ),
-    (
-        "test_a_trunk_and_its_landing_lower_in_the_order_of_their_run",
-        run_a_trunk_and_its_landing_lower_in_the_order_of_their_run,
-    ),
-    (
-        "test_a_trunk_and_its_landing_lower_through_a_stop_between",
-        run_a_trunk_and_its_landing_lower_through_a_stop_between,
-    ),
-    (
-        "test_two_landings_in_one_wires_brackets_lower_in_their_order",
-        run_two_landings_in_one_wires_brackets_lower_in_their_order,
-    ),
-    (
-        "test_a_mirror_x_lowers_its_pairs_about_the_rows_axis",
-        run_a_mirror_x_lowers_its_pairs_about_the_rows_axis,
-    ),
-    (
-        "test_a_mirror_y_lowers_with_its_gaps_held_equal",
-        run_a_mirror_y_lowers_with_its_gaps_held_equal,
-    ),
-    (
-        "test_a_half_turn_lowers_about_the_rows_middle",
-        run_a_half_turn_lowers_about_the_rows_middle,
-    ),
-    (
-        "test_a_written_about_binds_and_lowers",
-        run_a_written_about_binds_and_lowers,
-    ),
-    (
-        "test_a_straps_vias_on_terminals_lower_paired",
-        run_a_straps_vias_on_terminals_lower_paired,
-    ),
-    (
-        "test_pinned_images_that_place_alike_lower_held_equal",
-        run_pinned_images_that_place_alike_lower_held_equal,
-    ),
-    (
-        "test_free_ends_lower_held_by_their_correspondence",
-        run_free_ends_lower_held_by_their_correspondence,
-    ),
-    (
-        "test_a_column_that_is_its_own_image_lowers_on_the_axis",
-        run_a_column_that_is_its_own_image_lowers_on_the_axis,
-    ),
-    (
-        "test_free_ends_reach_towards_their_images",
-        run_free_ends_reach_towards_their_images,
-    ),
-    (
-        "test_each_frames_statement_lowers_about_its_own_frames_axis",
-        run_each_frames_statement_lowers_about_its_own_frames_axis,
-    ),
-    (
-        "test_a_frames_and_a_free_centres_variables_are_placed_as_the_index_says",
-        run_a_frames_and_a_free_centres_variables_are_placed_as_the_index_says,
-    ),
-    (
-        "test_a_frames_mirror_y_holds_its_own_rows_gaps_alone",
-        run_a_frames_mirror_y_holds_its_own_rows_gaps_alone,
-    ),
-    (
-        "test_derived_image_gaps_lower_held_equal_and_are_recorded",
-        run_derived_image_gaps_lower_held_equal_and_are_recorded,
-    ),
-    (
-        "test_a_free_image_gap_stands_as_wide_as_its_pinned_one",
-        run_a_free_image_gap_stands_as_wide_as_its_pinned_one,
-    ),
-    (
-        "test_a_free_image_gap_that_needs_more_than_its_pinned_one_is_refused",
-        run_a_free_image_gap_that_needs_more_than_its_pinned_one_is_refused,
-    ),
-    (
-        "test_free_image_gaps_placed_apart_stand_as_wide_as_the_widest",
-        run_free_image_gaps_placed_apart_stand_as_wide_as_the_widest,
-    ),
-    (
-        "test_the_joins_cuts_lower_at_their_vias",
-        run_the_joins_cuts_lower_at_their_vias,
-    ),
-    (
-        "test_a_columns_cuts_on_a_rail_lower_with_a_width",
-        run_a_columns_cuts_on_a_rail_lower_with_a_width,
-    ),
-    (
-        "test_a_straps_cuts_at_its_landing_on_a_rail_lower_there",
-        run_a_straps_cuts_at_its_landing_on_a_rail_lower_there,
-    ),
-    (
-        "test_a_no_end_pads_releases_the_rooms_at_the_vias_that_it_names",
-        run_a_no_end_pads_releases_the_rooms_at_the_vias_that_it_names,
-    ),
-    (
-        "test_a_spacing_and_a_width_lower_as_the_graph_holds_them",
-        run_a_spacing_and_a_width_lower_as_the_graph_holds_them,
-    ),
-    (
-        "test_rows_kept_clear_and_a_shielded_column_are_stated",
-        run_rows_kept_clear_and_a_shielded_column_are_stated,
-    ),
-    (
-        "test_what_the_rows_draw_by_is_stated_before_they_are_placed",
-        run_what_the_rows_draw_by_is_stated_before_they_are_placed,
-    ),
-    (
-        "test_the_abutting_edges_are_stated",
-        run_the_abutting_edges_are_stated,
-    ),
-    (
-        "test_a_contacts_cuts_name_the_via_that_a_column_rises_from",
-        run_a_contacts_cuts_name_the_via_that_a_column_rises_from,
-    ),
-    (
-        "test_a_parts_cuts_lower_at_its_contacts_alone",
-        run_a_parts_cuts_lower_at_its_contacts_alone,
-    ),
-];
-
-/// The 1 E3 case that sends direct `NeededRoom` queries built via `snapshot_of`
-/// and `request::first` (matching Python's `lowered.needed_room`), counted and
-/// reported separately from drawer-captured requests.
-const DIRECT_ROOM_CASES: &[CaseEntry] = &[(
-    "test_the_room_holds_image_gaps_equal_where_alone_it_is_one_sides",
-    run_the_room_holds_image_gaps_equal_where_alone_it_is_one_sides,
-)];
-
-fn collect_cases(entries: &[CaseEntry]) -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    entries
-        .iter()
-        .map(|&(name, run)| {
-            let mut reqs = Vec::new();
-            run(&mut reqs);
-            let id: &'static str = Box::leak(format!("{PREFIX}{name}").into_boxed_str());
-            (id, reqs)
-        })
-        .collect()
-}
-
-/// Every E3 drawer-captured lowering case's full Python test ID and recorded
-/// `LoweringRequest`s.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    collect_cases(PARITY_CASES)
-}
-
-/// E3 direct `NeededRoom` query case(s), counted and reported separately from
-/// `cases()`.
-pub fn direct_room_cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    collect_cases(DIRECT_ROOM_CASES)
-}
 
 fn ok_lower(
     fixture: &str,
@@ -864,9 +680,9 @@ pub fn run_the_room_holds_image_gaps_equal_where_alone_it_is_one_sides(
         assert_eq!(held[0], held[3], "{pdk}: held = {held:?}");
         assert_eq!(held[1], held[2], "{pdk}: held = {held:?}");
 
-        // Also lower through production `draw_lowering::lowered` (without
-        // adding to the direct `NeededRoom` parity list) and verify the drawn
-        // layout's independently measured row gaps match the held room.
+        // Also lower through production `draw_lowering::lowered` and verify
+        // that the drawn layout's independently measured row gaps keep the
+        // symmetry and are each at least the held room's minimum.
         let drawn = ok_lower("image_gaps", pdk, false, &mut Vec::new());
         let drawn_gaps = gaps_of(&drawn.rows);
         assert_eq!(drawn_gaps.len(), held.len(), "{pdk}");

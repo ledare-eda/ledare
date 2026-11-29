@@ -16,22 +16,9 @@ use lowering_rust_proto::ledare::lowering;
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
 use statements_rust_proto::ledare::{Statement, TwoCuts, two_cuts as axis};
 
-use crate::first;
 use crate::no_rows::request_on;
 use crate::request_testing::{boundary, junction, object, pin, rect, segment, via};
 use crate::segments::{bend, drawn_before, link_pin, message, on, stack, tech};
-
-/// The id of end_rooms_test.py's test `$name` of the class `$class`.
-macro_rules! id {
-    ($class:literal, $name:literal) => {
-        concat!(
-            "ledare.layout.routing.lowering.end_rooms_test.",
-            $class,
-            ".",
-            $name
-        )
-    };
-}
 
 /// The wall's heights above the run, on gf180mcuD, whose m2 stands 0.31 um
 /// from another net's: where every room fits (`ROOMY`), and where the
@@ -48,190 +35,6 @@ pub const BRANCHED_Y: i64 = 20000;
 
 /// Why the test's statement releases every room.
 pub const RELEASED: &str = "the test's subject is the room that it releases";
-
-/// Each case here by its Python test's id, with its requests, in their
-/// order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let firsts = |requests: Vec<lowering::Request>| requests.into_iter().map(first).collect();
-    let gf = "gf180mcuD";
-    let wall = |above: i64, stated: Vec<Statement>| walled(gf, above, stated).request;
-    let crossed = || {
-        vec![
-            two_cuts(&["vl"], axis::Axis::Y),
-            two_cuts(&["vu"], axis::Axis::X),
-        ]
-    };
-    let chain = || {
-        vec![
-            two_cuts(&["v1"], axis::Axis::Y),
-            two_cuts(&["v2"], axis::Axis::Y),
-            two_cuts(&["v3"], axis::Axis::X),
-        ]
-    };
-    let and = |mut stated: Vec<Statement>, more: Statement| {
-        stated.push(more);
-        stated
-    };
-    vec![
-        (
-            id!(
-                "EndRoomsTest",
-                "test_the_rooms_keep_the_drawn_space_and_are_drawn_by_none"
-            ),
-            firsts(vec![wall(ROOMY, vec![])]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_where_no_room_fits_the_conflict_names_no_end_pads"
-            ),
-            firsts(vec![wall(TIGHT, vec![]), wall(TIGHT, vec![released()])]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_no_end_pads_releases_the_rooms_of_its_nets_and_metals"
-            ),
-            firsts(vec![
-                wall(ROOMY, vec![]),
-                wall(ROOMY, vec![released()]),
-                wall(ROOMY, vec![no_end_pads(&[], &["m3"], &[], "its m3")]),
-                wall(ROOMY, vec![no_end_pads(&["b0"], &[], &[], "another net")]),
-            ]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_no_end_pads_at_a_via_releases_its_rooms_alone"
-            ),
-            firsts(vec![
-                wall(
-                    ROOMY,
-                    vec![no_end_pads(&["link"], &[], &["vb"], "the test's via")],
-                ),
-                wall(ROOMY, vec![no_end_pads(&["link"], &[], &["a"], "a pin")]),
-            ]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_sky130A_keeps_no_room_and_draws_as_before"
-            ),
-            firsts(vec![
-                walled_on("sky130A", TIGHT, vec![]),
-                walled_on("sky130A", TIGHT, vec![released()]),
-            ]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_every_pad_that_g13_proposes_lies_within_the_room"
-            ),
-            firsts(vec![wall(ROOMY, vec![])]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_a_branch_at_the_far_station_stands_within_the_room"
-            ),
-            firsts(vec![branched(gf, None), branched(gf, Some(540))]),
-        ),
-        (
-            id!(
-                "EndRoomsTest",
-                "test_an_edge_that_a_boundary_sets_holds_the_rooms"
-            ),
-            firsts(vec![edge(gf)]),
-        ),
-        (
-            id!(
-                "CrossedStacksTest",
-                "test_the_room_keeps_a_stack_from_crossing"
-            ),
-            firsts(vec![
-                stacked(
-                    gf,
-                    vec![no_end_pads(&["link"], &["m2"], &["vl"], "the cross")],
-                ),
-                stacked(gf, vec![]),
-            ]),
-        ),
-        (
-            id!(
-                "CrossedStacksTest",
-                "test_no_end_pads_releases_it_at_every_via_that_keeps_a_room"
-            ),
-            firsts(vec![
-                stacked(
-                    gf,
-                    vec![no_end_pads(&["link"], &["m2"], &["vu"], "the landing")],
-                ),
-                stacked(gf, vec![no_end_pads(&["link"], &["m2"], &[], "the net")]),
-                stacked(gf, vec![no_end_pads(&["link"], &["m3"], &[], "its m3")]),
-            ]),
-        ),
-        (
-            id!(
-                "CrossedStacksTest",
-                "test_a_cross_that_statements_give_names_the_release"
-            ),
-            firsts(vec![
-                stacked(gf, crossed()),
-                stacked(
-                    gf,
-                    and(
-                        crossed(),
-                        no_end_pads(&["link"], &["m2"], &["vl"], "the cross"),
-                    ),
-                ),
-            ]),
-        ),
-        (
-            id!(
-                "CrossedStacksTest",
-                "test_sky130A_keeps_no_room_and_draws_the_stack_as_before"
-            ),
-            firsts(vec![
-                stacked("sky130A", vec![]),
-                stacked("sky130A", vec![released()]),
-            ]),
-        ),
-        (
-            id!(
-                "CrossedStacksTest",
-                "test_a_chain_of_landings_stands_at_its_first_vias_point"
-            ),
-            firsts(vec![
-                chained(gf, vec![]),
-                chained(gf, chain()),
-                chained(
-                    gf,
-                    and(
-                        chain(),
-                        no_end_pads(&["link"], &["m3"], &["v2"], "the cross"),
-                    ),
-                ),
-            ]),
-        ),
-        (
-            id!(
-                "CrossedStacksTest",
-                "test_a_stack_on_a_landing_between_contacts_is_held"
-            ),
-            firsts(vec![
-                collected(gf, vec![]),
-                collected(gf, crossed()),
-                collected(
-                    gf,
-                    and(
-                        crossed(),
-                        no_end_pads(&["link"], &["m3"], &["vl"], "the cross"),
-                    ),
-                ),
-            ]),
-        ),
-    ]
-}
 
 fn sorted(names: &[&str]) -> Vec<String> {
     let mut found: Vec<String> = names.iter().map(|&n| n.into()).collect();
@@ -322,10 +125,6 @@ pub fn walled(pdk: &str, above: i64, stated: Vec<Statement>) -> Walled {
         Some(vec![object("wall", message(&wall))]),
     );
     Walled { request, wall }
-}
-
-fn walled_on(pdk: &str, above: i64, stated: Vec<Statement>) -> lowering::Request {
-    walled(pdk, above, stated).request
 }
 
 /// A rectangle `width` by `height` nm centred on (`x`, `y`), as Python's

@@ -2417,7 +2417,7 @@ Each MR's hand-in bar, for its review's findings:
     of graph_messages.py's `_within_message` alone, which refuses before any
     request reaches the program; the program's half moved. This step deletes
     them with what they test. The recorders of the lowering's requests, the
-    parity gates and what only they read went once every case had moved (L1,
+    parity gates and the recording's format went once every case had moved (L1,
     done), after the capacitor units' recorder and gate, which went with
     script_rows.py (!1682): `//framework_tests:lowering_requests_record`, which
     recorded the requests that lowered.py hands the lowering's program, with the
@@ -2433,14 +2433,18 @@ Each MR's hand-in bar, for its review's findings:
     `cases_parity`, `rows_cases_parity`, `plate_reach_check_parity`,
     `notch_check_parity` and `capacitor_units_parity`. The other ten, whose
     Python modules were gone by then, last ran at the merges of the MRs that
-    ported them, which L1's MR names. The requests of the Python tests that stay
-    go unrecorded: room_of_test.py's three, which lower its case through
-    lowered.py's runners (`lower_with`, `lower`), its first request and its
-    room's request, which room_of.rs builds and holds, test lowered.py itself
-    and go with it (L4). None would record anything else, as the drawing program
-    hands its own (decisions/routing.md, "No recording of the lowering's
-    requests is kept, ..."); a recording of the program's requests, should one
-    be wanted, is a change of its own.
+    ported them, which L1's MR names. The cases' lists of their requests by
+    their Python tests' ids (each module's `cases()`), which only the gates
+    read, went after them (L1b), with the ids and helpers that only the lists
+    read, but for the rows' and the sides' (`rows_cases::cases`,
+    `sides::cases`), which the renaming test lowers renamed. The requests of the
+    Python tests that stay go unrecorded: room_of_test.py's three, which lower
+    its case through lowered.py's runners (`lower_with`, `lower`), its first
+    request and its room's request, which room_of.rs builds and holds, test
+    lowered.py itself and go with it (L4). None would record anything else, as
+    the drawing program hands its own (decisions/routing.md, "No recording of
+    the lowering's requests is kept, ..."); a recording of the program's
+    requests, should one be wanted, is a change of its own.
 
     - **Done in `ledare/layout/stick/cases` (25 lowering cases moved to
       `ledare/layout/draw/lowering_cases:stick_cases_test`):** moved the 25

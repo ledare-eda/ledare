@@ -7,11 +7,6 @@
 //! tests made at a base until step 17 deleted it with the recorders. A
 //! test's library alone, which no action's program links.
 
-#![allow(
-    dead_code,
-    reason = "each case's test reads what it needs of request_testing's helpers"
-)]
-
 #[path = "../testing/request_testing.rs"]
 pub mod request_testing;
 
@@ -387,17 +382,4 @@ pub fn record_lowered_requests<T>(
         })
         .collect();
     (out, requests)
-}
-
-/// Each ported case by the id of the Python test that made its requests,
-/// as the recorder named its entry, with the requests that it made, in
-/// their order, as the parity gate held them to a recording.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let mut all = hand_written::cases();
-    all.extend(no_rows::cases());
-    all.extend(segments::cases());
-    all.extend(end_rooms::cases());
-    all.extend(plate_reach::cases());
-    all.extend(sides::cases());
-    all
 }

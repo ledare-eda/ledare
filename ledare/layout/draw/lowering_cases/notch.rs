@@ -51,17 +51,9 @@ macro_rules! id {
 pub const FILLED: &str = id!("test_the_fill_closes_the_notches_beside_the_run_between");
 pub const UNFILLED: &str = id!("test_finish_names_the_notches_that_nothing_fills");
 
-/// The PDKs that the fill's test runs on, in its order, and that
-/// notch_check_test.py's recorder recorded its test on, in step 17.
+/// The PDKs that the fill's test and the check's test run on, in the
+/// Python's order.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
-
-/// The id of notch_check_test.py's test on `pdk`, as its recorder named it.
-pub fn check_id(pdk: &str) -> String {
-    format!(
-        "ledare.layout.routing.lowering.notch_check_test.{pdk}.NotchCheckTest.\
-         test_the_filled_notches_pass_drc_and_lvs"
-    )
-}
 
 /// The specimen's layout, lowered but not applied: what it drew is the
 /// test's to apply as given or without its fills; its request, the
@@ -311,14 +303,6 @@ pub fn built(pdk: &str) -> (Case, draw_finishing::Checked) {
     ended(&mut case.placed, &case.column);
     let checked = case.placed.checked();
     (case, checked)
-}
-
-/// notch_check_test.py's case on each PDK by its id, with its request, as
-/// its recorder recorded them.
-pub fn check_cases() -> Vec<(String, Vec<lowering::LoweringRequest>)> {
-    PDKS.iter()
-        .map(|pdk| (check_id(pdk), vec![first(lowered(pdk).request)]))
-        .collect()
 }
 
 /// Each case here by its Python test's id, with its requests, in their

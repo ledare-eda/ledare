@@ -17,11 +17,6 @@
 //! program links; here, below the drawing, as no part of the routing may
 //! depend on it.
 
-#![allow(
-    dead_code,
-    reason = "each case's test reads what it needs of the builders"
-)]
-
 pub mod asked;
 pub mod capacitor_edges;
 pub mod completion;

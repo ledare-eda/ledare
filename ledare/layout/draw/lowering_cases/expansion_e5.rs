@@ -3,8 +3,7 @@
 //! `proposals/layout_in_rust.md`, step 17).
 //!
 //! All 12 cases send their lowering requests exclusively through production
-//! `draw_lowering::lowered` and are listed in `cases()`, as E5's parity gate
-//! held them.
+//! `draw_lowering::lowered`, which E5's parity gate held at its merge.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -16,93 +15,6 @@ use graph_rust_proto::ledare::routing as graph;
 use lowering_rust_proto::ledare::lowering;
 
 use crate::{LoweredFixture, PDKS, PlacedFixture, SubcellSpec, testdata_path, unlocated_words};
-
-const LOWERED_PREFIX: &str = "ledare.layout.stick.expansion.lowered_test.LoweredTest.";
-const SUBCELL_PREFIX: &str = "ledare.layout.stick.expansion.lowered_test.SubcellReservedTest.";
-
-type CaseEntry = (
-    &'static str,
-    &'static str,
-    fn(&mut Vec<lowering::LoweringRequest>),
-);
-
-/// All 12 E5 lowering cases whose requests are captured from production
-/// `draw_lowering::lowered`, in Python definition order.
-const PARITY_CASES: &[CaseEntry] = &[
-    (
-        LOWERED_PREFIX,
-        "test_straps_that_are_pins_lower_their_pieces_and_a_lone_terminals_metal",
-        run_straps_that_are_pins_lower_their_pieces_and_a_lone_terminals_metal,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_straps_pin_between_landings_is_its_runs_own_piece",
-        run_a_straps_pin_between_landings_is_its_runs_own_piece,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_pin_on_pieces_that_continue_a_rail_is_each_piece",
-        run_a_pin_on_pieces_that_continue_a_rail_is_each_piece,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_wires_pin_between_landings_is_its_runs_own_piece",
-        run_a_wires_pin_between_landings_is_its_runs_own_piece,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad",
-        run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_rows_end_under_when_places_a_column_by_the_variant",
-        run_a_rows_end_under_when_places_a_column_by_the_variant,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_straps_own_width_sizes_its_pieces_beside_its_nets_narrow_wires",
-        run_a_straps_own_width_sizes_its_pieces_beside_its_nets_narrow_wires,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_straps_width_sizes_its_pieces_one_above_the_other",
-        run_a_straps_width_sizes_its_pieces_one_above_the_other,
-    ),
-    (
-        LOWERED_PREFIX,
-        "test_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused",
-        run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused,
-    ),
-    (
-        SUBCELL_PREFIX,
-        "test_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block",
-        run_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block,
-    ),
-    (
-        SUBCELL_PREFIX,
-        "test_a_column_across_a_subcells_empty_interior_lowers",
-        run_a_column_across_a_subcells_empty_interior_lowers,
-    ),
-    (
-        SUBCELL_PREFIX,
-        "test_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers",
-        run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers,
-    ),
-];
-
-/// All 12 E5 drawer-captured lowering cases by full Python test ID.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    PARITY_CASES
-        .iter()
-        .map(|&(prefix, name, run)| {
-            let mut reqs = Vec::new();
-            run(&mut reqs);
-            let id: &'static str = Box::leak(format!("{prefix}{name}").into_boxed_str());
-            (id, reqs)
-        })
-        .collect()
-}
 
 fn ok_lower(
     fixture: &str,

@@ -20,22 +20,20 @@ use geometry::Rect;
 use graph_rust_proto::ledare::routing as graph;
 use lowering_cases::no_rows::{request_on, top};
 use lowering_cases::request_testing::{pin, segment, via};
-use lowering_cases::{first, result_of, testdata};
+use lowering_cases::testdata;
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows as placed;
 use procedural_finish::netlist::Netlist;
 use rows_cases::segment_cases::{
     Kind, Prepared, column_pitch, prepare, prepare_stated, program, three_vias,
 };
-use rows_cases::{Placed, bare, room_request};
+use rows_cases::{Placed, bare};
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
 use statements_rust_proto::ledare::Statement;
 use tech::Tech;
 
 /// The processes, in the Python's order.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
-
-const TEST: &str = "ledare.layout.routing.lowered_graphs_test.";
 
 /// `a` over `b` taken up to a whole number, as Python's `-(-a // b)`.
 fn ceil(a: i64, b: i64) -> i64 {
@@ -387,200 +385,4 @@ pub fn on_layers(mut graph: graph::Graph, layers: &[&str]) -> graph::Graph {
         order.layers = layers.iter().map(|&l| l.into()).collect();
     }
     graph
-}
-
-/// Each case here by its Python test's id, with its requests in their
-/// order. Where a test lowered a request to build the next, or a room's
-/// request, it runs the lowering's program.
-pub fn cases() -> Vec<(String, Vec<lowering::LoweringRequest>)> {
-    let firsts = |requests: Vec<lowering::Request>| -> Vec<lowering::LoweringRequest> {
-        requests.into_iter().map(first).collect()
-    };
-    let id = |class: &str, test: &str| format!("{TEST}{class}.{test}");
-    let mut all = Vec::new();
-    all.push((
-        id(
-            "OrdersTest",
-            "test_an_authors_dogleg_draws_the_explicit_graphs_cell_on_both_pdks",
-        ),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    let case = prepare(pdk, Kind::Dogleg);
-                    [
-                        request(&case, &graph("dogleg")),
-                        request(&case, &program(Kind::Dogleg)),
-                    ]
-                })
-                .collect(),
-        ),
-    ));
-    let dogleg = || prepare("gf180mcuD", Kind::Dogleg);
-    all.push((
-        id("OrdersTest", "test_an_order_may_separate_only_some_layers"),
-        firsts(vec![
-            request(&dogleg(), &graph("dogleg_on_m1")),
-            request(&dogleg(), &program(Kind::Dogleg)),
-            request(&dogleg(), &on_layers(graph("dogleg_on_m1"), &["m3"])),
-        ]),
-    ));
-    all.push((
-        id("OrdersTest", "test_an_order_on_cuts_separates_the_cuts"),
-        firsts(vec![cuts_order().1]),
-    ));
-    let transition = program(Kind::Transition);
-    all.push((
-        id(
-            "SpacingsTest",
-            "test_the_lowering_keeps_a_spacing_or_says_what_it_lacks",
-        ),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    let transition = transition.clone();
-                    [2, 6, 40].map(move |times| {
-                        let case = prepare(pdk, Kind::Transition);
-                        request(
-                            &case,
-                            &spaced(transition.clone(), vec![apart(&["link"], &["vss"], times)]),
-                        )
-                    })
-                })
-                .collect(),
-        ),
-    ));
-    all.push((
-        id(
-            "SpacingsTest",
-            "test_finish_checks_a_lowered_spacing_without_native_rows",
-        ),
-        firsts(vec![rowless(vec![apart(&["link"], &["vss"], 2)]).request]),
-    ));
-    all.push((
-        id(
-            "SpacingsTest",
-            "test_the_completion_keeps_routed_nets_apart_that_no_order_relates",
-        ),
-        firsts(vec![
-            completion(None, false).1,
-            completion(Some(40), false).1,
-            completion(Some(40), true).1,
-        ]),
-    ));
-    all.push((
-        id(
-            "SpacingsTest",
-            "test_the_lowering_refuses_a_spacing_that_keeps_nothing_apart",
-        ),
-        firsts(
-            refused_spacings()
-                .into_iter()
-                .map(|(kind, spacings)| spacing_request(kind, spacings))
-                .collect(),
-        ),
-    ));
-    all.push((
-        id(
-            "ExportsTest",
-            "test_exported_terminal_is_the_pin_and_needs_no_wire_of_its_own",
-        ),
-        firsts(
-            PDKS.iter()
-                .map(|&pdk| request(&prepare(pdk, Kind::Dogleg), &graph("exported_terminal")))
-                .collect(),
-        ),
-    ));
-    all.push((
-        id(
-            "ExportsTest",
-            "test_exported_terminal_must_carry_the_port_net",
-        ),
-        firsts(vec![request(&dogleg(), &graph("wrong_port"))]),
-    ));
-    all.push((
-        id(
-            "ExportsTest",
-            "test_unexported_terminal_without_a_wire_is_rejected",
-        ),
-        firsts(vec![request(&dogleg(), &graph("unexported_terminal"))]),
-    ));
-    let about_ends = request(&mirrored_pads(), &graph("mirrored_pads_about_ends"));
-    let failed = result_of(&first(about_ends.clone()));
-    all.push((
-        id(
-            "FreeCentreTest",
-            "test_a_reflection_may_free_an_axis_that_it_reflects",
-        ),
-        vec![
-            first(request(&mirrored_pads(), &graph("mirrored_pads"))),
-            first(request(&mirrored_pads(), &graph("mirrored_pads_free_x"))),
-            first(about_ends.clone()),
-            room_request(&about_ends, &failed),
-        ],
-    ));
-    all.push((
-        id(
-            "BoundaryTest",
-            "test_a_boundary_ends_its_wire_at_the_cells_edge",
-        ),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    [false, true].map(|reflected| {
-                        request(&prepare(pdk, Kind::Bend), &to_the_edges(reflected))
-                    })
-                })
-                .collect(),
-        ),
-    ));
-    let bend = || prepare("gf180mcuD", Kind::Bend);
-    all.push((
-        id(
-            "BoundaryTest",
-            "test_a_boundary_ends_one_wire_that_runs_to_its_side",
-        ),
-        firsts(
-            ["edge_run_away", "edge_two_segments"]
-                .map(|name| request(&bend(), &graph(name)))
-                .to_vec(),
-        ),
-    ));
-    all.push((
-        id(
-            "BoundaryTest",
-            "test_a_boundary_reaches_past_the_rest_of_the_routing",
-        ),
-        firsts(
-            PDKS.iter()
-                .map(|&pdk| request(&prepare(pdk, Kind::Bend), &graph("edge_past_routing")))
-                .collect(),
-        ),
-    ));
-    all.push((
-        id(
-            "BoundaryTest",
-            "test_a_boundarys_counterpart_is_a_boundary_on_the_mirrored_side",
-        ),
-        firsts(
-            counterparts()
-                .into_iter()
-                .map(|(_, _, graph)| request(&bend(), &graph))
-                .collect(),
-        ),
-    ));
-    all.push((
-        id(
-            "BoundaryTest",
-            "test_a_wire_to_the_bottom_or_left_edge_may_bend_or_change_layer",
-        ),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    ["edge_bends", "edge_via"]
-                        .map(|name| request(&prepare(pdk, Kind::Bend), &graph(name)))
-                })
-                .collect(),
-        ),
-    ));
-    all
 }

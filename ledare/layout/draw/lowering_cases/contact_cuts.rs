@@ -21,7 +21,6 @@ use graph_rust_proto::ledare::routing as graph;
 pub use lowering::cut_choice::Way;
 use lowering_cases::no_rows::{request_on, segment_block, top};
 use lowering_cases::request_testing::{pin, rect, request_pin, segment, shape, via};
-use lowering_cases::{first, result_of};
 use lowering_rust_proto::ledare::lowering;
 use rows_cases::{Placed, bare};
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
@@ -33,9 +32,6 @@ pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
 /// The net that every case draws.
 pub const NET: &str = "link";
-
-const CONTACT: &str = "ledare.layout.routing.native_access_test.ContactCutsTest.";
-const CHOICES: &str = "ledare.layout.routing.native_access_test.CutChoicesTest.";
 
 /// `a` over `b` taken up to a whole number, as Python's `-(-a // b)`.
 fn ceil(a: i64, b: i64) -> i64 {
@@ -544,127 +540,4 @@ pub fn pinned_by(derived: &Layout) -> Vec<Statement> {
         .filter(|(_, way)| *way != Way::ONE_CUT)
         .map(|(via, way)| two(&via, way == Way::X))
         .collect()
-}
-
-/// The derived and pinned requests of test_the_stated_ways_draw_what_the_solve_chose
-/// on `pdk` for `shape`: the via's ways as the derived request's solve
-/// chose them, the drawing applied, stated.
-pub fn stated_ways(pdk: &'static str, shape: PinShape) -> [lowering::Request; 2] {
-    let (mut derived, request) = at_pin(pdk, shape, Vec::new()).expect("nothing stated");
-    derived.placed.apply(&result_of(&first(request.clone())));
-    let (_, pinned) = at_pin(pdk, shape, pinned_by(&derived)).expect("the ways stated");
-    [request, pinned]
-}
-
-/// Each case here by its Python test's id, with its requests in their
-/// order. test_the_stated_ways_draw_what_the_solve_chose runs the
-/// lowering's program to state what its first request's solve chose.
-pub fn cases() -> Vec<(String, Vec<lowering::LoweringRequest>)> {
-    let firsts = |requests: Vec<lowering::Request>| requests.into_iter().map(first).collect();
-    let tech =
-        |pdk: &str| Tech::new(lowering_cases::request_testing::descriptor(pdk)).expect("the rules");
-    let pin_request = |pdk: &'static str, shape: PinShape, stated: Vec<Statement>| {
-        at_pin(pdk, shape, stated).expect("stated").1
-    };
-    let mut all = Vec::new();
-    all.push((
-        format!("{CONTACT}test_a_head_with_room_for_two_under_a_track_along_it_holds_two"),
-        firsts(
-            PDKS.iter()
-                .map(|&pdk| head(pdk, room(&tech(pdk), 2), &[0], &HeadOptions::default()).request)
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CONTACT}test_a_head_a_grid_step_short_of_two_holds_two_past_it"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    let t = tech(pdk);
-                    let length = room(&t, 2) - t.grid();
-                    [false, true].map(|single| {
-                        let options = HeadOptions {
-                            single,
-                            ..Default::default()
-                        };
-                        head(pdk, length, &[0], &options).request
-                    })
-                })
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CONTACT}test_two_gates_accesses_on_one_head_share_it_by_no_order"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| two_gates(pdk).map(|h| h.request))
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CHOICES}test_a_vias_cuts_stand_along_the_pin_that_it_stands_on"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    [PinShape::Upright, PinShape::Level]
-                        .into_iter()
-                        .flat_map(move |shape| {
-                            [false, true]
-                                .map(|heuristic| pin_request(pdk, shape, vec![mode(heuristic)]))
-                        })
-                })
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CHOICES}test_a_stated_axis_is_drawn_or_refused"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    [false, true]
-                        .map(|along_x| pin_request(pdk, PinShape::Upright, vec![two("v", along_x)]))
-                })
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CHOICES}test_a_statement_of_a_via_that_chooses_nothing_is_refused"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    ["v-far", "far"]
-                        .map(|named| pin_request(pdk, PinShape::Upright, vec![two(named, false)]))
-                })
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CHOICES}test_the_stated_ways_draw_what_the_solve_chose"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| {
-                    PIN_SHAPES
-                        .into_iter()
-                        .flat_map(move |shape| stated_ways(pdk, shape))
-                })
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CHOICES}test_a_via_that_fits_neither_way_keeps_one_cut"),
-        firsts(
-            PDKS.iter()
-                .map(|&pdk| pin_request(pdk, PinShape::Square, Vec::new()))
-                .collect(),
-        ),
-    ));
-    all.push((
-        format!("{CHOICES}test_mirror_images_take_mirrored_cuts"),
-        firsts(
-            PDKS.iter()
-                .flat_map(|&pdk| mirrors(pdk).map(|h| h.request))
-                .collect(),
-        ),
-    ));
-    all
 }

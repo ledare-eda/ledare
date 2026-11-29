@@ -9,7 +9,7 @@
 //! the pins and objects that the test gave, the lowering free to widen and
 //! its completion the IR's rule. A via's pads are the device primitives' (`via`, landed on
 //! m1 and m2), as the Python's `primitives.via` drew them. A crate of its
-//! own beside lowering_cases, whose helpers and gate it uses: a test's
+//! own beside lowering_cases, whose helpers it uses: a test's
 //! library, which no action's program links.
 
 use buffa::MessageField;
@@ -21,55 +21,11 @@ use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
 use statements_rust_proto::ledare::Statement;
 use tech::{LeastRows, Tech};
 
+use lowering_cases::no_rows;
 use lowering_cases::request_testing::{graph, object, pin, request_pin, segment, shape, via};
-use lowering_cases::{first, no_rows};
 
 /// The processes, in the Python's order.
 pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
-
-const JOIN: &str = "ledare.layout.routing.native_access_test.NativeAccessTest.\
-                    test_native_join_closes_only_subspacing_necks_on_both_sides";
-const NOTCH: &str = "ledare.layout.routing.native_access_test.NativeAccessTest.\
-                     test_native_notch_closes_a_landings_gap_to_other_metal_of_its_net";
-const NARROW: &str = "ledare.layout.routing.native_access_test.NativeAccessTest.\
-                      test_a_narrow_notch_beside_a_landing_is_lacked";
-const COLLECTOR: &str = "ledare.layout.routing.native_access_test.NativeAccessTest.\
-                         test_collector_bounds_equal_explicit_orders_and_follow_moved_native_metal";
-const BETWEEN: &str = "ledare.layout.routing.native_access_test.NativeAccessTest.\
-                       test_a_collector_between_two_rows_takes_each_contact_from_its_side";
-
-/// Each case here by its Python test's id, with its requests in their
-/// order.
-pub fn cases() -> Vec<(&'static str, Vec<lowering::LoweringRequest>)> {
-    let firsts = |requests: Vec<lowering::Request>| requests.into_iter().map(first).collect();
-    vec![
-        (
-            JOIN,
-            firsts(joins().into_iter().map(|j| j.request).collect()),
-        ),
-        (
-            NOTCH,
-            firsts(notches().into_iter().map(|n| n.request).collect()),
-        ),
-        (
-            NARROW,
-            firsts(narrow_notches().into_iter().map(|n| n.request).collect()),
-        ),
-        (
-            COLLECTOR,
-            firsts(
-                collectors()
-                    .into_iter()
-                    .flat_map(Collector::requests)
-                    .collect(),
-            ),
-        ),
-        (
-            BETWEEN,
-            firsts(betweens().into_iter().map(|b| b.request).collect()),
-        ),
-    ]
-}
 
 /// The net that every case draws.
 pub const NET: &str = "link";
