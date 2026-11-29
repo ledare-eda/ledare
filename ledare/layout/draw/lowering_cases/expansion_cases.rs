@@ -6,10 +6,11 @@
 //! test block (`block`), its inputs loaded by production `draw_arguments::parse`
 //! and `draw_inputs::read`, its rows placed by `rows_placing::placement` and
 //! `draw_rows::placed`, its lowering driven through production
-//! `draw_lowering::lowered` (wrapped in `lowering_cases::record_lowered_requests`
-//! so that the exact requests production sends are kept) and
+//! `draw_lowering::lowered`, each request that it sends the program held to
+//! its message's encoding (lowering_cases' `wire_checked`), and
 //! `draw_lowering::applied::applied`; the E-phases' parity gates held the
-//! requests byte-for-byte to the base Python recordings at their merges.
+//! requests that production sent byte-for-byte to the base Python
+//! recordings at their merges.
 
 pub mod expansion_e2;
 pub mod expansion_e3;
@@ -35,7 +36,7 @@ use draw_rows::{Drawing, Object};
 use expansion_rust_proto::ledare::stick::Expanded;
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing as graph;
-use lowering_cases::record_lowered_requests;
+use lowering_cases::wire_checked;
 use lowering_rust_proto::ledare::lowering;
 use pdk_classes::{MosfetSize, Pdk};
 use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
@@ -1040,16 +1041,14 @@ pub struct LoweredFixture {
 }
 
 impl LoweredFixture {
-    /// Lowers and applies an explicit `Expanded` message on `placed`,
-    /// recording every `LoweringRequest` production `draw_lowering::lowered`
-    /// sends to `lower`. When `require_shapes` is true, asserts that at least
-    /// one routed shape was drawn.
+    /// Lowers and applies an explicit `Expanded` message on `placed` through
+    /// production `draw_lowering::lowered`. When `require_shapes` is true,
+    /// asserts that at least one routed shape was drawn.
     pub fn lower_expanded(
         mut placed: PlacedFixture,
         diagram_name: &str,
         expanded: Expanded,
         require_shapes: bool,
-        recorded: &mut Vec<lowering::LoweringRequest>,
     ) -> Result<LoweredFixture, Box<LoweringFailed>> {
         let said = Said {
             block: "fixture",
@@ -1057,11 +1056,9 @@ impl LoweredFixture {
             path: placed.diagram_path.as_os_str(),
             script: false,
         };
-        let stand_in = WorkDir::new("lower_stand_in");
-        let (outcome, sent) = record_lowered_requests(&stand_in.0, || {
+        let outcome = wire_checked(|| {
             draw_lowering::lowered(&mut placed.drawing, &placed.inputs, &expanded, &said, &[])
         });
-        recorded.extend(sent);
 
         match outcome {
             Ok(lowered) => {
@@ -1101,19 +1098,18 @@ impl LoweredFixture {
         }
     }
 
-    /// Expands, places, lowers and applies `fixture` on `pdk_name` (recording
-    /// every `LoweringRequest` that production `draw_lowering::lowered` sends
-    /// to `lower`), mirroring `lowered_test.py::LoweredTest.lowered`.
+    /// Expands, places, lowers and applies `fixture` on `pdk_name` through
+    /// production `draw_lowering::lowered`, mirroring
+    /// `lowered_test.py::LoweredTest.lowered`.
     pub fn lower(
         fixture: &str,
         pdk_name: &str,
         mirrored: bool,
-        recorded: &mut Vec<lowering::LoweringRequest>,
     ) -> Result<LoweredFixture, Box<LoweringFailed>> {
         let placed = PlacedFixture::place(fixture, pdk_name, mirrored);
         let expanded = placed.expand();
         let diagram_name = format!("{fixture}.stk");
-        Self::lower_expanded(placed, &diagram_name, expanded, true, recorded)
+        Self::lower_expanded(placed, &diagram_name, expanded, true)
     }
 
     /// Like `lower`, but allows the lowering to draw zero routed shapes (e.g.
@@ -1122,20 +1118,16 @@ impl LoweredFixture {
         fixture: &str,
         pdk_name: &str,
         mirrored: bool,
-        recorded: &mut Vec<lowering::LoweringRequest>,
     ) -> Result<LoweredFixture, Box<LoweringFailed>> {
         let placed = PlacedFixture::place(fixture, pdk_name, mirrored);
         let expanded = placed.expand();
         let diagram_name = format!("{fixture}.stk");
-        Self::lower_expanded(placed, &diagram_name, expanded, false, recorded)
+        Self::lower_expanded(placed, &diagram_name, expanded, false)
     }
 
     /// Places and lowers a diagram with hand-drawn subcells
     /// (`lowered_test.py::SubcellReservedTest.lowered`).
-    pub fn lower_subcell(
-        spec: &SubcellSpec<'_>,
-        recorded: &mut Vec<lowering::LoweringRequest>,
-    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+    pub fn lower_subcell(spec: &SubcellSpec<'_>) -> Result<LoweredFixture, Box<LoweringFailed>> {
         let desc = descriptor(spec.pdk_name);
         let (package, modules) = cells_block(desc.clone(), Some(spec.only));
         let kids = child_libraries(&modules, spec.pdk_name);
@@ -1254,7 +1246,7 @@ impl LoweredFixture {
             diagram_path: derived,
             rows_path,
         };
-        Self::lower_expanded(placed, &diagram_name, expanded, false, recorded)
+        Self::lower_expanded(placed, &diagram_name, expanded, false)
     }
 
     /// Statements of the expansion (`lowered_test.py::LoweredTest.statements`).

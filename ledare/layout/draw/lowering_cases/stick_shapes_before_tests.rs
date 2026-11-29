@@ -9,8 +9,7 @@ use stick_cases::stick_shapes_before::{all_cases, run_case};
 fn check_case(index: usize) {
     let cases = all_cases();
     let case = &cases[index];
-    let mut recorded = Vec::new();
-    let run = run_case(case, &mut recorded);
+    let run = run_case(case);
     assert_eq!(
         run.reversed_cells, run.derived_cells,
         "{}: reversed shapes drew a different cell",

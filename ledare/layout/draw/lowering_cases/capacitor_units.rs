@@ -10,13 +10,13 @@
 //! block's own (`Placed::draw`); and each lowering is the drawing's own,
 //! of the test's first request (draw_lowering's `lowered_from`), what it
 //! drew applied (`applied`), as `apply_lowering` lowered and applied it,
-//! each request that it sends recorded by the lowering's cases' stand-in
-//! (`record_lowered_requests`). What the test checked with DRC, the drawn
-//! cell with a fill exclusion over the bottom plates, is written as a GDS
-//! by the layout's own writer and checked by the DRC package's program, as
-//! the drawing's lowering cases check one (drc_cases' `violations`). A crate of
-//! its own beside rows_cases, whose helpers it uses: a test's library,
-//! which no action's program links.
+//! each request that it sends the program held to its message's encoding
+//! (lowering_cases' `wire_checked`). What the test checked with DRC, the drawn cell with a fill exclusion
+//! over the bottom plates, is written as a GDS by the layout's own writer
+//! and checked by the DRC package's program, as the drawing's lowering
+//! cases check one (drc_cases' `violations`). A crate of its own beside
+//! rows_cases, whose helpers it uses: a test's library, which no action's
+//! program links.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,8 +31,8 @@ use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Order;
-use lowering_cases::record_lowered_requests;
 use lowering_cases::request_testing::{pin, request_pin, segment, via};
+use lowering_cases::wire_checked;
 use lowering_rust_proto::ledare::lowering;
 use placement_rust_proto::ledare::rows::{
     CapacitorUnits, DeclaredRow, Placed as Rows, Turn, Value, declared_row, value,
@@ -404,20 +404,19 @@ impl Drop for Work {
 
 /// A case's lowering: the layout, what the drawing's own lowering drew
 /// applied to it where it drew (`placed`); the row's bound and the vias of
-/// the channel, which the test measures; what the lowering gave, or its
-/// refusal; and the requests that it sent, in their order.
+/// the channel, which the test measures; and what the lowering gave, or its
+/// refusal.
 pub struct Run {
     pub placed: Placed,
     pub bound: RectMessage,
     pub vias: Vec<String>,
     pub lowered: Result<Lowered, Refusal>,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 /// The row of `pattern` on `pdk`, `length` long and turned `turned`, its
 /// channel of `nets`, `shields` and `ordering` on `layers` lowered by the
 /// drawing's own lowering and what it drew applied (the test's `_lowered`,
-/// `apply_lowering`), each request that it sent recorded.
+/// `apply_lowering`).
 pub fn run(
     pdk: &str,
     pattern: &str,
@@ -443,33 +442,39 @@ pub fn run(
         path: diagram.as_os_str(),
         script: false,
     };
-    let stand_in = Work::new("stand_in");
-    let target = &mut placed;
-    let (lowered, asked) = record_lowered_requests(&stand_in.0, || {
-        let lowered = draw_lowering::lowered_from(
-            &mut target.drawing,
-            &target.inputs,
-            &request,
-            &Expanded::default(),
-            &said,
-            &[],
-        )?;
-        draw_lowering::applied::applied(
-            &mut target.drawing,
-            &target.inputs,
-            &lowered.result,
-            lowered.moved.clone(),
-            &lowered.choices,
-        )?;
-        Ok(lowered)
-    });
+    let lowered = wire_checked(|| lowered_and_applied(&mut placed, &request, &said));
     Run {
         placed,
         bound,
         vias: channel.vias,
         lowered,
-        asked,
     }
+}
+
+/// `request` lowered by the drawing's own lowering from it
+/// (`draw_lowering::lowered_from`) and what it drew applied to `placed`, or
+/// the refusal of either.
+fn lowered_and_applied(
+    placed: &mut Placed,
+    request: &lowering::Request,
+    said: &Said<'_>,
+) -> Result<Lowered, Refusal> {
+    let lowered = draw_lowering::lowered_from(
+        &mut placed.drawing,
+        &placed.inputs,
+        request,
+        &Expanded::default(),
+        said,
+        &[],
+    )?;
+    draw_lowering::applied::applied(
+        &mut placed.drawing,
+        &placed.inputs,
+        &lowered.result,
+        lowered.moved.clone(),
+        &lowered.choices,
+    )?;
+    Ok(lowered)
 }
 
 /// The channel below the row: the bound, a shield on vss, C1's track, C2's

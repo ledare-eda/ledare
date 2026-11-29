@@ -1,11 +1,12 @@
-//! The requests that a case sends the lowering's program, in their order,
-//! as its port's parity gate held them to the base's recording: each that the case
-//! sends itself (`Asked::ask`), and each that a production function of the
-//! drawing sends while the case runs it (`Asked::sent_by`), recorded by the
-//! lowering's cases' stand-in of the program that hands each on to it
-//! (`lowering_cases::record_lowered_requests`, the one that every case
-//! records through, under its one lock), so that what the case's test sends
-//! is held, in count and in order.
+//! The requests that a case sends the lowering's program, in their order:
+//! each that the case sends itself (`Asked::ask`), and each that a
+//! production function of the drawing sends while the case runs it
+//! (`Asked::sent_by`), recorded by the lowering's cases' stand-in of the
+//! program that hands each on to it (`lowering_cases::record_lowered_requests`,
+//! the one that every case records through, under its one lock). The cases
+//! of rows that the renaming test lowers renamed keep them (paths, requests,
+//! room_of and stated, rows_cases' `cases`), and requests_tests.rs holds a
+//! replay's requests to the drawing's own by them, in count and in order.
 
 use lowering_cases::{record_lowered_requests, result_of};
 use lowering_rust_proto::ledare::lowering;

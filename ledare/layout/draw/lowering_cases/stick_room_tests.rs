@@ -60,8 +60,7 @@ fn refused_words(refusal: &Refusal) -> &str {
 
 #[test]
 fn a_conflict_across_x_says_nothing_of_the_rows() {
-    let mut recorded = Vec::new();
-    let (first_res, refusal) = conflict_across_x(&mut recorded);
+    let (first_res, refusal) = conflict_across_x();
     assert_constraint_failure(&first_res);
     let lowering = refusal.lowering.as_deref().expect("lowering refusal");
     assert_eq!(lowering.room, Some(RoomRecord::None));
@@ -79,8 +78,7 @@ fn a_conflict_across_x_says_nothing_of_the_rows() {
 
 #[test]
 fn where_no_gaps_would_do_the_error_says_so() {
-    let mut recorded = Vec::new();
-    let (first_res, refusal) = where_no_gaps_would_do(&mut recorded);
+    let (first_res, refusal) = where_no_gaps_would_do();
     assert_constraint_failure(&first_res);
     let lowering = refusal.lowering.as_deref().expect("lowering refusal");
     let Some(RoomRecord::Found(room)) = &lowering.room else {
@@ -104,12 +102,11 @@ fn where_no_gaps_would_do_the_error_says_so() {
 
 #[test]
 fn on_free_gaps_the_error_leads_with_what_no_gaps_fix() {
-    let mut recorded = Vec::new();
     let free_lead = "contradictory geometry constraints, whatever the gaps between the rows, \
                      every row's order and x kept: these 3 can't all hold";
     let pinned_suffix = "\nMore room between the rows wouldn't let them all hold: whatever \
                          the gaps, every row's order and x kept: these 3 can't all hold";
-    for (leads, first_res, refusal) in on_free_gaps(&mut recorded) {
+    for (leads, first_res, refusal) in on_free_gaps() {
         assert_constraint_failure(&first_res);
         let lowering = refusal.lowering.as_deref().expect("lowering refusal");
         let message = refused_words(&refusal);

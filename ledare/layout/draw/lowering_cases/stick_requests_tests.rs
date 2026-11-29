@@ -125,8 +125,7 @@ fn assert_stated_back(run: &StatedBackRun) {
 
 #[test]
 fn the_completion_takes_the_rule_that_the_request_names() {
-    let mut recorded = Vec::new();
-    let results = completion_rule_case(&mut recorded);
+    let results = completion_rule_case();
     assert_eq!(results.len(), 2);
     for (rule, req, res) in results {
         assert_eq!(req.completion.as_known(), Some(rule));
@@ -139,8 +138,7 @@ fn the_completion_takes_the_rule_that_the_request_names() {
 
 #[test]
 fn a_cases_decision_with_completed_orders_draws_its_cell() {
-    let mut recorded = Vec::new();
-    let run = decision_with_completed_orders(&mut recorded);
+    let run = decision_with_completed_orders();
     assert_decision_draws_the_same(&run);
     let d = &run.decision;
     assert!(!d.chosen.is_empty());
@@ -164,8 +162,7 @@ fn a_cases_decision_with_completed_orders_draws_its_cell() {
 
 #[test]
 fn a_cases_decision_with_the_arrays_selection_draws_its_cell() {
-    let mut recorded = Vec::new();
-    let run = decision_with_arrays_selection(&mut recorded);
+    let run = decision_with_arrays_selection();
     assert_decision_draws_the_same(&run);
     let clusters = run.decision.clusters.as_option().expect("clusters");
     assert!(!clusters.pairs.is_empty());
@@ -192,8 +189,7 @@ fn a_cases_decision_with_the_arrays_selection_draws_its_cell() {
 
 #[test]
 fn a_lowerings_discovery_is_what_its_passes_found() {
-    let mut recorded = Vec::new();
-    let (decision, drawn) = discovery_passes(&mut recorded);
+    let (decision, drawn) = discovery_passes();
     let found = decision.discovery.as_option().expect("decision discovery");
     assert_eq!(
         drawn
@@ -254,8 +250,7 @@ fn a_lowerings_discovery_is_what_its_passes_found() {
 
 #[test]
 fn a_first_request_that_draws_reports_both_passes() {
-    let mut recorded = Vec::new();
-    let drawn = first_request_that_draws(&mut recorded);
+    let drawn = first_request_that_draws();
     let passes = &drawn.discovery.as_option().expect("discovery").passes;
     assert_eq!(
         passes
@@ -275,8 +270,7 @@ fn a_first_request_that_draws_reports_both_passes() {
 
 #[test]
 fn a_cases_orders_rooms_and_gaps_stated_back_draw_the_same() {
-    let mut recorded = Vec::new();
-    for (label, run) in stated_back_orders_rooms_and_gaps(&mut recorded) {
+    for (label, run) in stated_back_orders_rooms_and_gaps() {
         assert_stated_back(&run);
         let orders = &run.derived.choices.as_option().expect("choices").orders;
         assert!(!orders.is_empty(), "{label}");
@@ -286,8 +280,7 @@ fn a_cases_orders_rooms_and_gaps_stated_back_draw_the_same() {
 
 #[test]
 fn a_pads_side_is_reported_by_its_key_and_its_statement_holds_it() {
-    let mut recorded = Vec::new();
-    let (run, outcome) = stated_back_pad_side(&mut recorded);
+    let (run, outcome) = stated_back_pad_side();
     assert_stated_back(&run);
     let left = "t_y.y/sw.y.sd.4.via";
     let right = "t_a.a/sw.a.sd.2.via";
@@ -362,8 +355,7 @@ fn a_pads_side_is_reported_by_its_key_and_its_statement_holds_it() {
 
 #[test]
 fn a_key_of_two_open_pairs_is_reported_once() {
-    let mut recorded = Vec::new();
-    let run = stated_back_key_once(&mut recorded);
+    let run = stated_back_key_once();
     assert_stated_back(&run);
     let keys: Vec<(&str, &str, &str)> = run
         .derived
@@ -381,8 +373,7 @@ fn a_key_of_two_open_pairs_is_reported_once() {
 
 #[test]
 fn a_one_cut_rooms_group_stated_back_is_split_and_its_cuts_accepted() {
-    let mut recorded = Vec::new();
-    let run = stated_back_one_cut_group(&mut recorded);
+    let run = stated_back_one_cut_group();
     assert_stated_back(&run);
     let group = "t_upper.tail/upper.tail.sd.1.via";
     let vias: Vec<String> = (1..=3)
@@ -441,8 +432,7 @@ fn a_one_cut_rooms_group_stated_back_is_split_and_its_cuts_accepted() {
 
 #[test]
 fn four_small_arrays_report_the_selection_that_parts_them() {
-    let mut recorded = Vec::new();
-    let (decision, drawing) = paths_four_small_arrays(&mut recorded);
+    let (decision, drawing) = paths_four_small_arrays();
     let passes = &decision.discovery.as_option().expect("discovery").passes;
     assert_eq!(passes.len(), 2);
     assert!(!passes[0].clusters.is_set());
@@ -466,10 +456,9 @@ fn four_small_arrays_report_the_selection_that_parts_them() {
 
 #[test]
 fn a_stated_paired_array_order_survives_replay_once_and_keeps_its_gap() {
-    let mut recorded = Vec::new();
     let pair = ("vss_pin@taps", "vss_col@taps");
     let pair_set: BTreeSet<&str> = [pair.0, pair.1].into_iter().collect();
-    let (decision, drawing) = paths_stated_paired_array(&mut recorded);
+    let (decision, drawing) = paths_stated_paired_array();
     for orders in [&decision.orders, &drawing.orders] {
         let matched: Vec<(Option<Direction>, Vec<&str>)> = orders
             .iter()

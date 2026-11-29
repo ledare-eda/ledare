@@ -530,13 +530,15 @@ impl SpanKind {
 }
 
 /// Output of one reversed-completion drawing: the tech, whether production
-/// `lowered_from` widened the rows (`moved`), every shape in the applied
-/// drawing's snapshot (`all_shapes`) with the index where the routed shapes
-/// begin (`routed_start`), the lowering's `Drawn` message, and the finished
+/// `lowered_from` widened the rows (`moved`), how many requests it sent the
+/// lowering's program (`requests`), every shape in the applied drawing's
+/// snapshot (`all_shapes`) with the index where the routed shapes begin
+/// (`routed_start`), the lowering's `Drawn` message, and the finished
 /// `--cells` `Library` (with raw encoded bytes).
 pub struct DrawnReversed {
     pub tech: Tech,
     pub moved: bool,
+    pub requests: usize,
     pub all_shapes: Vec<Shape>,
     pub routed_start: usize,
     pub drawn: lowering::Drawn,
@@ -546,7 +548,7 @@ pub struct DrawnReversed {
 
 /// Draws `package` from `diagram_path` on `pdk_name` with `children`, lowering
 /// under `Request.Completion::REVERSED` via production `draw_lowering::lowered_from`
-/// (capturing every `LoweringRequest` it actually sends to `lower` via
+/// (counting the requests that it sends to `lower` through
 /// `lowering_cases::record_lowered_requests`), applying with production's
 /// `lowered.moved` via `draw_lowering::applied::applied`, and finishing via
 /// `draw_finishing::checked`.
@@ -555,7 +557,6 @@ pub fn draw_reversed(
     pdk_name: &str,
     diagram_path: &Path,
     children: &[(String, Vec<u8>)],
-    recorded: &mut Vec<lowering::LoweringRequest>,
 ) -> DrawnReversed {
     let desc = descriptor(pdk_name);
     let work = WorkDir::new("span");
@@ -609,7 +610,6 @@ pub fn draw_reversed(
     let (lowered, sent) = record_lowered_requests(&stand_in_dir.0, || {
         draw_lowering::lowered_from(&mut drawing, &inputs, &first_req, &expanded, &said, &[])
     });
-    recorded.extend(sent);
     let lowered = lowered.unwrap_or_else(|r| panic!("lowered_from failed: {}", r.failure.said()));
     let widened = lowered.moved.is_some();
     let routed_count = lowered.drawn.shapes.len();
@@ -652,6 +652,7 @@ pub fn draw_reversed(
     DrawnReversed {
         tech: tech_out,
         moved: widened,
+        requests: sent.len(),
         all_shapes,
         routed_start,
         drawn: lowered.drawn,
@@ -661,22 +662,17 @@ pub fn draw_reversed(
 }
 
 /// Runs one `SpanKind` across both PDKs (child then parent), returning every
-/// `(pdk, child, parent)` drawn and appending every `LoweringRequest`
-/// `draw_lowering::lowered_from` actually sent in the base Python test's exact
-/// order.
-pub fn run_span_case(
-    kind: SpanKind,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> Vec<(&'static str, DrawnReversed, DrawnReversed)> {
+/// `(pdk, child, parent)` drawn, in the base Python test's order.
+pub fn run_span_case(kind: SpanKind) -> Vec<(&'static str, DrawnReversed, DrawnReversed)> {
     let child_diagram = runfile(kind.child_env());
     let parent_diagram = runfile(kind.parent_env());
     let mut results = Vec::new();
     for pdk in PDKS {
         let child_pkg = kind.child_package(descriptor(pdk));
         let parent_pkg = kind.parent_package(&child_pkg);
-        let inner = draw_reversed(child_pkg, pdk, &child_diagram, &[], recorded);
+        let inner = draw_reversed(child_pkg, pdk, &child_diagram, &[]);
         let child_cell = (kind.child_source().to_string(), inner.library_bytes.clone());
-        let outer = draw_reversed(parent_pkg, pdk, &parent_diagram, &[child_cell], recorded);
+        let outer = draw_reversed(parent_pkg, pdk, &parent_diagram, &[child_cell]);
         results.push((pdk, inner, outer));
     }
     results

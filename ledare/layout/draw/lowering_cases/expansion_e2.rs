@@ -2,9 +2,8 @@
 //! `ledare/layout/stick/expansion/lowered_test.py` (lines 765–1347, MR E2;
 //! `proposals/layout_in_rust.md`, step 17).
 //!
-//! Each `run_*` function both runs the lowering (appending its
-//! `LoweringRequest`s to `recorded`) and holds every assertion of the
-//! corresponding Python test, so `expansion_e2_test` executes the exact
+//! Each `run_*` function both runs the lowering and holds every assertion of
+//! the corresponding Python test, so `expansion_e2_test` executes the exact
 //! sequence that E2's parity gate held.
 
 use std::collections::BTreeSet;
@@ -17,13 +16,8 @@ use placed_rust_proto::ledare::rows::object;
 
 use crate::{LoweredFixture, PDKS};
 
-fn ok_lower(
-    fixture: &str,
-    pdk: &str,
-    mirrored: bool,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> LoweredFixture {
-    LoweredFixture::lower(fixture, pdk, mirrored, recorded).unwrap_or_else(|err| {
+fn ok_lower(fixture: &str, pdk: &str, mirrored: bool) -> LoweredFixture {
+    LoweredFixture::lower(fixture, pdk, mirrored).unwrap_or_else(|err| {
         panic!(
             "{fixture} ({pdk}) unexpectedly refused:\n{}",
             err.refusal.failure.said()
@@ -55,11 +49,9 @@ fn end_name(end: Option<within::End>) -> &'static str {
     }
 }
 
-pub fn run_facing_contacts_lower_on_their_shared_vias(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_facing_contacts_lower_on_their_shared_vias() {
     for pdk in PDKS {
-        let f = ok_lower("contacts", pdk, false, recorded);
+        let f = ok_lower("contacts", pdk, false);
         let landings: Vec<&str> = f
             .graph
             .accesses
@@ -74,9 +66,7 @@ pub fn run_facing_contacts_lower_on_their_shared_vias(
     }
 }
 
-pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused() {
     let expected = [
         (
             "gf180mcuD",
@@ -248,7 +238,7 @@ shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.escape: the escape from on
         ),
     ];
     for (pdk, layer, want_unlocated, want_located) in expected {
-        let err = LoweredFixture::lower("shared_too_near", pdk, false, recorded)
+        let err = LoweredFixture::lower("shared_too_near", pdk, false)
             .err()
             .unwrap_or_else(|| panic!("shared_too_near ({pdk}) must be refused"));
         let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
@@ -288,9 +278,9 @@ shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.escape: the escape from on
     }
 }
 
-pub fn run_a_shared_track_lowers_between_its_rows(recorded: &mut Vec<lowering::LoweringRequest>) {
+pub fn run_a_shared_track_lowers_between_its_rows() {
     for pdk in PDKS {
-        let f = ok_lower("contacts", pdk, false, recorded);
+        let f = ok_lower("contacts", pdk, false);
         let points = f.points();
         let vias: Vec<i64> = points
             .iter()
@@ -327,11 +317,9 @@ pub fn run_a_shared_track_lowers_between_its_rows(recorded: &mut Vec<lowering::L
     }
 }
 
-pub fn run_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror() {
     for (pdk, sum_um, min_um) in [("gf180mcuD", "1.02", "0.51"), ("sky130A", "0.78", "0.39")] {
-        let err = LoweredFixture::lower("shared_too_near_mirrored", pdk, true, recorded)
+        let err = LoweredFixture::lower("shared_too_near_mirrored", pdk, true)
             .err()
             .unwrap_or_else(|| panic!("shared_too_near_mirrored ({pdk}) must be refused"));
         let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
@@ -394,11 +382,9 @@ shared_too_near_mirrored.stk:18:17: mirror_x(nets = {{\"outn\": \"outp\", \"inp\
     }
 }
 
-pub fn run_facing_gate_straps_lower_on_their_shared_via(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_facing_gate_straps_lower_on_their_shared_via() {
     for pdk in PDKS {
-        let f = ok_lower("gates_facing", pdk, false, recorded);
+        let f = ok_lower("gates_facing", pdk, false);
         let landings: BTreeSet<&str> = f
             .graph
             .accesses
@@ -413,11 +399,9 @@ pub fn run_facing_gate_straps_lower_on_their_shared_via(
     }
 }
 
-pub fn run_facing_gate_straps_lower_on_one_via_that_is_its_own_image(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_facing_gate_straps_lower_on_one_via_that_is_its_own_image() {
     for pdk in PDKS {
-        let f = ok_lower("gates_facing_mirrored", pdk, false, recorded);
+        let f = ok_lower("gates_facing_mirrored", pdk, false);
         let landings: BTreeSet<&str> = f
             .graph
             .accesses
@@ -440,11 +424,9 @@ pub fn run_facing_gate_straps_lower_on_one_via_that_is_its_own_image(
     }
 }
 
-pub fn run_a_capacitors_terminal_a_lowers_on_its_metal_or_landed_on(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_capacitors_terminal_a_lowers_on_its_metal_or_landed_on() {
     for (pdk, on_run) in [("gf180mcuD", true), ("sky130A", false)] {
-        let f = ok_lower("capacitor", pdk, false, recorded);
+        let f = ok_lower("capacitor", pdk, false);
         let landed = f.graph.nodes.iter().any(
             |n| matches!(&n.kind, Some(node::Kind::Via(v)) if v.at.as_deref() == Some("cc.C1.a")),
         );
@@ -452,8 +434,8 @@ pub fn run_a_capacitors_terminal_a_lowers_on_its_metal_or_landed_on(
     }
 }
 
-pub fn run_a_resistors_terminal_lowers_landed_on(recorded: &mut Vec<lowering::LoweringRequest>) {
-    let f = ok_lower("terminals", "gf180mcuD", false, recorded);
+pub fn run_a_resistors_terminal_lowers_landed_on() {
+    let f = ok_lower("terminals", "gf180mcuD", false);
     let via = f
         .graph
         .nodes
@@ -517,19 +499,15 @@ pub fn run_a_resistors_terminal_lowers_landed_on(recorded: &mut Vec<lowering::Lo
     }
 }
 
-pub fn run_columns_lower_through_their_joins_to_the_edges(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_columns_lower_through_their_joins_to_the_edges() {
     for pdk in PDKS {
-        let f = ok_lower("columns", pdk, false, recorded);
+        let f = ok_lower("columns", pdk, false);
         assert!(f.graph.exports.iter().any(|e| e.run));
     }
 }
 
-pub fn run_a_wire_to_an_edge_lowers_with_its_pin_there(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("layer_change", "gf180mcuD", false, recorded);
+pub fn run_a_wire_to_an_edge_lowers_with_its_pin_there() {
+    let f = ok_lower("layer_change", "gf180mcuD", false);
     assert!(
         f.graph
             .exports
@@ -592,13 +570,11 @@ const EDGES: &[(&str, &[NetEdge])] = &[
     ),
 ];
 
-pub fn run_pins_reach_their_edges_with_and_without_a_mirror(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_pins_reach_their_edges_with_and_without_a_mirror() {
     for &(fixture, edges) in EDGES {
         let edge_pairs: Vec<(&str, &str)> = edges.iter().map(|&(n, e, _)| (n, e)).collect();
         for pdk in PDKS {
-            let f = ok_lower(fixture, pdk, true, recorded);
+            let f = ok_lower(fixture, pdk, true);
             let box_ = f.bbox();
             let pins = f.pin_rects();
             assert_eq!(
@@ -623,12 +599,10 @@ pub fn run_pins_reach_their_edges_with_and_without_a_mirror(
     }
 }
 
-pub fn run_only_a_pins_own_metal_reaches_past_the_rest(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_only_a_pins_own_metal_reaches_past_the_rest() {
     for &(fixture, _) in EDGES {
         for pdk in PDKS {
-            let f = ok_lower(fixture, pdk, true, recorded);
+            let f = ok_lower(fixture, pdk, true);
             let pins = &f.drawing.cell.pins;
             let pin_metal = |s: &cell_rust_proto::ledare::Shape| {
                 let sr = cell_tree::rect(s.rect.as_option());
@@ -724,9 +698,7 @@ pub fn run_only_a_pins_own_metal_reaches_past_the_rest(
     }
 }
 
-pub fn run_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn() {
     struct ImagedCase {
         fixture: &'static str,
         plain: &'static str,
@@ -752,7 +724,7 @@ pub fn run_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn(
     ];
     for case in cases {
         for pdk in PDKS {
-            let f = ok_lower(case.fixture, pdk, case.mirrored, recorded);
+            let f = ok_lower(case.fixture, pdk, case.mirrored);
             let box_ = f.bbox();
             let pins = f.pin_rects();
             for &(net, sides) in case.edges {
@@ -781,7 +753,7 @@ pub fn run_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn(
                     );
                 }
             }
-            let twin = ok_lower(case.plain, pdk, case.mirrored, recorded);
+            let twin = ok_lower(case.plain, pdk, case.mirrored);
             assert_eq!(
                 box_,
                 twin.bbox(),
@@ -793,11 +765,9 @@ pub fn run_pins_reach_the_edges_under_a_mirror_y_and_a_half_turn(
     }
 }
 
-pub fn run_a_column_lowers_landed_between_two_contacts(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_lowers_landed_between_two_contacts() {
     for pdk in PDKS {
-        let f = ok_lower("landings", pdk, false, recorded);
+        let f = ok_lower("landings", pdk, false);
         let landing = f
             .graph
             .nodes
@@ -812,10 +782,8 @@ pub fn run_a_column_lowers_landed_between_two_contacts(
     }
 }
 
-pub fn run_a_column_over_contacts_lowers_on_the_middle_or_between_two(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("over", "gf180mcuD", false, recorded);
+pub fn run_a_column_over_contacts_lowers_on_the_middle_or_between_two() {
+    let f = ok_lower("over", "gf180mcuD", false);
     let via_named = |name: &str| {
         f.graph
             .nodes
@@ -830,11 +798,9 @@ pub fn run_a_column_over_contacts_lowers_on_the_middle_or_between_two(
     assert!(via_named("even@t_outn").on.as_option().is_some());
 }
 
-pub fn run_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact() {
     for pdk in PDKS {
-        let f = ok_lower("part_over_outer", pdk, true, recorded);
+        let f = ok_lower("part_over_outer", pdk, true);
         let vias: Vec<_> = f
             .graph
             .nodes
@@ -861,11 +827,9 @@ pub fn run_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact(
     }
 }
 
-pub fn run_a_left_of_against_a_part_lowers_beside_its_contacts_supports(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_left_of_against_a_part_lowers_beside_its_contacts_supports() {
     for pdk in PDKS {
-        let f = ok_lower("part_left_of_supports", pdk, true, recorded);
+        let f = ok_lower("part_left_of_supports", pdk, true);
         let objects = f.objects();
         let stated: Vec<_> = f
             .graph
@@ -922,18 +886,16 @@ pub fn run_a_left_of_against_a_part_lowers_beside_its_contacts_supports(
     }
 }
 
-pub fn run_a_rails_contacts_landings_and_metal_beyond_its_ends_lower(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_rails_contacts_landings_and_metal_beyond_its_ends_lower() {
     for pdk in PDKS {
-        let f = ok_lower("rails", pdk, false, recorded);
+        let f = ok_lower("rails", pdk, false);
         assert!(f.graph.segments.iter().any(|s| s.continues));
     }
 }
 
-pub fn run_a_rails_gate_straps_lower_strapped_to_it(recorded: &mut Vec<lowering::LoweringRequest>) {
+pub fn run_a_rails_gate_straps_lower_strapped_to_it() {
     for pdk in PDKS {
-        let f = ok_lower("rail_gates", pdk, false, recorded);
+        let f = ok_lower("rail_gates", pdk, false);
         let at = f.points();
         let straps: Vec<_> = f
             .graph
@@ -950,22 +912,16 @@ pub fn run_a_rails_gate_straps_lower_strapped_to_it(recorded: &mut Vec<lowering:
     }
 }
 
-pub fn run_straps_between_rows_a_diode_and_beside_a_rail_lower(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_straps_between_rows_a_diode_and_beside_a_rail_lower() {
     for pdk in PDKS {
-        let _ = ok_lower("straps", pdk, false, recorded);
+        let _ = ok_lower("straps", pdk, false);
     }
 }
 
-fn assert_flush(
-    fixture: &str,
-    landings: &[(&str, &str, &str)],
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+fn assert_flush(fixture: &str, landings: &[(&str, &str, &str)]) {
     let expected: BTreeSet<(&str, &str, &str)> = landings.iter().copied().collect();
     for pdk in PDKS {
-        let f = ok_lower(fixture, pdk, false, recorded);
+        let f = ok_lower(fixture, pdk, false);
         let got: BTreeSet<(&str, &str, &str)> = f
             .graph
             .withins
@@ -1008,7 +964,7 @@ fn assert_flush(
     }
 }
 
-pub fn run_straps_land_at_their_rails_ends(recorded: &mut Vec<lowering::LoweringRequest>) {
+pub fn run_straps_land_at_their_rails_ends() {
     assert_flush(
         "rail_landings",
         &[
@@ -1024,13 +980,10 @@ pub fn run_straps_land_at_their_rails_ends(recorded: &mut Vec<lowering::Lowering
             ),
             ("strap.vdd.top-vdd_right/top", "native.top.rail", "right"),
         ],
-        recorded,
     );
 }
 
-pub fn run_a_strap_after_empty_brackets_lands_on_its_rails_right_end(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_strap_after_empty_brackets_lands_on_its_rails_right_end() {
     assert_flush(
         "rail_landing_brackets",
         &[(
@@ -1038,19 +991,16 @@ pub fn run_a_strap_after_empty_brackets_lands_on_its_rails_right_end(
             "native.ground.rail",
             "right",
         )],
-        recorded,
     );
 }
 
-pub fn run_passive_terminals_joined_by_straps_lower(recorded: &mut Vec<lowering::LoweringRequest>) {
-    let _ = ok_lower("passive_straps", "gf180mcuD", false, recorded);
+pub fn run_passive_terminals_joined_by_straps_lower() {
+    let _ = ok_lower("passive_straps", "gf180mcuD", false);
 }
 
-pub fn run_a_column_over_a_contact_that_shares_a_via_rises_from_it(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_over_a_contact_that_shares_a_via_rises_from_it() {
     for pdk in PDKS {
-        let f = ok_lower("over_shared", pdk, false, recorded);
+        let f = ok_lower("over_shared", pdk, false);
         let rises = f
             .graph
             .nodes
@@ -1064,11 +1014,9 @@ pub fn run_a_column_over_a_contact_that_shares_a_via_rises_from_it(
     }
 }
 
-pub fn run_a_pin_between_two_landings_and_a_rails_own_pin_lower(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_pin_between_two_landings_and_a_rails_own_pin_lower() {
     for pdk in PDKS {
-        let f = ok_lower("pin_landings", pdk, false, recorded);
+        let f = ok_lower("pin_landings", pdk, false);
         let mut exports: Vec<(&str, Vec<&str>)> = f
             .graph
             .exports
@@ -1113,11 +1061,9 @@ pub fn run_a_pin_between_two_landings_and_a_rails_own_pin_lower(
     }
 }
 
-pub fn run_a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well() {
     for pdk in PDKS {
-        let f = ok_lower("substrate_tie", pdk, false, recorded);
+        let f = ok_lower("substrate_tie", pdk, false);
         let exports: Vec<&str> = f.graph.exports.iter().map(|e| e.segment.as_str()).collect();
         assert_eq!(exports, vec!["tie.pin"]);
         let shapes = &f.drawing.cell.shapes;
@@ -1144,11 +1090,9 @@ pub fn run_a_substrate_tie_lowers_as_the_substrates_taps_outside_the_well(
     }
 }
 
-pub fn run_a_column_across_frames_lowers_in_the_order_stated(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_across_frames_lowers_in_the_order_stated() {
     for pdk in PDKS {
-        let f = ok_lower("frames_ordered", pdk, false, recorded);
+        let f = ok_lower("frames_ordered", pdk, false);
         let link = f
             .graph
             .segments
@@ -1162,9 +1106,9 @@ pub fn run_a_column_across_frames_lowers_in_the_order_stated(
     }
 }
 
-pub fn run_a_frame_that_doesnt_exist_stands_nowhere(recorded: &mut Vec<lowering::LoweringRequest>) {
+pub fn run_a_frame_that_doesnt_exist_stands_nowhere() {
     for pdk in PDKS {
-        let f = ok_lower("frames_per_variant", pdk, false, recorded);
+        let f = ok_lower("frames_per_variant", pdk, false);
         let objects = f.objects();
         let pair = cell_tree::rect(objects["row.pair"].rect.as_option());
         let tail_key = if pdk == "gf180mcuD" {
@@ -1186,11 +1130,9 @@ pub fn run_a_frame_that_doesnt_exist_stands_nowhere(recorded: &mut Vec<lowering:
     }
 }
 
-pub fn run_two_columns_that_overlap_in_height_lower_in_their_order(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_two_columns_that_overlap_in_height_lower_in_their_order() {
     for pdk in PDKS {
-        let f = ok_lower("order_columns", pdk, false, recorded);
+        let f = ok_lower("order_columns", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         assert!(labels.contains("left_of(outn_col, outp_col)"));
         let at = f.points();
@@ -1198,11 +1140,9 @@ pub fn run_two_columns_that_overlap_in_height_lower_in_their_order(
     }
 }
 
-pub fn run_columns_beside_the_bands_lower_beyond_their_ends(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_columns_beside_the_bands_lower_beyond_their_ends() {
     for pdk in PDKS {
-        let f = ok_lower("order_ends", pdk, false, recorded);
+        let f = ok_lower("order_ends", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         assert!(labels.contains("left_of(vss_left, pair)"));
         assert!(labels.contains("left_of(pair, vss_right)"));
@@ -1213,11 +1153,9 @@ pub fn run_columns_beside_the_bands_lower_beyond_their_ends(
     }
 }
 
-pub fn run_a_column_lowers_within_its_bands_ends_by_its_centre_line(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_lowers_within_its_bands_ends_by_its_centre_line() {
     for pdk in PDKS {
-        let f = ok_lower("column_within", pdk, false, recorded);
+        let f = ok_lower("column_within", pdk, false);
         let held: BTreeSet<(&str, &str)> = f
             .graph
             .withins
@@ -1247,11 +1185,9 @@ pub fn run_a_column_lowers_within_its_bands_ends_by_its_centre_line(
     }
 }
 
-pub fn run_a_column_of_no_run_lowers_held_by_its_junctions_point(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_of_no_run_lowers_held_by_its_junctions_point() {
     for pdk in PDKS {
-        let f = ok_lower("junction_within", pdk, false, recorded);
+        let f = ok_lower("junction_within", pdk, false);
         let junction = "bias_col@strap.bias.tail.gate-bias_col";
         let got: BTreeSet<(&str, &str, bool)> = f
             .graph
@@ -1266,11 +1202,9 @@ pub fn run_a_column_of_no_run_lowers_held_by_its_junctions_point(
     }
 }
 
-pub fn run_two_tracks_whose_wires_pass_lower_in_their_order(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_two_tracks_whose_wires_pass_lower_in_their_order() {
     for pdk in PDKS {
-        let f = ok_lower("order_tracks", pdk, false, recorded);
+        let f = ok_lower("order_tracks", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         for want in ["above(t_n, t_x)", "above(t_n, t_p)", "above(t_x, t_p)"] {
             assert!(labels.contains(want), "{pdk}: missing {want} in {labels:?}");
@@ -1281,11 +1215,9 @@ pub fn run_two_tracks_whose_wires_pass_lower_in_their_order(
     }
 }
 
-pub fn run_tracks_whose_wires_dont_pass_lower_in_their_written_order(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_tracks_whose_wires_dont_pass_lower_in_their_written_order() {
     for pdk in PDKS {
-        let f = ok_lower("order_unpassing", pdk, false, recorded);
+        let f = ok_lower("order_unpassing", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         assert!(labels.contains("above(t_p, t_n)"));
         let at = f.points();
@@ -1293,11 +1225,9 @@ pub fn run_tracks_whose_wires_dont_pass_lower_in_their_written_order(
     }
 }
 
-pub fn run_a_rows_own_tracks_lower_within_the_bands_beyond_their_row(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_rows_own_tracks_lower_within_the_bands_beyond_their_row() {
     for pdk in PDKS {
-        let f = ok_lower("order_row_track", pdk, false, recorded);
+        let f = ok_lower("order_row_track", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         for want in [
             "above(top, t_load)",
@@ -1314,11 +1244,9 @@ pub fn run_a_rows_own_tracks_lower_within_the_bands_beyond_their_row(
     }
 }
 
-pub fn run_a_rows_own_track_lowers_above_the_band_beyond_its_row(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_rows_own_track_lowers_above_the_band_beyond_its_row() {
     for pdk in PDKS {
-        let f = ok_lower("order_row_track_far", pdk, false, recorded);
+        let f = ok_lower("order_row_track_far", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         for want in ["above(top, t)", "above(t, lower)"] {
             assert!(labels.contains(want), "{pdk}: missing {want} in {labels:?}");

@@ -8,7 +8,7 @@ macro_rules! e4_test {
     ($name:ident, $runner:ident) => {
         #[test]
         fn $name() {
-            expansion_e4::$runner(&mut Vec::new());
+            expansion_e4::$runner();
         }
     };
 }

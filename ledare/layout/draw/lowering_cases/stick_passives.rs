@@ -36,9 +36,7 @@ pub fn without_space_request(pdk: &str) -> lowering::Request {
 /// m3 column to RZ.b: widens the gap between `cc` and `rz`, returning the
 /// prepared layout (with the drawing applied), the initial placed rows, and
 /// the moved rows.
-pub fn plate_widens_gap(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (
+pub fn plate_widens_gap() -> (
     StickPrepared,
     placement_rust_proto::ledare::rows::Placed,
     placement_rust_proto::ledare::rows::Placed,
@@ -63,7 +61,7 @@ pub fn plate_widens_gap(
         ..Default::default()
     };
     let req = prep.first_request(Some(&graph));
-    let (result, moved) = prep.lower_recorded(req, recorded);
+    let (result, moved) = prep.lower(req);
     let after = moved.clone().expect("the gap widened");
     let choices = lowering_cases::choices(&result);
     draw_lowering::applied::applied(

@@ -20,9 +20,10 @@ pub mod sides;
 use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use buffa::Message;
 use lowering_rust_proto::ledare::lowering;
@@ -312,7 +313,9 @@ pub fn record_lowered_requests<T>(
     f: impl FnOnce() -> T,
 ) -> (T, Vec<lowering::LoweringRequest>) {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
-    let _lock = ENV_LOCK.lock().expect("env lock");
+    // A case that panicked under the lock left the environment restored
+    // (`RestoreEnv` drops as it unwinds), so the next takes the lock still.
+    let lock = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
 
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let rlocation = std::env::var("LOWER").expect("the lowering's program's rlocation");
@@ -356,6 +359,10 @@ pub fn record_lowered_requests<T>(
     }
     let out = f();
     drop(restore);
+    // The environment is the test's own again: the requests are read and
+    // held to their encoding with the lock released, so that a case that
+    // fails here leaves the next its own result.
+    drop(lock);
 
     let mut entries = std::fs::read_dir(&asked)
         .expect("read recorded requests")
@@ -382,4 +389,23 @@ pub fn record_lowered_requests<T>(
         })
         .collect();
     (out, requests)
+}
+
+/// Runs `f` under `record_lowered_requests`'s stand-in, in a directory of
+/// its own under the test's temporary directory, and gives `f`'s result: a
+/// case that keeps none of the requests that the drawing's lowering sends
+/// the program, but holds each to its message's own encoding, its bytes
+/// decoded and encoded again to themselves.
+pub fn wire_checked<T>(f: impl FnOnce() -> T) -> T {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let work = root.join(format!(
+        "wire_checked.{}.{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&work).expect("the stand-in's directory");
+    let (out, _) = record_lowered_requests(&work, f);
+    let _ = std::fs::remove_dir_all(&work);
+    out
 }
