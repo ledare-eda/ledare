@@ -63,10 +63,7 @@
 //! shape is a coordinate, an int, or a midpoint, a float, each a half-integer,
 //! which `Num` holds as Python held it and compares exactly by its doubled
 //! value; a difference of two ints is an int, and of any other a float, as
-//! Python subtracted them. Names are the message's text, ordered as their UTF-8
-//! bytes, which order as their code points do. (Before step 15j the Python
-//! called the crate too, its text crossing as "surrogatepass" wrote it, which
-//! is why names are bytes.)
+//! Python subtracted them. Names are the message's UTF-8 text.
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
@@ -76,10 +73,6 @@ use python_format::true_divide_wide;
 
 /// The hazard's field in the catalogue.
 pub const HAZARD: &str = "contact_coverage";
-
-/// A name, an item's, as its bytes, which the program's cells give as the
-/// message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
 
 /// A number as Python held it: an int, or a float.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,7 +141,7 @@ pub struct Run {
 /// else its length.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
-    pub items: Vec<(Text, Vec<Rect>)>,
+    pub items: Vec<(String, Vec<Rect>)>,
     pub cuts: Vec<Rect>,
     pub channels: Option<Vec<Rect>>,
     pub by_squares: bool,
@@ -482,7 +475,7 @@ pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) 
 /// `_ranked` ranks. The cuts over the layer's shapes and the channels
 /// beside them are found in one sweep each; the shapes that touch, an
 /// item's alone.
-pub fn measured(layer: &Layer) -> Vec<(Text, Run, f64)> {
+pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
     let shapes: Vec<Rect> = layer
         .items
         .iter()

@@ -48,12 +48,10 @@
 //! `long_conductors_apart_cost_their_count`). A share is Python's int division
 //! of the union's area by the body's, rounded once, as the Python divided it.
 //!
-//! Names are the message's text, compared and ordered as their UTF-8 bytes,
-//! which order as their code points do; a finding comes back as its item, place
-//! and words, of which the caller makes the report's finding, of its item's
-//! resistor (`devices`), so that the sign-off view can show it. (Before step 15j
-//! the Python called the crate too, its text crossing as "surrogatepass" wrote
-//! it, which is why names are bytes.)
+//! Names are UTF-8 strings, compared and ordered by Unicode scalar value; a
+//! finding comes back as its item, place and words, of which the caller makes
+//! the report's finding, of its item's resistor (`devices`), so that the
+//! sign-off view can show it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -66,17 +64,13 @@ pub const HAZARD: &str = "routing_over_resistors";
 /// The conductors that lie under a strip, in the field beside it.
 const BELOW: [&str; 2] = ["diff", "tap"];
 
-/// A name, an item's or a net's, as its bytes, which the program's cells
-/// give as the message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
-
 /// A held resistor's strip: its device as an item names it, its body, and
 /// the nets of the resistor's terminals, as the top cell names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Strip {
-    pub item: Text,
+    pub item: String,
     pub body: Rect,
-    pub own: BTreeSet<Text>,
+    pub own: BTreeSet<String>,
 }
 
 /// A conductor of the cell, flat: its layer, its rectangle, and its net as
@@ -85,17 +79,17 @@ pub struct Strip {
 pub struct Conductor {
     pub layer: String,
     pub rect: Rect,
-    pub net: Text,
+    pub net: String,
 }
 
 /// A finding of the check: its item, where its worst strip's centre is, in
-/// um, and its words, of which the Python makes its message.
+/// um, and its words.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
-    pub item: Text,
+    pub item: String,
     pub x_um: f64,
     pub y_um: f64,
-    pub context: Text,
+    pub context: String,
 }
 
 /// The union of a strip's covered parts, whose area passed 128 bits, which
@@ -104,7 +98,7 @@ pub struct Finding {
 pub struct AreaPast128Bits;
 
 /// An item's worst strip so far: its share, its words and its body.
-type Worst = (f64, Text, Rect);
+type Worst = (f64, String, Rect);
 
 /// A share of a percentage in words, to three significant digits at most,
 /// as Python's ".3g" writes it.
@@ -149,10 +143,10 @@ pub fn findings(
     for held in &mut near {
         held.sort_unstable();
     }
-    let mut worst: BTreeMap<&[u8], Worst> = BTreeMap::new();
+    let mut worst: BTreeMap<&str, Worst> = BTreeMap::new();
     for (strip, near) in strips.iter().zip(near) {
         let body = strip.body;
-        let mut crossing: BTreeMap<&str, BTreeSet<&[u8]>> = BTreeMap::new();
+        let mut crossing: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         let mut covered: Vec<Rect> = Vec::new();
         for c in near.into_iter().map(|k| &conductors[k]) {
             covered.push(Rect {
@@ -164,7 +158,7 @@ pub fn findings(
             crossing
                 .entry(c.layer.as_str())
                 .or_default()
-                .insert(c.net.as_slice());
+                .insert(c.net.as_str());
         }
         if covered.is_empty() {
             continue;
@@ -172,39 +166,38 @@ pub fn findings(
         let union = geometry::union_area(&covered).ok_or(AreaPast128Bits)?;
         let share = share(union, body.wide_area());
         if worst
-            .get(strip.item.as_slice())
+            .get(strip.item.as_str())
             .is_some_and(|(held, ..)| *held >= share)
         {
             continue;
         }
         // A strip lies over diffusion and taps, and under the rest.
-        let mut sides: Vec<Text> = Vec::new();
+        let mut sides: Vec<String> = Vec::new();
         for (side, below) in [("under", false), ("over", true)] {
             if !crossing.keys().any(|layer| BELOW.contains(layer) == below) {
                 continue;
             }
-            let named: Vec<Text> = layers
+            let named: Vec<String> = layers
                 .iter()
                 .filter(|layer| {
                     crossing.contains_key(layer.as_str())
                         && BELOW.contains(&layer.as_str()) == below
                 })
                 .map(|layer| {
-                    let nets: Vec<&[u8]> = crossing[layer.as_str()].iter().copied().collect();
-                    let mut words = format!("{layer} of ").into_bytes();
-                    words.extend(nets.join(&b", "[..]));
-                    words
+                    let nets: Vec<&str> = crossing[layer.as_str()].iter().copied().collect();
+                    format!("{layer} of {}", nets.join(", "))
                 })
                 .collect();
-            let mut words = format!("{side} ").into_bytes();
-            words.extend(named.join(&b" and "[..]));
-            sides.push(words);
+            sides.push(format!("{side} {}", named.join(" and ")));
         }
-        let mut context = format!("{} of a strip's body ", share_words(share)).into_bytes();
-        context.extend(sides.join(&b" and "[..]));
-        worst.insert(strip.item.as_slice(), (share, context, body));
+        let context = format!(
+            "{} of a strip's body {}",
+            share_words(share),
+            sides.join(" and ")
+        );
+        worst.insert(strip.item.as_str(), (share, context, body));
     }
-    let mut ranked: Vec<(&[u8], Worst)> = worst.into_iter().collect();
+    let mut ranked: Vec<(&str, Worst)> = worst.into_iter().collect();
     ranked.sort_by(|(a, (sa, ..)), (b, (sb, ..))| {
         (-sa)
             .partial_cmp(&-sb)
@@ -214,7 +207,7 @@ pub fn findings(
     Ok(ranked
         .into_iter()
         .map(|(item, (_, context, body))| Finding {
-            item: item.to_vec(),
+            item: item.to_owned(),
             x_um: python_format::true_divide(body.cx(), 1000),
             y_um: python_format::true_divide(body.cy(), 1000),
             context,

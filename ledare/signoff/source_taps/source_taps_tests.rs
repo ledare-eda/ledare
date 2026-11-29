@@ -81,25 +81,25 @@ fn a_row_holds_its_fingers() {
 fn a_row_drawn_again_held_to_the_drawing() {
     let drawing = Drawing::new(vec![
         (
-            b"diff".to_vec(),
+            "diff".to_owned(),
             vec![rect(0, 0, 100, 10), rect(100, 0, 150, 10)],
         ),
-        (b"poly".to_vec(), vec![rect(10, -5, 20, 15)]),
+        ("poly".to_owned(), vec![rect(10, -5, 20, 15)]),
     ]);
     let ok = [
-        (b"diff".to_vec(), rect(0, 0, 150, 10)),
-        (b"poly".to_vec(), rect(10, 0, 20, 10)),
+        ("diff".to_owned(), rect(0, 0, 150, 10)),
+        ("poly".to_owned(), rect(10, 0, 20, 10)),
     ];
-    assert_eq!(drawing.held(&ok, &[b"diff".to_vec()]), []);
+    assert_eq!(drawing.held(&ok, &["diff".to_owned()]), []);
     let short = [
-        (b"diff".to_vec(), rect(0, 0, 100, 10)),
-        (b"poly".to_vec(), rect(10, 0, 30, 10)),
+        ("diff".to_owned(), rect(0, 0, 100, 10)),
+        ("poly".to_owned(), rect(10, 0, 30, 10)),
     ];
     assert_eq!(
-        drawing.held(&short, &[b"diff".to_vec()]),
+        drawing.held(&short, &["diff".to_owned()]),
         [
-            Wrong::Exact(b"diff".to_vec()),
-            Wrong::Undrawn(b"poly".to_vec(), rect(10, 0, 30, 10)),
+            Wrong::Exact("diff".to_owned()),
+            Wrong::Undrawn("poly".to_owned(), rect(10, 0, 30, 10)),
         ]
     );
 }
@@ -163,8 +163,8 @@ fn each_shape_reads_the_drawing_near_it() {
     let poly: Vec<Rect> = (0..n)
         .map(|i| rect(i * 5000, 0, i * 5000 + 100, 100))
         .collect();
-    let drawing = Drawing::new(vec![(b"poly".to_vec(), poly.clone())]);
-    let shapes: Vec<(Text, Rect)> = poly.iter().map(|&r| (b"poly".to_vec(), r)).collect();
+    let drawing = Drawing::new(vec![("poly".to_owned(), poly.clone())]);
+    let shapes: Vec<(String, Rect)> = poly.iter().map(|&r| ("poly".to_owned(), r)).collect();
     reset();
     assert_eq!(drawing.held(&shapes, &[]), []);
     assert!(read() >= n as usize);
@@ -179,16 +179,16 @@ fn each_shape_reads_the_drawing_near_it() {
 fn a_huge_shape_costs_its_count() {
     let huge = rect(-20_000_000, -20_000_000, 20_000_000, 20_000_000);
     let drawing = Drawing::new(vec![
-        (b"nwell".to_vec(), vec![huge]),
-        (b"poly".to_vec(), vec![rect(0, 0, 100, 100)]),
+        ("nwell".to_owned(), vec![huge]),
+        ("poly".to_owned(), vec![rect(0, 0, 100, 100)]),
     ]);
     reset();
     assert_eq!(
-        drawing.held(&[(b"poly".to_vec(), rect(0, 0, 100, 100))], &[]),
+        drawing.held(&[("poly".to_owned(), rect(0, 0, 100, 100))], &[]),
         []
     );
     assert!(read() <= 20, "read {}", read());
-    let wide = [(b"nwell".to_vec(), huge)];
+    let wide = [("nwell".to_owned(), huge)];
     reset();
     assert_eq!(drawing.held(&wide, &[]), []);
     assert!(read() <= 20, "read {}", read());
@@ -204,10 +204,10 @@ fn many_holdings_read_their_own_shapes() {
     let poly: Vec<Rect> = (0..n)
         .map(|i| rect(i * 5000, 0, i * 5000 + 100, 100))
         .collect();
-    let drawing = Drawing::new(vec![(b"poly".to_vec(), poly.clone())]);
+    let drawing = Drawing::new(vec![("poly".to_owned(), poly.clone())]);
     reset();
     for r in &poly {
-        assert_eq!(drawing.held(&[(b"poly".to_vec(), *r)], &[]), []);
+        assert_eq!(drawing.held(&[("poly".to_owned(), *r)], &[]), []);
     }
     assert!(read() >= n as usize);
     assert!(read() <= 60 * n as usize, "read {}", read());
@@ -215,7 +215,7 @@ fn many_holdings_read_their_own_shapes() {
     reset();
     for r in &poly {
         assert_eq!(
-            drawing.held(&[(b"poly".to_vec(), *r)], &[b"poly".to_vec()]),
+            drawing.held(&[("poly".to_owned(), *r)], &["poly".to_owned()]),
             []
         );
     }

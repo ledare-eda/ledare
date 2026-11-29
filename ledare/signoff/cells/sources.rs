@@ -239,11 +239,11 @@ impl<'c> Part<'c> {
                 _ => None,
             })
             .collect();
-        let mut drawn: Vec<(Vec<u8>, Vec<Rect>)> = Vec::new();
+        let mut drawn: Vec<(String, Vec<Rect>)> = Vec::new();
         let mut layers: HashMap<&str, usize> = HashMap::new();
         for (layer, rect) in shapes {
             let at = *layers.entry(layer).or_insert_with(|| {
-                drawn.push((layer.as_bytes().to_vec(), Vec::new()));
+                drawn.push((layer.to_owned(), Vec::new()));
                 drawn.len() - 1
             });
             drawn[at].1.push(rect);
@@ -552,22 +552,17 @@ impl<'c> Part<'c> {
     /// the cell's own drawing, its layers `exact` exactly: a RebuildError,
     /// naming `what`, where they aren't (`_Part._held`).
     fn held(&self, what: &str, shapes: &[devices::Shape], exact: &[&str]) -> Result<(), Failure> {
-        let shapes: Vec<(Vec<u8>, Rect)> = shapes
-            .iter()
-            .map(|s| (s.layer.as_bytes().to_vec(), s.rect))
-            .collect();
-        let exact: Vec<Vec<u8>> = exact.iter().map(|l| l.as_bytes().to_vec()).collect();
+        let shapes: Vec<(String, Rect)> =
+            shapes.iter().map(|s| (s.layer.clone(), s.rect)).collect();
+        let exact: Vec<String> = exact.iter().map(|&l| l.to_owned()).collect();
         let mut wrong: Vec<String> = Vec::new();
         let mut said_once: HashSet<String> = HashSet::new();
         for found in self.drawn.held(&shapes, &exact) {
             let said = match found {
-                source_taps::Wrong::Exact(layer) => {
-                    format!("its {} isn't the cell's", String::from_utf8_lossy(&layer))
+                source_taps::Wrong::Exact(layer) => format!("its {layer} isn't the cell's"),
+                source_taps::Wrong::Undrawn(layer, at) => {
+                    format!("its {layer} at {at} isn't all drawn")
                 }
-                source_taps::Wrong::Undrawn(layer, at) => format!(
-                    "its {} at {at} isn't all drawn",
-                    String::from_utf8_lossy(&layer)
-                ),
             };
             if said_once.insert(said.clone()) {
                 wrong.push(said);

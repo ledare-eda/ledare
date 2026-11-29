@@ -12,8 +12,8 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
 }
 
-fn named(rect: Rect, net: &str) -> (Rect, Text) {
-    (rect, net.as_bytes().to_vec())
+fn named(rect: Rect, net: &str) -> (Rect, String) {
+    (rect, net.to_owned())
 }
 
 fn rule() -> UShapedDiffusion {
@@ -36,7 +36,7 @@ fn u_shape() -> Vec<Rect> {
     ]
 }
 
-fn on(net: &str, rects: &[Rect]) -> Vec<(Rect, Text)> {
+fn on(net: &str, rects: &[Rect]) -> Vec<(Rect, String)> {
     rects.iter().map(|&r| named(r, net)).collect()
 }
 
@@ -87,35 +87,35 @@ fn a_ring_and_an_l_are_no_us() {
 fn a_drawn_dummy_is_named_by_the_item_and_is_no_device() {
     use std::collections::HashSet;
     let fingers = [
-        (b"M1".to_vec(), rect(1000, 500, 2000, 1000)),
-        (b"MD1".to_vec(), rect(2000, 500, 3000, 1000)),
+        ("M1".to_owned(), rect(1000, 500, 2000, 1000)),
+        ("MD1".to_owned(), rect(2000, 500, 3000, 1000)),
     ];
-    let drawn: HashSet<Text> = [b"MD1".to_vec()].into();
+    let drawn: HashSet<String> = ["MD1".to_owned()].into();
     let found = findings_of(&on("s", &u_shape()), &fingers, &drawn, &rule());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].item, b"M1/MD1");
-    assert_eq!(found[0].devices, vec![b"M1".to_vec()]);
+    assert_eq!(found[0].item, "M1/MD1");
+    assert_eq!(found[0].devices, vec!["M1".to_owned()]);
     // Of drawn dummies alone: the item, the floor, and no device.
-    let alone = [(b"MD1".to_vec(), rect(1000, 500, 3000, 1000))];
+    let alone = [("MD1".to_owned(), rect(1000, 500, 3000, 1000))];
     let found = findings_of(&on("s", &u_shape()), &alone, &drawn, &rule());
-    assert_eq!(found[0].item, b"MD1");
+    assert_eq!(found[0].item, "MD1");
     assert!(found[0].devices.is_empty() && found[0].nets.is_empty());
     let floor = &us(&u_shape())[0];
     assert_eq!(found[0].floor, (floor.start, floor.end));
     // None drawn: every device, as `findings` gives them.
     let all = findings(&on("s", &u_shape()), &fingers, &rule());
-    assert_eq!(all[0].devices, vec![b"M1".to_vec(), b"MD1".to_vec()]);
+    assert_eq!(all[0].devices, vec!["M1".to_owned(), "MD1".to_owned()]);
 }
 
 #[test]
 fn the_finding_by_its_items() {
     // The floor's channel, M1's, names it; without one, its COMP's net.
-    let fingers = [(b"M1".to_vec(), rect(1000, 500, 3000, 1000))];
+    let fingers = [("M1".to_owned(), rect(1000, 500, 3000, 1000))];
     let found = findings(&on("s", &u_shape()), &fingers, &rule());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].item, b"M1");
+    assert_eq!(found[0].item, "M1");
     assert_eq!(
-        String::from_utf8(found[0].context.clone()).unwrap(),
+        found[0].context,
         "a U of COMP with a mouth 2 um wide between walls 3 and 3 um deep, M1's diffusion \
          narrower than its neighbours' on both sides; SH.7 advises against U-shaped COMP"
     );
@@ -125,16 +125,16 @@ fn the_finding_by_its_items() {
     assert_eq!(found[0].floor, (floor.start, floor.end));
     assert_eq!(
         (found[0].devices.clone(), found[0].nets.clone()),
-        (vec![b"M1".to_vec()], Vec::new())
+        (vec!["M1".to_owned()], Vec::new())
     );
     let found = findings(&on("s", &u_shape()), &[], &rule());
-    assert_eq!(found[0].item, b"s");
+    assert_eq!(found[0].item, "s");
     assert_eq!(
         (found[0].devices.clone(), found[0].nets.clone()),
-        (Vec::new(), vec![b"s".to_vec()])
+        (Vec::new(), vec!["s".to_owned()])
     );
     let found = findings(&on("", &u_shape()), &[], &rule());
-    assert_eq!(found[0].item, b"COMP");
+    assert_eq!(found[0].item, "COMP");
     assert!(found[0].devices.is_empty() && found[0].nets.is_empty());
     assert_eq!(found[0].floor, (floor.start, floor.end));
     assert_eq!(
@@ -143,16 +143,18 @@ fn the_finding_by_its_items() {
     );
 }
 
-/// A name that isn't UTF-8, Python's lone surrogate as "surrogatepass"
-/// writes it, is an item as any other, ordered by its bytes.
+/// A non-ASCII UTF-8 name is an item as any other, in its finding's words.
 #[test]
-fn a_name_past_utf8() {
-    let surrogate = vec![0xed, 0xa0, 0x80];
-    let mut comp = vec![(u_shape()[0], surrogate.clone())];
+fn a_name_past_ascii() {
+    let mut comp = vec![(u_shape()[0], "α".to_owned())];
     comp.extend(on("", &u_shape()[1..]));
     let found = findings(&comp, &[], &rule());
-    assert_eq!(found[0].item, surrogate);
-    assert!(found[0].context.windows(3).any(|w| w == surrogate));
+    assert_eq!(found[0].item, "α");
+    assert_eq!(
+        found[0].context,
+        "a U of COMP with a mouth 2 um wide between walls 3 and 3 um deep, α's diffusion \
+         narrower than its neighbours' on both sides; SH.7 advises against U-shaped COMP"
+    );
 }
 
 /// Two parts that meet at a corner's point alone are walked as two loops,
@@ -179,7 +181,7 @@ fn a_mouth_past_64_bits() {
     assert_eq!(found[0].mouth(), 3 * (1i128 << 62) - 2);
     assert_eq!(found[0].walls, (1, 1));
     let found = findings(&on("a", &shape), &[], &rule());
-    let words = String::from_utf8(found[0].context.clone()).unwrap();
+    let words = &found[0].context;
     assert!(
         words.starts_with("a U of COMP with a mouth 1.38351e+16 um wide between walls 0.001 and"),
         "{words}"
@@ -255,7 +257,7 @@ fn a_pieces_buffers_are_its_rows() {
 #[test]
 fn floors_on_one_line_read_their_own_us() {
     let n: i64 = 1000;
-    let shapes: Vec<(Rect, Text)> = (0..n)
+    let shapes: Vec<(Rect, String)> = (0..n)
         .flat_map(|i| {
             let x = i * 40;
             [(0, 0, 33, 2), (0, 2, 1, 3), (32, 2, 33, 15)]

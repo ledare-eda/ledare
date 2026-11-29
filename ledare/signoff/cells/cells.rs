@@ -666,7 +666,7 @@ struct Ranking<'h> {
 /// limit, which makes every ratio NaN, each before none, in the items'
 /// order, as Python's comparisons of NaNs, all false, keep it.
 fn ranked(
-    measured: Vec<(contact_coverage::Text, contact_coverage::Run, f64)>,
+    measured: Vec<(String, contact_coverage::Run, f64)>,
     ranking: &Ranking<'_>,
     every: bool,
 ) -> Result<Vec<SignoffFinding>, Failure> {
@@ -677,7 +677,7 @@ fn ranked(
         .into_iter()
         .map(|(item, run, value)| SignoffFinding {
             hazard: "contact_coverage".to_string(),
-            item: String::from_utf8_lossy(&item).into_owned(),
+            item,
             x_um: Some(run.x / 1000.0),
             y_um: Some(run.y / 1000.0),
             value,
@@ -816,13 +816,9 @@ impl Reading<'_> {
     /// Each net's shapes of `shapes`, places among the flat shapes, on
     /// `layer`, by the net and the layer as an item names them, in the order
     /// of their first (the contact coverage's Python's `_items`).
-    fn items(
-        &self,
-        layer: &str,
-        shapes: impl Iterator<Item = usize>,
-    ) -> Vec<(contact_coverage::Text, Vec<Rect>)> {
+    fn items(&self, layer: &str, shapes: impl Iterator<Item = usize>) -> Vec<(String, Vec<Rect>)> {
         let mut at: HashMap<String, usize> = HashMap::new();
-        let mut found: Vec<(contact_coverage::Text, Vec<Rect>)> = Vec::new();
+        let mut found: Vec<(String, Vec<Rect>)> = Vec::new();
         for k in shapes {
             let shape = self.shape(k);
             let item = format!(
@@ -830,7 +826,7 @@ impl Reading<'_> {
                 self.nets.net(&shape.path, &shape.message(self.tree).net)
             );
             let place = *at.entry(item.clone()).or_insert_with(|| {
-                found.push((item.into_bytes(), Vec::new()));
+                found.push((item, Vec::new()));
                 found.len() - 1
             });
             found[place].1.push(shape.rect);
@@ -850,16 +846,16 @@ impl Reading<'_> {
         held: &[String],
     ) -> Result<Vec<redundant_cuts::Layer>, Failure> {
         let nets = &self.nets;
-        let shapes = |layer: &str| -> Vec<(Rect, Vec<u8>)> {
+        let shapes = |layer: &str| -> Vec<(Rect, String)> {
             self.on(layer)
                 .iter()
                 .map(|&k| {
                     let shape = self.shape(k);
                     let net = &shape.message(self.tree).net;
                     let named = if net.is_empty() {
-                        Vec::new()
+                        String::new()
                     } else {
-                        nets.net(&shape.path, net).into_bytes()
+                        nets.net(&shape.path, net)
                     };
                     (shape.rect, named)
                 })
@@ -875,11 +871,11 @@ impl Reading<'_> {
                     let shape = self.shape(k);
                     let message = shape.message(self.tree);
                     redundant_cuts::Cut {
-                        path: shape.path.as_bytes().to_vec(),
-                        scope: message.scope.as_bytes().to_vec(),
+                        path: shape.path.to_string(),
+                        scope: message.scope.clone(),
                         rect: shape.rect,
-                        net: message.net.as_bytes().to_vec(),
-                        named: nets.net(&shape.path, &message.net).into_bytes(),
+                        net: message.net.clone(),
+                        named: nets.net(&shape.path, &message.net),
                     }
                 })
                 .collect();
@@ -1052,7 +1048,7 @@ impl Cells {
         }];
         // The paths of what visits that may share a path stated, each of
         // which a later visit of that path may clear.
-        let mut shared: HashSet<Vec<u8>> = HashSet::new();
+        let mut shared: HashSet<String> = HashSet::new();
         self.say(&mut said, &frames, &mut shared)?;
         while let Some(frame) = frames.last_mut() {
             let Some(instance) = self.tree.cells()[frame.cell].instances.get(frame.next) else {
@@ -1104,7 +1100,7 @@ impl Cells {
         &self,
         said: &mut Said,
         frames: &[Visit],
-        shared: &mut HashSet<Vec<u8>>,
+        shared: &mut HashSet<String>,
     ) -> Result<(), Failure> {
         let visit = &frames[frames.len() - 1];
         let geometry = self.tree.geometry(visit.cell);
@@ -1126,23 +1122,18 @@ impl Cells {
             .unwrap_or(identity);
             drawings.push((&scope.path, &scope.single_cuts, &scope.named_cuts, frame));
         }
-        let mut path: Option<Vec<u8>> = None;
-        let mut path_of = |cells: &Cells| -> Vec<u8> {
-            path.get_or_insert_with(|| cells.path_of(frames).into_bytes())
-                .clone()
-        };
+        let mut path: Option<String> = None;
+        let mut path_of =
+            |cells: &Cells| -> String { path.get_or_insert_with(|| cells.path_of(frames)).clone() };
         for (scope, statements, cuts, frame) in drawings {
-            let mut whole: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+            let mut whole: HashMap<String, String> = HashMap::new();
             for stated in statements.iter().filter(|s| s.at.is_empty()) {
                 for net in &stated.nets {
-                    whole.insert(
-                        net.as_bytes().to_vec(),
-                        stated.why.as_deref().unwrap_or("").as_bytes().to_vec(),
-                    );
+                    whole.insert(net.clone(), stated.why.clone().unwrap_or_default());
                 }
             }
             if !whole.is_empty() {
-                let key = (path_of(self), scope.as_bytes().to_vec());
+                let key = (path_of(self), scope.to_string());
                 if visit.shared {
                     shared.insert(key.0.clone());
                 }
@@ -1150,7 +1141,7 @@ impl Cells {
             } else if visit.shared || !shared.is_empty() {
                 let at = path_of(self);
                 if visit.shared || shared.contains(&at) {
-                    said.stated.remove(&(at, scope.as_bytes().to_vec()));
+                    said.stated.remove(&(at, scope.to_string()));
                 }
             }
             let mut why: HashMap<&str, &str> = HashMap::new();
@@ -1177,13 +1168,8 @@ impl Cells {
                     format!("{scope}/{}", named.via)
                 };
                 said.named
-                    .entry((
-                        path_of(self),
-                        scope.as_bytes().to_vec(),
-                        layer.as_bytes().to_vec(),
-                        at,
-                    ))
-                    .or_insert((shown.into_bytes(), reason.as_bytes().to_vec()));
+                    .entry((path_of(self), scope.to_string(), layer.to_string(), at))
+                    .or_insert((shown, (*reason).to_string()));
             }
         }
         Ok(())
@@ -1248,11 +1234,10 @@ impl Cells {
             let layers = reading.cut_layers(&self.tech, &limits.cuts)?;
             redundant_cuts::findings(&layers, &stated)
         };
-        let words = |text: Vec<u8>| String::from_utf8_lossy(&text).into_owned();
         for f in found {
             finding(SignoffFinding {
                 hazard: redundant_cuts::HAZARD.to_string(),
-                item: words(f.item),
+                item: f.item,
                 x_um: Some(f.x_um),
                 y_um: Some(f.y_um),
                 source: hazard.source.clone(),
@@ -1265,10 +1250,10 @@ impl Cells {
             let cuts = i32::try_from(a.cuts)
                 .map_err(|_| Failure::Unread(format!("Value out of range: {}", a.cuts)))?;
             said(StatedSingleCuts {
-                item: words(a.item),
+                item: a.item,
                 cuts,
-                why: words(a.why),
-                at: a.at.into_iter().map(words).collect(),
+                why: a.why,
+                at: a.at,
                 singles: a.singles.iter().map(proto_rect).collect(),
                 ..Default::default()
             });

@@ -32,12 +32,6 @@ pub enum Kind {
     Capacitor,
 }
 
-/// A name of a placed cell, its path's, its own or a device's that it
-/// records, as Python's text as "surrogatepass" writes it, compared and
-/// ordered as its bytes, which order as Python's code points do, so that a
-/// name that the Python wrote into a problem is written so.
-pub type Text = Vec<u8>;
-
 /// A shape as passive_units.py gives it: its layer, its rectangle where it
 /// is in the top cell, and its net, "" for none.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,10 +48,10 @@ pub struct Shape {
 /// device, and its shapes, flat.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Placed {
-    pub path: Text,
-    pub name: Text,
+    pub path: String,
+    pub name: String,
     pub quarter: bool,
-    pub recorded: Vec<(Rect, Text)>,
+    pub recorded: Vec<(Rect, String)>,
     pub shapes: Vec<Shape>,
 }
 
@@ -65,8 +59,8 @@ pub struct Placed {
 /// is in the cell (passive_units.py's `Unit`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unit {
-    pub path: Text,
-    pub module: Text,
+    pub path: String,
+    pub module: String,
     pub device: String,
     pub kind: Kind,
     pub body: Rect,
@@ -88,7 +82,7 @@ pub struct Unit {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnitError {
     pub cell: String,
-    pub problems: Vec<Text>,
+    pub problems: Vec<String>,
 }
 
 /// Why a cell's units can't be found: its problems, or the layout rules,
@@ -103,22 +97,18 @@ pub enum Refused {
 
 impl UnitError {
     /// Its words, as passive_units.py's `UnitError` wrote them.
-    pub fn words(&self) -> Text {
-        let mut words = format!(
-            "{}: its passives aren't the schematic's resistors and capacitors:\n  ",
-            self.cell
+    pub fn words(&self) -> String {
+        format!(
+            "{}: its passives aren't the schematic's resistors and capacitors:\n  {}",
+            self.cell,
+            self.problems.join("\n  ")
         )
-        .into_bytes();
-        words.extend(self.problems.join(&b"\n  "[..]));
-        words
     }
 }
 
 /// A problem of the cell at `where_`: its place, then `said`.
-fn problem(where_: &[u8], said: String) -> Text {
-    let mut words = where_.to_vec();
-    words.extend(said.into_bytes());
-    words
+fn problem(where_: &str, said: String) -> String {
+    format!("{where_}{said}")
 }
 
 /// A strip's ends, its start's first, by the way its current runs.
@@ -416,26 +406,20 @@ pub fn units_of_with_modules(
         .map(|c| (c.plate.as_str(), c.bottom.as_str()))
         .collect();
     let mut found: Vec<Unit> = Vec::new();
-    let mut problems: Vec<Text> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
     for at in placed {
-        let where_: Text = if at.path.is_empty() {
+        let where_: String = if at.path.is_empty() {
             at.name.clone()
         } else {
-            [&at.path[..], b" (", &at.name[..], b")"].concat()
+            format!("{} ({})", at.path, at.name)
         };
-        let recorded: HashMap<Rect, &[u8]> = at
-            .recorded
-            .iter()
-            .map(|(r, d)| (*r, d.as_slice()))
-            .collect();
-        // A name past UTF-8 is no module's, as the circuit's are text.
-        let module = std::str::from_utf8(&at.name)
-            .ok()
-            .and_then(|name| modules.get(name).copied());
-        let Some(module) = module else {
-            let mut said = problem(&where_, ": the circuit has no module ".to_owned());
-            said.extend_from_slice(&at.name);
-            problems.push(said);
+        let recorded: HashMap<Rect, &str> =
+            at.recorded.iter().map(|(r, d)| (*r, d.as_str())).collect();
+        let Some(module) = modules.get(at.name.as_str()).copied() else {
+            problems.push(problem(
+                &where_,
+                format!(": the circuit has no module {}", at.name),
+            ));
             continue;
         };
         if read.is_none() {
@@ -576,24 +560,19 @@ pub fn units_of_with_modules(
                     continue;
                 }
             };
-            // A recorded name past UTF-8 is no device's, as the circuit's
-            // are text.
-            let misread = recorded.get(&top.rect).filter(|named| {
-                std::str::from_utf8(named).map_or(true, |named| {
-                    pools.get(named).copied().unwrap_or(named) != name
-                })
-            });
+            let misread = recorded
+                .get(&top.rect)
+                .copied()
+                .filter(|&named| pools.get(named).copied().unwrap_or(named) != name);
             if let Some(named) = misread {
-                let mut said = problem(&where_, format!(": top plate at {} is ", top.rect));
-                said.extend_from_slice(named);
-                said.extend(
+                problems.push(problem(
+                    &where_,
                     format!(
-                        "'s, as the cell records its turn, but is read as {name}'s, of another \
-                         size in its own frame"
-                    )
-                    .into_bytes(),
-                );
-                problems.push(said);
+                        ": top plate at {} is {named}'s, as the cell records its turn, but is \
+                         read as {name}'s, of another size in its own frame",
+                        top.rect
+                    ),
+                ));
                 continue;
             }
             let (well, region) = wells.lying(&top.rect);
@@ -635,11 +614,11 @@ pub fn units_of_with_modules(
 /// The devices of a cell, each pool of dummies as one, whose units in
 /// `own` are other than their multipliers, each in words.
 fn miscounted<'a>(
-    where_: &[u8],
+    where_: &str,
     own: &[Unit],
     devices: impl Iterator<Item = &'a (&'a str, i32)>,
     pools: &HashMap<&str, &str>,
-) -> Vec<Text> {
+) -> Vec<String> {
     let mut counts: HashMap<&str, i64> = HashMap::new();
     for unit in own {
         *counts.entry(unit.device.as_str()).or_default() += 1;

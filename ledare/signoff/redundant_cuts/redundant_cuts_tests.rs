@@ -8,20 +8,20 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
 }
 
-fn text(name: &str) -> Text {
-    name.as_bytes().to_vec()
+fn text(name: &str) -> String {
+    name.to_owned()
 }
 
 fn cut(path: &str, rect: Rect, net: &str) -> Cut {
     Cut {
         path: text(path),
-        scope: Text::new(),
+        scope: String::new(),
         rect,
         net: text(net),
         named: if path.is_empty() {
             text(net)
         } else {
-            text(&format!("{path}/{net}"))
+            format!("{path}/{net}")
         },
     }
 }
@@ -56,7 +56,7 @@ fn layer() -> Layer {
 fn a_connection_by_one_cut() {
     let (found, stated) = findings(&[layer()], &Statements::default());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].item, b"a: via");
+    assert_eq!(found[0].item, "a: via");
     assert_eq!(
         found[0].context,
         "a connection by one via, between li and met1"
@@ -71,7 +71,7 @@ fn a_connection_by_one_cut() {
 fn stated_single_cuts() {
     let mut statements = Statements::default();
     statements.stated.insert(
-        (Text::new(), Text::new()),
+        (String::new(), String::new()),
         HashMap::from([(text("a"), text("a bias line"))]),
     );
     let (found, stated) = findings(&[layer()], &statements);
@@ -89,8 +89,8 @@ fn stated_single_cuts() {
     let mut statements = Statements::default();
     statements.named.insert(
         (
-            Text::new(),
-            Text::new(),
+            String::new(),
+            String::new(),
             text("via"),
             rect(100, 100, 200, 200),
         ),
@@ -121,7 +121,7 @@ fn a_statement_s_cuts_by_their_bottom_and_left() {
     three.highs.push((rect(500, 5000, 800, 5300), text("a")));
     let mut statements = Statements::default();
     statements.stated.insert(
-        (Text::new(), Text::new()),
+        (String::new(), String::new()),
         HashMap::from([(text("a"), text("a bias line"))]),
     );
     let (_, stated) = findings(&[three], &statements);
@@ -162,27 +162,21 @@ fn connections_of_one_item_and_an_undrawn_layer() {
     assert_eq!(found[0].y_um, 0.15);
 }
 
-/// A net that isn't UTF-8, Python's lone surrogate as "surrogatepass"
-/// writes it, joins its shapes as any other, and names its item by its
-/// bytes; one on a cut that lands on nothing is never read.
+/// A non-ASCII UTF-8 net joins its shapes as any other, and names its item;
+/// one on a cut that lands on nothing is ignored.
 #[test]
-fn a_net_past_utf8() {
-    let surrogate = vec![0xed, 0xa0, 0x80];
+fn a_net_past_ascii() {
     let mut odd = layer();
     for c in &mut odd.cuts {
-        if c.net == b"a" {
-            c.net = surrogate.clone();
-            c.named = surrogate.clone();
+        if c.net == "a" {
+            c.net = "α".to_owned();
+            c.named = "α".to_owned();
         }
     }
-    odd.lows[0].1[0].1 = surrogate.clone();
-    odd.highs[0].1 = surrogate.clone();
-    odd.cuts.push(Cut {
-        net: surrogate.clone(),
-        named: surrogate.clone(),
-        ..cut("", rect(9000, 9000, 9100, 9100), "")
-    });
+    odd.lows[0].1[0].1 = "α".to_owned();
+    odd.highs[0].1 = "α".to_owned();
+    odd.cuts.push(cut("", rect(9000, 9000, 9100, 9100), "α"));
     let (found, _) = findings(&[odd], &Statements::default());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].item, [surrogate, b": via".to_vec()].concat());
+    assert_eq!(found[0].item, "α: via");
 }

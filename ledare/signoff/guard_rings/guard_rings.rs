@@ -21,13 +21,9 @@
 //! `meeting`'s sweep. Each ring reads the frame's shapes in a few passes,
 //! as the Python did.
 //!
-//! Names are bytes, which the caller gives as the message's text, protobuf's
-//! UTF-8, compared as their bytes. A rectangle that the Python made and
-//! refused, empty or past 64 bits, is given back as its edges, of which the
-//! caller words the error that Python's `Rect` raised. (Before step 15j the
-//! Python, guard_rings.py, called the crate too, its text crossing as
-//! "surrogatepass" wrote it, and made such a rectangle again so that it
-//! raised its own error; which is why names are bytes.)
+//! Names are UTF-8 text. A rectangle that the Python made and refused, empty
+//! or past 64 bits, is given back as its edges, of which the caller words the
+//! error that Python's `Rect` raised.
 
 use std::collections::BTreeMap;
 
@@ -40,16 +36,12 @@ pub const HAZARD: &str = "guard_rings";
 /// span, in place of where the room is.
 pub const MISSING: &str = "missing";
 
-/// A name, a layer's or a net's, as its bytes, which the program's cells
-/// give as the message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
-
 /// A shape of the cell, flat, in the top cell's frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shape {
-    pub layer: Text,
+    pub layer: String,
     pub rect: Rect,
-    pub net: Text,
+    pub net: String,
 }
 
 /// A guard ring that a block states (cell.py's `GuardRingStatement`): its
@@ -57,7 +49,7 @@ pub struct Shape {
 /// contacts across them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ring {
-    pub net: Text,
+    pub net: String,
     pub well: bool,
     pub top: Rect,
     pub bottom: Rect,
@@ -138,8 +130,8 @@ fn at_least(distance: Option<f64>, n: i128) -> bool {
     if f != g { f > g } else { f as i128 >= n }
 }
 
-fn is(layer: &[u8], name: &str) -> bool {
-    layer == name.as_bytes()
+fn is(layer: &str, name: &str) -> bool {
+    layer == name
 }
 
 fn centre_in(rect: &Rect, area: &Rect) -> bool {
@@ -620,7 +612,7 @@ fn room(
     let mut wells: Vec<Rect> = Vec::new();
     for s in shapes {
         count();
-        let layer = s.layer.as_slice();
+        let layer = s.layer.as_str();
         if is(layer, "nwell") {
             wells.push(s.rect);
             continue;
@@ -629,8 +621,7 @@ fn room(
             continue;
         }
         let need = if is(layer, "diff") || is(layer, "tap") || is(layer, "poly") {
-            let name = std::str::from_utf8(layer).expect("one of three");
-            let need = pdk.one(&format!("space tap {name}"))?;
+            let need = pdk.one(&format!("space tap {layer}"))?;
             if is(layer, "diff") {
                 need.max(implants)
             } else {

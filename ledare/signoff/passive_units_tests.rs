@@ -113,17 +113,9 @@ fn strip(x: i64, a: &str, b: &str, cuts: i64) -> Vec<Shape> {
     shapes
 }
 
-/// Problems, each in its words.
-fn texts(problems: &[Text]) -> Vec<String> {
-    problems
-        .iter()
-        .map(|p| String::from_utf8(p.clone()).unwrap())
-        .collect()
-}
-
 fn placed(shapes: Vec<Shape>) -> Vec<Placed> {
     vec![Placed {
-        name: b"cell".to_vec(),
+        name: "cell".to_owned(),
         shapes,
         ..Default::default()
     }]
@@ -181,15 +173,15 @@ fn a_turned_plate() {
         shape("met1", rect(-500, -500, 1500, 2500), "bot"),
     ];
     let mut at = placed(shapes);
-    at[0].recorded = vec![(plate, b"C1".to_vec())];
+    at[0].recorded = vec![(plate, "C1".to_owned())];
     let found = units("cell", &at, &[], &circuit, &rules()).unwrap();
     assert_eq!(found[0].device, "C1");
     assert_eq!(found[0].over, Some(vec!["met1".to_owned()]));
     // A record that names another device than the plate is read as.
-    at[0].recorded = vec![(plate, b"C2".to_vec())];
+    at[0].recorded = vec![(plate, "C2".to_owned())];
     let error = units("cell", &at, &[], &circuit, &rules()).unwrap_err();
     assert_eq!(
-        texts(&error.problems),
+        error.problems,
         [
             "cell: top plate at (0, 0)-(1, 2) um is C2's, as the cell records its turn, but is \
              read as C1's, of another size in its own frame",
@@ -209,13 +201,13 @@ fn problems_in_the_pythons_words_and_order() {
     shapes.extend(strip(5000, "e", "f", 0));
     let mut at = placed(shapes);
     at.push(Placed {
-        path: b"X1".to_vec(),
-        name: b"gone".to_vec(),
+        path: "X1".to_owned(),
+        name: "gone".to_owned(),
         ..Default::default()
     });
     let error = units("top", &at, &[], &circuit, &rules()).unwrap_err();
     assert_eq!(
-        texts(&error.problems),
+        error.problems,
         [
             "cell: resistor body at (0, 0)-(1, 4) um (between a and b) is R1 or R2, which are \
              on the same nets: the units of parallel resistors can't be told apart",
@@ -228,7 +220,7 @@ fn problems_in_the_pythons_words_and_order() {
         ]
     );
     assert!(error.words().starts_with(
-        b"top: its passives aren't the schematic's resistors and capacitors:\n  cell: resistor"
+        "top: its passives aren't the schematic's resistors and capacitors:\n  cell: resistor"
     ));
 }
 
@@ -309,8 +301,8 @@ fn each_unit_reads_its_own_devices() {
 #[test]
 fn unread_rules_are_refused_where_a_cell_is_read() {
     let gone = Placed {
-        path: b"X1".to_vec(),
-        name: b"gone".to_vec(),
+        path: "X1".to_owned(),
+        name: "gone".to_owned(),
         ..Default::default()
     };
     let circuit = package(vec![resistor("R1", "a", "b", 1000, 4000)]);
@@ -318,7 +310,7 @@ fn unread_rules_are_refused_where_a_cell_is_read() {
     match alone {
         Err(Refused::Units(error)) => {
             assert_eq!(
-                texts(&error.problems),
+                error.problems,
                 ["X1 (gone): the circuit has no module gone"]
             );
         }
@@ -347,29 +339,6 @@ fn a_strip_past_64_bits() {
     let found = units("top", &placed(shapes), &[], &circuit, &rules()).unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].body.x0, x0);
-}
-
-/// A path and a cell's name past UTF-8, Python's lone surrogates as
-/// "surrogatepass" writes them: no module of the circuit, a problem in the
-/// Python's words, the names' bytes in their places.
-#[test]
-fn names_past_utf8_in_a_problem() {
-    let surrogate = vec![0xed, 0xa0, 0x80];
-    let at = Placed {
-        path: [b"X".to_vec(), surrogate.clone()].concat(),
-        name: surrogate.clone(),
-        ..Default::default()
-    };
-    let error = units("top", &[at], &[], &package(vec![]), &rules()).unwrap_err();
-    let words: Vec<&[u8]> = vec![
-        b"X",
-        &surrogate,
-        b" (",
-        &surrogate,
-        b"): the circuit has no module ",
-        &surrogate,
-    ];
-    assert_eq!(error.problems, [words.concat()]);
 }
 
 /// `units_with_modules` and `units_of_with_modules` match `units` /
@@ -410,8 +379,8 @@ fn units_with_modules_matches_package_lookup_including_duplicates_and_errors() {
     );
     // Missing module error matches too.
     let gone = vec![Placed {
-        path: b"X1".to_vec(),
-        name: b"gone".to_vec(),
+        path: "X1".to_owned(),
+        name: "gone".to_owned(),
         ..Default::default()
     }];
     assert_eq!(

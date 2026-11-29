@@ -48,12 +48,9 @@
 //!
 //! The caller, the sign-off program's cells (`signoff_cells::Cells`,
 //! signoff/cells/rings.rs), gives the top's own COMP and its own fingers'
-//! channels, read of the cells' message. Names are the message's text, compared
-//! and ordered as their UTF-8 bytes, which order as their code points do; a
-//! finding comes back as its item, value and words, of which the caller makes
-//! the report's finding. (Before step 15j the Python called the crate too, its
-//! text crossing as "surrogatepass" wrote it, so that no name that the Python
-//! read was refused, which is why names are bytes.)
+//! channels, read of the cells' message. Names are UTF-8 strings, compared and
+//! ordered by Unicode scalar value; a finding comes back as its item, value and
+//! words, of which the caller makes the report's finding.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -67,10 +64,6 @@ use signoff_rust_proto::ledare::UShapedDiffusion;
 pub const HAZARD: &str = "u_shaped_diffusion";
 
 type Point = (i64, i64);
-
-/// A name, a net's or a device's, as its bytes, which the program's cells
-/// give as the message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
 
 /// A U of a piece of diffusion: its floor, from `start` to `end` along the
 /// outline, which keeps the piece on its left, and its walls' lengths, the
@@ -89,17 +82,16 @@ impl U {
     }
 }
 
-/// A finding of the check: its item, how many Us it names, and its words,
-/// of which the Python makes its message; the devices or the nets that its
-/// item names, in its order, none of "COMP"; and its first U's floor, by
-/// its ends, where the caller places it.
+/// A finding of the check: its item, how many Us it names, and its words; the
+/// devices or the nets that its item names, in its order, none of "COMP"; and
+/// its first U's floor, by its ends, where the caller places it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
-    pub item: Text,
+    pub item: String,
     pub value: usize,
-    pub context: Text,
-    pub devices: Vec<Text>,
-    pub nets: Vec<Text>,
+    pub context: String,
+    pub devices: Vec<String>,
+    pub nets: Vec<String>,
     pub floor: (Point, Point),
 }
 
@@ -354,7 +346,7 @@ fn floors(found: &[Point]) -> Vec<U> {
 /// For each U, the names of `named` that have an edge on its floor, as the
 /// Python's `lies` read it: an edge on the floor's line, overlapping it
 /// along it. The candidates are those whose rectangles meet the floor.
-fn on_floors<'a>(found: &[U], named: &'a [(Text, Rect)]) -> Vec<BTreeSet<&'a [u8]>> {
+fn on_floors<'a>(found: &[U], named: &'a [(String, Rect)]) -> Vec<BTreeSet<&'a str>> {
     let floors: Vec<Rect> = found
         .iter()
         .map(|u| {
@@ -370,7 +362,7 @@ fn on_floors<'a>(found: &[U], named: &'a [(Text, Rect)]) -> Vec<BTreeSet<&'a [u8
     let rects: Vec<Rect> = named.iter().map(|(_, r)| *r).collect();
     let (pairs, steps) = meeting::counted(&floors, &rects, 0);
     counted(steps);
-    let mut out: Vec<BTreeSet<&[u8]>> = vec![BTreeSet::new(); found.len()];
+    let mut out: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); found.len()];
     for (i, k) in pairs {
         let (f, r) = (&floors[i], &rects[k]);
         let lies = if f.y0 == f.y1 {
@@ -379,7 +371,7 @@ fn on_floors<'a>(found: &[U], named: &'a [(Text, Rect)]) -> Vec<BTreeSet<&'a [u8
             (r.x0 == f.x0 || r.x1 == f.x0) && r.y0 < f.y1 && f.y0 < r.y1
         };
         if lies {
-            out[i].insert(named[k].0.as_slice());
+            out[i].insert(named[k].0.as_str());
         }
     }
     out
@@ -394,8 +386,8 @@ fn on_floors<'a>(found: &[U], named: &'a [(Text, Rect)]) -> Vec<BTreeSet<&'a [u8
 /// the nets of the COMP with an edge there, or "COMP"; each finding with
 /// them, and with the floor of its first U, the first by its start.
 pub fn findings(
-    comp: &[(Rect, Text)],
-    fingers: &[(Text, Rect)],
+    comp: &[(Rect, String)],
+    fingers: &[(String, Rect)],
     hazard: &UShapedDiffusion,
 ) -> Vec<Finding> {
     findings_of(comp, fingers, &HashSet::new(), hazard)
@@ -407,9 +399,9 @@ pub fn findings(
 /// devices, which are all that a view of the layout's devices knows. A
 /// finding of drawn devices alone names none, and has its floor.
 pub fn findings_of(
-    comp: &[(Rect, Text)],
-    fingers: &[(Text, Rect)],
-    drawn: &HashSet<Text>,
+    comp: &[(Rect, String)],
+    fingers: &[(String, Rect)],
+    drawn: &HashSet<String>,
     hazard: &UShapedDiffusion,
 ) -> Vec<Finding> {
     let Some(Answer::Limits(limits)) = &hazard.answer else {
@@ -417,7 +409,7 @@ pub fn findings_of(
     };
     let rects: Vec<Rect> = comp.iter().map(|(r, _)| *r).collect();
     let found = us(&rects);
-    let nets: Vec<(Text, Rect)> = comp
+    let nets: Vec<(String, Rect)> = comp
         .iter()
         .filter(|(_, net)| !net.is_empty())
         .map(|(r, net)| (net.clone(), *r))
@@ -426,18 +418,18 @@ pub fn findings_of(
     let named = on_floors(&found, &nets);
     // Each item's devices, or its nets, and its Us, in the order of their
     // floors.
-    type Named = (Vec<Text>, Vec<Text>, Vec<U>);
-    let mut by_item: BTreeMap<Text, Named> = BTreeMap::new();
+    type Named = (Vec<String>, Vec<String>, Vec<U>);
+    let mut by_item: BTreeMap<String, Named> = BTreeMap::new();
     for ((u, devices), nets) in found.into_iter().zip(devices).zip(named) {
         let gated = !devices.is_empty();
-        let on: Vec<Text> = if gated { devices } else { nets }
+        let on: Vec<String> = if gated { devices } else { nets }
             .into_iter()
-            .map(<[u8]>::to_vec)
+            .map(str::to_owned)
             .collect();
         let item = if on.is_empty() {
-            b"COMP".to_vec()
+            "COMP".to_owned()
         } else {
-            on.join(&b'/')
+            on.join("/")
         };
         let (devices, nets) = if gated {
             let circuits = on.into_iter().filter(|d| !drawn.contains(d)).collect();
@@ -454,16 +446,11 @@ pub fn findings_of(
     by_item
         .into_iter()
         .map(|(item, (devices, nets, found))| {
-            let mut context = described(&found).into_bytes();
-            context.extend_from_slice(b", ");
-            context.extend_from_slice(&item);
-            context.extend_from_slice(
-                format!(
-                    "'s diffusion narrower than its neighbours' on both sides; {} advises \
-                     against U-shaped COMP",
-                    limits.rule
-                )
-                .as_bytes(),
+            let context = format!(
+                "{}, {item}'s diffusion narrower than its neighbours' on both sides; {} advises \
+                 against U-shaped COMP",
+                described(&found),
+                limits.rule
             );
             Finding {
                 value: found.len(),

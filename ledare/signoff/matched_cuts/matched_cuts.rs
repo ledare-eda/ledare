@@ -16,10 +16,7 @@
 //! (`each_finger_reads_the_shapes_beside_it`,
 //! `each_strip_reads_its_own_heads`, `each_cut_reads_the_metal_near_it`).
 //!
-//! Names are bytes, which the caller gives as the message's text, protobuf's
-//! UTF-8, compared as their bytes. (Before step 15j the Python,
-//! matched_cuts.py, called the crate too, its text crossing as
-//! "surrogatepass" wrote it, which is why names are bytes.)
+//! Names are UTF-8 text.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -30,19 +27,15 @@ use geometry::Rect;
 /// (the Python's `REACH_NM`).
 pub const REACH_NM: i64 = 1000;
 
-/// A name, a layer's or a net's, as its bytes, which the program's cells
-/// give as the message's text, protobuf's UTF-8.
-pub type Text = Vec<u8>;
-
 /// The cell's shapes, flat, by layer, each with its net, empty for none,
 /// in the order of `Cell.flat`.
 #[derive(Clone, Debug, Default)]
 pub struct Layers {
-    pub by_layer: HashMap<Text, Vec<(Rect, Text)>>,
+    pub by_layer: HashMap<String, Vec<(Rect, String)>>,
 }
 
 impl Layers {
-    fn of(&self, layer: &[u8]) -> &[(Rect, Text)] {
+    fn of(&self, layer: &str) -> &[(Rect, String)] {
         self.by_layer.get(layer).map_or(&[], Vec::as_slice)
     }
 }
@@ -75,8 +68,8 @@ impl Net {
 }
 
 /// A layer's shapes by net, each net's in their order.
-fn by_net(shapes: &[(Rect, Text)]) -> HashMap<Text, Vec<Rect>> {
-    let mut found: HashMap<Text, Vec<Rect>> = HashMap::new();
+fn by_net(shapes: &[(Rect, String)]) -> HashMap<String, Vec<Rect>> {
+    let mut found: HashMap<String, Vec<Rect>> = HashMap::new();
     for (r, net) in shapes {
         found.entry(net.clone()).or_default().push(*r);
     }
@@ -89,15 +82,15 @@ fn by_net(shapes: &[(Rect, Text)]) -> HashMap<Text, Vec<Rect>> {
 /// (`each_query_reads_its_own_net`).
 #[derive(Default)]
 struct Nets {
-    grouped: HashMap<Text, HashMap<Text, Vec<Rect>>>,
-    indexed: HashMap<(Text, Text), Net>,
+    grouped: HashMap<String, HashMap<String, Vec<Rect>>>,
+    indexed: HashMap<(String, String), Net>,
 }
 
 impl Nets {
-    fn of(&mut self, layers: &Layers, layer: &[u8], net: &[u8]) -> &Net {
-        let key = (layer.to_vec(), net.to_vec());
+    fn of(&mut self, layers: &Layers, layer: &str, net: &str) -> &Net {
+        let key = (layer.to_owned(), net.to_owned());
         if !self.indexed.contains_key(&key) {
-            let grouped = self.grouped.entry(layer.to_vec()).or_insert_with(|| {
+            let grouped = self.grouped.entry(layer.to_owned()).or_insert_with(|| {
                 let shapes = layers.of(layer);
                 counted(shapes.len());
                 by_net(shapes)
@@ -114,9 +107,9 @@ impl Nets {
 /// and the one above.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CutLayer {
-    pub name: Text,
-    pub below: Vec<Text>,
-    pub above: Text,
+    pub name: String,
+    pub below: Vec<String>,
+    pub above: String,
 }
 
 /// A cut of a matched device: its layer, place and net, and the devices
@@ -124,9 +117,9 @@ pub struct CutLayer {
 /// one that its item names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
-    pub layer: Text,
+    pub layer: String,
     pub rect: Rect,
-    pub net: Text,
+    pub net: String,
     pub owners: Vec<usize>,
 }
 
@@ -136,31 +129,19 @@ type Joined = (Net, Vec<usize>, HashMap<usize, Vec<usize>>);
 
 /// A cut found by the climb: its net, and its devices, in the order that
 /// they reach it, and as a set.
-type Found = (Text, Vec<usize>, HashSet<usize>);
+type Found = (String, Vec<usize>, HashSet<usize>);
 
 /// A shape that a device's cuts land on: its layer, place and net.
-pub type Land = (Text, Rect, Text);
+pub type Land = (String, Rect, String);
 
 /// Each finger's lands, of its channel: the diffusion with a net that
 /// touches it and doesn't overlap it, then the poly of its gates, every
 /// shape with a net of a piece of poly over it, each in its layer's order.
 fn finger_lands(channels: &[Rect], layers: &Layers) -> Vec<Vec<Land>> {
-    let diff = layers.of(b"diff");
-    let poly = layers.of(b"poly");
+    let diff = layers.of("diff");
+    let poly = layers.of("poly");
     let poly_rects: Vec<Rect> = poly.iter().map(|(r, _)| *r).collect();
-    // `pieces` reads a net by its own id, as it compares nets alone.
-    let mut ids: HashMap<&[u8], String> = HashMap::new();
-    let poly_ids: Vec<String> = poly
-        .iter()
-        .map(|(_, net)| {
-            if net.is_empty() {
-                return String::new();
-            }
-            let next = ids.len().to_string();
-            ids.entry(net.as_slice()).or_insert(next).clone()
-        })
-        .collect();
-    let poly_nets: Vec<&str> = poly_ids.iter().map(String::as_str).collect();
+    let poly_nets: Vec<&str> = poly.iter().map(|(_, net)| net.as_str()).collect();
     let pieces = cut_connections::pieces(&poly_rects, &poly_nets);
     let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, &piece) in pieces.iter().enumerate() {
@@ -192,7 +173,7 @@ fn finger_lands(channels: &[Rect], layers: &Layers) -> Vec<Vec<Land>> {
             beside.sort_unstable();
             let mut own: Vec<Land> = beside
                 .into_iter()
-                .map(|k| (b"diff".to_vec(), diff[k].0, diff[k].1.clone()))
+                .map(|k| ("diff".to_owned(), diff[k].0, diff[k].1.clone()))
                 .collect();
             let mut gate_shapes: Vec<usize> = gates
                 .iter()
@@ -202,7 +183,7 @@ fn finger_lands(channels: &[Rect], layers: &Layers) -> Vec<Vec<Land>> {
             own.extend(
                 gate_shapes
                     .into_iter()
-                    .map(|k| (b"poly".to_vec(), poly[k].0, poly[k].1.clone())),
+                    .map(|k| ("poly".to_owned(), poly[k].0, poly[k].1.clone())),
             );
             own
         })
@@ -222,14 +203,14 @@ pub fn cuts(
     devices: &[usize],
     layers: &Layers,
     cut_layers: &[CutLayer],
-    straps: &[Text],
-    top: &[u8],
+    straps: &[String],
+    top: &str,
 ) -> Vec<Cut> {
     let mut lands = finger_lands(channels, layers);
     lands.extend(resistors.iter().cloned());
     let mut nets = Nets::default();
     // The top's shapes of each net by the conductor that they make.
-    let mut joined: HashMap<Text, Joined> = HashMap::new();
+    let mut joined: HashMap<String, Joined> = HashMap::new();
     for (net, rects) in by_net(layers.of(top)) {
         if !net.is_empty() {
             let mut group = vec![0; rects.len()];
@@ -243,17 +224,17 @@ pub fn cuts(
             joined.insert(net, (Net::new(rects), group, members));
         }
     }
-    let mut order: Vec<(Text, Rect)> = Vec::new();
-    let mut found: HashMap<(Text, Rect), Found> = HashMap::new();
+    let mut order: Vec<(String, Rect)> = Vec::new();
+    let mut found: HashMap<(String, Rect), Found> = HashMap::new();
     for (land, start) in lands.iter().enumerate() {
         // The land's device, as each of a device's fingers is a land.
         let device = devices[land];
-        let mut landing: Vec<(Text, Rect, Text, bool)> = start
+        let mut landing: Vec<(String, Rect, String, bool)> = start
             .iter()
             .map(|(layer, rect, net)| (layer.clone(), *rect, net.clone(), false))
             .collect();
-        let mut seen: HashSet<(Text, Rect)> = HashSet::new();
-        let mut taken: HashSet<(Text, usize)> = HashSet::new();
+        let mut seen: HashSet<(String, Rect)> = HashSet::new();
+        let mut taken: HashSet<(String, usize)> = HashSet::new();
         while !landing.is_empty() {
             let mut climbing = Vec::new();
             for (layer, rect, net, last) in &landing {
@@ -294,7 +275,7 @@ pub fn cuts(
                                     .filter(|r| r.overlaps(&cut))
                                     .map(|r| (above.clone(), r, net.clone(), false)),
                             );
-                        } else if above.as_slice() == top
+                        } else if above == top
                             && let Some((held, group, members)) = joined.get(net)
                         {
                             let new: BTreeSet<usize> = held
@@ -346,11 +327,14 @@ pub type Strips = (usize, Vec<usize>);
 /// layer with a net that touch it, are on the query's `nets` and no
 /// others (the Python's `_resistor_heads`). A body's heads are found
 /// by the sweep, and the bodies by their heads' nets.
-pub fn strips(drawn: &[Vec<Land>], queries: &[(usize, Text, Text, Vec<Text>)]) -> Vec<Strips> {
+pub fn strips(
+    drawn: &[Vec<Land>],
+    queries: &[(usize, String, String, Vec<String>)],
+) -> Vec<Strips> {
     // Each cell's bodies of a layer, with heads of a layer, by their heads'
     // nets: the bodies in order, each with its heads.
-    type Bodies = HashMap<BTreeSet<Text>, Vec<(usize, Vec<usize>)>>;
-    let mut by_cell: HashMap<(usize, Text, Text), Bodies> = HashMap::new();
+    type Bodies = HashMap<BTreeSet<String>, Vec<(usize, Vec<usize>)>>;
+    let mut by_cell: HashMap<(usize, String, String), Bodies> = HashMap::new();
     let mut out = Vec::new();
     for (cell, body, head, nets) in queries {
         let key = (*cell, body.clone(), head.clone());
@@ -374,12 +358,12 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[(usize, Text, Text, Vec<Text>)]) -
             let mut by_nets: Bodies = HashMap::new();
             for (b, mut on) in touching.into_iter().enumerate() {
                 on.sort_unstable();
-                let nets: BTreeSet<Text> = on.iter().map(|&k| shapes[k].2.clone()).collect();
+                let nets: BTreeSet<String> = on.iter().map(|&k| shapes[k].2.clone()).collect();
                 by_nets.entry(nets).or_default().push((bodies[b], on));
             }
             by_nets
         });
-        let wanted: BTreeSet<Text> = nets.iter().cloned().collect();
+        let wanted: BTreeSet<String> = nets.iter().cloned().collect();
         looked();
         let matching = bodies.get(&wanted).map_or(&[][..], Vec::as_slice);
         let heads: Vec<usize> = matching
@@ -463,13 +447,7 @@ impl Enclosures {
     /// None where the reach passes 64 bits, which the Python's `grown`
     /// refused, of the judgements only where a shape of the net was held to
     /// it.
-    pub fn enclosure(
-        &mut self,
-        cut: &Rect,
-        net: &[u8],
-        layer: &[u8],
-        touching: bool,
-    ) -> Option<i64> {
+    pub fn enclosure(&mut self, cut: &Rect, net: &str, layer: &str, touching: bool) -> Option<i64> {
         let held = self.nets.of(&self.layers, layer, net);
         // The judgements' Python grew the cut only to hold a shape of its
         // net to it.

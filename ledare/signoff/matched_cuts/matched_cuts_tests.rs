@@ -9,8 +9,8 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
 }
 
-fn t(name: &str) -> Text {
-    name.as_bytes().to_vec()
+fn t(name: &str) -> String {
+    name.to_owned()
 }
 
 fn layers(shapes: Vec<(&str, Rect, &str)>) -> Layers {
@@ -66,18 +66,18 @@ fn a_fingers_cuts_up_to_its_first_via() {
         &shapes,
         &cut_layers(),
         &[t("li")],
-        b"m1",
+        "m1",
     );
-    let names: Vec<(&[u8], Rect)> = found.iter().map(|c| (c.layer.as_slice(), c.rect)).collect();
+    let names: Vec<(&str, Rect)> = found.iter().map(|c| (c.layer.as_str(), c.rect)).collect();
     assert_eq!(
         names,
         [
-            (&b"licon"[..], rect(400, 400, 600, 600)),
-            (b"mcon", rect(400, 400, 600, 600)),
-            (b"via", rect(4000, 400, 4200, 600)),
+            ("licon", rect(400, 400, 600, 600)),
+            ("mcon", rect(400, 400, 600, 600)),
+            ("via", rect(4000, 400, 4200, 600)),
         ]
     );
-    assert!(found.iter().all(|c| c.owners == [0] && c.net == b"s"));
+    assert!(found.iter().all(|c| c.owners == [0] && c.net == "s"));
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn each_strip_reads_its_own_heads() {
     let mut queries = Vec::new();
     for i in 0..n {
         let x = i * 3000;
-        drawn.push((t("rpoly"), rect(x, 0, x + 1000, 4000), Text::new()));
+        drawn.push((t("rpoly"), rect(x, 0, x + 1000, 4000), String::new()));
         drawn.push((t("poly"), rect(x, -500, x + 1000, 0), t(&format!("a{i}"))));
         drawn.push((
             t("poly"),
@@ -201,7 +201,7 @@ fn each_cut_reads_the_metal_near_it() {
         COUNT.with(|c| c.set(0));
         let found: Vec<i64> = held
             .iter()
-            .map(|(cut, net)| asked.enclosure(cut, net, b"m1", touching).unwrap())
+            .map(|(cut, net)| asked.enclosure(cut, net, "m1", touching).unwrap())
             .collect();
         let read = COUNT.with(std::cell::Cell::get);
         assert!(found.iter().all(|&e| e == 100));
@@ -231,12 +231,7 @@ fn each_query_reads_its_own_net() {
     COUNT.with(|c| c.set(0));
     for i in 0..n {
         let x = i * 5000;
-        let found = asked.enclosure(
-            &rect(x, 0, x + 200, 200),
-            nets[i as usize].as_bytes(),
-            b"m1",
-            true,
-        );
+        let found = asked.enclosure(&rect(x, 0, x + 200, 200), &nets[i as usize], "m1", true);
         assert_eq!(found, Some(100));
     }
     let read = COUNT.with(std::cell::Cell::get);
@@ -264,7 +259,7 @@ fn a_shared_cut_lists_each_device_once() {
         &shapes,
         &cut_layers(),
         &[t("li")],
-        b"m1",
+        "m1",
     );
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].owners, [0, 1]);
@@ -290,7 +285,7 @@ fn a_query_indexes_its_own_net_alone() {
     let mut asked = Enclosures::new(layers(metal));
     COUNT.with(|c| c.set(0));
     assert_eq!(
-        asked.enclosure(&rect(40, 40, 80, 80), b"a", b"m1", true),
+        asked.enclosure(&rect(40, 40, 80, 80), "a", "m1", true),
         Some(40)
     );
     // The layer's shapes grouped, the net's one indexed, and the pad read.

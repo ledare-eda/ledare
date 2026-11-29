@@ -12,9 +12,9 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 
 fn strip(item: &str, body: Rect, own: &[&str]) -> Strip {
     Strip {
-        item: item.as_bytes().to_vec(),
+        item: item.to_owned(),
         body,
-        own: own.iter().map(|n| n.as_bytes().to_vec()).collect(),
+        own: own.iter().map(|&n| n.to_owned()).collect(),
     }
 }
 
@@ -22,7 +22,7 @@ fn conductor(layer: &str, rect: Rect, net: &str) -> Conductor {
     Conductor {
         layer: layer.to_owned(),
         rect,
-        net: net.as_bytes().to_vec(),
+        net: net.to_owned(),
     }
 }
 
@@ -35,12 +35,7 @@ fn layers() -> Vec<String> {
 fn words(found: &[Finding]) -> Vec<(String, String)> {
     found
         .iter()
-        .map(|f| {
-            (
-                String::from_utf8(f.item.clone()).unwrap(),
-                String::from_utf8(f.context.clone()).unwrap(),
-            )
-        })
+        .map(|f| (f.item.clone(), f.context.clone()))
         .collect()
 }
 
@@ -96,19 +91,13 @@ fn an_items_worst_strip() {
     assert_eq!(words(&found)[0].1, "50 % of a strip's body under met1 of x");
 }
 
-/// A net that isn't UTF-8, Python's lone surrogate as "surrogatepass"
-/// writes it, is a net as any other, in the words as its bytes.
+/// A non-ASCII UTF-8 net is a net as any other, in the finding's words.
 #[test]
-fn a_net_past_utf8() {
-    let surrogate = vec![0xed, 0xa0, 0x80];
+fn a_net_past_ascii() {
     let strips = [strip("R1", rect(0, 0, 1000, 1000), &[])];
-    let conductors = [Conductor {
-        layer: "met1".to_owned(),
-        rect: rect(0, 0, 1000, 1000),
-        net: surrogate.clone(),
-    }];
+    let conductors = [conductor("met1", rect(0, 0, 1000, 1000), "α")];
     let found = findings(&strips, &conductors, &layers()).unwrap();
-    assert!(found[0].context.ends_with(&surrogate));
+    assert_eq!(found[0].context, "100 % of a strip's body under met1 of α");
 }
 
 /// A wire from the far left of 64 bits over half a strip: its width past

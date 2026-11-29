@@ -72,7 +72,7 @@ fn rings(fixture: &str) -> Vec<(String, Ring)> {
         .iter()
         .map(|r| {
             let ring = Ring {
-                net: r.net.as_bytes().to_vec(),
+                net: r.net.clone(),
                 well: r.well,
                 top: rect(r.top.as_option()),
                 bottom: rect(r.bottom.as_option()),
@@ -107,18 +107,18 @@ fn shapes(fixture: &str) -> Vec<RingShape> {
     flat(PACKAGE, fixture)
         .into_iter()
         .map(|s| RingShape {
-            layer: s.layer.into_bytes(),
+            layer: s.layer,
             rect: s.rect,
-            net: s.net.into_bytes(),
+            net: s.net,
         })
         .collect()
 }
 
 /// The rectangles of `fixture`'s m1 on `net`, flat.
-fn m1_of(fixture: &str, net: &[u8]) -> Vec<Rect> {
+fn m1_of(fixture: &str, net: &str) -> Vec<Rect> {
     flat(PACKAGE, fixture)
         .into_iter()
-        .filter(|s| s.layer == "m1" && s.net.as_bytes() == net)
+        .filter(|s| s.layer == "m1" && s.net == net)
         .map(|s| s.rect)
         .collect()
 }
@@ -138,7 +138,7 @@ fn m1_width(fixture: &str) -> i64 {
 /// `_over`).
 fn rail(fixture: &str) -> (Rect, Rect) {
     let top = ring(fixture, "nring").top;
-    let over = m1_of(fixture, b"vss")
+    let over = m1_of(fixture, "vss")
         .into_iter()
         .filter(|r| r.overlaps(&top) && r.x0 < top.cx() && top.cx() < r.x1);
     (top, Rect::bounding(over).expect("a rail over the top"))
@@ -339,7 +339,7 @@ fn a_jogged_rails_sections_are_held() {
         let bands = metal(
             &top,
             true,
-            &m1_of(&jogged, b"vss"),
+            &m1_of(&jogged, "vss"),
             &footprints(&nring, "top", &[]),
         )
         .expect("the jogged rail's bands");
@@ -364,7 +364,7 @@ fn a_jogged_rails_sections_are_held() {
             width.context
         );
         let gone = format!("jogged_gone_{pdk}");
-        assert_eq!(metal(&top, true, &m1_of(&gone, b"vss"), &[]), None);
+        assert_eq!(metal(&top, true, &m1_of(&gone, "vss"), &[]), None);
         let width = the_one(&found(&gone), "nring: top width");
         assert!(
             width.context.contains("doesn't run over its tap"),
@@ -402,7 +402,7 @@ fn a_long_section_across_both_heights_is_held() {
         let nring = ring(&long, "nring");
         assert_eq!(closed(&nring, &shapes(&long)), Ok(true), "{long}");
         assert!(items(&found(&long)).contains(&"nring: top width"));
-        let bands = metal(&top, true, &m1_of(&long, b"vss"), &[]).expect("the bands");
+        let bands = metal(&top, true, &m1_of(&long, "vss"), &[]).expect("the bands");
         assert!(
             bands.contains(&Rect::new(a, rail.y0, b, rail.y1)),
             "{long}: {bands:?}"

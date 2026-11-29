@@ -278,7 +278,7 @@ fn side_middle(
 /// A ring as the crate reads it, of what a cell records.
 fn ring_of(ring: &GuardRing) -> guard_rings::Ring {
     guard_rings::Ring {
-        net: ring.net.as_bytes().to_vec(),
+        net: ring.net.clone(),
         well: ring.well,
         top: cell_tree::rect(ring.top.as_option()),
         bottom: cell_tree::rect(ring.bottom.as_option()),
@@ -405,9 +405,9 @@ impl Cells {
             };
             let message = placed.message(&self.tree);
             shapes.push(guard_rings::Shape {
-                layer: message.layer.as_bytes().to_vec(),
+                layer: message.layer.clone(),
                 rect: placed.rect,
-                net: at.net(&message.net).into_bytes(),
+                net: at.net(&message.net),
             });
         }
         drop(read);
@@ -676,14 +676,14 @@ impl Cells {
 
     /// The top's own COMP, each rectangle with its net, in its drawing's
     /// order.
-    fn own_comp(&self) -> Vec<(Rect, Vec<u8>)> {
+    fn own_comp(&self) -> Vec<(Rect, String)> {
         let geometry = self.tree.geometry(0);
         geometry
             .shapes
             .iter()
             .zip(&self.tree.cells()[0].rects)
             .filter(|(shape, _)| COMP.contains(&shape.layer.as_str()))
-            .map(|(shape, rect)| (*rect, shape.net.as_bytes().to_vec()))
+            .map(|(shape, rect)| (*rect, shape.net.clone()))
             .collect()
     }
 
@@ -708,11 +708,11 @@ impl Cells {
         if !matches!(hazard.answer, Some(Answer::Limits(_))) {
             return Ok(Vec::new());
         }
-        let own: Vec<(Vec<u8>, Rect)> = self
+        let own: Vec<(String, Rect)> = self
             .found()?
             .iter()
             .filter(|f| f.path.is_empty())
-            .map(|f| (f.device.as_bytes().to_vec(), f.channel))
+            .map(|f| (f.device.clone(), f.channel))
             .collect();
         // The devices of which every own finger is a dummy that the cell
         // draws: the circuit has none of them, so a finding doesn't name
@@ -723,14 +723,11 @@ impl Cells {
             .filter(|f| f.path.is_empty() && !f.dummy)
             .map(|f| f.device.as_str())
             .collect();
-        let drawn: HashSet<Vec<u8>> = own
+        let drawn: HashSet<String> = own
             .iter()
-            .filter(|(device, _)| {
-                std::str::from_utf8(device).is_ok_and(|name| !circuits.contains(name))
-            })
+            .filter(|(device, _)| !circuits.contains(device.as_str()))
             .map(|(device, _)| device.clone())
             .collect();
-        let words = |text: Vec<u8>| String::from_utf8_lossy(&text).into_owned();
         // The middle of a floor, in um, of its ends in nm, halved exactly.
         let middle =
             |a: i64, b: i64| python_format::true_divide_wide(i128::from(a) + i128::from(b), 2000);
@@ -741,16 +738,16 @@ impl Cells {
                     let (start, end) = f.floor;
                     SignoffFinding {
                         hazard: "u_shaped_diffusion".to_string(),
-                        item: words(f.item),
+                        item: f.item,
                         x_um: Some(middle(start.0, end.0)),
                         y_um: Some(middle(start.1, end.1)),
                         value: f.value as f64,
                         unit: "U".to_string(),
                         source: hazard.source.clone(),
                         guideline: hazard.guideline,
-                        context: words(f.context),
-                        devices: f.devices.into_iter().map(words).collect(),
-                        nets: f.nets.into_iter().map(words).collect(),
+                        context: f.context,
+                        devices: f.devices,
+                        nets: f.nets,
                         ..Default::default()
                     }
                 })
