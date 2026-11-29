@@ -1,6 +1,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 # The routing's cases that placed rows from declarations and lowered a graph
 # on them through lowered.py, built in Rust (proposals/layout_in_rust.md,
@@ -962,6 +963,57 @@ rust_binary(
         ":expansion_cases",
         "//ledare/layout/routing/lowering:lowering_cases",
     ],
+)
+
+# lowering.proto's messages' descriptors, with those of what it imports, by
+# which protoc writes a message of it as text.
+descriptor_set(
+    name = "lowering_descriptors",
+    testonly = True,
+    deps = ["//ledare/layout/routing/lowering:lowering_proto"],
+)
+
+_RESULTS_FIXTURES_DATA = _DATA + _PROGRAM_DATA + [
+    ":lowering_descriptors",
+    "@llvm_toolchain//:clang-format",
+    "@protobuf//:protoc",
+]
+
+_RESULTS_FIXTURES_ENV = _ENV | _PROGRAM_ENV | {
+    "CLANG_FORMAT": "$(rlocationpath @llvm_toolchain//:clang-format)",
+    "LOWERING_DESCRIPTORS": "$(rlocationpath :lowering_descriptors)",
+    "PROTOC": "$(rlocationpath @protobuf//:protoc)",
+}
+
+# The lowering's results of a failed lowering that results_messages_test.py
+# reads (results_fixtures.rs): made by the lowering's program of room_of.rs's
+# requests, written as text by protoc and formatted by the repository's
+# clang-format into routing/lowering/testdata/.
+# Manual: run by hand where the lowering's results move.
+rust_binary(
+    name = "results_fixtures",
+    testonly = True,
+    srcs = ["results_fixtures.rs"],
+    data = _RESULTS_FIXTURES_DATA,
+    env = _RESULTS_FIXTURES_ENV,
+    tags = ["manual"],
+    deps = [
+        ":rows_cases",
+        "//ledare/layout/routing/lowering:lowering_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each checked-in fixture, its text whole, what the program writes of the
+# lowering's results now. Small: three lowerings of a case of two rows.
+rust_test(
+    name = "results_fixtures_test",
+    size = "small",
+    crate = ":results_fixtures",
+    data = _RESULTS_FIXTURES_DATA + ["//ledare/layout/routing/lowering:results_fixtures"],
+    env = _RESULTS_FIXTURES_ENV,
 )
 
 # The DRC of a case's cell, as the drawing's lowering cases check one where

@@ -1,0 +1,53 @@
+# proto-file: ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.Failure
+#
+# The failure of the first request of room_of.rs's `failed`: x's wide m2 track,
+# ordered between M1's row and M2's, pinned at their least, which can't hold
+# there. results_messages_test.py's `FailureMessagesTest` raises it again.
+#
+# Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the
+# Rust lowering's results; run it again where the lowering's results move.
+
+conflict {
+  conflict {
+    rows {
+      terms { variable: "$row.upper" coefficient: 1 }
+      terms { variable: "w0.y" coefficient: -1 }
+      lower: 601
+      reason: "orders[0]: row.upper above w, w 4 um wide by width wide"
+      names: "w"
+      names: "row.upper"
+      axes: AXIS_NONE
+      axes: Y
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+    }
+    rows {
+      terms { variable: "$row.lower" coefficient: 1 }
+      terms { variable: "$row.upper" coefficient: -1 }
+      lower: -536
+      reason: "upper above lower as placed, pinned"
+      axes: AXIS_NONE
+      axes: AXIS_NONE
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+    }
+    rows {
+      terms { variable: "w0.y" coefficient: 1 }
+      terms { variable: "$row.lower" coefficient: -1 }
+      lower: 601
+      reason: "orders[0]: w above row.lower, w 4 um wide by width wide"
+      names: "row.lower"
+      names: "w"
+      axes: Y
+      axes: AXIS_NONE
+      edges: EDGE_NONE
+      edges: EDGE_NONE
+    }
+    grid: 5
+    factors { factors: "1" factors: "1" factors: "1" }
+    of: 32
+  }
+  lead: CONFLICT
+  crossings {}
+}

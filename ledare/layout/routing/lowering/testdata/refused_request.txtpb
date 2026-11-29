@@ -1,0 +1,11 @@
+# proto-file: ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.Failure
+#
+# The failure of the first request of room_of.rs's `half_pinned`: the track at
+# its first pin alone, its second terminal of no pin, which the lowering
+# refuses. results_messages_test.py's `FailureMessagesTest` raises it again.
+#
+# Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the
+# Rust lowering's results; run it again where the lowering's results move.
+
+refused { kind: REQUEST text: "w1: unknown terminal w1" }

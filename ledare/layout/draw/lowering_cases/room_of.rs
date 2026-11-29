@@ -391,6 +391,20 @@ pub fn failed() -> lowering::Request {
     at_gaps(&[0, 0])
 }
 
+/// The track on the rows at their least, pinned, at its first pin alone,
+/// so that its second terminal is of no pin, which the lowering refuses
+/// (results_messages_test.py's refusal): its first request, which the
+/// lowering may not widen.
+pub fn half_pinned() -> lowering::Request {
+    let (graph, pins) = track(true);
+    request(
+        &placed(PDK, "upper", pinned(&[0, 0])),
+        &graph,
+        &pins[..1],
+        false,
+    )
+}
+
 /// The track on the rows pinned at `gaps`, which the lowering may not
 /// widen.
 pub fn at_gaps(gaps: &[i64]) -> lowering::Request {

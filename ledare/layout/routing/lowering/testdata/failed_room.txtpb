@@ -1,0 +1,13 @@
+# proto-file: ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.Room
+#
+# The room that the lowering's program finds of that request: the rows' gaps.
+# results_messages_test.py's `ResultsMessagesTest` takes it both ways.
+#
+# Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the
+# Rust lowering's results; run it again where the lowering's results move.
+
+gaps {
+  gaps { upper: "upper" lower: "lower" placed: 240 least: 3570 }
+  gaps { upper: "lower" lower: "vss" placed: 205 least: 205 }
+}
