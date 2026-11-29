@@ -1003,17 +1003,10 @@ py_library(
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
     deps = [
-        ":cases_py_pb2",
         ":fixture_goldens",
-        "//ledare/layout",
-        "//ledare/layout:abutment",
-        "//ledare/layout:statements",
-        "//ledare/layout:statements_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/schematic",
     ],
 )

@@ -106,8 +106,7 @@ rust_test(
 )
 
 # Each statement stated once, in its order, a tuple apart from a list, and
-# the count of comparisons by key. draw_state_test.py tests the state
-# through `Layout`.
+# the count of comparisons by key.
 rust_test(
     name = "draw_state_rust_test",
     size = "small",
@@ -116,42 +115,6 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":draw_state_rust",
     deps = ["@crates//:buffa"],
-)
-
-# What the 59 blocks' layouts and Ledare's fixtures stated, by drawing and
-# call, which draw_state_test.py replays (testdata/harvested.txtpb).
-proto_library(
-    name = "harvested_proto",
-    testonly = True,
-    srcs = ["harvested.proto"],
-    deps = ["//ledare/layout:statements_proto"],
-)
-
-py_proto_library(
-    name = "harvested_py_pb2",
-    testonly = True,
-    deps = [":harvested_proto"],
-)
-
-# The statements as `DrawState` holds them, through `Layout`: each that the
-# layouts stated, and of every kind, back equal by Python's `==` and in the
-# order and the count that layout.py's list and its `in` kept.
-py_test(
-    name = "draw_state_test",
-    size = "small",
-    srcs = ["draw_state_test.py"],
-    data = ["testdata/harvested.txtpb"],
-    deps = [
-        ":harvested_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:statements",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # The drawing program (proposals/layout_in_rust.md, step 6), which the
@@ -1322,7 +1285,6 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:draw_failure_py_pb2",

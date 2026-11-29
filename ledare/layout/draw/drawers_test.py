@@ -57,7 +57,6 @@ from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
@@ -830,36 +829,7 @@ class DrawerRowsTest(unittest.TestCase):
     own, a script's frames placed again of a test's edits, which the drawing
     program holds to its own, and the rows' refusal and the parameters',
     each in place_rows' words, the rows' a DiagramError at the stage
-    "placement", the parameters' a LayoutError; and no Python `Layout` made
-    by any drawing, a diagram's nor a script's, as a tool draws it
-    (`drawn_by_program`) nor with a test's edits (`drawn_with_test_edits`),
-    as step 17's tests that draw through the drawers need none
-    (proposals/layout_in_rust.md, step 8)."""
-
-    def test_no_drawing_makes_a_python_layout(self) -> None:
-        def made(*args: Any, **kwargs: Any) -> None:
-            raise AssertionError("a drawer made a Python `Layout`")
-
-        pdk = _gf180()
-        stick, script = _diagram("transistor"), _script("railed")
-        nested = dataclasses.replace(_diagram("nested_dropped"), subcell_depth=2)
-        draws: dict[str, Callable[[], diagram_drawer.DrawnLayout]] = {
-            "a diagram": lambda: stick.drawn(_DRAWN, pdk),
-            "a diagram with a subcell": lambda: nested.drawn(_DRAWN, pdk),
-            "a diagram, edited": lambda: diagram_edits.drawn_with_test_edits(
-                stick, _DRAWN, pdk, TestEdits()
-            ),
-            "a script": lambda: script.drawn(Stated(), pdk),
-            "a script, edited": lambda: script_edits.drawn_with_test_edits(
-                script, Stated(), pdk, TestEdits()
-            ),
-        }
-        with mock.patch.object(Layout, "__init__", made):
-            for what, draw in draws.items():
-                with self.subTest(what):
-                    found = draw()
-                    self.assertTrue(found.library.cells)
-                    self.assertIsNotNone(found.rows)
+    "placement", the parameters' a LayoutError."""
 
     def test_the_rows_are_the_build_steps(self) -> None:
         both = ("gf180mcuD", "sky130A")

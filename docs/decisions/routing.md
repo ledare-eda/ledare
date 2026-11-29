@@ -3402,17 +3402,14 @@ whose solver, the request's (traces.rs's `Recorder`), gives it to each metric as
 it is built, of every pass and of the room, and each metric each of its calls of
 CP-SAT (cpsat.h's `SolveLimits`). A build always solves at a build's limits (10
 units, 100,000 conflicts, 110 budget, 1 worker), and the build enforces it:
-nothing that block code can import gives the program a flag. routing/lowered.py
-hands each request to the program through `result_of`, which gives none, or
-through a runner that its caller gives (`lower_with`), which block code, held by
-the purity test to running no process, can't make give flags; no function there
-takes limits. One route gives them: the drawing program takes the four as flags
-of its own (draw/draw_arguments.rs's `LIMITS`), which it passes on to each
-request's run, the room's among them, as draw_test holds, for a drawer in a
-tool's or a test's process (`DiagramLayout.drawn`'s and the test edits'
-`limits`, drawers/diagram_drawer.py's `limit_words`) and for the stick harness,
-which draws by the program (framework_tests' stick_layouts.py), so that a tool
-that draws a block draws it at its limits; it refuses a value that the lowering
+nothing that block code can import gives the program a flag. One route gives
+them: the drawing program takes the four as flags of its own
+(draw/draw_arguments.rs's `LIMITS`), which it passes on to each request's run,
+the room's among them, as draw_test holds, for a drawer in a tool's or a test's
+process (`DiagramLayout.drawn`'s and the test edits' `limits`,
+drawers/diagram_drawer.py's `limit_words`) and for the stick harness, which
+draws by the program (framework_tests' stick_layouts.py), so that a tool that
+draws a block draws it at its limits; it refuses a value that the lowering
 wouldn't take and a flag given twice, in its own words, before it reads a file,
 and its failure's record names the limits that the request that failed was
 solved at (draw_failure.proto's `limits`). No build gives them: no line that
@@ -3425,47 +3422,45 @@ second change of the drawing program, which every layout action runs, so a
 second rerun of every layout for the same four flags. The Python runner that
 gave the lowering's program flags, routing/tool_limits.py, a target that
 framework_tests alone could see, went when the harness moved onto the program,
-its one tool: a second route, of a `Layout` lowered in Python, which
-lowered.py's own tests stand in for until it goes. The tool that raises them is
-the search for a better track order ("The search for a better track order
-proposes, ..."), for its freed draws alone, as a freed lowering may need more
-work and benefits from parallel branching solves (`stick_search --limits` and
-`--workers`, handed to `stick_draw_report`, through the harness's
-`stick_layouts.draw`), whose report records them (`DrawReport.limits`). A tool
-that a designer runs, `bazel run`'s, is under no Bazel timeout, so
-stick_draw_report, whose draws stick_search's are, gives the drawing program a
-deadline of an hour of wall-clock time (`stick_layouts.draw`'s and
-`run_drawing`'s `deadline`), far past any variant's drawing, and stops it there
-with the processes that it started, the lowering's among them, the report's
-DEADLINE; a test gives none, as Bazel's timeouts bound it. Every result names
-its limits (lowering.proto's `Result.limits`), which the caller's side surfaces
-on what it gives (`DrawnGraph.limits`, of the solve and not of what it drew, so
-no part of the drawing to compare) and raises (`lowered.limits_of`), every error
-made of a failure, a copy of a conflict's or a picture's in its place, naming
-them as the failure did (`named_like`), and so does every metric's trace
-(trace.proto's `Model.limits`), which the replay builds it again at, so that a
-tool's solve is never taken for a build's. A failure names the limit that it met
-at its value: a solve's work limit, a solve's conflict limit where the stopped
-solve took as many conflicts, or the budget, each the shortest decimal that
-reads back as it (10 and 110 at a build's). It names too what spent the work, so
-that a designer knows which choices to state and a tool which limit to raise:
-the pass whose metric met it, the level or the query whose solve met a solve's
-limit, and the calls of CP-SAT of the metric's chain (`Constraints::settle`
-carries it from one metric to the next), by their kind, solves, clearance
-queries, points within half the box and conflicts' narrowings, each with how
-many called it and the units that they took, the stopped call's among them
-(lowering.proto's `WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds
-as records ..."); and, where the pass's solve or its proof met it, what the pass
-left its solve to choose, by the graph's names (`OpenChoices`), which says which
-choices to state. The metric adds up its calls' work by kind as it adds up its
-work (the crate `work`), and the entry names the pass, which the metric doesn't
-know: a room's request's builds and solves are the room's, whichever pass they
-make again. A limit below a build's is a limit as well, a quicker answer that
-proves less, as a limit is a guard: a tool may ask for one, and its result says
-so. A flag's value that isn't valid (a work limit or budget that isn't a
-positive, finite double, a conflict limit that isn't a whole number from 1 to
-2^63 - 1, or a worker count that isn't a whole number from 1 to 2^31 - 1) is a
-wrong command line, exit 2.
+its one tool, and `routing/lowered.py` and its tests went with Python `Layout`
+in step 17. The tool that raises them is the search for a better track order
+("The search for a better track order proposes, ..."), for its freed draws
+alone, as a freed lowering may need more work and benefits from parallel
+branching solves (`stick_search --limits` and `--workers`, handed to
+`stick_draw_report`, through the harness's `stick_layouts.draw`), whose report
+records them (`DrawReport.limits`). A tool that a designer runs, `bazel run`'s,
+is under no Bazel timeout, so stick_draw_report, whose draws stick_search's are,
+gives the drawing program a deadline of an hour of wall-clock time
+(`stick_layouts.draw`'s and `run_drawing`'s `deadline`), far past any variant's
+drawing, and stops it there with the processes that it started, the lowering's
+among them, the report's DEADLINE; a test gives none, as Bazel's timeouts bound
+it. Every result names its limits (lowering.proto's `Result.limits`), which the
+drawing program's failure records carry (`LoweringRefusal.limits` in
+`draw/lowering.rs` and `DrawFailure.limits` in `draw_failure.proto`, surfaced on
+`DrawingRefused.limits` in `drawers/diagram_drawer.py`), and so does every
+metric's trace (trace.proto's `Model.limits`), which the replay builds it again
+at, so that a tool's solve is never taken for a build's. A failure names the
+limit that it met at its value: a solve's work limit, a solve's conflict limit
+where the stopped solve took as many conflicts, or the budget, each the shortest
+decimal that reads back as it (10 and 110 at a build's). It names too what spent
+the work, so that a designer knows which choices to state and a tool which limit
+to raise: the pass whose metric met it, the level or the query whose solve met a
+solve's limit, and the calls of CP-SAT of the metric's chain
+(`Constraints::settle` carries it from one metric to the next), by their kind,
+solves, clearance queries, points within half the box and conflicts' narrowings,
+each with how many called it and the units that they took, the stopped call's
+among them (lowering.proto's `WorkLimit`, `Pass` and `Spent`; "A lowering's
+failure holds as records ..."); and, where the pass's solve or its proof met it,
+what the pass left its solve to choose, by the graph's names (`OpenChoices`),
+which says which choices to state. The metric adds up its calls' work by kind as
+it adds up its work (the crate `work`), and the entry names the pass, which the
+metric doesn't know: a room's request's builds and solves are the room's,
+whichever pass they make again. A limit below a build's is a limit as well, a
+quicker answer that proves less, as a limit is a guard: a tool may ask for one,
+and its result says so. A flag's value that isn't valid (a work limit or budget
+that isn't a positive, finite double, a conflict limit that isn't a whole number
+from 1 to 2^63 - 1, or a worker count that isn't a whole number from 1 to 2^31 -
+1\) is a wrong command line, exit 2.
 
 *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
 at the most that a layout needs (the next layout to need more would fail where

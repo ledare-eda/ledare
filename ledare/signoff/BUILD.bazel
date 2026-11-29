@@ -401,9 +401,10 @@ no_dependency_test(
         "//ledare/layout:eda",
         # gds.py's library carries gdstk, and numpy with it.
         "//ledare/layout:gds",
+        # The drawing program carries the lowering's program (`lower`).
+        "//ledare/layout/draw",
         "//ledare/signoff/symmetry:mirror",
         "//ledare/signoff/electromigration",
-        "//ledare/layout/routing",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//ledare/sim:simulator",

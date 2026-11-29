@@ -96,6 +96,10 @@ pub struct Checked {
     pub refusal: Option<String>,
     pub terminal: &'static str,
     pub class: &'static str,
+    /// How many frames `stated_techniques` passed to
+    /// `techniques::stated_metal::uncleared_rows` (only frames that state at
+    /// least one `clear` statement).
+    pub clearance_checks: usize,
 }
 
 /// Why `finish`'s steps stopped: a step that failed, as the Python's
@@ -295,6 +299,7 @@ fn with_finishing<T>(
         well_nets: Vec::new(),
         cells,
         pad_passes: None,
+        clearance_checks: 0,
     };
     run(&mut steps)
 }
@@ -319,6 +324,7 @@ fn checking(
             terminal: steps.at,
             written,
             class: "",
+            clearance_checks: steps.clearance_checks,
         };
         Ok(match ended {
             Ok(()) => (checked, None, pad_passes),
@@ -365,6 +371,8 @@ pub struct Finishing<'a, 't> {
     /// When `Some`, records the cuts and obstacles passed to each G13
     /// `end_pads` call (`checked_pad_passes`).
     pub(crate) pad_passes: Option<Vec<PadPass>>,
+    /// How many frames `stated_techniques` checked with `uncleared_rows`.
+    pub(crate) clearance_checks: usize,
 }
 
 impl Finishing<'_, '_> {
@@ -1075,6 +1083,12 @@ const INDEXED: usize = 8;
 /// overlap it kept. A group that fewer read, and a pin whose rectangle is
 /// inverted, which no square of the index holds, read the group whole.
 pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
+    pins_off_metal_counted(cell).0
+}
+
+/// [`pins_off_metal`], also returning how many `(layer, net)` groups built a
+/// `relaxed_room::Near` index, for tests that hold the `INDEXED` threshold.
+fn pins_off_metal_counted(cell: &Geometry) -> (Vec<String>, usize) {
     let mut metal: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
     for s in &cell.shapes {
         metal
@@ -1089,6 +1103,7 @@ pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
             .or_default() += 1;
     }
     let mut indexed: HashMap<(&str, &str), ::relaxed_room::Near> = HashMap::new();
+    let mut indexes_built: usize = 0;
     let mut problems = Vec::new();
     for pin in &cell.pins {
         let rect = cell_tree::rect(pin.rect.as_option());
@@ -1103,6 +1118,7 @@ pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
                 .collect(),
             Some(rects) => {
                 let near = indexed.entry(key).or_insert_with(|| {
+                    indexes_built += 1;
                     let mut near = ::relaxed_room::Near::new();
                     for r in rects {
                         near.add(::relaxed_room::Kept {
@@ -1129,7 +1145,7 @@ pub fn pins_off_metal(cell: &Geometry) -> Vec<String> {
             ));
         }
     }
-    problems
+    (problems, indexes_built)
 }
 
 /// Runs `record_names` on an unfinished drawing without running `finish`'s
@@ -1156,6 +1172,7 @@ fn record_steps(
         well_nets: Vec::new(),
         cells: Vec::new(),
         pad_passes: None,
+        clearance_checks: 0,
     };
     for step in record_names {
         steps.record(step).map_err(|stop| match stop {

@@ -247,7 +247,7 @@ def cleared_rows(statement: Cleared, rows: Sequence[Native]) -> tuple[int, int] 
 
 def row_kind(row: Native) -> str:
     """The kind of `row` as the statements' checks read it
-    (`_core.cleared_rows`, `_core.state_problem`): "transistors",
+    (`_core.cleared_rows`): "transistors",
     "resistors", "capacitors" of a row of a capacitor or of its units,
     "diodes" of a row of a diode, or "taps" of any other, a row of taps or
     of cells (the crate `techniques`' `row_kind`)."""

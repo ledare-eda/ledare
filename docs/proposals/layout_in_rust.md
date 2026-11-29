@@ -371,9 +371,11 @@ GDS view, the `.lyp`'s reader and the render, beside Ledare's other views
    several packages share is that package's `testing/`. `stick/cases`, a package
    of tests, and the fixture packages under `ledare/tests` stay. stick/cases'
    tests may run the drawing program as a process, a test-only data dependency
-   (`draw_for_tests`), but nothing of it depends on any other target of draw/,
-   through any attribute, a link or a build's tool, but through the core
-   extension (step 7c-1's text), which its `draw_dependency_test` holds.
+   (`draw_for_tests`), and nothing of the package depends on any other target of
+   draw/, through any attribute, a link or a build's tool, which its
+   `draw_dependency_test` holds (historically, step 7c-1's `_EXTENSION_LINKS`
+   carve-out allowed `draw/` crates linked through the core extension until step
+   17 removed those bindings and the carve-out).
 5. **A crate stays one file with its tests beside it,** as today. Only the
    directories change.
 
@@ -1028,16 +1030,14 @@ These depend on no other step, start at once, and run beside Part A.
        again for itself (a copy of draw's, which step 17 forbids).
 
    What waited for "The tests of the Python drawing's own state" (Follow-ups)
-   and step 17: diagram.py's Python drawing, which went once those tests had
-   moved ("Done, diagram.py's Python drawing"), and script_layout.py's, which
-   went at step 17's piece 2; lowered.py's part of it waits. The drawers went to
-   a package of their own, drawers/, after stick/ and procedural/, as
-   stick/cases, which may not depend on draw/, draws through them (Follow-ups,
-   "The drawers' own package"). Neither diagram.py nor script_layout.py imports
-   layout.py or routing/lowered.py since their Python drawing went; the drawers'
-   targets still take `//ledare/layout`, so a test that draws through
-   `DiagramLayout` or `ScriptLayout` still carries layout.py until they drop it;
-   none makes a Python `Layout` at draw time (8d).
+   and step 17 is now gone: diagram.py's Python drawing went in its follow-up
+   ("Done, diagram.py's Python drawing"), script_layout.py's went at step 17's
+   piece 2, and `layout.py`, `routing/lowered.py`, `//ledare/layout:layout`,
+   `//ledare/layout/routing:routing`, and the drawers' deps on them went in step
+   17's MR 10. The drawers sit in a package of their own, drawers/, after stick/
+   and procedural/, as stick/cases, which may not depend on draw/, draws through
+   them (Follow-ups, "The drawers' own package"). Neither diagram.py,
+   script_layout.py, nor the drawers carry `layout.py` or `routing/lowered.py`.
 
 9. **Move what is Rust already** and not yet in its directory: the root's
    crates, `cuts`, `taps`, part.proto, and the lowering's crates into their
@@ -2241,15 +2241,22 @@ Each MR's hand-in bar, for its review's findings:
 
 ### Part D: closing
 
-17. **The last Python `Layout`.** The tests that still draw through it move, as
-    "Tests" says, and the binding, layout.py and the extension's functions that
-    only they called are deleted (Decided 6), and the rest of lowered.py with
-    them (step 8). The routing's tests that lower a `Layout` built in Python
-    become tests of the lowering on requests built in Rust, of the inputs that
-    each Python test gave, the rows' declarations among them, each run through
-    the lowering's program as lowered.py ran it, or tests through the drawing
-    program where they read the drawn cell's checks, along with the five tests
-    in `ledare/layout/rows/capacitor_units_check_test.py`
+17. **The last Python `Layout` (done).** Every layout draws through the Rust
+    drawing program (`draw`) and lowering program (`lower`). Python `Layout`
+    (`ledare/layout/layout.py`, `//ledare/layout:layout`), `placed_gates.py`,
+    `layout_state.py`, `routing/lowered.py` (`//ledare/layout/routing:routing`,
+    `routing/__init__.py`), `routing/graph_texts.py`, `case_drawing.rows`, the
+    fourteen `_core` PyO3 bindings that only Python `Layout` called (and four
+    crates no longer linked into `core_extension`: `draw_state_rust`,
+    `finish_order_rust`, `placed_gates_rust`, `cuts_rust`), the
+    `_EXTENSION_LINKS` carve-out in `draw_dependency.bzl`, and the remaining
+    Python-`Layout` tests are deleted (Decided 6; step 8). The routing's tests
+    that previously lowered a `Layout` built in Python are tests of the lowering
+    on requests built in Rust, of the inputs that each Python test gave, the
+    rows' declarations among them, each run through the lowering's program as
+    lowered.py ran it, or tests through the drawing program where they read the
+    drawn cell's checks, along with the five tests in
+    `ledare/layout/rows/capacitor_units_check_test.py`
     (`test_a_channel_below_the_row_passes_drc`,
     `test_the_shortest_leg_with_its_pad_at_the_bounds_space_passes_drc`,
     `test_what_the_lowering_makes_of_a_track_that_no_order_holds`,
@@ -2257,15 +2264,15 @@ Each MR's hand-in bar, for its review's findings:
     `test_what_the_lowering_makes_of_an_order_of_the_tracks_metal_alone`), whose
     graphs either place fixed `BLOCK` columns with a single channel order that
     the script host refuses or omit/reverse orders that the script host refuses
-    before lowering. Those five moved in 17h, deleted: draw/lowering_cases/
-    capacitor_units.rs, their row placed from the script's declaration, each
-    lowered by the drawing's own lowering and applied, the drawn cell written as
-    a GDS by the layout's own writer, the Python's bytes, and checked by the DRC
-    package's program, with a parity gate of its own, `:capacitor_units_parity`,
-    and a recorder of its own, `rows_capacitor_units_requests_record` (both
-    retired in step 17 piece 2 after a final 9/9 parity pass; the Rust
-    `:capacitor_units_cases` and `:capacitor_units_test` stay). Where each kind
-    lives:
+    before lowering. Those five moved in 17h, deleted:
+    `draw/lowering_cases/capacitor_units.rs`, their row placed from the script's
+    declaration, each lowered by the drawing's own lowering and applied, the
+    drawn cell written as a GDS by the layout's own writer, reproducing the
+    Python's GDS bytes, and checked by the DRC package's program, with a parity
+    gate of its own, `:capacitor_units_parity`, and a recorder of its own,
+    `rows_capacitor_units_requests_record` (both retired in step 17 piece 2
+    after a final 9/9 parity pass; the Rust `:capacitor_units_cases` and
+    `:capacitor_units_test` stay). Where each kind lives:
 
     - a request written by hand, or a layout of no rows:
       routing/lowering/cases/, the lowering's package's `cases_test`, of the
@@ -3148,9 +3155,43 @@ Each MR's hand-in bar, for its review's findings:
       (`:capacitor_units_parity`) after a final 9/9 byte-for-byte parity pass at
       `e2c812379`. The Rust
       `//ledare/layout/draw/lowering_cases:capacitor_units_cases` and
-      `:capacitor_units_test` stay (as does `gate.rs` until L1 lands);
-      `ledare/layout/layout.py` and its remaining Python-`Layout` API tests
-      belong to MR 10.
+      `:capacitor_units_test` stay (L1 retired `gate.rs`).
+    - **Done in MR 10 (step 17 closed):** deleted Python `Layout`
+      (`ledare/layout/layout.py`, `placed_gates.py`, `layout_state.py`,
+      `//ledare/layout:layout`), `ledare/layout/routing/lowered.py`
+      (`//ledare/layout/routing:routing`, `routing/__init__.py`),
+      `routing/graph_texts.py`, `ledare/layout/inverter_case.py`,
+      `case_drawing.rows`, orphaned testdata (`cell_rows_loaded.stk`,
+      `cell_rows_two.stk`, `inverter_rows.stk`, `stage.txtpb`,
+      `draw/harvested.proto`, `draw/testdata/harvested.txtpb`), the
+      `_EXTENSION_LINKS` carve-out in `stick/cases/draw_dependency.bzl`, and all
+      remaining Python-`Layout` tests (`layout_test.py`,
+      `place_declarations_test.py`, `placed_gates_test.py`,
+      `draw/draw_state_test.py`, `routing/graph_texts_test.py`,
+      `stick/expansion/meets_test.py`, `stick/expansion/subcells_rows_test.py`,
+      and the Python-`Layout` methods in `abutting_pins_test.py`,
+      `cell_rows_test.py`, `stated_techniques_test.py`, `draw/drawers_test.py`,
+      and `stick/diagram_test.py`), moving the two uncovered `StatedFieldTest`
+      assertions and `PathTest`'s `statements.by_path` assertions into
+      `statements_test.py` and switching `drawers/diagram_drawer_test.py`'s
+      `ProgramError` import to `ledare.layout.errors` while dropping
+      `//ledare/layout` and `//ledare/layout/routing` from `drawers/BUILD.bazel`
+      and `ledare/ledare.bzl` (and switching
+      `reading_measuring_imports_found_test` to `//ledare/layout/draw`). Removed
+      the fourteen dead `_core` PyO3 bindings (`DrawState`, `DrawRows`,
+      `Origin`, `staged`, `apply`, `finish`, `placed_groups`, `pin_problem`,
+      `pin_grid_problem`, `routed_spacing_problem`, `routed_width_problem`,
+      `same_metal_eligible`, `state_problem`, `cut_mode`) and dropped four
+      crates (`draw_state_rust`, `finish_order_rust`, `placed_gates_rust`,
+      `cuts_rust`) from `//ledare/layout:core_extension`. Zero Bazel targets in
+      the repository name `//ledare/layout:layout` or
+      `//ledare/layout/routing:routing`; only the forbidden-string guard tests
+      (`dependencies_test.py`, `routing/lowering/directories.bzl`,
+      `ledare/lint/purity_test.py`) retain them as literal strings. Docs made
+      untrue by the deletion were updated (`AGENTS.md`, `docs/layout.md`,
+      `docs/layout_coverage.md`, `docs/lowering.md`, `docs/stick_format.md`,
+      `docs/decisions/layout_library.md`, `docs/decisions/routing.md`);
+      historical prose and decision entries stay for step 18.
 
 18. **The decisions and the guides**
     ([Decisions to revise](#decisions-to-revise)), and this proposal to
@@ -3658,12 +3699,12 @@ is an MR of its own, at the point that it names.
       set it beside drawn by the drawer; diagram_test's and script_test's cache
       cases stand a fixed library in for the cells drawn; and framework_tests'
       StrongArmRulesTest holds its own assertion. Then the drawers'
-      `drawn_by_python` (`DiagramLayout`'s and `ScriptLayout`'s) went. What
-      stays on the Python: diagram_test's
-      `test_a_subcells_layout_reads_no_edges`, of the Python `Layout`'s own
-      `edges` of a part, which goes at step 17 with that `Layout`.
-      shapes_before_test, which drew through `Fixture.drawn_by_python`, moved to
-      Rust at step 17 (draw/lowering_cases' stick_shapes_before_tests.rs).
+      `drawn_by_python` (`DiagramLayout`'s and `ScriptLayout`'s) went, and
+      diagram_test's `test_a_subcells_layout_reads_no_edges` (of the Python
+      `Layout`'s own `edges` of a part) went with Python `Layout` in step 17's
+      MR 10. shapes_before_test, which drew through `Fixture.drawn_by_python`,
+      moved to Rust at step 17 (draw/lowering_cases'
+      stick_shapes_before_tests.rs).
     - **Done, the drawing's transaction:** diagram_test's three cases of it (a
       failed lowering, a failure leaving the edges and pins, a failed `finish`)
       and cells_drawn's (a refused meet leaves the layout as given) went. What
@@ -3688,15 +3729,12 @@ is an MR of its own, at the point that it names.
       steps stay, with the failures' words (`located`, `placed`) and
       `drawn_before_refusal`. Its last callers moved: diagram_test's LocatedTest
       places its rows by the rows' extension (rows/inputs.py's `placed_rows`),
-      as the drawers do; stick/expansion's meets_test and subcells_rows_test,
-      tests of the Python `Layout`'s API, place by `Layout.place_declarations`
-      themselves until step 17; cells_drawn_test went whole, drawers_test's
-      `CellsDrawnTest` holding the program to its crossed meet; and stick/cases'
-      `case_drawing.rows`, which the root's layout_test, cell_rows_test and
-      inverter_case call, places by `_place`, the part of `place` that it needs
-      moved into it, until MR 10 deletes it with layout.py. Comments that named
-      it as their reference name the Python drawing as it was, or the program
-      that does its work now.
+      as the drawers do; cells_drawn_test went whole, drawers_test's
+      `CellsDrawnTest` holding the program to its crossed meet; and
+      stick/expansion's meets_test and subcells_rows_test and stick/cases'
+      `case_drawing.rows` then went with `layout.py` in step 17's MR 10.
+      Comments that named it as their reference name the Python drawing as it
+      was, or the program that does its work now.
   - **draw_test, as recorded expectations:** draw_test held the program to
     draw/draw_reference.py, stick_layout.py's draw step, which 8b moved there
     for it, case by case through the whole command, and now to its recorded

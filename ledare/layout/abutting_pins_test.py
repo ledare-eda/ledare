@@ -10,63 +10,27 @@ from __future__ import annotations
 import re
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
 from google.protobuf.message import Message
 
-from ledare import units
 from ledare.layout import abutment, cell_pb2, placed_rows_testing
 from ledare.layout.cell import Cell, Pin, Shape, from_library
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
-from ledare.schematic.intents import Symmetric
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import (
-    Block,
-    Edge,
-    Netlist,
-    PortSpec,
-    ground,
-    inp,
-    out,
-)
+from ledare.schematic.schematic import Block, Edge
 from ledare.units_pb2 import Length
 
 _STICK_EXPAND = "_main/ledare/layout/stick/expansion/stick_expand"
 _DRAW = "_main/ledare/layout/draw/draw"
 _DESCRIPTORS = "_main/ledare/layout/abutting_pins_descriptors.binpb"
 _STATED_DIAGRAM = "_main/ledare/layout/testdata/abutting_stated.stk"
-
-_EDGES: dict[str, Edge] = {
-    "ina": "top",
-    "inb": "top",
-    "outa": "bottom",
-    "outb": "bottom",
-}
-
-
-def _devices(pdk: pdks.Pdk, netlist: Netlist) -> None:
-    device = pdk.device_class("core").nmos(w=units.um(4), l=units.um(1), fingers=2)
-    netlist.add("M1", device, d="outa", g="ina", s="vss", b="vss")
-    netlist.add("M2", device, d="outb", g="inb", s="vss", b="vss")
-    netlist.add_intents(Symmetric(("M1", "M2")))
-
-
-def _ports(edges: Mapping[str, Edge]) -> list[PortSpec]:
-    return [
-        inp("ina", edge=edges.get("ina")),
-        inp("inb", edge=edges.get("inb")),
-        out("outa", edge=edges.get("outa")),
-        out("outb", edge=edges.get("outb")),
-        ground("vss"),
-    ]
 
 
 def _stated(**positions: int) -> list[EdgePin]:
@@ -248,19 +212,6 @@ class AbutmentTest(unittest.TestCase):
         )
         # Alone, with no plate over it, the same metal is a narrow shape.
         self.assertEqual(abutment.margins(tech, [bottom]), [half])
-
-    def test_abut_names_edges(self) -> None:
-        # Python `Layout.abut()`'s empty-call refusal stays until Python
-        # `Layout` is deleted (the Starlark host has its own explicit `abut()`
-        # test, and `'middle'` is also held in `draw_abutting_pins_test`).
-        pdk = pdks.load("gf180mcuD")
-        netlist = Netlist()
-        _devices(pdk, netlist)
-        layout = Layout(netlist.build("supplies", _ports(_EDGES)), pdk)
-        with self.assertRaisesRegex(LayoutError, "'middle' is no edge"):
-            layout.abut(cast(Edge, "middle"))
-        with self.assertRaisesRegex(LayoutError, "name the sides"):
-            layout.abut()
 
 
 class StatedPinsTest(unittest.TestCase):

@@ -1,20 +1,15 @@
 """The cases' layouts and rows as the drawing step makes them, for the
 cases' tests: a diagram's layout drawn in the test's process (`layout`) and
-its reference (`reference`); the rows that a diagram declares, placed on a
-layout as the drawing step places them (`rows`); a picture of rows written
-as a stick diagram (`picture`); and rows' declarations written as data
-(`declarations` and the rows that it takes)."""
+its reference (`reference`); a picture of rows written as a stick diagram
+(`picture`); and rows' declarations written as data (`declarations` and the
+rows that it takes)."""
 
 from __future__ import annotations
 
-import tempfile
 from collections.abc import Collection, Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
-from ledare.layout.abutment import SIDES
 from ledare.layout.drawers import diagram_drawer
-from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows.declarations import RowsError
 from ledare.layout.rows.declarations_pb2 import (
     Declarations,
@@ -23,12 +18,7 @@ from ledare.layout.rows.declarations_pb2 import (
     StatedGap,
     Value,
 )
-from ledare.layout.statements_messages import statement_of_message
-from ledare.layout.statements_pb2 import Statements
-from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.stick.cases.cases_pb2 import CaseParameters
-from ledare.layout.stick.expansion import expansion_pb2
 from ledare.schematic.schematic import Generator
 
 
@@ -153,84 +143,6 @@ def picture(
         f"            ],\n            rows = [\n{body}            ],\n"
         "        ),\n    ],\n)\n"
     )
-
-
-def rows(
-    layout: Layout,
-    name: str,
-    parameters: CaseParameters | None = None,
-    text: str | None = None,
-    expanded: bool = False,
-    label: str | None = None,
-) -> NativeRows:
-    """The rows that the diagram `name`, one of the test's arguments
-    (`fixture_goldens.configured`), declares for `layout`'s schematic at
-    `parameters`, placed on `layout` as the Python's drawing step placed
-    them (`_place`), its statements stated, and nothing routed or
-    finished: for a test that reads rows as placed, as `Layout.place_rows`
-    placed the rows that it wrote in Python. The diagram reads its options
-    from `parameters`, the cases' own (cases.proto), which say nothing of
-    the schematic, whose own parameters `layout`'s schematic was made
-    from. Given `text`, the diagram is that text, named `name`, which a
-    test writes of a picture of rows, and no argument of the test's. Where
-    `expanded`, the layout states what the diagram's expansion on the
-    placed rows states before the drawing step lowers, its edges that abut,
-    its pins' places and its statements, for a test that routes the rows
-    itself. Its errors name `label`, the
-    diagram's package's label, by default the cases'."""
-    given = parameters if parameters is not None else CaseParameters()
-    schematic = layout.schematic
-    label = label or f"{fixture_goldens.PACKAGE}:{name.removesuffix('.stk')}"
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        path = None
-        if text is not None:
-            path = work / name
-            path.write_text(text)
-        stick = fixture_goldens.stick(name, label, path)
-        variant = diagram.variant_files(
-            schematic, layout.pdk, given, work, schematic.name
-        )
-        declared_path, statements_path = (
-            work / "declarations.binpb",
-            work / "statements.binpb",
-        )
-        diagram.declarations(
-            fixture_goldens.programs(), stick, variant, declared_path, statements_path
-        )
-        declared = Declarations.FromString(declared_path.read_bytes())
-        statements = Statements.FromString(statements_path.read_bytes())
-        native = _place(layout, declared, statements, label)
-        if expanded:
-            assert native.placed is not None
-            placed, output = work / "rows.binpb", work / "expanded.binpb"
-            placed.write_bytes(native.placed.rows.SerializeToString(deterministic=True))
-            diagram.expand(fixture_goldens.programs(), stick, variant, placed, output)
-            expansion = expansion_pb2.Expanded.FromString(output.read_bytes())
-            if expansion.abut:
-                layout.abut(*(e for w in expansion.abut for e in SIDES if e == w))
-            if expansion.pins_at:
-                layout.pins_at(expansion.pins_at)
-            layout.state(*(statement_of_message(m) for m in expansion.statements))
-    return native
-
-
-def _place(
-    layout: Layout, declared: Declarations, statements: Statements, label: str
-) -> NativeRows:
-    """The rows that `declared` declares placed on `layout`
-    (`Layout.place_declarations`), after the statements that the rows draw
-    by, `statements`, are stated: their errors a DiagramError at the stage
-    `placement` naming `label`, as the build's rows step's are. The part of
-    the Python's drawing step's `place` that `rows` needs, moved here, into
-    its one caller, when that step went from diagram.py, as the cases'
-    parameters state no pins, cuts or enclosures; it goes with `rows` and
-    the Python `Layout` (proposals/layout_in_rust.md, step 17, MR 10)."""
-    try:
-        layout.state(*(statement_of_message(m) for m in statements.statements))
-        return layout.place_declarations(declared)
-    except ValueError as error:
-        raise diagram.DiagramError("placement", label, str(error)) from error
 
 
 def declarations(

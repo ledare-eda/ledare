@@ -124,9 +124,7 @@ py_test(
     ],
 )
 
-# The intent query that the inspection reads (assistance.py's `MatchedNets`),
-# apart from `:routing` so `:inspection` carries neither `lowered.py` nor
-# `layout.py`.
+# The intent query that the inspection reads (assistance.py's `MatchedNets`).
 py_library(
     name = "assistance",
     srcs = ["assistance.py"],
@@ -134,33 +132,6 @@ py_library(
         "//ledare/circuit",
         "//ledare/layout:errors",
         "//ledare/schematic",
-    ],
-)
-
-# The lowering's caller's side (lowered.py), which builds the lowering's
-# requests from a snapshot of a layout, runs the lowering's program on each
-# as a process of its own, and applies what they drew, apart from the
-# lowering's records and messages.
-py_library(
-    name = "routing",
-    srcs = [
-        "__init__.py",
-        "lowered.py",
-    ],
-    data = ["//ledare/layout/routing/lowering/program:lower"],
-    deps = [
-        ":ir",
-        "//ledare/circuit",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/layout:errors",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/rows:placement",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -298,42 +269,6 @@ py_test(
     size = "small",
     srcs = ["transforms_test.py"],
     deps = [":ir"],
-)
-
-# Graphs that tests keep in textproto (testdata/*.txtpb), read through
-# graph_messages.py, and lowered on the rows that a test's layout placed.
-py_library(
-    name = "graph_texts",
-    testonly = True,
-    srcs = ["graph_texts.py"],
-    deps = [
-        ":graph_py_pb2",
-        ":ir",
-        ":routing",
-        "//ledare/layout",
-        "//ledare/layout:errors",
-        "//tools/python:protobuf",
-    ],
-)
-
-# A graph kept as text lowered on a layout's rows (graph_texts.py's
-# `drawn`): the inverter's, which draws what `apply_lowering` draws of it
-# on the same rows; and a layout without rows refused.
-py_test(
-    name = "graph_texts_test",
-    size = "small",
-    srcs = ["graph_texts_test.py"],
-    deps = [
-        ":graph_texts",
-        ":routing",
-        "//ledare/layout",
-        "//ledare/layout:errors",
-        "//ledare/layout:inverter_case",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-    ],
 )
 
 # The authors' graphs lowered on segment_cases' specimens

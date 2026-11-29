@@ -986,23 +986,23 @@ checks (unending churn for behavior no block build depends on).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
-nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with
-`ledare.layout.layout`, and the framework writes them to GDS (the crate
-`cell_gds`). Primitives (contacts, vias, transistor rows, taps) are drawn from
-rules in the PDK's descriptor. A parent is given the cells of the blocks that it
-places as data too, as their own layouts drew them ("A placed block's cell is
-the one that its own layout drew, ..."). Ledare used glayout (on gdsfactory 7.7)
-at first. Its transistors couldn't share diffusion, every device had its own tie
-ring and wires across its row, and its PDK rules disagree with the signoff decks
-(GF180MCU's top metal and MIM option); its routing joined ports named by
-strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24 and
-KLayout 0.29, with 56 more packages. On the StrongARM on GF180MCU, the first
-layout drawn with rows decided in 0.75 ns post-layout where glayout's took 0.93
-ns (0.82 ns now that its outputs cross on four tracks, to have the same
-parasitics). *Rejected:* gdsfactory 9 or kfactory (global PDK state, a
-fast-moving API, and layouts that are objects, not data); BAG3 (YAML, per-PDK
-plugins, heavy); Layout21 and Substrate (Rust, without a Python API for block
-code); staying with glayout and working around it.
+nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with the
+drawing program (`ledare/layout/draw/`), and the framework writes them to GDS
+(the crate `cell_gds`). Primitives (contacts, vias, transistor rows, taps) are
+drawn from rules in the PDK's descriptor. A parent is given the cells of the
+blocks that it places as data too, as their own layouts drew them ("A placed
+block's cell is the one that its own layout drew, ..."). Ledare used glayout (on
+gdsfactory 7.7) at first. Its transistors couldn't share diffusion, every device
+had its own tie ring and wires across its row, and its PDK rules disagree with
+the signoff decks (GF180MCU's top metal and MIM option); its routing joined
+ports named by strings, so mistakes only showed in DRC and LVS; and it pinned
+numpy 1.24 and KLayout 0.29, with 56 more packages. On the StrongARM on
+GF180MCU, the first layout drawn with rows decided in 0.75 ns post-layout where
+glayout's took 0.93 ns (0.82 ns now that its outputs cross on four tracks, to
+have the same parasitics). *Rejected:* gdsfactory 9 or kfactory (global PDK
+state, a fast-moving API, and layouts that are objects, not data); BAG3 (YAML,
+per-PDK plugins, heavy); Layout21 and Substrate (Rust, without a Python API for
+block code); staying with glayout and working around it.
 
 **A step that draws many things draws them as one transaction, on a copy of the
 layout, which the layout takes in one commit once the step succeeds, so that a

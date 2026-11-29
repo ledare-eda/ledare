@@ -1,8 +1,4 @@
-"""Statement constructors (`statements.*`), and the three Python-`Layout`
-stateful API checks kept until Python `Layout` is deleted in MR 10:
-`Layout.state` atomicity, `Layout.state` before `place_rows` / after
-`finish`, and `Layout.finish` skipping `techniques.uncleared_rows` when no
-clearance is stated.
+"""Statement constructors (`statements.*`).
 
 The domain statement-checking, spacing-lowering, and finishing tests live in
 `//ledare/layout/draw:draw_stated_techniques_test`."""
@@ -11,15 +7,10 @@ from __future__ import annotations
 
 import re
 import unittest
-from typing import Any, cast
-from unittest import mock
+from typing import cast
 
-from ledare import units
-from ledare.layout import statements, techniques
+from ledare.layout import statements
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
-from ledare.layout.rows.declarations import row, tap
 from ledare.layout.statements import (
     alike,
     allow_unrelated_conductors,
@@ -30,104 +21,8 @@ from ledare.layout.statements import (
     spacing,
     width,
 )
-from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import Block, Netlist, ground, inp, no_connect, out
 
 WHY = "the column of x stands where its contact does"
-
-
-def _block(pdk: pdks.Pdk) -> Block:
-    """M1, the pair, and M2, the other row, whose gate is port y."""
-    netlist = Netlist()
-    nmos = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
-    netlist.add("M1", nmos, d="out", g="ina", s="vss", b="vss")
-    netlist.add("M2", nmos, d=no_connect("x"), g="y", s="vss", b="vss")
-    ports = [inp("ina"), inp("y"), out("out"), ground("vss")]
-    return netlist.build("stated", ports)
-
-
-def _placed() -> Layout:
-    """`_block`'s rows on gf180mcuD via Python `Layout.place_rows`."""
-    pdk = pdks.load("gf180mcuD")
-    layout = Layout(_block(pdk), pdk)
-    layout.place_rows(
-        tap("vss", name="top"),
-        row("M1", name="pair", sd="down"),
-        row("M2", name="other", sd="up"),
-        gaps=[3000, 2000],
-    )
-    return layout
-
-
-def _add_via_stack(
-    layout: Layout, cx: int, cy: int, net: str, *, to_m4: bool = False
-) -> None:
-    """Adds a centered via1 + m2 pad + via2 stack (and optionally m3 + via3
-    up to m4) on gf180mcuD at ``(cx, cy)``."""
-    cut = Rect(cx - 130, cy - 130, cx + 130, cy + 130)
-    pad = Rect(cx - 190, cy - 190, cx + 190, cy + 190)
-    layout.cell.add("via1", cut, net)
-    layout.cell.add("m2", pad, net)
-    layout.cell.add("via2", cut, net)
-    if to_m4:
-        layout.cell.add("m3", pad, net)
-        layout.cell.add("via3", cut, net)
-
-
-def _route(layout: Layout) -> None:
-    """Routes `_placed()`'s ports cleanly on gf180mcuD so `layout.finish()`
-    succeeds with both `shield("ina", by="vss")` and `clear("pair")`."""
-    m1 = [s for s in layout.cell.shapes if s.layer == "m1"]
-    (ina_m1,) = (s.rect for s in m1 if s.net == "ina")
-    (out_m1,) = (s.rect for s in m1 if s.net == "out")
-    (y_m1,) = (s.rect for s in m1 if s.net == "y")
-    vss_m1 = sorted((s.rect for s in m1 if s.net == "vss"), key=lambda r: r.y0)
-    top_vss = vss_m1[-1]
-
-    # Pin out, y, and vss on their m1 straps / tap rail.
-    layout.cell.pin("out", "m1", out_m1)
-    layout.cell.pin("y", "m1", y_m1)
-    layout.cell.pin("vss", "m1", top_vss)
-
-    # Vertical m3 column for ina, landed on its gate strap and pinned on m3.
-    ina_cx = (ina_m1.cx // 5) * 5
-    ina_cy = (ina_m1.cy // 5) * 5
-    top_cy = (top_vss.cy // 5) * 5
-    col_half = 190
-    col_space = 280
-    ina_m3 = Rect(ina_cx - col_half, ina_cy - col_half, ina_cx + col_half, top_vss.y1)
-    layout.cell.add("m3", ina_m3, "ina")
-    _add_via_stack(layout, ina_cx, ina_cy, "ina")
-    layout.cell.pin("ina", "m3", ina_m3)
-
-    # Left and right vss shield columns on m3, landed on the top tap rail,
-    # and the left column also joining pair's and other's vss source straps.
-    left_cx = ina_cx - 2 * col_half - col_space
-    right_cx = ina_cx + 2 * col_half + col_space
-    left_m3 = Rect(left_cx - col_half, vss_m1[0].y0, left_cx + col_half, top_vss.y1)
-    right_m3 = Rect(right_cx - col_half, ina_m3.y0, right_cx + col_half, top_vss.y1)
-    layout.cell.add("m3", left_m3, "vss")
-    layout.cell.add("m3", right_m3, "vss")
-    _add_via_stack(layout, left_cx, top_cy, "vss")
-    _add_via_stack(layout, right_cx, top_cy, "vss")
-
-    for strap in vss_m1[:-1]:
-        cy = (strap.cy // 5) * 5
-        sx = (strap.cx // 5) * 5
-        layout.cell.add("via1", Rect(sx - 130, cy - 130, sx + 130, cy + 130), "vss")
-        layout.cell.add(
-            "m2",
-            Rect(
-                min(sx, left_cx) - col_half,
-                cy - col_half,
-                max(sx, left_cx) + col_half,
-                cy + col_half,
-            ),
-            "vss",
-        )
-        layout.cell.add(
-            "via2", Rect(left_cx - 130, cy - 130, left_cx + 130, cy + 130), "vss"
-        )
 
 
 class ConstructorsTest(unittest.TestCase):
@@ -294,83 +189,6 @@ class WidthsTest(unittest.TestCase):
                         cast(int, nm),
                         layers=cast("tuple[str, ...] | None", layers),
                     )
-
-
-class PythonLayoutStateTest(unittest.TestCase):
-    """Python `Layout.state` and `Layout.finish` API contracts kept until
-    Python `Layout` is deleted in MR 10."""
-
-    def test_it_states_none_of_them_if_one_cant_hold(self) -> None:
-        def add_y_over_pair(layout: Layout) -> None:
-            native = layout.native_rows
-            assert native is not None
-            (y_m1,) = (
-                s.rect for s in layout.cell.shapes if s.layer == "m1" and s.net == "y"
-            )
-            yx = (y_m1.cx // 5) * 5
-            yy = (y_m1.cy // 5) * 5
-            _add_via_stack(layout, yx, yy, "y", to_m4=True)
-            pair = native.rows[1].active
-            layout.cell.add(
-                "m4",
-                Rect(
-                    min(yx - 190, pair.x0),
-                    min(yy - 190, pair.y0),
-                    max(yx + 190, pair.x1),
-                    max(yy + 190, pair.y1),
-                ),
-                "y",
-            )
-
-        layout = _placed()
-        with self.assertRaisesRegex(LayoutError, "no row named load"):
-            layout.state(clear("pair"), clear("load"))
-        # So finish doesn't check the pair kept clear: y's connected m4 over
-        # pair finishes cleanly.
-        _route(layout)
-        add_y_over_pair(layout)
-        layout.finish()
-
-        # Control: stating clear("pair") on the same routed layout catches y's m4.
-        control = _placed()
-        control.state(clear("pair"))
-        _route(control)
-        add_y_over_pair(control)
-        with self.assertRaisesRegex(LayoutError, re.escape('clear("pair"): m4 of y')):
-            control.finish()
-
-    def test_only_on_native_rows_before_finish(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        with self.assertRaisesRegex(LayoutError, "state techniques after place_rows"):
-            Layout(_block(pdk), pdk).state(clear("pair"))
-        layout = _placed()
-        _route(layout)
-        layout.finish()
-        with self.assertRaisesRegex(LayoutError, "is finished and can't change"):
-            layout.state(clear("pair"))
-
-    def test_a_frame_that_states_no_clearance_isnt_read_for_one(self) -> None:
-        """`finish` checks a frame's clearances only where it states one, as
-        with a shield alone it reads no frame's metal for them; with one it
-        checks it once (!1205's review)."""
-        calls: list[object] = []
-        real = techniques.uncleared_rows
-
-        def counted(*args: Any, **kwargs: Any) -> list[str]:
-            calls.append(args)
-            return real(*args, **kwargs)
-
-        with mock.patch.object(techniques, "uncleared_rows", counted):
-            layout = _placed()
-            layout.state(shield("ina", by="vss"))
-            _route(layout)
-            layout.finish()
-            self.assertEqual(calls, [])
-            layout = _placed()
-            layout.state(shield("ina", by="vss"), clear("pair"))
-            _route(layout)
-            layout.finish()
-            self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

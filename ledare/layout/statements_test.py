@@ -1387,6 +1387,12 @@ class ParametersStatementsTest(unittest.TestCase):
         self.assertEqual(str(refused.exception), "2 fields: first, second")
 
     def test_parameters_single_cuts_and_no_matched_enclosures_and_pins(self) -> None:
+        net_only = StatedParameters(w=units.um(1))
+        net_only.single_cuts.add(nets=["a"], why="the test's subject")
+        self.assertEqual(
+            rules.parameters_single_cuts(net_only),
+            (rules.single_cuts("a", why="the test's subject"),),
+        )
         stated = StatedParameters(w=units.um(1))
         stated.single_cuts.add(nets=["a"], why="the test's subject", at=["v2", "v1"])
         self.assertEqual(
@@ -1410,6 +1416,8 @@ class ParametersStatementsTest(unittest.TestCase):
         )
         self.assertEqual(rules.parameters_no_matched_enclosures(Declined()), ())
         self.assertEqual(rules.parameters_no_matched_enclosures(NoParameters()), ())
+        with self.assertRaisesRegex(LayoutError, "say why the devices keep"):
+            rules.no_matched_enclosures("M1", why=" ")
 
         self.assertEqual(rules.parameters_pins_field(Pinned(), "drawer"), "pins")
         self.assertIsNone(rules.parameters_pins_field(NoParameters(), "drawer"))
@@ -1442,6 +1450,13 @@ class ParametersStatementsTest(unittest.TestCase):
                 with self.assertRaises(LayoutError) as refused:
                     call()
                 self.assertEqual(str(refused.exception), expected)
+
+
+class PathTest(unittest.TestCase):
+    def test_a_placed_blocks_devices_are_named_by_their_paths(self) -> None:
+        self.assertTrue(rules.by_path(("XC/M1", "XC/M2")))
+        self.assertTrue(rules.by_path(("XC/M1", "M2")))
+        self.assertFalse(rules.by_path(("M1", "M2")))
 
 
 if __name__ == "__main__":

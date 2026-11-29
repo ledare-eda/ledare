@@ -1560,6 +1560,64 @@ fn an_inverted_pin_reads_its_group_whole() {
     assert_eq!(pins_off_metal(&cell), Vec::<String>::new());
 }
 
+/// A group that fewer than `INDEXED` pins read is scanned, its index never
+/// built, as an index of a few vast shapes fills many squares for one lookup
+/// (!1479's review: eight shapes ~500 um square and fewer than `INDEXED`
+/// pins); at `INDEXED` pins the group builds its index once.
+#[test]
+fn a_group_that_few_pins_read_builds_no_index() {
+    use cell_rust_proto::ledare::{Pin, Rect as RectMessage, Shape as ShapeMessage};
+
+    let message = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        buffa::MessageField::some(RectMessage {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        })
+    };
+    let mut sparse = Geometry::default();
+    for i in 0..8 {
+        sparse.shapes.push(ShapeMessage {
+            layer: "m1".into(),
+            net: "a".into(),
+            rect: message(i, 0, i + 499_995, 499_995),
+            ..Default::default()
+        });
+    }
+    for _ in 0..(INDEXED - 1) {
+        sparse.pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: message(0, 0, 100, 100),
+            ..Default::default()
+        });
+    }
+    let (problems, built) = pins_off_metal_counted(&sparse);
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(built, 0, "fewer than INDEXED pins must not build an index");
+
+    let mut dense = Geometry::default();
+    dense.shapes.push(ShapeMessage {
+        layer: "m1".into(),
+        net: "a".into(),
+        rect: message(0, 0, 200, 100),
+        ..Default::default()
+    });
+    for _ in 0..INDEXED {
+        dense.pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: message(0, 0, 100, 100),
+            ..Default::default()
+        });
+    }
+    let (problems, built) = pins_off_metal_counted(&dense);
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(built, 1, "INDEXED pins must build the group's index once");
+}
+
 /// The class that `stop`, a refusal of `finish`'s, names, and its words;
 /// None of another stop.
 fn raised_as(stop: Stop) -> Option<(&'static str, String)> {

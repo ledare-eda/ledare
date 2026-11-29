@@ -1,30 +1,28 @@
 # Layout
 
-A block's layout is drawn on a `Layout`, which holds the block's schematic:
-sizes come from the schematic, every shape carries the net it belongs to, and
-`finish` checks the connections before DRC and LVS run. The result is a `Cell`:
-data (`ledare/layout/cell.proto`), which the framework writes to GDS.
+A block's layout is drawn by the Rust drawing program (`ledare/layout/draw/`)
+against the block's schematic: sizes come from the schematic, every shape
+carries the net it belongs to, and `finish` checks the connections before DRC
+and LVS run. The result is a `Cell`: data (`ledare/layout/cell.proto`), which
+the framework writes to GDS.
 
 A block's layout is one of two kinds, which its BUILD names: a stick diagram,
 `layout = "<block>.stk"`, a text of a block's rows and routing, which may place
 its children as cells in rows; or a procedural layout,
 `layout = "<block>.stk.star"`, a script that builds the same IR by a program,
 for what a diagram can't state. No layout is Python. The framework's build
-actions draw a diagram or a script, with a `Layout` of their own, placing its
-transistors in named rows (`layout.place_rows`), or in frames of rows side by
-side (`layout.place_frames`); its routing is the routing IR, which
+actions draw a diagram or a script, placing its transistors in named rows or in
+frames of rows side by side; its routing is the routing IR, which
 [the lowering](lowering.md) sizes and places. The inverter's diagram
 (`blocks/inverter/inverter.stk`) is the example that
-[writing_a_block.md](writing_a_block.md#layout) walks through. The ways to draw,
-of which Ledare's tests also use `Layout`'s own words directly:
+[writing_a_block.md](writing_a_block.md#layout) walks through. The ways to draw:
 
 |  | For | How |
 | -- | -- | -- |
 | A stick diagram, which the block's BUILD names, `layout = "<block>.stk"` | The rows and routing of a block, its children placed as cells in rows among them, in a text that people and agents read and write, with no Python of the block's | The diagram ([stick_format.md](stick_format.md)) declares the rows and the routing; the framework's build actions place, expand, lower and finish it ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)). Ledare's fixture, the mirror bank, the buck stage, the current DAC, the power switch, the current mirror, the preamplifier, the OTA, the inverter, the Miller OTA, the voltage divider, the StrongARM, the double tail, the low-offset OTA, the folded cascode and the resistor-load preamplifier draw so: every block that drew a routing picture draws from its diagram since the last port, and the pictures went ([proposals/done/stick_blocks.md](proposals/done/stick_blocks.md), steps 5 and 7) |
-| `layout.place_rows` or `place_frames`, then the routing's `lower` (`ledare.layout.routing`) | Not a block's: the framework's build actions, which draw a diagram or a script so, and Ledare's tests. Block code may not import `ledare.layout.routing` ([blocks.md, Strict scope](decisions/blocks.md#all-blocks)); a block draws its transistors' rows, and resistors and capacitors among them or alone, from a stick diagram, or from a procedural layout where a diagram can't state its routing (the rows above and below) | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the layout states the routing as the routing IR on the placed rows, which the lowering sizes and places ([lowering.md](lowering.md)) |
+| The drawing program (`ledare/layout/draw/`) placing rows (`ledare/layout/rows/`) and lowering the routing IR (`ledare/layout/routing/lowering/program:lower`) | Not a block's: the framework's build actions, which draw a diagram or a script so, and Ledare's Rust drawing tests. Block code may not import routing packages ([blocks.md, Strict scope](decisions/blocks.md#all-blocks)); a block draws its transistors' rows, and resistors and capacitors among them or alone, from a stick diagram, or from a procedural layout where a diagram can't state its routing (the rows above and below) | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("loads", "R1 \| R2")`, `capacitors("cc", "CC", contacts = "left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the diagram or script states the routing as the routing IR on the placed rows, which the lowering sizes and places ([lowering.md](lowering.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a block that a diagram can't state, as routes that the sizes choose between, its children placed as cells in rows among them, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixtures (`//ledare/tests/script_layout_test:drawn`, and `paired`, which places it twice) draw so |
-| `layout.cell.place`, given a child's cell (`layout.children.cell`) | A child's drawn cell placed in Python, as Ledare's tests place one; a block made of blocks places them in its diagram's or its script's rows of cells (above) | Places the cell at the origin, to be moved with `move`, `place` and `orient`; the parent's own wires, vias and pins join it ([Blocks of blocks](#blocks-of-blocks)) |
-| `layout.add`, `pin` | Anything else, in Ledare's tests | Rectangles on named layers, in nm, and ports' pins |
+| Rust drawing tests (`ledare/layout/draw/`) | Unit and integration tests of row placement, lowering, child placement, and `finish` checks | Build `Declarations`, `Geometry`, `Placement`, `Shape`, and `Pin` records directly (`cell.proto`, `placement.proto`) and run `draw_rows`, `draw_lowering`, and `draw_finishing` |
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques that
 designers use (common centroid, dummies, guard rings, ...) against what these
@@ -377,17 +375,18 @@ in its process alike
 ## Rows
 
 A block declares its rows from the top of the layout down, each with a name,
-which diagrams and messages call it by, and `layout.place_rows` places them,
-about an axis at x = 0, without routing them:
+which diagrams, scripts, and messages call it by, and row placement places them
+about an axis at x = 0 before routing (shown here in procedural layout syntax;
+see [stick_format.md](stick_format.md) for the stick diagram form):
 
 ```python
-native = layout.place_rows(
-    tap("vdd", name="top"),
-    row("M3 | M4", name="load", sd="down"),
-    row("M1 | M2", name="pair", sd="up"),
-    row("M0 | M0", name="tail", sd="down"),
-    tap("vss", name="ground"),
-)
+placed = place_rows([
+    rail("top", "vdd"),
+    row("load", "M3 | M4", sd = "down"),
+    row("pair", "M1 | M2", sd = "up"),
+    row("tail", "M0 | M0", sd = "down"),
+    rail("ground", "vss"),
+])
 ```
 
 - `row("M1 M2 M2 M1", name="pair", sd="up")` is a row of transistors: a row
@@ -539,11 +538,16 @@ its own ([Frames side by side](#frames-side-by-side)).
 row's diffusion is and the gaps between the rows, and the errors that `finish`
 raises end with the description.
 
-Block code imports `tap`, `row`, `resistors`, `capacitors`, `capacitor_units`,
-`frame` and the gaps (`auto`, `at_least`) from `ledare.layout.layout`. The rows'
-tests write their corpora of rows as text, a line per row with `tap <net>` for a
-row of taps and `#` before a comment, which `rows/testing.py` reads into rows;
-blocks declare theirs with `row` and `tap`.
+Blocks declare rows in a stick diagram or a procedural layout (`row`, `rail`,
+`resistors`, `capacitors`, `capacitor_units`, `cells`, `frame`;
+[stick_format.md](stick_format.md),
+[procedural_layouts.md](procedural_layouts.md)). In Python rows tests that build
+row declarations directly, `tap`, `row`, and `ring` live in
+`ledare.layout.rows.declarations`; `resistors`, `capacitors`, `capacitor_units`,
+`instances`, and `frame` live in `ledare.layout.rows.native`; and the gaps
+(`auto`, `at_least`) live in `ledare.layout.rows.placed`; the rows' tests also
+write corpora of rows as text, a line per row with `tap <net>` for a row of taps
+and `#` before a comment, which `rows/testing.py` reads into rows.
 
 Limits, for now:
 
@@ -635,26 +639,25 @@ butting edge at least DF.11's 0.3 um.
 
 ### Guard rings
 
-`ring(top, *rows, bottom, name=...)` states a guard ring around `rows`: `top`
-and `bottom` are its tap rows, `tap(...)` on one net, and placement joins their
-ends with a column of taps at each end, from the one to the other, so that the
-ring's tap, its contacts and its metal are closed around the rows between them,
-as GF180MCU's DFM.9 ranks best of a device's substrate or well taps. It returns
-the rows, its taps stated the ring's (`Taps.ring`), for the block to put among
-its own with `*`:
+A guard ring surrounds rows between a top tap rail and a bottom tap rail on the
+same net by naming the top rail in the bottom rail's `ring` argument (in a
+procedural layout, `rail("ground", "vss", ring = "upper")`; in a stick diagram,
+`ground := rail("vss", ring = upper)`; in Python rows tests,
+`ring(top, *rows, bottom, name=...)` from `ledare.layout.rows.declarations`).
+Placement joins the two tap rails' ends with a column of taps at each end, from
+the one to the other, so that the ring's tap, its contacts and its metal are
+closed around the rows between them, as GF180MCU's DFM.9 ranks best of a
+device's substrate or well taps:
 
 ```python
-native = layout.place_rows(
-    tap("vdd", name="top"),
-    row("M3 | M4", name="load", sd="down"),
-    *ring(
-        tap("vss", name="upper"),
-        row("M1 | M2", name="pair", sd="up"),
-        row("M0 | M0", name="tail", sd="down"),
-        tap("vss", name="ground"),
-        name="pair_ring",
-    ),
-)
+placed = place_rows([
+    rail("top", "vdd"),
+    row("load", "M3 | M4", sd = "down"),
+    rail("upper", "vss"),
+    row("pair", "M1 | M2", sd = "up"),
+    row("tail", "M0 | M0", sd = "down"),
+    rail("ground", "vss", ring = "upper"),
+])
 ```
 
 - The rows between its taps are its net's: transistors whose bulk it is, and its
@@ -686,19 +689,13 @@ native = layout.place_rows(
   taps are the other region's whatever their net is the bulk of:
 
   ```python
-  native = layout.place_rows(
-      *ring(
-          tap("vdd", name="outer_top"),
-          *ring(
-              tap("vss", name="top"),
-              row("MN", name="n", sd="up"),
-              tap("vss", name="bottom"),
-              name="guard",
-          ),
-          tap("vdd", name="outer_bottom"),
-          name="second",
-      ),
-  )
+  placed = place_rows([
+      rail("outer_top", "vdd"),
+      rail("top", "vss"),
+      row("n", "MN", sd = "up"),
+      rail("bottom", "vss", ring = "top"),
+      rail("outer_bottom", "vdd", ring = "outer_top"),
+  ])
   ```
 
   Its columns stand beside the first ring's, the n-well's edge between them.
@@ -741,24 +738,36 @@ native = layout.place_rows(
 
 ### Rows of resistors and of a capacitor
 
-A row of resistors, `resistors("R1 | R2", name="loads")` (from
-`ledare.layout.layout`), stands among the rows that `place_rows` places, as a
-row and a tap do. It draws the schematic's resistors that it names, left to
-right, each once, as the device library draws matched resistors (one size, side
-by side at the descriptor's strip space, merging each marker where its gap is
-narrower than its layer's minimum space, each multiplier a strip, a substrate
-tap below them whose `m1` rail is their body terminal), with those that
-`flipped` names turned over, terminal b at the top, and those that `turned`
-names laid across, turned a quarter counterclockwise:
+A row of resistors (`resistors` in a stick diagram or procedural layout;
+`resistors("R1 | R2", name="loads")` from `ledare.layout.rows.native` in Python
+rows tests) stands among the rows that placement places, as a row and a tap do.
+It draws the schematic's resistors that it names, left to right, each once, as
+the device library draws matched resistors (one size, side by side at the
+descriptor's strip space, merging each marker where its gap is narrower than its
+layer's minimum space, each multiplier a strip, a substrate tap below them whose
+`m1` rail is their body terminal), with those flipped (turned 180° in Stick or a
+script) turned over, terminal b at the top, and those turned a quarter
+counterclockwise (90 or 270) laid across:
 
 ```python
-loads = resistors("R1 | R2", name="loads")
-native = layout.place_rows(loads, row("M1 | M2", name="pair", sd="up"), tap("vss", name="vss"))
-placed = native.row(loads)
-r1a = placed.terminal("R1", "a")  # a NativeContact, kind "terminal"
-rail = placed.rail                 # the tap's rail, the resistors' body
+placed = place_rows([
+    resistors("loads", "R1 | R2"),
+    row("pair", "M1 | M2", sd = "up"),
+    rail("vss", "vss"),
+])
+r1a = placed.pins["loads.R1.a"]    # terminal a of R1
+body = placed.pins["loads.rail"]   # the tap's rail, the resistors' body
+```
 
-across = resistors("R1 | R2", name="across", turned={"R1": 90, "R2": 270})
+To lay a mirrored pair of resistors across, declare `turned` before
+`place_rows`:
+
+```python
+placed = place_rows([
+    resistors("across", "R1 | R2", turned = {"R1": 90, "R2": 270}),
+    row("pair", "M1 | M2", sd = "up"),
+    rail("vss", "vss"),
+])
 # R1's a at its left end, R2's a at its right end: mirror images
 ```
 
@@ -798,20 +807,30 @@ across = resistors("R1 | R2", name="across", turned={"R1": 90, "R2": 270})
   (`native_rows`). `NativeRows.strips` gives each resistor's strips, which
   `finish` counts.
 
-A row of a capacitor, `capacitors("CC", name="cc", contacts="left")`, stands
-among them likewise. It draws the schematic's MIM capacitor that it names, one,
-as the device library draws it, each multiplier a top plate on one bottom plate,
-whose cuts stand on the `contacts` side of the top plates, which the row states,
-"left" or "right", as a row of transistors states `sd`, and which `turned`
-turns, 90, 180 or 270, counterclockwise:
+A row of a capacitor (`capacitors` in a stick diagram or procedural layout;
+`capacitors("CC", name="cc", contacts="left")` from `ledare.layout.rows.native`
+in Python rows tests) stands among them likewise. It draws the schematic's MIM
+capacitor that it names, one, as the device library draws it, each multiplier a
+top plate on one bottom plate, whose cuts stand on the `contacts` side of the
+top plates, which the row states, "left" or "right", as a row of transistors
+states `sd`, and which `turned` turns, 90, 180 or 270, counterclockwise:
 
 ```python
-cc = capacitors("CC", name="cc", contacts="left")
-native = layout.place_rows(cc, resistors("RZ", name="rz"))
-a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
+placed = place_rows([
+    capacitors("cc", "CC", contacts = "left"),
+    resistors("rz", "RZ"),
+])
+a = placed.pins["cc.CC.a"]  # over the top plates
+```
 
-down = capacitors("CC", name="cc", contacts="left", turned={"CC": 90})
-# the bottom plate's cuts, terminal b, below the top plates
+To turn the capacitor 90° counterclockwise (putting the bottom plate's cuts,
+terminal b, below the top plates), declare `turned` before `place_rows`:
+
+```python
+placed = place_rows([
+    capacitors("cc", "CC", contacts = "left", turned = {"CC": 90}),
+    resistors("rz", "RZ"),
+])
 ```
 
 - It is centred on the axis by its top plates, the middle of their span at x =
@@ -854,21 +873,24 @@ substrate so beside its capacitor).
 
 ### Rows of capacitor units
 
-A row of capacitor units, `capacitor_units(pattern, name=..., legs=...)` (from
-`ledare.layout.layout`), stands among the rows as a row of a capacitor does. At
-each place of its pattern it draws one unit of the schematic's capacitor named
-there, as `passives.capacitor_unit` draws one, a top plate on a bottom plate of
-its own, with the PDK's markers and its own fill exclusion, and nothing at a
-`-`, for an array whose units are dealt over a grid, as a common centroid's are.
-A script writes it
+A row of capacitor units, `capacitor_units(name, pattern, legs = ...)` in a
+procedural layout (or `capacitor_units(pattern, name=..., legs=...)` from
+`ledare.layout.rows.native` in Python rows tests), stands among the rows as a
+row of a capacitor does. At each place of its pattern it draws one unit of the
+schematic's capacitor named there, as `passives.capacitor_unit` draws one, a top
+plate on a bottom plate of its own, with the PDK's markers and its own fill
+exclusion, and nothing at a `-`, for an array whose units are dealt over a grid,
+as a common centroid's are. A script writes it
 ([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)); a
 diagram has no word for it yet:
 
 ```python
-upper = capacitor_units("C1 CD", name="upper", legs="down")
-lower = capacitor_units("C0 C1", name="lower", legs="down", turned={"C0": 180})
-native = layout.place_rows(upper, lower, tap("vss", name="tie"))
-foot = native.row(lower).terminal("C1", "b.0")  # the leg's foot, kind "terminal"
+placed = place_rows([
+    capacitor_units("upper", "C1 CD", legs = "down"),
+    capacitor_units("lower", "C0 C1", legs = "down", turned = {"C0": 180}),
+    rail("tie", "vss"),
+])
+foot = placed.pins["lower.C1.b.0"]  # the leg's foot
 ```
 
 - Its places stand at one pitch, the units' extent across as drawn and the
@@ -1085,18 +1107,20 @@ their own `rail_width`; giving both is an error.
 ### Gaps between rows
 
 `gaps` says how far apart neighbouring native row envelopes stand, top to
-bottom. Normally every gap is `auto` (from `ledare.layout.layout`), which
-omitting `gaps` means too: as near as the rules let the rows be, and as far
-apart as the routing needs, which the lowering derives. `at_least(n)` is
-likewise, from n nm; a number of nm is pinned, for a gap that something other
-than the routing sets, such as a parent's pins:
+bottom. Normally every gap is `auto` (`ledare.layout.rows.placed`; omitted gaps
+in a diagram or script), which omitting `gaps` means too: as near as the rules
+let the rows be, and as far apart as the routing needs, which the lowering
+derives. `at_least(n)` is likewise, from n nm; a number of nm is pinned, for a
+gap that something other than the routing sets, such as a parent's pins:
 
 ```python
-native = layout.place_rows(
-    tap("vdd", name="vdd"),
-    row("M3 | M4", name="load", sd="up"),
-    row("M1 M2 | M1 M2", name="quad1", sd="up"),
-    gaps=[auto, at_least(1000)],
+placed = place_rows(
+    [
+        rail("vdd", "vdd"),
+        row("load", "M3 | M4", sd = "up"),
+        row("quad1", "M1 M2 | M1 M2", sd = "up"),
+    ],
+    gaps = [least_gap("load", "quad1", 1000)],
 )
 ```
 
@@ -1140,27 +1164,30 @@ gap, which the error gives where more room would do (see
 
 ### Frames side by side
 
-`place_rows` places one frame of rows, about one axis. `Layout.place_frames`
-places frames side by side, left to right, each a `frame` of rows as
-`place_rows` takes them (`frame` from `ledare.layout.layout`), as a two-stage
+`place_rows` places one frame of rows, about one axis, or frames side by side,
+left to right, each a `frame` of rows (`frame` in a stick diagram or procedural
+layout; `ledare.layout.rows.native` in Python rows tests), as a two-stage
 amplifier's stages and its compensation, which the frames' cases draw from their
 diagrams (`ledare/layout/stick/cases/frames_top.stk`):
 
 ```python
-first = frame(
-    "first",
-    tap("vdd", name="power"),
-    row("MP1", name="load", sd="up"),
-    row("MN1", name="input", sd="down"),
-    tap("vss", name="ground"),
-)
-second = frame("second", tap("vdd", name="power2"), ...)
-compensation = frame(
-    "compensation",
-    capacitors("CC", name="cc", contacts="left"),
-    resistors("RZ", name="rz", flipped=("RZ",)),
-)
-native = layout.place_frames(first, second, compensation, align="top")
+first = frame("first", [
+    rail("power", "vdd"),
+    row("load", "MP1", sd = "up"),
+    row("input", "MN1", sd = "down"),
+    rail("ground", "vss"),
+])
+second = frame("second", [
+    rail("power2", "vdd"),
+    row("source", "MP2", sd = "up"),
+    row("driver", "MN2", sd = "down"),
+    rail("ground2", "vss"),
+])
+compensation = frame("compensation", [
+    capacitors("cc", "CC", contacts = "left"),
+    resistors("rz", "RZ", turned = ["RZ"]),
+])
+placed = place_rows([first, second, compensation], align = "top")
 ```
 
 - Each frame's rows are placed as `place_rows` places them, about an axis of the
@@ -1249,11 +1276,10 @@ Placement checks devices, body topology and mirrored pairs (the rows' own rules,
 shapes are added. Layout registers real and dummy fingers, keeps the rows'
 description for errors, and checks promised dummy placement, port exports,
 device counts and connectivity in `finish`. One cell gets one set of rows.
-`Layout.state` takes statements of techniques on the native rows,
-`shield(net, by=...)`, `clear(*rows)`, `spacing(a, b, times=k)`,
-`width(nets, nm)` and `same_metal(*members, coverage=...)` from
-`ledare.layout.layout`, which `finish` checks from the drawn cell; a diagram and
-a script state their own so (see
+Statements of techniques on the native rows — `shield(net, by=...)`,
+`clear(*rows)`, `spacing(a, b, times=k)`, `width(nets, nm)` and
+`same_metal(*members, coverage=...)` (`ledare.layout.statements`) — are checked
+by `finish` from the drawn cell; a diagram and a script state their own so (see
 [stick_format.md](stick_format.md#other-statements)). It refuses them, and
 states none, on rows that aren't placed, after `finish`, for a shield that isn't
 a supply or ground port, a net shielded by two, a spacing of a net that isn't
@@ -1351,36 +1377,24 @@ A block's layout places its children in a row of cells of its stick diagram, as
 the buffer does
 ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), or of its
 procedural layout, as Ledare's fixture `paired` does
-([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)).
-One of Ledare's tests that draws on a `Layout` itself places the cell that the
-child's own layout drew with `Cell.place`, and joins it with shapes and pins of
-its own, written into its cell:
+([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)):
 
 ```python
-x1 = layout.cell.place(
-    "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-)
-x1.move(0, 2000)
+place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
 ```
 
-- `layout.children.cell(name, block, pdk)` is the cell that schematic instance
-  `name`'s own layout drew from the parameters the schematic gave it, and
-  `layout.cell.place` places it at the origin, to be moved with `move`, `place`
-  and `orient`. The layout draws no child and imports no child's layout module:
-  it is given its children's cells as data (`layout.children`). The build gives
-  a parent's layout action the cells that its children's own layout actions
-  drew, from the targets that it names in `children`; a tool or a test that
-  draws a parent in its process, at sizes that no target declares, draws the
-  children first with their own layouts and gives their cells to it, as
-  `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer` and `inverter`
-  their diagrams' layouts (`DiagramLayout`), as a script parent is given them
-  too (`ScriptLayout`); a sweep and a golden test that draws in its process draw
-  them so with the layouts of the children that the block's target declares, and
-  theirs (`--child-layout`). The matching check draws none: it reads the cells
-  that the children's layout actions drew. An instance whose cells aren't given
-  fails, naming the instance and the fix. A layout drawn on trial, to see what
-  fits, is given the same:
-  `Layout(layout.schematic, layout.pdk, layout.children)`.
+- The layout draws no child and imports no child's layout module: it is given
+  its children's cells as data. The build gives a parent's layout action the
+  cells that its children's own layout actions drew, from the targets that it
+  names in `children`; a tool or a test that draws a parent in its process, at
+  sizes that no target declares, draws the children first with their own layouts
+  and gives their cells to it, as `child_cells.draw(buffer, p, pdk, [inverter])`
+  does, `buffer` and `inverter` their diagrams' layouts (`DiagramLayout`), as a
+  script parent is given them too (`ScriptLayout`); a sweep and a golden test
+  that draws in its process draw them so with the layouts of the children that
+  the block's target declares, and theirs (`--child-layout`). The matching check
+  draws none: it reads the cells that the children's layout actions drew. An
+  instance whose cells aren't given fails, naming the instance and the fix.
 
 `finish` checks that each instance of the schematic is placed once, by a row of
 cells or by `Cell.place`, naming those that aren't. A cell placed in another is
@@ -1408,11 +1422,16 @@ pins meet, or draws a short route of its own between pins that don't line up.
 Nothing is solved across the hierarchy.
 
 Pins meet best by abutment, the children edge to edge with nothing between them.
-A cell drawn for that says so, naming the sides, before its routing is drawn:
+A stick diagram or procedural layout states the abutting sides:
 
 ```python
-layout.abut("top", "bottom", "left", "right")    # the StrongARM's
-layout.abut("top", "bottom")
+abut("top", "bottom", "left", "right")    # the StrongARM's
+```
+
+Or on two edges alone:
+
+```python
+abut("top", "bottom")
 ```
 
 `abut()` without sides is refused: a side keeps its margins only where the
@@ -1594,19 +1613,14 @@ on every PDK, mapped to GDS layers by the PDK's descriptor (`layout` in
 | `nplus`, `pplus`, `nwell`, `npc` | Implants, wells, SKY130's nitride poly cut |
 | `resistor`, `capm`, `capm_via`, and markers | Resistor bodies, MIM capacitors' top plates and their cuts, and the PDK's markers around them, which the passive rows draw |
 
-A test draws a shape of its own on a `Layout`, and a port's pin on it:
+A pin must be on the shapes of its net. A block states its shapes and pins
+through its stick diagram or its procedural layout; Rust drawing tests build
+`Shape` and `Pin` records on `Geometry` (`ledare/layout/cell.proto`) directly.
 
-```python
-layout.add("m3", Rect(1860, 0, 2140, 3000), net="out")
-layout.pin("out", "m3", Rect(1860, 0, 2140, 3000))
-```
-
-A pin must be on the shapes of its net. A block draws neither: its diagram or
-its script states its shapes and pins.
-
-`Rect.centered`, `grown`, `moved` and `Rect.bounding` help with arithmetic.
-`layout.tech` has the PDK's rules (`tech.width("m2")`, `tech.space("m2")`,
-`tech.enclosure("m2", "via1")`).
+`Rect.centered`, `grown`, `moved` and `Rect.bounding` help with arithmetic. A
+procedural layout reads the PDK's rules through `rules()`
+(`rules().width("m2")`, `rules().space("m2")`,
+`rules().enclosure("m2", "via1")`), and Rust code through `tech::Tech`.
 
 On a PDK whose descriptor gives G13's width figure, `finish` also widens the
 cell's metal and pads its cuts where room allows: see
@@ -1641,20 +1655,13 @@ block carries its own fill, ...".
 
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block only on the layers that the block leaves
-open, where its fill draws no squares and no mark:
-
-```python
-layout.leave_open(
-    "m3", "m4", why="a chain of inverters runs its supplies over them"
-)
-```
-
-A block drawn from its stick diagram states it there, as a statement of its
-layout, which `when` may give some variants alone
+open, where its fill draws no squares and no mark. A block drawn from its stick
+diagram states it as a statement of its layout, which `when` may give some
+variants alone
 ([stick_format.md, Other statements](stick_format.md#other-statements)):
 
 ```python
-leave_open("m3", "m4", why = "a chain of inverters runs its supplies over them"),
+leave_open("m3", "m4", why = "a chain of inverters runs its supplies over them")
 ```
 
 A block drawn from its procedural layout states it with the same word, a call of
@@ -1676,15 +1683,25 @@ for the buffer's tracks.
 
 A foundry's fill changes the parasitics and the matching of what it surrounds.
 Where a block's area is fill-sensitive, as a capacitor array is, or a large area
-without diffusion would break a rule that fill meets, the block states it, with
-why:
+without diffusion would break a rule that fill meets, a procedural layout states
+it after declaring the passive rows (or rows of cells) and before `place_rows`,
+with why
+([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)):
 
 ```python
-layout.exclude_fill(
-    *nets,  # the array's capacitors, which `nets` maps to their bottom plates
-    why="the array has no diffusion across gaps of 20 um and more, ...",
+upper = capacitor_units("upper", "C1 CD", legs = "down")
+lower = capacitor_units("lower", "C0 C1", legs = "down")
+exclude_fill(
+    "upper",
+    "lower",
+    why = "the array has no diffusion across gaps of 20 um and more, ...",
 )
+placed = place_rows([upper, lower, rail("tie", "vss")])
 ```
+
+In a stick diagram, `exclude_fill` takes only rows of cells, by their row labels
+(`exclude_fill(arrays, why = "...")`;
+[stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 
 A member is a resistor or capacitor of the schematic, with every device that the
 same passive row draws; members near each other go in one statement, an area.
@@ -1868,16 +1885,18 @@ exceptions file (`guideline_decline`), pinned to its count by layer
 the relaxed enclosure and end caps left at the least are found in the same way,
 under "Relaxed cut enclosure" and "Relaxed gate end cap", pinned as
 `G13_enclosure_<layer>` and `G13_end_cap_poly`. A block whose circuit needs the
-least drawing states it, scoped by nets and layers, with its reason:
+least drawing states it in its stick diagram or procedural layout, scoped by
+nets and layers, with its reason:
 
 ```python
-layout.state(least_widths("clk", layers="m2", why="..."))
-layout.state(no_end_pads("clk", layers=("m2", "m3"), why="..."))
-layout.state(no_notch_fill("clk", layers="m3", why="..."))
-layout.state(least_enclosures("clk", layers="m1", why="..."))
-layout.state(least_end_caps(("inp", "inn"), why="..."))
-layout.state(least_spaces("clk", layers="m3", why="..."))
+no_end_pads(nets = ["clk"], layers = ["m2", "m3"], why = "...")
+least_spaces(nets = ["clk"], layers = ["m3"], why = "...")
 ```
+
+The statements proto (`ledare/layout/statements.proto`) holds the full set of
+G13 relaxation statements (`least_widths`, `no_end_pads`, `no_notch_fill`,
+`least_enclosures`, `least_end_caps`, and `least_spaces`), and matched-device
+least enclosures are stated in parameters (`ledare.NoMatchedEnclosures`).
 
 On such a PDK the layout also draws two nets' metal at Ledare's relaxed space
 (`relaxed_space_percent`, gf180mcuD's 10 % of the least, so m3's 280 nm drawn at
@@ -1885,22 +1904,22 @@ On such a PDK the layout also draws two nets' metal at Ledare's relaxed space
 DFM.8, DFM.11), while every check of legality reads the PDK's least.
 `least_spaces` lets the pairs that its nets are in stand at the least where the
 solve can't make room, which the lowering's error names;
-`least_spaces(layers="diff", why=...)`, or `"poly"`, stated before `place_rows`,
-keeps the rows' step or poly figures at the least, which the sign-off names
-under "Relaxed poly-to-diffusion space" or "Relaxed step gate end". A via whose
-second cut fits only at the least stands there only where `least_spaces` names
-its nets, as any other pair does. G13's check finds every pair nearer than the
-relaxed space, the cell's own, its own against a child's and two children's,
-under "Relaxed metal space".
+`least_spaces(layers = ["diff"], why = ...)`, or `["poly"]`, stated before
+`place_rows`, keeps the rows' step or poly figures at the least, which the
+sign-off names under "Relaxed poly-to-diffusion space" or "Relaxed step gate
+end". A via whose second cut fits only at the least stands there only where
+`least_spaces` names its nets, as any other pair does. G13's check finds every
+pair nearer than the relaxed space, the cell's own, its own against a child's
+and two children's, under "Relaxed metal space".
 
 The routing lowering keeps the room of the end pads at its vias' cuts, on the
 metals above the first, so that G13 finds it there
 ([lowering.md](lowering.md#the-graphs-things)); `no_end_pads` releases that room
 too, and a lowering that can't keep one names the `no_end_pads` that would
-release it, with the via: `at=` names the routing's vias whose cuts alone go
-without, as `single_cuts`' `at` names vias
-(`no_end_pads("tail", layers="m3", at=("tail.spine",), why="...")`).
-`no_notch_fill` keeps out the pads that need a fill and draws the rest.
+release it, with the via: `at` names the routing's vias whose cuts alone go
+without, taking no `nets`, as `single_cuts`' `at` names vias
+(`no_end_pads(layers = ["m3"], at = [tail_via], why = "...")`). `no_notch_fill`
+keeps out the pads that need a fill and draws the rest.
 
 A stick diagram states `least_spaces` and `no_end_pads` among its other
 statements ([stick_format.md](stick_format.md#other-statements)). Two statements
