@@ -105,7 +105,7 @@ fn part(at: &Path, name: &str) -> PathBuf {
 }
 
 #[test]
-fn a_command_line_that_argparse_refused_is_its_usage() {
+fn a_command_line_refused_by_the_parser_prints_usage() {
     let at = directory("usage");
     let mut argv = line(&at, "declarations", &[]);
     argv[0] = "sketch".into();
@@ -114,11 +114,33 @@ fn a_command_line_that_argparse_refused_is_its_usage() {
     assert_eq!(
         err,
         format!(
-            "{}stick_layout: error: argument step: invalid choice: 'sketch' (choose from \
-             declarations, expand, draw)\n",
+            "{}stick_layout: error: unknown step \"sketch\": expected declarations, expand, draw\n",
             stick_arguments::USAGE
         )
     );
+    // Raw non-UTF-8 bytes in unknown options, values, or steps produce lossy
+    // U+FFFD rather than surrogate escapes.
+    let mut bad_flag = line(&at, "declarations", &[]);
+    bad_flag.push(OsString::from_vec(b"--\xff".to_vec()));
+    let (status, out, err) = ran(&bad_flag);
+    assert_eq!((status, out.as_str()), (2, ""));
+    assert!(err.contains("unexpected option \"--\u{fffd}\""), "{err}");
+    assert!(!err.contains("\\udc"), "{err}");
+
+    let mut bad_depth = line(&at, "declarations", &[]);
+    bad_depth.push(OsString::from_vec(b"--subcell-depth=\xff".to_vec()));
+    let (status, out, err) = ran(&bad_depth);
+    assert_eq!((status, out.as_str()), (2, ""));
+    assert!(
+        err.contains("invalid --subcell-depth \"\u{fffd}\": not UTF-8"),
+        "{err}"
+    );
+    assert!(!err.contains("\\udc"), "{err}");
+
+    // Trailing `--` is refused with exit status 2.
+    let (status, out, err) = ran(&line(&at, "declarations", &["--".to_string()]));
+    assert_eq!((status, out.as_str()), (2, ""));
+    assert!(err.contains("unexpected argument \"--\""), "{err}");
 }
 
 #[test]
@@ -449,33 +471,57 @@ fn non_utf8_files_open_by_os_str_and_non_utf8_data_arguments_are_refused() {
     assert!(!err.contains("\\udcff"), "{err}");
 
     // Non-UTF-8 data arguments (labels/names written into outputs) are refused
-    // with a plain "not UTF-8" error so distinct values cannot collide.
-    for (index, flag_name) in [
-        (1, "--block"),
-        (2, "--variant"),
-        (3, "--pdk"),
-        (5, "--pdks"),
+    // as parsed (exit status 2), both alone and when followed by a later valid
+    // value so a valid repeat cannot mask an invalid occurrence.
+    for (index, flag_name, valid) in [
+        (1, "--block", "//blocks/x:x"),
+        (2, "--variant", "default"),
+        (3, "--pdk", "sky130A"),
+        (5, "--pdks", "sky130A"),
     ] {
-        let mut bad_argv = line(
-            &at,
-            "expand",
-            &[
-                format!("--stick-expand={}", program.display()),
-                "--rows=r".to_string(),
-                "--output=o".to_string(),
-                "--text=t".to_string(),
-            ],
-        );
         let mut raw = format!("{flag_name}=a").into_bytes();
         raw.push(0x80);
-        bad_argv[index] = OsString::from_vec(raw);
-        let (status, out, err) = ran(&bad_argv);
-        let expected = format!("stick_steps: {flag_name} is not UTF-8\n");
-        assert_eq!(
-            (status, out.as_str(), err.as_str()),
-            (1, "", expected.as_str()),
-            "{flag_name}"
+        let expected = format!(
+            "{}stick_layout: error: {flag_name} value is not UTF-8\n",
+            stick_arguments::USAGE
         );
+        for (step, extra) in [
+            (
+                "expand",
+                vec![
+                    format!("--stick-expand={}", program.display()),
+                    "--rows=r".to_string(),
+                    "--output=o".to_string(),
+                    "--text=t".to_string(),
+                ],
+            ),
+            (
+                "declarations",
+                vec![
+                    format!("--stick-declarations={}", program.display()),
+                    "--output=o".to_string(),
+                    "--statements=s".to_string(),
+                ],
+            ),
+        ] {
+            let mut bad_argv = line(&at, step, &extra);
+            bad_argv[index] = OsString::from_vec(raw.clone());
+            let (status, out, err) = ran(&bad_argv);
+            assert_eq!(
+                (status, out.as_str(), err.as_str()),
+                (2, "", expected.as_str()),
+                "{step} {flag_name} single"
+            );
+            // Repeat with bad value first, valid value second: must still fail
+            // before reaching any file reads.
+            bad_argv.push(OsString::from(format!("{flag_name}={valid}")));
+            let (status, out, err) = ran(&bad_argv);
+            assert_eq!(
+                (status, out.as_str(), err.as_str()),
+                (2, "", expected.as_str()),
+                "{step} {flag_name} bad-first"
+            );
+        }
     }
 }
 
@@ -597,54 +643,88 @@ fn a_program_that_ends_otherwise_is_a_fault_of_ledares_with_its_stderr() {
 }
 
 #[test]
-fn an_int_is_parsed_as_standard_signed_ascii_i64() {
+fn subcell_depth_is_parsed_as_standard_signed_ascii_i64_on_every_occurrence() {
+    let at = directory("int_cli");
+    let program = stand_in(&at, 0, b"", b"");
+    let base = [
+        format!("--stick-declarations={}", program.display()),
+        "--output=o".to_string(),
+        "--statements=s".to_string(),
+    ];
     let many_zeros = format!("{}2", "0".repeat(5000));
-    for (given, parsed) in [
-        ("2", 2_i64),
-        ("+3", 3),
-        ("-0", 0),
-        ("007", 7),
-        ("-12", -12),
-        ("9223372036854775807", i64::MAX),
-        ("-9223372036854775808", i64::MIN),
-        (many_zeros.as_str(), 2),
+    for (given_val, expected) in [
+        ("2", "2"),
+        ("+3", "3"),
+        ("-0", "0"),
+        ("007", "7"),
+        ("-12", "-12"),
+        ("9223372036854775807", "9223372036854775807"),
+        ("-9223372036854775808", "-9223372036854775808"),
+        (many_zeros.as_str(), "2"),
     ] {
-        assert_eq!(int_of(Some(OsStr::new(given))), Ok(parsed), "{given}");
-    }
-    assert_eq!(int_of(None), Ok(1));
-
-    // PEP 515 underscores, whitespace, and Unicode `Nd` digits are refused.
-    for rejected in ["1_000", " 2 ", "\u{663}", "0_2", "", "two"] {
-        assert!(
-            int_of(Some(OsStr::new(rejected))).is_err(),
-            "expected invalid integer for {rejected:?}"
+        let mut more = base.to_vec();
+        more.push(format!("--subcell-depth={given_val}"));
+        let (status, out, err) = ran(&line(&at, "declarations", &more));
+        assert_eq!(
+            (status, out.as_str(), err.as_str()),
+            (0, "", ""),
+            "{given_val}"
         );
+        assert!(
+            given(&at).contains(&format!("--subcell-depth={expected}")),
+            "{given_val}: {:?}",
+            given(&at)
+        );
+    }
+    // Repeated valid `--subcell-depth` keeps the last value.
+    let mut repeated_valid = base.to_vec();
+    repeated_valid.push("--subcell-depth=1".to_string());
+    repeated_valid.push("--subcell-depth=2".to_string());
+    let (status, out, err) = ran(&line(&at, "declarations", &repeated_valid));
+    assert_eq!((status, out.as_str(), err.as_str()), (0, "", ""));
+    assert!(given(&at).contains(&"--subcell-depth=2".to_string()));
+
+    // PEP 515 underscores, whitespace, Unicode `Nd` digits, empty, and non-ints
+    // are refused with exit status 2 — both alone and when followed by a later
+    // valid `--subcell-depth=2`.
+    for rejected in ["1_000", " 2 ", "\u{663}", "0_2", "", "two"] {
+        for more in [
+            vec![format!("--subcell-depth={rejected}")],
+            vec![
+                format!("--subcell-depth={rejected}"),
+                "--subcell-depth=2".to_string(),
+            ],
+        ] {
+            let (status, out, err) = ran(&line(&at, "declarations", &more));
+            assert_eq!((status, out.as_str()), (2, ""), "{more:?}: {err}");
+            assert!(err.contains("invalid --subcell-depth"), "{more:?}: {err}");
+        }
     }
     // Values out of range for `i64` are refused as out of range.
     for overflow in ["9223372036854775808", "-9223372036854775809"] {
-        let err = int_of(Some(OsStr::new(overflow))).unwrap_err();
-        assert!(err.contains("out of range"), "{overflow}: {err}");
-    }
-    // Non-UTF-8 is refused as not UTF-8.
-    let err = int_of(Some(OsStr::from_bytes(b"1\xff"))).unwrap_err();
-    assert_eq!(err, "not UTF-8");
-
-    // End-to-end through `run`: PEP 515 underscores, whitespace, and Unicode
-    // `Nd` digits are accepted by shared `stick_arguments::parse_within` (19c-4)
-    // and then refused by `stick_steps::int_of` with exit status 2.
-    let at = directory("int_cli");
-    for rejected in ["1_000", " 2 ", "\u{663}"] {
         let (status, out, err) = ran(&line(
             &at,
             "declarations",
-            &[format!("--subcell-depth={rejected}")],
+            &[format!("--subcell-depth={overflow}")],
         ));
-        assert_eq!((status, out.as_str()), (2, ""), "{rejected:?}: {err}");
-        assert!(
-            err.contains("argument --subcell-depth:"),
-            "{rejected:?}: {err}"
-        );
+        assert_eq!((status, out.as_str()), (2, ""), "{overflow}: {err}");
+        assert!(err.contains("out of range"), "{overflow}: {err}");
     }
+    // Space-separated `--subcell-depth 2` and abbreviations are refused (status 2).
+    let (status, out, err) = ran(&line(
+        &at,
+        "declarations",
+        &["--subcell-depth".to_string(), "2".to_string()],
+    ));
+    assert_eq!((status, out.as_str()), (2, ""), "{err}");
+    assert!(
+        err.contains("--subcell-depth requires --subcell-depth=<value>"),
+        "{err}"
+    );
+
+    let (status, out, err) = ran(&line(&at, "declarations", &["--subcell-de=2".to_string()]));
+    assert_eq!((status, out.as_str()), (2, ""), "{err}");
+    assert!(err.contains("unexpected option \"--subcell-de\""), "{err}");
 }
 
 /// The environment `pairs` gives, each variable's value.

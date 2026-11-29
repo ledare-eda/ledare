@@ -25,7 +25,6 @@ import random
 import subprocess
 import sys
 import tempfile
-import unicodedata
 import unittest
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -88,27 +87,26 @@ def _runfile(variable: str) -> str:
 
 Argv = list[bytes]
 
-# The program's usage, which it prints before a refusal of its command line
-# in argparse's words, naming stick_layout's three steps and every flag
-# (draw_arguments.rs), as the Python's step printed it.
+# The program's usage, printed before each command-line refusal
+# (stick_arguments.rs's `USAGE`).
 _USAGE = (
-    "usage: stick_layout [-h] --block BLOCK --variant VARIANT --pdk PDK\n"
-    "                    --descriptors DESCRIPTORS --pdks PDKS --parameters-text\n"
-    "                    PARAMETERS_TEXT --parameters PARAMETERS --circuit-in\n"
-    "                    CIRCUIT_IN --pdk-descriptor PDK_DESCRIPTOR\n"
-    "                    [--diagram DIAGRAM] [--pdk-descriptors PDK_DESCRIPTORS]\n"
-    "                    [--images IMAGES] [--script SCRIPT]\n"
-    "                    [--stick-declarations STICK_DECLARATIONS]\n"
-    "                    [--stick-expand STICK_EXPAND]\n"
-    "                    [--declarations DECLARATIONS] [--statements STATEMENTS]\n"
-    "                    [--rows ROWS] [--expanded EXPANDED] [--output OUTPUT]\n"
-    "                    [--text TEXT] [--gds GDS] [--cells CELLS]\n"
-    "                    [--drawing DRAWING] [--drawn-circuit DRAWN_CIRCUIT]\n"
-    "                    [--circuit CIRCUIT] [--choices CHOICES] [--drawn DRAWN]\n"
-    "                    [--lowered-rows LOWERED_ROWS] [--child-cells CHILD_CELLS]\n"
-    "                    [--subcells SUBCELLS] [--subcell-cells SUBCELL_CELLS]\n"
-    "                    [--parts PARTS] [--source SOURCE] [--part PART]\n"
-    "                    [--callee CALLEE] [--subcell-depth SUBCELL_DEPTH]\n"
+    "usage: stick_layout --block=BLOCK --variant=VARIANT --pdk=PDK\n"
+    "                    --descriptors=DESCRIPTORS --pdks=PDKS\n"
+    "                    --parameters-text=PARAMETERS_TEXT --parameters=PARAMETERS\n"
+    "                    --circuit-in=CIRCUIT_IN --pdk-descriptor=PDK_DESCRIPTOR\n"
+    "                    [--diagram=DIAGRAM] [--pdk-descriptors=PDK_DESCRIPTORS]\n"
+    "                    [--images=IMAGES] [--script=SCRIPT]\n"
+    "                    [--stick-declarations=STICK_DECLARATIONS]\n"
+    "                    [--stick-expand=STICK_EXPAND]\n"
+    "                    [--declarations=DECLARATIONS] [--statements=STATEMENTS]\n"
+    "                    [--rows=ROWS] [--expanded=EXPANDED] [--output=OUTPUT]\n"
+    "                    [--text=TEXT] [--gds=GDS] [--cells=CELLS]\n"
+    "                    [--drawing=DRAWING] [--drawn-circuit=DRAWN_CIRCUIT]\n"
+    "                    [--circuit=CIRCUIT] [--choices=CHOICES] [--drawn=DRAWN]\n"
+    "                    [--lowered-rows=LOWERED_ROWS] [--child-cells=CHILD_CELLS]\n"
+    "                    [--subcells=SUBCELLS] [--subcell-cells=SUBCELL_CELLS]\n"
+    "                    [--parts=PARTS] [--source=SOURCE] [--part=PART]\n"
+    "                    [--callee=CALLEE] [--subcell-depth=SUBCELL_DEPTH]\n"
     "                    {declarations,expand,draw}\n"
 )
 
@@ -417,16 +415,21 @@ class DrawTest(_Expected):
     def test_argparses_words_are_alike(self) -> None:
         base = self.line()
         lines = {
-            "a flag takes no flag as its value": [
+            "a flag requires an attached equals": [
                 *base,
                 *_words("--choices", "--gds=new"),
             ],
             "nor an unknown one": [*base, *_words("--choices", "--nonsense")],
             "nor a word of one dash": [*base, *_words("--choices", "-abc")],
+            "nor a space-separated value": [*base, *_words("--choices", "x")],
+            "nor a space-separated negative int": [
+                *base,
+                *_words("--subcell-depth", "-1"),
+            ],
             "a missing value at the end": [*base, b"--choices"],
             "an unknown flag and a value apart": [*base, *_words("--nonsense", "x")],
-            "an ambiguous abbreviation": [*base, b"--subcell=2"],
-            "an abbreviation of every flag": [*base, b"-=x"],
+            "an abbreviated option": [*base, b"--subcell=2"],
+            "a short equals option": [*base, b"-=x"],
             "a step refused before a later flag": [
                 b"bad",
                 *base[1:],
@@ -435,7 +438,18 @@ class DrawTest(_Expected):
             "an unknown word of one dash first": [b"-z", *base],
             "an int of a quote": [*base, b"--subcell-depth=it's"],
             "an int of another numeral": [*base, os.fsencode("--subcell-depth=²")],
+            "an int past i64": [*base, b"--subcell-depth=9223372036854775808"],
             "an int of too many digits": [*base, b"--subcell-depth=" + b"1" * 4301],
+            "an int of underscores": [*base, b"--subcell-depth=1_000"],
+            "an int of Unicode's digits": [
+                *base,
+                os.fsencode("--subcell-depth= ٣٤\N{EM SPACE}"),
+            ],
+            "a bad earlier repeated int": [
+                *base,
+                b"--subcell-depth=1_0",
+                b"--subcell-depth=2",
+            ],
             "an argument after the step": [*base, b"extra"],
         }
         for name, argv in lines.items():
@@ -443,49 +457,59 @@ class DrawTest(_Expected):
                 found = self.assertAlike(argv, read=False)
                 self.assertEqual(found.status, 2, found)
         values = {
-            "negative numbers are values": [*base, *_words("--subcell-depth", "-1")],
-            "a hyphen alone is a value": [*base, *_words("--choices", "-")],
-            "an empty word is a value": [*base, *_words("--choices", "")],
-            "a word with a space is a value": [*base, *_words("--choices", "-a b")],
-            "an int of any size": [*base, b"--subcell-depth=9223372036854775808"],
-            "an int of underscores": [*base, b"--subcell-depth=1_000"],
-            "an int of Unicode's digits": [
+            "negative numbers with equals are values": [*base, b"--subcell-depth=-1"],
+            "leading plus with equals": [*base, b"--subcell-depth=+3"],
+            "many leading zeros": [*base, b"--subcell-depth=" + b"0" * 5000 + b"2"],
+            "a hyphen alone with equals": [*base, b"--choices=-"],
+            "an empty value with equals": [*base, b"--choices="],
+            "a value with a space": [*base, b"--choices=-a b"],
+            "valid repeated int": [
                 *base,
-                os.fsencode("--subcell-depth= ٣٤\N{EM SPACE}"),
+                b"--subcell-depth=1",
+                b"--subcell-depth=2",
             ],
         }
         for name, argv in values.items():
             with self.subTest(name):
                 self.assertAlike(argv, read=True)
 
-    def test_every_decimal_digit_is_an_ints(self) -> None:
-        # Every character of Unicode's that `str.isdecimal` counts, in one
-        # int: the program's table holds each (python_text.rs), and, of
-        # 680, no more, which its own test counts.
-        digits = [
-            chr(c)
-            for c in range(0x110000)
-            if not 0xD800 <= c < 0xE000 and chr(c).isdecimal()
-        ]
-        self.assertEqual(len(digits), 680)
-        self.assertEqual(unicodedata.unidata_version, "15.0.0")
-        argv = [*self.line(), os.fsencode("--subcell-depth=" + "".join(digits))]
-        self.assertAlike(argv, read=True)
-
     def test_a_word_of_no_utf8_reads_as_pythons_str_of_it(self) -> None:
         base = self.line()
         lines = [
             [*base, b"--choices=\xff"],
-            [b"draw", b"--block=\xfe//b", *base[2:]],
             [*base, b"--child-cells=//\xe2\x82|" + os.fsencode(self.at("inv.binpb"))],
         ]
         for argv in lines:
             with self.subTest(argv=argv[-1]):
                 self.assertAlike(argv, read=True)
-        refused = [
+        # Non-UTF-8 data flags are refused as parsed (status 2), including
+        # when a later valid occurrence follows, so lossy U+FFFD never reaches
+        # serialized outputs such as `Read.block`.
+        data_refused = [
+            [b"draw", b"--block=\xfe//b", *base[2:]],
+            [b"draw", b"--block=\xfe//b", b"--block=//blocks/b:b", *base[2:]],
+            [*base, b"--variant=v\xff", b"--variant=default"],
+            [*base, b"--pdk=p\xff", b"--pdk=sky130A"],
+            [*base, b"--pdks=p\xff", b"--pdks=sky130A"],
+        ]
+        for argv in data_refused:
+            with self.subTest(argv=argv[1]):
+                found = self.assertAlike(argv, read=False)
+                self.assertEqual(found.status, 2, found)
+                self.assertIn(b"not UTF-8", found.stderr)
+                self.assertNotIn(b"\\udc", found.stderr)
+        parser_refused = [
             [*base, b"--subcell-depth=\xff"],
             [*base, b"--\xff"],
             [b"dr\xffaw", *base[1:]],
+        ]
+        for argv in parser_refused:
+            with self.subTest(argv=argv[-1]):
+                found = self.assertAlike(argv, read=False)
+                self.assertEqual(found.status, 2, found)
+                self.assertIn("\ufffd".encode(), found.stderr)
+                self.assertNotIn(b"\\udc", found.stderr)
+        refused = [
             [*base, b"--child-cells=no bar \xff"],
             [*base, b"--parameters=" + os.fsencode(self.at("nowhere")) + b"\xff"],
         ]
@@ -495,16 +519,12 @@ class DrawTest(_Expected):
 
     def test_abbreviations_and_dashes_are_read_alike(self) -> None:
         base = self.line()
-        lines = [
+        refused = [
+            [*base[1:], *_words("--", "draw")],
+            [*base, b"--"],
             [*base, b"--subcell-de=2"],
             [*base, *_words("--choi", "x")],
-            [*base[1:], *_words("--", "draw")],
-        ]
-        for argv in lines:
-            with self.subTest(argv=argv[-1]):
-                self.assertAlike(argv, read=True)
-        refused = [
-            [*base, b"--"],
+            [*base, b"--choi=x"],
             [*base, *_words("--", "--rows=r")],
             [*base[1:], b"--"],
             [*base[1:], *_words("--", "--", "draw")],
@@ -514,15 +534,21 @@ class DrawTest(_Expected):
         ]
         for argv in refused:
             with self.subTest(argv=argv[-1]):
-                self.assertAlike(argv, read=False)
+                found = self.assertAlike(argv, read=False)
+                self.assertEqual(found.status, 2, found)
 
     def test_the_help_the_program_refuses_in_its_words(self) -> None:
         base = self.line()
-        for given in ["-h", "--help", "--he", "-hx"]:
+        for given, option in [
+            ("-h", "-h"),
+            ("--help", "--help"),
+            ("--he", "--he"),
+            ("-hx", "-h"),
+        ]:
             with self.subTest(given):
                 self.assertDeparted(
                     [*base, os.fsencode(given)],
-                    f"{_USAGE}stick_layout: error: unrecognized arguments: {given}\n",
+                    f'{_USAGE}stick_layout: error: unexpected option "{option}"\n',
                 )
 
     def test_the_parameters_are_read_in_the_pythons_order(self) -> None:

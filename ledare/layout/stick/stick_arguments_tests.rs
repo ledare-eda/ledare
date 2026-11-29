@@ -1,9 +1,10 @@
-// Tests of the crate `stick_arguments`: stick_layout's command line read
-// as `argparse` read it for its parser, each refusal in its words, which
-// draw_test.py holds to the Python's own through the drawing program.
+// Tests of the crate `stick_arguments`: stick_layout's command line parsed on
+// `lexopt` (`--flag=value` only, no abbreviations or `-h`/`--help`, standard
+// signed ASCII `i64` `--subcell-depth` validated on every occurrence, lossy
+// U+FFFD in refusal messages).
 
 use super::*;
-use std::os::unix::ffi::OsStringExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
 fn words(given: &[&str]) -> Vec<OsString> {
     given.iter().map(OsString::from).collect()
@@ -33,228 +34,219 @@ fn usage(argv: Vec<OsString>) -> String {
 }
 
 #[test]
-fn a_flags_value_is_given_after_an_equals_sign_or_apart_and_the_last_given_stands() {
+fn flags_require_attached_equals_and_keep_the_last_or_all_values() {
     let parsed = parse_(&line(&[
-        "--diagram",
-        "first.stk",
+        "--diagram=first.stk",
         "--diagram=second.stk",
         "--child-cells=//a|a.binpb",
-        "--child-cells",
-        "//b|b.binpb",
+        "--child-cells=//b|b.binpb",
+        "--subcell-depth=1",
         "--subcell-depth=2",
         "--output=ignored",
-        // A value that argparse took as an argument: a negative number, a
-        // hyphen alone, an empty word, a word with a space.
-        "--choices",
-        "-1",
-        "--text",
-        "-",
-        "--drawn",
-        "",
-        "--rows",
-        "--not a flag",
+        "--choices=-1",
+        "--text=-",
+        "--drawn=",
+        "--rows=--not a flag",
     ]))
     .expect("parsed");
     assert_eq!(parsed.get("--diagram"), Some(OsStr::new("second.stk")));
+    assert_eq!(
+        parsed.all("--diagram"),
+        words(&["first.stk", "second.stk"]).as_slice()
+    );
     assert_eq!(parsed.get("--block"), Some(OsStr::new("block")));
     assert_eq!(parsed.child_cells(), words(&["//a|a.binpb", "//b|b.binpb"]));
+    assert_eq!(parsed.subcell_depth(), 2);
     assert!(!parsed.script());
     assert_eq!(parsed.get("--gds"), None);
     assert_eq!(parsed.get("--choices"), Some(OsStr::new("-1")));
     assert_eq!(parsed.get("--text"), Some(OsStr::new("-")));
     assert_eq!(parsed.get("--drawn"), Some(OsStr::new("")));
     assert_eq!(parsed.get("--rows"), Some(OsStr::new("--not a flag")));
+    // Default `--subcell-depth` when omitted is 1.
+    assert_eq!(parse_(&line(&[])).expect("parsed").subcell_depth(), 1);
 }
 
 #[test]
-fn a_flag_takes_no_flag_as_its_value() {
-    // `--choices --gds=new` gives --choices no value, as argparse refused
-    // it, where taking the next word kept the earlier --gds.
-    for next in [
-        "--gds=new",
-        "--nonsense",
-        "-abc",
-        "--",
-        "--subcell=2",
-        "-h",
-        "--choi",
-        "--help=x",
+fn bare_flags_and_space_separated_values_are_refused() {
+    for (flag, extra) in [
+        ("--choices", Some("c")),
+        ("--choices", Some("--gds=new")),
+        ("--choices", Some("--nonsense")),
+        ("--choices", Some("-1")),
+        ("--choices", Some("-")),
+        ("--choices", Some("")),
+        ("--choices", Some("--")),
+        ("--subcell-depth", Some("2")),
+        ("--rows", None),
     ] {
+        let mut more = vec!["--gds=old", flag];
+        if let Some(next) = extra {
+            more.push(next);
+        }
         assert_eq!(
-            usage(line(&["--gds=old", "--choices", next])),
-            "argument --choices: expected one argument",
-            "{next}"
+            usage(line(&more)),
+            format!("{flag} requires {flag}=<value>"),
+            "{more:?}"
         );
     }
-    assert_eq!(
-        usage(line(&["--rows"])),
-        "argument --rows: expected one argument"
-    );
 }
 
 #[test]
-fn what_argparse_refused_is_a_usage_in_its_words() {
+fn missing_unknown_invalid_step_and_extra_arguments_are_refused() {
     assert_eq!(
         usage(words(&["draw", "--block=b"])),
-        "the following arguments are required: --variant, --pdk, --descriptors, --pdks, \
-         --parameters-text, --parameters, --circuit-in, --pdk-descriptor"
+        "missing --variant, --pdk, --descriptors, --pdks, --parameters-text, --parameters, \
+         --circuit-in, --pdk-descriptor"
     );
     assert_eq!(
         usage(vec![]),
-        "the following arguments are required: step, --block, --variant, --pdk, --descriptors, \
-         --pdks, --parameters-text, --parameters, --circuit-in, --pdk-descriptor"
+        "missing step, --block, --variant, --pdk, --descriptors, --pdks, --parameters-text, \
+         --parameters, --circuit-in, --pdk-descriptor"
     );
     assert_eq!(
-        usage(line(&["--nothing=1", "extra", "--nothing", "x"])),
-        "unrecognized arguments: --nothing=1 extra --nothing x"
+        usage(line(&["--nothing=1"])),
+        "unexpected option \"--nothing\""
     );
     assert_eq!(
-        usage(line(&["--subcell-depth=two"])),
-        "argument --subcell-depth: invalid int value: 'two'"
+        usage(line(&["--nothing"])),
+        "unexpected option \"--nothing\""
     );
-    assert_eq!(
-        usage(line(&["--subcell-depth=it's"])),
-        "argument --subcell-depth: invalid int value: \"it's\""
-    );
+    assert_eq!(usage(line(&["--=x"])), "unexpected option \"--\"");
+    assert_eq!(usage(line(&["-=x"])), "unexpected option \"-=\"");
+    assert_eq!(usage(line(&["-z"])), "unexpected option \"-z\"");
+    assert_eq!(usage(line(&["extra"])), "unexpected argument \"extra\"");
     let mut wrong = line(&[]);
     wrong[0] = "sketch".into();
     assert_eq!(
         usage(wrong),
-        "argument step: invalid choice: 'sketch' (choose from declarations, expand, draw)"
+        "unknown step \"sketch\": expected declarations, expand, draw"
     );
-    // An abbreviation of more than one flag, in their order.
-    assert_eq!(
-        usage(line(&["--subcell=2"])),
-        "ambiguous option: --subcell=2 could match --subcells, --subcell-cells, --subcell-depth"
-    );
-    assert_eq!(
-        usage(line(&["--pdk-d=x"])),
-        "ambiguous option: --pdk-d=x could match --pdk-descriptor, --pdk-descriptors"
-    );
-}
-
-#[test]
-fn the_refusals_come_in_argparses_order() {
-    // The step is refused as it is taken, before a flag after it.
+    // An invalid step is refused before a later bad flag, and a bad flag
+    // before the step is refused first.
     let mut first = line(&["--subcell-depth=x"]);
     first[0] = "bad".into();
     assert_eq!(
         usage(first),
-        "argument step: invalid choice: 'bad' (choose from declarations, expand, draw)"
+        "unknown step \"bad\": expected declarations, expand, draw"
     );
-    // A flag before the step is refused first.
     let mut after = words(&["--subcell-depth=x"]);
     after.extend(line(&[]).into_iter().map(
         |word| {
             if word == "draw" { "bad".into() } else { word }
         },
     ));
-    assert_eq!(
-        usage(after),
-        "argument --subcell-depth: invalid int value: 'x'"
+    assert!(
+        usage(after).starts_with("invalid --subcell-depth \"x\":"),
+        "expected subcell-depth error before bad step"
     );
-    // What is missing before what is unrecognized.
-    assert_eq!(
-        usage(words(&["draw", "--nothing"])),
-        "the following arguments are required: --block, --variant, --pdk, --descriptors, \
-         --pdks, --parameters-text, --parameters, --circuit-in, --pdk-descriptor"
-    );
-    // An argument before any flag is the step, and the next is
-    // unrecognized.
+    // Two positional arguments: the second is refused.
     let mut two = words(&["draw", "draw"]);
     two.extend(line(&[]).into_iter().skip(1));
-    assert_eq!(usage(two), "unrecognized arguments: draw");
+    assert_eq!(usage(two), "unexpected argument \"draw\"");
 }
 
 #[test]
-fn ints_are_read_as_int_reads_them() {
-    for read in ["1_000", " 2 ", "+3", "-1", "\u{663}", "9223372036854775808"] {
-        assert!(parse_(&line(&["--subcell-depth", read])).is_ok(), "{read}");
+fn subcell_depth_is_standard_signed_ascii_i64_validated_on_every_occurrence() {
+    let many_zeros = format!("{}2", "0".repeat(5000));
+    for (given, expected) in [
+        ("2", 2_i64),
+        ("+3", 3),
+        ("-0", 0),
+        ("007", 7),
+        ("-12", -12),
+        ("9223372036854775807", i64::MAX),
+        ("-9223372036854775808", i64::MIN),
+        (many_zeros.as_str(), 2),
+    ] {
+        let flag = format!("--subcell-depth={given}");
+        let parsed = parse_(&line(&[flag.as_str()])).expect(given);
+        assert_eq!(parsed.subcell_depth(), expected, "{given}");
     }
-    for refused in ["1__0", "_1", "\u{b2}", "1.0", ""] {
+    // PEP 515 underscores, whitespace, Unicode `Nd` digits, non-integers, and
+    // empty values are refused.
+    for rejected in [
+        "1_000", " 2 ", "\u{663}", "0_2", "\u{b2}", "1.0", "", "two", "it's",
+    ] {
+        let flag = format!("--subcell-depth={rejected}");
+        let err = usage(line(&[flag.as_str()]));
+        assert!(
+            err.starts_with(&format!("invalid --subcell-depth {rejected:?}:")),
+            "{rejected:?}: {err}"
+        );
+    }
+    // Values out of range for `i64` (including 641-digit numbers) are refused.
+    let long = "1".repeat(641);
+    for overflow in ["9223372036854775808", "-9223372036854775809", long.as_str()] {
+        let flag = format!("--subcell-depth={overflow}");
         assert_eq!(
-            usage(line(&[&format!("--subcell-depth={refused}")])),
-            format!(
-                "argument --subcell-depth: invalid int value: {}",
-                python_format::repr(refused)
-            )
+            usage(line(&[flag.as_str()])),
+            format!("--subcell-depth {overflow:?} is out of range"),
+            "{overflow}"
+        );
+    }
+    // Every occurrence of repeated `--subcell-depth` is validated: an invalid
+    // earlier value cannot be masked by a later valid one.
+    for rejected in ["1_0", " 2 ", "\u{663}", "9223372036854775808"] {
+        let first = format!("--subcell-depth={rejected}");
+        let err = usage(line(&[first.as_str(), "--subcell-depth=2"]));
+        assert!(
+            err.contains("--subcell-depth"),
+            "earlier {rejected:?} must be refused even when followed by valid value: {err}"
         );
     }
 }
 
 #[test]
-fn an_abbreviation_and_dashes_are_read_as_argparse_read_them() {
-    // An abbreviation of one flag is the flag.
-    let parsed = parse_(&line(&["--subcell-de=2", "--choi", "c", "--rea=x"])).err();
+fn abbreviations_help_and_double_dash_are_refused() {
+    // Abbreviations and ambiguous prefixes are all refused as unexpected options.
+    for given in ["--subcell=2", "--subcell-de=2", "--pdk-d=x", "--choi=c"] {
+        let name = given.split('=').next().expect("flag");
+        assert_eq!(
+            usage(line(&[given])),
+            format!("unexpected option {name:?}"),
+            "{given}"
+        );
+    }
+    // Help flags (bare or with value) are refused as unexpected options.
+    for (given, expected) in [
+        ("-h", "unexpected option \"-h\""),
+        ("-hx", "unexpected option \"-h\""),
+        ("-h=", "unexpected option \"-h\""),
+        ("-h-x", "unexpected option \"-h\""),
+        ("--help", "unexpected option \"--help\""),
+        ("--help=x", "unexpected option \"--help\""),
+        ("--he", "unexpected option \"--he\""),
+        ("--he=y", "unexpected option \"--he\""),
+    ] {
+        assert_eq!(usage(line(&[given])), expected, "{given}");
+    }
+    // `--` is refused anywhere on the command line (before the step, trailing,
+    // or before another flag); an attached `--choices=--` is a value.
     assert_eq!(
-        parsed,
-        Some(Refused::Usage(
-            "unrecognized arguments: --rea=x".to_string()
-        ))
+        parse_(&line(&["--choices=--"]))
+            .expect("attached -- value")
+            .get("--choices"),
+        Some(OsStr::new("--"))
     );
-    let parsed = parse_(&line(&["--subcell-de=2", "--choi", "c"])).expect("parsed");
-    assert_eq!(parsed.get("--subcell-depth"), Some(OsStr::new("2")));
-    assert_eq!(parsed.get("--choices"), Some(OsStr::new("c")));
-    assert_eq!(
-        usage(line(&["--subcell-de=x"])),
-        "argument --subcell-depth: invalid int value: 'x'"
-    );
-    // `-=` names every flag, as an abbreviation of `-`.
-    assert!(
-        usage(line(&["-=x"])).starts_with("ambiguous option: -=x could match -h, --help, --block")
-    );
-    // After `--`, every word an argument: the step, where none is yet.
     let mut after: Vec<OsString> = line(&[]).into_iter().skip(1).collect();
     after.extend(words(&["--", "draw"]));
-    assert!(parse_(&after).is_ok());
-    after.push("--rows=r".into());
-    assert_eq!(usage(after), "unrecognized arguments: --rows=r");
+    assert_eq!(usage(after), "unexpected argument \"--\"");
+    assert_eq!(usage(line(&["--"])), "unexpected argument \"--\"");
     assert_eq!(
         usage(line(&["--", "--rows=r"])),
-        "unrecognized arguments: -- --rows=r"
+        "unexpected argument \"--\""
     );
     let mut no_step: Vec<OsString> = line(&[]).into_iter().skip(1).collect();
     no_step.push("--".into());
-    assert_eq!(usage(no_step), "the following arguments are required: step");
+    assert_eq!(usage(no_step), "unexpected argument \"--\"");
     let mut dashes: Vec<OsString> = line(&[]).into_iter().skip(1).collect();
     dashes.extend(words(&["--", "--", "draw"]));
-    assert_eq!(
-        usage(dashes),
-        "argument step: invalid choice: '--' (choose from declarations, expand, draw)"
-    );
-    assert_eq!(
-        usage(line(&["--choices", "--"])),
-        "argument --choices: expected one argument"
-    );
+    assert_eq!(usage(dashes), "unexpected argument \"--\"");
 }
 
 #[test]
-fn the_help_is_refused() {
-    // The help, which argparse printed: refused as unrecognized.
-    for given in ["-h", "--help", "--he", "-hx"] {
-        assert_eq!(
-            usage(line(&[given])),
-            format!("unrecognized arguments: {given}"),
-            "{given}"
-        );
-    }
-    // Of a value, refused in argparse's words.
-    for (given, value) in [
-        ("--help=x", "x"),
-        ("-h=", ""),
-        ("--he=y", "y"),
-        ("-h-x", "-x"),
-    ] {
-        assert_eq!(
-            usage(line(&[given])),
-            format!("argument -h/--help: ignored explicit argument '{value}'"),
-            "{given}"
-        );
-    }
-}
-
-#[test]
-fn a_word_of_no_utf8_is_read_as_pythons_str_of_it() {
+fn non_utf8_paths_keep_raw_bytes_and_data_flags_validate_every_occurrence() {
     let mut argv = line(&[]);
     argv.push(OsString::from_vec(b"--choices=\xff".to_vec()));
     argv.push(OsString::from_vec(b"--diagram=d\xfe.stk".to_vec()));
@@ -263,40 +255,84 @@ fn a_word_of_no_utf8_is_read_as_pythons_str_of_it() {
         parsed.get("--choices").map(OsStr::as_bytes),
         Some(&b"\xff"[..])
     );
-    assert_eq!(parsed.printed("--diagram"), "d\\udcfe.stk");
+    assert_eq!(parsed.printed("--diagram"), "d\u{fffd}.stk");
+    assert_eq!(parsed.utf8("--block"), Some("block"));
+
+    // Every occurrence of data flags (`--block`, `--variant`, `--pdk`, `--pdks`)
+    // is checked for UTF-8 as parsed, so a later valid value cannot mask an
+    // earlier invalid one.
+    for flag in ["--block", "--variant", "--pdk", "--pdks"] {
+        let mut raw = format!("{flag}=bad").into_bytes();
+        raw.push(0xfe);
+        let mut single = line(&[]);
+        single.push(OsString::from_vec(raw.clone()));
+        assert_eq!(
+            usage(single),
+            format!("{flag} value is not UTF-8"),
+            "{flag} single"
+        );
+        let mut masked: Vec<OsString> = line(&[])
+            .into_iter()
+            .filter(|arg| !arg.as_bytes().starts_with(format!("{flag}=").as_bytes()))
+            .collect();
+        masked.push(OsString::from_vec(raw));
+        masked.push(OsString::from(format!("{flag}=valid")));
+        assert_eq!(
+            usage(masked),
+            format!("{flag} value is not UTF-8"),
+            "{flag} repeated bad-first"
+        );
+    }
+
     let mut odd = line(&[]);
     odd.push(OsString::from_vec(b"--subcell-depth=\xff".to_vec()));
-    assert_eq!(
-        usage(odd),
-        "argument --subcell-depth: invalid int value: '\\udcff'"
-    );
+    let err = usage(odd);
+    assert_eq!(err, "invalid --subcell-depth \"\u{fffd}\": not UTF-8");
+    assert!(!err.contains("\\udc"), "{err}");
+
     let mut unknown = line(&[]);
     unknown.push(OsString::from_vec(b"--\xff".to_vec()));
-    assert_eq!(usage(unknown), "unrecognized arguments: --\\udcff");
+    let err = usage(unknown);
+    assert_eq!(err, "unexpected option \"--\u{fffd}\"");
+    assert!(!err.contains("\\udc"), "{err}");
+
+    let mut unknown_short = line(&[]);
+    unknown_short.push(OsString::from_vec(b"-\xff".to_vec()));
+    let err = usage(unknown_short);
+    assert_eq!(err, "unexpected option \"-\u{fffd}\"");
+    assert!(!err.contains("\\udc"), "{err}");
+
     let mut step = line(&[]);
     step[0] = OsString::from_vec(b"dr\xe2aw".to_vec());
+    let err = usage(step);
     assert_eq!(
-        usage(step),
-        "argument step: invalid choice: 'dr\\udce2aw' (choose from declarations, expand, draw)"
+        err,
+        "unknown step \"dr\u{fffd}aw\": expected declarations, expand, draw"
     );
+    assert!(!err.contains("\\udc"), "{err}");
+
+    let mut extra = line(&[]);
+    extra.push(OsString::from_vec(b"ex\xfftra".to_vec()));
+    let err = usage(extra);
+    assert_eq!(err, "unexpected argument \"ex\u{fffd}tra\"");
+    assert!(!err.contains("\\udc"), "{err}");
 }
 
 #[test]
-fn a_refusals_words_are_printed_as_the_python_printed_them() {
-    let refused = Refused::Usage("unrecognized arguments: x".to_string());
+fn refusal_formatting_and_exit_statuses() {
+    let refused = Refused::Usage("unexpected option \"--x\"".to_string());
     assert_eq!(
         refused.words(),
-        format!("{USAGE}stick_layout: error: unrecognized arguments: x\n")
+        format!("{USAGE}stick_layout: error: unexpected option \"--x\"\n")
     );
     assert_eq!(refused.status(), 2);
+    assert_eq!(Refused::Step("wrong".to_string()).status(), 2);
     assert_eq!(Refused::Exit("give".to_string()).words(), "give\n");
     assert_eq!(Refused::Exit("give".to_string()).status(), 1);
 }
 
 #[test]
-fn a_programs_own_flags_are_taken_whole_alone() {
-    // Given whole, a program's own flag is its; abbreviated, or of no
-    // program's, it is unrecognized, as no abbreviation matched it.
+fn a_programs_own_flags_are_taken_whole_with_equals() {
     let own = ["--read", "--placed"];
     assert_eq!(
         parse(&line(&["--read=r"]), &own)
@@ -305,15 +341,24 @@ fn a_programs_own_flags_are_taken_whole_alone() {
         Some(OsStr::new("r"))
     );
     assert_eq!(
-        parse(&line(&["--placed", "p"]), &own)
+        parse(&line(&["--placed=p"]), &own)
             .expect("parsed")
             .get("--placed"),
         Some(OsStr::new("p"))
     );
-    for (given, own) in [("--place=p", &own[..]), ("--read=r", &[][..])] {
+    assert_eq!(
+        parse(&line(&["--placed", "p"]), &own).err(),
+        Some(Refused::Usage(
+            "--placed requires --placed=<value>".to_string()
+        ))
+    );
+    for (given, own, expected) in [
+        ("--place=p", &own[..], "unexpected option \"--place\""),
+        ("--read=r", &[][..], "unexpected option \"--read\""),
+    ] {
         assert_eq!(
             parse(&line(&[given]), own).err(),
-            Some(Refused::Usage(format!("unrecognized arguments: {given}"))),
+            Some(Refused::Usage(expected.to_string())),
             "{given}"
         );
     }
@@ -324,7 +369,7 @@ fn the_step_is_kept_and_named_where_a_flag_that_it_requires_is_missing() {
     let mut argv = line(&["--rows=r"]);
     argv[0] = "expand".into();
     let parsed = parse_(&argv).expect("parsed");
-    assert_eq!(parsed.step(), b"expand");
+    assert_eq!(parsed.step(), "expand");
     assert_eq!(
         parsed.required(&["--stick-expand", "--rows", "--output"]),
         Err(Refused::Exit(
@@ -332,19 +377,4 @@ fn the_step_is_kept_and_named_where_a_flag_that_it_requires_is_missing() {
         ))
     );
     assert_eq!(parsed.required(&["--rows"]), Ok(vec![OsStr::new("r")]));
-}
-
-#[test]
-fn a_depth_past_the_limit_of_an_ints_digits_is_refused() {
-    // Python's int() under PYTHONINTMAXSTRDIGITS=640 refuses 641 digits,
-    // which argparse says (Sol's review of !1455).
-    let depth = format!("--subcell-depth={}", "1".repeat(641));
-    assert_eq!(
-        parse_within(&line(&[depth.as_str()]), &[], 640).err(),
-        Some(Refused::Usage(format!(
-            "argument --subcell-depth: invalid int value: '{}'",
-            "1".repeat(641)
-        )))
-    );
-    assert!(parse_within(&line(&[depth.as_str()]), &[], 0).is_ok());
 }
