@@ -96,6 +96,7 @@ rust_library(
         "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff/command",
+        "//third_party/cpython:shutil",
         "@crates//:buffa",
     ],
 )

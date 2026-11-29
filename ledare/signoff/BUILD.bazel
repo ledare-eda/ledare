@@ -859,24 +859,13 @@ pyo3_module(
 # the electromigration check's pool computed with them: the crate
 # `signoff_numpy` (numpy.rs), held to NumPy's bits by its Rust test and by
 # numpy_test.py against NumPy itself.
-rust_library(
-    name = "numpy_rust",
-    srcs = [
-        "numpy.rs",
-        "numpy_tests.rs",
-    ],
-    crate_name = "signoff_numpy",
-    crate_root = "numpy.rs",
-    visibility = ["//ledare/signoff:__subpackages__"],
-)
-
 rust_test(
     name = "numpy_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":numpy_rust",
+    crate = "//third_party/numpy:signoff_numpy",
 )
 
 # The crate's operations for numpy_test.py, which holds them to NumPy's.
@@ -886,7 +875,7 @@ pyo3_module(
     srcs = ["numpy_extension.rs"],
     module = "_numpy",
     visibility = ["//visibility:private"],
-    deps = [":numpy_rust"],
+    deps = ["//third_party/numpy:signoff_numpy"],
 )
 
 py_test(
@@ -908,7 +897,7 @@ rust_library(
     crate_name = "signoff_holding",
     crate_root = "holding.rs",
     visibility = ["//ledare/signoff:__subpackages__"],
-    deps = [":numpy_rust"],
+    deps = ["//third_party/numpy:signoff_numpy"],
 )
 
 rust_test(
@@ -1022,18 +1011,11 @@ rust_library(
 # CPython's `list.sort`, by a `<` that the caller gives (python_sort.rs),
 # which a judge's crate and a check's program both read, a crate of its own,
 # so that neither carries the other.
-rust_library(
-    name = "python_sort_rust",
-    srcs = ["python_sort.rs"],
-    crate_name = "python_sort",
-    crate_root = "python_sort.rs",
-)
-
 rust_test(
     name = "python_sort_rust_test",
     size = "small",
     args = ["--test-threads=1"],
-    crate = ":python_sort_rust",
+    crate = "//third_party/cpython:python_sort",
 )
 
 # Python's arithmetic of ints that the checks' crates do with i128s, its

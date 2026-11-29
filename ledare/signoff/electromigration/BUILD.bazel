@@ -68,7 +68,6 @@ rust_library(
     ],
     deps = [
         ":electromigration_report_rust_proto",
-        "//ledare:portable_hypot_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:passive_shapes_rust",
@@ -77,8 +76,11 @@ rust_library(
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
-        "//ledare/signoff:numpy_rust",
         "//ledare/signoff/sparse",
+        "//third_party/cpython:math",
+        "//third_party/cpython:portable_hypot",
+        "//third_party/numpy:signoff_numpy",
+        "//third_party/numpy:size",
         "@crates//:buffa",
         "@crates//:num-bigint",
     ],
@@ -328,7 +330,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
-        "//ledare/signoff:numpy_rust",
+        "//third_party/numpy:signoff_numpy",
     ],
 )
 

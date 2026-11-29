@@ -1,31 +1,16 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
-# The helpers that reproduce Python's hashes and the registry of the mirrored
-# value types' methods (proposals/done/layout_in_rust.md, "The directory
-# structure"): crates that a crate at any level of the layout may link, and
-# that judge nothing, emptied as Python goes. The formats, floats and portable
-# hypot that Ledare's other packages read too are //ledare's (python_format,
-# python_float, portable_hypot).
 package(default_visibility = ["//ledare:users"])
 
 # Python's hashes of ints, bools and tuples, by which `_core`'s value types
 # hash as their dataclasses did: the crate `python_hash`.
-rust_library(
-    name = "python_hash_rust",
-    srcs = [
-        "python_hash.rs",
-        "python_hash_tests.rs",
-    ],
-    crate_name = "python_hash",
-)
-
 rust_test(
     name = "python_hash_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":python_hash_rust",
+    crate = "//third_party/cpython:python_hash",
 )
 
 # The registry of the Rust copies of Python's value types' methods, the

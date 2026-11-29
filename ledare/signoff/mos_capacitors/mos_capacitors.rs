@@ -46,11 +46,6 @@
 //! (`signoff_items::Placements`) and its name there, so that the walk, with a
 //! stack of its own, copies no path; a capacitor's item is made of its
 //! placement's path alone.
-//!
-//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
-//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
-//! Rights Reserved; under the PSF License Agreement, as
-//! third_party/licenses/README.md says.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -304,31 +299,8 @@ fn area_nm2(m: &Mosfet) -> f64 {
     }
 }
 
-/// Python's `sum` of `values`, floats, from its start, the int 0, since
-/// 3.12: the first added to 0, then each of the rest with Neumaier's
-/// compensation, added at the end where it is finite and not 0 (CPython's
-/// `builtin_sum_impl`), as the spec's `expectations::statistics::
-/// builtin_sum` adds them, which this crate doesn't link, so that an edit of
-/// the expectation core reruns no sign-off report.
 fn builtin_sum(values: &[f64]) -> f64 {
-    let Some((first, rest)) = values.split_first() else {
-        return 0.0;
-    };
-    let mut total = 0.0 + first;
-    let mut compensation = 0.0;
-    for &value in rest {
-        let next = total + value;
-        if total.abs() >= value.abs() {
-            compensation += (total - next) + value;
-        } else {
-            compensation += (value - next) + total;
-        }
-        total = next;
-    }
-    if compensation != 0.0 && compensation.is_finite() {
-        total += compensation;
-    }
-    total
+    cpython_math::builtin_sum(values.iter().copied()).unwrap_or(0.0)
 }
 
 #[cfg(test)]

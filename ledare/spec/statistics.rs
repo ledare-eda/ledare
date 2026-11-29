@@ -8,16 +8,9 @@
 //! Python's `math.sqrt` and numpy's take, and scipy's quantiles, which the
 //! crate holds (`quantiles`). And Python's own `sum` of floats, which a
 //! spec's `sum(...)` adds by (`builtin_sum`).
-//!
-//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
-//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
-//! Rights Reserved; under the PSF License Agreement, as
-//! third_party/licenses/README.md says. `pairwise` is derived from NumPy
-//! 1.26.4's numpy/core/src/umath/loops_utils.h.src (`pairwise_sum`, of
-//! doubles), Copyright (c) 2005-2023, NumPy Developers; under NumPy's
-//! BSD-3-Clause licence, as third_party/licenses/README.md says.
 
 use expectations_rust_proto::ledare::Statistic;
+use numpy_statistics::pairwise;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::estimates::{Estimate, Refusal};
@@ -30,10 +23,6 @@ use crate::quantiles::{self, CONFIDENCE, MOST_SAMPLES};
 /// nothing in Ledare sets one.
 const BUFFER: usize = 8192;
 
-/// The values that numpy's pairwise sum adds in one block, with eight
-/// accumulators, rather than halving them (its `PW_BLOCKSIZE`).
-const BLOCK: usize = 128;
-
 /// numpy's sum of `values`, as `np.sum`, `np.mean` and `np.std` of a
 /// contiguous array of doubles add them: from 0, the identity of its add,
 /// each buffer of `BUFFER` values in turn, each summed pairwise (`pairwise`).
@@ -43,59 +32,9 @@ pub fn sum(values: &[f64]) -> f64 {
         .fold(0.0, |total, buffer| total + pairwise(buffer))
 }
 
-/// Python's sum of `values`, floats, as its builtin `sum` adds them from
-/// its start, the int 0, since 3.12: the first added to 0, then each of the
-/// rest with Neumaier's compensation, which it adds at the end where it is
-/// finite and not 0 (CPython's `builtin_sum_impl`), so that a spec's
-/// `sum(...)` adds a comprehension's figures as a Python spec's `sum` did.
-/// 0 of none.
+/// CPython's compensated sum, with zero for an empty slice.
 pub fn builtin_sum(values: &[f64]) -> f64 {
-    let Some((first, rest)) = values.split_first() else {
-        return 0.0;
-    };
-    let mut total = 0.0 + first;
-    let mut compensation = 0.0;
-    for &value in rest {
-        let next = total + value;
-        if total.abs() >= value.abs() {
-            compensation += (total - next) + value;
-        } else {
-            compensation += (value - next) + total;
-        }
-        total = next;
-    }
-    if compensation != 0.0 && compensation.is_finite() {
-        total += compensation;
-    }
-    total
-}
-
-/// numpy's pairwise sum of `values` (its `pairwise_sum` of doubles): fewer
-/// than eight in order; up to `BLOCK` in eight accumulators, each of every
-/// eighth value, added as a tree, then the rest in order; more split in two
-/// at half, rounded down to a multiple of eight, each summed so.
-fn pairwise(values: &[f64]) -> f64 {
-    let n = values.len();
-    if n < 8 {
-        return values.iter().fold(-0.0, |total, value| total + value);
-    }
-    if n <= BLOCK {
-        let mut r = [0.0; 8];
-        r.copy_from_slice(&values[..8]);
-        let whole = n - n % 8;
-        for eight in values[8..whole].chunks_exact(8) {
-            for (accumulator, value) in r.iter_mut().zip(eight) {
-                *accumulator += value;
-            }
-        }
-        let tree = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        return values[whole..]
-            .iter()
-            .fold(tree, |total, value| total + value);
-    }
-    let half = n / 2;
-    let half = half - half % 8;
-    pairwise(&values[..half]) + pairwise(&values[half..])
+    cpython_math::builtin_sum(values.iter().copied()).unwrap_or(0.0)
 }
 
 /// The standard deviation of `values`, of which it takes at least two, with

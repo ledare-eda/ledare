@@ -283,8 +283,8 @@ intervening rows (the crate `intervening_rows`), of the cell's flat shapes and
 the descriptor's figures, which the Python reads from its message as it did, its
 regions, boundaries, separations and words the Python's to the bit: a boundary's
 midpoints Python's floats, compared with ints exactly, a separation the portable
-`hypot` (`//ledare:portable_hypot_rust`, CPython 3.12's algorithm kept for
-cross-platform bit-exactness across Linux and macOS, which sign-off and the
+`hypot` (`//third_party/cpython:portable_hypot`, CPython 3.12's algorithm kept
+for cross-platform bit-exactness across Linux and macOS, which sign-off and the
 gradients share), and `named`, the caller's callable, asked of each channel that
 a problem names, when the Python asked it, and held to give exactly a str. Then
 the subcells' flatten, its parts of plain data in the crate `flatten` of the

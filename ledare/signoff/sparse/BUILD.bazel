@@ -20,7 +20,10 @@ rust_library(
         "lu.rs",
         "tests.rs",
     ],
-    deps = ["@sparse_crates//:faer"],
+    deps = [
+        "//third_party/superlu:column_order",
+        "@sparse_crates//:faer",
+    ],
 )
 
 # Known resistances of a chain and a ladder of 20,000 rungs, random

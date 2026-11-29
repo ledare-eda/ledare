@@ -223,7 +223,7 @@ fn lines_wrap_as_textwrap_wraps_them() {
     let lines: Vec<&str> = filled.lines().collect();
     assert_eq!(lines[0].len(), 76);
     assert!(lines[0].starts_with("  word") && lines[1].starts_with("    word"));
-    assert!(lines.iter().all(|l| l.chars().count() <= WIDTH));
+    assert!(lines.iter().all(|l| l.chars().count() <= 79));
     // A word longer than a line is broken where the line ends.
     let long = "x".repeat(100);
     assert_eq!(

@@ -22,7 +22,7 @@ Five helpers, each named for what it reproduces:
 | Helper | Where | What it reproduces |
 | -- | -- | -- |
 | The mirrored value types' check | ledare/layout/compat/mirrored.rs, `mirrored!` in core_extension.rs and rows/placement_extension.rs, mirrored_test.py and `core_extension_rust_sources` | that each Rust copy of a Python value type's method answers as the Python does |
-| `python_hash` | ledare/layout/compat/python_hash.rs: `MODULUS`, `int`, `bool`, `tuple` | CPython's hashes, for `_core`'s value types' `__hash__` |
+| `python_hash` | third_party/cpython/python_hash.rs: `MODULUS`, `int`, `bool`, `tuple` | CPython's hashes, for `_core`'s value types' `__hash__` |
 | `python_format`'s float repr and printable table | ledare/python_format_float.rs (`float_repr`), ledare/python_printable.rs (for `repr` of a str) | `repr(float)` and `repr(str)`, as the words that Ledare writes |
 | `python_float` | ledare/python_float.rs | `float(text)`: its spaces, underscores, `inf`/`nan` words and refusal |
 | `python_str`'s layout side | the `surrogatepass` strings of core_extension.rs, draw/placed.proto, draw/finish_order.rs and subcells/flatten.rs | a Python str as `encode("utf-8", "surrogatepass")` writes it, lone surrogates and all |

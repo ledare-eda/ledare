@@ -83,21 +83,20 @@ protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams).
 
-**Code that translates another project's code keeps its notice.** A port of
-another project's code, as of CPython's or NumPy's so that Ledare's figures and
-words are the Python's, names its upstream file, copyright and licence in a
-notice at its head, with what the licence asks a copy to carry, and has a row in
-[third_party/licenses/README.md](../third_party/licenses/README.md), which holds
-each licence's text once and says what each translation changed. The notice sits
-at the source, as the licences ask of a copy of the code, and stays with it
-wherever it moves; the text sits once, rather than in every file. An inventory
-alone was rejected: a file copied or moved out of the repository would lose its
-notice. Code that gives another's results by its own method lists itself there
-too, as no translation. Ledare translates no GPL-licensed code, as a translation
-would put every binary that Ledare distributes under the GPL: the corner check,
-held to the answers of KLayout, which is GPL-licensed, is written from its
-geometry ([details](decisions/layout_library.md#the-layout-library), "The corner
-check is the decks' checks' geometry in exact integer arithmetic, ...").
+**Code that translates another project's code keeps its notice.** Rust ports
+live in their upstream project's package under `third_party`, with Ledare's
+callers in their own packages depending directly on the port's targets. Each
+Rust port names its upstream source and copyright, carries an SPDX identifier in
+its source header, and attaches the licence text through Bazel package metadata.
+[The inventory](../third_party/licenses/README.md) links the licence text and
+describes what each translation changed. An inventory alone was rejected: a file
+copied or moved out of the repository would lose its notice. Code that gives
+another's results by its own method lists itself there too, as no translation.
+Ledare translates no GPL-licensed code, as a translation would put every binary
+that Ledare distributes under the GPL: the corner check, held to the answers of
+KLayout, which is GPL-licensed, is written from its geometry
+([details](decisions/layout_library.md#the-layout-library), "The corner check is
+the decks' checks' geometry in exact integer arithmetic, ...").
 
 **C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
 clang-format formats and its clang-tidy checks in `--config=lint`; errors are

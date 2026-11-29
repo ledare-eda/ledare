@@ -1,0 +1,11 @@
+exports_files(
+    [
+        "CPython-LICENSE.txt",
+        "MT19937-LICENSE.txt",
+        "NumPy-LICENSE.txt",
+        "SuperLU-License.txt",
+        "SuperLU-Xerox-License.txt",
+        "gdstk-LICENSE.txt",
+    ],
+    visibility = ["//third_party:__subpackages__"],
+)

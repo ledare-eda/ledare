@@ -147,27 +147,6 @@ fn an_angle_is_turned_into_radians_and_back() {
     }
 }
 
-#[test]
-fn a_vector_is_along_an_axis_as_gdstk_judged_it() {
-    let x = (1.0, 0.0);
-    let along_x = |vector: (f64, f64)| {
-        let (unit, length) = normalized(vector);
-        along(unit, length, x)
-    };
-    // Within 1e-12 of ±1 as floats near 1 fall, which isn't the exact
-    // bound: 10 nm off over 7,070,640 nm is along, over 7,070,000 isn't.
-    let um = |nm: f64| nm * (1e-9 / UNIT) / 7.0;
-    assert!(along_x((um(7_070_640.0), um(10.0))));
-    assert!(!along_x((um(7_070_000.0), um(10.0))));
-    // Either way along it, and a vector of no length along every axis.
-    assert!(along_x((-30.0, 0.0)));
-    assert!(along_x((0.0, 0.0)));
-    assert!(!along_x((30.0, 30.0)));
-    let diagonal = (0.5_f64.sqrt(), 0.5_f64.sqrt());
-    let (unit, length) = normalized((30.0, 30.0));
-    assert!(along(unit, length, diagonal));
-}
-
 fn aref(
     columns: i16,
     rows: i16,

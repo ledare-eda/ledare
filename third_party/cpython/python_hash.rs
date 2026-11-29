@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: PSF-2.0
+// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+
 //! Python's hashes of ints, bools and tuples, as CPython computes them on a
 //! 64-bit platform (Objects/longobject.c's `long_hash`, Objects/
 //! tupleobject.c's `tuplehash`, the same since 3.8): for `_core`'s value

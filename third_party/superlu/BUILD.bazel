@@ -1,0 +1,41 @@
+load("@rules_license//rules:license.bzl", "license")
+load("@rules_license//rules:license_kind.bzl", "license_kind")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+package(
+    default_package_metadata = [
+        ":license",
+        ":xerox_license",
+    ],
+    default_visibility = ["//ledare/signoff/sparse:__pkg__"],
+)
+
+license(
+    name = "license",
+    package_name = "SuperLU",
+    copyright_notice = "Copyright (c) 2003, The Regents of the University of California, through Lawrence Berkeley National Laboratory.",
+    license_kinds = ["@rules_license//licenses/spdx:BSD-3-Clause"],
+    license_text = "//third_party/licenses:SuperLU-License.txt",
+    package_url = "https://github.com/scipy/scipy/blob/v1.16.1/scipy/sparse/linalg/_dsolve/SuperLU/SRC/sp_coletree.c",
+)
+
+license_kind(
+    name = "LicenseRef-SuperLU-Xerox",
+    canonical_text = "//third_party/licenses:SuperLU-Xerox-License.txt",
+    conditions = [],
+    long_name = "Xerox notice for SuperLU's sp_coletree.c",
+)
+
+license(
+    name = "xerox_license",
+    package_name = "SuperLU",
+    copyright_notice = "Copyright (c) 1994 by Xerox Corporation. All rights reserved.",
+    license_kinds = [":LicenseRef-SuperLU-Xerox"],
+    license_text = "//third_party/licenses:SuperLU-Xerox-License.txt",
+)
+
+rust_library(
+    name = "column_order",
+    srcs = ["column_order.rs"],
+    crate_name = "superlu_order",
+)

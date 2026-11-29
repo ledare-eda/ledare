@@ -313,15 +313,7 @@ py_test(
 
 # A portable, platform-independent vector norm (`portable_hypot.rs`), using
 # CPython 3.12's `math.hypot` / `vector_norm` algorithm so Linux and macOS
-# compute identical IEEE-754 bits regardless of host libm. At the root, below
-# every directory, so layout, sign-off and spec crates share it without upward
-# dependencies.
-rust_library(
-    name = "portable_hypot_rust",
-    srcs = ["portable_hypot.rs"],
-    crate_name = "portable_hypot",
-)
-
+# compute identical IEEE-754 bits regardless of host libm.
 rust_test(
     name = "portable_hypot_rust_test",
     size = "small",
@@ -329,7 +321,8 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = ["testdata/hypot_cpython.txt"],
-    crate = ":portable_hypot_rust",
+    crate = "//third_party/cpython:portable_hypot",
+    rustc_env = {"HYPOT_CPYTHON": "$(execpath testdata/hypot_cpython.txt)"},
 )
 
 # Writes testdata/hypot_cpython.txt again, as its docstring says how.
@@ -346,6 +339,10 @@ rust_library(
     name = "os_error_rust",
     srcs = ["os_error.rs"],
     crate_name = "os_error",
+    visibility = [
+        "//ledare:users",
+        "//third_party/cpython:__pkg__",
+    ],
     deps = ["@crates//:libc"],
 )
 
@@ -372,11 +369,11 @@ no_target_test(
     ],
     programs = [
         ":os_error_rust",
-        ":portable_hypot_rust",
+        "//third_party/cpython:portable_hypot",
         ":python_float_rust",
         ":python_format_rust",
     ],
-    why = "os_error, portable_hypot and Python's formats and float stand at //ledare, below every directory that reads them (proposals/done/layout_in_rust.md, \"Where today's files go\")",
+    why = "os_error, portable_hypot and Python's formats and float are low-level helpers shared by layout, sign-off and specs.",
 )
 
 # Python's `float` of a str for ASCII digits, the crate `python_float`

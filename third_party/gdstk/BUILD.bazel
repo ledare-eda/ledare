@@ -1,0 +1,29 @@
+load("@rules_license//rules:license.bzl", "license")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(
+    default_package_metadata = [":license"],
+    default_visibility = ["//ledare/layout/model:__pkg__"],
+)
+
+license(
+    name = "license",
+    package_name = "gdstk",
+    copyright_notice = "Copyright 2020 Lucas Heitzmann Gabrielli.",
+    license_kinds = ["@rules_license//licenses/spdx:BSL-1.0"],
+    license_text = "//third_party/licenses:gdstk-LICENSE.txt",
+    package_url = "https://github.com/heitzmann/gdstk/tree/v0.9.62",
+    package_version = "0.9.62",
+)
+
+rust_library(
+    name = "repetition",
+    srcs = ["repetition.rs"],
+    crate_name = "gdstk_repetition",
+)
+
+rust_test(
+    name = "repetition_test",
+    size = "small",
+    crate = ":repetition",
+)
