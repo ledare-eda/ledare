@@ -221,9 +221,9 @@ rather than 0.67, its column crossing the well tap's rail, and the buffer's
 `mid` 1.51 fF to `vdd` rather than 1.24. gf180mcuD's 20 µm holds its PMOS
 without it, 7.98 µm, 0.40 of 20 µm, so there it doesn't: there the well tap
 would cost the stage and the buffer 8.9 % of their area, 1.21 µm of height
-(decisions/blocks.md, "Where one picture draws a block on both PDKs, its tap
-rows go on both, ..."). The sign-off tests hold `inverter_x3`'s sky130A cell and
-the buffer's to the 6 µm that the descriptor gives.
+(decisions/blocks.md, "Where one construction draws a block on both PDKs, its
+tap rows go on both, ..."). The sign-off tests hold `inverter_x3`'s sky130A cell
+and the buffer's to the 6 µm that the descriptor gives.
 
 This stage's delay limit is a quarter over what it takes alone, from a 20 ps
 input edge, at the buffer's load (`requirements/inverter_x3/`); the first's is

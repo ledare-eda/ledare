@@ -2619,10 +2619,10 @@ one meant to draw something else shows which layouts it changes:
   twice the length (`layout_golden_test`'s `changes`; see
   `ledare/layout/block_golden.py`). They are Ledare's tests: what a change to
   Ledare draws at other sizes, and how far a diagram draws beyond its block's
-  ([decisions/layout_library.md](decisions/layout_library.md), "The picture
-  layouts' size variants are Ledare's tests, of three changes").
-  `bazel test //ledare/...` doesn't run them: after a change to Ledare, run
-  `bazel test //framework_tests/...` too.
+  ([decisions/layout_library.md](decisions/layout_library.md), "The
+  stick-diagram and procedural layouts' size variants are Ledare's tests, of
+  three changes"). `bazel test //ledare/...` doesn't run them: after a change to
+  Ledare, run `bazel test //framework_tests/...` too.
 
 The layout package's tests' layouts aren't pinned: those of
 `rows_check_test.py`, `hierarchy_test.py` and `check_test.py`, and the

@@ -1324,9 +1324,9 @@ measure before step 5a). A well tap between the tail and the pair (`well_tail`),
 its rail landing on `vdd`'s straps D and V, holds it (5b-2, !293). gf180mcuD's
 tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it, and its picture is
 its own, so it has none ([decisions/blocks.md](../../docs/decisions/blocks.md),
-"Where one picture draws a block on both PDKs, its tap rows go on both, ...").
-The sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6
-µm.
+"Where one construction draws a block on both PDKs, its tap rows go on both,
+..."). The sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell
+to 6 µm.
 
 - **The tap distance** of each sky130A row, its furthest point's, by the shared
   tap geometry (ledare/layout/rows/taps/taps.py):

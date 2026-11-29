@@ -552,23 +552,23 @@ What the diagram draws:
   the axis to the lower row's middle source. `vdd`'s two columns join the well
   taps' rails at the load's ends, and `vss`'s the substrate taps' rails, beside
   the pair's ends.
-- Every port's pin is a piece of the routing, as the base OTA's are ("The OTA's
-  pins are where its picture exports them, for now" in
-  [decisions/blocks.md](../../docs/decisions/blocks.md)): `out`'s on its column
-  between the load and the pair, the inputs' on their outer columns beside the
-  pair's upper row, `inp`'s left of the axis and `inn`'s right of it, as in the
-  base OTA, `ibias`'s on the diode's `m1` strap, and the supplies' on their
-  rails, `vdd`'s the well tap's above the load and `vss`'s the substrate tap's
-  below the bias, each its own mirror image about the axis. On the load's first
-  strap, on M3's side, `vdd`'s pin gave M3's sources a lower resistance to each
-  other on `vdd` than M4's, their mirror images', 76.6 against 79.3 ohms once
-  the extraction took the metals' width bias (SR.X), past the symmetry test's
-  2.59; with the pin taken off, the two are equal. On the rail, M3's and M4's
-  agree within 0.0003 ohms (limit 2.74). `vss`'s pin, on the bias's first strap,
-  stood on one side too, which no check showed, as M5/M6's preset compares no
-  drops. The symmetry holds for the interface that the cell declares, each
-  supply's rail its pin, joined as one ideal connection, not for a supply joined
-  at one point of the rail.
+- Every port's pin is a piece of the routing, as the base OTA's are ("The OTA
+  keeps its signal pins on the same routes, for now, and exports its supplies on
+  their rails" in [decisions/blocks.md](../../docs/decisions/blocks.md)):
+  `out`'s on its column between the load and the pair, the inputs' on their
+  outer columns beside the pair's upper row, `inp`'s left of the axis and
+  `inn`'s right of it, as in the base OTA, `ibias`'s on the diode's `m1` strap,
+  and the supplies' on their rails, `vdd`'s the well tap's above the load and
+  `vss`'s the substrate tap's below the bias, each its own mirror image about
+  the axis. On the load's first strap, on M3's side, `vdd`'s pin gave M3's
+  sources a lower resistance to each other on `vdd` than M4's, their mirror
+  images', 76.6 against 79.3 ohms once the extraction took the metals' width
+  bias (SR.X), past the symmetry test's 2.59; with the pin taken off, the two
+  are equal. On the rail, M3's and M4's agree within 0.0003 ohms (limit 2.74).
+  `vss`'s pin, on the bias's first strap, stood on one side too, which no check
+  showed, as M5/M6's preset compares no drops. The symmetry holds for the
+  interface that the cell declares, each supply's rail its pin, joined as one
+  ideal connection, not for a supply joined at one point of the rail.
 - Nothing but the quads' own nets' metal crosses them, which the diagram states
   (`clear(load1, load2)`, `clear(pair1, pair2)`, each with the tap row between
   its rows), the front end checks in the diagram and `finish` in the drawn cell.

@@ -86,8 +86,8 @@ regions, alternately source and drain, with the source at both ends when there
 is an even number of gates. A test checks the descriptors' lengths against the
 rows', and a layout test extracts transistors of several sizes and checks that
 every net gets the same area and perimeter as in the netlist. A device that
-shares diffusion with its neighbours in a row, or that a picture splits, gets
-the junctions of a device alone in a row. *Rejected:* the formulas of xschem's
+shares diffusion with its neighbours in a row, or that a layout splits, gets the
+junctions of a device alone in a row. *Rejected:* the formulas of xschem's
 symbols, which assume one diffusion length; multipliers as separate rows, each
 with two ends, as glayout drew them (a transistor of one finger and two
 multipliers then had more than twice the drain area in its netlist that it has

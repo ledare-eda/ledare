@@ -73,8 +73,8 @@ a row of resistors, joined by a choice of the PDK's, a chain of any length.
 the double tail's pictures were drawn from, whose routes depend on the sizes.
 Each is a block of its own over another block's schematic, spec and parameters'
 message (`schematic = "double_tail.schi"`, with the double tail's code without
-its layout's in its `deps`), as a procedural layout beside a block's pictures or
-diagram is, a block's layout being one kind
+its layout's in its `deps`), as a procedural layout beside a block's diagram is,
+a block's layout being one kind
 ([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
 double tail's procedural layout is a block of its own, ...").
 

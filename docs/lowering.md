@@ -5,12 +5,12 @@ geometry already placed, by the PDK's rules, and proves its modelled clearances:
 it never chooses a detour, a layer or a topology
 ([decisions/routing.md, Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals)).
 Its clients write the IR: a stick diagram's expansion
-([stick_format.md](stick_format.md)), a procedural layout's script
-([procedural_layouts.md](procedural_layouts.md)) and a routing picture's
-expansion. Each client's guide says how it writes it; this guide says what the
-lowering does with it, for every client. The IR is the routing graph
-(`ledare/layout/routing/graph.proto`, graph.py in Python) and the layout's
-statements (`ledare/layout/statements.proto`, statements.py).
+([stick_format.md](stick_format.md)) and a procedural layout's script
+([procedural_layouts.md](procedural_layouts.md)). Each client's guide says how
+it writes it; this guide says what the lowering does with it, for every client.
+The IR is the routing graph (`ledare/layout/routing/graph.proto`, graph.py in
+Python) and the layout's statements (`ledare/layout/statements.proto`,
+statements.py).
 
 The rows are placed first, by the rows' placement
 ([layout.md, Rows](layout.md#rows)): native rows of transistors, of resistors
@@ -65,10 +65,9 @@ the lowering's reports give; names bind to placed geometry at the lowering
 boundary. The lowering refuses a node, a segment or an object named
 `existing geometry`, its own name for the shapes drawn before the routing that
 no object holds. Each client names its things as its guide says: a diagram's
-expansion after the diagram's names ([stick_format.md](stick_format.md)), a
+expansion after the diagram's names ([stick_format.md](stick_format.md)) and a
 script by the name that each word takes first
-([procedural_layouts.md](procedural_layouts.md#the-routing)) and a picture after
-its own names for its columns and lines.
+([procedural_layouts.md](procedural_layouts.md#the-routing)).
 
 A segment is one directed straight wire on a selected layer. A junction is a
 named point on one layer. A via explicitly chooses its bottom and top layers,
@@ -119,7 +118,7 @@ least. On such a PDK the lowering draws two nets' shapes at Ledare's relaxed
 space too, in its orders and its proof; `least_spaces(...)` lets the pairs it
 covers stand at the least. A PDK without G13's descriptor figure draws its old
 widths. A segment marked `continues` continues a rail, whose pin its start is,
-beyond the rail's end and along it, as a picture takes a rail on to the cell's
+beyond the rail's end and along it, as a diagram takes a rail on to the cell's
 edge: a tap row's rail, left or right, or a row of cells' rail pin, a cell's pin
 that spans its cell edge to edge, which lies across as a tap row's rail does,
 or, where its contact says so (`upright`), as the placement sets it after a
@@ -513,21 +512,20 @@ Failed modeled structure/separation checks emit no routing shapes.
 A correspondence (graph.py's `Correspondence`) relates a construction to its
 image under `mirror_x`, `mirror_y` or `half_turn`, with an explicit native
 attachment map and an explicit physical frame, the centre of two pins (`about`):
-a script's `image`, a picture's symmetry statements and a diagram's images write
-one. Reflection about x reverses the x coordinate and preserves y; reflection
-about y does the converse. Its `free` axes, of those that the transform
-reflects, are those on which the pairs reflect about a centre where they stand,
-the same for all of them, rather than about `about`'s pins, for a construction
-that no two pins are centred on across x. An axis that the transform keeps is
-refused. These are construction constraints, not declarations of electrical
-matching. Only the related things are reflected; the rest of the circuit can
-remain asymmetric.
+a script's `image` and a diagram's images write one. Reflection about x reverses
+the x coordinate and preserves y; reflection about y does the converse. Its
+`free` axes, of those that the transform reflects, are those on which the pairs
+reflect about a centre where they stand, the same for all of them, rather than
+about `about`'s pins, for a construction that no two pins are centred on across
+x. An axis that the transform keeps is refused. These are construction
+constraints, not declarations of electrical matching. Only the related things
+are reflected; the rest of the circuit can remain asymmetric.
 
 ### When constraints contradict
 
 A `ConstraintError` from lowering lists constraints that can't all hold, each of
 them needed: without any one of them, the rest can. Lowering adds no shapes. The
-StrongARM's picture with one more reset finger on gf180mcuD gives:
+StrongARM's picture with one more reset finger on gf180mcuD gave:
 
 ```text
 contradictory geometry constraints: these 4 can't all hold, as they add up to 0 >= 0.19 um:
@@ -542,13 +540,13 @@ coordinates, in um, where `p.x` and `p.y` are point `p`'s and the origin is 0.
 The reasons are a terminal's window (`pin window lower x`), a wire's alignment
 or positive length, a run's minimum area, a via at its point, an order between
 two adjacent items (`order <name>: a left of b`, `below`, `above`, on its
-layers; a picture's orders are labelled `order.<a>.<b>`, its spacings and widths
-as their statements are written, `SpatialOrder.label`; where a spacing makes its
-distance, `…, 0.56 um apart on m2 by spacing clock_apart`), a correspondence's
-reflection or alignment, an access bound by native metal, a reaching end, or the
-cell's edge. An equality, such as an alignment, is one constraint. They name the
-graph's things as the client names them; from `draw`, each element of a picture
-also gets its line and column, as in the picture's other messages, a contact the
+layers; a client's label of its order, `SpatialOrder.label`, where it gives one;
+where a spacing makes its distance,
+`…, 0.56 um apart on m2 by spacing clock_apart`), a correspondence's reflection
+or alignment, an access bound by native metal, a reaching end, or the cell's
+edge. An equality, such as an alignment, is one constraint. They name the
+graph's things as the client names them; from `draw`, each element of a diagram
+also gets its line and column, as in the diagram's other messages, a contact the
 place of the first element that takes it, and a collector's escape the place of
 its collector. The lines read along the chain of coordinates that they relate,
 from a bound.
@@ -565,7 +563,7 @@ units, lists the box's bound among its lines, in its sum. It is found only where
 other constraints pin the points down: where two points an odd number of grid
 steps apart about a free centre aren't fixed, the metric solve's first solve
 runs out of time instead ("metric solve did not finish"). To resolve a conflict,
-change one of its constraints: an order (in a picture, where an element is
+change one of its constraints: an order (in a diagram, where an element is
 drawn), a path, a row gap or a size.
 
 Lowering finds a conflict at no cost where only differences contradict, as a
@@ -600,8 +598,8 @@ landing clear wherever the rows move. Of the gaps that hold, the rows' span is
 the least, then each row as low as it can be, from the bottom up. That is the
 least for the relations that this lowering states before its choices, every via
 at one cut's room, with, where frames stand side by side, the orders that the
-picture leaves one relation, which the lowering finds whatever the gaps; it
-holds none of the solve's choices, a via's second cut or an order's side, so the
+client leaves one relation, which the lowering finds whatever the gaps; it holds
+none of the solve's choices, a via's second cut or an order's side, so the
 layout may need more (decisions/routing.md, "A lowering that can't hold on
 native rows says what room between them it needs"). Where no gaps would let the
 constraints hold, such as a via ordered beyond its own row's bound, the error
@@ -1041,7 +1039,7 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
 | Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, with the cuts drawn before the routing too, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold (decisions/routing.md, "Where the lowering's cuts make a cluster ..."): two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
 | A larger pad's side of a shape that it comes near | the objective's, among the sides that the decide pass's discovery problem leaves, its tie broken after the gaps', which the decision carries and the draw pass holds, choosing none | In a procedural layout, `side(via, other, relation, layer = ..., shape = ...)` (IR `Sided`); Stick reports the chosen side: the via's pads on the layer and the item's shape, apart by the space that the choice keeps; of an object's, or the existing geometry's, several shapes drawn before the routing on the layer and the layers that the rules keep a space from it, `shape` names one by its place among them from 0, row by row (by the native rows that draw them, in the layout's order, frame by frame and each frame's from the top, and then those that no row draws) and within each by their rectangles' left edges, then their bottom and right edges, their layers and the request's order, an order that no offsets of the rows and the frames change (a row's own shapes move with it, a guard ring's pieces that the placement draws again for a row keep their left, bottom and right edges, and the ring's contacts, whose count changes, are on no layer that a via's pads keep a space from), and a routed item's shapes are held each (decisions/routing.md, "A pad's side is stated by `side`, ...") |
-| The order of two items that the graph leaves out, a picture's, a diagram's or a script's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `left_of(a, b, layers = [...])` and `above(a, b, layers = [...])` in Stick; `order(first, second, relation, layers = [...])` and `left_of`/`above` in a script; the graph's own orders |
+| The order of two items that the graph leaves out, a diagram's or a script's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `left_of(a, b, layers = [...])` and `above(a, b, layers = [...])` in Stick; `order(first, second, relation, layers = [...])` and `left_of`/`above` in a script; the graph's own orders |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(devices, coverage = ...)` and the keep-off, never stated as a value |
 | Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(devices, why = ...)`, the group's keep-off waived for this layout's routing, with its reason; a placed block's group by its members' paths, `"X1/M1"` |
 | Other keep-outs | none | `same_metal(devices, coverage = "none")`, `clear(row)` / `clear(first, last)` (in a script, `clear(first, last = ...)`), `shield(net, by = ...)`, `spacing(a, b, times = ...)` |
@@ -1049,37 +1047,37 @@ keeps every other choice as it was, while `single_cuts` naming part of a group,
 | Wire widths | the least | `width(nets, nm, layers = [...])` |
 | Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them |
 
-The orders that a graph leaves out, a picture's expansion, a diagram's or a
-script's, are completed in the solve by the IR's rule, of which neither states
-anything (decisions/routing.md, "Every layout completes its orders in the
-lowering's solve, ..."): where two objects need an order, the solve takes any
-relation that keeps them apart, either left of the other or either below the
-other, wherever the picture draws them, preferring none: where all else ties, by
-line first, by line the earlier of the two in the graph's order above the later
-first, left to right the earlier left of the later first, each choice held alike
-with its images under the graph's correspondences. An order names objects, so
-none keeps a shape drawn before the routing that no placed object holds from
-another: the proof lacks such a pair (`Unproven`). Such an order keeps apart the
-two objects' own shapes, a wire's but not its ends' pads, which the proof checks
-on their own; of a straight run of several wires, the run's, named along it by
-its wire that faces the other object. A block that means a relation that the
-graph leaves open, as where its specs need one, states it with `left_of` /
-`above` in a diagram or `order(first, second, relation, layers = [...])` in a
-script (the IR's `Ordered`), its relation `"left of"`, `"right of"`, `"below"`
-or `"above"`, on `layers` where it names them, as a graph's own order does,
-which the solve holds at that side among the orders that the graph leaves open,
-found as if it weren't stated, or on its own, on its layers, where the
-differences leave the pair none of the completion's relations, which keep the
-two apart on every layer that they share; the first request fails on it, naming
-it among the constraints that can't all hold, only where it can't hold. A larger
-pad's side of a shape that it comes near is `side`'s in a procedural layout (IR
-`Sided`; Stick has no `side` statement and reports the chosen side), as an order
-holds more than the pad and the shape (decisions/routing.md, "A pad's side is
-stated by `side`, ..."). The lowering reports the orders that the solve took,
-every stated one that it held among them, as `order` would state them, each open
-or forced and stated or not (`Drawn.choices` written for the block's own drawing
-by `--drawn`, and `--choices` for a Stick drawing, `OrderTaken`); one that pins
-an order that the solve took holds what that order holds.
+The orders that a graph leaves out, a diagram's or a script's, are completed in
+the solve by the IR's rule, of which neither states anything
+(decisions/routing.md, "Every layout completes its orders in the lowering's
+solve, ..."): where two objects need an order, the solve takes any relation that
+keeps them apart, either left of the other or either below the other, wherever
+the client draws them, preferring none: where all else ties, by line first, by
+line the earlier of the two in the graph's order above the later first, left to
+right the earlier left of the later first, each choice held alike with its
+images under the graph's correspondences. An order names objects, so none keeps
+a shape drawn before the routing that no placed object holds from another: the
+proof lacks such a pair (`Unproven`). Such an order keeps apart the two objects'
+own shapes, a wire's but not its ends' pads, which the proof checks on their
+own; of a straight run of several wires, the run's, named along it by its wire
+that faces the other object. A block that means a relation that the graph leaves
+open, as where its specs need one, states it with `left_of` / `above` in a
+diagram or `order(first, second, relation, layers = [...])` in a script (the
+IR's `Ordered`), its relation `"left of"`, `"right of"`, `"below"` or `"above"`,
+on `layers` where it names them, as a graph's own order does, which the solve
+holds at that side among the orders that the graph leaves open, found as if it
+weren't stated, or on its own, on its layers, where the differences leave the
+pair none of the completion's relations, which keep the two apart on every layer
+that they share; the first request fails on it, naming it among the constraints
+that can't all hold, only where it can't hold. A larger pad's side of a shape
+that it comes near is `side`'s in a procedural layout (IR `Sided`; Stick has no
+`side` statement and reports the chosen side), as an order holds more than the
+pad and the shape (decisions/routing.md, "A pad's side is stated by `side`,
+..."). The lowering reports the orders that the solve took, every stated one
+that it held among them, as `order` would state them, each open or forced and
+stated or not (`Drawn.choices` written for the block's own drawing by `--drawn`,
+and `--choices` for a Stick drawing, `OrderTaken`); one that pins an order that
+the solve took holds what that order holds.
 
 A drawing reports the value that it took of each room, order, pad's side and
 gap, keyed by the graph's and the rows' names (lowering.proto's `Choices`, on
@@ -1090,7 +1088,7 @@ gap, keyed by the graph's and the rows' names (lowering.proto's `Choices`, on
 subcells' reports, so that a client pins one by the statement of its kind.
 Stated back so, the report draws the same shapes (the drawing's lowering cases'
 `stated_tests.rs` and `stick_requests_tests.rs`, and the derived-gaps tests of
-the picture fixtures and of the blocks' layouts), each choice then reported as
+the Stick cases and of the blocks' layouts), each choice then reported as
 stated, or, a side, not reported, as a stated side leaves its pads no side to
 choose:
 
@@ -1163,16 +1161,15 @@ integer metric solve. Among its optima, it pulls in each edge that a boundary
 reaches as far as it goes, then breaks the remaining ties by minimising each
 variable in turn: the cell's edges and the reaching junctions' pulls first, then
 the coordinates in the graph's order, the order in which its client writes its
-things, which for a picture is kind by kind, each in reading order, and for a
-script the order of its calls, and then the rest by name; the binaries that
-place a coordinate break no tie, as the coordinates decide them. The decide
-pass's one solve breaks them after its rooms', orders', gaps' and sides', and
-the drawing draws its point, solving nothing (decisions/routing.md, "The
-lowering is a pure function from data to data, ..."). So renaming an object
-moves nothing; reordering what writes them may. Metric compaction and its
-tie-breaks may choose dimensions, but clearance proofs query the original
-constraints, with each choice's option that the point stands in
-(`Constraints::settle`), rather than treating a chosen optimum as an author
+things, which for a script is the order of its calls, and then the rest by name;
+the binaries that place a coordinate break no tie, as the coordinates decide
+them. The decide pass's one solve breaks them after its rooms', orders', gaps'
+and sides', and the drawing draws its point, solving nothing
+(decisions/routing.md, "The lowering is a pure function from data to data,
+..."). So renaming an object moves nothing; reordering what writes them may.
+Metric compaction and its tie-breaks may choose dimensions, but clearance proofs
+query the original constraints, with each choice's option that the point stands
+in (`Constraints::settle`), rather than treating a chosen optimum as an author
 order. The metric solver, CP-SAT on one worker with presolve but without its
 dual reductions, behind a native boundary (`routing/lowering/solve/cpsat.h`),
 runs a solve's levels in one call, each solve after the first from the point
@@ -1635,11 +1632,11 @@ terminals (`chain.R0.a`, `chain.rail`), and the drawing step lowers it on the
 row's pins and objects, as it lowers a diagram's; on SKY130 straight M1 wires
 join them, the last unit's ground end to the tap's rail among them; on GF180MCU
 each head is left by two landings, a via each, and the chain runs on M2, as the
-pictures run it there, whose limits at 125 C an M1 run at its least width falls
+pictures ran it there, whose limits at 125 C an M1 run at its least width falls
 short of. Its ports' pins are the diagram's, M3 straps beside the row from edge
 to edge and a column from the joint between the legs to its edge, which a parent
 continues from outside the cell. It draws a chain of any length, where each
-picture draws one, as the layout of a block of its own,
+picture drew one, as the layout of a block of its own,
 `voltage_divider_procedural`, and its variant
 `voltage_divider_units2_2_procedural`. Its
 [qualification](../blocks/voltage_divider/qualification/README.md) gives its

@@ -381,9 +381,9 @@ it, `inverter.py`, which the tests and other blocks' code import
   and reported as unchecked where applicable.
 - A port whose parent joins it at an edge of the cell says so:
   `out("y", edge = "top")`, `inp("a", edge = "bottom")`, or `"left"` or
-  `"right"`, which a picture's arrows reach. That is intent, like the pairs: the
-  layout's pins must reach that edge (`finish` checks), and need reach no other
-  (see
+  `"right"`, which a diagram's or a script's pins reach. That is intent, like
+  the pairs: the layout's pins must reach that edge (`finish` checks), and need
+  reach no other (see
   [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).
   A port without an edge promises a parent none: a parent joins it where its
   pins are, and explain notes one whose pins reach one edge only, the edge to
@@ -1763,11 +1763,10 @@ and `:<block>_<pdk>_gds` on that PDK fail to build, naming the exceptions file,
 so that no other block and no chip uses it until it is fixed; the library is
 then `:<block>_library`, which only the block's package, scratch code and
 framework_tests can use (see `ledare/tests/known_failure_test`'s `unfinished`).
-Say in a DRC violation's `why` whose it is: drawn with the rows and the
-pictures, it is a gap in Ledare's rules, which
-[framework_feedback.md](proposals/framework_feedback.md) records; with the
-lower-level APIs, the block's geometry can be the cause. A listed shortfall of
-another check is a trade-off that a finished block accepts, with why.
+Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a gap in
+its rules that [framework_feedback.md](proposals/framework_feedback.md) records,
+or the geometry that the block chose. A listed shortfall of another check is a
+trade-off that a finished block accepts, with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
@@ -1838,12 +1837,12 @@ devices.
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout draws
 from the parameters on each PDK has the hashes in
 `inverter_layout_golden.txtpb`, an entry per PDK: the block's own parameters
-only, as a size that no target declares needn't draw (what the picture layouts
-draw at other sizes is Ledare's, in `framework_tests`). It draws nothing itself:
-it reads what the layout action, `:inverter_<pdk>_layout`, drew. It also
-recognises the transistors' fingers in each layout it reads, from the shapes
-(`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't the
-schematic's devices'. A new block writes that file with
+only, as a size that no target declares needn't draw (what the stick-diagram and
+procedural layouts draw at other sizes is Ledare's, in `framework_tests`). It
+draws nothing itself: it reads what the layout action, `:inverter_<pdk>_layout`,
+drew. It also recognises the transistors' fingers in each layout it reads, from
+the shapes (`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't
+the schematic's devices'. A new block writes that file with
 `bazel run //blocks/inverter:inverter_layout_golden -- --update`, and a change
 that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
@@ -2155,9 +2154,9 @@ A block keeps another layout, its circuit drawn another way, to keep a technique
 working, as a choice that its layout's parameters make, and checks it as a
 variant that makes it: the block's layout draws both, so the variant's whole
 suite checks the other, as the block's checks its own. A layout of another kind
-than the block's, as a procedural layout beside a block's pictures, is a block
-of its own over the same schematic, spec and parameters' message, as a block's
-layout is one kind: the double tail's, `double_tail_procedural`
+than the block's, as a procedural layout beside a block's stick diagram, is a
+block of its own over the same schematic, spec and parameters' message, as a
+block's layout is one kind: the double tail's, `double_tail_procedural`
 ([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
 double tail's procedural layout is a block of its own, ..."). The StrongARM's
 parameters choose how its outputs cross:

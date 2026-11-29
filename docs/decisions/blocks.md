@@ -49,13 +49,13 @@ an enum (the StrongARM's `output_crossing`), which a sweep can vary, and checks
 it as a `ledare_variant` that chooses it, whose whole suite runs, as "A block at
 other sizes, or for another use, is a variant of it; ..." (schematics.md) takes
 a layout that the block's layout draws. A layout of another kind than the
-block's, a procedural layout beside its pictures, is a block of its own over the
-same schematic, spec and parameters' message, as a block's layout is one kind
-(the double tail's and the voltage divider's, "The double tail's procedural
-layout is a block of its own, ..."). Its layout is one file, its diagram or its
-script, which holds each technique that its parameters choose. A variant may
-leave its spec's Monte Carlo and gradients unsimulated, which marks it
-unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
+block's, a procedural layout beside its stick diagram, is a block of its own
+over the same schematic, spec and parameters' message, as a block's layout is
+one kind (the double tail's and the voltage divider's, "The double tail's
+procedural layout is a block of its own, ..."). Its layout is one file, its
+diagram or its script, which holds each technique that its parameters choose. A
+variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
+it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
 samples ..."), and state its own schedule (`simulations`). The tests are a file
 per layout file, the alternative's beside the default's where they are written
 against them, as the StrongARM's are. A variant of its parameters that the block
@@ -164,35 +164,36 @@ mirror bank's refusal of other than four reference fingers), its variants, an
 alternative layout's among them, and its author's tools (render, sweep,
 characterize). A test that checks Ledare with a block as a realistic specimen is
 in `framework_tests`: what the lowering completes or `finish` reports on it, an
-error that Ledare raises for it, that names don't move what it draws, a picture
-or a diagram of the test's own over its schematic and placement (the current
-mirror's m3 collector, its diagram changed in memory), its layouts at sizes that
-no block declares (the golden of the picture layouts' size variants, and the DRC
-and LVS of the double tail's procedural layout at the variants that take its
-routes' other sides; layout_library.md, "The picture layouts' size variants are
-Ledare's tests, of three changes"), a sweep of it. Where a fixture of Ledare's
-own that copies no block serves (the pictures' crossing cases, the routing IR's
-units), the test stays in Ledare. Standalone fixture block packages live under
-`ledare/tests/` to keep the framework's top-level directory focused on its
-implementation. The dependencies run from `framework_tests` to `blocks` to
-`ledare`, tests included. A block's package gives its targets the visibility of
-`//blocks:users` (`//blocks/...`, `//framework_tests/...` and `//scratch/...`),
-and `framework_tests`'s are private, so the build refuses a dependency the other
-way. An unfinished target's `name_library`, which no other block can use, is
-visible here too, as these tests rely on none of a block's results
-(verification.md, "A block that lists what a foundry or its use rejects is
-unfinished, ..."). So the blocks stay examples of production blocks, and
-Ledare's tests stay independent of them. A change to a block's picture, or to
-Ledare, can then fail a framework test that pins what the picture means, which
-the change updates. *Rejected:* tests in Ledare that depend on blocks, as
-`ledare/sweep`'s `sweep_inverter_test` did (a block's change would fail Ledare's
-tests, and Ledare would depend on what it is the framework of); framework tests
-in the blocks' packages (a block would carry tests that a production block
-wouldn't, and an example would read as a test of the framework); fixtures in
-Ledare that copy a block's schematic, parameters, picture or placement, as the
-current mirror's did (!141): the copy drifts from the block, so the framework is
-tested on a specimen that no block draws; the package inside `blocks` (it would
-read as a block, and `//blocks/...` would run its tests as the blocks').
+error that Ledare raises for it, that names don't move what it draws, a diagram
+of the test's own over its schematic and placement (the current mirror's m3
+collector, its diagram changed in memory), its layouts at sizes that no block
+declares (the golden of the stick-diagram and procedural layouts' size variants,
+and the DRC and LVS of the double tail's procedural layout at the variants that
+take its routes' other sides; layout_library.md, "The stick-diagram and
+procedural layouts' size variants are Ledare's tests, of three changes"), a
+sweep of it. Where a fixture of Ledare's own that copies no block serves (the
+Stick cases' crossings, the routing IR's units), the test stays in Ledare.
+Standalone fixture block packages live under `ledare/tests/` to keep the
+framework's top-level directory focused on its implementation. The dependencies
+run from `framework_tests` to `blocks` to `ledare`, tests included. A block's
+package gives its targets the visibility of `//blocks:users` (`//blocks/...`,
+`//framework_tests/...` and `//scratch/...`), and `framework_tests`'s are
+private, so the build refuses a dependency the other way. An unfinished target's
+`name_library`, which no other block can use, is visible here too, as these
+tests rely on none of a block's results (verification.md, "A block that lists
+what a foundry or its use rejects is unfinished, ..."). So the blocks stay
+examples of production blocks, and Ledare's tests stay independent of them. A
+change to a block's diagram, or to Ledare, can then fail a framework test that
+pins what the diagram means, which the change updates. *Rejected:* tests in
+Ledare that depend on blocks, as `ledare/sweep`'s `sweep_inverter_test` did (a
+block's change would fail Ledare's tests, and Ledare would depend on what it is
+the framework of); framework tests in the blocks' packages (a block would carry
+tests that a production block wouldn't, and an example would read as a test of
+the framework); fixtures in Ledare that copy a block's schematic, parameters,
+picture or placement, as the current mirror's did (!141): the copy drifts from
+the block, so the framework is tested on a specimen that no block draws; the
+package inside `blocks` (it would read as a block, and `//blocks/...` would run
+its tests as the blocks').
 
 **Standalone fixture packages under `ledare/tests/` default to `testonly`.**
 Their code and generated targets are for tests, so production targets must not
@@ -912,7 +913,7 @@ only a current, cascodes and reset switches. Each README's "Matching" says why
 each group has its level and what its layout meets. The layouts are as they
 were: what they fall short of is in their targets' exceptions files, under
 `matching` and `symmetry`, rule by rule (`M3/M4: dummies`), with a reason of its
-own (which nets' columns, which end of which run of diffusion, which picture
+own (which nets' columns, which end of which run of diffusion, which layout
 would meet the rule and what it cost), and every matching test passes. The
 parasitic rules of step 5, which came before this step, hold the groups too: the
 spec of each block with a DC operating point declares the one that its tests
@@ -979,19 +980,19 @@ clear buys, metal kept off a gate, no model here simulates (the gate's coupling
 to that metal is in the extraction, but stress and the interface's passivation
 are in no model), so it shouldn't take most of the room that the limits leave
 for a search and for the layout's changes, nor what the block measures against.
-A picture states the rows that it keeps clear (`clear`) rather than offering a
+A diagram states the rows that it keeps clear (`clear`) rather than offering a
 group: the low-offset OTA's keeps both its quads clear at no cost, as its pins
 are pieces of its routing and its inputs cross beside its pair, so nothing but
 each quad's own nets crosses them. The Miller OTA kept its pair and its mirror
 clear on both PDKs: on gf180mcuD the columns kept off fit within the width that
 its second stage's row set, and on both `out`, which steps by the full scale, no
-longer crossed its first stage; its pictures keep them clear too. The StrongARM
-states nothing clear. Its default layout, the routing picture, can't: its clock,
-an aggressor, rises from the tail's gate over the pair on two columns, mirror
-images that couple it to both inputs alike (see the keep-out rejected below),
-drawn within the pair's brackets, over 5.4 % of each member's gate area on
-sky130A; on gf180mcuD, at the gaps that its rows take, they stand between the
-pair's gates, which meets the rule there without stating it. The picture refuses
+longer crossed its first stage; its diagram keeps them clear too. The StrongARM
+states nothing clear. Its default layout, the routing picture, couldn't: its
+clock, an aggressor, rose from the tail's gate over the pair on two columns,
+mirror images that couple it to both inputs alike (see the keep-out rejected
+below), drawn within the pair's brackets, over 5.4 % of each member's gate area
+on sky130A; on gf180mcuD, at the gaps that its rows took, they stood between the
+pair's gates, which met the rule there without stating it. The picture refused
 the pair kept clear, whose cost was measured in the rows-engine layout, the
 alternative until it was removed. There, on sky130A, the cell was over its area
 limit, and on gf180mcuD it took 20 % more area, four fifths of that room, when
@@ -1214,33 +1215,31 @@ diagram states them in its diagram instead, each item's reason in its exceptions
 file, and its layout's actions refuse parameters of it that state any
 (routing.md, "A stick diagram states cuts in the forms of today's statements,
 ..."). A statement of vias, `at`, names them as the routing objects are named,
-which errors, explain and the lowering's report of the vias that it kept use: a
-picture's by its own names for its columns and lines (`via.E.sink1+3`,
-`sink1.f1.sd.access.5.via`), a diagram's and a script's by their own. Every
+which errors and the lowering's report of the vias that it kept use: a diagram's
+and a script's by their own (an access's `sink1.f1.sd.access.5.via`). Every
 other connection of its nets then holds two cuts, where a statement of a net
 whole accepts every single cut of the net for the few vias that can't take two
 (!332 gives the folded cascode's figures). Several statements of vias may name
 one net, each with its reason; a net stated whole and by its vias, a via named
 twice, and one whose mirror image isn't named too, as the lowering takes images
 alike, are refused, as is `at` on a layout that lowers no routing. A name
-decides which vias the lowering doesn't try, and an edit of a picture can move
+decides which vias the lowering doesn't try, and an edit of a layout can move
 it: onto nothing, which `finish` refuses; onto a wire, a via of another net or
 one whose image isn't named, which the lowering refuses; or onto another via of
 the statement's nets, which then keeps one cut in the named one's place, under a
 reason that isn't its own, even where it could take two, and nothing reports it.
-The picture edit tool doesn't see a block's `at`. That is the cost of naming.
-The rows' contacts are no routing objects, so a net whose contacts keep one cut
-is stated whole. Which connections keep one cut is a fact of the layout that the
-sizes draw: inverter_x3 on sky130A keeps its gates' contacts single for its
-area, where the inverter at its own sizes keeps none, and a statement by PDK
-alone in the layout's code had the inverter draw those single too, for
-inverter_x3's needs (the review of !325). In the parameters, each variant states
-its own as it states its sizes: a block's parameter file per PDK, a
-`ledare_variant`'s values (`"single_cuts": [...]`, which replace the block's,
-`[]` none), a sweep's variant (sweeps.md, "Things to know"), and the redundant
-cuts' check holds each to its own. A sweep's size that leaves a new single cut
-so fails the check, naming the via, until the variant states it: the user's
-strict default working (verification.md, "The redundant cuts hold every
+That is the cost of naming. The rows' contacts are no routing objects, so a net
+whose contacts keep one cut is stated whole. Which connections keep one cut is a
+fact of the layout that the sizes draw: inverter_x3 on sky130A keeps its gates'
+contacts single for its area, where the inverter at its own sizes keeps none,
+and a statement by PDK alone in the layout's code had the inverter draw those
+single too, for inverter_x3's needs (the review of !325). In the parameters,
+each variant states its own as it states its sizes: a block's parameter file per
+PDK, a `ledare_variant`'s values (`"single_cuts": [...]`, which replace the
+block's, `[]` none), a sweep's variant (sweeps.md, "Things to know"), and the
+redundant cuts' check holds each to its own. A sweep's size that leaves a new
+single cut so fails the check, naming the via, until the variant states it: the
+user's strict default working (verification.md, "The redundant cuts hold every
 connection to two cuts ..."). *Rejected:* a table by PDK in the layout's code,
 as !325 first had (above); a table by the variant's name (the layout doesn't
 know it, and a sweep's variants have none that a block could list); derived in
@@ -1257,56 +1256,57 @@ text for every PDK and variant, where which vias can't take two is a fact of
 each variant's sizes, as the statement is the parameters'); a cut layer, the
 check's item (`f1: via1` would still accept every single via1 of the net).
 
-**Where one picture draws a block on both PDKs, its tap rows go on both; where
-each PDK has a picture of its own, a tap row goes only on the PDK that needs it;
-and where a block needs a second picture for a tap row, a parameter chooses it
-on that PDK alone.** A PDK needs a tap row where its tap distance does
-(proposals/done/signoff.md, step 5): sky130A's 6 µm, and gf180mcuD's figures
-only where a row is beyond them. The user decided it on step 5b: the low-offset
-OTA, whose one picture draws both PDKs, has its two tap rows on both (5b-1,
-!287), though gf180mcuD's 20 µm needs neither, its cell 3.5 % larger; the Miller
-OTA, which has a construction per PDK, has its well tap between the tail and the
-pair on sky130A alone (5b-2, !293); on 2026-10-30 (5b-5, !297), the inverter,
-whose one picture draws it on both PDKs, has a second with a well tap between
-its rows, which only inverter_x3, three times as wide, needs, and only on
-sky130A, where inverter_x3 sets the field of the inverter's parameters that
-chooses it ("The inverter draws a well tap between its rows where its parameters
-ask, ..."); and the same day (5b-4, !296, "Ledare fix, one picture"), the power
-switch, whose one picture draws it on both PDKs, has its two tap rows on both,
-though gf180mcuD's 20 µm needs neither: its cell 10 % larger, 423 rather than
-384 µm², once !298 let the column that joins them stay narrow (15 % before), and
-its least-width alternative at 300 µm no longer passes its drop. A picture that
-serves both PDKs stays one, as a picture per PDK costs every later edit twice
-and fills explain's comparison of the PDKs with their differences (the
+**Where one construction draws a block on both PDKs, its tap rows go on both;
+where each PDK has a construction of its own, a tap row goes only on the PDK
+that needs it; and where a block needs a second construction for a tap row, a
+parameter chooses it on that PDK alone.** A PDK needs a tap row where its tap
+distance does (proposals/done/signoff.md, step 5): sky130A's 6 µm, and
+gf180mcuD's figures only where a row is beyond them. The user decided it on step
+5b: the low-offset OTA, whose one construction draws both PDKs, has its two tap
+rows on both (5b-1, !287), though gf180mcuD's 20 µm needs neither, its cell 3.5
+% larger; the Miller OTA, which has a construction per PDK, has its well tap
+between the tail and the pair on sky130A alone (5b-2, !293); on 2026-10-30
+(5b-5, !297), the inverter, whose one construction draws it on both PDKs, has a
+second with a well tap between its rows, which only inverter_x3, three times as
+wide, needs, and only on sky130A, where inverter_x3 sets the field of the
+inverter's parameters that chooses it ("The inverter draws a well tap between
+its rows where its parameters ask, ..."); and the same day (5b-4, !296, "Ledare
+fix, one picture"), the power switch, whose one construction draws it on both
+PDKs, has its two tap rows on both, though gf180mcuD's 20 µm needs neither: its
+cell 10 % larger, 423 rather than 384 µm², once !298 let the column that joins
+them stay narrow (15 % before), and its least-width alternative at 300 µm no
+longer passes its drop. A construction that serves both PDKs stays one, as a
+construction per PDK costs every later edit twice, and filled explain's
+comparison of the PDKs with their differences while pictures drew them (the
 low-offset OTA's crossing entry rejects one): a few percent of gf180mcuD's area
 doesn't outweigh that, nor does the power switch's 10 %, which leaves its cell
 within its limit by 12 %, its alternative a size that its parameters don't take.
-Where the pictures are already a PDK's each, a tap row on a PDK that doesn't
-need it saves no edit, and costs area, extracted resistors and the reruns of its
-simulations after layout for nothing. So too where a block needs a second
-picture for a tap row anyway, as the inverter does, whose own sizes keep its
-plain picture, which they need without the tap row: the second picture is there
-whether it draws one PDK or both, so that reason doesn't separate them, and
-drawn on the PDK that needs it alone it costs the other nothing: gf180mcuD saves
-8.9 % of inverter_x3's area and of the buffer's. Where every size and use of a
-block needs the tap row on one PDK, as the power switch's does on sky130A, a
-second picture would be there only to save the other PDK's area, which is the
-picture per PDK that the first reason weighs. The parameter is stated, by the
-variant that a parent places, not derived from the descriptor's tap distance
-(below). *Rejected:* the same tap rows on both PDKs always (the Miller OTA's
-gf180mcuD cell 2071 µm² rather than 1977, 1.47 µm taller, for a row that its 20
-µm doesn't need; inverter_x3's and the buffer's 8.9 % larger, 1.21 µm taller,
-for one that its 15 µm doesn't); a picture per PDK to save gf180mcuD's area (two
-pictures where one serves, for 3.5 % of the low-offset OTA's and 10 % of the
-power switch's, with its 300 µm alternative); the tap row in a block's one
-picture where only some of its sizes need it (the inverter's own cell 9.7 %
-larger on sky130A and 20 % on gf180mcuD, for a row that its PMOS, 2.38 µm from
-its tap, doesn't need); the choice derived from the descriptor's tap distance,
-the second picture where the rows find one tap row too far (it would give one
-layout per circuit on each PDK, so never two cells of one name, but the layout
-would need to ask the rows, before placing them, whether one tap row holds the
-PMOS, or a figure of the PDK's in the layout, which the inverter's entry rejects
-as a bound on `wp`).
+Where the constructions are already a PDK's each, a tap row on a PDK that
+doesn't need it saves no edit, and costs area, extracted resistors and the
+reruns of its simulations after layout for nothing. So too where a block needs a
+second construction for a tap row anyway, as the inverter does, whose own sizes
+keep its plain construction, which they need without the tap row: the second
+construction is there whether it draws one PDK or both, so that reason doesn't
+separate them, and drawn on the PDK that needs it alone it costs the other
+nothing: gf180mcuD saves 8.9 % of inverter_x3's area and of the buffer's. Where
+every size and use of a block needs the tap row on one PDK, as the power
+switch's does on sky130A, a second construction would be there only to save the
+other PDK's area, which is the construction per PDK that the first reason
+weighs. The parameter is stated, by the variant that a parent places, not
+derived from the descriptor's tap distance (below). *Rejected:* the same tap
+rows on both PDKs always (the Miller OTA's gf180mcuD cell 2071 µm² rather than
+1977, 1.47 µm taller, for a row that its 20 µm doesn't need; inverter_x3's and
+the buffer's 8.9 % larger, 1.21 µm taller, for one that its 15 µm doesn't); a
+picture per PDK to save gf180mcuD's area (two pictures where one serves, for 3.5
+% of the low-offset OTA's and 10 % of the power switch's, with its 300 µm
+alternative); the tap row in a block's one picture where only some of its sizes
+need it (the inverter's own cell 9.7 % larger on sky130A and 20 % on gf180mcuD,
+for a row that its PMOS, 2.38 µm from its tap, doesn't need); the choice derived
+from the descriptor's tap distance, the second picture where the rows find one
+tap row too far (it would give one layout per circuit on each PDK, so never two
+cells of one name, but the layout would need to ask the rows, before placing
+them, whether one tap row holds the PMOS, or a figure of the PDK's in the
+layout, which the inverter's entry rejects as a bound on `wp`).
 
 ## StrongARM and double tail
 
@@ -1433,10 +1433,10 @@ than 257.09 µm², worst decision 653.2 rather than 695.3 ps, greatest energy
 worsen delay, energy and the offset bracket, with input-history dependence in
 the retained near-threshold probe. The rows engine's default was four tracks.
 These crossings were the rows-engine layout's, the alternative until it was
-removed: the default layout is the picture, which crosses on three levels, and
-the parameter that chose the crossing went with that layout (below). This closes
-the intentional-asymmetry part of proposals/done/rows_scaffolding.md's step 4
-using !83's intents with named capacitance exceptions.
+removed: the default layout is the stick diagram, which crosses on three levels,
+and the parameter that chose the crossing went with that layout (below). This
+closes the intentional-asymmetry part of proposals/done/rows_scaffolding.md's
+step 4 using !83's intents with named capacitance exceptions.
 
 *Rejected:* removing all capacitance requirements (would lose useful regression
 checks on inputs, clock and internal nodes); selecting outputs or supplies in
@@ -1552,17 +1552,19 @@ for want of 4 aF); rounded to 1 aF rather than 10 aF (a limit 2 aF from its
 layout, which any change near the outputs moves); the ceilings of before (no
 longer what their rule derives, so they would state nothing of the picture).
 
-**The StrongARM's rows are as near as its routing lets them.** Both pictures
-place the rows with their gaps `auto`, which each lowering widens to the room
-that its routing needs. On GF180MCU the channel of the latch's drains and the
-clock's jog, between the latch and the tap row below it (`vss2`), was
-`at_least(1200)` while the ceiling on the clock's coupling into each output set
-it, not the routing, and the gates' channel `at_least(1100)` from step 8c until
-!317; with the ceiling gone ("The StrongARM keeps its clock no further from its
-outputs ..."), nothing that the spec states asks for either. Measurements: the
-block's README, "The rows' gaps". *Rejected:* keeping the jog's channel at 1200
-nm (the cell 301.4 rather than 295.7 µm², for a gap that nothing asks for: a gap
-that the spec doesn't need is one that the routing should set).
+**The StrongARM's rows are as near as its routing lets them.** Both crossings of
+its diagram leave the rows' gaps to the lowering, which widens each to the room
+that its routing needs, but for gf180mcuD's gap between `vss2` and the pair,
+pinned at 0 (`exact_gap(vss2, pair, 0 if gf180 else None)`). On GF180MCU the
+channel of the latch's drains and the clock's jog, between the latch and the tap
+row below it (`vss2`), was `at_least(1200)` while the ceiling on the clock's
+coupling into each output set it, not the routing, and the gates' channel
+`at_least(1100)` from step 8c until !317; with the ceiling gone ("The StrongARM
+keeps its clock no further from its outputs ..."), nothing that the spec states
+asks for either. Measurements: the block's README, "The rows' gaps". *Rejected:*
+keeping the jog's channel at 1200 nm (the cell 301.4 rather than 295.7 µm², for
+a gap that nothing asks for: a gap that the spec doesn't need is one that the
+routing should set).
 
 **On GF180MCU the StrongARM's clock keeps its metal three times each layer's
 least spacing from the tail's, so that the clock's columns stand over the input
@@ -1576,15 +1578,15 @@ below the latch's outputs' vias by line instead, C's and E's pads no longer
 face, and the columns stood 0.56 um from it, against the tail's column, over the
 pair's gates: 9.33 % of each member's gate area under the clock's m3, past the
 matching test's 1 % of no unrelated conductors (verification.md).
-`spacing("clk", "tail", times=3)` on gf180mcuD (`_CLOCK_COLUMNS`) stands them at
-1.12 um again, over the drains, where both pictures pass their matching tests.
-*Rejected:* the columns over the gates (the matching test fails, and listing it
-would make the block unfinished, which the DAC comparator uses); twice the
-spacing (0.84 um from the axis, over the gates' edges); a picture edit moving
-the clock's columns or the reset switches' clock track from the latch gates'
-vias (unscoped; the latch gates' vias add 16.1 aF of the clock's coupling into
-the outputs); the statement on sky130A too (its columns run over the gates, a
-listed shortfall, and its layout would move for none).
+`spacing(["clk"], ["tail"], times = 3, when = gf180)` in its diagram stands them
+at 1.12 um again, over the drains, where both crossings pass their matching
+tests. *Rejected:* the columns over the gates (the matching test fails, and
+listing it would make the block unfinished, which the DAC comparator uses);
+twice the spacing (0.84 um from the axis, over the gates' edges); a picture edit
+moving the clock's columns or the reset switches' clock track from the latch
+gates' vias (unscoped; the latch gates' vias add 16.1 aF of the clock's coupling
+into the outputs); the statement on sky130A too (its columns run over the gates,
+a listed shortfall, and its layout would move for none).
 
 **On GF180MCU the StrongARM with four tracks draws its outputs' `m2` 310 nm
 wide, so that every cut keeps G13's relaxed enclosure.** Since the lowering's
@@ -1630,33 +1632,33 @@ comparison 0.382 of the limit from 0.336; on sky130A the same cell, its steps
 would stand at the other output's step's mirror place, inside that output's run
 on its track); the ends left unplaced (the threshold above).
 
-**The StrongARM's picture has a tap row between the latch and the pair, on both
+**The StrongARM's diagram has a tap row between the latch and the pair, on both
 PDKs, which holds every diffusion within sky130A's 6 µm of a tap.** sky130A
 holds blocks to 6 µm (proposals/done/signoff.md, decision 4), which the NMOS
 latch, 7.85 µm from the ground's tap below the tail, didn't meet. One substrate
 tap row, `vss2`, below the clock's jog and above the pair, holds every row
 within 0.38 of 6 µm, the latch 2.30 µm from its taps, so the block needs no
 other; the channel above it holds the latch's drains and the jog. As no other
-column of the picture is `vss`'s, two columns at the cell's sides, beyond the
-pair's ends, join its rail to the ground's. One picture draws both PDKs, so
+column of the diagram is `vss`'s, two columns at the cell's sides, beyond the
+pair's ends, join its rail to the ground's. One diagram draws both PDKs, so
 gf180mcuD, whose 20 µm the ground's tap met, has the row as well ("Where one
-picture draws a block on both PDKs, its tap rows go on both, ..."): its cell is
-0.54 µm taller, 268.9 rather than 260.9 µm² (3.1 %), and no wider. The columns
-of `vss` are `m2` rather than `m3`, the other columns' layer, only to work
-around a gap in the picture tests (proposals/framework_feedback.md, "The edits
-check misses an order that a row's bracket implies"): on `m3` they draw cells of
-the same size, each input 30 to 31 aF and the clock 42 (gf180mcuD) and 60 aF
-(sky130A) less coupled to `vss`, the clock's coupling into each output the same,
-but the check reports a line inserted between `vss2` and the pair as changing
-the routing. *Rejected:* a picture per PDK, the row on sky130A alone (the tap
-rows' entry in All blocks rejects it: two pictures to edit alike, for 3.1 % of
-gf180mcuD's area); the row between the outputs' drain tracks and the jog (its
-rail would stand between the clock and the outputs, which the stated gap's
-measurements don't cover); between the PMOS row and the latch (the outputs'
-trunks and gates' columns would cross its rail); below the inputs' tracks (the
-clock reaches the tail's gate on `m1`, which can't cross the rail); a column of
-`vss` over the pair (on gf180mcuD no other net's metal crosses its gates, which
-the matching test checks).
+construction draws a block on both PDKs, its tap rows go on both, ..."): its
+cell is 0.54 µm taller, 268.9 rather than 260.9 µm² (3.1 %), and no wider. The
+columns of `vss` are `m2` rather than `m3`, the other columns' layer, as the
+picture had them to work around a gap in its tests
+(proposals/framework_feedback.md, "The edits check misses an order that a row's
+bracket implies"): on `m3` they drew cells of the same size, each input 30 to 31
+aF and the clock 42 (gf180mcuD) and 60 aF (sky130A) less coupled to `vss`, the
+clock's coupling into each output the same, but the check reported a line
+inserted between `vss2` and the pair as changing the routing. *Rejected:* a
+picture per PDK, the row on sky130A alone (the tap rows' entry in All blocks
+rejects it: two pictures to edit alike, for 3.1 % of gf180mcuD's area); the row
+between the outputs' drain tracks and the jog (its rail would stand between the
+clock and the outputs, which the stated gap's measurements don't cover); between
+the PMOS row and the latch (the outputs' trunks and gates' columns would cross
+its rail); below the inputs' tracks (the clock reaches the tail's gate on `m1`,
+which can't cross the rail); a column of `vss` over the pair (on gf180mcuD no
+other net's metal crosses its gates, which the matching test checks).
 
 **A clocked comparator's offset under a gradient is found from where its
 regeneration starts, with cycles centred on it.** The comparators' specs find
@@ -1758,7 +1760,7 @@ and crossing styles, the largest GF180 systematic offset and its cancellation
 example, and SKY130's widest brackets, all in the rows-engine layout, and the
 regression went with that layout when it was removed; the README keeps those
 results. The block-local history regression below covers a selected case on the
-production pictures, separately from those old threshold refinements. The
+production layouts, separately from those old threshold refinements. The
 historical checks compared 400, 800 and 1600 steps per period and Gear at 1600,
 preserving negative/positive threshold endpoints and native output samples. Its
 checks drew and verified their own GDS/LVS/extraction, allowed at most one 25 uV
@@ -1786,7 +1788,7 @@ networks); accepting matching scalar midpoints while ignoring metastability or
 raw samples; copying the DAC's 100 ohm application boundary into a comparator
 without an application requirement.
 
-**StrongARM keeps an opposite-history regression on both production pictures,
+**StrongARM keeps an opposite-history regression on both production layouts,
 using built requirements and refined integration; internal reset traces are
 diagnostic, not a threshold criterion.** The block-local
 `strongarm_history_test` reads the production geometry, extraction and passing
@@ -1819,7 +1821,7 @@ didn't fit beside them, and twice puts the winning output at 0.0886 rather than
 are required rather than unset for none, as schematics.md allows where the
 block's own port is the complement ("A dummy switch is a device of the schematic
 ..."): `clkb` is a port of the drawn schematic in every variant, which needs
-gates to drive, and the pictures draw the dummies. Each dummy shares its
+gates to drive, and its diagram draws the dummies. Each dummy shares its
 switch's node's diffusion (`~`). On gf180mcuD M7 and M8 are two fingers, so that
 their dummies, half as wide, are one finger as wide as theirs, and no group of
 the PMOS row is narrower than both its neighbours, a U of diffusion that
@@ -1839,7 +1841,7 @@ nodes. On sky130A M7 and M8 are one finger, as before, and its MD7 and MD8 draw
 two Us, which no sky130A deck checks: in two fingers, after layout, a decision
 followed the one before by over 1 mV at fs, 125 °C and a common mode of 0.8 of
 the supply, which the schematic's didn't, for a reason not found. The row
-follows the switches' fingers (`pmos_row`), under one picture. The README,
+follows the switches' fingers (`pmos_row`), under one diagram. The README,
 "Dummy switches", has the measurements. *Rejected:* M7 and M8 in one finger on
 gf180mcuD, MD7 and MD8 0.5 µm wide between them and the PMOS latch, which SH.6
 finds (that layout, with the clock kept from the outputs, decided in 751.6 ps at
@@ -1913,7 +1915,7 @@ procedural_layouts.md, step 6b).** Its layout is a script,
 `double_tail.stk.star`, which the framework's actions draw with no Python of the
 block's (routing.md, "Procedural layouts"): the construction that the double
 tail's pictures were drawn from, on the pictures' rows, which it declares as
-`place_double_tail` does, with routes that it chooses from the placed rows and
+`place_double_tail` did, with routes that it chooses from the placed rows and
 the PDK's figures: a supply's via beside the rail's outer strap where the rail
 has room, else beyond the rail on an `m1` extension; the feedback's branches
 between the latch's gates where both minimum areas fit, else from the axis side;
@@ -1932,7 +1934,7 @@ three changes"), the pictures drew 21 and the procedural layout 22, ten and
 twelve fewer than before the input pair's keep-off refused a clock column over
 its gates, neither the precharge switches in two fingers with the dummy
 switches, and the stick diagram that replaced the pictures draws the same 22 as
-the procedural layout; the pictures draw the feedback wherever the procedural
+the procedural layout; the pictures drew the feedback wherever the procedural
 layout takes the axis side (their spine may stand over a gate's access), and the
 joints wherever it does. Its value is in those routes, which the double tail's
 sizes take one side of, so its checks reach the other sides too, at little cost.
@@ -1944,22 +1946,22 @@ is a block over the OTA's schematic ("`ota_fast` is a variant of the OTA;
 parameters, as a script's block does. A block's layout is one kind ("A block's
 layout is its stick diagram or its procedural layout, one of them: ..."), and a
 variant draws with its block's, so a script can't be a variant's layout beside
-the double tail's pictures (proposals/done/stick_blocks.md, Decided, 8): the
-variant `double_tail_authored`, which drew the construction in Python where its
-parameters chose it, `routing: AUTHORED`, went with the parameter, and the block
-took its sizes, its listings and its goldens, which draw the same cells, byte
-for byte. Its whole suite runs on both PDKs, the spec after layout, the sign-off
-checks and the electromigration test among them, but for its spec's Monte Carlo
-and gradients, which it leaves unsimulated, which marks it unfinished (specs.md,
-"A target may leave its spec's tests of Monte Carlo samples ..."): nothing
-places it, and it routes the double tail's rows at the double tail's sizes,
-whose offsets the double tail's own tests measure. A sweep of its sizes is its
-own, `double_tail_procedural_sweep`. The Python that it was ported from,
-`double_tail_authored_layout.py`, was the block's test code (`testonly`), to
-which a parity test held the script's graph, rows' declarations and statements,
-byte for byte but for the rows' sources, at its sizes and each size variant
-whose rows place, until step 8 deleted it with `Design`; the script is the
-block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
+the double tail's stick diagram (proposals/done/stick_blocks.md, Decided, 8):
+the variant `double_tail_authored`, which drew the construction in Python where
+its parameters chose it, `routing: AUTHORED`, went with the parameter, and the
+block took its sizes, its listings and its goldens, which draw the same cells,
+byte for byte. Its whole suite runs on both PDKs, the spec after layout, the
+sign-off checks and the electromigration test among them, but for its spec's
+Monte Carlo and gradients, which it leaves unsimulated, which marks it
+unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."): nothing places it, and it routes the double tail's rows at the
+double tail's sizes, whose offsets the double tail's own tests measure. A sweep
+of its sizes is its own, `double_tail_procedural_sweep`. The Python that it was
+ported from, `double_tail_authored_layout.py`, was the block's test code
+(`testonly`), to which a parity test held the script's graph, rows' declarations
+and statements, byte for byte but for the rows' sources, at its sizes and each
+size variant whose rows place, until step 8 deleted it with `Design`; the script
+is the block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
 Ledare's tests, in `framework_tests`, as they check a procedural layout at sizes
 that no target uses: DRC and LVS of the five size variants that take the
 extension, the axis-side branches and joints off the axis, each drawn through
@@ -2084,46 +2086,51 @@ decoupling MD11's length from its switch; claiming that 10 nm beyond minimum
 proves reliability.
 
 **The double tail's dummy switches are half its precharge switches and half its
-latch's tail, each beside its switch at its row's ends, and its pictures state
-`fn` and `fp` whole for their one-contact terminals.** The precharge switches M3
-and M4 kick `fn` and `fp` above the supply as `clk` rises, and M11 kicks `tail2`
-as `clkb` rises, which forward-biased the PMOS junctions on those nodes past 0.1
-V in the voltage test (up to 0.29 V on GF180MCU and 0.33 V on SKY130), which the
-block listed. The parameters choose `DummySwitch`es (schematics.md, "A dummy
-switch is a device of the schematic that `DummySwitch` names ..."),
-`dummy_switches { precharge: 1/2, tail2: 1/2 }` on both PDKs, one message with a
-ratio each so that a sweep varies either: MD3 and MD4 on `fn` and `fp`, gated by
-`clkb`, and MD11 on `tail2`, gated by `clk`. With them the worst forward bias is
-0.074 and 0.075 V, and the block lists only the nodes' overshoots. The rows put
-each beside its switch: `MD3 ~ M3 | M4 ~ MD4`, each a 0.5 µm finger stepped onto
-its switch's 1 µm drain (rows.md, the marks), and `MD11 M11 M9 | M10 M11 MD11`,
-at M11's width. `clkb` reaches MD3 and MD4 from M11's risers, which jog to
-columns that drop between the input pair and its tail, crossing the inputs as
-mirror images, and `clk` reaches MD11 from the axis on `m4`; the pictures
-without them stay, for a sweep to compare. Their gates and the clocks' longer
-wiring cost SKY130's energy: after layout a decision took 1.311 pJ, against
-1.166 pJ without them and the 1.2625 pJ limit, a quarter above what a decision
-took when it was set; the user raised the limit to 1.33 pJ on 2026-11-04, before
-the 3 ns budget above. MD3's and MD4's outer terminals, 0.5 µm wide, hold one
-contact, so `fn` and `fp` are stated whole ("A block's parameters state the nets
-whose connections keep single cuts, ..."), and their vias keep one cut where the
-room for two took the cell from 230.9 to 271.8 µm² on GF180MCU and from 171.7 to
-179.2 µm² on SKY130. The README's "Dummy switches" has the measurements.
-*Rejected:* the PMOS row reordered, `M9 M11 MD11 | MD11 M11 M10`, `clk` on one
-column on the axis (on SKY130 1.2647 pJ, but its worst decision 500.8 ps, past
-the 500 ps limit, and the latch's pair at the row's ends falls short of the
-dummies rule; on GF180MCU it doesn't draw); `tail2: 1/4` on SKY130 (1.2648 pJ,
-but `tail2`'s forward bias 0.123 V); no dummy switches on SKY130 alone (the
-forward bias listed on one PDK, and the PDKs' layouts apart); `clkb`'s columns
-straight down from M11's (on GF180MCU a column would stand over latch_n's outer
-`outp` contact, which a picture can't draw), down over the input pair's gates
-(`clkb` covered 14 % of them on GF180MCU and 8.3 % on SKY130, against the
-precise pair's 1 %), or outside the clock's risers with the pair's metal stated
-(`same_metal`), which grew the cells to 318 and 237 µm²; stating `fn`'s and
-`fp`'s contacts alone (a statement can't name a row's contact); a Ledare change
-that lets it, which would keep their vias at two cuts, or a precharge wide
-enough for two contacts at the dummies' outer terminals (each the user's,
-outside this change).
+latch's tail, each beside its switch at its row's ends, and its stick diagram
+states `fn` and `fp` whole on gf180mcuD when it draws the dummies.** The
+precharge switches M3 and M4 kick `fn` and `fp` above the supply as `clk` rises,
+and M11 kicks `tail2` as `clkb` rises, which forward-biased the PMOS junctions
+on those nodes past 0.1 V in the voltage test (up to 0.29 V on GF180MCU and 0.33
+V on SKY130), which the block listed. The parameters choose `DummySwitch`es
+(schematics.md, "A dummy switch is a device of the schematic that `DummySwitch`
+names ..."), `dummy_switches { precharge: 1/2, tail2: 1/2 }` on both PDKs, one
+message with a ratio each so that a sweep varies either: MD3 and MD4 on `fn` and
+`fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`. With them the worst
+forward bias is 0.074 and 0.075 V, and the block lists only the nodes'
+overshoots. The rows put each beside its switch: `MD3 ~ M3 | M4 ~ MD4`, each a
+0.5 µm finger stepped onto its switch's 1 µm drain (rows.md, the marks), and
+`MD11 M11 M9 | M10 M11 MD11`, at M11's width. `clkb` reaches MD3 and MD4 from
+M11's risers, which jog to columns that drop between the input pair and its
+tail, crossing the inputs as mirror images, and `clk` reaches MD11 from the axis
+on `m4`; a layout without them stays a choice of its parameters
+(`dummy_switches` unset), for a sweep to compare. Their gates and the clocks'
+longer wiring cost SKY130's energy: after layout a decision took 1.311 pJ,
+against 1.166 pJ without them and the 1.2625 pJ limit, a quarter above what a
+decision took when it was set; the user raised the limit to 1.33 pJ on
+2026-11-04, before the 3 ns budget above. MD3's and MD4's outer terminals, 0.5
+µm wide, hold one contact. The pictures stated `fn` and `fp` whole on both PDKs
+("A block's parameters state the nets whose connections keep single cuts, ..."),
+their vias one cut each where the room for two took the cell from 230.9 to 271.8
+µm² on GF180MCU and from 171.7 to 179.2 µm² on SKY130. The diagram states them
+whole on gf180mcuD where it draws the dummies
+(`single_cuts(["fn", "fp"], when = gf180 and dummies)`); on sky130A the
+routing's vias take two cuts, and the exceptions list the terminals' single
+`mcon` (double_tail_exceptions.txtpb). The README's "Dummy switches" has the
+measurements. *Rejected:* the PMOS row reordered, `M9 M11 MD11 | MD11 M11 M10`,
+`clk` on one column on the axis (on SKY130 1.2647 pJ, but its worst decision
+500.8 ps, past the 500 ps limit, and the latch's pair at the row's ends falls
+short of the dummies rule; on GF180MCU it doesn't draw); `tail2: 1/4` on SKY130
+(1.2648 pJ, but `tail2`'s forward bias 0.123 V); no dummy switches on SKY130
+alone (the forward bias listed on one PDK, and the PDKs' layouts apart);
+`clkb`'s columns straight down from M11's (on GF180MCU a column would stand over
+latch_n's outer `outp` contact, which a picture can't draw), down over the input
+pair's gates (`clkb` covered 14 % of them on GF180MCU and 8.3 % on SKY130,
+against the precise pair's 1 %), or outside the clock's risers with the pair's
+metal stated (`same_metal`), which grew the cells to 318 and 237 µm²; stating
+`fn`'s and `fp`'s contacts alone (a statement can't name a row's contact); a
+Ledare change that lets it, which would keep their vias at two cuts, or a
+precharge wide enough for two contacts at the dummies' outer terminals (each the
+user's, outside this change).
 
 ## OTA
 
@@ -2183,43 +2190,43 @@ axis); `x`'s and `out`'s columns over the pair's innermost drains alone (the
 load's landing among its drains, which the picture held on the innermost, but
 drawn at any length of the pair and the load).
 
-**The OTA's pins are where its picture exports them, for now.** Its pins are
-pieces of its routing, which its stick diagram exports where its picture did, as
-near as a diagram can: `out`'s m3 trunk between the load and the pair, the
-inputs' m2 stubs, `ibias`'s m1 diode strap, as the picture's was, and the
-supplies' rails. The ports declare no edge, so they promise a parent none, and
-these pins serve few (layout_library.md, "Where a parent joins a port is the
-schematic's"): `ibias`'s pin is the strap's m1 between the diode's contacts and
-its gate strap, too narrow to hold a via1's pad on sky130A (the window 140 nm
-across against the pad's 260), so a parent continues it on m1 out of the pin
-before it changes layers, as an enclosed via1 can't land inside the pin's
-rectangle; placed in a parent, `connect` found no room for `ibias`'s wire on
-either PDK when the pin was an m2 stub over the gate strap, and couldn't run one
-wire across the inputs' stubs, 0.14 µm tall, on SKY130, and in a follower
-couldn't join `inn` to `out` on either, as their pins don't overlap in height
-(Python's `Layout.connect`, until stick_hierarchy.md's step 9 deleted it).
-`vdd`'s pin, the strap on M3's side as the picture exported it, also moved the
-load's drops apart, 24.1 and 30.9 µV on GF180MCU and SKY130 rather than 0.06 and
-1.55 µV, against limits of 170 and 215 µV; the diagram's pin is the rail. The
-low-offset OTA's diagram exports its pins so too (`inp`'s and `inn`'s on their
-outer columns beside the pair), which keeps the bias's and the supplies' columns
-off its quads, so that both are kept clear, but for the supplies', which are its
-rails, the top one `vdd`'s and the bottom one `vss`'s, each its own mirror
-image: on the load's first strap, `vdd`'s pin gave M3's sources 2.7 ohms less
-between them on SKY130 than M4's with the metals' width bias, past what the
-symmetry test allows, and they are equal without it. The symmetry holds for that
-interface, each rail one ideal connection, not for a supply joined at one point
-of a rail. No block places the OTA. When one does, the OTA's signal ports
-declare the edges where it joins them in `PortSpec.edge`, the picture runs their
-pins there with arrows, short, which `finish` checks, and its supplies stay
-rails and straps. *Rejected:* full-height m3 columns drawn after the picture for
-every port (they served a follower that only a test built, were drawn by
-coordinate arithmetic outside the picture, and crossed the load and the pair, so
-that the layout couldn't state those rows kept clear; the fast OTA, whose
-rows-engine layout had such columns, has half the wiring on `out` and `inn` with
-the picture's pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more worst-case
-bandwidth after layout); edges and arrows now (deciding the interface for a
-parent that does not exist yet).
+**The OTA keeps its signal pins on the same routes, for now, and exports its
+supplies on their rails.** Its pins are pieces of its routing, which its stick
+diagram exports where its picture did, as near as a diagram can: `out`'s m3
+trunk between the load and the pair, the inputs' m2 stubs, `ibias`'s m1 diode
+strap, as the picture's was, and the supplies' rails. The ports declare no edge,
+so they promise a parent none, and these pins serve few (layout_library.md,
+"Where a parent joins a port is the schematic's"): `ibias`'s pin is the strap's
+m1 between the diode's contacts and its gate strap, too narrow to hold a via1's
+pad on sky130A (the window 140 nm across against the pad's 260), so a parent
+continues it on m1 out of the pin before it changes layers, as an enclosed via1
+can't land inside the pin's rectangle; placed in a parent, `connect` found no
+room for `ibias`'s wire on either PDK when the pin was an m2 stub over the gate
+strap, and couldn't run one wire across the inputs' stubs, 0.14 µm tall, on
+SKY130, and in a follower couldn't join `inn` to `out` on either, as their pins
+don't overlap in height (Python's `Layout.connect`, until stick_hierarchy.md's
+step 9 deleted it). `vdd`'s pin, the strap on M3's side as the picture exported
+it, also moved the load's drops apart, 24.1 and 30.9 µV on GF180MCU and SKY130
+rather than 0.06 and 1.55 µV, against limits of 170 and 215 µV; the diagram's
+pin is the rail. The low-offset OTA's diagram exports its pins so too (`inp`'s
+and `inn`'s on their outer columns beside the pair), which keeps the bias's and
+the supplies' columns off its quads, so that both are kept clear, but for the
+supplies', which are its rails, the top one `vdd`'s and the bottom one `vss`'s,
+each its own mirror image: on the load's first strap, `vdd`'s pin gave M3's
+sources 2.7 ohms less between them on SKY130 than M4's with the metals' width
+bias, past what the symmetry test allows, and they are equal without it. The
+symmetry holds for that interface, each rail one ideal connection, not for a
+supply joined at one point of a rail. No block places the OTA. When one does,
+the OTA's signal ports declare the edges where it joins them in `PortSpec.edge`,
+the diagram runs their pins there, short, which `finish` checks, and its
+supplies stay rails and straps. *Rejected:* full-height m3 columns drawn after
+the picture for every port (they served a follower that only a test built, were
+drawn by coordinate arithmetic outside the picture, and crossed the load and the
+pair, so that the layout couldn't state those rows kept clear; the fast OTA,
+whose rows-engine layout had such columns, has half the wiring on `out` and
+`inn` with the picture's pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more
+worst-case bandwidth after layout); edges and arrows now (deciding the interface
+for a parent that does not exist yet).
 
 **The low-offset OTA's layout crosses its inputs above its pair, with an `m2`
 strip of `vss` between the crossing and the well.** Each input has a gate on
@@ -2257,9 +2264,9 @@ upper row's (`x.g↕`), are strapped to that row's own `x` drains (`x.sd+g`), as
 the upper row's are, as `vdd_load` stands between them. The worst diffusion on
 sky130A is then the pair's lower row's, 5.92 µm from its taps, where it was
 10.62 µm. One layout draws both PDKs, so gf180mcuD, whose 20 µm its four tap
-rows met, has the two as well ("Where one picture draws a block on both PDKs,
-its tap rows go on both, ..."): its cell is 1.11 µm taller, 924 µm² rather than
-893 (3.5 %), and its worst 6.22 µm (the picture's figures). *Rejected:* a
+rows met, has the two as well ("Where one construction draws a block on both
+PDKs, its tap rows go on both, ..."): its cell is 1.11 µm taller, 924 µm² rather
+than 893 (3.5 %), and its worst 6.22 µm (the picture's figures). *Rejected:* a
 picture per PDK, the two tap rows on sky130A alone (that entry rejects it); a
 third, between the pair's lower row's tracks and the bias transistor (the pair's
 lower row 4.52 µm from its taps rather than 5.92, a margin that cost a third of
@@ -2603,7 +2610,7 @@ extraction's tie of the tap rails' middles through the substrate, at 0.072 Ω
 each: with those ties at 1 kΩ, the order of the substrate between two rails, it
 moved up to +513 ppm, against +178 ppm with the pairs facing. The parameters
 chose among these (`dummies`, `turning`) until the picture became the layout;
-`place_bank` turns each pair to face each other (its rows' `sd=`), and the
+its diagram turns each pair to face each other (its rows' `sd`), and the
 parameters no longer offer the others. *Rejected:* the rows turned by the engine
 (3.4 to 3.9 % of the area for ratio errors two to three times as large, from the
 sources' drops, in a bank whose ratios are its spec); every row's sources to its
@@ -2915,8 +2922,8 @@ the tail's gates' access, on `ibias`, and the pair's, on the inputs, which cross
 it on their columns, and shields them: each input couples 0.99 fF to `ibias`
 rather than 1.38. The cell is 0.57 µm taller, 1263 µm² rather than 1240 (1.9 %).
 gf180mcuD, whose tap rows meet its 20 µm, has none, as the block has a
-construction per PDK ("Where one picture draws a block on both PDKs, its tap
-rows go on both, ..."). The README's "The well tap between the tail and the
+construction per PDK ("Where one construction draws a block on both PDKs, its
+tap rows go on both, ..."). The README's "The well tap between the tail and the
 pair" gives the figures. *Rejected:* a tap row above the tail instead, between
 it and M7's row (it would hold the tail too, but leave the pair at 4.97 µm and
 its gates' access beside the tail's); the same tap row on gf180mcuD (that entry
@@ -2941,13 +2948,13 @@ least (`well_mid`, written without a width): the cell is 1.07 µm taller, 2046
 expectation of the spec still passes after layout, each figure within 0.2 % of
 what it was. sky130A needs none, as SKY130 answers LU.7 unchecked (its latch-up
 rules beyond the tap distance are under NDA), and its construction is its own
-("Where one picture draws a block on both PDKs, its tap rows go on both, ...").
-The README's "The third well tap of gf180mcuD's second stage" gives the figures.
-*Rejected:* listing the shortfall, a guideline's trade-off (the user chose the
-tap, at 3.5 % of the cell); two rows of contacts in the taps above and below (a
-tap that the rows didn't draw until G17's `contact_rows`, rows.md, "A tap row
-draws as many rows of contacts as it states, ..."); the middle rail as tall as
-the others (0.52 µm taller for a rail that carries nothing).
+("Where one construction draws a block on both PDKs, its tap rows go on both,
+..."). The README's "The third well tap of gf180mcuD's second stage" gives the
+figures. *Rejected:* listing the shortfall, a guideline's trade-off (the user
+chose the tap, at 3.5 % of the cell); two rows of contacts in the taps above and
+below (a tap that the rows didn't draw until G17's `contact_rows`, rows.md, "A
+tap row draws as many rows of contacts as it states, ..."); the middle rail as
+tall as the others (0.52 µm taller for a rail that carries nothing).
 
 **The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the least, as
 GF180MCU's MP.9 asks of a matched group from moderate up, its width kept
@@ -3000,14 +3007,14 @@ with a dummy at each end of every row but the driver's, drawn, it is 531 µA, 5.
 % inside, every test passing after layout, in 2371 µm² from 2207, 7.4 % more.
 The pair's row ends on `tail`, so its dummies' gates go to `vdd`: on sky130A
 straps up to the well tap above it (its diagram's `gate(input, "vdd")` on the
-rail, `vdd.g↑` in its picture), and on gf180mcuD, which has no tap row there,
-accesses to `vdd`'s straps at the core's sides on a track of the channel above
-the pair (`t_vdd_input`); the other rows end on their bulk. Both groups then
-meet the dummies rule on both PDKs. *Rejected:* two dummies (one passes, in less
-area; on gf180mcuD the pair's dummies' gates don't fit the picture's accesses);
-none (the specs fall short); the driver's dummies on gf180mcuD (tied to `vss` on
-`m1` round its row's ends, the lowering can't prove them apart from `y`'s `m1`
-run into RZ, and every test passes without them).
+rail, `vdd.g↑` in its picture before), and on gf180mcuD, which has no tap row
+there, accesses to `vdd`'s straps at the core's sides on a track of the channel
+above the pair (`t_vdd_input`); the other rows end on their bulk. Both groups
+then meet the dummies rule on both PDKs. *Rejected:* two dummies (one passes, in
+less area; on gf180mcuD the pair's dummies' gates don't fit the picture's
+accesses); none (the specs fall short); the driver's dummies on gf180mcuD (tied
+to `vss` on `m1` round its row's ends, the lowering can't prove them apart from
+`y`'s `m1` run into RZ, and every test passes without them).
 
 ## Folded cascode
 
@@ -3076,7 +3083,7 @@ past their 262 µV limit (165 µV where it stands, at the least widths).
 **The folded cascode's `ibias` has a strap each side of the axis.** The mirror's
 gates are one contact on the axis, `x`, which its access reaches in the channel
 above the mirror; a strap on the axis would pass over that access, which a
-picture draws only in an overlay. So `ibias`'s pin is two straps, mirror images,
+picture drew only in an overlay. So `ibias`'s pin is two straps, mirror images,
 which join the sinks' gates on the axis on short tracks. *Rejected:* one strap
 on the axis, drawn over x's access in an overlay (a second picture to keep
 aligned with the first, for one pin where a parent can take either of two).
@@ -3124,7 +3131,7 @@ coincidence; at 0.56 µm MB3's gate grows away from that contact, under `bnc`'s
 column, 42.9 % against 21.3 %. The PDK rule is MP.5, identical surroundings,
 which the matching test's same metal holds for a group from moderate up
 (gf180mcuD's sign-off file). MB1/M3/M4's shortfall of the same rule, which equal
-coverage can't hold without a picture change, stays listed until the user
+coverage can't hold without a diagram change, stays listed until the user
 decides. Its layout states equal coverage over MB3 and M0
 (`same_metal(["MB3", "M0"], coverage = "equal")` in its diagram, as in its
 picture before; routing.md, "A statement of the same metal by equal coverage,
@@ -3426,7 +3433,7 @@ through the block's sweep first: a bias current of 48 µA, from 50, put it at 48
 at 6 conditions; bias devices 4.6 and 5 µm wide, from 4.8, which scale M5 and
 the tail alike, at 500 and 502 µA, above the window at 4 and 6; and a second
 dummy at each end of the reference's row, to set M5's fingers as the tail's are
-set, doesn't fit the picture, column B standing between that row and the tail's
+set, didn't fit the picture, column B standing between that row and the tail's
 collector. *Rejected:* a trim of the bias current or the bias devices (neither
 moves the tail's ratio to the reference); listing both limits after layout as
 shortfalls (the block unfinished, for 1.2 and 0.2 % over them).
@@ -3518,7 +3525,7 @@ same shortfalls of the matching check and the same electromigration ratios,
 every connection two cuts, and passes DRC, LVS and the unchanged spec after
 layout on both PDKs; its MR gives the tables. The pictures, with their layout
 module and `picture_explain`, are gone. `voltage_divider.stk.star` places the
-units in the pictures' row of resistors (`place_rows`, as `place_divider` does),
+units in the pictures' row of resistors (`place_rows`, as `place_divider` did),
 joins them on the row's terminals (`chain.R0.a`, `chain.rail`), and writes the
 routing IR, which the framework's drawing step lowers on the row's pins and
 objects, with no Python of the block's (proposals/done/procedural_layouts.md,
@@ -3540,26 +3547,26 @@ its Monte Carlo test takes eight sessions of an operating point on each PDK
 before layout and eight after), and a sweep's variants may. Its matching test
 measures the units' group, which falls short as the block's does, and its
 symmetry test compares the units' drops, as the block's does. On GF180MCU it
-runs the chain as the pictures do, each head left by two landings and the chain
+runs the chain as the pictures did, each head left by two landings and the chain
 on `m2` ("On GF180MCU, each head that the divider's chain leaves is left by two
-landings, ..."), as its `m1` at the least width carried 1.66 of the limit at 2 +
-1 there, which its electromigration test, which its own tests lacked, found.
-*Rejected:* a picture generated from the parameters (a block's pictures are
-module constants, which the edit tools, the formatter, explain and the picture
-test read, and a generator of them would be a construction in code again in
-another form); a picture for every chain that the qualification sweep visited (1
-\+ 1, 1 + 2, 3 + 1, 4 + 3), each another picture to draw, test and keep for sizes
-that no target uses; a parameter naming the picture (it would restate the chain
-that `top_units` and `bottom_units` give, and could disagree with them);
-dropping `voltage_divider_units2_2` (no target would take the even side of the
-turning); keeping the authored construction the default ("A block's default
-layout is a routing picture wherever pictures can draw it, ..."); replacing it
-with the picture (no block would show a procedural layout's routing on passive
-terminals); its units drawn by `Layout`'s own `resistors`, since deleted, at the
-origin, as it first drew them (a passive drawn directly, which a procedural
-layout can't draw; on the row the cells keep their areas, centred on the axis,
-and on SKY130 the terminals are the row's, as large as a via's pad, a drawing
-change that the user accepted, decision 11 of
+cuts and the chain runs on `m2`: ..."), as its `m1` at the least width carried
+1.66 of the limit at 2 + 1 there, which its electromigration test, which its own
+tests lacked, found. *Rejected:* a picture generated from the parameters (a
+block's pictures are module constants, which the edit tools, the formatter,
+explain and the picture test read, and a generator of them would be a
+construction in code again in another form); a picture for every chain that the
+qualification sweep visited (1 + 1, 1 + 2, 3 + 1, 4 + 3), each another picture
+to draw, test and keep for sizes that no target uses; a parameter naming the
+picture (it would restate the chain that `top_units` and `bottom_units` give,
+and could disagree with them); dropping `voltage_divider_units2_2` (no target
+would take the even side of the turning); keeping the authored construction the
+default ("A block's default layout is a routing picture wherever pictures can
+draw it, ..."); replacing it with the picture (no block would show a procedural
+layout's routing on passive terminals); its units drawn by `Layout`'s own
+`resistors`, since deleted, at the origin, as it first drew them (a passive
+drawn directly, which a procedural layout can't draw; on the row the cells keep
+their areas, centred on the axis, and on SKY130 the terminals are the row's, as
+large as a via's pad, a drawing change that the user accepted, decision 11 of
 proposals/done/procedural_layouts.md); a path around the row for even chains,
 which would need an order and a detour where turning the units differently needs
 neither; the research program's restriction to odd chains; a notation that names
@@ -3584,19 +3591,20 @@ an edge that the pin reaches, to a track beyond it
 A pin in the row would need a layer left open above it and a via's pad within it
 ("A block whose pins a parent lands on draws its pin columns a via's pad wide,
 ..."), which no `m1` run at a unit's head holds, 0.23 and 0.14 µm tall. So
-`vin`'s and `vss`'s pins are `m3` straps (`↕`) from the bottom edge to the top,
-beside the row, outside its brackets, so that no metal of theirs stands over a
-unit, as the units' moderate match asks the same metal over each; `vin`'s is
-joined to the first unit's free terminal, and `vss`'s to the last unit's end, on
-SKY130 by `m1` runs and on GF180MCU on `m3` from the heads' landings, the rail
-fed on `m2` from a via at its end. `out`'s is an `m3` column from a via on the
-joint between the legs to the nearer edge. `m3` is the layer of the supplies'
-straps, which an abutting neighbour's continue, and of the pins that other
-blocks draw to their edges. The schematic declares no edge for them. The straps
-widen the cell by 0.61 µm on GF180MCU, where they are 0.46 µm wide, and 0.66 µm
-on SKY130, and the vias between the chain and the `vin` and `vss` pins move the
-ratio after layout, at 2 + 1 by +0.012 % on both PDKs (+0.046 % on SKY130 with 5
-µm units; the block's README, "Layout"); at 2 + 2 the two legs' vias balance.
+`vin`'s and `vss`'s pins are `m3` straps (`to = ["top", "bottom"], pin = True`)
+from the bottom edge to the top, beside the row, outside its brackets, so that
+no metal of theirs stands over a unit, as the units' moderate match asks the
+same metal over each; `vin`'s is joined to the first unit's free terminal, and
+`vss`'s to the last unit's end, on SKY130 by `m1` runs and on GF180MCU on `m3`
+from the heads' landings, the rail fed on `m2` from a via at its end. `out`'s is
+an `m3` column from a via on the joint between the legs to the nearer edge. `m3`
+is the layer of the supplies' straps, which an abutting neighbour's continue,
+and of the pins that other blocks draw to their edges. The schematic declares no
+edge for them. The straps widen the cell by 0.61 µm on GF180MCU, where they are
+0.46 µm wide, and 0.66 µm on SKY130, and the vias between the chain and the
+`vin` and `vss` pins move the ratio after layout, at 2 + 1 by +0.012 % on both
+PDKs (+0.046 % on SKY130 with 5 µm units; the block's README, "Layout"); at 2 +
+2 the two legs' vias balance.
 
 `voltage_divider_procedural`'s script draws the same pins, for a chain of any
 length: `vin`'s strap left of the row and `vss`'s right of it, from edge to
@@ -3652,10 +3660,10 @@ they carried, its `via1` and `via2` at 0.72 of their limit at 2 + 1. At 125 °C,
 across the supply, a head's current falls short of GF180MCU's limits in an `m1`
 run from it at its least width, 1.99 of the limit with 5 µm units, and in one
 cut where it lands, 1.70 (proposals/done/electromigration.md, steps 7 and 8); a
-picture's `width` sizes wires from `m2` up, and a via that lands on a terminal
-is one cut. So each head is left by two landings, one each side of its label, a
-cut of `via1` each, and the chain runs on `m2`, in the pictures and in the
-authored construction alike, whose `m2` is `wire_width` wide too. In the
+picture's `width` sized wires from `m2` up, and a via that landed on a terminal
+was one cut. So each head was left by two landings, one each side of its label,
+a cut of `via1` each, and the chain ran on `m2`, in the pictures and in the
+authored construction alike, whose `m2` was `wire_width` wide too. In the
 construction, now the procedural layout, an `m1` wire at the least width joins
 the last head to the tap's rail, carrying the tap's current alone, as a wire
 wider than the rail's 0.38 µm can't land on it, and the first unit's free head,
@@ -3663,22 +3671,22 @@ wider than the rail's 0.38 µm can't land on it, and the first unit's free head,
 heads' bridges ("The divider's pins are m3, at the cell's edges, ..."). It
 orders a head's two landings on `via1`, as an order on `m1` doesn't prove their
 cuts apart (framework_feedback.md, "An order's layers can't name a cut layer").
-In the pictures, the label stands between them, so an overlay joins them over it
-on `m2` (`HEADS2_*_GF180MCUD`); `vin`'s and `vss`'s heads' landings rise to the
-straps' `m3`, and a second overlay joins them on `m3` too (`ENDS2_*_GF180MCUD`):
-joined on one layer only, the lowering keeps the stacks' pads apart, and a
-head's 0.81 µm of `m1` doesn't hold them. Every wire and cut is then within its
-limit, the landings' cuts at 0.72. sky130A keeps its `m1` pictures: its heads,
-0.35 µm wide, hold one landing, and its current is within SKY130's limits, 0.12
-of them at worst with its 19 µm units (0.42 with 5 µm units). *Rejected:* longer
-units with one landing on each head (one `via1` at its limit takes 9 µm units,
-about 69 µm² at 2 + 1, over the 67 µm² that the requirements allow); a width per
-net and column, so that the strap's `via2` is a 2 × 2 array and one overlay does
-(0.8 µm straps, by their widths about 67.3 µm² at 2 + 2); `m3` loops in the
-picture below to join an end head's landings (the lowering keeps a loop's legs a
-space from the other landing, which the head doesn't hold); one overlay, with
-`m3` feeds from the end heads to tees on the straps (68.6 µm² at 2 + 2); listing
-the shortfalls as gaps in Ledare (decision 17 of
+In the pictures, the label stood between them, so an overlay joined them over it
+on `m2` (`HEADS2_*_GF180MCUD`); `vin`'s and `vss`'s heads' landings rose to the
+straps' `m3`, and a second overlay joined them on `m3` too
+(`ENDS2_*_GF180MCUD`): joined on one layer only, the lowering kept the stacks'
+pads apart, and a head's 0.81 µm of `m1` didn't hold them. Every wire and cut is
+then within its limit, the landings' cuts at 0.72. sky130A keeps its `m1` chain:
+its heads, 0.35 µm wide, hold one landing, and its current is within SKY130's
+limits, 0.12 of them at worst with its 19 µm units (0.42 with 5 µm units).
+*Rejected:* longer units with one landing on each head (one `via1` at its limit
+takes 9 µm units, about 69 µm² at 2 + 1, over the 67 µm² that the requirements
+allow); a width per net and column, so that the strap's `via2` is a 2 × 2 array
+and one overlay does (0.8 µm straps, by their widths about 67.3 µm² at 2 + 2);
+`m3` loops in the picture below to join an end head's landings (the lowering
+keeps a loop's legs a space from the other landing, which the head doesn't
+hold); one overlay, with `m3` feeds from the end heads to tees on the straps
+(68.6 µm² at 2 + 2); listing the shortfalls as gaps in Ledare (decision 17 of
 proposals/done/electromigration.md: the block can state each fix).
 
 **The divider's units are 6 µm on GF180MCU, for its heads' contacts.** A head
@@ -3720,10 +3728,10 @@ of resistor body, close to three 19 µm units' 57 µm).
 0.46 µm on GF180MCU, where its wires are no nearer their limit than its heads'
 contacts.** A width is a size of a PDK, so a parameter (stick_format.md, "Other
 statements"), which `width` gives every net of the chain, as each carries its
-current, on sky130A only the nets that its pictures draw from `m2` up. At 0.46
-µm the joints and straps carry 0.83 of their limit, below the contacts' 0.92,
-which no width reaches; no use asks for more margin. 0.62 µm is the widest with
-which two landings fit beside another net's head. *Rejected:* 0.56 µm, twice the
+current, on sky130A only the nets that its layouts draw from `m2` up. At 0.46 µm
+the joints and straps carry 0.83 of their limit, below the contacts' 0.92, which
+no width reaches; no use asks for more margin. 0.62 µm is the widest with which
+two landings fit beside another net's head. *Rejected:* 0.56 µm, twice the
 least, which no requirement asks for (0.68 of the limit, about 1.8 µm² more area
 at each chain, 2 + 2's margin on its area 5.9 % rather than 8.6 %); a constant
 in the picture (the same on every PDK, and no sweep could vary it); a width per
@@ -3793,7 +3801,7 @@ changed); moving the window (the use's).
 
 **The inverter's signal pins reach its top edge, with `vdd`'s strap between
 them, and its supplies' pins are straps, not its rails.** Its schematic declares
-that a parent joins its input and its output at its top edge, and its picture
+that a parent joins its input and its output at its top edge, and its diagram
 draws each pin from what it joins up to that edge only: the input's from its
 gates, left of `vdd`'s strap, and the output's from its PMOS's drain. At one
 edge, a chain's pins overlap: the buffer's `mid` wire joins its first inverter's
@@ -3842,11 +3850,11 @@ buffer's 61.18 µm² rather than 58.46, and after layout inverter_x3's delay 0.6
 longer, the buffer's slower edge 1.1 %, and its cycle took 0.3 % more energy.
 The choice is a field of `InverterParameters`, `well_tap_between_rows`, which
 the inverter exposes to variants in other packages and inverter_x3 sets on
-sky130A alone (All blocks, "Where one picture draws a block on both PDKs, ..."):
-it is the parent's, by its use's PDK and the stage's widths, and the layout
-doesn't take it from the descriptor's tap distance, which that entry rejects.
-inverter_x3 stays a variant of the inverter: a parameter that chooses an
-arrangement of the block's own layout for the consumer that needs it, as the
+sky130A alone (All blocks, "Where one construction draws a block on both PDKs,
+..."): it is the parent's, by its use's PDK and the stage's widths, and the
+layout doesn't take it from the descriptor's tap distance, which that entry
+rejects. inverter_x3 stays a variant of the inverter: a parameter that chooses
+an arrangement of the block's own layout for the consumer that needs it, as the
 StrongARM's stated `pins` do, makes a variant, not another block
 (layout_library.md, "A child's layout never depends on its parent, ...";
 schematics.md, "A block at other sizes, or for another use, is a variant of it,
@@ -3959,13 +3967,13 @@ which the width, on `m2` and `m3`, leaves out (routing.md, "A width is a
 statement on nets, ..."), while V's landing on `mid` keeps its arrays of cuts.
 One picture drew both PDKs, as one diagram does since ("The power switch's
 layout is its stick diagram, ...", below), so gf180mcuD, whose 20 µm `mid` met
-(7.43 µm), has the two tap rows as well ("Where one picture draws a block on
-both PDKs, its tap rows go on both, ...", the user's decision of 2026-10-30 for
-this block): its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather than
-384 µm² (10.1 %), where sky130A's is 1.52 µm taller, 544 rather than 497 µm²
-(9.4 %), both within their limits. The spec after layout moves within its last
-digits, but on gf180mcuD the switch at 300 µm with its wires at their least no
-longer passes its drop (29.9 of 29.7 mV; the block's README, "Widths").
+(7.43 µm), has the two tap rows as well ("Where one construction draws a block
+on both PDKs, its tap rows go on both, ...", the user's decision of 2026-10-30
+for this block): its worst is 4.13 µm, and its cell 1.62 µm taller, 423 rather
+than 384 µm² (10.1 %), where sky130A's is 1.52 µm taller, 544 rather than 497
+µm² (9.4 %), both within their limits. The spec after layout moves within its
+last digits, but on gf180mcuD the switch at 300 µm with its wires at their least
+no longer passes its drop (29.9 of 29.7 mV; the block's README, "Widths").
 *Rejected:* a picture per PDK, the tap rows on sky130A alone, which would keep
 gf180mcuD's 384 µm² and its 300 µm alternative, for a second picture of the same
 rows and routing, every later edit made twice and explain's comparison of the
@@ -4041,7 +4049,7 @@ row in its guard ring, in a second ring where its parameters ask
 diagram for both PDKs: on gf180mcuD `finish` requires a second ring around the
 stated junction's ring, and sky130A's deck refuses an n-well around the
 substrate's ring (nwell.6), so the second ring's rails are a PDK's, under
-`when = second_ring` ("Where one picture draws a block on both PDKs, ...",
+`when = second_ring` ("Where one construction draws a block on both PDKs, ...",
 above), and MP's rows need none of it. A rail's `ring` names the ring by its top
 rail, so the guard ring is `ringtop` and the second `outer_top`, which the guard
 rings' check and the block's exceptions file name. IO.1 (b) holds PMOS diffusion
