@@ -106,8 +106,7 @@ fn faces(placed: &placement_rust_proto::ledare::rows::Placed) -> bool {
 
 #[test]
 fn frames_are_placed_again_by_the_rules_at_their_new_heights() {
-    let mut recorded = Vec::new();
-    let (prep, found, before, after) = frames_at_new_heights(&mut recorded);
+    let (prep, found, before, after) = frames_at_new_heights();
     let before_gaps = frame_gaps(&before);
     let [_, before_gap] = before_gaps.as_slice() else {
         panic!("expected 2 frame gaps before, got {before_gaps:?}");
@@ -139,8 +138,7 @@ fn frames_are_placed_again_by_the_rules_at_their_new_heights() {
 
 #[test]
 fn a_frames_room_holds_gaps_of_a_frame_equal() {
-    let mut recorded = Vec::new();
-    let (alone, held, i, j) = room_holds_gaps_equal(&mut recorded);
+    let (alone, held, i, j) = room_holds_gaps_equal();
     let held_gaps = &held.gaps.as_option().expect("held gaps").gaps;
     assert_eq!(held_gaps[i].least, held_gaps[j].least);
     assert_eq!(held.frames.len(), alone.frames.len());

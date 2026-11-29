@@ -12,9 +12,7 @@ use crate::stick_schematics::frames_wide;
 
 /// `frames/wide gaps=auto` on `gf180mcuD`: its `needed_room` as first placed,
 /// then its lowering (first + drawing) and the rows before and after.
-pub fn frames_at_new_heights(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (
+pub fn frames_at_new_heights() -> (
     StickPrepared,
     lowering::Room,
     placement_rust_proto::ledare::rows::Placed,
@@ -23,13 +21,12 @@ pub fn frames_at_new_heights(
     let prep = StickPrepared::prepare(&frames_wide(), "gf180mcuD", None);
     let before = prep.rows();
     let room_req = needed_room(prep.first_request(None));
-    recorded.push(room_req.clone());
     let room_res = result_of(&room_req);
     let Some(Given::Room(found)) = room_res.result else {
         panic!("expected a Room, got {room_res:?}");
     };
     let mut fresh = StickPrepared::prepare(&frames_wide(), "gf180mcuD", None);
-    let (res, moved) = fresh.lower_recorded(fresh.first_request(None), recorded);
+    let (res, moved) = fresh.lower(fresh.first_request(None));
     assert!(moved.is_some(), "frames widened");
     let _ = fresh.apply_and_finish(&res, moved);
     let after = fresh.rows();
@@ -39,12 +36,9 @@ pub fn frames_at_new_heights(
 /// `frames/wide gaps=auto` on `gf180mcuD`: `needed_room` alone, then with two
 /// unequal free gaps of one frame held equal by `Alike`, returning both
 /// `Room`s and the chosen pair of gap indices `(i, j)`.
-pub fn room_holds_gaps_equal(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (lowering::Room, lowering::Room, usize, usize) {
+pub fn room_holds_gaps_equal() -> (lowering::Room, lowering::Room, usize, usize) {
     let mut prep = StickPrepared::prepare(&frames_wide(), "gf180mcuD", None);
     let first_room = needed_room(prep.first_request(None));
-    recorded.push(first_room.clone());
     let alone_res = result_of(&first_room);
     let Some(Given::Room(alone)) = alone_res.result else {
         panic!("expected alone Room, got {alone_res:?}");
@@ -78,7 +72,6 @@ pub fn room_holds_gaps_equal(
     };
     prep.state(&[alike]);
     let second_room = needed_room(prep.first_request(None));
-    recorded.push(second_room.clone());
     let held_res = result_of(&second_room);
     let Some(Given::Room(held)) = held_res.result else {
         panic!("expected held Room, got {held_res:?}");

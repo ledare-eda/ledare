@@ -20,12 +20,8 @@ use crate::{
     EXPANSION_PDKS, LoweredFixture, PDKS, PlacedFixture, fixture_path, runfile, unlocated_words,
 };
 
-fn ok_lower(
-    fixture: &str,
-    pdk: &str,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> LoweredFixture {
-    LoweredFixture::lower(fixture, pdk, false, recorded).unwrap_or_else(|err| {
+fn ok_lower(fixture: &str, pdk: &str) -> LoweredFixture {
+    LoweredFixture::lower(fixture, pdk, false).unwrap_or_else(|err| {
         panic!(
             "{fixture} ({pdk}) unexpectedly refused:\n{}",
             err.refusal.failure.said()
@@ -72,10 +68,8 @@ fn direction_name(dir: Option<segment::Direction>) -> &'static str {
     }
 }
 
-pub fn run_a_row_of_cells_lowers_with_a_track_over_it_and_its_rails_continued(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_lowered", "gf180mcuD", recorded);
+pub fn run_a_row_of_cells_lowers_with_a_track_over_it_and_its_rails_continued() {
+    let f = ok_lower("cells_lowered", "gf180mcuD");
     let mut instances: Vec<&str> = f
         .drawing
         .cell
@@ -148,10 +142,8 @@ pub fn run_a_row_of_cells_lowers_with_a_track_over_it_and_its_rails_continued(
     );
 }
 
-pub fn run_a_mirror_x_pairs_a_lone_cells_pins_on_one_layer_alone(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_layers", "gf180mcuD", recorded);
+pub fn run_a_mirror_x_pairs_a_lone_cells_pins_on_one_layer_alone() {
+    let f = ok_lower("cells_layers", "gf180mcuD");
     let [held] = f.graph.correspondences.as_slice() else {
         panic!(
             "expected 1 correspondence, got {:?}",
@@ -249,10 +241,8 @@ cells_layers.stk:16:34: X7's pin p, of \"inp\", in `lone` has no image under the
     assert!(!stdout.contains("pin l,"), "{stdout}");
 }
 
-pub fn run_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let mut f = ok_lower("cells_flush", "sky130A", recorded);
+pub fn run_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin() {
+    let mut f = ok_lower("cells_flush", "sky130A");
     assert!(
         !f.graph
             .orders
@@ -302,10 +292,8 @@ pub fn run_a_column_on_a_cells_pin_on_its_own_metal_lowers_within_the_pin(
     );
 }
 
-pub fn run_a_column_unordered_against_its_pins_row_lowers_on_the_pin(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let mut f = ok_lower("cells_flush_unordered", "sky130A", recorded);
+pub fn run_a_column_unordered_against_its_pins_row_lowers_on_the_pin() {
+    let mut f = ok_lower("cells_flush_unordered", "sky130A");
     assert!(
         !f.graph
             .orders
@@ -321,10 +309,8 @@ pub fn run_a_column_unordered_against_its_pins_row_lowers_on_the_pin(
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 }
 
-pub fn run_columns_unordered_against_image_rows_of_cells_lower_at_mirror_places(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_half_turn_unordered", "gf180mcuD", recorded);
+pub fn run_columns_unordered_against_image_rows_of_cells_lower_at_mirror_places() {
+    let f = ok_lower("cells_half_turn_unordered", "gf180mcuD");
     let withins: Vec<(&str, &str)> = f
         .graph
         .withins
@@ -354,11 +340,11 @@ pub fn run_columns_unordered_against_image_rows_of_cells_lower_at_mirror_places(
     assert!(xs.x0 <= a.0 && a.0 <= xs.x1 && xu.x0 <= b.0 && b.0 <= xu.x1);
 }
 
-pub fn run_a_most_gap_draws_two_columns_nearer(recorded: &mut Vec<lowering::LoweringRequest>) {
+pub fn run_a_most_gap_draws_two_columns_nearer() {
     for (pdk, out_most, in_most) in [("gf180mcuD", 900_i64, 900_i64), ("sky130A", 700, 700)] {
-        let free_f = ok_lower("most_gap_free", pdk, recorded);
+        let free_f = ok_lower("most_gap_free", pdk);
         let free = free_f.points();
-        let tight_f = ok_lower("most_gap_tight", pdk, recorded);
+        let tight_f = ok_lower("most_gap_tight", pdk);
         let tight = tight_f.points();
         let names: BTreeSet<&str> = tight_f
             .graph
@@ -388,11 +374,9 @@ pub fn run_a_most_gap_draws_two_columns_nearer(recorded: &mut Vec<lowering::Lowe
     }
 }
 
-pub fn run_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal() {
     for pdk in PDKS {
-        let f = ok_lower("cells_order_pin", pdk, recorded);
+        let f = ok_lower("cells_order_pin", pdk);
         let matching: Vec<_> = f
             .graph
             .orders
@@ -412,9 +396,7 @@ pub fn run_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal(
     }
 }
 
-pub fn run_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point() {
     let expected_refusals = [
         (
             "gf180mcuD",
@@ -470,7 +452,7 @@ cells_most_gap_pin_tight.stk:16:17: native.strips.X1.a: the support of one of `s
         ),
     ];
     for (pdk, want_unlocated, want_located) in expected_refusals {
-        let free_f = ok_lower("cells_order_pin", pdk, recorded);
+        let free_f = ok_lower("cells_order_pin", pdk);
         let free: BTreeMap<&str, (i64, i64)> = free_f.points().into_iter().collect();
         let mut free_shapes: Vec<(&str, &str, Rect)> = free_f
             .drawn
@@ -487,7 +469,7 @@ cells_most_gap_pin_tight.stk:16:17: native.strips.X1.a: the support of one of `s
             .collect();
         free_shapes.sort();
 
-        let held_f = ok_lower("cells_most_gap_pin", pdk, recorded);
+        let held_f = ok_lower("cells_most_gap_pin", pdk);
         let [distance] = held_f.graph.distances.as_slice() else {
             panic!(
                 "{pdk}: expected 1 distance, got {:?}",
@@ -516,7 +498,7 @@ cells_most_gap_pin_tight.stk:16:17: native.strips.X1.a: the support of one of `s
         let left = held["b_left.top"];
         assert!((up.0 - left.0).abs() <= 600, "{pdk}: {up:?} vs {left:?}");
 
-        let err = LoweredFixture::lower("cells_most_gap_pin_tight", pdk, false, recorded)
+        let err = LoweredFixture::lower("cells_most_gap_pin_tight", pdk, false)
             .err()
             .unwrap_or_else(|| panic!("cells_most_gap_pin_tight ({pdk}) must be refused"));
         let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
@@ -551,10 +533,10 @@ cells_most_gap_pin_tight.stk:16:17: native.strips.X1.a: the support of one of `s
     }
 }
 
-pub fn run_two_columns_on_one_pin_take_no_order(recorded: &mut Vec<lowering::LoweringRequest>) {
+pub fn run_two_columns_on_one_pin_take_no_order() {
     for fixture in ["cells_order_pin_shared", "cells_order_pin_shared_reversed"] {
         for pdk in PDKS {
-            let f = ok_lower(fixture, pdk, recorded);
+            let f = ok_lower(fixture, pdk);
             let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
             assert!(!labels.contains("left_of(up, down)"), "{fixture} ({pdk})");
             assert!(!labels.contains("left_of(down, up)"), "{fixture} ({pdk})");
@@ -566,11 +548,9 @@ pub fn run_two_columns_on_one_pin_take_no_order(recorded: &mut Vec<lowering::Low
     }
 }
 
-pub fn run_a_via_on_one_pin_and_a_pin_alone_take_an_order(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_via_on_one_pin_and_a_pin_alone_take_an_order() {
     for pdk in PDKS {
-        let f = ok_lower("cells_twin_mixed", pdk, recorded);
+        let f = ok_lower("cells_twin_mixed", pdk);
         let matching: Vec<_> = f
             .graph
             .orders
@@ -605,11 +585,9 @@ pub fn run_a_via_on_one_pin_and_a_pin_alone_take_an_order(
     }
 }
 
-pub fn run_a_straps_stops_take_no_order_of_their_own(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_straps_stops_take_no_order_of_their_own() {
     for pdk in PDKS {
-        let f = ok_lower("cells_order_pin_via", pdk, recorded);
+        let f = ok_lower("cells_order_pin_via", pdk);
         assert!(
             !f.graph
                 .orders
@@ -621,12 +599,10 @@ pub fn run_a_straps_stops_take_no_order_of_their_own(
     }
 }
 
-pub fn run_two_columns_on_two_pins_alone_take_the_cells_order(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_two_columns_on_two_pins_alone_take_the_cells_order() {
     for fixture in ["cells_twin_columns", "cells_twin_columns_turned"] {
         for pdk in PDKS {
-            let f = ok_lower(fixture, pdk, recorded);
+            let f = ok_lower(fixture, pdk);
             let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
             assert!(
                 !labels.contains("left_of(col_l, col_r)"),
@@ -636,11 +612,9 @@ pub fn run_two_columns_on_two_pins_alone_take_the_cells_order(
     }
 }
 
-pub fn run_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal() {
     for pdk in PDKS {
-        let f = ok_lower("cells_pin_terminal", pdk, recorded);
+        let f = ok_lower("cells_pin_terminal", pdk);
         let matching: Vec<_> = f
             .graph
             .orders
@@ -665,13 +639,11 @@ pub fn run_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal(
     }
 }
 
-pub fn run_a_most_gap_moves_a_pins_point_along_its_terminal(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_most_gap_moves_a_pins_point_along_its_terminal() {
     for pdk in PDKS {
-        let free_f = ok_lower("cells_pin_wide", pdk, recorded);
+        let free_f = ok_lower("cells_pin_wide", pdk);
         let free = free_f.points();
-        let held_f = ok_lower("cells_pin_wide_gap", pdk, recorded);
+        let held_f = ok_lower("cells_pin_wide_gap", pdk);
         let [distance] = held_f.graph.distances.as_slice() else {
             panic!(
                 "{pdk}: expected 1 distance, got {:?}",
@@ -694,10 +666,8 @@ pub fn run_a_most_gap_moves_a_pins_point_along_its_terminal(
     }
 }
 
-pub fn run_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let err = LoweredFixture::lower("most_gap_conflict", "sky130A", false, recorded)
+pub fn run_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it() {
+    let err = LoweredFixture::lower("most_gap_conflict", "sky130A", false)
         .err()
         .expect("most_gap_conflict (sky130A) must be refused");
     let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
@@ -753,13 +723,11 @@ most_gap_conflict.stk:33:9: most_gap(outp_step, outn_step, out_most, why = \"the
     assert_eq!(words, want_located);
 }
 
-pub fn run_one_most_gap_holds_its_columns_images_too(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_one_most_gap_holds_its_columns_images_too() {
     for pdk in PDKS {
-        let free_f = ok_lower("most_gap_mirrored_free", pdk, recorded);
+        let free_f = ok_lower("most_gap_mirrored_free", pdk);
         let free = free_f.points();
-        let held_f = ok_lower("most_gap_mirrored", pdk, recorded);
+        let held_f = ok_lower("most_gap_mirrored", pdk);
         let at = held_f.points();
         assert_eq!(held_f.graph.distances.len(), 1, "{pdk}");
         for (a, b) in [
@@ -772,11 +740,9 @@ pub fn run_one_most_gap_holds_its_columns_images_too(
     }
 }
 
-pub fn run_a_most_gap_that_the_layout_meets_draws_the_same_cell(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_most_gap_that_the_layout_meets_draws_the_same_cell() {
     for pdk in PDKS {
-        let free_f = ok_lower("most_gap_free", pdk, recorded);
+        let free_f = ok_lower("most_gap_free", pdk);
         let free: BTreeMap<&str, (i64, i64)> = free_f.points().into_iter().collect();
         let mut free_shapes: Vec<(&str, i64, i64, i64, i64, &str)> = free_f
             .drawn
@@ -790,7 +756,7 @@ pub fn run_a_most_gap_that_the_layout_meets_draws_the_same_cell(
             .collect();
         free_shapes.sort();
 
-        let loose_f = ok_lower("most_gap_loose", pdk, recorded);
+        let loose_f = ok_lower("most_gap_loose", pdk);
         let loose: BTreeMap<&str, (i64, i64)> = loose_f.points().into_iter().collect();
         let mut loose_shapes: Vec<(&str, i64, i64, i64, i64, &str)> = loose_f
             .drawn
@@ -809,10 +775,8 @@ pub fn run_a_most_gap_that_the_layout_meets_draws_the_same_cell(
     }
 }
 
-pub fn run_two_columns_on_one_cells_pin_lower_within_it(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let mut f = ok_lower("cells_flush_both", "sky130A", recorded);
+pub fn run_two_columns_on_one_cells_pin_lower_within_it() {
+    let mut f = ok_lower("cells_flush_both", "sky130A");
     let pin = f.pin_rect("strips.XV.s");
     for piece in ["up/strips-top", "down/bottom-strips"] {
         let r = f.shape_box(piece, "m3");
@@ -821,10 +785,8 @@ pub fn run_two_columns_on_one_cells_pin_lower_within_it(
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 }
 
-pub fn run_two_columns_on_a_short_cells_pin_lower_as_one_conductor(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_flush_both_open", "sky130A", recorded);
+pub fn run_two_columns_on_a_short_cells_pin_lower_as_one_conductor() {
+    let f = ok_lower("cells_flush_both_open", "sky130A");
     let pin = f.pin_rect("lone.X7.l");
     let up = f.shape_box("up/lone-top", "m3");
     let down = f.shape_box("down/bottom-lone", "m3");
@@ -834,10 +796,8 @@ pub fn run_two_columns_on_a_short_cells_pin_lower_as_one_conductor(
     assert!(up.y0 - down.y1 < 300, "up={up}, down={down}");
 }
 
-pub fn run_columns_on_mirrored_cells_pins_lower_at_mirror_places(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let mut f = ok_lower("cells_flush_pair", "sky130A", recorded);
+pub fn run_columns_on_mirrored_cells_pins_lower_at_mirror_places() {
+    let mut f = ok_lower("cells_flush_pair", "sky130A");
     let left = "up_left@strap.vss.strips.left-up_left";
     let right = "up_right@strap.vss.strips.right-up_right";
     let [held] = f.graph.correspondences.as_slice() else {
@@ -859,10 +819,8 @@ pub fn run_columns_on_mirrored_cells_pins_lower_at_mirror_places(
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 }
 
-pub fn run_a_column_wider_than_the_pin_that_it_stands_on_is_refused(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let err = LoweredFixture::lower("cells_flush_wide", "sky130A", false, recorded)
+pub fn run_a_column_wider_than_the_pin_that_it_stands_on_is_refused() {
+    let err = LoweredFixture::lower("cells_flush_wide", "sky130A", false)
         .err()
         .expect("cells_flush_wide (sky130A) must be refused");
     let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
@@ -907,10 +865,8 @@ cells_flush_wide.stk:13:31: up@strap.vss.strips-up: the pin of `up` on one of `s
     assert_eq!(words, want_located);
 }
 
-pub fn run_a_rails_continuation_stops_at_a_terminal_on_its_metal(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_through", "gf180mcuD", recorded);
+pub fn run_a_rails_continuation_stops_at_a_terminal_on_its_metal() {
+    let f = ok_lower("cells_through", "gf180mcuD");
     let rail = f.pin_rect("stages.X1.vss");
     let terminal = f.pin_rect("stages.X3.vss");
     let continued: BTreeMap<&str, bool> = f
@@ -960,11 +916,9 @@ pub fn run_a_rails_continuation_stops_at_a_terminal_on_its_metal(
     }
 }
 
-pub fn run_a_column_continues_a_cells_upright_rail_at_its_width(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_continues_a_cells_upright_rail_at_its_width() {
     for pdk in PDKS {
-        let f = ok_lower("cells_upright", pdk, recorded);
+        let f = ok_lower("cells_upright", pdk);
         let continued: BTreeMap<&str, bool> = f
             .graph
             .segments
@@ -1009,11 +963,9 @@ pub fn run_a_column_continues_a_cells_upright_rail_at_its_width(
     }
 }
 
-pub fn run_a_piece_between_two_upright_rails_continues_the_lower_one(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_piece_between_two_upright_rails_continues_the_lower_one() {
     for pdk in PDKS {
-        let f = ok_lower("cells_upright_between", pdk, recorded);
+        let f = ok_lower("cells_upright_between", pdk);
         let way: BTreeMap<&str, (&str, bool)> = f
             .graph
             .segments
@@ -1054,11 +1006,9 @@ pub fn run_a_piece_between_two_upright_rails_continues_the_lower_one(
     }
 }
 
-pub fn run_a_continuation_of_an_upright_rail_stops_at_a_pin_that_it_crosses(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_continuation_of_an_upright_rail_stops_at_a_pin_that_it_crosses() {
     for pdk in PDKS {
-        let f = ok_lower("cells_upright_blocked", pdk, recorded);
+        let f = ok_lower("cells_upright_blocked", pdk);
         let way: BTreeMap<&str, (&str, bool)> = f
             .graph
             .segments
@@ -1095,10 +1045,8 @@ pub fn run_a_continuation_of_an_upright_rail_stops_at_a_pin_that_it_crosses(
     }
 }
 
-pub fn run_a_track_landed_on_its_rows_pin_by_a_via_on_its_layer_lowers_over_it(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_over_terminal", "gf180mcuD", recorded);
+pub fn run_a_track_landed_on_its_rows_pin_by_a_via_on_its_layer_lowers_over_it() {
+    let f = ok_lower("cells_over_terminal", "gf180mcuD");
     assert!(
         !f.graph
             .orders
@@ -1112,10 +1060,8 @@ pub fn run_a_track_landed_on_its_rows_pin_by_a_via_on_its_layer_lowers_over_it(
     assert!(r.x0 <= v.x0 && v.x1 <= r.x1 && r.y0 <= v.y0 && v.y1 <= r.y1);
 }
 
-pub fn run_columns_beyond_the_ends_of_rows_of_cells_lower_beyond_them(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_outside_ends", "gf180mcuD", recorded);
+pub fn run_columns_beyond_the_ends_of_rows_of_cells_lower_beyond_them() {
+    let f = ok_lower("cells_outside_ends", "gf180mcuD");
     let objects = f.objects();
     for (column, left) in [("mid_left", true), ("mid_right", false)] {
         let prefix = format!("{column}/");
@@ -1143,10 +1089,8 @@ pub fn run_columns_beyond_the_ends_of_rows_of_cells_lower_beyond_them(
     }
 }
 
-pub fn run_a_column_unordered_against_rows_of_cells_lowers_over_them(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let f = ok_lower("cells_unordered_open", "gf180mcuD", recorded);
+pub fn run_a_column_unordered_against_rows_of_cells_lowers_over_them() {
+    let f = ok_lower("cells_unordered_open", "gf180mcuD");
     for o in &f.graph.orders {
         if o.items.iter().any(|i| i.starts_with("vss_left")) {
             assert!(
@@ -1174,11 +1118,9 @@ pub fn run_a_column_unordered_against_rows_of_cells_lowers_over_them(
     );
 }
 
-pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands_beside(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands_beside() {
     for pdk in PDKS {
-        let mut f = ok_lower("cells_unordered_beside", pdk, recorded);
+        let mut f = ok_lower("cells_unordered_beside", pdk);
         assert!(
             f.drawn.orders.iter().any(|o| {
                 o.items.iter().any(|i| i == "row.wide")
@@ -1207,9 +1149,7 @@ pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_stands
     }
 }
 
-pub fn run_a_column_that_over_fixes_across_a_cells_reserved_metal_is_refused(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_that_over_fixes_across_a_cells_reserved_metal_is_refused() {
     let expected = [
         (
             "gf180mcuD",
@@ -1321,7 +1261,7 @@ cells_unordered_across.stk:26:32: c@strap.bias.planks-c: the pin of `c` on one o
         ),
     ];
     for (pdk, want_unlocated, want_located) in expected {
-        let err = LoweredFixture::lower("cells_unordered_across", pdk, false, recorded)
+        let err = LoweredFixture::lower("cells_unordered_across", pdk, false)
             .err()
             .unwrap_or_else(|| panic!("cells_unordered_across ({pdk}) must be refused"));
         let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
@@ -1353,10 +1293,8 @@ cells_unordered_across.stk:26:32: c@strap.bias.planks-c: the pin of `c` on one o
     }
 }
 
-pub fn run_a_column_over_a_cell_that_leaves_its_layer_open_lowers_in_a_mixed_row(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let mut f = ok_lower("cells_mixed_layers", "sky130A", recorded);
+pub fn run_a_column_over_a_cell_that_leaves_its_layer_open_lowers_in_a_mixed_row() {
+    let mut f = ok_lower("cells_mixed_layers", "sky130A");
     let mixed = f.objects()["row.mixed"];
     assert!(
         mixed.layers.iter().any(|l| l == "m3"),
@@ -1388,10 +1326,8 @@ pub fn run_a_column_over_a_cell_that_leaves_its_layer_open_lowers_in_a_mixed_row
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 }
 
-pub fn run_rails_continued_across_the_seam_between_two_cells_lower_on_sky130a(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let mut f = ok_lower("cells_lowered", "sky130A", recorded);
+pub fn run_rails_continued_across_the_seam_between_two_cells_lower_on_sky130a() {
+    let mut f = ok_lower("cells_lowered", "sky130A");
     let stages = f.objects()["row.stages"];
     let [c1, c2] = stages.cells.as_slice() else {
         panic!("expected 2 cells in row.stages, got {:?}", stages.cells);
@@ -1421,11 +1357,9 @@ pub fn run_rails_continued_across_the_seam_between_two_cells_lower_on_sky130a(
     assert_eq!(f.over_reserved(), Vec::<String>::new());
 }
 
-pub fn run_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end() {
     for pdk in PDKS {
-        let f = ok_lower("unordered", pdk, recorded);
+        let f = ok_lower("unordered", pdk);
         assert!(
             !f.graph
                 .orders
@@ -1444,10 +1378,8 @@ pub fn run_a_column_unordered_against_a_row_lowers_on_its_gate_via_by_its_end(
     }
 }
 
-pub fn run_a_track_over_metal_that_a_child_fills_is_kept_off_it(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
-    let err = LoweredFixture::lower("cells_reserved", "gf180mcuD", false, recorded)
+pub fn run_a_track_over_metal_that_a_child_fills_is_kept_off_it() {
+    let err = LoweredFixture::lower("cells_reserved", "gf180mcuD", false)
         .err()
         .expect("cells_reserved (gf180mcuD) must be refused");
     let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {

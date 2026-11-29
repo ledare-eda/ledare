@@ -54,14 +54,6 @@ pub fn drawing(d: lowering::Drawing) -> lowering::LoweringRequest {
     }
 }
 
-/// A room request of `r`.
-pub fn room(r: lowering::RoomRequest) -> lowering::LoweringRequest {
-    lowering::LoweringRequest {
-        request: Some(Kind::Room(Box::new(r))),
-        ..Default::default()
-    }
-}
-
 /// `request`'s objects with every object's own spaces dropped
 /// (passives_test.py's `_spaceless`).
 pub fn spaceless(mut request: lowering::Request) -> lowering::Request {
@@ -748,21 +740,15 @@ impl StickPrepared {
     }
 
     /// Runs `first_req` (and if it returns a `Decision`, places rows again
-    /// and runs the `Drawing` request), appending every sent `LoweringRequest`
-    /// to `recorded`.
-    pub fn lower_recorded(
-        &self,
-        first_req: lowering::Request,
-        recorded: &mut Vec<lowering::LoweringRequest>,
-    ) -> (lowering::Result, Option<Placed>) {
+    /// and runs the `Drawing` request), giving the last result and the rows
+    /// placed again where it decided them.
+    pub fn lower(&self, first_req: lowering::Request) -> (lowering::Result, Option<Placed>) {
         let first_msg = first(first_req.clone());
-        recorded.push(first_msg.clone());
         let first_res = result_of(&first_msg);
         if let Some(Given::Decision(decision)) = &first_res.result {
             let moved = self.place_again(&decision.gaps, &decision.apart);
             let draw_req = self.drawing_request(&first_req, decision, &moved);
             let draw_msg = drawing(draw_req);
-            recorded.push(draw_msg.clone());
             let draw_res = result_of(&draw_msg);
             (draw_res, Some(moved))
         } else {
@@ -856,15 +842,12 @@ impl StickPrepared {
 }
 
 /// Runs `first` -> `Decision` -> `place_again` -> `drawing` -> `Drawn`
-/// (request_checks.py's `ProgramChecks.decided`), appending both requests to
-/// `recorded`.
-pub fn decided_pair_recorded(
+/// (request_checks.py's `ProgramChecks.decided`).
+pub fn decided_pair(
     prep: &StickPrepared,
     req: lowering::Request,
-    recorded: &mut Vec<lowering::LoweringRequest>,
 ) -> (lowering::Decision, lowering::Drawn) {
     let first_msg = first(req.clone());
-    recorded.push(first_msg.clone());
     let first_res = result_of(&first_msg);
     let Some(Given::Decision(decision)) = first_res.result else {
         panic!("expected Decision, got {first_res:?}");
@@ -872,7 +855,6 @@ pub fn decided_pair_recorded(
     let moved = prep.place_again(&decision.gaps, &decision.apart);
     let draw_req = prep.drawing_request(&req, &decision, &moved);
     let draw_msg = drawing(draw_req);
-    recorded.push(draw_msg.clone());
     let draw_res = result_of(&draw_msg);
     let Some(Given::Drawn(drawn)) = draw_res.result else {
         panic!("expected Drawn, got {draw_res:?}");

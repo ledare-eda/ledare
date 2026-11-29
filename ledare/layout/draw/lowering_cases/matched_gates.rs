@@ -18,8 +18,8 @@
 //! - `PlacedGatesTest` (1 recorded case, both PDKs): lowering and `finish`
 //!   refusing the same pre-routing `m1` shape over `M1`'s first gate.
 //!
-//! Each case returns both its domain results for `matched_gates_tests.rs` and
-//! its exact `asked` sequence of `LoweringRequest`s, as its parity gate held them.
+//! Each case returns its domain results for `matched_gates_tests.rs`, of
+//! requests that its port's parity gate held to the base's at its merge.
 
 pub mod matched_pair;
 
@@ -32,9 +32,8 @@ use graph_rust_proto::ledare::routing::same_metal::Coverage as GraphCoverage;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as OrderDirection;
 use lowering_cases::request_testing::{pin, request_pin, segment, via};
-use lowering_cases::{Given, first, needed_room};
+use lowering_cases::{Given, first, needed_room, result_of, wire_checked};
 use lowering_rust_proto::ledare::lowering;
-use rows_cases::asked::Asked;
 use rows_cases::single_cut_vias::state;
 use rows_cases::{Placed, blank_diagram};
 use statements_rust_proto::ledare::Statement;
@@ -192,8 +191,8 @@ pub struct ConflictRun {
     pub refusal: Refusal,
 }
 
-fn ask_conflict(asked: &mut Asked, placed: Placed, request: lowering::Request) -> ConflictRun {
-    let first_result = asked.ask(first(request.clone()));
+fn ask_conflict(placed: Placed, request: lowering::Request) -> ConflictRun {
+    let first_result = result_of(&first(request.clone()));
     let diagram = blank_diagram("matched_gates");
     let said = Said {
         block: &placed.inputs.package.top,
@@ -201,18 +200,19 @@ fn ask_conflict(asked: &mut Asked, placed: Placed, request: lowering::Request) -
         path: diagram.as_os_str(),
         script: false,
     };
-    let refusal = asked
-        .sent_by(|| {
-            draw_lowering::failed_of(
-                &request,
-                &first_result,
-                None,
-                &Expanded::default(),
-                &said,
-                &[],
-            )
-        })
-        .unwrap_or_else(|stopped| panic!("the failure read: {}", stopped.failure.said()));
+    // The room's request that `failed_of` sends the program, held to its
+    // message's encoding.
+    let refusal = wire_checked(|| {
+        draw_lowering::failed_of(
+            &request,
+            &first_result,
+            None,
+            &Expanded::default(),
+            &said,
+            &[],
+        )
+    })
+    .unwrap_or_else(|stopped| panic!("the failure read: {}", stopped.failure.said()));
     ConflictRun {
         placed,
         first_result,
@@ -225,50 +225,40 @@ fn ask_conflict(asked: &mut Asked, placed: Placed, request: lowering::Request) -
 
 pub struct ColumnOffGates {
     pub runs: Vec<(&'static str, Placed, Placed)>,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn lowering_keeps_column_off_gates() -> ColumnOffGates {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     let kept_stmt = kept_statement();
     for pdk in PDKS {
         let (mut plain, plain_req) = column_request(pdk, matched_free_graph(), &[]);
-        let plain_res = asked.ask(first(plain_req));
+        let plain_res = result_of(&first(plain_req));
         plain.apply(&plain_res);
 
         let (mut kept, kept_req) =
             column_request(pdk, matched_free_graph(), std::slice::from_ref(&kept_stmt));
-        let kept_res = asked.ask(first(kept_req));
+        let kept_res = result_of(&first(kept_req));
         kept.apply(&kept_res);
 
         runs.push((pdk, plain, kept));
     }
-    ColumnOffGates {
-        runs,
-        asked: asked.0,
-    }
+    ColumnOffGates { runs }
 }
 
 pub struct FixedColumnConflict {
     pub runs: Vec<(&'static str, ConflictRun)>,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn lowering_fixed_column_conflict() -> FixedColumnConflict {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     let kept_stmt = kept_statement();
     for pdk in PDKS {
         let (placed, request) =
             column_request(pdk, matched_fixed_graph(), std::slice::from_ref(&kept_stmt));
-        let run = ask_conflict(&mut asked, placed, request);
+        let run = ask_conflict(placed, request);
         runs.push((pdk, run));
     }
-    FixedColumnConflict {
-        runs,
-        asked: asked.0,
-    }
+    FixedColumnConflict { runs }
 }
 
 // ---------------------------------------------------------------------------
@@ -278,13 +268,11 @@ pub struct BranchRun {
     pub unstated: Placed,
     pub stated: Placed,
     pub conflict: ConflictRun,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn branch_track_along_gates() -> BranchRun {
-    let mut asked = Asked::default();
     let (mut unstated, req0) = lowered_custom("gf180mcuD", track_graph(), track_pins(6500), None);
-    let res0 = asked.ask(first(req0));
+    let res0 = result_of(&first(req0));
     unstated.apply(&res0);
 
     let (mut stated, req1) = lowered_custom(
@@ -293,7 +281,7 @@ pub fn branch_track_along_gates() -> BranchRun {
         track_pins(6500),
         Some(GraphCoverage::NONE),
     );
-    let res1 = asked.ask(first(req1));
+    let res1 = result_of(&first(req1));
     stated.apply(&res1);
 
     let (placed2, req2) = lowered_custom(
@@ -302,20 +290,18 @@ pub fn branch_track_along_gates() -> BranchRun {
         track_pins(5100),
         Some(GraphCoverage::NONE),
     );
-    let conflict = ask_conflict(&mut asked, placed2, req2);
+    let conflict = ask_conflict(placed2, req2);
 
     BranchRun {
         unstated,
         stated,
         conflict,
-        asked: asked.0,
     }
 }
 
 pub fn branch_pad_beside_gate() -> BranchRun {
-    let mut asked = Asked::default();
     let (mut unstated, req0) = lowered_custom("gf180mcuD", pad_graph(), pad_pins(2000), None);
-    let res0 = asked.ask(first(req0));
+    let res0 = result_of(&first(req0));
     unstated.apply(&res0);
 
     let (mut stated, req1) = lowered_custom(
@@ -324,7 +310,7 @@ pub fn branch_pad_beside_gate() -> BranchRun {
         pad_pins(2000),
         Some(GraphCoverage::NONE),
     );
-    let res1 = asked.ask(first(req1));
+    let res1 = result_of(&first(req1));
     stated.apply(&res1);
 
     let (placed2, req2) = lowered_custom(
@@ -333,13 +319,12 @@ pub fn branch_pad_beside_gate() -> BranchRun {
         pad_pins(1300),
         Some(GraphCoverage::NONE),
     );
-    let conflict = ask_conflict(&mut asked, placed2, req2);
+    let conflict = ask_conflict(placed2, req2);
 
     BranchRun {
         unstated,
         stated,
         conflict,
-        asked: asked.0,
     }
 }
 
@@ -349,14 +334,12 @@ pub fn branch_pad_beside_gate() -> BranchRun {
 pub struct EqualColumnsRun {
     pub plain: Placed,
     pub equal: Placed,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_column_same_share() -> EqualColumnsRun {
-    let mut asked = Asked::default();
     let pins = columns_pins(0, 3000);
     let (mut plain, req0) = lowered_custom("gf180mcuD", columns_graph(), pins.clone(), None);
-    let res0 = asked.ask(first(req0));
+    let res0 = result_of(&first(req0));
     plain.apply(&res0);
 
     let (mut equal, req1) = lowered_custom(
@@ -365,55 +348,41 @@ pub fn equal_column_same_share() -> EqualColumnsRun {
         pins,
         Some(GraphCoverage::EQUAL),
     );
-    let res1 = asked.ask(first(req1));
+    let res1 = result_of(&first(req1));
     equal.apply(&res1);
 
-    EqualColumnsRun {
-        plain,
-        equal,
-        asked: asked.0,
-    }
+    EqualColumnsRun { plain, equal }
 }
 
 pub struct SingleAppliedRun {
     pub placed: Placed,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_pinned_crossing_kept_off() -> SingleAppliedRun {
-    let mut asked = Asked::default();
     let (mut placed, req) = lowered_custom(
         "gf180mcuD",
         columns_graph(),
         absolute_pins(),
         Some(GraphCoverage::EQUAL),
     );
-    let res = asked.ask(first(req));
+    let res = result_of(&first(req));
     placed.apply(&res);
-    SingleAppliedRun {
-        placed,
-        asked: asked.0,
-    }
+    SingleAppliedRun { placed }
 }
 
 pub struct NeededRoomRun {
     pub room_result: lowering::Result,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_room_keeps_off_pinned_crossing() -> NeededRoomRun {
-    let mut asked = Asked::default();
     let (_, req) = lowered_custom(
         "gf180mcuD",
         columns_graph(),
         absolute_pins(),
         Some(GraphCoverage::EQUAL),
     );
-    let room_result = asked.ask(needed_room(req));
-    NeededRoomRun {
-        room_result,
-        asked: asked.0,
-    }
+    let room_result = result_of(&needed_room(req));
+    NeededRoomRun { room_result }
 }
 
 pub struct ReportedRoomRun {
@@ -422,11 +391,9 @@ pub struct ReportedRoomRun {
     pub expected_order: graph::SpatialOrder,
     pub room_request: lowering::RoomRequest,
     pub room_result: lowering::Result,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_reported_room_keeps_off_pinned_crossing() -> ReportedRoomRun {
-    let mut asked = Asked::default();
     let placed = placed_two_frames("gf180mcuD");
     let pair = placed
         .row("pair")
@@ -482,7 +449,7 @@ pub fn equal_reported_room_keeps_off_pinned_crossing() -> ReportedRoomRun {
     let mut req = placed.request_of(&graph, req_pins, None, &[]);
     req.widen = false;
 
-    let first_result = asked.ask(first(req.clone()));
+    let first_result = result_of(&first(req.clone()));
 
     let expected_order = graph::SpatialOrder {
         direction: OrderDirection::LEFT_TO_RIGHT.into(),
@@ -504,7 +471,7 @@ pub fn equal_reported_room_keeps_off_pinned_crossing() -> ReportedRoomRun {
         .unwrap_or_else(|r| panic!("room_request_of refused: {}", r.failure.said()))
         .expect("room_request_of returned None");
 
-    let room_result = asked.ask(lowering::LoweringRequest {
+    let room_result = result_of(&lowering::LoweringRequest {
         request: Some(lowering::__buffa::oneof::lowering_request::Request::Room(
             Box::new(room_req.clone()),
         )),
@@ -517,31 +484,27 @@ pub fn equal_reported_room_keeps_off_pinned_crossing() -> ReportedRoomRun {
         expected_order,
         room_request: room_req,
         room_result,
-        asked: asked.0,
     }
 }
 
 pub struct RoomAndAppliedRun {
     pub room_result: lowering::Result,
     pub placed: Placed,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_room_finds_decide_crossings() -> RoomAndAppliedRun {
-    let mut asked = Asked::default();
     let (mut placed, req) = lowered_custom(
         "gf180mcuD",
         pad_graph(),
         fixed_pad_pins(),
         Some(GraphCoverage::EQUAL),
     );
-    let room_result = asked.ask(needed_room(req.clone()));
-    let drawn_res = asked.ask(first(req));
+    let room_result = result_of(&needed_room(req.clone()));
+    let drawn_res = result_of(&first(req));
     placed.apply(&drawn_res);
     RoomAndAppliedRun {
         room_result,
         placed,
-        asked: asked.0,
     }
 }
 
@@ -550,11 +513,9 @@ pub struct FailedDecideRoomRun {
     pub first_result: lowering::Result,
     pub room_request: lowering::RoomRequest,
     pub room_result: lowering::Result,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_failed_decide_reports_room_by_crossings() -> FailedDecideRoomRun {
-    let mut asked = Asked::default();
     let placed = placed_drawn_cuts("gf180mcuD", true);
     let mut graph = pad_graph();
     graph.nodes.push(pin("w0", "w0", NativeArea::OFF));
@@ -588,11 +549,11 @@ pub fn equal_failed_decide_reports_room_by_crossings() -> FailedDecideRoomRun {
         .collect();
     req.widen = false;
 
-    let first_result = asked.ask(first(req.clone()));
+    let first_result = result_of(&first(req.clone()));
     let room_req = draw_lowering::room_request_of(&req, &first_result)
         .unwrap_or_else(|r| panic!("room_request_of refused: {}", r.failure.said()))
         .expect("room_request_of returned None");
-    let room_result = asked.ask(lowering::LoweringRequest {
+    let room_result = result_of(&lowering::LoweringRequest {
         request: Some(lowering::__buffa::oneof::lowering_request::Request::Room(
             Box::new(room_req.clone()),
         )),
@@ -604,44 +565,34 @@ pub fn equal_failed_decide_reports_room_by_crossings() -> FailedDecideRoomRun {
         first_result,
         room_request: room_req,
         room_result,
-        asked: asked.0,
     }
 }
 
 pub struct UnmatchableSharesRun {
     pub conflict: ConflictRun,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn equal_unmatchable_shares_conflict() -> UnmatchableSharesRun {
-    let mut asked = Asked::default();
     let (placed, req) = lowered_custom(
         "gf180mcuD",
         columns_graph(),
         columns_pins(3000, 3500),
         Some(GraphCoverage::EQUAL),
     );
-    let conflict = ask_conflict(&mut asked, placed, req);
-    UnmatchableSharesRun {
-        conflict,
-        asked: asked.0,
-    }
+    let conflict = ask_conflict(placed, req);
+    UnmatchableSharesRun { conflict }
 }
 
 pub fn equal_track_covers_alike() -> SingleAppliedRun {
-    let mut asked = Asked::default();
     let (mut placed, req) = lowered_custom(
         "gf180mcuD",
         track_graph(),
         track_pins(6500),
         Some(GraphCoverage::EQUAL),
     );
-    let res = asked.ask(first(req));
+    let res = result_of(&first(req));
     placed.apply(&res);
-    SingleAppliedRun {
-        placed,
-        asked: asked.0,
-    }
+    SingleAppliedRun { placed }
 }
 
 // ---------------------------------------------------------------------------
@@ -649,74 +600,59 @@ pub fn equal_track_covers_alike() -> SingleAppliedRun {
 
 pub struct MatchingSameMetalRun {
     pub runs: Vec<(&'static str, bool, Placed)>,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn matching_same_metal() -> MatchingSameMetalRun {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     let kept_stmt = kept_statement();
     for pdk in PDKS {
         for (stated, held) in [(&[][..], false), (std::slice::from_ref(&kept_stmt), true)] {
             let (mut placed, req) = column_request(pdk, matched_free_graph(), stated);
-            let res = asked.ask(first(req));
+            let res = result_of(&first(req));
             placed.apply(&res);
             runs.push((pdk, held, placed));
         }
     }
-    MatchingSameMetalRun {
-        runs,
-        asked: asked.0,
-    }
+    MatchingSameMetalRun { runs }
 }
 
 // ---------------------------------------------------------------------------
 // KeepOffTest (3 recorded cases)
 
 pub fn keep_off_stays_within_rule() -> ColumnOffGates {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     for pdk in PDKS {
         let (mut plain, plain_req) =
             column_request_on(placed_unrelated(pdk, false), matched_free_graph(), &[]);
-        let plain_res = asked.ask(first(plain_req));
+        let plain_res = result_of(&first(plain_req));
         plain.apply(&plain_res);
 
         let (mut kept, kept_req) =
             column_request_on(placed_unrelated(pdk, true), matched_free_graph(), &[]);
-        let kept_res = asked.ask(first(kept_req));
+        let kept_res = result_of(&first(kept_req));
         kept.apply(&kept_res);
 
         runs.push((pdk, plain, kept));
     }
-    ColumnOffGates {
-        runs,
-        asked: asked.0,
-    }
+    ColumnOffGates { runs }
 }
 
 pub fn keep_off_fixed_column_conflict() -> FixedColumnConflict {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     for pdk in PDKS {
         let (placed, request) =
             column_request_on(placed_unrelated(pdk, true), matched_fixed_graph(), &[]);
-        let run = ask_conflict(&mut asked, placed, request);
+        let run = ask_conflict(placed, request);
         runs.push((pdk, run));
     }
-    FixedColumnConflict {
-        runs,
-        asked: asked.0,
-    }
+    FixedColumnConflict { runs }
 }
 
 pub struct WaiverRuns {
     pub runs: Vec<(&'static str, Placed)>,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn keep_off_waiver_lets_crossing_and_reported() -> WaiverRuns {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     for pdk in PDKS {
         let mut placed = placed_unrelated(pdk, true);
@@ -725,14 +661,11 @@ pub fn keep_off_waiver_lets_crossing_and_reported() -> WaiverRuns {
             vec![allow_unrelated_conductors(&["M2", "M1"], WHY)],
         );
         let request = placed.request(&matched_fixed_graph(), &[], &[]);
-        let res = asked.ask(first(request));
+        let res = result_of(&first(request));
         placed.apply(&res);
         runs.push((pdk, placed));
     }
-    WaiverRuns {
-        runs,
-        asked: asked.0,
-    }
+    WaiverRuns { runs }
 }
 
 // ---------------------------------------------------------------------------
@@ -746,11 +679,9 @@ pub struct PreRoutingRefusal {
 
 pub struct PreRoutingRefusals {
     pub runs: Vec<PreRoutingRefusal>,
-    pub asked: Vec<lowering::LoweringRequest>,
 }
 
 pub fn placed_gates_lowering_and_finish_refuse_one_fixture() -> PreRoutingRefusals {
-    let mut asked = Asked::default();
     let mut runs = Vec::new();
     let kept_stmt = kept_statement();
     for pdk in PDKS {
@@ -784,15 +715,12 @@ pub fn placed_gates_lowering_and_finish_refuse_one_fixture() -> PreRoutingRefusa
             matched_free_graph(),
             std::slice::from_ref(&kept_stmt),
         );
-        let first_result = asked.ask(first(req));
+        let first_result = result_of(&first(req));
         runs.push(PreRoutingRefusal {
             pdk,
             placed,
             first_result,
         });
     }
-    PreRoutingRefusals {
-        runs,
-        asked: asked.0,
-    }
+    PreRoutingRefusals { runs }
 }

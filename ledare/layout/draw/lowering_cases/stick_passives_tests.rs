@@ -77,8 +77,7 @@ fn without_its_space_the_proof_refuses_unrelated_metal() {
 
 #[test]
 fn the_plate_s_space_widens_a_gap() {
-    let mut recorded = Vec::new();
-    let (prep, before, after) = plate_widens_gap(&mut recorded);
+    let (prep, before, after) = plate_widens_gap();
     let gap_of = |p: &placement_rust_proto::ledare::rows::Placed| {
         let rows = &p.rows.as_option().expect("rows").rows;
         let upper = rows[0].envelope.as_option().expect("cc");

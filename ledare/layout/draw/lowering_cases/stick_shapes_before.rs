@@ -3,8 +3,6 @@
 //! routing in reverse, and where any gap is free, again in reverse at the
 //! derived gaps pinned.
 
-use lowering_rust_proto::ledare::lowering;
-
 use crate::stick_schematics::{
     CaseSpec, crossings_latch_below_resets, crossings_quad, frames_bottom, frames_top,
 };
@@ -74,23 +72,19 @@ pub struct PinnedRun {
     pub pinned_gaps: (Vec<Vec<i64>>, Vec<i64>),
 }
 
-/// Runs one `shapes_before_test` case, recording every lowering request in
-/// the exact order `shapes_before_test.py` made them.
-pub fn run_case(
-    case: &ShapesBeforeCase,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> ShapesBeforeRun {
+/// Runs one `shapes_before_test` case, each lowering in the order that
+/// `shapes_before_test.py` made them.
+pub fn run_case(case: &ShapesBeforeCase) -> ShapesBeforeRun {
     let mut derived = StickPrepared::prepare(&case.spec, case.pdk, None);
     let initial_rows = derived.rows();
     let first_gaps = (row_gaps(&initial_rows), frame_gaps(&initial_rows));
-    let (derived_res, derived_moved) =
-        derived.lower_recorded(derived.first_request(None), recorded);
+    let (derived_res, derived_moved) = derived.lower(derived.first_request(None));
     let derived_cells = derived.apply_and_finish(&derived_res, derived_moved);
     let final_rows = derived.rows();
 
     let mut again = StickPrepared::prepare(&case.spec, case.pdk, None);
     let reversed_req = reverse_shapes(again.first_request(None));
-    let (again_res, again_moved) = again.lower_recorded(reversed_req, recorded);
+    let (again_res, again_moved) = again.lower(reversed_req);
     let reversed_cells = again.apply_and_finish(&again_res, again_moved);
 
     let pinned = if any_free(&final_rows) {
@@ -105,7 +99,7 @@ pub fn run_case(
         let pinned_initial = pinned_prep.rows();
         let pinned_gaps = (row_gaps(&pinned_initial), frame_gaps(&pinned_initial));
         let pinned_req = reverse_shapes(pinned_prep.first_request(None));
-        let (pinned_res, pinned_moved) = pinned_prep.lower_recorded(pinned_req, recorded);
+        let (pinned_res, pinned_moved) = pinned_prep.lower(pinned_req);
         let cells = pinned_prep.apply_and_finish(&pinned_res, pinned_moved);
         Some(PinnedRun {
             cells,

@@ -16,7 +16,7 @@ use rows_cases::layerless;
 
 use crate::stick_frames_rooms::no_end_pads_message;
 use crate::stick_schematics::landings_track;
-use crate::{StickPrepared, at_gaps, room};
+use crate::{StickPrepared, at_gaps};
 
 fn prepared_track(gaps: &[Option<i64>]) -> StickPrepared {
     let placing = at_gaps(gaps);
@@ -74,20 +74,18 @@ fn within_graph(prep: &StickPrepared) -> graph::Graph {
     }
 }
 
-/// Runs `first` (recording it and its `RoomRequest`) and passes the failed
+/// Runs `first`, whose failure asks for a room, and passes the failed
 /// outcome through production `draw_lowering::failed_of`, exercising
 /// `lowering.rs`'s pinned vs. free-gaps room handling and `Lead::Rows`
 /// selection.
 fn conflict_and_refusal(
     prep: &StickPrepared,
     req: lowering::Request,
-    recorded: &mut Vec<lowering::LoweringRequest>,
 ) -> (lowering::Result, draw_lowering::Refusal) {
     let first_msg = first(req.clone());
-    recorded.push(first_msg.clone());
     let first_res = result_of(&first_msg);
-    let room_msg = room(StickPrepared::room_request(&req, &first_res));
-    recorded.push(room_msg);
+    // The failure asks for a room, as `failed_of` asks it.
+    StickPrepared::room_request(&req, &first_res);
     let refusal = draw_lowering::failed_of(
         &req,
         &first_res,
@@ -101,9 +99,7 @@ fn conflict_and_refusal(
 }
 
 /// Two vias at the tail's outer drains, the right ordered left of the left.
-pub fn conflict_across_x(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (lowering::Result, draw_lowering::Refusal) {
+pub fn conflict_across_x() -> (lowering::Result, draw_lowering::Refusal) {
     let prep = prepared_track(&[Some(0), Some(0)]);
     let sources = tail_sd_sources(&prep);
     let left = &sources[0];
@@ -132,31 +128,27 @@ pub fn conflict_across_x(
         ..Default::default()
     };
     let req = layerless(prep.first_request(Some(&graph)));
-    conflict_and_refusal(&prep, req, recorded)
+    conflict_and_refusal(&prep, req)
 }
 
 /// A via on the tail's drain ordered above the tail's own bound, on pinned
 /// `(0, 0)` gaps.
-pub fn where_no_gaps_would_do(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (lowering::Result, draw_lowering::Refusal) {
+pub fn where_no_gaps_would_do() -> (lowering::Result, draw_lowering::Refusal) {
     let prep = prepared_track(&[Some(0), Some(0)]);
     let graph = within_graph(&prep);
     let req = layerless(prep.first_request(Some(&graph)));
-    conflict_and_refusal(&prep, req, recorded)
+    conflict_and_refusal(&prep, req)
 }
 
 /// The same conflict on free `(None, None)` gaps and on pinned `(0, 0)` gaps.
-pub fn on_free_gaps(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> Vec<(bool, lowering::Result, draw_lowering::Refusal)> {
+pub fn on_free_gaps() -> Vec<(bool, lowering::Result, draw_lowering::Refusal)> {
     [([None, None], true), ([Some(0), Some(0)], false)]
         .into_iter()
         .map(|(gaps, leads)| {
             let prep = prepared_track(&gaps);
             let graph = within_graph(&prep);
             let req = layerless(prep.first_request(Some(&graph)));
-            let (first_res, refusal) = conflict_and_refusal(&prep, req, recorded);
+            let (first_res, refusal) = conflict_and_refusal(&prep, req);
             (leads, first_res, refusal)
         })
         .collect()

@@ -64,11 +64,9 @@ fn rect_of(r: Option<&cell_rust_proto::ledare::Rect>) -> Rect {
     Rect::new(r.x0, r.y0, r.x1, r.y1)
 }
 
-fn check_span_case(kind: SpanKind, child_widened: bool, expected_requests: usize) {
-    let mut recorded = Vec::new();
-    let results = run_span_case(kind, &mut recorded);
+fn check_span_case(kind: SpanKind, child_widened: bool) {
+    let results = run_span_case(kind);
     assert_eq!(results.len(), 2);
-    assert_eq!(recorded.len(), expected_requests);
     for (pdk, inner, outer) in results {
         assert_eq!(
             inner.moved, child_widened,
@@ -78,6 +76,15 @@ fn check_span_case(kind: SpanKind, child_widened: bool, expected_requests: usize
             !outer.moved,
             "{kind:?} parent on {pdk}: expected parent not to widen"
         );
+        // Under the reversed completion, a drawing that holds its rows sends
+        // the lowering one request, its first, and one that widens them its
+        // drawing's too.
+        assert_eq!(
+            inner.requests,
+            if child_widened { 2 } else { 1 },
+            "{kind:?} child on {pdk}: requests sent"
+        );
+        assert_eq!(outer.requests, 1, "{kind:?} parent on {pdk}: requests sent");
         assert!(
             !inner.drawn.shapes.is_empty(),
             "{kind:?} child on {pdk}: empty shapes"
@@ -173,12 +180,12 @@ fn check_span_case(kind: SpanKind, child_widened: bool, expected_requests: usize
 
 #[test]
 fn a_straps_pin_over_three_contacts_is_one_pin_for_its_parents() {
-    check_span_case(SpanKind::Strap, false, 4);
+    check_span_case(SpanKind::Strap, false);
 }
 
 #[test]
 fn a_wires_pin_over_three_contacts_is_one_pin_for_its_parents() {
-    check_span_case(SpanKind::Wire, true, 6);
+    check_span_case(SpanKind::Wire, true);
 }
 
 #[test]

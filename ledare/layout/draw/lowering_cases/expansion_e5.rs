@@ -16,12 +16,8 @@ use lowering_rust_proto::ledare::lowering;
 
 use crate::{LoweredFixture, PDKS, PlacedFixture, SubcellSpec, testdata_path, unlocated_words};
 
-fn ok_lower(
-    fixture: &str,
-    pdk: &str,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> LoweredFixture {
-    LoweredFixture::lower(fixture, pdk, false, recorded).unwrap_or_else(|err| {
+fn ok_lower(fixture: &str, pdk: &str) -> LoweredFixture {
+    LoweredFixture::lower(fixture, pdk, false).unwrap_or_else(|err| {
         panic!(
             "{fixture} ({pdk}) unexpectedly refused:\n{}",
             err.refusal.failure.said()
@@ -64,11 +60,9 @@ fn drawn_pins_for<'a>(f: &'a LoweredFixture, net: &str) -> Vec<(&'a str, Rect)> 
         .collect()
 }
 
-pub fn run_straps_that_are_pins_lower_their_pieces_and_a_lone_terminals_metal(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_straps_that_are_pins_lower_their_pieces_and_a_lone_terminals_metal() {
     for pdk in PDKS {
-        let f = ok_lower("strap_pins", pdk, recorded);
+        let f = ok_lower("strap_pins", pdk);
         let mut non_vdd: Vec<(&str, &str)> = f
             .graph
             .exports
@@ -126,12 +120,10 @@ pub fn run_straps_that_are_pins_lower_their_pieces_and_a_lone_terminals_metal(
     }
 }
 
-pub fn run_a_straps_pin_between_landings_is_its_runs_own_piece(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_straps_pin_between_landings_is_its_runs_own_piece() {
     let piece = "strap.mid.chain-b/chain.R1.b-chain.R2.a";
     for pdk in PDKS {
-        let f = ok_lower("strap_span_joined", pdk, recorded);
+        let f = ok_lower("strap_span_joined", pdk);
         let exports: Vec<(&str, &str)> = f
             .graph
             .exports
@@ -164,11 +156,9 @@ pub fn run_a_straps_pin_between_landings_is_its_runs_own_piece(
     }
 }
 
-pub fn run_a_pin_on_pieces_that_continue_a_rail_is_each_piece(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_pin_on_pieces_that_continue_a_rail_is_each_piece() {
     for pdk in PDKS {
-        let f = ok_lower("cells_rail_pin_columns", pdk, recorded);
+        let f = ok_lower("cells_rail_pin_columns", pdk);
         let exports: Vec<(&str, &[String])> = f
             .graph
             .exports
@@ -198,12 +188,10 @@ pub fn run_a_pin_on_pieces_that_continue_a_rail_is_each_piece(
     }
 }
 
-pub fn run_a_wires_pin_between_landings_is_its_runs_own_piece(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_wires_pin_between_landings_is_its_runs_own_piece() {
     let piece = "t.mid/chain.R1.b-chain.R2.a";
     for pdk in PDKS {
-        let f = ok_lower("wire_pin_landed", pdk, recorded);
+        let f = ok_lower("wire_pin_landed", pdk);
         let exports: Vec<(&str, &str)> = f
             .graph
             .exports
@@ -235,12 +223,10 @@ pub fn run_a_wires_pin_between_landings_is_its_runs_own_piece(
     }
 }
 
-pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad() {
     // gf180mcuD's MIM bottom terminal holds a via's pad from the metal above,
     // and is the pin; it draws no routed shape.
-    let f = LoweredFixture::lower_allowing_empty("strap_pin_mim", "gf180mcuD", false, recorded)
+    let f = LoweredFixture::lower_allowing_empty("strap_pin_mim", "gf180mcuD", false)
         .unwrap_or_else(|err| {
             panic!(
                 "strap_pin_mim (gf180mcuD) unexpectedly refused:\n{}",
@@ -305,11 +291,9 @@ pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad(
     );
 }
 
-pub fn run_a_rows_end_under_when_places_a_column_by_the_variant(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_rows_end_under_when_places_a_column_by_the_variant() {
     for pdk in PDKS {
-        let f = ok_lower("ends_when", pdk, recorded);
+        let f = ok_lower("ends_when", pdk);
         let points = f.points();
         let a = column_x(&points, "a");
         let d = column_x(&points, "d");
@@ -332,11 +316,9 @@ pub fn run_a_rows_end_under_when_places_a_column_by_the_variant(
     }
 }
 
-pub fn run_a_straps_own_width_sizes_its_pieces_beside_its_nets_narrow_wires(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_straps_own_width_sizes_its_pieces_beside_its_nets_narrow_wires() {
     for pdk in PDKS {
-        let f = ok_lower("strap_width", pdk, recorded);
+        let f = ok_lower("strap_width", pdk);
         let widths: HashMap<&str, i64> = f
             .graph
             .segments
@@ -382,11 +364,9 @@ pub fn run_a_straps_own_width_sizes_its_pieces_beside_its_nets_narrow_wires(
     }
 }
 
-pub fn run_a_straps_width_sizes_its_pieces_one_above_the_other(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_straps_width_sizes_its_pieces_one_above_the_other() {
     for pdk in PDKS {
-        let f = ok_lower("strap_width_rows", pdk, recorded);
+        let f = ok_lower("strap_width_rows", pdk);
         let widths: HashMap<&str, i64> = f
             .graph
             .segments
@@ -427,9 +407,7 @@ pub fn run_a_straps_width_sizes_its_pieces_one_above_the_other(
     }
 }
 
-pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
     let placed = PlacedFixture::place("lone_terminal", "gf180mcuD", false);
     let ran = placed.expand_raw();
     assert_eq!(
@@ -468,8 +446,7 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
         graph: MessageField::some(lone),
         ..Default::default()
     };
-    let Err(failed) =
-        LoweredFixture::lower_expanded(placed, "lone_terminal.stk", expanded, false, recorded)
+    let Err(failed) = LoweredFixture::lower_expanded(placed, "lone_terminal.stk", expanded, false)
     else {
         panic!("lone_terminal 1-node graph unexpectedly lowered");
     };
@@ -482,9 +459,7 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused(
     );
 }
 
-pub fn run_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_across_a_block_that_a_subcell_places_is_refused_naming_the_block() {
     let text = std::fs::read_to_string(testdata_path("subcell_reserved"))
         .expect("read subcell_reserved.stk");
     let outer = "def wrap():\n\
@@ -598,7 +573,7 @@ Change what these rows state, or the explicit path. No detour was chosen."
                 opened: &[],
                 shapes: &[],
             };
-            let Err(failed) = LoweredFixture::lower_subcell(&spec, recorded) else {
+            let Err(failed) = LoweredFixture::lower_subcell(&spec) else {
                 panic!("subcell_reserved ({pdk}, {label}) unexpectedly lowered");
             };
             let placements: Vec<_> = failed
@@ -683,9 +658,7 @@ layout:19:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of
     }
 }
 
-pub fn run_a_column_across_a_subcells_empty_interior_lowers(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
     let text = std::fs::read_to_string(testdata_path("subcell_reserved"))
         .expect("read subcell_reserved.stk");
     let stub = Shape {
@@ -726,7 +699,7 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers(
             opened: &[],
             shapes: std::slice::from_ref(&stub),
         };
-        let mut f = LoweredFixture::lower_subcell(&spec, recorded).unwrap_or_else(|err| {
+        let mut f = LoweredFixture::lower_subcell(&spec).unwrap_or_else(|err| {
             panic!(
                 "subcell empty interior (mirrored={mirrored}) unexpectedly refused:\n{}",
                 err.refusal.failure.said()
@@ -828,9 +801,7 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers(
     }
 }
 
-pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) {
+pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers() {
     let text =
         std::fs::read_to_string(testdata_path("subcell_mixed")).expect("read subcell_mixed.stk");
     let spec = SubcellSpec {
@@ -846,7 +817,7 @@ pub fn run_a_column_over_a_block_of_a_subcell_that_leaves_its_layer_open_lowers(
         opened: &["m4"],
         shapes: &[],
     };
-    let mut f = LoweredFixture::lower_subcell(&spec, recorded).unwrap_or_else(|err| {
+    let mut f = LoweredFixture::lower_subcell(&spec).unwrap_or_else(|err| {
         panic!(
             "subcell_mixed unexpectedly refused:\n{}",
             err.refusal.failure.said()

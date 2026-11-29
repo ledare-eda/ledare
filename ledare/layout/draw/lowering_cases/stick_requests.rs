@@ -8,6 +8,7 @@ use draw_inputs::Inputs;
 use draw_rows::Drawing;
 use lowering_cases::{Given, drawn, first, record_lowered_requests, result_of};
 use lowering_rust_proto::ledare::lowering;
+use lowering_rust_proto::ledare::lowering::__buffa::oneof::lowering_request::Request as Sent;
 use lowering_rust_proto::ledare::lowering::request::Completion;
 use placement_rust_proto::ledare::rows::Placed;
 use statements_rust_proto::ledare::{Ordered, Sided, Statement, ordered, statement};
@@ -20,25 +21,18 @@ use crate::stick_schematics::{
     CaseSpec, dummy_switches_stepped, frames_top, landings_track, widths_neighbours, widths_square,
     widths_square_small, widths_stacked_pads,
 };
-use crate::{StickPrepared, WorkDir, at_gaps, decided_pair_recorded, drawing, room};
+use crate::{StickPrepared, WorkDir, at_gaps, decided_pair, drawing};
 
-/// What `requests_test.py`'s `_case(...)` does: draws the case once (recording
-/// its requests) and returns the pre-lowering `StickPrepared`.
-pub fn baseline_case(
-    spec: &CaseSpec,
-    pdk: &str,
-    gaps: Option<&[Option<i64>]>,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> StickPrepared {
-    let prep = match gaps {
+/// What `requests_test.py`'s `_case(...)` prepared: the case placed and
+/// stated, before its lowering (`StickPrepared`).
+pub fn baseline_case(spec: &CaseSpec, pdk: &str, gaps: Option<&[Option<i64>]>) -> StickPrepared {
+    match gaps {
         Some(gaps) => {
             let placing = at_gaps(gaps);
             StickPrepared::prepare(spec, pdk, Some(&placing))
         }
         None => StickPrepared::prepare(spec, pdk, None),
-    };
-    let _ = prep.lower_recorded(prep.first_request(None), recorded);
-    prep
+    }
 }
 
 /// `RequestsTest.test_the_completion_takes_the_rule_that_the_request_names`.
@@ -47,10 +41,8 @@ pub fn baseline_case(
 /// (no production path chooses `REVERSED`); the builder is checked directly on
 /// `first`, and `REVERSED` is set on a copy of that request to exercise the
 /// lowering's handling of the reversed completion rule.
-pub fn completion_rule_case(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> Vec<(Completion, lowering::Request, lowering::Result)> {
-    let prep = baseline_case(&landings_track(), "gf180mcuD", None, recorded);
+pub fn completion_rule_case() -> Vec<(Completion, lowering::Request, lowering::Result)> {
+    let prep = baseline_case(&landings_track(), "gf180mcuD", None);
     let rule_req = prep.first_request(None);
     let mut reversed_req = rule_req.clone();
     reversed_req.completion = Completion::REVERSED.into();
@@ -61,7 +53,6 @@ pub fn completion_rule_case(
     .into_iter()
     .map(|(rule, req)| {
         let msg = first(req.clone());
-        recorded.push(msg.clone());
         (rule, req, result_of(&msg))
     })
     .collect()
@@ -129,15 +120,10 @@ pub struct DecisionCheckRun {
     pub applied_by_lower: AppliedState,
 }
 
-fn run_decision_check(
-    spec: &CaseSpec,
-    pdk: &str,
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> DecisionCheckRun {
-    let mut prep = baseline_case(spec, pdk, None, recorded);
+fn run_decision_check(spec: &CaseSpec, pdk: &str) -> DecisionCheckRun {
+    let mut prep = baseline_case(spec, pdk, None);
     let req = prep.first_request(None);
     let first_msg = first(req.clone());
-    recorded.push(first_msg.clone());
     let first_res = result_of(&first_msg);
     let Some(Given::Decision(decision)) = first_res.result else {
         panic!("expected a Decision, got {first_res:?}");
@@ -148,7 +134,6 @@ fn run_decision_check(
     let through_drawing = lowering::Drawing::decode_from_slice(&original_drawing.encode_to_vec())
         .expect("drawing round-trip");
     let draw_msg = drawing(through_drawing.clone());
-    recorded.push(draw_msg.clone());
     let draw_res = result_of(&draw_msg);
     let drawn_by_decision = drawn(&draw_res).clone();
     let choices_by_decision = lowering_cases::choices(&draw_res);
@@ -183,13 +168,24 @@ fn run_decision_check(
             r.failure.said()
         )
     });
+    // Production `draw_lowering::lowered` sends its first request, and,
+    // as it decides, the drawing request of the rows placed again: those
+    // two, in that order.
+    let kinds: Vec<&str> = prod_requests
+        .iter()
+        .map(|sent| match &sent.request {
+            Some(Sent::First(_)) => "first",
+            Some(Sent::Drawing(_)) => "drawing",
+            Some(Sent::Room(_)) => "room",
+            Some(Sent::NeededRoom(_)) => "needed room",
+            None => "none",
+        })
+        .collect();
     assert_eq!(
-        prod_requests.len(),
-        2,
-        "expected production draw_lowering::lowered to send First + Drawing, got {}",
-        prod_requests.len()
+        kinds,
+        ["first", "drawing"],
+        "the requests that production draw_lowering::lowered sent"
     );
-    recorded.extend(prod_requests);
 
     let prod_result =
         lowering::Result::decode_from_slice(&prod_lowered.result).expect("production Result");
@@ -237,41 +233,33 @@ fn run_decision_check(
     }
 }
 
-pub fn decision_with_completed_orders(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> DecisionCheckRun {
-    run_decision_check(&frames_top(), "gf180mcuD", recorded)
+pub fn decision_with_completed_orders() -> DecisionCheckRun {
+    run_decision_check(&frames_top(), "gf180mcuD")
 }
 
-pub fn decision_with_arrays_selection(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> DecisionCheckRun {
-    run_decision_check(&widths_square(), "gf180mcuD", recorded)
+pub fn decision_with_arrays_selection() -> DecisionCheckRun {
+    run_decision_check(&widths_square(), "gf180mcuD")
 }
 
 /// `RequestsTest.test_a_lowerings_discovery_is_what_its_passes_found`.
-pub fn discovery_passes(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (lowering::Decision, lowering::Drawn) {
-    let mut prep = baseline_case(&widths_neighbours(), "gf180mcuD", None, recorded);
+pub fn discovery_passes() -> (lowering::Decision, lowering::Drawn) {
+    let mut prep = baseline_case(&widths_neighbours(), "gf180mcuD", None);
     prep.state(&[no_end_pads_message(
         "the test's subject is the discovery's report",
     )]);
     let first_msg = first(prep.first_request(None));
-    recorded.push(first_msg.clone());
     let first_res = result_of(&first_msg);
     let Some(Given::Decision(decision)) = first_res.result else {
         panic!("expected Decision, got {first_res:?}");
     };
-    let (lower_res, _) = prep.lower_recorded(prep.first_request(None), recorded);
+    let (lower_res, _) = prep.lower(prep.first_request(None));
     (*decision, drawn(&lower_res).clone())
 }
 
 /// `RequestsTest.test_a_first_request_that_draws_reports_both_passes`.
-pub fn first_request_that_draws(recorded: &mut Vec<lowering::LoweringRequest>) -> lowering::Drawn {
-    let prep = baseline_case(&widths_stacked_pads(), "gf180mcuD", None, recorded);
+pub fn first_request_that_draws() -> lowering::Drawn {
+    let prep = baseline_case(&widths_stacked_pads(), "gf180mcuD", None);
     let first_msg = first(prep.first_request(None));
-    recorded.push(first_msg.clone());
     let first_res = result_of(&first_msg);
     drawn(&first_res).clone()
 }
@@ -289,7 +277,6 @@ fn run_stated_back(
     spec: &CaseSpec,
     pdk: &str,
     gaps: Option<&[Option<i64>]>,
-    recorded: &mut Vec<lowering::LoweringRequest>,
 ) -> StatedBackRun {
     let pins_case = load_pins_case(case_name);
     let expected_choices = pins_case
@@ -297,11 +284,11 @@ fn run_stated_back(
         .as_option()
         .expect("PinsCase choices")
         .clone();
-    let given = baseline_case(spec, pdk, gaps, recorded);
-    let (derived_res, _) = given.lower_recorded(given.first_request(None), recorded);
+    let given = baseline_case(spec, pdk, gaps);
+    let (derived_res, _) = given.lower(given.first_request(None));
     let derived = drawn(&derived_res).clone();
     let again = given.stated_back(&pins_case);
-    let (stated_res, _) = again.lower_recorded(again.first_request(None), recorded);
+    let (stated_res, _) = again.lower(again.first_request(None));
     let stated = drawn(&stated_res).clone();
     StatedBackRun {
         given,
@@ -357,28 +344,19 @@ pub fn stated_back_baseline_choices() -> Vec<(&'static str, &'static str, loweri
     entries
         .into_iter()
         .map(|entry| {
-            let mut ignored = Vec::new();
-            let given = baseline_case(&entry.spec, entry.pdk, entry.gaps, &mut ignored);
-            let (derived_res, _) = given.lower_recorded(given.first_request(None), &mut ignored);
+            let given = baseline_case(&entry.spec, entry.pdk, entry.gaps);
+            let (derived_res, _) = given.lower(given.first_request(None));
             let choices = lowering_cases::choices(&derived_res);
             (entry.name, WHY, choices)
         })
         .collect()
 }
 
-pub fn stated_back_orders_rooms_and_gaps(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> Vec<(&'static str, StatedBackRun)> {
+pub fn stated_back_orders_rooms_and_gaps() -> Vec<(&'static str, StatedBackRun)> {
     vec![
         (
             "frames top gaps=auto",
-            run_stated_back(
-                "frames_top_gf180mcuD",
-                &frames_top(),
-                "gf180mcuD",
-                None,
-                recorded,
-            ),
+            run_stated_back("frames_top_gf180mcuD", &frames_top(), "gf180mcuD", None),
         ),
         (
             "widths neighbours",
@@ -387,7 +365,6 @@ pub fn stated_back_orders_rooms_and_gaps(
                 &widths_neighbours(),
                 "gf180mcuD",
                 None,
-                recorded,
             ),
         ),
     ]
@@ -399,15 +376,12 @@ pub enum TurnedOutcome {
     Drawn(Box<lowering::Drawn>),
 }
 
-pub fn stated_back_pad_side(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (StatedBackRun, TurnedOutcome) {
+pub fn stated_back_pad_side() -> (StatedBackRun, TurnedOutcome) {
     let run = run_stated_back(
         "dummy_switches_stepped_sky130A",
         &dummy_switches_stepped(),
         "sky130A",
         None,
-        recorded,
     );
     let left = "t_y.y/sw.y.sd.4.via";
     let right = "t_a.a/sw.a.sd.2.via";
@@ -425,12 +399,12 @@ pub fn stated_back_pad_side(
     let mut again = StickPrepared::prepare(&dummy_switches_stepped(), "sky130A", None);
     again.state(&[turned]);
     let req = again.first_request(None);
-    let (res, _) = again.lower_recorded(req.clone(), recorded);
+    let (res, _) = again.lower(req.clone());
     let outcome = match &res.result {
         Some(Given::Drawn(d)) => TurnedOutcome::Drawn(d.clone()),
         Some(Given::Failure(_)) => {
-            let room_msg = room(StickPrepared::room_request(&req, &res));
-            recorded.push(room_msg);
+            // The failure asks for a room, as `failed_of` asks it.
+            StickPrepared::room_request(&req, &res);
             let refusal = draw_lowering::failed_of(
                 &req,
                 &res,
@@ -447,39 +421,33 @@ pub fn stated_back_pad_side(
     (run, outcome)
 }
 
-pub fn stated_back_key_once(recorded: &mut Vec<lowering::LoweringRequest>) -> StatedBackRun {
+pub fn stated_back_key_once() -> StatedBackRun {
     run_stated_back(
         "widths_square_gf180mcuD",
         &widths_square(),
         "gf180mcuD",
         None,
-        recorded,
     )
 }
 
-pub fn stated_back_one_cut_group(recorded: &mut Vec<lowering::LoweringRequest>) -> StatedBackRun {
+pub fn stated_back_one_cut_group() -> StatedBackRun {
     run_stated_back(
         "landings_track_500_sky130A",
         &landings_track(),
         "sky130A",
         Some(&[Some(500), Some(500)]),
-        recorded,
     )
 }
 
 /// `PathsTest.test_four_small_arrays_report_the_selection_that_parts_them`.
-pub fn paths_four_small_arrays(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (lowering::Decision, lowering::Drawn) {
-    let given = baseline_case(&widths_square_small(), "gf180mcuD", None, recorded);
-    decided_pair_recorded(&given, given.first_request(None), recorded)
+pub fn paths_four_small_arrays() -> (lowering::Decision, lowering::Drawn) {
+    let given = baseline_case(&widths_square_small(), "gf180mcuD", None);
+    decided_pair(&given, given.first_request(None))
 }
 
 /// `PathsTest.test_a_stated_paired_array_order_survives_replay_once_and_keeps_its_gap`.
-pub fn paths_stated_paired_array(
-    recorded: &mut Vec<lowering::LoweringRequest>,
-) -> (lowering::Decision, lowering::Drawn) {
-    let given = baseline_case(&widths_square_small(), "gf180mcuD", None, recorded);
+pub fn paths_stated_paired_array() -> (lowering::Decision, lowering::Drawn) {
+    let given = baseline_case(&widths_square_small(), "gf180mcuD", None);
     let pair = ("vss_pin@taps", "vss_col@taps");
     let pair_set: BTreeSet<&str> = [pair.0, pair.1].into_iter().collect();
     let mut req = given.first_request(None);
@@ -506,5 +474,5 @@ pub fn paths_stated_paired_array(
         }))),
         ..Default::default()
     });
-    decided_pair_recorded(&given, req, recorded)
+    decided_pair(&given, req)
 }
