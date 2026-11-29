@@ -21,6 +21,7 @@ rust_library(
     deps = [
         "//ledare:exceptions_rust_proto",
         "@crates//:buffa",
+        "@crates//:lexopt",
         "@rules_rust//rust/runfiles",
     ],
 )
