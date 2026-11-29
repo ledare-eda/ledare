@@ -1,0 +1,50 @@
+// Listing of simulation pools' merged plans and solver requests, for the
+// solver gate (docs/simulations.md, "Measuring a pool").
+
+syntax = "proto3";
+
+package ledare.spec.gate;
+
+// Bazel rule kind that produced a simulation pool (ledare/spec/simulation.bzl).
+enum PoolKind {
+  POOL_KIND_UNSPECIFIED = 0;
+  SPEC_SIMULATIONS = 1;
+  SYMMETRY_SIMULATIONS = 2;
+  ELECTROMIGRATION_SIMULATIONS = 3;
+  CHANNEL_SIMULATIONS = 4;
+}
+
+message PoolListing {
+  // Pools sorted by their Bazel target label.
+  repeated Pool pools = 1;
+}
+
+message Pool {
+  // Bazel target label, e.g. "//blocks/ota:ota_sky130A_simulations".
+  string label = 1;
+  // Rule kind of the pool target, recorded by `bazel query --output=label_kind`.
+  PoolKind kind = 2;
+  // Stages in ascending order, 0..=final_stage.
+  repeated Stage stages = 3;
+}
+
+message Stage {
+  // Stage index (0-based). Explicit presence so stage 0 is always written.
+  optional uint32 stage = 1;
+  // Preparation.identity decoded from stage_<stage>.binpb.
+  string identity = 2;
+  // SHA-256 hex digest of the canonical encoding of the decoded Preparation
+  // with Preparation.identity cleared.
+  string plan_sha256 = 3;
+  // Files in requests_<stage> named by the merged plan, sorted by name.
+  repeated RequestDigest requests = 4;
+  // Files in mismatch_requests_<stage> named by the merged plan, sorted by name.
+  repeated RequestDigest mismatch_requests = 5;
+}
+
+message RequestDigest {
+  // Basename of the request file, e.g. "<digest>.binpb".
+  string name = 1;
+  // SHA-256 hex digest of the request file's bytes on disk.
+  string sha256 = 2;
+}
