@@ -182,6 +182,29 @@ class LvsCheckTest(unittest.TestCase):
             umask=0o022,
         )
 
+    def test_an_empty_pdk_is_refused_as_the_command_line_is_read(self) -> None:
+        """`--pdk=` names no PDK: refused in the parser's two lines, exit 2,
+        rather than found to name no descriptor's file later."""
+        done = subprocess.run(
+            [
+                programs.located(lvs_check.PROGRAM),
+                "extract",
+                "--gds=g",
+                "--magic=m",
+                "--workdir=w",
+                "--pdk=",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stdout), (2, b""))
+        self.assertEqual(
+            done.stderr.decode(),
+            "usage: lvs_program extract --gds=GDS (--pdk=PDK | "
+            "--descriptor=DESCRIPTOR) --magic=MAGIC --workdir=WORKDIR\n"
+            "lvs_program extract: error: --pdk is empty: give --pdk=<value>\n",
+        )
+
     def test_the_actions_directory_is_the_owners_alone(self) -> None:
         done = self._action(self.netgen)
         self.assertEqual(done.returncode, 0, done.stderr)

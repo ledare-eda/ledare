@@ -862,6 +862,11 @@ checks (unending churn for behavior no block build depends on).
   `report` and `circuit` given one of `--pdk` and `--descriptor`
   (`(--pdk=<name> | --descriptor=<path>)`); `-h`/`--help` alone prints each
   command's usage on stdout and exits 0.
+- **`lvs_program`'s command line** (`ledare/signoff/lvs/lvs_main.rs`; step 19e):
+  read by the sign-off programs' parser, of `report` and `extract`, no help,
+  each option once, its paths as `OsStr` and the PDK's name UTF-8 and not empty,
+  given one of `--pdk` and `--descriptor`
+  (`(--pdk=PDK | --descriptor=DESCRIPTOR)`).
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly
