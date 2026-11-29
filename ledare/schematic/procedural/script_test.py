@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the generator of a script: the host's errors and the finish's
 as a ScriptError at their places, the children built at their fields, and
 the cache. The scripts are written here, on the parameters that the host's

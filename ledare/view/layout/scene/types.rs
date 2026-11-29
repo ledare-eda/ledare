@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Public scene data structures emitted by [`super::build`] and
 //! [`super::build_mask_scene`], consumed by `json`, `summary`, and `svg`.
 

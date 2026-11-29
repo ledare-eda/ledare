@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The program that threads_test runs in a child process, through
 threads.run and through the main module that threads.bzl's `threads_main`
 writes of it: it parses its command line, as the checks' programs do,

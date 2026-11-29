@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """How every check of a hazard names a device in its items, as a block
 lists it in `known_violations`, the crate `signoff_items`'s (items.rs,
 through `ledare.signoff._items`), in a library of its own, which judges

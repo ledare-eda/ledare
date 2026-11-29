@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs the unfinished-placement checks of `rows_check_test` over a
 //! `ledare.draw.Placed` message and its `ledare.rows.Declarations` without
 //! Python's `Layout`, `connectivity`, or `techniques` bindings

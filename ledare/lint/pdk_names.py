@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PDK names' check of a Python target's own source files, which the
 `pdk_names` aspect runs on each of Ledare's (pdk_names.bzl): it fails
 where a string of one names a PDK, by the PDK's name or its family's, as

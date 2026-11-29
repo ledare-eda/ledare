@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Main entry points [`resolve`] and [`resolve_connectivity`]: validate
 //! connectivity alone (without symbols or picture checks) or resolve a full
 //! [`SceneInput`] into per-part pin connectivity and a [`scene_proto::Scene`].

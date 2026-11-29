@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's procedural layout drawn in the test's process as a tool draws
 it (script_drawer.py, `ScriptLayout`): the host's program run on the
 variant's files, and the drawing step's script mode, on one transistor

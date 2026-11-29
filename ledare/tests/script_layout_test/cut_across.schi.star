@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block with pairs and `parasitic_symmetry()` drawn from a script,
 cut_across.stk.star, cut between its rows across its axis into two subcells
 (procedural_layouts.md, "Subcells"), as subcell_test's `cut_paired` is cut

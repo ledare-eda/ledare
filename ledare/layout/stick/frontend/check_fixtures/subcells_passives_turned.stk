@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     strap_pins.stk's subcell with its passives turned: C1 a quarter, its bottom plate's cuts below
     its top plates, and R1 laid across, its end on mid at its right, where mid's column stands,

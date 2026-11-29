@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Updates the golden files of what layout code draws, after a change that
 //! is meant to draw something else, as golden_update.py did: finds the tests
 //! under //..., or under the patterns it is given, tagged "layout_golden"

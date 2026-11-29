@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/schematic/procedural/procedural_test.proto
 # proto-message: ledare.procedural_test.ProceduralTestParameters
 # The parameters that every fixture reads, but one that reads its own

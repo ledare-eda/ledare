@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The statements that a layout states, and the checks of them that the
 //! routing lowering calls, as statements.py writes them (proposals/done/
 //! lowering_in_rust.md, "Helpers outside the package"): what is wrong with

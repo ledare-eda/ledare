@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use procedural_host::{MAX_STEPS, steps_error};
 
 use super::*;

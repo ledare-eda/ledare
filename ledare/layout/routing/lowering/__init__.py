@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The routing lowering's results and rows, as records and as messages.
 
 The lowering, which realizes explicit routing on placed native terminals

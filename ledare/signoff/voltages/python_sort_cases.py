@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the inputs of `SortTest`, voltages_reading_test.py's until
 16i-15j, and CPython's `sorted` index permutations as a `PythonSortCases`
 protobuf for `voltages_reading_rust_test`. Holds no judging code."""

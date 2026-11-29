@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Alpine, the crate `alpine_js`: its build for a page, `dist/cdn.min.js`, at
 //! the version that package.json pins and pnpm-lock.yaml checks by its
 //! integrity, which a whole page of a view under ledare/view holds once, as

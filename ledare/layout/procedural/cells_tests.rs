@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the rows of cells' words, on the rows' fixtures' DAC and its
 //! children's cells (testing.rs, `dac_inputs`): the words refused at the
 //! top level, a cell's pins in the placed rows, a terminal at one that the

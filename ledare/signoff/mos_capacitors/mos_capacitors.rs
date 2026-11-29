@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The MOS capacitors' check of a block's circuit: the gate area of its MOSFETs
 //! wired as capacitors, together, against a figure, in the sign-off report's
 //! findings (docs/proposals/done/pdk_rules.md, G19). The sign-off program runs

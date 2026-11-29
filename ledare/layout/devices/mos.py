@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows of transistors and taps, drawn from a PDK's rules.
 
 A MOS row is a sequence of finger groups: some fingers of one schematic

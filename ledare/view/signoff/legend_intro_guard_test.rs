@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Guards the sign-off view's hand-written Legend and "Not listed" prose in
 //! `ledare/view/signoff/html.rs` (and `model.rs::build_legend_strips`) against
 //! silent drift from `SignoffTable.introduction` (`ledare/signoff/table/render.rs`).

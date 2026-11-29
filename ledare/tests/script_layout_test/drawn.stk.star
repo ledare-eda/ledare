@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The procedural layout of Ledare's fixture block drawn from a script: its
 matched pair, M1 and M2, mirrored about the axis of one row over the
 ground's tap row. Each gate rises on m3 from its access above the row to

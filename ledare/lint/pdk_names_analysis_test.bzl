@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of what the `pdk_names` aspect reads (pdk_names.bzl):
 the targets whose own sources an action of it reads, by the files that
 the actions write, `<target>.pdk_names`, and the targets that it

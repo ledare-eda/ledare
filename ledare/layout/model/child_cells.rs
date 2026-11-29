@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The cells of the blocks that a layout places, as a program that draws it
 //! is given them (ledare/layout/child_cells.py, `ChildCells`, of cells given
 //! by their module alone): each the library that a child's own layout drew,

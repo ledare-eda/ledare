@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of pins on a cell 10 um by 20 um, each answer the words that
 //! pinning.py gave on the same pins before its port; pinning_test.py tests
 //! them through `finish` on drawn cells.

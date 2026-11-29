@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Reproduce StrongARM thresholds and explicitly unverified RC interventions.
 
 Consumes a Characterization textproto and completed physical sweep artifacts.

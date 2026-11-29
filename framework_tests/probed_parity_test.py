@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds the runner's Rust probe walk (`decode.probed`) to Python's
 `ledare.sim.simulator.probed` on real blocks' fixtures (both schematic and
 post-layout extracted, on both sky130A and gf180mcuD):

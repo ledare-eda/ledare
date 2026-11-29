@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the quantiles that bound a statistic of Monte Carlo samples,
 scipy's, which the crate `expectations` compiles in (quantiles.rs, of
 quantiles.proto's `Quantiles`): of each number of degrees of freedom from 1

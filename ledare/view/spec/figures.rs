@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The figures that measurement types show of their calls (figure.proto,
 //! measurement_type.py's `show`), as the page's data holds them: each
 //! continuous curve thinned to at most `MOST_POINTS` points (`thinned`: an

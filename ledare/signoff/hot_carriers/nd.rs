@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A period's series as hot_carriers.py held them, NumPy arrays of any
 //! shape, and what the check did with them: element by element, broadcast
 //! as NumPy broadcasts arrays of any dimensions, its ValueError in its

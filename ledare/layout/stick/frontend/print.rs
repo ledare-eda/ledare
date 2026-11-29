@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Printing: a [`Document`]'s canonical text (stick_format.md, "Formatting").
 //!
 //! The document becomes a tree of calls, lists, dicts and formulas, each of

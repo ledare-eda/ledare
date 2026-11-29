@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """End-to-end composition of real block view fragments with `ledare/view/tabs`.
 
 Verifies manual CLI composition via `//ledare/view/tabs:tab_view` (including

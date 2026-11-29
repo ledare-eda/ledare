@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Verifies `<name>_<pdk>_signoff_view` on `inverter` across both PDKs
 //! (`sky130A` and `gf180mcuD`, whose reports `//framework_tests/...` already
 //! builds without adding any simulation or check-report actions): standalone

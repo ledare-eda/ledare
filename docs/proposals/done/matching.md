@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: declaring how well devices must match, and checking layouts against it
 
 The implemented schematic declaration API is now [intents](../../intents.md).

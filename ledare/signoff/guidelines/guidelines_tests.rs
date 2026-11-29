@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guidelines' verdict held to guidelines.py's words, which the parity
 //! probe held to base's; guidelines_test.py held the binding to them until
 //! 16i-15i deleted both.

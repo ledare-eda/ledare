@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the unfinished block: its transistor's size, and what
 // it breaks, each of which its target lists on a process where it does;
 // and its requirements.

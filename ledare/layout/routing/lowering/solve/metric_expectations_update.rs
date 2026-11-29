@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes metric_expectations.txtpb from the native solver through the
 //! crate `cpsat`: each of metric_corpus.binpb's models minimized from its
 //! hint with a budget of 20, and narrowed with a budget of 20, which the

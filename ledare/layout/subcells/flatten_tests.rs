@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `flatten`: the order, the instances' places, a scope's
 // head, the names, the dummies' plan, and the count tests of a wide cell.
 

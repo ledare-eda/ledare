@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Integration test verifying `_parameters_view` builds and preserves `.proto`
 docstrings when a block's schema imports unprefixed and `strip_import_prefix`
 generated `.proto` files from an external Bazel repository."""

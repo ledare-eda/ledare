@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The current mirror's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against current_mirror.proto's messages, the condition's,
@@ -128,7 +131,7 @@ fn a_ratio_of_currents_is_in_a_per_a_never_1() {
     let refused = spec_with("target = q(\"1 A/A\") * p().ratio", "target = p().ratio");
     for (index, found) in [
         "current_ratio's value is in A/A and its target in 1, two dimensions",
-        "can't state A/A (at 59:24) in 1",
+        "can't state A/A (at 62:24) in 1",
         "ratio_mean's value is in A/A and its target in 1, two dimensions",
     ]
     .into_iter()
@@ -165,7 +168,7 @@ fn the_input_current_is_read_where_a_test_sweeps_it() {
     assert_eq!(
         refused,
         [
-            "current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()[\"iin\"] at the bench's 37:47, and its conditions don't sweep iin: sweep it in them, as sweep(\"iin\", ...), or measure an instance that reads none"
+            "current_mirror.spec:45:43: test current measures bench().swept_input, which reads condition()[\"iin\"] at the bench's 40:47, and its conditions don't sweep iin: sweep it in them, as sweep(\"iin\", ...), or measure an instance that reads none"
         ]
     );
     // The DC state reads it, which a check builds at a condition of its own.

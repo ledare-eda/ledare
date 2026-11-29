@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The poly checks' parts, of figures and runs made up for them: each
 //! figure of an answer and what refuses it, poly's sheets, a drop's
 //! boundary, nets held to each hazard's figure, listed as the Python

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`most_gap` and `no_end_pads` with `at`, as a diagram states them: two
 columns, a junction and a column, and the vias where the columns join their
 wires, listed out of order; and each column held within the rows whose

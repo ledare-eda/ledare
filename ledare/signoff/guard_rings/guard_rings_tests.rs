@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guard rings' metal, contacts and refusals on shapes made up for
 //! them, and the work that a side of many feeds and a column of many rows
 //! cost. guard_rings_fixtures_test holds the rest, on cells that the rows

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """finish/'s crates depend on nothing that the proposal's order places below
 it (proposals/done/layout_in_rust.md, "Its rules", 1): no target of the
 directories after it, draw, fill, extraction, golden and view, nor the

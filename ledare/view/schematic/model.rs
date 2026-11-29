@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the view shows of a schematic: its parts and nets as its scene
 //! names them, and its intents as its file states them, each with the place
 //! and the reason that the file gives it, grouped by kind.

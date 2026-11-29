@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests asserting that `_parameters_view` and `_block_proto_binary`
 actions read compiled binary protos (for `collect_data`, never `.txtpb`) and
 invoke no Python interpreter."""

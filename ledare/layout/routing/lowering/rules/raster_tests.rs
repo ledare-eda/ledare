@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The arrays' rule's raster: the filters at the edge and against every
 //! window, the labels and their order, the closing's joins, grid and
 //! clusters, the narrow parts and the cores, on small cases that SciPy

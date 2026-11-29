@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Building circuits: blocks, netlists and schematic generators.
 
 A schematic generator is a pure function from a block's parameters (a proto

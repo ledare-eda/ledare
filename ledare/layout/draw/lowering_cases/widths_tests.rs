@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program made of widths_test.py's requests (rows_cases'
 //! `widths`): what it refuses of a width, in whole words; no array of the
 //! width's at a via's terminal, an array above it; and one statement

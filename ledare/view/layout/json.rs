@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Compact JSON serialization of a [`Scene`] for `ledare/view/layout/js/`,
 //! using `serde` and [`view_common::json::to_script_json`] together with
 //! [`gds_view::json`]'s KLayout layer and stipple serializers.

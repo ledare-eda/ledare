@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Renders spec reports as a datasheet, combining any check shards.
 
     bazel run //ledare/spec:datasheet -- --sweep-variant base \\

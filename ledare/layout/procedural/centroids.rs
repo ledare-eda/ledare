@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The check after the run of the matched groups' centroids, as Stick's
 //! expansion checks a diagram's, by the one guard that both read
 //! (placed::centroids, decisions/routing.md, "A group in several rows

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the detail says of its line: its claim, its readout, "more", its
 // two columns.
 // Of js/panes.mjs, in jsdom (testing.mjs).

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The current through each MOSFET's channel over each activity's period,
 which the hot carrier check reads (signoff/hot_carriers/hot_carriers.py),
 from a pool of the

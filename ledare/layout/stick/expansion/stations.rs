@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where each column joins a line: one node for each column and each line,
 //! a track, a rail or the line that a strap stands on, whatever joins it
 //! there ([`Station`]). It is found before anything is made, as a column's

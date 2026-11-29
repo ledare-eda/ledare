@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Interactive HTML view of a block or variant's parameters and requirements
 //! (`<name>_<pdk>_parameters_view`), rendered from binary
 //! `ledare.view.parameters.ParametersViewData`.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 period = r().clock_period
 smallest = r().smallest_input
 kickback = r().smallest_input * r().max_kickback_per_smallest_input

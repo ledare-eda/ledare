@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the
 resistor-load preamplifier (blocks/resistor_preamp), which draws from its
 own diagram, resistor_preamp.stk: the counterparts on Stick of what its

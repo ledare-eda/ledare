@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Single diode D in a row, its diffusion terminal and tap rail exported."""
 
 def layout():

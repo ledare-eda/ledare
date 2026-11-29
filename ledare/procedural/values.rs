@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The values that every host gives a script, of its own types: the
 //! parameters' messages and a quantity, as `p()` reads them
 //! (proposals/done/procedural_schematics.md, "The interpreter", "Frozen

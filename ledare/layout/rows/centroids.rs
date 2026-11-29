@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Whether the gaps that a lowering derives could move a matched group's
 //! centroids apart (decisions/routing.md, "A group in several rows across a
 //! derived gap is declared symmetric top to bottom."): one implementation,

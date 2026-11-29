@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering draws a graph the same whatever its objects are called
 //! (renaming_cases): each of segment_cases' specimens' programs, and
 //! three_vias' mirrored pads with their vias stated at one cut, lowered on

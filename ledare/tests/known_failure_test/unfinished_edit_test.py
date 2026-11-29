@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the unfinished block's edit (unfinished_edit.py) added to its drawn
 GDS, against what it added to its cells, on each process: the shapes that
 the edited cells hold beyond those that the drawing wrote are the

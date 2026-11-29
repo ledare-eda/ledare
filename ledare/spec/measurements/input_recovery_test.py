@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """InputRecovery (input_recovery.py), run as its program on a fixture of
 Ledare's own whose figures its circuit gives: each output half its input,
 through two resistors, beside a divider of two equal resistors of the

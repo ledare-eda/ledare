@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Golden hashes of what layout code draws (golden.proto), for every golden
 //! test, of what it read or drew:
 //! each entry's facts and hashes (`golden`), the golden file's text

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A clk column shielded by two vss columns that join the comparator's vss pins alone, which
     `pass_through` passes as the block's vss pin: they are grounded through it.

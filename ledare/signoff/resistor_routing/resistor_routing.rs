@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing over resistors' check of a finished cell: another net's
 //! conductor over or under a resistor's body, of the classes whose every
 //! resistor the PDK asks it of, matched or not, in the sign-off report's

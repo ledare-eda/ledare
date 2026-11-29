@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of a variant that read the [`Variant`] that `resolve` builds
 //! (stick_format.md, "Each variant checks"): the order of joins, the nets,
 //! which rows a wire names, the pins, the gaps, the orders, and each

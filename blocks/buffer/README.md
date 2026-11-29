@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Buffer
 
 Two inverters in a chain, the second about three times as wide as the first (on

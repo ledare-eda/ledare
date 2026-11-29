@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared Alpine.js Shadow DOM lifecycle helper for Ledare interactive views.
 //
 // Inside an open Shadow Root, Alpine's `document.body` MutationObserver does

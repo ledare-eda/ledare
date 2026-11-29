@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests schematic pair checks against native rows placed through the Rust
 stick pipeline (`stick_declarations`, `place_rows`, `draw --placed`) and
 `rows.inputs.check_pairs`: rows with an axis mirror the schematic's symmetric

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering requests and production drawer diagnostics of
 //! `ledare/layout/stick/cases/room_test.py`'s three direct-`apply_lowering`
 //! `RoomTest` cases on `landings/track`: a conflict across x says nothing of

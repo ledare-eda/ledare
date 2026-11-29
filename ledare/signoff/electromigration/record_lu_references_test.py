@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds lu_references.rs, the references that measuring_tests.rs reads, to
 record_lu_references.py, the same on every CPU: the file byte for byte as
 the writer writes it of the file's own conductances and SciPy's solutions,

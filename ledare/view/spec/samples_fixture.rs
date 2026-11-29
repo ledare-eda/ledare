@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes Rust-encoded spec view fragments for `tab_samples_test.mjs`:
 //! - `--output`: `every(...)` over Monte Carlo statistics across conditions and
 //!   stages, including a condition without a judged key.

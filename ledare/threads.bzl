@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The main module of a program that `bazel run` may start: its command
 line handed to threads.run (ledare/threads.py), which holds BLAS and
 OpenMP to one thread before the program imports numpy or scipy, as Bazel

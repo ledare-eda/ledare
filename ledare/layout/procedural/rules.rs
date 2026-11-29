@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The PDK's rules as a script reads them, `rules()`
 //! (proposals/done/procedural_layouts.md, "What a script reads"): `grid`, the
 //! grid in nm, and the methods of the rows' Rust `tech::Tech` of their

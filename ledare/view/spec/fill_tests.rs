@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The view as `fill` makes it of a bench and a spec: limits and the names
 //! that they read, conditions, a measurement's roles, a fixture's elements.
 

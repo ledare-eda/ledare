@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A table's parts of its slots, and where it is written (`write`), as
 //! table_test.py's MainTest.test_it_writes_the_table_where_output_says held
 //! table.py's; the binary run both ways, its exit status, stdout and file,

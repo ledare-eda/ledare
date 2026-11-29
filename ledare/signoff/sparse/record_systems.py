@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Records the sparse systems that sign-off's Python solves, as step 16a of
 proposals/done/layout_in_rust.md did to choose the crate by trial: each matrix
 that the electromigration, symmetry and matching checks give SciPy's

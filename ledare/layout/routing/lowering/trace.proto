@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A lowering request's trace: what the lowering assembled, discovered,
 // built and solved, and drew, one event at a time, in the order in which
 // it did, which `lower --trace` writes (traces.rs) and the metric's replay

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's requests as the drawing step built them (routing/
 //! lowered.py's `request_of`, `rows_of`, `objects_of` and `_drawing_of`,
 //! encoded by lowering/messages.py): of the rows that the placement placed,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared viewport interaction constants and helpers across Ledare's views
 // (schematic_view and layout_view): compact breakpoint, trackpad/wheel zoom
 // calibration, button zoom step, focus-safe keyboard scoping, and gesture

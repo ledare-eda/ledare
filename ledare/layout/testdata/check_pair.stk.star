@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """check_test's mirrored pair M1 | M2 over a tap of its bulk b: sources collected
 on m2, each gate and drain fed to an m3 pin column at the top edge under mirror_x."""
 

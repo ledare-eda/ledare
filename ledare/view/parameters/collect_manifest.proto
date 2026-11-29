@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Internal manifest format passed from Bazel's `_parameters_view` rule to
 // `collect_data` as compiled binary protobuf (`_manifest.binpb`).
 

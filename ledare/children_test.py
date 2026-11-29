@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The children test of a block: every module that another block's code
 makes, in the block's schematic and its benches, is one of its children's,
 at their parameters; the block's own modules are its own."""

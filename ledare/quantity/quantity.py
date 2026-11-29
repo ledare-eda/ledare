@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Quantities and their units in Python (proposals/done/units.md; decisions/specs.md,
 "Quantities and units"): `value_in`, the units' API that expectations read,
 and the loader's checks of a message's quantities. Every answer about a unit

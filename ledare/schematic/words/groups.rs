@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words of the properties of a matched group, stated once: each states
 //! a group of its property alone over its members, `common_centroid(["C0",
 //! "C1"])`, and is the name by which a preset's `without` and `electrical`

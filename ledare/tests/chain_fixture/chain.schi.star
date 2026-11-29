@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The schematic of Ledare's shared chain fixture: two stages, X1 driving
 X2 through mid, each placed at the parameters of its target. Its layout is
 its stick diagram, chain.stk: a row of the two stages' cells, the second

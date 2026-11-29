@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A block's bench and spec as a page (docs/decisions/specs.md, "A block's
 //! bench and spec are shown by `<block>_<pdk>_bench_view`, ..."): what each
 //! of the spec's expectations asks, and how the bench measures it, as the

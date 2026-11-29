@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests stress_models.py: the estimate of the stress written into a
 library's MOSFET subcircuits, and each way in which the library, the
 descriptor or the estimate can differ from what it states, which fails."""

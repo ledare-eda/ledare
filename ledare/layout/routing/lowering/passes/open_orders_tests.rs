@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The orders that the layout states as `stated_orders` gives them, each
 //! answer recorded: of each relation, with layers and without, between
 //! nodes, segments and objects, and none of an order that names what the

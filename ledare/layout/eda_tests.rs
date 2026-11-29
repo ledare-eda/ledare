@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `eda`: a tool run as eda.py runs it, by a fake tool
 // that records its arguments, its directory and its environment; its log,
 // its output read as Python read it, and its failure; what Python raised;

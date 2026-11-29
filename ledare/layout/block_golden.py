@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The size variants' golden tests (golden.proto), which
 `layout_golden_test` in ledare/ledare.bzl makes: of the layout from a
 block's parameters on each PDK, or from variants of those parameters'

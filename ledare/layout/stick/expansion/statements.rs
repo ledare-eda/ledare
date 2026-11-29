@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A stick diagram's statements as the layout's (statements.proto), which
 //! its caller states on the layout as `Layout.state` states a picture's
 //! (stick_format.md, "Other statements" and "Stating a choice";

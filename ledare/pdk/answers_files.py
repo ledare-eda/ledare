@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Where a test finds a PDK's answers file of a set of readers, as the
 answers action wrote it (answers.bzl), to give a check's command line, as
 its action gives it."""

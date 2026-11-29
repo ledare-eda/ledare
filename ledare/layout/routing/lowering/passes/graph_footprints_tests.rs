@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The assembly's refusals of what the rules would take past 64 bits or
 //! draw empty, each in its own words: a via's pads whose area the rules
 //! would take past 64 bits, a via whose pads they would draw empty, an

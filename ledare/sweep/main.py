@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The program of a block's sweep, ledare_block's `name_sweep`: sweep.py's
 command line, with BLAS and OpenMP held to one thread in its process and
 in the worker processes that it spawns, which inherit its environment,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Stick's front end: it reads a stick diagram, a block's rows and routing
 //! stored as `<block>.stk`, into a [`Document`], and prints a document as the
 //! format's one canonical text.

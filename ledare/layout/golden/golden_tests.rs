@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `golden`: an entry's facts and hashes, whole and in
 // their parts; the golden file's text and its reading, and the reading's
 // refusals in Python's words; how two files' entries differ; a test's run,

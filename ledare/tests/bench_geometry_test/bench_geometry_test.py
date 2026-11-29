@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """End-to-end pinned-digest, invariance, CLI, scene, and golden render tests for bench geometry."""
 
 from __future__ import annotations

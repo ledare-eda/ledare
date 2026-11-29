@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PDK's electromigration limits as a check holds them: filled from
 Ledare's estimates as a block takes them (`limits_of`), or as an answers
 file gives them (`limited`), and a check's error that a use is uncovered

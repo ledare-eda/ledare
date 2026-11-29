@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """OutputRatios, the mirror bank's own measurement type: a bank of current
 mirrors fed its reference current, each output held at one voltage through
 an ammeter of its own, at its operating point: each output's current over

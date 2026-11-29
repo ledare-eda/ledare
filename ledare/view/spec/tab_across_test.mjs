@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Across conditions tab.
 // Of js/tab_across.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

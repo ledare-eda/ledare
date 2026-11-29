@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks that a PDK, as described and simulated by Ledare, behaves physically.
 
 Each check is an invariant that held on every PDK so far, but that a mistake in

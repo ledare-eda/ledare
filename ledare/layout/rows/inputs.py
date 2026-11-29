@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows' placement's inputs beside the declarations: what a layout's
 schematic and statements give the placement, and the check of the rows'
 pairs against the schematic's symmetry, each the rows' inputs' crate's

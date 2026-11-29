@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Runs the search for a better track order (//ledare/layout/stick/search's
 `stick_search`) on a block with a diagram here, in every declared variant of the
 block that its diagram is of, with the variants' files and the draw program

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use std::collections::BTreeSet;
 
 use signoff_table_rust_proto::ledare::signoff::table::sentence::Of;

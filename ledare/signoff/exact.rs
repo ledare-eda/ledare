@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's float of an int and its true division of two ints, of ints past
 //! any fixed width, as the sign-off checks' sums of areas reach them: the
 //! tap contacts' regions' areas (step 15b) and the routing over resistors'

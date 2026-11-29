@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Expressions of quantities (decisions/specs.md, "Quantities and units"): a
 //! tree of numbers, quantities, names, operators and calls, which the parser
 //! of a file that holds expressions builds, as a spec's limits will be

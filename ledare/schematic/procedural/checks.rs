@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The module's checks, on what a run that completes recorded
 //! (proposals/done/procedural_schematics.md, "Nets left open and the nets'
 //! rule", "The checks and their errors"): its ports stated, each port and

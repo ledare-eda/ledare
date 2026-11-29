@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // CPython's `three_digits` formatting over special floats, every rounding
 // boundary across magnitudes, and seeded random samples, written at build
 // time (three_digits_cases.py) so `matching_reading_rust_test` holds

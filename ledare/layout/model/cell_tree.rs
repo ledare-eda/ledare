@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The cells' message read as a tree of cells in Rust, with no Python
 //! (proposals/done/layout_in_rust.md, step 2, "children's cells"): a library
 //! (cell.proto's `Library`, which a layout's action writes) made into its top

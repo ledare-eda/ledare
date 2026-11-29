@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The stage of Ledare's shared chain fixture: two NMOS in one row, M1's
 drain driving M2's gate by the stage's own net x, each `w` wide. Its layout
 is its stick diagram, stage.stk: its input's pin an m3 column from M1's

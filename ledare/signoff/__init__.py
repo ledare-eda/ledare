@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The checks of what sign-off checks that a block's own layout or circuit
 can break, the hazards of a PDK descriptor's catalogue (`Signoff` in
 ledare/pdk/signoff.proto), each a pure function of what Ledare already

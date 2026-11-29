@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Procedural layouts with subcells drawn in the test's process, as a tool
 draws them (ledare/layout/drawers/script_drawer.py, `ScriptLayout`,
 `drawn_by_program`), on both PDKs, at the block `drawn`'s schematic and

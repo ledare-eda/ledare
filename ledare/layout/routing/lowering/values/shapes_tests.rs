@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A shape compares and hashes without its source, as cell.py's `Shape`
 //! does, and keeps it: in a set the first of two that differ only in their
 //! source stays.

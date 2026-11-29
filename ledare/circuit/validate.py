@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks the rules of circuit.proto that the schema itself cannot express."""
 
 from __future__ import annotations

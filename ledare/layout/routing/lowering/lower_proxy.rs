@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Stand-in proxy for the lowering program (`lower`): reads a
 //! `ledare.lowering.LoweringRequest` from stdin, optionally rewrites every
 //! contained `Request.completion` (e.g. to `REVERSED`) and/or reverses every

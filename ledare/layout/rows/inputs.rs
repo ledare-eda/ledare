@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate `rows_inputs`: the rows' placement's inputs beside the
 //! declarations, what a layout's schematic and statements give the
 //! placement's request, and the check of the rows' pairs against the

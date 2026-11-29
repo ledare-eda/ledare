@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 pvt = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)
 matching = corners("tt") * temperatures(-40, 27, 125) + corners("ff", "fs") * temperatures(-40)
 middle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * condition().vdd

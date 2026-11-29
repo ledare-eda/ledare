@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row named by a name of Unicode's, as a stick diagram may label one,
 which the rows' placement refuses of both, its rows' names letters, digits
 or `_` of ASCII."""

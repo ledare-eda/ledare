@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's layout drawn from its stick diagram, by the framework's chain
 of build actions (proposals/done/stick_blocks.md, step 3;
 decisions/routing.md, "A block's stick diagram is drawn by a chain

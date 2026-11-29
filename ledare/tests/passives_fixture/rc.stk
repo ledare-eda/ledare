@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The RC of Ledare's passives fixture: the resistor over its body's tap, the columns of a and b,
     the capacitor and the column of vss, left to right, the capacitor's bottom level with the tap's,

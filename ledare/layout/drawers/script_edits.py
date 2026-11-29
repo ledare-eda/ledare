@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A procedural layout drawn by the build's steps in a test's process, as
 `ScriptLayout.drawn` draws it (script_drawer.py, `drawn_by_program`), with
 a test's edits of the files that one step hands the next

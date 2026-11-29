@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! native_access_test.py's `NativeAccessTest` built in Rust
 //! (native_access_cases): each case run through the lowering's program, as
 //! lowered.py's `result_of` ran it, and held to what its Python test held

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Monte Carlo simulation through conditions, on GF180MCU (fast to simulate)."""
 
 from __future__ import annotations

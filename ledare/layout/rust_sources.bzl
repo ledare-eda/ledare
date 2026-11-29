@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The Rust sources of the repository's own that a crate builds from, its
 dependencies' too, for mirrored_test.py, which reads them for the copies of
 value types' methods that they hold (decisions/layout_library.md, "A value

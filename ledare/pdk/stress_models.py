@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's estimate of each finger's stress from the length of its
 diffusion, written into its copies of a PDK's models, where the models
 leave it out (`PdkEstimate.stress` in estimates.proto).

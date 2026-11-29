@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Runs a measurement type's program on requests, without the runner.
 
 A test that depends on a type's program (`data`) runs it on requests that

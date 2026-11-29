@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Declarative Shadow DOM helper shared by Ledare's interactive HTML views.
 //
 // Modern browsers parse `<template shadowrootmode="open">` natively into

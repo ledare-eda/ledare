@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that the extraction's sa and sb of each transistor are the SA and
 SB that fingers.py measures of its drawn finger (`Finger.sa`, `sb`),
 which the matching test's same diffusion lengths compares: on each case

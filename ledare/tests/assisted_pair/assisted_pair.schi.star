@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A symmetric pair, drawn from its stick diagram, assisted_pair.stk, for the
 inspection's tests on what the drawing program drew (inspection_test.py) and
 its example (inspection_example.py): two NMOS of one size, M1 and M2, gates

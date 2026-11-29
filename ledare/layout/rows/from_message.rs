@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' declarations of a message as Python read them
 //! (ledare/layout/rows/from_message.py, `declared`), for the Rust that reads
 //! a declarations message whole, as the drawing step's `Layout.

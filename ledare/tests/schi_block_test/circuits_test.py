@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuits of the blocks of drawn schematics' files, as their actions
 wrote them (proposals/done/schematic_format.md, step 4): stage.schi's at the
 parameters of :stage, of :second_stage, which shares the file, and of the

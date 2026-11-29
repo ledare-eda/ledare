@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing's words, as `#[starlark_module]` functions
 //! (proposals/done/procedural_layouts.md, "The routing"): each makes the things
 //! that `Design`'s method of the same use made, records them

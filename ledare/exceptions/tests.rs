@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Comprehensive test suite ported 1:1 from `ledare/exceptions_test.py`.
 
 use std::collections::{BTreeMap, BTreeSet};

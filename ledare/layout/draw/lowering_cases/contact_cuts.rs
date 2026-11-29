@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of native_access_test.py's `ContactCutsTest` and
 //! `CutChoicesTest`: a contact's via lowered at a native access's head
 //! (`_head`), and a via at a pin of m1 joined by a wire on m2 to a pin far

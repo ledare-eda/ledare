@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 half = p().count // (p().count - 2)
 odd = p().unit.fingers % 0
 big = p().count * 9223372036854775807

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """OutputCompliance (output_compliance.py): an output's span within a band
 of its nominal current, the curve's points up to the stop, its plan and its
 refusals, on a fixture of its own, without simulating."""

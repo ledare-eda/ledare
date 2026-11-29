@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Next 35 cells, `most_gap` and `unordered` tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E4;
 //! `proposals/done/layout_in_rust.md`, step 17).
@@ -229,10 +232,10 @@ pub fn run_the_expand_step_prints_the_cells_pins_that_have_no_image() {
     let want_stdout = format!(
         "\
 The cells' pins that no symmetry statement gives an image:
-cells_layers.stk:19:30: X7's pin q, of \"inn\", in `lone` has no image under the symmetry statement at line {line} that compares it, as the rows place it (in fixture on gf180mcuD)
+cells_layers.stk:22:30: X7's pin q, of \"inn\", in `lone` has no image under the symmetry statement at line {line} that compares it, as the rows place it (in fixture on gf180mcuD)
                 strap(\"inn\", contacts(lone, \"inn\"), cq, layer = \"m4\"),
                              ^^^^^^^^^^^^^^^^^^^^^
-cells_layers.stk:16:34: X7's pin p, of \"inp\", in `lone` has no image under the symmetry statement at line {line} that compares it, as the rows place it (in fixture on gf180mcuD)
+cells_layers.stk:19:34: X7's pin p, of \"inp\", in `lone` has no image under the symmetry statement at line {line} that compares it, as the rows place it (in fixture on gf180mcuD)
                 strap(\"inp\", ci, contacts(lone, \"inp\"), layer = \"m4\"),
                                  ^^^^^^^^^^^^^^^^^^^^^
 "
@@ -407,20 +410,20 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
   left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.45 um",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.09 um:
-  up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:19:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
-  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:10:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:19:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:10:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:16:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
+  up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
+  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
+  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
 Where the diagram writes them:
-cells_most_gap_pin_tight.stk:19:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
+cells_most_gap_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", b_left, [contacts(strips, \"bias\"), up], layer = \"m3\"),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:10:17: b_left/strips-top: a piece of `b_left`
+cells_most_gap_pin_tight.stk:13:17: b_left/strips-top: a piece of `b_left`
                 b_left := column(\"bias\", to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:24:9: most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
+cells_most_gap_pin_tight.stk:27:9: most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
         most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:16:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
+cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
                 strips := cells(\"X1\"),
                 ^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -433,20 +436,20 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
   left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.45 um",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.1 um:
-  up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:19:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
-  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:10:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:19:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:10:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:16:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
+  up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
+  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
+  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
 Where the diagram writes them:
-cells_most_gap_pin_tight.stk:19:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
+cells_most_gap_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", b_left, [contacts(strips, \"bias\"), up], layer = \"m3\"),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:10:17: b_left/strips-top: a piece of `b_left`
+cells_most_gap_pin_tight.stk:13:17: b_left/strips-top: a piece of `b_left`
                 b_left := column(\"bias\", to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:24:9: most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
+cells_most_gap_pin_tight.stk:27:9: most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
         most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:16:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
+cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
                 strips := cells(\"X1\"),
                 ^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -701,22 +704,22 @@ contradictory geometry constraints: these 2 can't all hold, as they add up to 0 
   most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top at most 340 nm left of outn_step/t_out-top, by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um";
     let want_located = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.29 um:
-  left_of(outp_step, outn_step): outp_step@t_out (most_gap_conflict.stk:19:58) left of outn_step@t_out (most_gap_conflict.stk:20:34) on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
-  most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top (most_gap_conflict.stk:11:17) at most 340 nm left of outn_step/t_out-top (most_gap_conflict.stk:12:17), by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um
+  left_of(outp_step, outn_step): outp_step@t_out (most_gap_conflict.stk:22:58) left of outn_step@t_out (most_gap_conflict.stk:23:34) on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
+  most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top (most_gap_conflict.stk:14:17) at most 340 nm left of outn_step/t_out-top (most_gap_conflict.stk:15:17), by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um
 Where the diagram writes them:
-most_gap_conflict.stk:19:58: outp_step@t_out: the via where `outp_step` joins the wire of \"outp\" on `t_out`
+most_gap_conflict.stk:22:58: outp_step@t_out: the via where `outp_step` joins the wire of \"outp\" on `t_out`
                     wire(\"outp\", contacts(wide, \"outp\"), outp_step, layer = \"m3\"),
                                                          ^^^^^^^^^
-most_gap_conflict.stk:20:34: outn_step@t_out: the via where `outn_step` joins the wire of \"outn\" on `t_out`
+most_gap_conflict.stk:23:34: outn_step@t_out: the via where `outn_step` joins the wire of \"outn\" on `t_out`
                     wire(\"outn\", outn_step, contacts(wide, \"outn\"), layer = \"m3\"),
                                  ^^^^^^^^^
-most_gap_conflict.stk:11:17: outp_step/t_out-top: a piece of `outp_step`
+most_gap_conflict.stk:14:17: outp_step/t_out-top: a piece of `outp_step`
                 outp_step := column(\"outp\", layer = \"m2\", width = out_width, to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-most_gap_conflict.stk:12:17: outn_step/t_out-top: a piece of `outn_step`
+most_gap_conflict.stk:15:17: outn_step/t_out-top: a piece of `outn_step`
                 outn_step := column(\"outn\", layer = \"m2\", width = out_width, to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-most_gap_conflict.stk:33:9: most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): the bound of `outp_step` and `outn_step` at most 340 nm apart, as the statement writes it
+most_gap_conflict.stk:36:9: most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): the bound of `outp_step` and `outn_step` at most 340 nm apart, as the statement writes it
         most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^";
     assert_eq!(unlocated_words(lowering_refusal), want_unlocated);
@@ -855,10 +858,10 @@ contradictory geometry constraints: these 2 can't all hold, as they add up to 0 
   up@strap.vss.strips-up: native m3 pin window upper x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x <= -0.1 um";
     let want_located = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.2 um:
-  up@strap.vss.strips-up (cells_flush_wide.stk:13:31): native m3 pin window lower x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x >= 0.1 um
-  up@strap.vss.strips-up (cells_flush_wide.stk:13:31): native m3 pin window upper x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x <= -0.1 um
+  up@strap.vss.strips-up (cells_flush_wide.stk:16:31): native m3 pin window lower x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x >= 0.1 um
+  up@strap.vss.strips-up (cells_flush_wide.stk:16:31): native m3 pin window upper x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x <= -0.1 um
 Where the diagram writes them:
-cells_flush_wide.stk:13:31: up@strap.vss.strips-up: the pin of `up` on one of `strips`'s pins of \"vss\", which it stands on on its own metal, m3
+cells_flush_wide.stk:16:31: up@strap.vss.strips-up: the pin of `up` on one of `strips`'s pins of \"vss\", which it stands on on its own metal, m3
                 strap(\"vss\", [contacts(strips, \"vss\"), up], layer = \"m3\"),
                               ^^^^^^^^^^^^^^^^^^^^^^^";
     assert_eq!(unlocated_words(lowering_refusal), want_unlocated);
@@ -1173,35 +1176,35 @@ c/bottom-planks (m3, bias) and row.wide (m3, ) lack a proven separation, as the 
     c@strap.bias.planks-c: native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.06 um
 Change what these rows state, or the explicit path. No detour was chosen.",
             "\
-c/bottom-planks (cells_unordered_across.stk:13:17) (m3, bias) and row.wide (cells_unordered_across.stk:23:17) (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide (cells_unordered_across.stk:23:17) that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide (cells_unordered_across.stk:23:17) below c/bottom-planks (cells_unordered_across.stk:13:17) on m3: these 3 can't all hold, as they add up to 0 >= 30.28 um:
-    order completed: row.wide (cells_unordered_across.stk:23:17) below c/bottom-planks (cells_unordered_across.stk:13:17): row.wide (cells_unordered_across.stk:23:17) below c/bottom-planks (cells_unordered_across.stk:13:17) on m3: c.bottom.y >= 30.42 um
-    c.bottom (cells_unordered_across.stk:13:17) within the cell's bottom edge: $bottom >= c.bottom.y - 0.14 um
+c/bottom-planks (cells_unordered_across.stk:16:17) (m3, bias) and row.wide (cells_unordered_across.stk:26:17) (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide (cells_unordered_across.stk:26:17) that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
+  row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 30.28 um:
+    order completed: row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.y >= 30.42 um
+    c.bottom (cells_unordered_across.stk:16:17) within the cell's bottom edge: $bottom >= c.bottom.y - 0.14 um
     shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks (cells_unordered_across.stk:13:17) below row.wide (cells_unordered_across.stk:23:17) on m3: these 3 can't all hold, as they add up to 0 >= 31.86 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:13:17) below row.wide (cells_unordered_across.stk:23:17): c/bottom-planks (cells_unordered_across.stk:13:17) below row.wide (cells_unordered_across.stk:23:17) on m3: c@strap.bias.planks-c.y <= -0.42 um
+  c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 31.86 um:
+    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: c@strap.bias.planks-c.y <= -0.42 um
     planks above wide as far as the rules ask: $row.planks >= 30.3 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:26:32): native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.14 um
-  c/bottom-planks (cells_unordered_across.stk:13:17) left of row.wide (cells_unordered_across.stk:23:17) on m3: these 3 can't all hold, as they add up to 0 >= 14.56 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:13:17) left of row.wide (cells_unordered_across.stk:23:17): c/bottom-planks (cells_unordered_across.stk:13:17) left of row.wide (cells_unordered_across.stk:23:17) on m3: c.bottom.x <= -15.42 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:26:32): native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.86 um
-    c/bottom-planks (cells_unordered_across.stk:13:17): up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide (cells_unordered_across.stk:23:17) left of c/bottom-planks (cells_unordered_across.stk:13:17) on m3: these 3 can't all hold, as they add up to 0 >= 15.36 um:
-    order completed: row.wide (cells_unordered_across.stk:23:17) left of c/bottom-planks (cells_unordered_across.stk:13:17): row.wide (cells_unordered_across.stk:23:17) left of c/bottom-planks (cells_unordered_across.stk:13:17) on m3: c.bottom.x >= 15.42 um
-    c/bottom-planks (cells_unordered_across.stk:13:17): up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c (cells_unordered_across.stk:26:32): native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.06 um
+    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.14 um
+  c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 14.56 um:
+    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: c.bottom.x <= -15.42 um
+    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.86 um
+    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c.bottom.x >= c@strap.bias.planks-c.x
+  row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 15.36 um:
+    order completed: row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.x >= 15.42 um
+    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c@strap.bias.planks-c.x >= c.bottom.x
+    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.06 um
 Change what these rows state, or the explicit path. No detour was chosen.
 Where the diagram writes them:
-cells_unordered_across.stk:13:17: c/bottom-planks: a piece of `c`
+cells_unordered_across.stk:16:17: c/bottom-planks: a piece of `c`
                 c := column(
                 ^^^^^^^^^^^^
-cells_unordered_across.stk:23:17: row.wide: the bound of `wide`, as the rows place it
+cells_unordered_across.stk:26:17: row.wide: the bound of `wide`, as the rows place it
                 wide := cells(\"X5\"),
                 ^^^^^^^^^^^^^^^^^^^
-cells_unordered_across.stk:13:17: c.bottom: the end of `c` at the cell's bottom edge
+cells_unordered_across.stk:16:17: c.bottom: the end of `c` at the cell's bottom edge
                 c := column(
                 ^^^^^^^^^^^^
-cells_unordered_across.stk:26:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3
+cells_unordered_across.stk:29:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", [contacts(planks, \"bias\"), c], layer = \"m3\"),
                                ^^^^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -1227,35 +1230,35 @@ c/bottom-planks (m3, bias) and row.wide (m3, ) lack a proven separation, as the 
     c@strap.bias.planks-c: native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.05 um
 Change what these rows state, or the explicit path. No detour was chosen.",
             "\
-c/bottom-planks (cells_unordered_across.stk:13:17) (m3, bias) and row.wide (cells_unordered_across.stk:23:17) (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide (cells_unordered_across.stk:23:17) that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
-  row.wide (cells_unordered_across.stk:23:17) below c/bottom-planks (cells_unordered_across.stk:13:17) on m3: these 3 can't all hold, as they add up to 0 >= 30.3 um:
-    order completed: row.wide (cells_unordered_across.stk:23:17) below c/bottom-planks (cells_unordered_across.stk:13:17): row.wide (cells_unordered_across.stk:23:17) below c/bottom-planks (cells_unordered_across.stk:13:17) on m3: c.bottom.y >= 30.45 um
-    c.bottom (cells_unordered_across.stk:13:17) within the cell's bottom edge: $bottom >= c.bottom.y - 0.15 um
+c/bottom-planks (cells_unordered_across.stk:16:17) (m3, bias) and row.wide (cells_unordered_across.stk:26:17) (m3, ) lack a proven separation, as the first stands over X5, a cell of row.wide (cells_unordered_across.stk:26:17) that fills m3, where the routing stands only on a pin of the row's; no order can keep them apart: every relation contradicts the differences:
+  row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 30.3 um:
+    order completed: row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) below c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.y >= 30.45 um
+    c.bottom (cells_unordered_across.stk:16:17) within the cell's bottom edge: $bottom >= c.bottom.y - 0.15 um
     shapes drawn before within the cell's bottom edge: $bottom <= 0 um
-  c/bottom-planks (cells_unordered_across.stk:13:17) below row.wide (cells_unordered_across.stk:23:17) on m3: these 3 can't all hold, as they add up to 0 >= 31.88 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:13:17) below row.wide (cells_unordered_across.stk:23:17): c/bottom-planks (cells_unordered_across.stk:13:17) below row.wide (cells_unordered_across.stk:23:17) on m3: c@strap.bias.planks-c.y <= -0.45 um
+  c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 31.88 um:
+    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) below row.wide (cells_unordered_across.stk:26:17) on m3: c@strap.bias.planks-c.y <= -0.45 um
     planks above wide as far as the rules ask: $row.planks >= 30.28 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:26:32): native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.15 um
-  c/bottom-planks (cells_unordered_across.stk:13:17) left of row.wide (cells_unordered_across.stk:23:17) on m3: these 3 can't all hold, as they add up to 0 >= 14.6 um:
-    order completed: c/bottom-planks (cells_unordered_across.stk:13:17) left of row.wide (cells_unordered_across.stk:23:17): c/bottom-planks (cells_unordered_across.stk:13:17) left of row.wide (cells_unordered_across.stk:23:17) on m3: c.bottom.x <= -15.45 um
-    c@strap.bias.planks-c (cells_unordered_across.stk:26:32): native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.85 um
-    c/bottom-planks (cells_unordered_across.stk:13:17): up alignment: c.bottom.x >= c@strap.bias.planks-c.x
-  row.wide (cells_unordered_across.stk:23:17) left of c/bottom-planks (cells_unordered_across.stk:13:17) on m3: these 3 can't all hold, as they add up to 0 >= 15.4 um:
-    order completed: row.wide (cells_unordered_across.stk:23:17) left of c/bottom-planks (cells_unordered_across.stk:13:17): row.wide (cells_unordered_across.stk:23:17) left of c/bottom-planks (cells_unordered_across.stk:13:17) on m3: c.bottom.x >= 15.45 um
-    c/bottom-planks (cells_unordered_across.stk:13:17): up alignment: c@strap.bias.planks-c.x >= c.bottom.x
-    c@strap.bias.planks-c (cells_unordered_across.stk:26:32): native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.05 um
+    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower y: c@strap.bias.planks-c.y >= $row.planks + 1.15 um
+  c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: these 3 can't all hold, as they add up to 0 >= 14.6 um:
+    order completed: c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17): c/bottom-planks (cells_unordered_across.stk:16:17) left of row.wide (cells_unordered_across.stk:26:17) on m3: c.bottom.x <= -15.45 um
+    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window lower x: c@strap.bias.planks-c.x >= -0.85 um
+    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c.bottom.x >= c@strap.bias.planks-c.x
+  row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: these 3 can't all hold, as they add up to 0 >= 15.4 um:
+    order completed: row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17): row.wide (cells_unordered_across.stk:26:17) left of c/bottom-planks (cells_unordered_across.stk:16:17) on m3: c.bottom.x >= 15.45 um
+    c/bottom-planks (cells_unordered_across.stk:16:17): up alignment: c@strap.bias.planks-c.x >= c.bottom.x
+    c@strap.bias.planks-c (cells_unordered_across.stk:29:32): native m3 pin window upper x: c@strap.bias.planks-c.x <= 0.05 um
 Change what these rows state, or the explicit path. No detour was chosen.
 Where the diagram writes them:
-cells_unordered_across.stk:13:17: c/bottom-planks: a piece of `c`
+cells_unordered_across.stk:16:17: c/bottom-planks: a piece of `c`
                 c := column(
                 ^^^^^^^^^^^^
-cells_unordered_across.stk:23:17: row.wide: the bound of `wide`, as the rows place it
+cells_unordered_across.stk:26:17: row.wide: the bound of `wide`, as the rows place it
                 wide := cells(\"X5\"),
                 ^^^^^^^^^^^^^^^^^^^
-cells_unordered_across.stk:13:17: c.bottom: the end of `c` at the cell's bottom edge
+cells_unordered_across.stk:16:17: c.bottom: the end of `c` at the cell's bottom edge
                 c := column(
                 ^^^^^^^^^^^^
-cells_unordered_across.stk:26:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3
+cells_unordered_across.stk:29:32: c@strap.bias.planks-c: the pin of `c` on one of `planks`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", [contacts(planks, \"bias\"), c], layer = \"m3\"),
                                ^^^^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -1414,20 +1417,20 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
   wide.X5.p.0: native m2 pin window upper y: wide.X5.p.0.y <= 15.26 um";
     let want_located = "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 15.16 um:
-  above(t_bias, wide): t_bias.bias/wide.X5.p.0-wide.X5.p.1 (cells_reserved.stk:11:46) above row.wide (cells_reserved.stk:9:17) on m3: t_bias.bias/wide.X5.p.0.via.y >= 30.42 um
-  t_bias.bias/wide.X5.p.0.via (cells_reserved.stk:11:59) at wide.X5.p.0 (cells_reserved.stk:11:59): wide.X5.p.0.y = t_bias.bias/wide.X5.p.0.via.y
-  wide.X5.p.0 (cells_reserved.stk:11:59): native m2 pin window upper y: wide.X5.p.0.y <= 15.26 um
+  above(t_bias, wide): t_bias.bias/wide.X5.p.0-wide.X5.p.1 (cells_reserved.stk:14:46) above row.wide (cells_reserved.stk:12:17) on m3: t_bias.bias/wide.X5.p.0.via.y >= 30.42 um
+  t_bias.bias/wide.X5.p.0.via (cells_reserved.stk:14:59) at wide.X5.p.0 (cells_reserved.stk:14:59): wide.X5.p.0.y = t_bias.bias/wide.X5.p.0.via.y
+  wide.X5.p.0 (cells_reserved.stk:14:59): native m2 pin window upper y: wide.X5.p.0.y <= 15.26 um
 Where the diagram writes them:
-cells_reserved.stk:9:17: row.wide: the bound of `wide`, as the rows place it
+cells_reserved.stk:12:17: row.wide: the bound of `wide`, as the rows place it
                 wide := cells(
                 ^^^^^^^^^^^^^^
-cells_reserved.stk:11:46: t_bias.bias/wide.X5.p.0-wide.X5.p.1: a piece of the wire of \"bias\" on `t_bias`
+cells_reserved.stk:14:46: t_bias.bias/wide.X5.p.0-wide.X5.p.1: a piece of the wire of \"bias\" on `t_bias`
                     above = [t_bias := track(wire(\"bias\", contacts(wide, \"bias\"), layer = \"m3\"))],
                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_reserved.stk:11:59: t_bias.bias/wide.X5.p.0.via: the via of the wire of \"bias\" on `t_bias` on one of `wide`'s pins of \"bias\"
+cells_reserved.stk:14:59: t_bias.bias/wide.X5.p.0.via: the via of the wire of \"bias\" on `t_bias` on one of `wide`'s pins of \"bias\"
                     above = [t_bias := track(wire(\"bias\", contacts(wide, \"bias\"), layer = \"m3\"))],
                                                           ^^^^^^^^^^^^^^^^^^^^^^
-cells_reserved.stk:11:59: wide.X5.p.0: one of `wide`'s pins of \"bias\"
+cells_reserved.stk:14:59: wide.X5.p.0: one of `wide`'s pins of \"bias\"
                     above = [t_bias := track(wire(\"bias\", contacts(wide, \"bias\"), layer = \"m3\"))],
                                                           ^^^^^^^^^^^^^^^^^^^^^^";
     assert_eq!(unlocated_words(lowering_refusal), want_unlocated);

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's frames_mirror_y.stk, as a script states it.
 
 Two frames side by side, aligned at their bottoms, each named as the

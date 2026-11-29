@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! That lowering_rust_proto decodes testdata/drawing.txtpb, a drawing request
 //! with its first request and its decision, which Python encoded in the
 //! build, and encodes it back to the same bytes.

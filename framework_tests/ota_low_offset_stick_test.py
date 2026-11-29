@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the
 low-offset OTA (blocks/ota), which draws from its own diagram,
 ota_low_offset.stk: the counterparts on Stick of what its pictures' test

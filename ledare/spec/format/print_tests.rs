@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The printer's tests (print.rs): the canonical text that it writes, and
 //! its two properties, that `print(read(t))` is `t` for every canonical
 //! text `t`, and that `read(print(m))` is `m` but for its places and its

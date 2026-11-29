@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Frames of rows side by side (proposals/done/stick_hierarchy.md, Phase 3):
 //! `frame`, as a `#[starlark_module]` function, a frame of rows from the
 //! top down with the gaps between them, which states nothing until

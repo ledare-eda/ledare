@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Cells drawn shape by shape, as testing.py's helpers drew them for
 //! network_test.py, and their networks as the check's program builds them
 //! on gf180mcuD: its rules of the cell's shapes (check.rs's `rules`), the

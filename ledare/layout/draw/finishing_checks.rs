@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `finish`'s checks that call the crates of `finish/`, each `_Finishing`'s
 //! step, its reading of the layout and its words, the crate's views built of
 //! the program's state as the extension built them of the Python's.

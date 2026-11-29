@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! placed_gates.py's `placed_groups` on its tests' cases and a few more,
 //! each answer what the Python gave on the same hierarchy before its port:
 //! the pair of matched_pair_case.py, as its rows place it, placed by a

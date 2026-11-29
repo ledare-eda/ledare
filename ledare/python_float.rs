@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Float parsing of a str with ASCII digits (`0`–`9`), modeled on CPython
 //! 3.12's `PyFloat_FromString`: each of Unicode's spaces read as a space,
 //! anything else outside ASCII refused; an underscore only between two ASCII

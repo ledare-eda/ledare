@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `stick_expand` on three of the fixtures, as a block's diagram in
 //! its variant on gf180mcuD, each on its rows as the rows' crate places
 //! step 1's declarations of it, which the test writes: two that it
@@ -153,7 +156,7 @@ fn main() {
     );
     let out = String::from_utf8_lossy(&refused.stdout);
     assert_eq!(refused.status.code(), Some(1), "{out}");
-    assert!(out.starts_with("on_m1.stk:10:46:"), "{out}");
+    assert!(out.starts_with("on_m1.stk:13:46:"), "{out}");
     assert!(out.contains("(in fixture on gf180mcuD)"), "{out}");
     assert!(!tmp.join("on_m1.binpb").exists());
 

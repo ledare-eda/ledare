@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of Ledare's fixtures of rows of capacitor units drawn by a
 // script (units.stk.star): the units' size, each row's pattern and turn,
 // and the channel between the rows.

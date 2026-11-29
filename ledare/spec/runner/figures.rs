@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each call's extraction, as the pool keeps it by its id
 //! (`extracted.binpb`, rounds.rs's `collected`): a message of its type's
 //! result type, decoded by the types' descriptors, or why the call has none,

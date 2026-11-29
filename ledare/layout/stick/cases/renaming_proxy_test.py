@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """End-to-end tests of `lower_proxy --rename=reversed` through the real `draw`
 and `lower` programs across all 10 stick check families on a PDK.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Fast pure-JS unit tests for label spacing, repulsion, and focus relations
 // (no jsdom needed).
 

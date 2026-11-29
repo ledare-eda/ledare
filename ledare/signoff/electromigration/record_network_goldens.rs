@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Records the goldens of the network's golden cells (network_golden_cells.rs)
 //! as network_goldens.rs, which network_cases_tests.rs compares the crate's
 //! networks with: run it once where a change is meant to move them, never

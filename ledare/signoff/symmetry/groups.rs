@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry check's comparison of matched groups (`compare_groups`):
 //! each matched group of the top module, member with
 //! member, by its explicit electrical intents, on the nets that its members

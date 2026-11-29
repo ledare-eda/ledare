@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's fixture of symmetry across a script's cut: the input pair M1 and
 M2 above M3 and M4, whose gates its drains drive, cut between their rows
 across the block's axis into two subcells, `upper` and `lower`, each drawing

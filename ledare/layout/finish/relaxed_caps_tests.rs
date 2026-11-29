@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The end caps' outcomes and the findings on gf180mcuD's rules, each the
 //! old relaxed_rules.py's on the same shapes before its port, as
 //! relaxed_rules_test.py's `EndCapTest` and `SpaceTest` hold them;

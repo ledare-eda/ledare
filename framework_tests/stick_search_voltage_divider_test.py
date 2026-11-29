@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The search for a better track order end to end (stick_search.py, and
 //ledare/layout/stick/search's `stick_search`), on the voltage divider,
 whose four declared variants, two on each PDK, draw quickest: its diagram

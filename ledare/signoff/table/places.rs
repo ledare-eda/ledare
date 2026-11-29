@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What an item's places take of a report's, as DRC's lines, G13's and the
 //! guideline deck's write them (`Place`): a box in nanometres, and a cell
 //! that the report names, "" of the top cell.

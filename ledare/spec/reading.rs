@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The expectation core's part of reading spec checks' reports
 //! (proposals/done/measurements.md, step 3; decisions/specs.md, "The expectation
 //! core is the crate `expectations`, ..."): the merge of a check's shards

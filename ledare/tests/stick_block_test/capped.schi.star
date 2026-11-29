@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, capped.stk, that places the block of
 one MIM capacitor, `mim`, turned a quarter, and passes its pins through as
 its own: for testing that LVS of a parent whose child is turned a quarter

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The Miller OTA's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against miller_ota.proto's messages, the condition's, its types'
@@ -157,7 +160,7 @@ fn the_slew_rates_limit_is_a_rate() {
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0].contains("can't state V*s (at 12:20) in V/s"),
+        refused[0].contains("can't state V*s (at 15:20) in V/s"),
         "{refused:?}"
     );
 }
@@ -183,7 +186,7 @@ fn a_fixture_ground_must_be_one_of_its_nets() {
     assert_eq!(
         bench_with("ground = \"vss\",", "ground = \"gnd\","),
         [
-            "miller_ota.bench:12:14: fixture follower has no net gnd: ground is one of its nets, fb, ibias, inn, inp, out, vdd and vss",
+            "miller_ota.bench:15:14: fixture follower has no net gnd: ground is one of its nets, fb, ibias, inn, inp, out, vdd and vss",
         ]
     );
 }

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 reference = condition().vdd / 2
 gradient_budget = 0.1 * r().max_offset_3sigma_per_reference * reference
 pvt = corners() * temperatures(-40, 27, 125)

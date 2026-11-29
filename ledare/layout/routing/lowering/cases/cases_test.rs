@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing's cases built in Rust (lowering_cases), each run through the
 //! lowering's program and held to what its Python test held of what the
 //! program gave, its refusal's words whole.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The ties of a check's figures, which choose what its report names and in
 //! what order it lists it, never a verdict: measuring.rs's `tied` and
 //! `ordered`, and worst.rs's `TIES` and `NOISE`, as ties_test.py held

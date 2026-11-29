@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuits of :scripted and :scripted_long, as their script's actions
 wrote them: each package holds its top module alone, of the script's ports
 in their order, vin an input, out an output and vss the ground, and a chain

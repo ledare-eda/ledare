@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Inverter
 
 A CMOS inverter: the smallest useful block, and the reference block for checking

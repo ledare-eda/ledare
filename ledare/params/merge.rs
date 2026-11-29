@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Overlay merging (`replaced`), dot-path field clearing (`cleared`),
 //! variant field exposure (`exposed_fields`), and full parameter/requirement
 //! merging with variants and child blocks (`merge_parameters`,

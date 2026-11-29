@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Qualification
 
 The default is the stick diagram `mirror_bank.stk`, which the framework draws on

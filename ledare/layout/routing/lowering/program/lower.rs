@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering as a program (proposals/done/lowering_in_rust.md, "The
 //! program"; lowering.md, "Lowering a request"): it reads a request
 //! (lowering.proto's `LoweringRequest`), lowers it, and writes its result

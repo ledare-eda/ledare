@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Conditions: the corners, temperatures, supplies and other dimensions that a
 spec's tests are evaluated at.
 

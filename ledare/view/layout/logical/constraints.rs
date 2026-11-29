@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 1 (`across`/`upright` equivalences), Phase 2 (pre-lowering X
 //! constraints), and Phase 8 (truthful post-solve constraint & bound analysis).
 

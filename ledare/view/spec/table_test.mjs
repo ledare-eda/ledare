@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The table: its top row, its rows and names, its tests' heading rows.
 // Of js/table.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

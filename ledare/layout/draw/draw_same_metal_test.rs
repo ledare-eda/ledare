@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `finish`'s check of the same metal over a matched group's gates
 //! (`same_metal`) against the drawn cell (moved from
 //! `ledare/layout/same_metal_test.py`, `docs/proposals/done/layout_in_rust.md`

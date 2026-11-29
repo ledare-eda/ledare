@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the routing IR's messages (graph.proto, graph_messages.py) both
 ways: a graph of every kind of node and record and every field, built by
 hand, goes to its message and back to an equal graph, its labels too, and

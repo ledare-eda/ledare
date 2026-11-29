@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # The DAC and the comparator of a SAR ADC
 
 The fully differential capacitor DAC of a SAR ADC and the StrongARM comparator

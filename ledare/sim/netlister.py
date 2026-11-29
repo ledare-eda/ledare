@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Turns circuits (circuit.proto) into hierarchical SPICE netlists for ngspice.
 
 Every module except the top one becomes a `.subckt`. The top module must be a

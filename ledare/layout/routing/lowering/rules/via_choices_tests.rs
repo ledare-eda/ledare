@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The choices of the vias' rooms: a choice of one cut and every way of
 //! it, a pick's axes, the choices of a graph's targets by the kind's modes
 //! and the statements of two cuts with their refusals, the targets that a

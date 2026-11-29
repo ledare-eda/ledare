@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The U-shaped diffusion's Us, holes and items on shapes made up for
 //! them, its words, its arithmetic at the edges of 64 bits, and the work
 //! and memory that a piece of many rectangles and many pieces cost.

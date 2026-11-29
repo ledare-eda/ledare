@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A row of cells in its own coordinates, of testdata's cells
 //! (cells.txtpb, latch.txtpb, half.txtpb) and testdata/cells_circuit.txtpb's
 //! modules: each of the eight ways that a cell stands, its pins and its

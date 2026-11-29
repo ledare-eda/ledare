@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The program's files (proposals/done/layout_in_rust.md, steps 15g6, 19d-2, and
 //! 19d-3b): file reads/writes opened as given by `OsStr` and runfiles lookup
 //! via `@rules_rust//rust/runfiles`.

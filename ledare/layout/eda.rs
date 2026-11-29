@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs the PDKs' tools for Ledare's Rust programs, as eda.py runs them for
 //! the Python: KLayout's strmrun on a script with its variables
 //! (`run_klayout`) and batch Magic with a tech file of the PDK's own

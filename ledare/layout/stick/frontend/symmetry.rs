@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry statements in a variant (stick_format.md, "Symmetry", and
 //! "The symmetry statements and their listed points"): each statement's
 //! images of the points between its `first` and `last`, the free ends that

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: hierarchy in Stick
 
 Status: done. Phases 1, 2 and 3 are merged, Phase 3 as near-IR: a script gains a

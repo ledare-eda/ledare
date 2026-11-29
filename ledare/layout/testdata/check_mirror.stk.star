@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """check_test's mirror: M1 and M2 over a tap of s, M1's drain x diode-connected
 to the gates (no port on x), with y exported on a free-ended m2 stub."""
 

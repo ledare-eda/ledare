@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's requests and its results from their messages, as the
 //! program reads them (decisions/routing.md, "The lowering's
 //! requests and its results, ... are messages ..."): `request_of_message`,

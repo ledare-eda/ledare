@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Scene-level tests of what limits a free track up and down: the entities
 //! that the view marks as its order-only neighbours, the overlays that it
 //! draws for each limit, and where in Proportional they reach

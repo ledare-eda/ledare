@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A made-up draw program for the search's own tests (search_binary_test.rs),
 //! which the search runs as it runs framework_tests' `stick_draw_report`:
 //! it takes the same flags and writes a draw report in binary, without

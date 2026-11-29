@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the table reads of a process, on files of the test's own: the
 //! refusals of table.py's `_binary` and `_package`, what the block lists and
 //! takes, and the Rust table's own files.

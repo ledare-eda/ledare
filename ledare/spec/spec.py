@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The hooks that a block's spec declares, which the checks of its layout
 read, and the statistics of Monte Carlo samples that those checks compute.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The mesh of a piece of a net's metal on a layer (mesh.py's `meshed` and
 //! `Mesh`): the union of its shapes as cells on the grid of the lines
 //! through every shape's edge and every edge of the cuts that join it to

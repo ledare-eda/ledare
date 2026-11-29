@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the texts of the lowering's failures (`failures`), each rendered
 from what the failure holds, word for word as the passes composed them
 before: a constraint that can't hold with no conflict, by its kind and its

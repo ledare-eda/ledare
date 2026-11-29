@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows step (place_rows.rs) and the Python decoder (`from_message.declared`,
 which `stick/cases/messages_test.py` still calls) on declarations messages.
 

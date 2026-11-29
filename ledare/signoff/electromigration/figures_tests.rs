@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 
 fn matrix(values: &[f64], columns: usize) -> Matrix<'_> {

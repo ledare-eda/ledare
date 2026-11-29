@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's centroids_frames_derived.stk, as a script states it.
 
 MA's row in one frame and MB's in another, each between two rails at

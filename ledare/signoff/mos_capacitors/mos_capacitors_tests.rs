@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The MOS capacitors' walk on circuits made up for it, a gate area as
 //! Python's ints and floats give it, Python's sum, the finding's words, its
 //! errors in the Python's order, and a deep hierarchy on a small stack.

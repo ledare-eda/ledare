@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.signoff._numpy`: the crate `signoff_numpy`'s operations, for
 //! numpy_test.py alone, which holds them to NumPy's own bits.
 

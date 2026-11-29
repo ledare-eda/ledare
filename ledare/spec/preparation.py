@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Plan declared measurements, advance explicit workflows and bind readers."""
 
 from __future__ import annotations

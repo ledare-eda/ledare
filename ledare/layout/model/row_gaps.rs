@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Which rows a gap between rows lies between: the gaps of a layout's
 //! native rows, as the statements, the rows' placement, the routing
 //! lowering and the drawing's hosts each read them of the rows' frames

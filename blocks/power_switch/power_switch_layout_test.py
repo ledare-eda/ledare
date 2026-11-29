@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The power switch's layout, drawn from its stick diagram
 (power_switch.stk), on both PDKs: the cells that its layout actions drew,
 their substrate tie of vss and a pin of each port; and its diagram's own

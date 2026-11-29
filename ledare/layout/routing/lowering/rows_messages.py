@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The lowering's rows (`rows.Rows`) as the message that the rows'
 placement gives and the lowering's request imports (rows/placed.proto,
 `ledare.rows.Rows`), and back: `message_of` and `rows_of_message`, each the

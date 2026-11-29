@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The devices that ngspice builds of each subcircuit cell of a PDK's
 // classes, a fact that only the simulator's deck writer reads
 // (ledare/sim/simulator.py, `cell_devices`): every deck's capture of the

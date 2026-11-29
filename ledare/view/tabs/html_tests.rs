@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for [`crate::html`]: stylesheet and script safety, Declarative
 //! Shadow DOM encapsulation, light-DOM panel slotting, escaping, active-tab
 //! selection, and standalone Alpine page wrapping.

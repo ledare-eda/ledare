@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """DRC and LVS of the current mirror's m3 variant (current_mirror_case.py),
 its diagram with the output collected on m3, which the block doesn't draw;
 and the block's own layout verified and extracted with its dummies stated

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests dummies.py: the dummies that a layout's cells report, by module,
 and the circuit that LVS compares a layout with."""
 

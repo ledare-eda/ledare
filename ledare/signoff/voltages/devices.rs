@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The block's devices as the pool's checks read them, of the voltage
 //! check's crate (voltages.rs), which they share without its report's
 //! schema, so that an edit of that schema reruns none of the others'

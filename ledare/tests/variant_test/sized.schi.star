@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """variant_test's block, of which variants are declared: one transistor, with
 its source tied to the bulk, at the sizes of its parameters, drawn from its
 stick diagram, sized.stk, of any fingers: below the tap of its source, which is

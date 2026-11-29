@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Interactive jsdom + Alpine tests of Rust-rendered Parameters & Requirements
 // view pages (`fixture_page.html`, `fixture_fragment.html`, `fixture_plain.html`).
 

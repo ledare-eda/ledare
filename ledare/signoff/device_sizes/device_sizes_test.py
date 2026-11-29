@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests what the device sizes' fixtures change by hand
 (device_sizes_fixtures.py): the sizes that each PDK's classes' constructors
 refuse, a gf180mcuD resistor a grid step shorter than its generator's least

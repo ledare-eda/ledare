@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of lowered_graphs_test.py: graphs lowered on
 //! segment_cases.py's specimens (rows_cases' `segment_cases`), an author's
 //! graphs kept in textproto (routing/testdata/*.txtpb, encoded by their

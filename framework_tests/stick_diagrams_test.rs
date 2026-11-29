@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reads each of the stick diagrams in stick/ with its block's schema, holds
 //! that it prints back to itself byte for byte, and checks it in each
 //! declared variant of its block, on each of the block's PDKs, as

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The metric solve's solver: CP-SAT on integer rows that the lowering hands
 // over as arrays, through cpsat_c.h's C ABI (decisions/routing.md,
 // "The metric solve runs CP-SAT, ...").

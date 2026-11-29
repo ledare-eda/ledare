@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 3: vertical column discovery from `Expanded.frames` or pure-IR
 //! vertical runs (for procedural `.stk.star` layouts).
 

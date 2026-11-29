@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, quartered.stk, that places blocks
 turned a quarter: the block drawn from its own diagram, `drawn_opened`, four
 times, each alone in a row of cells, turned 90, turned 270, mirrored and

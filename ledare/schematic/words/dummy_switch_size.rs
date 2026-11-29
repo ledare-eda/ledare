@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The size of a dummy switch from its switch's: the word
 //! `dummy_switch_size`, which stands at a MOSFET's `size`, and what it
 //! computes, its results and its refusals' words, which its tests pin

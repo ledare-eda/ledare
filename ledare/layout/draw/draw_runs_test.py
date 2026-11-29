@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """draw_runs.py's stand-in for the lowering's program, which draw_test gives
 the drawing program in place of the lowering's own: it takes the program's
 own command line alone, as the lowering's program does, replays a run that

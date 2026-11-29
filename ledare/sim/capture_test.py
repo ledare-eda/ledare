@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every deck's capture of its operating point (simulator.py, `_deck`;
 docs/simulations.md, "What every simulation keeps of its operating
 point"): once a seed, after its analyses, the nets inside the testbench's

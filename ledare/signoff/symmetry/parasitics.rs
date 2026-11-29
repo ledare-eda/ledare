@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The extracted wiring capacitance of each pair of nets, as ledare/layout's
 //! parasitics.py's `capacitances` gives it for the symmetry check.
 

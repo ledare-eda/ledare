@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's stick diagram drawn in a tool's or a test's process
 (`DiagramLayout`), by the same steps as the build's chain of actions
 (ledare/layout/stick/diagram.py): Stick's programs and the drawing program

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """ComparatorCycles (comparator_cycles.py), run as its program on a fixture
 of Ledare's own whose figures its circuit gives, and its refusals.
 

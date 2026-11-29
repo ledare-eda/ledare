@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The answers' verdicts and words held to answers_reading.py's, which the
 //! parity probe held to base's; answers_reading_test.py held the binding to
 //! them until 16i-15i deleted both.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Extracted wiring capacitance, shared by mirror checks and characterization.
 
 Values exclude intrinsic device capacitances. RC nodes are grouped using the

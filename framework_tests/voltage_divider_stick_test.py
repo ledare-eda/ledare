@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the
 voltage divider (blocks/voltage_divider), which draws from its own
 diagram, voltage_divider.stk: the counterparts on Stick of what its

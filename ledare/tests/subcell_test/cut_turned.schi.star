@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, cut_turned.stk, cut into three
 subcells, two of them turned a quarter (stick_format.md, "Subcells"):
 `ringed`, M1, of two fingers, in a guard ring of s whose lower side is its

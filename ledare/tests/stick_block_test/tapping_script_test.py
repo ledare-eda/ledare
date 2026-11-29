@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`tapping_script`'s cell as its layout action drew it, on both PDKs: its
 children's tap rails of s, each a rail pin from its cell's left edge to its
 right, and its script's segments that continue them from each end.

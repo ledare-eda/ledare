@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The text format on reports and on every kind of field, each as Python's
 //! protobuf writes it, which text_format_python_test holds on random
 //! messages too: the texts here are Python's `MessageToString` of the same

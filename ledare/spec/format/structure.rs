@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A model's structure, which the checker holds every model to before it
 //! checks its meaning: a GUI edits the proto without a file, so the checker
 //! trusts no reader. Each name is of its kind and once among its siblings,

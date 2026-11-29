@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each Rust copy of a Python value type's method, held to the Python that
 it copies (decisions/layout_library.md, "A value type's data may be in
 both languages, ..."): every one that an extension's `mirrored!` lists,

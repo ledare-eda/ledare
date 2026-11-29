@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the block that places blocks turned a quarter: its
 // children's, which the build fills in from their targets (`children` in
 // BUILD.bazel).

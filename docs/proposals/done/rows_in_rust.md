@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: the rows' placement in Rust
 
 Status: done, steps 1 to 14 ([Steps](#steps)). The rows' placement is the Rust

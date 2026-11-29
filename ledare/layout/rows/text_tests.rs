@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A value's code and repr, of any depth, written by a stack of their own,
 //! on a thread of a small stack.
 

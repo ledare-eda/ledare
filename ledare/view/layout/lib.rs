@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The interactive routing / stick viewer (`docs/proposals/done/routing_view.md`):
 //! reads a block's expansion (`Expanded`), placed rows (`Rows`, initial and
 //! optionally lowered), optional lowering result (`Drawn`), declarations,

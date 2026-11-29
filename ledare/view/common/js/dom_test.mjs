@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Building a view's elements.
 // Of dom.mjs, in jsdom.
 import assert from "node:assert/strict";

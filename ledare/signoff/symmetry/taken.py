@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a block takes of Ledare's estimates of a mismatch that the units
 of its groups of resistors and capacitors deal, as the symmetry check's
 report and its pool's planner both read it (check.py, plan.py)."""

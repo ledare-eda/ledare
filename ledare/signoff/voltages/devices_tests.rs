@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The block's devices' walk and NumPy's operations on a period, of what
 //! the checks' Python tests, which hold them through their extensions,
 //! can't reach: NumPy's broadcasting and indexing errors in its words, and

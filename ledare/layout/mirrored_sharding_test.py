@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parity units partition the declared visits and construct only their slice.
 
 Use the real discovered test bodies for shard assignment. Small non-divisible

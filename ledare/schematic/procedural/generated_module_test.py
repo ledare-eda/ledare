@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The writer of a schematic file's generated module, a script's or a drawn
 schematic's: the module of a fixture's descriptor set with children, and
 what it refuses (proposals/done/procedural_schematics.md, "The tests and the

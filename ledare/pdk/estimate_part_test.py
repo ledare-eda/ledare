@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the part of a compiled estimate that a program reads."""
 
 from __future__ import annotations

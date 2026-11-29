@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the detail says of its line, and filling its tab's pane.
 
 import { resize as resizeFigure } from "../../common/figure/js/figure.mjs";

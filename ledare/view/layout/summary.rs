@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic structured plain-text summary of a [`Scene`] for coding
 //! agents and MR descriptions (`docs/proposals/done/routing_view.md`, "Static output
 //! for agents").

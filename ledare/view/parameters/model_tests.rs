@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use parameters_view_rust_proto::ledare::view::parameters::{
     ChildBlockValue, EdgePinEntry, EdgePinsValue, FieldDiff, FieldOrigin, LengthValue,

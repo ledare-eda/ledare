@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The OTAs' layouts, on both PDKs: the OTA's and `ota_fast`'s, drawn from
 its stick diagram (ota.stk), and the low-offset OTA's, drawn from its own
 (ota_low_offset.stk). The cells that their layout actions drew hold every

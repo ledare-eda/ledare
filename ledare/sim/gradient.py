@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Gradients across a block: where its MOSFET fingers are, and how a netlist
 shifts each finger under a gradient.
 

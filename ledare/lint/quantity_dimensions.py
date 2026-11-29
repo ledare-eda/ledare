@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The check that every `ledare.Quantity` field of a proto states its
 dimension, `(ledare.dimension)`, one that quantity.py takes (a unit that is
 no level, or "any"), which the `quantity_dimensions` aspect runs on each

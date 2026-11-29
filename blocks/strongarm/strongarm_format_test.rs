@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The StrongARM's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against strongarm.proto's messages, the condition's, the schemas
@@ -147,7 +150,7 @@ fn a_decision_is_checked_by_its_bool() {
     assert_eq!(
         refused,
         [
-            "strongarm.spec:117:31: correct_decisions: cycles.cycles.decision is a figure in 1, not a bool, a condition, which is_true holds true"
+            "strongarm.spec:120:31: correct_decisions: cycles.cycles.decision is a figure in 1, not a bool, a condition, which is_true holds true"
         ]
     );
 }
@@ -159,7 +162,7 @@ fn clkb_is_a_source_of_the_fixture() {
     assert_eq!(
         refused,
         [
-            "strongarm.bench:130:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
+            "strongarm.bench:133:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
         ]
     );
 }
@@ -170,7 +173,7 @@ fn a_steered_input_is_a_port() {
     assert_eq!(
         refused,
         [
-            "strongarm.spec:88:23: the block under test has no port in: steered names one of its inputs, of inp, inn, clk, clkb, outp, outn, vdd and vss"
+            "strongarm.spec:91:23: the block under test has no port in: steered names one of its inputs, of inp, inn, clk, clkb, outp, outn, vdd and vss"
         ]
     );
 }
@@ -183,8 +186,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(\"clk\", [\"VCLK.x\", \"DUT.clk\"]),",
         ),
         [
-            "strongarm.bench:18:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",
-            "strongarm.bench:83:9: wire for net `clk` names `VCLK.x`, but `VCLK` has no pin `x` (its pins are `p`, `n`)",
+            "strongarm.bench:21:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",
+            "strongarm.bench:86:9: wire for net `clk` names `VCLK.x`, but `VCLK` has no pin `x` (its pins are `p`, `n`)",
         ]
     );
 }

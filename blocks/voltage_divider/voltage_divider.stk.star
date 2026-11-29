@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The voltage divider's procedural layout: its unit resistors in one row of
 resistors, `chain`, in the order of the chain, each turned over or not so
 that it meets the next at the end they share, where a straight wire joins

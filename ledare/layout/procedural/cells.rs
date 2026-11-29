@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows of cells' words, as `#[starlark_module]` functions
 //! (proposals/done/stick_hierarchy.md, "Phase 3"; procedural_layouts.md, "Rows
 //! of cells" and "Subcells"): `cells`, Stick's row of cells, the

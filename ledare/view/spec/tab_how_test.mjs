@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The How it is measured tab: a measurement's account and its roles.
 // Of js/tab_how.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

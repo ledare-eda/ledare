@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two mirrored rows whose gate straps face each other, as Stick's
 gates_facing_mirrored.stk draws them: the upper strap escaping down to a
 via and the lower one escaping up to the same via (`landing`); a wire on

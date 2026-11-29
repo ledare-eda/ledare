@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The graph's footprints and relations in one lowering's solve
 //! (`assembled`): the pads at each node and of each choice (`Pads`), the
 //! segments' and the straight runs' footprints and what they join, the pins'

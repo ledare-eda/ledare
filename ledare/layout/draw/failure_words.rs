@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The texts of the lowering's failures, as the Python's caller of the
 //! lowering wrote them (proposals/done/layout_in_rust.md, step 6e): of each
 //! failure that a request's result holds (the crate `failures`), what

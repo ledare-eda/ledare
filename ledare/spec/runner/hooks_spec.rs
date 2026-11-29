@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes a spec of data's hooks (`name_hooks_spec` of
 //! ledare/spec/runner/runner.bzl): the `DataSpec` that every program that
 //! imports a spec of data's class reads, of what its class reads alone, so

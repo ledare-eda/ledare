@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Decoding simulation results into `protocol::SimulationResult` messages
 //! (`lookup`, `results`), apart from the rest of `spec_runner` so standalone
 //! callers (the Python decode extension for `data_run`, `measured.py`, and

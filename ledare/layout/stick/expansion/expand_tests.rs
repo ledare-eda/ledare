@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the expansion on small diagrams of the fixtures' block
 //! (fixtures/circuit.txtpb), each read, evaluated and resolved on
 //! gf180mcuD against expansion_test.proto's parameters, unset, its rows

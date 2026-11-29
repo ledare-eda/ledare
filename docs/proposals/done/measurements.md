@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: measurements as a library, benches as data
 
 Status: built, steps 1 to 6, from the user's direction and decisions of

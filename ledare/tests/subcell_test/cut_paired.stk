@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     Ledare's fixture of symmetry across a cut: a block with pairs and `parasitic_symmetry()` cut
     between its rows, across its axis, into two subcells, each drawing its pairs about its own axis

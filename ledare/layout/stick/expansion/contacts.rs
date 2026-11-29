@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The placed rows as the expansion reads them (proposals/done/stick_blocks.md,
 //! "Contacts"): each row by its name, which is its band's label, as step 1's
 //! declarations name it, of a row its contacts of some kinds and a net, in

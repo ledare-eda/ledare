@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 no_count = None if p().units > 0 else 1
 no_flag = None if p().units > 0 else True
 

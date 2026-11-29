@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare._python_format`: the crate `python_format`'s formats of
 //! a float, for python_format_test.py alone, which holds them to Python's.
 

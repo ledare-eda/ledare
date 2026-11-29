@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, precise.stk, whose two transistors
 are a precise matched group, which asks for no unrelated conductors and the
 same metal over its gates: two NMOS of one size, each with a drain of its

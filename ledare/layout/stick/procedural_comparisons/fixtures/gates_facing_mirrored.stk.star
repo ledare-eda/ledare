@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's gates_facing_mirrored.stk, as a script states it.
 
 Under the diagram's `mirror_x`, the two mirrored rows' one gate strap each,

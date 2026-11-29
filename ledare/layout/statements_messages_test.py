@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the layout's statements as messages (statements.proto,
 statements_messages.py) both ways: a statement of every kind, each field set
 and left at its default, goes to its message and back to an equal statement

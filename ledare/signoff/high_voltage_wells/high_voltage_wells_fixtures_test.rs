@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The high-voltage wells' check on its fixtures
 //! (high_voltage_wells_fixtures.py), held to what high_voltage_wells_test.py
 //! held the check to in process before its Python was deleted

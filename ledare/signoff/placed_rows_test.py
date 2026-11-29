@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of `placed_rows`: row records read from `finish_placed --records` on a
 nested-ring gf180mcuD diagram (outer `vdd` ring around inner `vss` ring) and
 width-derived tap `contact_rows`, plus `of_block`, `layout` and `reference` on

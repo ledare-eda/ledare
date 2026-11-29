@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The host of procedural schematics (proposals/done/procedural_schematics.md,
 //! "Step 2 in detail"): evaluates a schematic script, `<block>.schi.star`, in one
 //! variant of its block with the `starlark` crate, and gives the

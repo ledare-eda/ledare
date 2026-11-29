@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """transistor.stk.star, its drain's and gate's pins placed along their edges
 where the parameters state them (`pins_at`)."""
 

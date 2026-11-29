@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the crate `external_spice`: a text of the grammar read and
 //! written again, its cards' parts, and refusals in external_spice.py's
 //! words. The parity test (external_spice_parity_test.py) holds the crate

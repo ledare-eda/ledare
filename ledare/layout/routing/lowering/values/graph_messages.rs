@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The graph's refusals as graph_messages.py's `graph_of_message` makes them,
 //! which the lowering, reading graph.proto's messages as they are, makes at
 //! decoding: a node's kind unset, an enum UNSPECIFIED or of a value that

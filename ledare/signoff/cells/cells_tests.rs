@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The taps' checks read of cells made up for them, on gf180mcuD's rules:
 //! a transistor's fingers, tap distance, tap contacts and butted taps read
 //! of its library; fingers that aren't the circuit's; and, given as data,

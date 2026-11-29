@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! That circuit_rust_proto decodes testdata/inverter.txtpb, which Python
 //! encoded in the build, and encodes it back to the same bytes.
 

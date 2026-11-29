@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's true division of ints, held to Python's own quotients (each
 //! as `float.hex` writes it), past 2**53 among them, where rounding twice
 //! would differ.

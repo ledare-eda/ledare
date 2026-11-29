@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Schematic intents
 
 A schematic's `intents` state what must hold for a valid implementation of it.

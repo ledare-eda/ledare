@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The table: its names' widths, the Test column's rule, its heading rows
 // and bodies, the verdict and the legend, a line's worst and margin.
 

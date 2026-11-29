@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The binary-weighted capacitor array of a SAR ADC's charge-redistribution
 DAC: bit k is 2^k unit MIM capacitors, one capacitor of multiplier 2^k, and
 a dummy LSB of one unit ends the array, so that it is 2^bits units and bit

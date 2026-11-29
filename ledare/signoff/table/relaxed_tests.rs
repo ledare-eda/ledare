@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's lines, the rows' and the gaps held equal, on table_test.py's
 //! cases of them (PackageGuidelineTextTest's).
 

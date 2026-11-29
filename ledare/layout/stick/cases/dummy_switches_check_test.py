@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The dummy switches' cases on Stick (fixture_goldens.py,
 dummy_switches.py), a switch and its dummy switch beside it, sharing its
 node's diffusion, at one width and stepped between two, drawn from their

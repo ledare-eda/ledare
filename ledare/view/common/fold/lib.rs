@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Stylesheet (`fold.css`) for collapsible `.inspector` disclosures, animated
 //! height wrappers (`.fwrap`, `.dwrap`), and expanding-table-row disclosure
 //! chevrons (`table.lines td.chev`), which views that use them

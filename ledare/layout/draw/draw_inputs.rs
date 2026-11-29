@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The drawing program's inputs, as stick_layout (draw_reference.py)
 //! reads a `draw` step's (proposals/done/layout_in_rust.md, step 6): each file
 //! that its command line names, read and decoded in the Python's order, and

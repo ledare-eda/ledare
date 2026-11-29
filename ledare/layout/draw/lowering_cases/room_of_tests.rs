@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! room_of_test.py's cases (room_of.rs): the room that a failed lowering's
 //! conflict, orders and crossings give the room's request, as the drawing
 //! asks it, is the room that the drawing's own failure reports

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's bench and spec as data, which the runner checks it against.
 
 A block whose spec is data names its files with `spec_of_data`, as its

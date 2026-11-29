@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The file's `wide` is false and the subcell's own true: each scope's `when` reads its own, or a
     row of M9 or M8, which the schematic hasn't, would exist.

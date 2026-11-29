@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, matched.stk, whose two transistors
 are a matched group: two NMOS of one size, each with a drain of its own,
 d1 and d2, and their gate and source shared, a symmetric pair about its

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Access joins, native ends and joined-gap realization. Physical strip
 //! expectations come from facing edges and minimum transverse widths.
 

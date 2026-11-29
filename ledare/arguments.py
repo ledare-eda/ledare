@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Files of arguments: how the tests and binaries that Ledare's rules make
 read the arguments that those rules write for them.
 

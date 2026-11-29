@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The same extracted quantities support absolute and differential guards."""
 
 from __future__ import annotations

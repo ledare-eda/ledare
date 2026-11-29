@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the rows' declarations: `row` and `tap`, what they refuse at once,
 their sources and their reprs; and how a DeclarationError renders native
 placement's problems."""

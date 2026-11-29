@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a round that only copies writes, and which arguments it reads.
 //! copy_test.py holds the tool to the bytes that the planner writes.
 

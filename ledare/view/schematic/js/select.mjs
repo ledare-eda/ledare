@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the schematic view marks, tells and follows of what is pointed at and
 // selected: one code for the Alpine panel's component (panel.mjs) and for a
 // view without a panel, as of a scene alone (`plain`), which runs in plain

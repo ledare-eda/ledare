@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 1 (nets), Phase 2 (devices & schematic intents), and net/device
 //! description helpers shared by both [`super::build`] and
 //! [`super::build_mask_scene`].

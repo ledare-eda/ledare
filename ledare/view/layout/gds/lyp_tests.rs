@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for [`crate::lyp`].
 
 use super::{Colour, Reference, Selection, read};

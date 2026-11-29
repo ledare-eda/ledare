@@ -15,6 +15,18 @@ class TextprotoHeadersTest(unittest.TestCase):
     def test_header(self) -> None:
         self.assertEqual(textproto_headers.problems(_HEADER), [])
 
+    def test_spdx_header(self) -> None:
+        notice = [
+            "# SPDX-FileCopyrightText: Lumiary AB",
+            "# SPDX-License-Identifier: GPL-3.0-only",
+            "",
+        ]
+        self.assertEqual(textproto_headers.problems([*notice, *_HEADER]), [])
+        self.assertEqual(
+            [line for line, _ in textproto_headers.problems([*notice, _HEADER[0]])],
+            [5],
+        )
+
     def test_missing_or_misplaced_header(self) -> None:
         for lines in [[], ["value: 1"], ["", *_HEADER], list(reversed(_HEADER))]:
             with self.subTest(lines=lines):

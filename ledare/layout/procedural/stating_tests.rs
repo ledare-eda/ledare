@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use crate::testing::{ROWS, error, outcome, program};
 

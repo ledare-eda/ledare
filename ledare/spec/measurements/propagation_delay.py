@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """PropagationDelay: a logic gate's delays, from each edge of its input to
 the output's edge that it drives, in a transient.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! notch_check_test.py's test (notch.rs's `built`): DRC and LVS, on each
 //! PDK, of two-cut vias either side of an axis over a via between them,
 //! whose notches the lowering fills, the cell finished by the drawing's

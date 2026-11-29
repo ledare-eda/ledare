@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Optional schematic queries; physical construction remains the author's choice.
 
 `MatchedNets` is the inspection's; a script's query is the procedural

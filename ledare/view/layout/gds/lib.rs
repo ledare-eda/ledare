@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The GDS view foundation (`ledare/view/layout/gds`): reads any GDS file through
 //! `ledare/layout/gds`, parses KLayout `.lyp` layer properties ([`lyp`]),
 //! prepares hierarchy/bounds/look data ([`data`]), serializes compact JSON

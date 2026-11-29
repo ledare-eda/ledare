@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The reports of a check's shards merged into one, without losing any
 //! shard's worst case or count (decisions/specs.md, "A margin is the signed
 //! distance from the value to the bound that applies, ..."), as reading.py's

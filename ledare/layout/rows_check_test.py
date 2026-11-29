@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that rows of transistors, as native placement places them, pass
 DRC on a PDK, over the range of devices that blocks use.
 

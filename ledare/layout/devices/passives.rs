@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Resistors, MIM capacitors and diodes of a PDK, drawn from its
 //! descriptor's rules (`ResistorLayout`, `CapacitorLayout` and
 //! `DiodeLayout` in ledare/pdk/pdk.proto), of passives.py, which calls

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """PDK descriptors (ledare/pdk/pdk.proto) and access to PDK files.
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation

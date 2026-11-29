@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The metric replayed: each `model` event of the lowering's traces
 //! (`lower --trace`, trace.proto) built again as the metric (the crate
 //! `metric`), with the work that it carries in and at its limits, and its

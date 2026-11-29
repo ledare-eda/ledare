@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuits of :placing and :placing_three, as their scripts' actions
 wrote them: each package holds the module of the child, :scripted, and the
 top module places it `copies` times in series, from vin to out, each

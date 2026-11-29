@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The MIM capacitors and resistors that a layout draws turned a quarter, and
 //! what LVS and the extraction make of them, which turned.py calls through
 //! ledare.layout._core (proposals/done/layout_in_rust.md, step 3;

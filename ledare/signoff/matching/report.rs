@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching check's report of a cell, as matching.py's `report` made it
 //! (proposals/done/layout_in_rust.md, step 16g): its module's matched groups
 //! and those of the blocks placed in it, each with its level, why it isn't

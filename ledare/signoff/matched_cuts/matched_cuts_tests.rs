@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matched cuts' climb, strips and enclosures on shapes made up for
 //! them, and the work that many fingers, resistors and cuts cost.
 //! matched_cuts_fixtures_test holds the rest, on cells that the rows and the

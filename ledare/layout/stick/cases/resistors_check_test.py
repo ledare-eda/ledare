@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The resistors' cases on Stick (fixture_goldens.py, resistors.py), resistor
 rows among native rows, on a PDK: each read and drawn from its diagram,
 passing DRC and LVS; each of its symmetry statements' points with its

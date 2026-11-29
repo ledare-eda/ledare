@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The worst of a net's currents, cross-section by cross-section and cut by
 //! cut (worst.py's `record` and `Names`), as the Python kept them, bit for
 //! bit (proposals/done/layout_in_rust.md, step 16g): of each row's figures, a

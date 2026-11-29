@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 period = 1 / to(r().rate, "Hz")
 load_cv2 = to(r().load * condition().vdd ** 2, "J")
 

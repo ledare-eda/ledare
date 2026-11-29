@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec's conditions, resolved as ledare/spec/conditions.py resolves them,
 //! so that each test plans at the conditions that its Python form did, in
 //! their order, and each condition crosses the protocol as the one that

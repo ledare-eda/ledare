@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell states the same metal of its part of a split group at coverage "equal": shares
     compared across separate solves can't be held by either solve, so a subcell states part of a

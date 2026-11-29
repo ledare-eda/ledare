@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing over resistors' check on each PDK's poly_high resistor as the
 //! PDK's device library draws it, with shapes added over and under it
 //! (resistor_routing_fixtures.py), read as the sign-off program reads them

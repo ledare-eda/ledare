@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A PDK's layout rules, as layout primitives ask for them: `Tech` of
 //! tech.py, which holds a `Tech` of this crate and calls it through
 //! ledare.layout._core (proposals/done/rows_in_rust.md, step 5).

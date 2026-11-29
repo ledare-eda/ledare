@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Prints resolved element boxes, pin coordinates and wire bends for
 //! fixtures in a `.bench` file (proposals/done/schematic_geometry.md, Step 7).
 //! Works even when wires fail picture checks.

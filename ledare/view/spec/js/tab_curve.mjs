@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Curve tab: the figure that a line's type shows of each condition,
 // with its markers and the line's limit, or the curves that its
 // simulations saved; and the figures' legend: each a figure's description

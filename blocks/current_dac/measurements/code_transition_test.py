@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """CodeTransition (code_transition.py): its arithmetic, an update's error,
 residual charge and settling against the final code's own current, its
 plan, and its figure run through `code_transition_program` on passive

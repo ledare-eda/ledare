@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The part of one of Ledare's estimates that a program reads, which a build
 // step extracts from its compiled `PdkEstimate` (estimates.proto,
 // estimate_part.py): its figure and the words that the results quote,

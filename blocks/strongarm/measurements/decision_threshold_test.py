@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """DecisionThreshold's brackets and figure (decision_threshold.py): unit
 tests of bracket arithmetic, plus end-to-end runs through
 `decision_threshold_program` on ideal-comparator simulations and synthetic

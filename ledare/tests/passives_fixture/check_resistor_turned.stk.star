@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Single resistor R0 turned 90 degrees, all terminals and body rail exported."""
 
 def layout():

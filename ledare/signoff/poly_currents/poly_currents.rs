@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The poly checks (poly_currents.py's `measure_target`), in Rust
 //! (proposals/done/layout_in_rust.md, step 16g): the crate
 //! `signoff_poly_currents`, which the checks' program runs of each hazard,

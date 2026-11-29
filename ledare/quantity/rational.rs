@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Exact fractions: the exponents of dimensions and of powers of ten, and
 //! power degrees. Each is kept in lowest terms with a positive denominator,
 //! so that equal fractions are equal values; arithmetic that leaves an `i64`

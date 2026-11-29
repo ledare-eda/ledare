@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The draw report: what drawing one declared variant of a block from a stick
 // diagram gives, as framework_tests/stick_draw_report.py draws it on the
 // harness's draw (stick_layouts.py), which the search for a better track

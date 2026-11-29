@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parts that the conversions of the lowering's messages share
 (messages.py's, of the results and the failures): a shape read back, an
 enum's number and its value, a mapping and a set read back, and a message's field of a message set, required or read through

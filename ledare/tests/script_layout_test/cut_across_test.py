@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What `cut_across`'s build drew, on each PDK, holds of symmetry across a
 script's cut, as subcell_test's cut_paired_test holds a diagram's:
 

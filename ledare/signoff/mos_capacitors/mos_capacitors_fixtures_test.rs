@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The MOS capacitors' check on circuits that the schematic API builds
 //! (mos_capacitors_fixtures.py), held to a figure of the test's own,
 //! 100 um^2: a capacitor over the figure, under it and at it, MOSFETs not so

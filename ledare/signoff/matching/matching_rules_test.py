@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The crate `matching_rules`, which the matching test's verdict reads, as a
 copy of matching_rules.py, which the check's program keeps until it is Rust,
 so that an edit of either fails here: its rules and their levels, the level

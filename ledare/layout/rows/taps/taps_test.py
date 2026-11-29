@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the tap distance (taps.py) on fixtures drawn with Ledare's API on
 both PDKs: taps as the rows draw them (`mos.tap_row`),
 n-type diffusion under its implant, and n-wells, each from the PDK's rules.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`over_precise` stating the same metal over its placed pair at coverage
 "none" on gf180mcuD, where its child, `precise`, draws its own m1 of d1 over
 the end of M1's gate: the statement holds the whole finished coverage of the

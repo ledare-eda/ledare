@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The library's RegenerationOffset on the double tail, which the spec's
 gradient test measures, its spec's call (bench_calls.py), run alone on the
 schematic of the parameter files, with its fingers' places, at tt, 27 C,

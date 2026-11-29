@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hot carrier line, a guideline against Ledare's estimates, ported
 //! from table_test.py's HotCarriersTest on its report made up for it; what
 //! only the report decides of its items, held from that report; and its

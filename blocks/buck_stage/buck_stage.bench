@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 period = 1 / r().switching_frequency
 edge = 0.01 * period
 dead = r().dead_time

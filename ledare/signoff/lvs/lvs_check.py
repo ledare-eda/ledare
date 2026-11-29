@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """LVS of a block's layout against its schematic as a sweep and tests run
 it: LVS's program (lvs_main.rs, of the crate `lvs`, lvs.rs), the program of
 a block's `:<block>_<pdk>_lvs_report` action, run as a process

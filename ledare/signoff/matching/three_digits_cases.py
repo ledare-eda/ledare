@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes matching_rules.py's `three_digits`, run by CPython, over special
 floats, every magnitude's rounding boundaries, and the 3,000 seeded random
 samples (`random.Random(3)`) that matching_reading_test.py drew until

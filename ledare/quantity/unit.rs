@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a unit expression means: its kind, of the three that derived units
 //! have, its dimension and its factor, the conversions between units and a
 //! dimension's normative unit (proposals/done/units.md, "The registry" and

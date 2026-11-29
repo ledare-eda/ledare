@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fixtures' reading, of a drawn fixture of the electromigration
 //! check's, gf180mcuD's capacitor's plates.
 

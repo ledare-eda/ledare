@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The frames' schematics (frames_*.stk), frames side by side, moved from
 the pictures' frame_cases.py by the same names, so that the cells are named
 alike, as generators of the cases' parameters:

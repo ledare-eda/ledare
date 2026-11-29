@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The lines as the page shows them: the tightness rule's order, a limit's
 // words, an `each({...})` member's own line.
 // Of js/model.mjs, in jsdom (testing.mjs).

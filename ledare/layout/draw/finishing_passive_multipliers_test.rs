@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Passive device count checks in `draw_finishing::checked` (moved from
 //! `ledare/layout/devices/passives_test.py`'s `FinishTest`,
 //! `docs/proposals/done/layout_in_rust.md` step 17):

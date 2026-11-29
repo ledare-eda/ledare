@@ -1,37 +1,37 @@
 # What current_dac.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
-current_dac.stk:51:71: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:54:71: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_ibias_r5 := track(wire("ibias", [gate(r5, "ibias"), ibias])),
                                                                       ^^^^^
-current_dac.stk:63:85: "xc" at `xc` on `t_xc_r5` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:66:85: "xc" at `xc` on `t_xc_r5` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xc_r5 := track(wire("xc", contacts(r5, "xc"), contacts(r4, "xc"), xc)),
                                                                                     ^^
-current_dac.stk:64:65: "xa" at `xa` on `t_xa_r4` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:67:65: "xa" at `xa` on `t_xa_r4` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xa_r4 := track(wire("xa", contacts(r4, "xa"), xa)),
                                                                 ^^
-current_dac.stk:88:45: "xb" at `r3`'s contacts of "xb" on `t_xb_r3` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:91:45: "xb" at `r3`'s contacts of "xb" on `t_xb_r3` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xb_r3 := track(wire("xb", contacts(r3, "xb"), contacts(r2, "xb"), xb)),
                                             ^^^^^^^^^^^^^^^^^^
-current_dac.stk:88:65: "xb" at `r2`'s contacts of "xb" on `t_xb_r3` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:91:65: "xb" at `r2`'s contacts of "xb" on `t_xb_r3` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xb_r3 := track(wire("xb", contacts(r3, "xb"), contacts(r2, "xb"), xb)),
                                                                 ^^^^^^^^^^^^^^^^^^
-current_dac.stk:88:85: "xb" at `xb` on `t_xb_r3` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:91:85: "xb" at `xb` on `t_xb_r3` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xb_r3 := track(wire("xb", contacts(r3, "xb"), contacts(r2, "xb"), xb)),
                                                                                     ^^
-current_dac.stk:89:87: "xd" at `xd` on `middle_xd` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:92:87: "xd" at `xd` on `middle_xd` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 middle_xd := track(wire("xd", contacts(r3, "xd"), contacts(r2, "xd"), xd)),
                                                                                       ^^
-current_dac.stk:113:65: "xa" at `xa` on `t_xa_r1` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:116:65: "xa" at `xa` on `t_xa_r1` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xa_r1 := track(wire("xa", contacts(r1, "xa"), xa)),
                                                                 ^^
-current_dac.stk:114:85: "xc" at `xc` on `t_xc_r1` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:117:85: "xc" at `xc` on `t_xc_r1` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xc_r1 := track(wire("xc", contacts(r1, "xc"), contacts(r0, "xc"), xc)),
                                                                                     ^^
-current_dac.stk:126:73: "ibias" at `ibias` on `t_ibias_r0_2` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:129:73: "ibias" at `ibias` on `t_ibias_r0_2` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_ibias_r0_2 := track(wire("ibias", [gate(r0, "ibias"), ibias])),
                                                                         ^^^^^
-current_dac.stk:134:36: "vss" at `ground_right` on `tap3` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:137:36: "vss" at `ground_right` on `tap3` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 strap("vss", tap3, ground_right, layer = "m2"),
                                    ^^^^^^^^^^^^
-current_dac.stk:143:36: "vss" at `ground_right` on `tap0` has no image under the symmetry statement at line 146 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+current_dac.stk:146:36: "vss" at `ground_right` on `tap0` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 strap("vss", tap0, ground_right, layer = "m2"),
                                    ^^^^^^^^^^^^

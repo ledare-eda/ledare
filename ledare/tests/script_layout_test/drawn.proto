@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the block drawn from its procedural layout: its pair's
 // size, which a variant and a sweep vary, so that the script draws at sizes
 // that its block doesn't declare and takes another branch of its choice by

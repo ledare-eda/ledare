@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a script's calls stated, as the words record it during the run, and
 //! the declarations that it becomes after the module's checks.
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Mirrored rows, dummies, a rail's height and gaps of each word."""
 
 def layout():

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The readings in Rust, held to readings.py's view of them: Python's dict
 //! of a later key, the words of a condition and of conditions, the pool's
 //! part refused as the Python refused it, and each state's voltages.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of notch_test.py and notch_check_test.py (notch_case.py's
 //! specimen), and the specimen finished that the check test checked: the
 //! notches

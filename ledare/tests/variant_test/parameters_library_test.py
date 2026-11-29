@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The modules of a block's and its variants' parameters libraries, as
 ledare_block and ledare_variant write them: their processes, the types of
 their messages, a variant's values merged over its block's, also of a

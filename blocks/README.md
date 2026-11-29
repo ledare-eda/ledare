@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Blocks
 
 Circuit blocks built with [Ledare](../docs/concepts.md). Each has a README

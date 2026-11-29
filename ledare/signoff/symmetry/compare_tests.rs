@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The pairs' comparison (`compare`), held to what mirror.py's comparison
 //! gave of the same inputs before this crate replaced it.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Alpine component for Ledare's Parameters & Requirements view
 // (`ledare/view/parameters`).
 

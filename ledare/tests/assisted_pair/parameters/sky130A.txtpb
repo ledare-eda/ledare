@@ -1,2 +1,5 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/tests/assisted_pair/assisted_pair.proto
 # proto-message: ledare.tests.assisted_pair.AssistedPairParameters

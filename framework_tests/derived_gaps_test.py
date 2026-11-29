@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows with derived gaps draw the cells that they draw stated.
 
 A layout's gaps between its native rows that it leaves to the lowering

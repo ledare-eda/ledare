@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for `pdk_parameters.py` and `pdk_parameters_files`."""
 
 from __future__ import annotations

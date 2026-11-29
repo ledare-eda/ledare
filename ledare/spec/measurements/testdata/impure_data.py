@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A measurement type whose helpers reach its runfiles through `data`: a
 fixture of purity_sources_test.py, whose purity test fails."""
 

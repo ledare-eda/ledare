@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching test's lines, as table.py writes them (`matching_line`,
 //! `_matching_basis_lines`, `_waived`, `matching_left_out`): the Matching
 //! line, of the rules that intent requires, and, where the PDK's sign-off

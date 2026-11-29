@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The Rust sign-off table's inputs of the mismatched block, as its crate
 //! reads them from the file of arguments that `_signoff_table_arguments`
 //! writes (ledare/ledare.bzl): that the file and the crate agree, every

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! hooks.rs's tests, on the tests' own block and type (tests.rs): a spec's
 //! DC states' and activities' testbenches, each its fixture's at the
 //! condition, used with its own parameters' values; an activity's times, its

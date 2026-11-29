@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! How far a cell's shapes keep from an edge where it abuts a neighbour, as
 //! abutment.py's `margins` found it (proposals/done/lowering_in_rust.md,
 //! "Helpers outside the package"): the lowering keeps the margin where it

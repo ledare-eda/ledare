@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The bins of a PDK's MOSFET cells' models (model_bins.proto), which a
 build step extracts from Ledare's copy of the PDK's models
 (model_bins_extraction.py), for the device sizes' check and its tests:

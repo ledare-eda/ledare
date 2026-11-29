@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Typed declarations and readers for framework-prepared bench measurements.
 
 A measurement declares the type of its result, `@measurement(prepare=...,

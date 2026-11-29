@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The contact coverage's check on the inverter of Ledare's layout tests
 //! drawn on both PDKs, on shapes made up for it, and on DMF.4's layouts of
 //! a transistor's contacts (contact_coverage_fixtures.py), read as the

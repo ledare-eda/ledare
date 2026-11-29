@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the hot carrier check reads of the block's spec and its pools, its
 readings (channel_readings.proto's `HotCarriersReadings`): of the
 electromigration check's pool, as every check that reads it reads it

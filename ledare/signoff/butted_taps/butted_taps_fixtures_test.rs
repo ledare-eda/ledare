@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The butted taps' check on the cells that the rows draw on both PDKs
 //! (butted_taps_fixtures.py), read as the sign-off program reads them
 //! (`signoff_cells::Cells`): the devices at a row's outer ends whose sources

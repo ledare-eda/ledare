@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matched cuts' check on matched transistors and resistors that the
 //! rows and the resistors draw on both PDKs (matched_cuts_fixtures.py), read
 //! as the sign-off program reads them (`signoff_cells::Cells`), each by its

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Recording a measurement as spec.py did: an expectation's checks when it
 //! is stated, its limit made of quantities, and the measurement that it
 //! records, with each refusal's words, which reports record as a test's

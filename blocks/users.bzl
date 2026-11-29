@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """What may depend on a block's targets, which //blocks:users names as
 a package group and a .bzl file of blocks' values as its load visibility:
 other blocks, the framework's tests that need real blocks

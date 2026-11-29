@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The exact arithmetic and the ordered map that the lowering's crates
 //! share, where Rust's own would differ from what the lowering computes or
 //! has none (proposals/done/lowering_in_rust.md, "Exactness"): division

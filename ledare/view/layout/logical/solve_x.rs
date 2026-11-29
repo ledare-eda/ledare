@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 6 (symmetric half-DAG longest-path Logical X solver) and Phase 7
 //! (logical `(x, y)` coordinate assignment for contacts and graph nodes).
 

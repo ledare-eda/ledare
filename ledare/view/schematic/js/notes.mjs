@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A host's annotations of the schematic view's drawing (html.rs,
 // `Annotation`): each a tag of its text at a net, a part, a part's pin or a
 // point, in the drawing's coordinates, so that it pans and zooms with it,

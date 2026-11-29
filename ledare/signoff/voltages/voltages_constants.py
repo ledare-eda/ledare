@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes what Python holds that the voltage check's crate copies
 (python_constants.proto), to the file that its command line names, as a
 build's action: the simulator's tolerances, the figures that the supply

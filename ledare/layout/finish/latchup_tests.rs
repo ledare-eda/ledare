@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks on latchup_test.py's placements as they were then, and a few more, on
 //! gf180mcuD's and sky130A's rows, each answer what the Python gave on the
 //! same shapes, MOSFETs and rows before its port: the marks of a stated

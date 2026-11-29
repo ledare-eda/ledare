@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program made of segments_test.py's requests, each drawing
 //! applied as `apply_lowering` applied it: those of pins alone, no rows
 //! (lowering_cases' `segments`), applied to a layout of no rows of the

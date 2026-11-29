@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """DRC of a layout as its build action checks it, for a sweep and tests: the
 DRC package's configured decks run in process (`runner.check`), then the
 run's report adapted for Ledare by the action's own adapter, the Rust

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block of three transistors drawn from a script whose subcells are calls
 of functions with arguments, sliced.stk.star (procedural_layouts.md,
 "Subcells"): `slice(i)`, placed three times by the block's own layout, the

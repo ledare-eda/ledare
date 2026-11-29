@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Expressions of quantities read from Python's expression syntax, as a
 //! Starlark-like file writes them (decisions/specs.md, "Quantities and
 //! units"): Ruff's tree of an expression, and the text that it was parsed

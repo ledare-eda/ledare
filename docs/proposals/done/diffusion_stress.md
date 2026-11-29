@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: each finger's SA and SB, and nrs and nrd by the contacts' span
 
 Status: built. Each extracted finger gets its SA and SB, which SKY130's own

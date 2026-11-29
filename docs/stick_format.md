@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # The Stick format
 
 A stick diagram describes one block's rows and routing: its rows of transistors,

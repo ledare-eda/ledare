@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """End-to-end test of symbol-only rendering for `.schi.star` blocks and variants."""
 
 from __future__ import annotations

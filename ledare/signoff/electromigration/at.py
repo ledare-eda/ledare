@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Where the electromigration check takes a block's currents: what its
 measuring and its test's verdict (report.py) both name, in a module of its
 own, so that the test, and the other tests of a layout's checks, which

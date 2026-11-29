@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """OperatingPoint: the generic type, a fixture's DC state as named node
 voltages and source currents, which a bench's expressions combine into its
 figures, a drop, a ratio, a total current or an offset's drift

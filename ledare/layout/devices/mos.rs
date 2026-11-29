@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Rows of transistors and taps, drawn from a PDK's rules, of mos.py, which
 //! calls them and whose docstring says how a row is drawn: a sequence of
 //! finger groups, sources and drains up and gates down, each source, drain

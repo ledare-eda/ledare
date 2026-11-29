@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes a textproto parameter file with length fields read from a PDK descriptor.
 
 Used by `pdk_parameters_files` (pdk_parameters.bzl) so `.schi.star` test

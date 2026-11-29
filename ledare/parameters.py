@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Reading block parameter and requirement files: deterministic binary protos
 (`.binpb`) as built by `//ledare/params:merge_parameters`, and textproto
 snippets (`.txtpb`), typed by the block's proto, with inline values merged

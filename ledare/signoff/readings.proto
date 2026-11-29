@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a check that reads the electromigration check's pool reads of it and
 // of the block's spec, which the pool's readings action writes, one file for
 // each check (ledare/signoff/pool_readings.py), and the check reads in place

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The routing over resistors' fixtures (fixture_files.py): each PDK's
 poly_high resistor R, 10 um long, from a to b, its body on vss, as the PDK's
 device library draws it (`passives.resistors`), unrouted, with a shape

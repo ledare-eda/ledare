@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell named X1, as an instance of the block's circuit is: the row that calls it would place
     it as an instance of that name.

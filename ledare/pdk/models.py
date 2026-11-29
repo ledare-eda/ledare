@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's copies of a PDK's models, which its simulations include.
 
 A copy holds the PDK's model files, its ngspice setup and its libraries'

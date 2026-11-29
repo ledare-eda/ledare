@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltages' holding held to voltages_reading.py's words and marks,
 //! which the parity probe held to base's; voltages_reading_test.py held the
 //! binding to them until 16i-15j deleted both.

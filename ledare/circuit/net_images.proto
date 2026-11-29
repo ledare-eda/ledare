@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The images of a block's nets under its schematic's symmetric and mirrored
 // pairs, as `symmetry.partial` (ledare/circuit/symmetry.py) gives them,
 // which `Layout.state` reads for the single cuts and the opt-outs of a net's

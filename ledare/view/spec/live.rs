@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The view's markup with its Alpine directives, which its script's
 //! component binds (js/component.mjs): the top row of the
 //! stage's and the order's switches, a failure's notice and the block's

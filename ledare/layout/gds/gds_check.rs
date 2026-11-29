@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks GDS files for what the tools that read one would refuse
 //! (ledare/layout/gds's `check`), printing each problem with its file's
 //! name, and exits non-zero on any.

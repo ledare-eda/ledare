@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The updater's write: whole or not at all, the file that stood there as
 //! it was where the write fails, and nothing left beside it.
 

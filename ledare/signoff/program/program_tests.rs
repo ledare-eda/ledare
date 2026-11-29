@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The program's reading of what main.py read in Python: each hazard's
 //! answer of the catalogue as the report reads it (`answered`), the fills
 //! that a hazard has, and an estimate's record as `record_estimated` wrote

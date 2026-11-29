@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows' declarations of a `ledare.rows.Declarations` message
 (rows/declarations.proto) as Python's API makes them, which
 `Layout.place_declarations` places as `place_rows` or `place_frames`

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate `rows`: the rows' placement in Rust, ported from Python stage
 //! by stage (proposals/done/rows_in_rust.md), each stage tested beside it,
 //! which `ledare.layout.rows._placement` calls (placement_extension.rs)

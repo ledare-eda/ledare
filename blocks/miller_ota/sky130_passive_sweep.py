@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Characterize the Miller OTA with SKY130's independent passive corners.
 
 This exploration tool uses the block's normal sweep and specification, its

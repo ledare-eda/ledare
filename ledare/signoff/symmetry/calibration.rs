@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry check's calibration, as its readings record it and
 //! symmetry_readings.py reduces it (`Calibration`, `operating_of`,
 //! `units_of`, `drops_unchecked`): the operating point at which the drops

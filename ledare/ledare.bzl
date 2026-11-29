@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Bazel macros for Ledare blocks."""
 
 load("@protobuf//bazel/common:proto_common.bzl", "proto_common")

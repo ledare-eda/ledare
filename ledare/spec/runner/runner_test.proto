@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The runner's tests' own block and measurement type (tests.rs): a block's
 // parameters and requirements, of edition 2023 as every block's are, one
 // with a declared default, and a type's parameters of every kind of field

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The procedural double tail's layout: the rows that the double tail's
 pictures route, and the construction that its pictures were drawn from,
 which routes them, the example of routes that depend on the sizes

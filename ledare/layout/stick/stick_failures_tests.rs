@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `stick_failures`: stick_layout's failures and what its
 // steps read, each in stick_layout.py's and diagram.py's words, which
 // draw_test.py holds to the Python's own on whole command lines through the

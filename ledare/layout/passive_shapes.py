@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The strips of a PDK's resistors and the plates of its MIM capacitors
 among a cell's shapes, as the descriptor's layout rules draw them
 (`ResistorLayout` and `CapacitorLayout` in ledare/pdk/pdk.proto;

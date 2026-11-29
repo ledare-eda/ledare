@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests case_drawing.py's `picture`, which writes a picture of rows as a
 stick diagram of rows alone: the diagram that it writes, and what it
 refuses as rows/testing.py's `rows_of` and `ring` refused it, a tap line

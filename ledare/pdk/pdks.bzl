@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The PDKs that Ledare supports, by the names that blocks key their
 parameters and requirements by (ledare_block checks the keys against them).
 

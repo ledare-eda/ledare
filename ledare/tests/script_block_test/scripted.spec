@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 spec(
     no_dc_state = "a fixture of a script's build, whose spec checks it at one bias alone",
     no_activity = "a fixture of a script's build, whose spec checks it at one bias alone",

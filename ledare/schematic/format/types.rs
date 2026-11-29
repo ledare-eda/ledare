@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The formula types of a `.schi` file's positions: the formulas crate's
 //! `Bool` and `Int`, `Int?` for a resistor's width, and a matched group's
 //! level, which `preset_match` takes.

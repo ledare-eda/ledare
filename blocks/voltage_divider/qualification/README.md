@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Qualification
 
 The layout, the stick diagram `voltage_divider.stk`, places the unit resistors

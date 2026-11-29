@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The realization's cuts: the first vias above a matched device's metal
 //! and how their first cut's conductors enclose it (`matched_vias`;
 //! decisions/routing.md, "A matched device's first vias, ..."),

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of spec.py's statistics of Monte Carlo samples, `sigma` and `mean`,
 each an `Estimate` with its bounds at `CONFIDENCE`: the chi-square's and
 Student's t's bounds, the arithmetic that carries them, and the unit that a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the spec's lines read of the block's listings, as spec/reading.py's
 //! `unsimulated` and `expectations_of` read them.
 

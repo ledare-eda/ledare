@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The buck stage's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against buck_stage.proto's messages, the condition's, the schemas
@@ -136,7 +139,7 @@ fn the_inductors_meter_is_a_voltage_source_of_the_converter() {
     assert_eq!(
         refused,
         [
-            "buck_stage.bench:144:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
+            "buck_stage.bench:147:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
         ]
     );
 }
@@ -146,7 +149,7 @@ fn the_periods_are_a_count() {
     let refused = bench_with("periods = 12,", "periods = q(\"12 s\"),");
     assert_eq!(
         refused,
-        ["buck_stage.bench:148:23: periods is a number, and this is in s"]
+        ["buck_stage.bench:151:23: periods is a number, and this is in s"]
     );
 }
 
@@ -161,7 +164,7 @@ fn a_supplys_wiring_is_held_by_a_drop() {
     assert_eq!(
         refused,
         [
-            "buck_stage.spec:123:102: energy_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in J"
+            "buck_stage.spec:126:102: energy_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in J"
         ]
     );
 }

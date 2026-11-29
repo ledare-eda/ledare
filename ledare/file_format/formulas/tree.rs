@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The formulas' tree as written, each node with its text range: a formula's
 //! [`Node`], a formula bound to a name at the top of a file, [`Binding`], and
 //! a formula at a position of a type, [`Formula<T>`].

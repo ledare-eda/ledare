@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of `finish_placed`:
 //! - `--records` mode: writes the same `guard_rings`, `tap_rows` and
 //!   `transistor_rows` as `draw`'s own `finish`, populates nested rings and

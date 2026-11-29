@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests external_spice.py, the grammar of a module of external SPICE's
 text, which Ledare parses and writes: each form that it accepts, as it
 writes it, with the cells and parameters of each PDK's descriptor, and each

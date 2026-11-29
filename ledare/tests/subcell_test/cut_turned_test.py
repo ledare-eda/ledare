@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What `cut_turned`'s checks read of its subcells turned a quarter, on its
 cells as its layout action drew them, on each PDK.
 

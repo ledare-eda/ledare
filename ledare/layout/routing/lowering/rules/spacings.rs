@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A technique, the spacings (decisions/routing.md, "A spacing
 //! keeps two sets of nets a whole number of each layer's least spacing
 //! ..."): the distance that a spacing asks between two nets' shapes on a

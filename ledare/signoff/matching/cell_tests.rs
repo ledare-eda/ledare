@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching check's reading of a cell, of its parts that read no tree:
 //! the drawings' paths and the metal layers that the groups' rules read.
 

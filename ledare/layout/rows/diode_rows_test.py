@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row of a diode in native placement: placed through `native.request` and
 `native.placed`, its diode drawn once with its own tap, whose rail is the
 row's and the diode's terminal in the substrate. Its declaration's checks

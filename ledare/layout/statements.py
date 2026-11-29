@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The statements that a layout states (`Layout.state`) and that authored
 routing and pictures carry, together `Stated`: the techniques (`Shielded`,
 `Cleared`, `Spaced`, `Widened`, `SameMetal`); the choices of the vias' cuts,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An inverter of Ledare's own for the tests of the checks that read the
 electromigration check's pool: its schematic and its layout, drawn from its
 stick diagram (ledare/signoff/testdata/inverter.stk), a spec that declares

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`turned_rc`'s procedural layout: the capacitor's row turned `c_turn`, its
 bottom plate's cuts, on the left of its top plates as drawn, below them
 turned 90 and above them turned 270, above the resistors' mirrored pair, R1

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reads each of the front end's fixtures (fixtures/*.schi) against
 //! format_test.proto's parameters, and compares what comes of it with
 //! fixtures_golden.txt: a fixture that reads prints back to itself, or the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The routing IR as messages (graph.proto), both ways: a graph
 (`message_of`, `graph_of_message`), an access's bound
 (`access_bound_message`, `access_bound_of_message`) and an order

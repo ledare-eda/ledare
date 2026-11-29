@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A stick diagram's variant on its placed rows, as the routing IR's graph
 //! with each name's provenance (proposals/done/stick_blocks.md, "Step 2 in
 //! detail"): [`expand`].

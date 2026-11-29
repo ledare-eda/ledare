@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use circuit_rust_proto::ledare::{
     Connection, Device, ExternalSpice, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,

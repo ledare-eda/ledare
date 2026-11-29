@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The networks, their resistances and their potentials held to what
 //! mirror.py's `_networks`, `_resistances` and `_potentials` give of the
 //! same inputs: the figures within 1e-12 of the largest, as the Cholesky

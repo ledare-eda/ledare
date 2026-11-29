@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The lowering's results as messages (lowering.proto), both ways:
 `message_of` a conflict (`Conflict`), a room (`Room`), what a drawing drew
 (`Drawn`) or the limits that a result names (`Limits`), and

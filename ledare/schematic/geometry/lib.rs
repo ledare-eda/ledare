@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Geometry, symbols, picture checks, style notes and scene construction for
 //! drawn schematics and bench fixtures (`schematic_geometry`;
 //! proposals/done/schematic_geometry.md, step 1).

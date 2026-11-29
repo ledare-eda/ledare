@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A measurement's declared result, which every reading of it checks
 (bench.py): a message of its class, or a quantity of its dimension."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Whose code each module that a block places is, as the matching check
 reads it (matching.py's `report`, its `foreign`): the modules that another
 block's code made, by name, with whose code each is, written by the

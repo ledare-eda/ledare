@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of latch.schi, the schematic view's fixture: its sizes, the
 // level of its pair's matching, and whether its use makes its tail's aging
 // critical, which one intent's `when` reads.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guard rings' check of a finished cell (proposals/done/layout_in_rust.md,
 //! step 15d): of each ring that a block states, the contacts of its sides
 //! against those that fit, whether its metal is closed, and the room beside

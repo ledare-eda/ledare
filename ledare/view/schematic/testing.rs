@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Shared test fixtures for `schematic_view`: a pair schematic with parts,
 //! nets, and intents in `.schi`, `Scene`, and `Declarations` form.
 

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: the rows' placement
 
 The rows' placement (`//ledare/layout/rows:placement`), which `place_rows` and

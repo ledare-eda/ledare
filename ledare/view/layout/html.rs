@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! HTML generation for the layout view using `maud` and [`view_common::html`]:
 //! one self-contained Declarative Shadow DOM fragment (combining shared
 //! [`view_common::html::CHROME_CSS`] with `layout_view.css`) and a standalone

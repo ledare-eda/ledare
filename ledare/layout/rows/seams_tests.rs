@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The seam's spaces hold every spacing rule audited of both PDKs' decks
 //! between layers that can face across a seam, each at its figure, and the
 //! extras name layers of their descriptors.

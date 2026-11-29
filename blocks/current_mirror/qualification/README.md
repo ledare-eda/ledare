@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Authored-routing qualification
 
 The default uses `Layout.place_rows` and the public routing-construction API.

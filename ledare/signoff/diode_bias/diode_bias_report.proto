@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The diode bias check's report of a block's layout on a PDK
 // (ledare/signoff/diode_bias/diode_bias.py): each diode's forward bias, its
 // anode's voltage less its cathode's, at the DC states and over the

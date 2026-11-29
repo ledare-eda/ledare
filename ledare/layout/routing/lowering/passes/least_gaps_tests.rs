@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The gaps that the statements hold equal as `stated_alike` gives them,
 //! each answer recorded, on the hand-written rows in one frame, three of
 //! them: two gaps held equal, two statements of them in either order, and

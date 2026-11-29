@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The table's lines in table.py's order, and the lines that MR 2 ports:
 //! Layout, LVS, Spec without a spec and a hazard that the descriptor
 //! doesn't answer; their order read on each PDK's real catalogue, the

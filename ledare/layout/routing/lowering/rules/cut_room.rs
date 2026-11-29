@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where cuts fit within the shapes that a cut lands on, by a PDK's
 //! enclosures and spaces (decisions/routing.md, "The lowering
 //! makes room for a second cut at every via that would make a ..."): where

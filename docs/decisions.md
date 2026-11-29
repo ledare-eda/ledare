@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions
 
 The decisions that every change to Ledare must respect, each in a few lines with

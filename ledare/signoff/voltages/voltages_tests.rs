@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltage check's measuring on plain data, of each PDK's descriptor as
 //! the build compiles it, and of readings as voltages.py gives them to the
 //! crate: a device's quantities at its terminals' voltages, the figures

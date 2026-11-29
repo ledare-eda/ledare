@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The BUILD-time guideline map agrees with descriptors and ledger kinds,
 and the guideline IDs that Ledare's checks judge are the ledger's."""
 

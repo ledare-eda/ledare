@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That each report of a spec check is what Python's protobuf writes of
 it: the program of each check's `<check>_report_text_test`
 (ledare/ledare.bzl, `_spec_check`), which holds the expectation core's

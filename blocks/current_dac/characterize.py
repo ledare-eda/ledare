@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Characterize current-DAC sweep artifacts and explicitly unverified what-ifs.
 
 The physical baseline is a selected variant of a SweepReport. Its actual

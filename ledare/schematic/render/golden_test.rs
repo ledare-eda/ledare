@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Golden SVG test for `schematic_svg` (`ledare/schematic/render/fixtures/`).
 //!
 //! Reads every compiled fixture scene (`.binpb`, encoded from `.txtpb` by

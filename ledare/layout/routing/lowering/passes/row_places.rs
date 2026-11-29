@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The native rows' and frames' places in the solve
 //! (decisions/routing.md, "A gap between native rows is pinned,
 //! ..." and "Frames side by side are placed in the one solve, ..."): what

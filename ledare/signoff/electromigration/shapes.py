@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The cell as the electromigration check reads it: a cell that places
 others as one, at every level (`Flat`, `cells`); its diffusion, tap and
 poly regions, where devices' currents enter between their contacts

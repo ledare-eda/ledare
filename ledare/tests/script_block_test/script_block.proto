@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the fixture blocks whose schematics are scripts:
 // scripted.schi.star's chain of resistors, and placing.schi.star's chains in series.
 

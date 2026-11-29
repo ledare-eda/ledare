@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The harness that draws the example stick diagrams (stick/*.stk)
 end to end, in each declared variant of their blocks
 (proposals/done/stick_blocks.md, "The harness"), until a block draws from its

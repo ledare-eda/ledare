@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A word's keywords, and what a call that leaves one out gives.
 
 /// What a keyword is where a call leaves it out, as the guides write it

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec._text_format_testing`: the text format of the crate
 //! `reports` (text_format.rs) on a message of any descriptors, for
 //! text_format_python_test, which holds it to Python's protobuf's on every

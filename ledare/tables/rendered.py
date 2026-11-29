@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks lines of the table that a table's launcher renders.
 
     rendered --launcher=<rlocation> [--path=<path>] [--line=<line> ...]

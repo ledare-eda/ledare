@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Gradient sensitivities (decisions/specs.md, "Gradients"): a measurement's
 //! parts odd in a linear gradient across the block, of threshold and of
 //! current factor, for each polarity's fingers along x and along y, from its

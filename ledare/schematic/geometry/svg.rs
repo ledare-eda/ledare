@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checked SVG artwork subset parser using `roxmltree`
 //! (proposals/done/schematic_geometry.md, "Symbols").
 //!

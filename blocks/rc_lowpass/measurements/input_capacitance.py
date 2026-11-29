@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """InputCapacitance, the RC low-pass's own measurement type: the capacitance
 that a circuit's input presents to what drives it, from the current into
 it at one frequency far below its poles.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The realization from the solved geometry: the fills of the small
 //! same-net notches that the drawing leaves (`filled`), which the
 //! single-cut pass's drawing, and so the decide pass, reads

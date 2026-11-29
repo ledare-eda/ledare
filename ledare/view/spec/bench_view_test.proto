@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The bench view's tests' own block and measurement type (tests.rs): a
 // block's parameters and requirements, of edition 2023 as every block's
 // are, and a type's parameters with two roles and a figure.

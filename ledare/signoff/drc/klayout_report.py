@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rules that a KLayout DRC deck checked, read from its report: what
 the sign-off checks' conformance test and the DRC check's test read of it,
 in a module of its own, so that the tests, which read the reports alone,

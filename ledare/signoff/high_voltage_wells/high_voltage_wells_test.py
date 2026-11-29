@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the high-voltage wells' program (high_voltage_wells_report.rs) as
 a sweep and a test run it, through programs.py and
 high_voltage_wells_program.py: the cells of another top than the circuit's

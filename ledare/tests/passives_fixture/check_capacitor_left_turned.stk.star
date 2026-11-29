@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Single MIM capacitor C with contacts on the left turned 180 degrees."""
 
 def layout():

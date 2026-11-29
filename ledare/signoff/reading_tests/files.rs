@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The files of a tests' program, as report_files.py and listing.py read
 //! and wrote them, and what reading them raised, of its Python class and
 //! words (`Raised`): the reports by their known fields and the descriptors

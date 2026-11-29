@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The Rust's answers of the circuit parity test
 //! (proposals/done/procedural_schematics.md, "The parity"): what the circuit's
 //! library in Rust, the crates `circuit`, `pdk_classes` and

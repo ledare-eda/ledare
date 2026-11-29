@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A line's detail in its row: one at a time, its state kept, the animation.
 // Of js/detail.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

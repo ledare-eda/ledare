@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The intents' words but the group properties': what each takes, the
 //! intent that each states, and the word of each intent that the
 //! declarations hold. Each is a declaration of ledare/schematic/intents.py

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `failure_words`: its numbers as Python writes them,
 // which failure_words_test.py holds, with every text, to the Python's own.
 

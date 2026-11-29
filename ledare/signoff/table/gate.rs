@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The consistency of a table's data with its words (`consistent`): each
 //! line's structure held to the words that the markdown has, kind by kind
 //! of sentence and family by family, so that a reader of the data, as the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off test's verdict (the answers program's
 `signoff`) on the tap distance's findings: the report that the sign-off
 program wrote of an inverter on sky130A held to 0.5 um, where both its

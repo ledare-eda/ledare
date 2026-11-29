@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """PDKs at another tap distance than their descriptors give, for Ledare's
 tests and probes.
 

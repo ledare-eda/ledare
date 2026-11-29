@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What reaches a block's pool's actions of what it takes of Ledare's
 estimates that the pool's planning reads: the actions of its answers
 files, of the pool's programs and of the electromigration check's report,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching check's same wiring (matching_wiring.py's module says what
 //! the rule holds and why), as its Python measured it
 //! (proposals/done/layout_in_rust.md, step 16g): a member's wiring to each net

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """paired's schematic, of a block drawn from paired_list.stk.star, paired's
 script with its row of cells written as a list of its cells, `"|"` its
 axis, `["X1", "|", "X2"]`: for testing that a list writes what a pattern

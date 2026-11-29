@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where the devices' currents enter their nets, a MOSFET's at its fingers,
 //! a resistor's at its strips' heads, a capacitor's at its plates and a
 //! diode's at its diffusion and its tap, in a cell and in the cells that

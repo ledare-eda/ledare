@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic PNG rasterizer for schematic scenes and SVGs (`schematic_png`;
 //! proposals/done/schematic_geometry.md, "The PNG" and step 2).
 //!

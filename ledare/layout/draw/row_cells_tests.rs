@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of row_cells.rs: a placed cell's shapes named as layout.py's
 // `_flat` names them, its box as `Cell.bbox` makes it, and what the request
 // carries of the rows of cells, as `_row_children` found it. draw_test.py

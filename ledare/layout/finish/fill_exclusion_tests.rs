@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks' words, each what fill_exclusion.py gave on the same
 //! inputs before its port (on gf180mcuD's layers, ndmy and pmndmy, ndmy's
 //! space 20 um, and sky130A's, which has no ndmy); fill_exclusion_test.py

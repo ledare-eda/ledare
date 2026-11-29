@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The types' figures in the page's data.
 
 use buffa::{EnumValue, Message, MessageField};

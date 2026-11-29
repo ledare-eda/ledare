@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests indexing.py: the index of rectangles by the squares of a grid,
 and the disjoint sets."""
 

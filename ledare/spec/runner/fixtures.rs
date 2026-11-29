@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec check's fixtures built from its bench and spec as data
 //! (decisions/specs.md, "The runner"): what the runner plans its calls on,
 //! and what the checks that read a spec's DC states and activities read of

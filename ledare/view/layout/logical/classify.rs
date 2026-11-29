@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Row classification: maps placed rows to [`RowKind`] from declarations when
 //! available, falling back to inspecting contacts and rails.
 

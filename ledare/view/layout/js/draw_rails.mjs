@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Margin rail rendering: angled column headers, docked edge icons, track
 // headers, and right-rail row badges.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use circuit_rust_proto::ledare::{
     CurrentSource, IdealCapacitor, IdealInductor, IdealResistor, Mosfet, PdkCapacitor, PdkDiode,

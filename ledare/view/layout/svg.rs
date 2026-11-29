@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Deterministic pure-Rust SVG renderer for [`Scene`], providing an instant
 //! static vector diagram (Logical or Proportional) with KLayout layer colors,
 //! stipple patterns, unioned polygons, symmetry axis, margin headers, calm

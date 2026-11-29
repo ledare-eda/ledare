@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A block's own layout states the same metal of the pair M1 and M2, which no row of its own draws:
     `pair` draws it inside `amp`, at depth 2, and the block's cell holds its gates, where

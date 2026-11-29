@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A layout's sign-off report on a PDK (`SignoffReport` in
 //! ledare/signoff/report.proto), begun with every hazard that the PDK's
 //! catalogue answers as unchecked, with its reason, before any check adds

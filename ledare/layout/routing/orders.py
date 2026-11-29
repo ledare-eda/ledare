@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Local spatial orders on routing objects; list order is not routing priority."""
 
 from __future__ import annotations

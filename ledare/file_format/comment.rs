@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Leading Python comments shared by Stick, drawn schematics, benches and specs.
 
 const LINE_WHITESPACE: [char; 5] = [' ', '\t', '\x0c', '\n', '\r'];

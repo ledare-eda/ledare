@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use circuit_rust_proto::ledare::{Port, intent, module, port};
 use declarations_rust_proto::ledare::procedural::{

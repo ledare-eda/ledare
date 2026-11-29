@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The block of cut.schi.star drawn from a diagram whose subcells nest,
 cut_nested.stk (stick_format.md, "Subcells", "Its depth"): cut's two subcells,
 `ringed` and `held`, placed by a third, `both`, which the block's own layout

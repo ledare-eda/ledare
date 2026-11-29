@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `stick_search` run as the designer runs it, its draws a made-up program's
 //! (fake_draw.rs), on a diagram of the frontend's check fixtures' block whose
 //! swap of `t2` and `t3` the made-up draws find better:

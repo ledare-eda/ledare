@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A script's subcell as a call of its function (procedural_layouts.md,
 //! "Subcells"): `subcell(fn, *args, **kwargs)` binds a function of the
 //! script's top level to plain values, which a row of cells places, each

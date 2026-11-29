@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the current
 mirror (blocks/current_mirror), which draws from its own diagram,
 current_mirror.stk: the counterparts on Stick of what its picture's test

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: what a foundry's sign-off would find
 
 Status: decided by the user ([Decisions](#decisions)) and built: every step of

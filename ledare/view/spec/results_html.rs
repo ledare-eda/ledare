@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec view's results in the page: the pane that the script draws them
 //! in (its header, the table of the spec's lines, each on its own scale,
 //! and the chosen line's detail), and what the script reads to draw them,

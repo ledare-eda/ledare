@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests reading PDKs' layout rules, and checks the rules of every PDK
 descriptor for what the layout code needs."""
 

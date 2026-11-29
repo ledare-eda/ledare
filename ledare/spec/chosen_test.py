@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of what a spec check's spec test says and refuses of Ledare's
 estimates that the block declines or gives its own figure for
 (`reading.estimate_problems`, `reading.describe_chosen`,

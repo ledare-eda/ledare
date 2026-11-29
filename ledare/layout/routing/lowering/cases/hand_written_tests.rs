@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The program's refusals of the requests written by hand
 //! (lowering_cases' `hand_written`), each in its whole words.
 

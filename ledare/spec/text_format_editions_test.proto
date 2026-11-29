@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Every kind of field of an edition's, on which text_format_python_test
 // holds the expectation core's text format (ledare/spec/text_format.rs) to
 // Python's protobuf's, as a report's quantities are edition 2023's: fields of

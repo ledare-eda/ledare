@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The StrongARM's layout, drawn from its stick diagram (strongarm.stk), in
 the cells that its layout actions drew, the block's, whose outputs cross on
 three levels, and the variant strongarm_four_tracks's, on four tracks, on

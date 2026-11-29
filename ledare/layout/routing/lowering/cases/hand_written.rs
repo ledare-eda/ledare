@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests that the Python's tests wrote by hand as messages and
 //! handed the program through lowered.py's `result_of`: the program's
 //! refusal of an access whose landing names no node (assembled_test.py),

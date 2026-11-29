@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An expression of the model, its text, made the quantity crate's tree:
 //! parsed again by Ruff's parser, as if in parentheses, so that an expression
 //! that its file writes over several lines reads as it does there, and

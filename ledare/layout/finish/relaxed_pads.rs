@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's end pads at cuts: the rounds that draw them (relaxed_rules.py's
 //! `end_pads`, with `_contested_pads`, `_match_fills`, `_symmetric` and
 //! `_signature`), their finishing on the finished geometry

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Drawn schematics, `.schi` files
 
 A block whose schematic a person designs states it as a file, `<block>.schi`:

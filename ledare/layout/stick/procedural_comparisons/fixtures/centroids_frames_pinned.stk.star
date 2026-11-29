@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's centroids_frames_pinned.stk, as a script states it.
 
 centroids_frames_derived.stk's frames, labelled first and second, the gap

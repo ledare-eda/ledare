@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The protocol's messages (protocol.proto), and what a type sees of them.
 
 A type's program reads a fixture, a condition and parameters as messages,

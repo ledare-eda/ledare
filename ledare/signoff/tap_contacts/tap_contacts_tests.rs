@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tap contacts' regions, their names, their findings' words and the
 //! ranking, on drawings and fingers made up for them.
 //! tap_contacts_fixtures_test holds the rest, on cells that the layout draws.

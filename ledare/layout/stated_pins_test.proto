@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Parameters for abutting_pins_test: where the pins of a block's ports stand,
 // as a block that abuts its neighbours states them.
 

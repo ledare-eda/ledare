@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `fill`: its pieces, and a fill of a library by a fake
 // generator, whose output the test gives. fill_generators_test.rs and
 // fill_pattern_test.rs hold the program on the PDKs' own generators.

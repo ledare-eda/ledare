@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The files of the tests of a layout's checks (proposals/done/layout_in_rust.md,
 //! steps 16i-10 and 19d-2): the reports that their actions wrote and the files
 //! that their arguments name, by their paths in the runfiles (`runfile`, via

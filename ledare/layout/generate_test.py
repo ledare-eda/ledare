@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests what a block's layout action writes, as generate.py's `write`
 writes it, and the checks that read it rather than drawing the layout
 again, on Ledare's shared chain, a parent drawn from its stick diagram, and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry verdict and summary and LVS's words held to reading.py's;
 //! mirror_test.py holds the binding to them, and the parity probe to
 //! base's.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the block drawn from its stick diagram chose, in the diagram's
 names, as its build writes it (`drawn_<pdk>_choices`; proposals/
 stick_blocks.md, 6e), on both PDKs:
@@ -161,9 +164,9 @@ class ChoicesTest(ChoicesChecks):
         # the row's band at its own.
         ground = definition(text, "ground")
         pinned = {
-            "t_g.g/m1.g.gate.0.via": occurrence(text, 46, 'gate(m1, "g")'),
-            "g_col@t_g": occurrence(text, 46, "g_col"),
-            "t_d.d/m1.d.sd.1.via": occurrence(text, 44, 'contacts(m1, "d")'),
+            "t_g.g/m1.g.gate.0.via": occurrence(text, 49, 'gate(m1, "g")'),
+            "g_col@t_g": occurrence(text, 49, "g_col"),
+            "t_d.d/m1.d.sd.1.via": occurrence(text, 47, 'contacts(m1, "d")'),
             "ground/right_end-s_col": ground,
             "ground": ground,
             "m1": definition(text, "m1"),

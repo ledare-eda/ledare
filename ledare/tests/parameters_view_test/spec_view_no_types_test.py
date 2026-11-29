@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Build test for a spec view whose spec declares no measurement types."""
 
 from __future__ import annotations

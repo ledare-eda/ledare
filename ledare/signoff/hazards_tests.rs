@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The catalogue's hazards, from its descriptor, and the hazards that a
 //! catalogue's answers leave unchecked. hazards_test.py holds the hazards
 //! to Python's reflection, as hazards.py found them.

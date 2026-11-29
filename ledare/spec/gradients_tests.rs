@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The cases' order, the parts odd in each gradient and their units, a
 //! sensitivity's worsts, and CPython's `math.hypot`, to its bits, which
 //! hypot_cpython_test holds to CPython's on random vectors, written once.

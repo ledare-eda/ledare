@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The block of drawn.schi.star drawn from a script with a subcell,
 drawn_cut.stk.star (procedural_layouts.md, "Subcells"): its pair, the
 construction of drawn.stk.star, drawn apart as the subcell `pair`, which the

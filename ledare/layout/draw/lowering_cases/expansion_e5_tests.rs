@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Final 12 tests ported from `ledare/layout/stick/expansion/lowered_test.py`
 //! (9 remaining `LoweredTest` tests + 3 `SubcellReservedTest` tests; MR E5,
 //! `proposals/done/layout_in_rust.md`, step 17).

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The draw report's program on the voltage divider on gf180mcuD, the
 quickest variant to draw (stick_draw_report.py): of its checked-in diagram,
 run as the program, a report that every stage passes, DRC and LVS among
@@ -371,10 +374,11 @@ class VoltageDividerTest(unittest.TestCase):
         pinned = source.replace(
             "    statements = [\n", "    statements = [\n" + gaps, 1
         )
-        for kind, text, named in (
-            ("canonical", pinned, "preamp.stk"),
-            ("noted", '"""A note."""\n\n' + pinned, "layout"),
-            ("blank", "\n" + pinned, "layout"),
+        header, body = pinned.split("\n\n", 1)
+        for kind, text, named, rail_line in (
+            ("canonical", pinned, "preamp.stk", 86),
+            ("noted", f'{header}\n\n"""A note."""\n\n{body}', "layout", 83),
+            ("blank", "\n" + pinned, "layout", 83),
         ):
             with self.subTest(kind=kind):
                 path = Path(os.environ["TEST_TMPDIR"]) / kind / "preamp.stk"
@@ -398,11 +402,13 @@ class VoltageDividerTest(unittest.TestCase):
                 self.assertEqual(
                     found.outcome.message, f"ConstraintError: {raised.exception}"
                 )
-                self.assertIn(f"native.vss.rail ({named}:83:17)", found.outcome.message)
+                self.assertIn(
+                    f"native.vss.rail ({named}:{rail_line}:17)", found.outcome.message
+                )
                 if named != "preamp.stk":
                     self.assertNotIn("preamp.stk:", found.outcome.message)
                 places = [(p.name, p.line, p.column) for p in found.outcome.places]
-                self.assertIn(("native.vss.rail", 83, 17), places)
+                self.assertIn(("native.vss.rail", rail_line, 17), places)
                 for name, line, column in places:
                     self.assertIn(
                         f"{name} ({named}:{line}:{column})", found.outcome.message
@@ -437,7 +443,7 @@ class VoltageDividerTest(unittest.TestCase):
         )
         self.assertIn("reached its conflict limit, 1 conflicts", found.outcome.message)
         places = [(p.name, p.line, p.column) for p in found.outcome.places]
-        self.assertIn(("native.vss.rail", 83, 17), places)
+        self.assertIn(("native.vss.rail", 86, 17), places)
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _preamp(path).drawn(
                 preamp_parameters.parameters("gf180mcuD"),

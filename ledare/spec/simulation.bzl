@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Shared solver sessions with dynamic request counts and bounded stage depth.
 
 A spec check's pool is planned by the runner (ledare/spec/runner), on the

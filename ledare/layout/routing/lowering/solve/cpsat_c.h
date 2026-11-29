@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The metric solve's solver (cpsat.h) behind a C ABI, for the lowering's Rust
 // (the crate `cpsat`, cpsat.rs): each array as a pointer and a length, which
 // the caller owns and which must outlive the call, and a result that the

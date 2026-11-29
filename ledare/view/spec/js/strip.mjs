@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The table's strips: each line's description for the shared strip widget
 // (ledare/view/common/strip) and marking the chosen condition's dot.
 // `stripDescription` is exported for its tests.

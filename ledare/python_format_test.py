@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests python_format.rs's formats of a float against Python itself, as
 the Rust that takes the place of a check's Python writes its words with
 them: "g", ".{precision}g" at each precision that Ledare's words take and

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests signoff/channels.py, the channels that the hot carrier check reads:
 a channels' deck, which saves each device's currents, and a metered
 device's channel vector; each MOSFET's channel current read of a made-up

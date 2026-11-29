@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the extraction of a block's own fill as floating metal
 (extraction/extract.rs, floating.rs), as Magic extracts it on a PDK: two wires
 with a row of the PDK's fill squares between them.

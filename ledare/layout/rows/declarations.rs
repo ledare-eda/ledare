@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' declarations, as rows/declarations.py and rows/native.py make
 //! them: their values ([`Transistors`], [`Taps`], [`Resistors`],
 //! [`Capacitors`], [`Diodes`], and [`Instances`], a row of cells, with the [`Meet`]s

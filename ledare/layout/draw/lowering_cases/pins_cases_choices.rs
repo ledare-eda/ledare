@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Dumps the reported `Choices` of the lowerings that the `StatedBackTest`
 //! cases state back, the five Stick baselines', routing/lowering's
 //! requests_test.py's seven (`rows_cases::stated`) and its sides_test.py's

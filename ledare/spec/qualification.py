@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Renders a block's qualification table from its spec reports.
 
     bazel run //blocks/inverter:inverter_qualification_table

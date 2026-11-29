@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The Miller compensation's form: a subcell whose straps on lone terminals are its pins, which its
     block joins by the subcell's row's contacts.

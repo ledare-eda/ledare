@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the comparators' measurement types share: their fixture's clock,
 the stimulus that they drive its inputs with, the transient that simulates
 it, and their readings of its cycles (decisions/specs.md, "The

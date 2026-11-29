@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Semantic validation and deterministic extraction for block exceptions files.
 
 use std::collections::{BTreeMap, BTreeSet};

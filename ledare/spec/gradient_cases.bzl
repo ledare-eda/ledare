@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The gradient case order, which the expectation core reads as a generated
 Rust constant, by which the runner plans a population and reduces it."""
 

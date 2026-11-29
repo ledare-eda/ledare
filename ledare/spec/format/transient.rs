@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A source's waveform in a transient analysis, `transient = pulse(...)` or
 //! `transient = pwl([...])` (format.proto's `Source`): the words and
 //! keywords that the reader takes and the printer writes, and the

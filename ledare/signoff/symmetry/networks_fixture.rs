@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! sky130A miller_ota's vss network and a call of mirror.py's `_resistances`
 //! on it, its condition about 7.88e7, with SciPy's figures by their bits
 //! (written by scratch/fixture_16h2.py from the block's readings).

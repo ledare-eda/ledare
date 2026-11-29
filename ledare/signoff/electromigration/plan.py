@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The planner of the electromigration check's pool, a program of its own
 apart from the check's report (main.py), which ledare/spec/simulation.bzl's
 `electromigration_simulations` runs at each stage of a block's pool

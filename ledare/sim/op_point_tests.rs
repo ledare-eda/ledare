@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the operating point's readers, on a session's real outputs, the
 //! OTA's noise fixture before layout (testdata/ota_noise_0_*), and on
 //! hand-made ones.

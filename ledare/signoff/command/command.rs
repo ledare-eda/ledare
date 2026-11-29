@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off programs' command lines, the crate `signoff_command`, on
 //! `lexopt` (proposals/done/layout_in_rust.md, steps 19d-1 and 19e): a program's
 //! subcommand, where it has any, then its options, each exactly

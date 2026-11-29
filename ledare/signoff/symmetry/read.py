@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The program of a block's symmetry readings action,
 `:<block>_<pdk>_symmetry_readings` (ledare/ledare.bzl), which writes what
 the symmetry check's report reads (symmetry_readings.proto's

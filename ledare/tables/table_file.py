@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Where a table's writer puts its table: printed, or written to a path.
 
 A writer, as a block's sign-off table's (`name_signoff_table`), prints its

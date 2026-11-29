@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The buffer's sweep, as `bazel run //blocks/buffer:buffer_sweep` runs
 it, from the file of arguments that the buffer's target writes: a variant
 that widens the second stage past `inverter_x3` places a cell that no

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: procedural schematics in Starlark
 
 Status: built, steps 1 to 7: the host, the finish, the build, the five blocks

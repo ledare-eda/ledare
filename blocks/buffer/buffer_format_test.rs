@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The buffer's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against buffer.proto's messages, the condition's, the schemas of
@@ -206,7 +209,7 @@ fn the_transfer_curve_sweeps_a_source() {
     assert_eq!(
         bench_with("source = \"VIN\",", "source = \"in\","),
         [
-            "buffer.bench:136:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "buffer.bench:139:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
         ]
     );
 }

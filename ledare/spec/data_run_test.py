@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of a spec of data's tests run in process (data_run.py), on the
 signoff tests' loaded inverter (ledare/signoff/testing.py) and its bench and
 spec as data (ledare/tests/data_spec_test): its types made of their modules

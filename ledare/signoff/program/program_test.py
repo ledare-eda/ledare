@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds the sign-off program in Rust (program.rs, main.rs), run as the action
 runs it, a process on files, to what main.py, which step 15g6b of
 proposals/done/layout_in_rust.md deleted, gave of the same files and runfiles,

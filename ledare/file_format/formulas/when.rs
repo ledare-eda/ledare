@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An entry's condition, `when = cond`: a conjunction of switches, formulas
 //! of type `Bool` bound at the top of a file, each maybe under `not`
 //! (stick_format.md, "Entries and conditions"); and each switch's value in a

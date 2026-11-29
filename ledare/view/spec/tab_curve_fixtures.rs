@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes rendered spec-view HTML fixtures for `tab_curve_test.mjs` through the
 //! real `bench_view` pipeline (`fill::view`, `figures::json`,
 //! `results_html::json`, `html::render`) so the JavaScript tests exercise data

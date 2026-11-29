@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The arrays' rule in the one solve (decisions/routing.md, "Where
 //! the lowering's cuts, with those drawn before the routing, make a cluster
 //! ..."): the pairs of vias that it holds apart, selected in the decide

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """AmplifierOffset: the input-referred offset of an amplifier in a fixture
 whose feedback holds one of its inputs, from an operating point alone.
 

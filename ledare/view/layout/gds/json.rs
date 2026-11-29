@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The page's data as the script reads it: compact JSON serialized through
 //! `serde` and [`view_common::json::to_script_json`]. Arrays, not objects,
 //! keep it compact, as the page's size is near its GDS's

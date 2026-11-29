@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec check's plan: every call on its types' programs that plans its
 //! tests' simulations (decisions/specs.md, "The runner plans a spec check
 //! as calls on its types' programs, ..."). Each test that the check runs,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's proofs: the graph's checks against its request
 //! (`checked`), which the reading reads, each refusal in its own words and
 //! the first that it meets; whether the relations prove two shapes apart

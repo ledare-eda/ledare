@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests for reading parameter files, and for merging over them the values
 that BUILD states inline or that a sweep's variant sets."""
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of reading, printing, evaluating and resolving, on
 //! stick_test.proto's parameters, of what `resolve` judges of the symmetry
 //! statements, and of the facts of the matched groups. Each rule of

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A drawer's rows step held to the build's (diagram_drawer.py's `placed_rows`, the
 rows' extension, against place_rows, the program of the build's rows step):
 within `held`, each rows step that a drawer runs in its process is run

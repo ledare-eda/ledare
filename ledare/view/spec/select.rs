@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the view opens with: a selector, `--focus` or the page's URL hash,
 //! names one thing of the one view.
 //!

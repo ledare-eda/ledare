@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A diode of a class that neither PDK has, its call after a character that isn't ASCII on its line."""
 
 ports([inout("a"), inout("c")])

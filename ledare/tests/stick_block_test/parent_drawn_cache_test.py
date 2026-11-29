@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parent drawn from its diagram in the test's process, as a sweep draws
 it (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), its child's cells
 drawn first (ledare.layout.child_cells.drawn): a cell drawn is drawn once

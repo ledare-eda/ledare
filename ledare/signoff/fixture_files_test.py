@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests what the fixtures' files refuse (fixture_files.py): a circuit's
 report of a case that gives bins of its own, which the program's report of
 the circuit alone wouldn't hold (!1303's review), and a file that names no

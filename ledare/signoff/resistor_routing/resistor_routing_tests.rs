@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing over resistors' shares, words and ranking on strips and
 //! conductors made up for them, its arithmetic at the edges of 64 and 128
 //! bits, and the work that many strips and conductors cost.

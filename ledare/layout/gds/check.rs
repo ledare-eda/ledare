@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What in a GDS file the tools that read one would refuse, which
 //! `gds_check` prints. Reading refuses what breaks the format's grammar
 //! (`records`): a record of a type that the format hasn't, of another data

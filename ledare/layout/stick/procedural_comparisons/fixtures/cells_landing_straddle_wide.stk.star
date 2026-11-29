@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's cells_landing_straddle_wide.stk, as a script states it.
 
 A wire of vss on m2 that continues X4's rail pin rightward from its right

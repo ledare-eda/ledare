@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A figure's zoom as arithmetic: windows of a domain, zoomed about a point,
 // to a rectangle, within their limits, and as a scroller's position.
 // Of range.mjs, in Node.

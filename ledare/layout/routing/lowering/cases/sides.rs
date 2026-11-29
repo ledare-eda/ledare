@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of sides_test.py's `LoweredSideTest`, which it wrote by
 //! hand, rows included, and lowered through lowered.py: two vias, vp and
 //! vq, up from m1 pin windows p and q of net x, joined by an m2 wire, on a

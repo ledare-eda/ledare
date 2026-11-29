@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the crate's tests share: the parameters of fixtures/*.txtpb, and a
 //! run of a script with a word of the tests' own, `note`, which records the
 //! repr of each value that it is given in the host's state, and with one

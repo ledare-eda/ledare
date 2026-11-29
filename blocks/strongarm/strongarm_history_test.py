@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Measured SKY130 fs/27 C history regression for both StrongARM layouts.
 
 At nominal VDD and CM=0.8 VDD, run [+10, x, x, -10, x, x] mV continuously,

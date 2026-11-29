@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `finish`'s order: each check where its facts hold, read in turn when it
 //! is reached; the problems kept in their order; connectivity only where
 //! none was found before it; the refusal in `finish`'s words; the records

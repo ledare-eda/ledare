@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The flatten of a stick diagram's subcells into the cell that places them,
 `Layout.finish`'s last step (stick_format.md, "Subcells";
 decisions/layout_library.md, "A layout flattens each subcell of its stick

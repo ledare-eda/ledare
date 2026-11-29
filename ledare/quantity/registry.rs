@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The registry of units, registry.txtpb, compiled in as registry.binpb
 //! (proposals/done/units.md, "The registry"), read and checked when it is first
 //! used: block code reads no file. A registry that fails its checks panics

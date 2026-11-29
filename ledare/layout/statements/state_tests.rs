@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `Layout.state`'s check of statements against the layout, as layout.py's
 //! `_state_problem` gave it: each of its refusals in its words, in its
 //! order, of a differential pair on sky130A whose rows are placed or not,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reading: a stick diagram's text to its [`Document`], or its diagnostics
 //! (stick_format.md, "Reading refuses"). Ruff's syntax tree stays in this
 //! module, and in the crate `formulas`, which reads each formula of it

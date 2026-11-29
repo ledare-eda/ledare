@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec's hooks as data declares them (`dc_states` and `activities` of
 //! the format's spec): each a fixture of the bench, used with its own
 //! parameters' values, whose testbench is built at a condition as a

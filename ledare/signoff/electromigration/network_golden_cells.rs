@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A few cells whose networks are pinned to their bits, and each error's
 //! words (network_goldens.rs, which record_network_goldens.rs records): the
 //! cells of network_golden_test.py, which pinned network.py's before the

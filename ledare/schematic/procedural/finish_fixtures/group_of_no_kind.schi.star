@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A group of a property that the finish doesn't know, as the host never writes."""
 
 ports([inout("a"), inout("b")])

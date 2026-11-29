@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The lowering's directories and their order (proposals/done/layout_in_rust.md,
 step 9, and "The directory structure", "The lowering's directories").
 

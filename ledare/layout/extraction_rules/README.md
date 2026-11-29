@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: GPL-3.0-only
+-->
+
 # Extraction test data
 
 These files are test data for

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Entry point for Ledare's sign-off view (ledare/view/signoff), bundled by
 // esbuild into one inline zero-global browser IIFE.
 //

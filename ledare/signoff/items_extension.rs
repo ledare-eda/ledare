@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.signoff._items`: how an item names a device, of the crate
 //! `signoff_items`, which items.py gives, an extension of its own, so that
 //! the programs of the checks that read the pool, which carry neither the

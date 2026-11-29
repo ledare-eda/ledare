@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell that draws the pair M1 and M2 about its axis, `"M1 | M2"`, turned a quarter: the turn
     would lay its axis across the row's, so it is refused for good, where a subcell that draws no

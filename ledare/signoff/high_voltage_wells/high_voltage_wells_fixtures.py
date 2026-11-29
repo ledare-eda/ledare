@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The high-voltage wells' fixtures (fixture_files.py,
 proposals/done/layout_in_rust.md, step 16j): cells that Ledare draws, and the
 readings of the check's program (high_voltage_wells_report.rs), which reads

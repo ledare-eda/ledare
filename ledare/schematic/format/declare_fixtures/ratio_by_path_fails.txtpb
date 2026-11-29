@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/schematic/format/format_test.proto
 # proto-message: ledare.schematic_format_test.FormatTestParameters
 # A ratio whose denominator is unset, and one whose denominator is

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Intent-selected net comparisons in an explicitly chosen physical frame.
 
 Compare exact rectangle unions, not summed shape areas. Nearby metal is clipped

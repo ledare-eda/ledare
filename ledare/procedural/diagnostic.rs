@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An error of a script, at its place, as a host reports it.
 
 use std::ops::Range;

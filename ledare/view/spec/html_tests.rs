@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fragment and the page: a shadow host, its style, its height, Alpine.
 
 use crate::html;

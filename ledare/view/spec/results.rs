@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A spec check's results as the view shows them (bench_view.proto,
 //! `Results`): its reports' shards merged as the check's test merges them
 //! (the reading crate's `merges`), each expectation's measurements laid out

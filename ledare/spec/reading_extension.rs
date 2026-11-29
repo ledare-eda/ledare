@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec._reading`: the expectation core's part of reading spec
 //! checks' reports, of the crate `reading` (proposals/done/measurements.md, step
 //! 3), an extension of its own, which reading.py imports, so that the

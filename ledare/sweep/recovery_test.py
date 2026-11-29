@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A dead worker breaks the pool before the parent finishes submitting."""
 
 from __future__ import annotations

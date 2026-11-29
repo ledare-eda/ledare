@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the
 preamplifier (blocks/preamp), which draws from its own diagram, preamp.stk:
 the counterparts on Stick of what its picture's test held
@@ -228,9 +231,9 @@ class PreampGapsTest(unittest.TestCase):
                 self.assertIn("native.vss.rail", named)
                 for name in sorted(named):
                     self.assertIn(f"{name} (preamp.stk:", said)
-                self.assertIn("native.vss.rail (preamp.stk:83:17)", said)
+                self.assertIn("native.vss.rail (preamp.stk:86:17)", said)
                 self.assertIn(
-                    "preamp.stk:83:17: native.vss.rail: the rail of `vss`, as the rows "
+                    "preamp.stk:86:17: native.vss.rail: the rail of `vss`, as the rows "
                     "place it\n",
                     said,
                 )

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Blocks from extracted layouts, for post-layout simulation.
 
 An extracted netlist is a SPICE subcircuit named after the schematic's module,

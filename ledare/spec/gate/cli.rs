@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Command-line interface for `pool_gate`:
 //!
 //!     pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]

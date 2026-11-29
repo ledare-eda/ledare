@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Entry point for Ledare's top-level tab view (ledare/view/tabs), bundled by
 // esbuild into one inline zero-global browser IIFE.
 //

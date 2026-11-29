@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The host's words, as `#[starlark_module]` functions
 //! (proposals/done/procedural_schematics.md, "The words"). A word takes what it
 //! takes by position by position alone and the rest by keyword alone, as its

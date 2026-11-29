@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's arithmetic and words as matching_measures.py computed and wrote
 //! its figures, for the crate's rules: its ints and floats compared exactly
 //! (`Num`), its `sum` of floats, a float squared by the C library, a value

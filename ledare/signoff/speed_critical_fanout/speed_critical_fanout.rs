@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The speed-critical fanout check of a block's circuit: the devices whose
 //! gates each net that the block states speed-critical drives, against a
 //! figure, in the sign-off report's findings (docs/proposals/done/pdk_rules.md,

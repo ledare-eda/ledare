@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell states the same metal of the pair M1 and M2, which a subcell that it calls draws:
     `amp` names M1 and M2, which `pair` draws, so the block's own layout is the one to state it.

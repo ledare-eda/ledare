@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The golden test of a check's fixtures' reports (report_golden.proto): of
 the sign-off reports, the part of each report that the sign-off program
 wrote of a fixture, a build's output (fixture_files.py), that the

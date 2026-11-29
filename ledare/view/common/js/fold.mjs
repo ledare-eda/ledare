@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Shared height-slide and `<details>` fold animations for Ledare views
 // (`ledare/view/spec`, `ledare/view/signoff`).
 //

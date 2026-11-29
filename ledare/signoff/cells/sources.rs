@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The source's distance to its taps (the source taps' Python's `sources`,
 //! `findings` and `held`) read of the cells' tree (proposals/done/layout_in_rust.md,
 //! step 15g5b): each of the top's own fingers whose source is off its body,

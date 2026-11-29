@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rules of a block's or a variant's sign-off table, which
 `_signoff_table` in ledare/ledare.bzl makes of every table: its binary,
 `name_signoff_table` (`signoff_table_binary`), a script that runs the

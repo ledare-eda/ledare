@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What a record of a metric's work holds of its calls (`spend`), and
 //! which limit is the budget (`Limited::out_of_budget`).
 

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: the lowering in Rust
 
 Status: done. The layouts' and every other caller's lowerings run the Rust

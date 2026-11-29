@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A column that continues a cell's rail pin that stands upright, as a run
 //! continues one that lies across ([`super::run`]; decisions/routing.md, "A
 //! wire or a strap on a cell's rail pin's own layer continues the rail from

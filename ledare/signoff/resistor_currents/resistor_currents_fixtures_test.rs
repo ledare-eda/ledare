@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The resistor currents' programs on their fixtures
 //! (resistor_currents_fixtures.py), each report as the program of its
 //! hazard wrote it, run as its action runs it, held to what

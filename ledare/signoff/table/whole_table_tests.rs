@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The whole table's lines of a process, every family's at once, as
 //! table_test.py's cases that read several families' lines held them
 //! through table.py's `lines`: here through `slots`, on table_test.py's toy

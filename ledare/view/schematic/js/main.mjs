@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Entry point for the interactive schematic view (ledare/view/schematic),
 // bundled by esbuild into one inline zero-global browser IIFE.
 //

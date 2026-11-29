@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `cell_flat`: placements against the Python's level by
 // level moves, each `Transform::checked_rect`, which `Shape.transformed`
 // called; the walks' orders and paths; and how much each reads.

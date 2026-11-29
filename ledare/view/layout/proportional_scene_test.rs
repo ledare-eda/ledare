@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integration test for Proportional scene synthesis: exact placed poly,
 //! diffusion runs, and multi-cut vias.
 

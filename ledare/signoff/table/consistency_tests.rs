@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The consistency test's guard against a table that holds nothing to
 //! judge (`populated`).
 

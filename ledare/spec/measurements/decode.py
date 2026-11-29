@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Standalone Python interface to the runner's Rust raw-plot decoder,
 fixture-view builder and probe walk (`ledare/spec/runner/results.rs` and
 `lookup.rs`), used by `data_run.answered_alone`, `measured.py`, and tests

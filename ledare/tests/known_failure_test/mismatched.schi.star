@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block whose layout is known to fall short of its matched group's level,
 for testing `known_violations` in `ledare_block` for the matching and
 symmetry tests: two transistors that must match precisely, drawn side by

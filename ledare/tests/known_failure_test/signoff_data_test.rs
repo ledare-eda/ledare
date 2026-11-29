@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Verifies the `LedareSignoffData` build action (`name_<pdk>_signoff_data`)
 //! on Ledare's own fixtures (`unfinished` on two PDKs, and `mismatched` on
 //! `gf180mcuD`):

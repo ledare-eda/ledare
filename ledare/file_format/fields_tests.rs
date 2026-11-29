@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of `fields` on file_format_test.proto's messages: each kind of field,
 //! the defaults as written, and the fields that are required by their own
 //! features, by their file's or their messages', and by proto2's label.

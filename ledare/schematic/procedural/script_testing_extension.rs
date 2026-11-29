@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.schematic.procedural._script_testing`: in-process evaluation of a
 //! `.schi.star` schematic script through `procedural_schematic` and
 //! `procedural_finish`, for test fixtures and unit tests alone.

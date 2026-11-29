@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The README's Area and power rows name the blocks of the area table's
 goldens, in their order, and the areas render from the committed goldens.
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The discovered bucket methods partition individual choices, not just tests.
 
 Run the actual case classes and their bucket bodies with synthetic chosen()

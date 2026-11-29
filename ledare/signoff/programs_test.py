@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests programs.py: what a program writes that it failed with, raised again
 of its class and with its words, a builtin's, a module's and a KeyError of
 its key, and a ProgramError of a class that Python doesn't find; and a

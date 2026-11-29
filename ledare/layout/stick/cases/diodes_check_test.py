@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The diodes' cases on Stick (fixture_goldens.py, diodes.py), rows of a
 diode among native rows, on a PDK: each read and drawn from its diagram,
 passing DRC and LVS; its extraction with parasitics naming its nets as the

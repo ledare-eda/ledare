@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The SPICE text of a module of external SPICE in Rust, as
 //! ledare/circuit/external_spice.py reads and writes it
 //! (proposals/done/layout_in_rust.md, step 11b): its strict grammar of what

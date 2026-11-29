@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     M1 of the cut block alone, as a subcell's own drawing draws it: its drain on mid, a net inside
     the block, which crosses the subcell's cut and which it pins for its placer to join

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A gate that only a capacitor reaches, which floats."""
 
 ports([inp("in"), out("out"), supply("vdd"), ground("vss")])

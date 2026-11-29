@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The top-level tab view, the crate `tab_view`: composes multiple Ledare
 //! viewer HTML fragments under a page-level document tab bar that sits visually
 //! one level above the segmented controls and pill tabs inside individual

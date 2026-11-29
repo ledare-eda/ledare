@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The inspection (ledare/layout/routing/inspection.py) of what the drawing
 program drew of the assisted pair, assisted_pair.stk, on each process: the
 lowering's Drawn and the rows that it drew on, as its layout action wrote

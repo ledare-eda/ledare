@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's results as values: a decision (`Decision`) and what it
 //! carries, the arrays' rule's selection (`Clusters`, `Before`), a choice
 //! of vias' cuts (`CutChoice`), the shapes that cross a matched band

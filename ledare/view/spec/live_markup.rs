@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes the view's component markup (`bench_view::live::live`) to
 //! `--output=`, and its shadow root's style (`bench_view::html::shadow_style`)
 //! to `--style=`, which the script's tests put in the views that they write

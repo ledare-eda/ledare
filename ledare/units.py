@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Conversions between the exact sizes of units.proto, `Length` and
 `Ratio`, and plain numbers."""
 

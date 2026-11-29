@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hazards of a PDK's catalogue (`Signoff` in ledare/pdk/signoff.proto)
 //! judged, as catalogue.py judged them (proposals/done/layout_in_rust.md, step
 //! 16i): the hazards that the catalogue answers by a deck (`decked`), the

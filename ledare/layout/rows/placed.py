@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Plain values of native rows that the rows' placement (native.py) and the
 routing lowering both read, apart from the placement: the gaps between rows
 and between frames as a layout states them (`AtLeast`, `at_least`, `auto`,

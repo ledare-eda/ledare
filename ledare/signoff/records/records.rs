@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the sign-off report records of a layout's cells, read of the cells'
 //! message as a tree (`cell_tree::Tree`), with no Python
 //! (proposals/done/layout_in_rust.md, step 15g1): the statements of the rows'

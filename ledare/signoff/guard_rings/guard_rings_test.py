@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off test's verdict (the answers program's
 `signoff`) on the guard rings' findings: the report that the sign-off
 program wrote of rings whose n-ring leaves room within it for another row of

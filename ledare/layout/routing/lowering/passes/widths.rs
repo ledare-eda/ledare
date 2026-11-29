@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A technique, the widths (decisions/routing.md, "A width is a
 //! statement on nets, `width(nets, nm)`, ..."): the segments that a width
 //! sizes, its refusals in the lowering's own words, the width that sizes a

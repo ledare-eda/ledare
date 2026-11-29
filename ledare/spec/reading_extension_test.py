@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The expectation core's part of reading spec checks' reports, in Rust,
 ledare.spec._reading (reading_extension.rs), imported as reading.py
 imports it: reports cross as `ledare.SpecReport`'s bytes both ways, a

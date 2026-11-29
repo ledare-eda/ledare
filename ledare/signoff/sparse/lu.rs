@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the crate gives faer's LU: both triangles of the matrix, the
 //! column order from the SuperLU port, and arrays reserved fallibly, so that a matrix too
 //! large for memory is an error, not an abort.

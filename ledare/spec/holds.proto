@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What a limit of a block's spec holds beside its use's requirement: a
 // guideline of the PDK's that only such a limit can hold, as what it is
 // for is what the block's use requires. A spec states it with the limit

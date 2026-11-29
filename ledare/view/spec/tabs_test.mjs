@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The tab row: one place for every tab of every line.
 // Of js/tabs.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

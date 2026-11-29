@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of rail_continues_test.py: a rail's landings as the
 //! lowering takes them from a graph written by hand, on a tail's row above
 //! its tap, placed from declarations: a pad that the rail holds, and a

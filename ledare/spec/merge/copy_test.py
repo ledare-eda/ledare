@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That a planning round's tool (preparation_plan) writes, where every
 invocation of the previous stage's plan is complete, the bytes that the
 planner writes for it (`preparation.plan_stage`, whose plan the planners

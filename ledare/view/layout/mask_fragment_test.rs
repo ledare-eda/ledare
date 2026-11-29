@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integration tests for Declarative Shadow DOM fragments, standalone pages,
 //! default IDs, Mask-only bare GDS mode, and hierarchical cell metadata.
 

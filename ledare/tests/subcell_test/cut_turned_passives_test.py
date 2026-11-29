@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What LVS and the extraction make of `cut_turned_passives`' passives, whose
 subcells turn them, on its outputs as its actions wrote them, on both PDKs.
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The buffer's stages join at its middle node, where the diagram's `mid`
 wire lands on the first's output pin and the second's input pin, which spans
 its column, over the range of second stages that decisions/blocks.md

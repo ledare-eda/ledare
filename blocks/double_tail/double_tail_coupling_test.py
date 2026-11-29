@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Focused extracted-coupling regression for the SKY130 comparator: the
 spec of data's coupling test, run in process (ledare/spec/data_run.py) on
 the block extracted from the layout that the build drew, as its check runs

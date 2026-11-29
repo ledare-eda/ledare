@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Splits a compiled `ledare.Estimates` binary proto into one deterministic
 //! `ledare.PdkEstimate` binary proto per estimate, keyed by `PdkEstimate.name`,
 //! and writes an empty marker file (`<checked>`) when all keys match.

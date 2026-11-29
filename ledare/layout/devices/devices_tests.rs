@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the devices' Python tests, which test the drawing through
 //! primitives.py, mos.py and passives.py, can't reach: Python's arithmetic
 //! and words, the drawing's private steps (`matched_dimensions`), and the

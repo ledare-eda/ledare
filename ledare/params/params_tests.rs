@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests and byte-for-byte deterministic serialization parity tests
 //! against `//tools/proto:binary_proto`.
 

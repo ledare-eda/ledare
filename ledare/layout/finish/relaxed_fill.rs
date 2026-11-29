@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's pads at cuts, but for their rounds (relaxed_rules.py's `end_pads`,
 //! Python still): the landings that the end-pad guideline and the relaxed
 //! enclosures read at a cut (`end_pad_candidates`, `enclosure_candidates`),

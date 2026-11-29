@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Checks each of Ledare's check fixtures (check_fixtures/*.stk) in its
 //! variant on gf180mcuD and on sky130A, and compares what comes of it with
 //! check_fixtures_golden.txt. A fixture's variant is its parameters,

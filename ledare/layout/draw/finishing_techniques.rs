@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `finish`'s checks of the techniques, the abutment, the intervening rows
 //! and the subcells' partial statements, each `_Finishing`'s step: the
 //! crates' views (`techniques`, `margins`, `intervening_rows`) built of the

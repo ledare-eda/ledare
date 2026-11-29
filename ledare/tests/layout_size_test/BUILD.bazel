@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")

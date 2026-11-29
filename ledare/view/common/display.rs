@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Figures as the page writes them, for a reader rather than a parser: µ for
 //! the micro prefix, ² and ³ for powers, ° for degrees ("80.63°", "125 °C"),
 //! and a true minus sign (−) in numbers. The summary and the view's content

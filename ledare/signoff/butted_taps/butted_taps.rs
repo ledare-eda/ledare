@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The butted taps' check of a finished cell: each of the block's devices
 //! at an outer end of a row of its fingers whose source is on its body's
 //! net, against a tap butted there, in the sign-off report's findings. The

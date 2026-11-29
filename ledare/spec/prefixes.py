@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SI prefixes of the units of spec measurements, as reports print them: of
 a quantity, the library's choice (`quantity_text`); a functional check's
 number, of no unit, as recorded (`joined`)."""

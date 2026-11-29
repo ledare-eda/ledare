@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Primitives drawn from a PDK's rules: arrays of contacts and vias, the
 //! metal around them, and stacks of vias from one conductor up to another,
 //! of primitives.py, which calls them. Each function returns shapes; it

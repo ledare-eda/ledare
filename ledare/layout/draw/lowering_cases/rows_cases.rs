@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing's cases that placed rows from declarations and lowered a
 //! graph on them through lowered.py, built in Rust (proposals/done/
 //! layout_in_rust.md, step 17): each case's requests, in the order that its

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's image_gaps.stk, as a script states it.
 
 MA's and MB's rows mirrored about the ground rail; the columns of vss and

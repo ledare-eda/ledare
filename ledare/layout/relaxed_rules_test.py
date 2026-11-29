@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests G13's finishing of a cell's metal (relaxed_rules.py) on
 gf180mcuD's rules, whose m3 is 280 nm wide and apart, 310 nm wide and
 apart where G13 relaxes it: lines widened where room allows, mirrored and

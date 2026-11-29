@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     Straps' widths refused: 0 nm, under m2's least, off twice the grid, unlike the `width` statement
     that sizes its net on m2, and on a diode.

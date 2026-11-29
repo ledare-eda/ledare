@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """frames.stk.star's frames, each declared by a function of the script's,
 and the PMOS's row ordered left of the NMOS's, which the frames' order
 contradicts: a conflict whose records carry the right frame's offset,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The devices' drawing from a PDK's rules: the primitives (arrays of cuts,
 //! the metal around them and stacks of vias, `primitives`), rows of
 //! transistors and of taps (`mos`), and resistors, capacitors and diodes

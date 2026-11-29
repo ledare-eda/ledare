@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a test's code prints in fresh processes, each with its own seed of
 Python's hashes (`PYTHONHASHSEED`) and protobuf's own of its maps, which
 each process draws, so that a test holds that an encoding of values read

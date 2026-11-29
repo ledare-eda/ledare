@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters that the crate's tests type and evaluate formulas by: a
 // field of each kind that a formula reads, or can't.
 

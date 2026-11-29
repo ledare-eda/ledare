@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Shared HTML helpers for Ledare's layout/GDS viewer: GDS default ids and
 //! re-exports of [`view_common::html`].
 

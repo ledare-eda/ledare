@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The reports that the checks' fixtures must give, a golden file of a
 // check's package (report_goldens.py): each report that a check's program
 // wrote of a fixture, by the fixture's name, as its tests read them before

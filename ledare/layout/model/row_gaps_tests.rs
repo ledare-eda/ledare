@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `adjacent`'s answers where its rows hold what no placement gives, which
 //! the Python tests, through placed.py, don't reach.
 

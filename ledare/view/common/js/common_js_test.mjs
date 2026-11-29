@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure unit tests for ledare/view/common/js helpers (no jsdom needed).
 
 import assert from "node:assert/strict";

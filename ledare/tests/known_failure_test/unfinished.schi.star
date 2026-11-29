@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block that is unfinished on one PDK, for testing what marks a block
 unfinished in `ledare_block`: one transistor, a least gate, whose source
 and body join its substrate tap, whose drain is a port of its own, and

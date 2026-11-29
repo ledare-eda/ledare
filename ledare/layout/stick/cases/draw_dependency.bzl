@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The guard of stick/cases' exception to the layering: its tests run the
 drawing program as a process, a test-only data dependency
 (`//ledare/layout/draw:draw_for_tests`), and nothing of the package depends

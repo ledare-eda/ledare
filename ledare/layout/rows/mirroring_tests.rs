@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The devices' and the nets' mirror images (`images`, `mirror_map`), of
 //! rows declared in code and of the tests' pictures (rows/testing.py's,
 //! which the fixtures copy).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests' program of a layout's checks (reading.rs): its arguments, its
 //! status, and what it writes.
 

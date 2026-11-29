@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Statement, connectivity and picture validation for schematics
 //! (proposals/done/schematic_geometry.md, "The checks").
 

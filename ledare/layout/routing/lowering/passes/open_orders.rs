@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An open choice, the orders that a picture leaves open: the orders that
 //! the layout states (`stated_orders`), which the passes' preamble reads,
 //! and those of them that a pass holds at their stated side

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A call of a function of the script's own that a host makes itself, with
 //! arguments that the script gave it: the function's parameters, as its
 //! `def` states them ([`Parameter`]); the arguments, plain values, which a

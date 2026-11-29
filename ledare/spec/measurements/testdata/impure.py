@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A measurement type whose helper, in its `deps`, reads the environment:
 the fixture of purity_sources_test.py, whose purity test fails."""
 

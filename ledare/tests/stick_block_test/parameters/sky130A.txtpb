@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/tests/stick_block_test/drawn.proto
 # proto-message: ledare.tests.stick_block_test.DrawnParameters
 

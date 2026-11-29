@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The strips: each line's description for the shared widget
 // (ledare/view/common/strip), its forbidden side's band, what redraws
 // them, and a dot's click.

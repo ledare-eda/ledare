@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Buck stage
 
 The power stage of a buck converter: a PMOS from `vdd` and an NMOS to `vss` that

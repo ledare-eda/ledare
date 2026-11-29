@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The table's lines on a process, in table.py's order (`lines`): DRC, LVS,
 //! matching and its guidance, symmetry, the drops and the gaps held equal,
 //! of a block with a layout, or a line that it has none; each hazard of the

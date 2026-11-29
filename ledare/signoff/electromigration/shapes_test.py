@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests shapes.py: a cell that places others, flat, and the cells that it
 places; a cell's diffusion, tap and poly regions; and its capacitors'
 plates."""

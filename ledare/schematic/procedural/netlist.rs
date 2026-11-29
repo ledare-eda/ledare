@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the finish replays of schematic.py's `Netlist`: a module under
 //! construction, its parts placed on named nets, with `place`'s checks;
 //! its intents added; and `build`, which holds the nets to `_check_nets`'

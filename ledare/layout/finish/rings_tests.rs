@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guard rings' answers, each the old techniques.py's on the same
 //! shapes before its port (scratch's generator ran it on these seeded
 //! rings), and their corners: a column left out by its layer and

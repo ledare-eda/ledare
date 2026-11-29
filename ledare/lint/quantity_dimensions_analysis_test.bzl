@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Analysis tests of what the `quantity_dimensions` aspect reaches
 (quantity_dimensions.bzl): the proto_libraries whose descriptor sets its
 actions read, by the files that they write,

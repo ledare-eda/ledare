@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """cut_paired's circuit without `parasitic_symmetry()`, drawn from
 cut_paired_nested.stk, its subcells one level deeper and mirrored by their
 placer, one of them of a box asymmetric about its axis, which would make its

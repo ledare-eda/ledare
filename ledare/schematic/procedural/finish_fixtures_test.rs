@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Finishes each of the finish's fixtures (finish_fixtures/) on each PDK
 //! given, and compares what comes of it with finish_golden.txt: the top
 //! module's name, which ends in its content's hash, the images of its

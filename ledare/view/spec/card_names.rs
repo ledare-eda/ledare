@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes the card by which the spec view names each device of a circuit
 //! (fill.rs, `card`): a line `<module> <device> <card>` of each device of
 //! each module of `--circuit`, a binary `ledare.Package`, on `--pdk`, a

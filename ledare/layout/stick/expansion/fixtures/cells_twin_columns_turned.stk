@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_twin_columns.stk with X7 turned by 270 degrees: `l` and `r` then share an interval across
     x, one above the other, and take no order, as their straps have room in y.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `stick_check` on three of the check fixtures, as a block's diagram
 //! in its variants on gf180mcuD and sky130A: two that pass, which exit 0 and
 //! print what their symmetry statements list, the points that none gives an
@@ -92,10 +95,10 @@ fn main() {
     assert_eq!(listed.status.code(), Some(0), "{out}");
     assert!(out.contains(heading), "{out}");
     for said in [
-        "listed_kinds.stk:12:52: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
-         statement: the statement at line 22 pairs it with free ends alone",
-        "listed_kinds.stk:12:72: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
-         statement: the statement at line 22 pairs it with free ends alone",
+        "listed_kinds.stk:15:52: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
+         statement: the statement at line 25 pairs it with free ends alone",
+        "listed_kinds.stk:15:72: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
+         statement: the statement at line 25 pairs it with free ends alone",
     ] {
         assert_eq!(out.matches(said).count(), 1, "{said}\n{out}");
     }
@@ -107,7 +110,7 @@ fn main() {
     let fails = run(&runfiles, "order", true);
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
-    let diagnostic = "order.stk:23:70: `end()` is a wire's first join or its last \
+    let diagnostic = "order.stk:26:70: `end()` is a wire's first join or its last \
                       (in fixture on gf180mcuD, fixture on sky130A)";
     assert_eq!(out.matches(diagnostic).count(), 1, "{out}");
     assert!(out.ends_with("order.stk: 0 of 2 variants pass\n"), "{out}");

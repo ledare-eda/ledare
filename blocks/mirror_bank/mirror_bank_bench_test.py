@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The bench's output step simulated through OutputStep on both PDKs: its
 instance as its spec's test calls it, at the nominal corner and temperature,
 each step direction, run alone by its type (`data_run.call` and

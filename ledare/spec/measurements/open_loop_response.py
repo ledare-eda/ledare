@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """OpenLoopResponse: an amplifier's open-loop gain from an AC analysis, its
 DC gain, its unity-gain frequency and its phase margin.
 

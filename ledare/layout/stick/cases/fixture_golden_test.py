@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Golden runner for one family of Ledare's cases on Stick, each case's
 finished drawing on each of its PDKs (fixture_goldens.py), handed to
 golden/block_golden.rs, which compares them with the golden file or writes

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checker: a bench and a spec checked against the schemas of their
 //! block, its condition and its measurement types, before anything runs
 //! (proposals/done/measurements.md, "Typed throughout"). It checks:

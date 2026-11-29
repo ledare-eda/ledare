@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Maps Rust `std::io::Error` values to Python's PEP 3151 `OSError` subclass
 //! names and Rust's native `<path>: <error>` / `<error>` wording so Ledare's
 //! Rust programs report consistent `<Class>: <words>` diagnostics across the

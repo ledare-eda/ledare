@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The `Schema`: what a block's formulas read, `p()`'s fields and `pdk()`'s
 //! values, from its parameters' descriptor and its PDKs.
 

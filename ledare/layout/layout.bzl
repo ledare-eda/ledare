@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block's layout on a process, and what checks it: rules that read the
 block's LedareBlockInfo.
 

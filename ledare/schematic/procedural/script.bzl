@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The build of a block whose schematic is a file: a script,
 `<block>.schi.star`, or a drawn schematic, `<block>.schi`.
 

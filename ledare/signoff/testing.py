@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block of Ledare's own for the tests of the checks that read the
 electromigration check's pool beside the voltage check: an inverter with a
 poly resistor for its load (`loaded`), and its spec, which declares one DC

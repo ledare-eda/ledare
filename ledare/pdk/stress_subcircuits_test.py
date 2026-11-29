@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests Ledare's estimate of each finger's stress as its copies of a PDK's
 models hold it (stress_models.py), on each PDK whose descriptor names the
 subcircuits that it is written into (`Simulation.stress_subcircuits`):

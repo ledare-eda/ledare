@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests `Layout.abut` and `Layout.pins_at` through `rows_placing::placement`,
 //! `draw_rows::placed`, `draw_lowering::lowered`, `draw_lowering::applied::applied`,
 //! and `draw_finishing::checked` on the kept graphs in `ledare/layout/testdata/`

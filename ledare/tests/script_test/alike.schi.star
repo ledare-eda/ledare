@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A fixture of Ledare's, which alike.py states with a Python `Netlist` too: a
 differential pair with its loads, its tail and an equalizer, a chain of
 resistors that biases the tail, binary-weighted capacitors, a diode and a

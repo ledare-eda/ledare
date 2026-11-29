@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the passives' cases on Stick draw (resistors_*.stk,
 capacitors_*.stk), as the pictures' terminals_test.py and
 capacitor_terminals_test.py hold their pictures (stick_blocks.md, 7e5):

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """How sign-off's checks hand their messages to their crates, which read
 them as their bytes (proposals/done/layout_in_rust.md, step 15a): a message of
 the kind that the check reads, serialized; of anything else, the error that

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The landings' schematics: columns that land on a tap row's rail where
 the row's contacts are strapped to it, or on a collector's track between
 its contacts (landings_*.stk), moved from the pictures' landing_cases.py by

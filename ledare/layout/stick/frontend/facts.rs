@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `Facts`: what the checks read of a block in a variant
 //! (proposals/done/stick.md, "The functions"), from its circuit, which the
 //! build writes from its schematic alone

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A test that a script's generated module builds the circuit that its
 build actions wrote: on each process, the package that the module's
 generator builds from the block's parameters library, byte for byte the

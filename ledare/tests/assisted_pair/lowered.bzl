@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a block's layout action drew of its routing, for the tests that
 read it: the lowering's Drawn message and the rows that it drew on, the
 drawing program's `--drawn` and `--lowered-rows`, which `block_layout`

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """A resistive voltage divider: two chains of identical unit resistors of
 poly_high in series, `top_units` from vin to out and `bottom_units` from out
 to vss, so that the ratio, bottom / (top + bottom), depends on neither the

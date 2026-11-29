@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the passes' program entries and returned boundary data.
 //! Small requests explain geometry, refusal precedence and room behavior
 //! beside their assertions; the trace is not an oracle for the reasoned

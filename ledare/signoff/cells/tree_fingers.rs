@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A layout's MOSFET fingers, as fingers.py's `fingers` gives them, of the
 //! cells' message read as a tree (`cell_tree::Tree`): the shapes that the
 //! crate `fingers` recognises them by, read of the cell flat as `Cell.flat`

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where cuts fit within the shapes that a cut lands on: cases on
 //! GF180MCU's via1, 0.26 um, 0.26 um apart, enclosed by m1 by 0 on its
 //! sides and 0.06 at its ends, and by m2 by 0.01 and 0.06, the random ones

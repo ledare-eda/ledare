@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Generates per-PDK parameter `.txtpb` files from compiled PDK descriptors.
 
 Test fixtures written as `.schi.star` cannot read a PDK directly

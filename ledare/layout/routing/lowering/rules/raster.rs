@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The arrays' rule's raster (decisions/routing.md, "Where the
 //! lowering's cuts, with those drawn before the routing, make a cluster
 //! ..."): cuts closed as the PDK's decks close them, grown, merged and

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What LVS and the extraction make of a MIM capacitor in a child turned a
 quarter, on `capped`'s outputs as its actions wrote them, on both PDKs.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The programs' command line, the limits of the pool's answers and what a
 //! check's error says of a declined column, as pool.py and limits.py said
 //! them.

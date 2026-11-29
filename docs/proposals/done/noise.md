@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: small-signal noise, measured and held by a spec
 
 Status: built, steps 1 to 3: step 1, the `Noise` analysis and protocol support

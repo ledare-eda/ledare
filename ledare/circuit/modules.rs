@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A package's modules by name, as the Python's `{m.name: m for m in
 //! package.modules}` holds them, which every function of the library that
 //! takes Python's `modules` takes, and a module's netlist as the Python

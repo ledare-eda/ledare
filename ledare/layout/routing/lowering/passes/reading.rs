@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What one lowering reads of its graph on its request (`Read`): the graph
 //! checked against the request (proofs' `checked`) and widened (the crate
 //! `widths`), what follows from the graph (graph_rows' runs, tracks and

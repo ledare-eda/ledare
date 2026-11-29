@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of completion_test.py's cases on segment_cases.py's
 //! dogleg: a segment or an object named as the shapes that no object holds,
 //! refused; and an object of no layer, or of m4 alone, at R1's box, which

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the edges where a schematic says that a parent joins its ports: that
 the pins of layouts drawn from procedural scripts through `script_layout`,
 `draw` and `finish_placed` reach them, and that `finish` checks them on every

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guard rings' rules read of gf180mcuD's descriptor: how many contacts
 //! fit in a region, as `primitives::cuts` counts them, and a region whose
 //! arithmetic would pass 64 bits refused as an overflow (!1269's review).

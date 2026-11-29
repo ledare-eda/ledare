@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a spec check's report holds beside its measurements and errors: the
 summary of each expectation, and the names of the errors that are the
 check's own rather than a spec method's; and a report's text, as the

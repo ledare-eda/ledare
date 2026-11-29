@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' checks on 24 seeded scenarios of rows of transistors and taps
 //! (scratch's techniques_diff.py, which held the Python and the Rust to
 //! each other on 20,000), each answer the old Python's on the same rows,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of the descriptor sets written from Python's descriptors."""
 
 from __future__ import annotations

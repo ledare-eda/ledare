@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the reports that report_files_test.py wrote, built field by field
 as it built them, each one's bytes by protobuf's own serializer and its text
 by protobuf's `text_format`, run by CPython, as a `ReportTextCases` protobuf

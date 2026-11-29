@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: the lowering decides once, by an objective that trades within bounds
 
 Status: decided by the user on 2026-11-20 and, for questions 4 and 5, on

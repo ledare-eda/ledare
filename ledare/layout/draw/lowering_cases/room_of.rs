@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of room_of_test.py's cases: the room of a failed
 //! lowering, a request of its own, as the drawing asks it (draw_lowering's
 //! `room_request_of`), on M1's row above M2's and vss's tap, whose gaps

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Numbers and units as the page writes them, the twin of the Rust
 // `display` (display.rs): significant digits, SI prefixes, a unit's words.
 // A table of the Rust's writing holds the two together (display_table.rs,

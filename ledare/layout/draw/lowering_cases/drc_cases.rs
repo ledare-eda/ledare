@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The DRC of a case's cell, as the drawing's lowering cases check one
 //! (capacitor_units.rs, plate_reach_check.rs), where their Python tests
 //! checked it with drc_check.py's `drc_report`: the case's cells written as

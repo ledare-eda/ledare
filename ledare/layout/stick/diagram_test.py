@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The steps that draw a block's layout from its stick diagram (diagram.py),
 run in the test's process as a tool runs them, on the schematic of Ledare's
 own block drawn from its diagram,
@@ -181,17 +184,17 @@ class LocatedTest(unittest.TestCase):
         said = str(found)
         self.assertTrue(
             said.startswith(
-                "no lower anchor for [$row.m1 (conflict.stk:14:17), "
-                "native.ground.rail.x (conflict.stk:12:17), "
-                "t_d.d/m1.d.sd.1.via.y (conflict.stk:13:40)]; add a spatial relation"
+                "no lower anchor for [$row.m1 (conflict.stk:17:17), "
+                "native.ground.rail.x (conflict.stk:15:17), "
+                "t_d.d/m1.d.sd.1.via.y (conflict.stk:16:40)]; add a spatial relation"
             ),
             said,
         )
         self._where(
             said,
-            ("$row.m1", "conflict.stk:14:17"),
-            ("native.ground.rail", "conflict.stk:12:17"),
-            ("t_d.d/m1.d.sd.1.via", "conflict.stk:13:40"),
+            ("$row.m1", "conflict.stk:17:17"),
+            ("native.ground.rail", "conflict.stk:15:17"),
+            ("t_d.d/m1.d.sd.1.via", "conflict.stk:16:40"),
         )
         self.assertIn("the offset of the row `m1`, as the rows place it", said)
         with self.assertRaisesRegex(TypeError, "a client's"):
@@ -206,22 +209,22 @@ class LocatedTest(unittest.TestCase):
         self.assertTrue(
             said.startswith(
                 "the values that the metric solve found for "
-                "[t_d.d/m1.d.sd.1.via.x (conflict.stk:13:40), "
-                "row.m1 (conflict.stk:14:17)] hold only"
+                "[t_d.d/m1.d.sd.1.via.x (conflict.stk:16:40), "
+                "row.m1 (conflict.stk:17:17)] hold only"
             ),
             said,
         )
         self._where(
             said,
-            ("t_d.d/m1.d.sd.1.via", "conflict.stk:13:40"),
-            ("row.m1", "conflict.stk:14:17"),
+            ("t_d.d/m1.d.sd.1.via", "conflict.stk:16:40"),
+            ("row.m1", "conflict.stk:17:17"),
         )
         self.assertEqual(
             [
                 (p.name, p.line, p.column)
                 for p in diagram.placed(error, self.fixture, self.expanded)
             ],
-            [("t_d.d/m1.d.sd.1.via", 13, 40), ("row.m1", 14, 17)],
+            [("t_d.d/m1.d.sd.1.via", 16, 40), ("row.m1", 17, 17)],
         )
 
     def test_an_unproven_separation_places_each_lacks_shapes(self) -> None:
@@ -239,24 +242,24 @@ class LocatedTest(unittest.TestCase):
         said = str(found)
         self.assertTrue(
             said.startswith(
-                f"{via} (conflict.stk:13:40) (via1, d) and native.ground.rail "
-                "(conflict.stk:12:17) (m1, s) lack a proven separation"
+                f"{via} (conflict.stk:16:40) (via1, d) and native.ground.rail "
+                "(conflict.stk:15:17) (m1, s) lack a proven separation"
             ),
             said,
         )
         self.assertIn(
             "The pairs of shapes that the proof lacks a separation between:\n"
-            f"  {via} (conflict.stk:13:40) (via1) and native.ground.rail "
-            "(conflict.stk:12:17) (m1)\n"
-            f"  {piece} (conflict.stk:13:30) (m2) and row.m1 (conflict.stk:14:17) (m2)\n",
+            f"  {via} (conflict.stk:16:40) (via1) and native.ground.rail "
+            "(conflict.stk:15:17) (m1)\n"
+            f"  {piece} (conflict.stk:16:30) (m2) and row.m1 (conflict.stk:17:17) (m2)\n",
             said,
         )
         self._where(
             said,
-            (via, "conflict.stk:13:40"),
-            ("native.ground.rail", "conflict.stk:12:17"),
-            (piece, "conflict.stk:13:30"),
-            ("row.m1", "conflict.stk:14:17"),
+            (via, "conflict.stk:16:40"),
+            ("native.ground.rail", "conflict.stk:15:17"),
+            (piece, "conflict.stk:16:30"),
+            ("row.m1", "conflict.stk:17:17"),
         )
 
     def test_a_work_limit_lists_its_open_pairs_by_tracks_and_columns(self) -> None:
@@ -289,22 +292,22 @@ class LocatedTest(unittest.TestCase):
             "The pairs whose order it left open, by the tracks and the columns of the "
             "diagram that hold their items, the most pairs first:\n"
             "  between the track `t_d` and what no track or column holds, 2 pairs:\n"
-            f"    {via} (conflict.stk:13:40) and native.ground.rail "
-            "(conflict.stk:12:17)\n"
-            f"    {via} (conflict.stk:13:40) and row.m1 (conflict.stk:14:17)\n"
+            f"    {via} (conflict.stk:16:40) and native.ground.rail "
+            "(conflict.stk:15:17)\n"
+            f"    {via} (conflict.stk:16:40) and row.m1 (conflict.stk:17:17)\n"
             "  between the track `t_d` and the column `d_col`, 1 pair:\n"
-            f"    {via} (conflict.stk:13:40) and {top} (conflict.stk:6:17)\n"
+            f"    {via} (conflict.stk:16:40) and {top} (conflict.stk:9:17)\n"
             "The choices of vias' cuts that it left open, each named by the first via "
             "of its group, which stands for the vias that choose their cuts with it: "
-            f"{via} (conflict.stk:13:40).\n",
+            f"{via} (conflict.stk:16:40).\n",
             said,
         )
         self._where(
             said,
-            (via, "conflict.stk:13:40"),
-            ("native.ground.rail", "conflict.stk:12:17"),
-            ("row.m1", "conflict.stk:14:17"),
-            (top, "conflict.stk:6:17"),
+            (via, "conflict.stk:16:40"),
+            ("native.ground.rail", "conflict.stk:15:17"),
+            ("row.m1", "conflict.stk:17:17"),
+            (top, "conflict.stk:9:17"),
         )
         with self.assertRaisesRegex(TypeError, "a client's"):
             messages.failure_of(found)
@@ -365,11 +368,12 @@ class SubcellsTest(unittest.TestCase):
         the derived source's (cut_diagnostics_test holds one with
         subcells)."""
         pdk = _gf180()
-        fixture = _Files.fixtures["transistor"]
-        noted = '"""A note."""\n\n' + fixture.read_text()
-        for text, name in (
-            (fixture.read_text(), "transistor.stk"),
-            (noted, diagram.ROOT),
+        original = _Files.fixtures["transistor"].read_text()
+        header, body = original.split("\n\n", 1)
+        noted = f'{header}\n\n"""A note."""\n\n{body}'
+        for text, name, expected in (
+            (original, "transistor.stk", original),
+            (noted, diagram.ROOT, body),
         ):
             with tempfile.TemporaryDirectory() as directory:
                 work = Path(directory)
@@ -391,7 +395,7 @@ class SubcellsTest(unittest.TestCase):
                 )
                 found = diagram.derived_source(subcells.source)
                 self.assertEqual(found.name, name)
-                self.assertEqual(found.read_text(), fixture.read_text())
+                self.assertEqual(found.read_text(), expected)
                 self.assertEqual(list(subcells.parts.iterdir()), [])
                 sources = Declarations.FromString(
                     (work / "declarations.binpb").read_bytes()

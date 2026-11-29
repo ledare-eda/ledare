@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows with derived gaps draw the cells that they draw stated, on Ledare's
 cases on Stick (fixture_goldens.py's families, as their goldens draw
 them), each case on the PDKs that it draws on: each whose rows leave a

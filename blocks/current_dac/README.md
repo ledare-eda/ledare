@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Current-steering DAC
 
 Bench results expose linearity and dynamic errors in LSB, gain error in `1`,

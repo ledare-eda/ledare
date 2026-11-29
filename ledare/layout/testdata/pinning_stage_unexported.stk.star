@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """pinning_test's stage without y's export, so no pin of y is drawn by the
 lowering and the test draws y's pin onto the lowered cell by hand."""
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the crate's tests share: the fixtures' inputs, the parameters of
 //! fixtures/parameters.txtpb, the circuit of circuits/gf180mcuD.txtpb and
 //! gf180mcuD's descriptor, and a script's outcome with them, as the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A mirrored pair of resistors laid across, each turned 90: R1's end on mid at its right, R2's at
     its left, facing each other at the axis, which a strap joins.

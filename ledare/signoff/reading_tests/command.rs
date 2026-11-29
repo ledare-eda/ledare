@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Command-line table of the layout-check tests' programs (`reading` and
 //! `answers_reading`; proposals/done/layout_in_rust.md, steps 19d-1 and 19e):
 //! `reading`'s subcommands and their options, parsed by the sign-off

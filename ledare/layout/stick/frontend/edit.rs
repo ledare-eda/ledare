@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The track edits: a track moved within its list, two neighbouring tracks
 //! merged into one, and a track split into two (stick_format.md, "Editing
 //! tracks"). They are what a designer's search for a better order of a

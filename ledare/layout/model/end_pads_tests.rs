@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The reading's spans, components and candidates on gf180mcuD's via1 to m2,
 //! whose cut is 0.26 um wide and whose pad reaches 60 nm past it; what
 //! relaxed_rules_test.py tests through Python, the same definition, it

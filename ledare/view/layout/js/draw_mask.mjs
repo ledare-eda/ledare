@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // KLayout layer stipple/stroke helpers and Mask-mode GDS canvas rendering
 // plus physical device/net/statement focus highlights.
 

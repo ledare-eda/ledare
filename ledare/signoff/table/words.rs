@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words that every family of lines writes, as table.py writes them
 //! (proposals/done/signoff_table_in_rust.md, "MR 3: the shared words"): a ratio
 //! to two significant figures (`ratio`), the natural order of items

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each refusal of a word's argument that no fixture shows, and what the
 //! words record of their keywords; the fixtures hold one of each check of
 //! "The checks and their errors".

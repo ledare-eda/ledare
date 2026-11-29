@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! requests_test.py's `StatedBackTest` (stated.rs): what a first request's
 //! lowering reports of its open choices, stated back by the statements that
 //! routing/pins.py's `pinning` made of the report (pins_cases.txtpb), the

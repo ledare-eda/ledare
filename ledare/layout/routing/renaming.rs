@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Pure-proto graph and statement renaming for tests that check a lowering
 //! draws the same geometry whatever its objects are called
 //! (routing/renaming.py's `reversing` and `renamed_statements` in Rust).

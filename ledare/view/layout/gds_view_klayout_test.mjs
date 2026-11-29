@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The view's klayout style held to KLayout's render (docs/proposals/done/
 // layout_in_rust.md, step 0d): the script draws each comparison page on a
 // canvas that draws pixels (@napi-rs/canvas), and its pixels are compared

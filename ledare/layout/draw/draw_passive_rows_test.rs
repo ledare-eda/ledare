@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests rows of passives (resistors and MIM capacitors) through
 //! `rows_placing::placement`, `draw_rows::placed`, `rows::messages::place`,
 //! `draw_lowering::lowered`, and `draw_lowering::applied::placed_again`

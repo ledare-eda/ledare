@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests recordings_held.py's holding of a recording to its simulation off
 x86, which no x86 machine runs on its recordings: a figure within `RTOL` of
 its repeated field's largest passes, one beyond it fails, as do a field

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The records of cells made up for them, on gf180mcuD's rules: the G13
 //! findings and the cuts excepted from their end pads, which
 //! g13_findings_test.py and excepted_end_pads_test.py held through main.py,

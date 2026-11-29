@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The network that the crate builds from a cell's shapes, on cells drawn
 //! shape by shape on gf180mcuD, as network_test.py held network.py's: its
 //! cross-sections, cuts and conductances, its pins' exits, the contacts and

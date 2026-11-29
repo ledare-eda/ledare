@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The buffer's lowering draws each node at its decide pass's point
 (docs/proposals/done/lowering_objective.md, "The invariant"): its stick diagram,
 a parent's row of the inverters' cells joined by tracks over them, drawn on

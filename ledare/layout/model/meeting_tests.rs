@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sweep's pairs, each against every pair checked by hand, on seeded
 //! rectangles of sizes from 1 nm to hundreds of um, of reaches from none to
 //! past them; edges that touch, and a reach met exactly; and its steps,

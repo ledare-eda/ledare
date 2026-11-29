@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' shapes: each transistor row drawn by the
 //! devices' `mos_row` in its own coordinates, centred on x = 0 with its
 //! sources and drains up ([`build_mos`]), and each tap row 1 um wide from x

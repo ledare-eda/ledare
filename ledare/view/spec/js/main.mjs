@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Entry point for the bench and spec views' script (ledare/view/spec),
 // bundled by esbuild into one inline zero-global browser IIFE: one view with
 // results or without, a table of the spec's lines, each test's facts on its

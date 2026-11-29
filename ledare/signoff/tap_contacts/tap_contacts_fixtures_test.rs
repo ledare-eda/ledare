@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tap contacts' check on the inverter of Ledare's layout tests drawn
 //! on both PDKs, and on cells made for it (tap_contacts_fixtures.py), read
 //! as the sign-off program reads them (`signoff_cells::Cells`), held to

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! CLI binary for Ledare's interactive Parameters & Requirements view.
 //!
 //! ```text

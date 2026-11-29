@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The union of rectangles as polygons, one for each region that they
 //! cover, as a GDS writes them: the region's outline, its holes joined to it
 //! by slits, which gdstk's boolean made for gds.py before this crate

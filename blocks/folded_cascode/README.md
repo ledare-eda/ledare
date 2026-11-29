@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Folded-cascode OTA
 
 A single-stage operational transconductance amplifier with a single-ended

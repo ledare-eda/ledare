@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that the lowering's rows (`rows.Rows`) come back from their message
 (rows/placed.proto) as they were, every field and every mapping's order,
 on rows made by hand that hold what no case does (`rows_messages`; the rows

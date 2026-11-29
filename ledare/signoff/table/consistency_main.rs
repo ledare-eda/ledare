@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The consistency test of one sign-off table, the program of
 //! `name_signoff_table_consistency_test` (table.bzl):
 //!

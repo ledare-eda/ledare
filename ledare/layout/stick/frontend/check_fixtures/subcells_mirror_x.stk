@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A track-only `mirror_x`, which joins no set of the frame's rows, over a subcell's row whose pins
     give `schematic()` its pair; the centre that they give is tests.rs's to check.

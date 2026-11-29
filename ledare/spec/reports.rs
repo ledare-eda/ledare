@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The expectation core's part of what a spec check's report holds beside
 //! its measurements (proposals/done/measurements.md, step 3; decisions/specs.md,
 //! "The expectation core is the crate `expectations`, ..."): a report's

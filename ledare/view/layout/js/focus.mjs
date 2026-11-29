@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Host-driven set focus (`root._layoutView.focus(spec)`).
 //
 // Contract:

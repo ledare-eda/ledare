@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The files that an action that runs a tool holds in its key."""
 
 load("//ledare:users.bzl", "USERS")

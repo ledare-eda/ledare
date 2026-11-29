@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests block_golden.py: which sizes of a block's parameters are varied,
 by what path, how each change varies a size, that a variant changes that
 size and nothing else, that a test draws the parameters or, given changes,

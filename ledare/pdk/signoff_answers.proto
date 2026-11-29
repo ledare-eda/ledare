@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A PDK's whole catalogue (`Signoff` in signoff.proto), its descriptor's
 // answers with its sign-off file's, with each figure that it leaves out
 // that one of a set of checks' programs reads filled from Ledare's

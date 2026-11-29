@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tests' programs of a layout's checks run as processes, as a block's
 test runs them (proposals/done/layout_in_rust.md, step 16i-15d), for Ledare's
 tests that ran reading.py's or answers_reading.py's `main` in process: the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A figure with its unit, which every figure that a spec compares or a block
 // is given is to be (proposals/done/units.md, "Quantities"; decisions/specs.md,
 // "Quantities and units"), and the option by which a field states the

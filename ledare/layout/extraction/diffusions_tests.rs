@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The regions as gdstk's booleans give their polygons, and the diffusions'
 //! figures as extraction.py's `_diffusions` gives them.
 

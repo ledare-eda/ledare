@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A name as Python reads one, which Ruff's parser reads a stick diagram's
 //! labels by: what a front end that has no parser of Python's takes as a
 //! label's name, so that its names and a diagram's are one set.

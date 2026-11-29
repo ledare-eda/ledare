@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The spacings, against values derived beside each test or recorded: what
 //! two spacings ask on both PDKs, by nets and metal, a larger one replacing
 //! a smaller in its place; the drawn space where a PDK gives it and a

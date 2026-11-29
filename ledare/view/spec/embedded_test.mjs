@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The views that the page holds: the layout's under its tab, the fixtures'
 // annotations, their wheel and their fit, and their levels: a fixture's
 // block under test and the block's instances opened, each drawing's level

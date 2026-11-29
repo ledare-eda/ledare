@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering requests of `ledare/layout/stick/cases/shapes_before_test.py`:
 //! five Stick cases drawn normally, then with the shapes drawn before the
 //! routing in reverse, and where any gap is free, again in reverse at the

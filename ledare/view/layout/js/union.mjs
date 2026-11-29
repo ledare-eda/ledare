@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Exact orthogonal rectangle unioning for seamless mid-morph metal rendering.
 
 import { lerp } from "./constants.mjs";

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The current DAC's block under test and its spec of data, on which its
 bench's tests (current_dac_bench_test.py) and the characterization of a
 sweep's variants beyond the spec (characterize.py) run its bench's

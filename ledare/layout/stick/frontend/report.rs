@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A diagram checked in every declared variant of its block: what
 //! `stick_check` prints and the framework's tests hold
 //! (proposals/done/stick.md, step 4).

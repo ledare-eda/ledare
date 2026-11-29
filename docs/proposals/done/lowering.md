@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: the lowering as one pure solve, with open choices
 
 Status: done, with step 7 deferred. Every step is built but step 7, the

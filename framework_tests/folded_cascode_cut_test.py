@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the build drew of `folded_cascode_cut`, the folded cascode's diagram
 cut into two subcells (folded_cascode_cut.stk), holds of the cut, on
 gf180mcuD, where the flat cell's golden can't see it, as the flatten drops

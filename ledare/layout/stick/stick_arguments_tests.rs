@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `stick_arguments`: stick_layout's command line parsed on
 // `lexopt` (`--flag=value` only, no abbreviations or `-h`/`--help`, standard
 // signed ASCII `i64` `--subcell-depth` validated on every occurrence, lossy

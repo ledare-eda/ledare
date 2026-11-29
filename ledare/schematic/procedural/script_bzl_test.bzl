@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Unit tests of script.bzl's `schematic_problems` and
 `shared_module_problems`: what a block's BUILD file fails to load with, of
 how it states its schematic and of a schematic file that two blocks name. A

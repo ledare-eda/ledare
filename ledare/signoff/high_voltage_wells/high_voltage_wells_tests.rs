@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The high-voltage wells' check's measuring on plain data, of cells built
 //! by hand as their message's tree (`cell_tree`), as a program reads the
 //! layout action's library: each well of touching shapes on the net that

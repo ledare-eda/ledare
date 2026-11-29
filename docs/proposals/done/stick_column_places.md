@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: where a column stands, stated
 
 Status: done, with steps 8 and 9 deferred. Decided by the user on 2026-11-21

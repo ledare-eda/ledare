@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the crate `lvs`: the MIM capacitors' sizes that LVS compares
 //! itself, on netlists as Magic extracts a cell for LVS and as the
 //! reference states it, on each PDK's descriptor (mim_sizes_test.py's,

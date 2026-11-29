@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The work of the lowering's metric solves as plain data
 //! (decisions/routing.md, "Budget the metric solve's work in
 //! CP-SAT's deterministic time and its conflicts, ..."): a pass of a

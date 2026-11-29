@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Evaluates each of the host's fixtures (fixtures/*.schi.star) with
 //! procedural_test.proto's parameters, fixtures/parameters.txtpb or the
 //! fixture's own beside it, and the children `left` and `right` of

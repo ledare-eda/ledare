@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The cases that testdata/cornered.txtpb records, each with the meetings
 that KLayout's width and space checks find (`klayout_cornered`), which the
 crate `cornered` is held to (cornered_tests.rs), and with it `finish`'s

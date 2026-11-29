@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What geometry_test.py, which tests the algorithms and the values
 //! through geometry.py, doesn't reach: `encloses`' doubled midpoints
 //! against Python's floats, the orders that Python's answers keep, how far

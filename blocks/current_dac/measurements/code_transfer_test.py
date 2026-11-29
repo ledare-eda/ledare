@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """CodeTransfer (code_transfer.py): its arithmetic, the transfer of the
 codes' currents, endpoint DNL and INL, gain error and offset, signed and
 in fitted LSB; and its plan, an operating point a code, its controls driven

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The poly current check's program, of a block's
 //! `:<block>_<pdk>_poly_currents_report` action (ledare/ledare.bzl), which
 //! poly_currents_main.py was, and its guideline's, of the

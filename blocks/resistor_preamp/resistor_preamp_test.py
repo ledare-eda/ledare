@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The replica's scaling and its connections in the schematic; the layout's
 tests are in resistor_preamp_layout_test.py."""
 

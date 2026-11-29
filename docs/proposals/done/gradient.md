@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: gradients across a block, to measure what common centroids buy
 
 Status: implemented, steps 1 to 5. Every block that step 5 lists has a gradient

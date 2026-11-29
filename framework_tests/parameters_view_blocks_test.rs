@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! End-to-end verification of `<name>_<pdk>_parameters_view` across diverse
 //! real blocks and variants on both PDKs (`sky130A` and `gf180mcuD`), with zero
 //! simulation or layout actions:

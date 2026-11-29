@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate's lower case of a str (`python_lower`) and its tables of
 //! Python's Unicode (`casing`), for python_lower_test.py, which holds them to
 //! the interpreter's `str.lower` of every code point, so that an upgrade of

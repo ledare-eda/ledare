@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The labels' pass: each label of a plot where it collides least with
 // the curves, the bands and the labels placed before it.
 

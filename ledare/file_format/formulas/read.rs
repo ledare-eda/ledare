@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Reading: a formula of Ruff's syntax tree to its [`Node`], or the
 //! diagnostic of why it isn't one (stick_format.md, "Formulas", "Syntax");
 //! and an entry's condition to its [`When`] ("Entries and conditions").

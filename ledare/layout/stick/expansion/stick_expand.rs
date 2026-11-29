@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Expands a stick diagram in one variant of its block on its placed rows
 //! (proposals/done/stick_blocks.md, step 2): reads the diagram, evaluates its
 //! formulas in the variant, resolves it there with every check of

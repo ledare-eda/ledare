@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A row of capacitor units in a script: its word and what it refuses,
 //! `exclude_fill` of its rows, the count and the centroids that the rows
 //! taken hold, and the feet: a via on one, an access or a collector of one,

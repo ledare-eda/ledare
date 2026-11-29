@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The boxes' queries held to a scan of every rectangle, and the work that
 //! many queries cost.
 

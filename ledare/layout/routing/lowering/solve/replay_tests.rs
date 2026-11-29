@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The replay's refusals of what it can't read, its check of each row's
 //! axes and edges, which the metric's row derives from its terms, and the
 //! limits at which it builds each metric again.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Reading a spec check's reports: the spec test, which judges a check by
 them, and what describes and combines them for it and for the datasheet.
 

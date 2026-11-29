@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rules that hold a block's call tree of subcells together, over a
 //! neutral summary of each cut, which each front end that cuts a block's
 //! layout fills: Stick's front end from a diagram's parse

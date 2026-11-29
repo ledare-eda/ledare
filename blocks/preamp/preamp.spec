@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 pvt = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)
 large = r().large_input_per_supply * condition().vdd
 max_offset_3sigma = r().comparator_offset_3sigma * r().max_offset_3sigma_per_comparator_offset

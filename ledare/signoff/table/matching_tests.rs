@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matching test's lines, table_test.py's cases of them with their
 //! inputs and expectations, the PDKs' answers read from their files: each
 //! PDK's of the table's set, and sky130A's filled from no estimate of the

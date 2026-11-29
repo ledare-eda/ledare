@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Helper tool to write canonical `.txtpb` fixtures, golden `.svg` files, and
 //! visual inspection PNGs into `scratch/step2_renders/`.
 

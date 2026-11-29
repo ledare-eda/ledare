@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the table reads of each process, in table.py's order (`render`, its
 //! `lines(...)` call): what the block lists in its exceptions files
 //! (`listing.listed`); the PDK's descriptor and its answers, which table.py

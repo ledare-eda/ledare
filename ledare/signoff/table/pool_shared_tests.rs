@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the four families' lines share, ported from table_test.py's cases
 //! that read them together, and their places in the dispatcher.
 

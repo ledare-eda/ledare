@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The messages that key the symmetry check's calibration, held to the
 fields whose encoding the crate's test has checked.
 

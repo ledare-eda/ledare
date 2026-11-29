@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `draw_rows`: the drawing that a placement's result
 // fills, as `_draw_native` and `_placed_rows` filled the `Layout`, the rows
 // checked against the build's, and a statement's key. draw_test.py holds

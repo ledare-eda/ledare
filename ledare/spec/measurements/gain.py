@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the types that read a gain from an AC analysis share: the analysis
 that they plan (`sweep`), the response of an output to one source that
 OpenLoopResponse, LoopGain and LowPassResponse read of it (`plan`,

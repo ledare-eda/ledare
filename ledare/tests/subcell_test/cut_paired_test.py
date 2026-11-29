@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What `cut_paired`'s build drew, on each PDK, holds of symmetry across a
 cut (proposals/done/stick_hierarchy.md, "Symmetry across a cut"):
 

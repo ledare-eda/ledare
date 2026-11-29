@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """rows/' guard of the proposal's order (proposals/done/layout_in_rust.md, "Its
 rules", 1), which rows/ and rows/taps/ each call as their BUILD file's last
 statement: the graph of the package's dependencies, of every rule that the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hot carrier check on its fixtures (hot_carriers_fixtures.py), held to
 //! what hot_carriers_test.py held the check to in process before its Python
 //! was deleted (proposals/done/layout_in_rust.md, step 16j): a child's statement

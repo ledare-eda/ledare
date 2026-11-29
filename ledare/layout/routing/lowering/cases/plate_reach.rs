@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of plate_reach_test.py, which lowered a layout of no rows
 //! (plate_reach_case.py's `build`): two units of one MIM capacitor, each
 //! bottom plate left downwards on its own metal and the two joined on the

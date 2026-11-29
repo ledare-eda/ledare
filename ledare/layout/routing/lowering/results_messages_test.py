@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the lowering's results as messages (lowering.proto, messages.py)
 both ways (what some cases' requests drew, `Drawn`, is the cases'
 messages_test's, ledare/layout/stick/cases): a drawing with every field, a

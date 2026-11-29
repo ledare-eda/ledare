@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The key of a `Library` by which children are the same: two libraries
 //! have one key where Python's protobuf (upb, of protobuf 33.4,
 //! python/message.c's `PyUpb_Message_IsEqual`) holds them equal, and,

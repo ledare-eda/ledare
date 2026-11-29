@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`ledare_measurement`: a measurement type, a program of its own.
 
 A type is the Python that a kind of measurement needs, with its schemas,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows of transistors and of taps as a layout declares them for native
 placement (`Layout.place_rows`, `Layout.place_frames`): `row` and `tap`
 make them (`Transistors`, `Taps`), and the errors of rows that can't be

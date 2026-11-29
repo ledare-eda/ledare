@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec._runner`: the runner's steps of a spec check of data, in
 //! process, which a sweep runs for each variant (ledare/spec/data_run.py;
 //! decisions/specs.md, "A sweep runs a spec of data's tests through the

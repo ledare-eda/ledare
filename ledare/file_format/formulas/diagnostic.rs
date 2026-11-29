@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Diagnostics: what fails, and where in the text: in reading, typing or
 //! evaluating a formula, and in whatever else a front end checks of its file.
 

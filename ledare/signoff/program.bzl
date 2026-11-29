@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A check's Rust program as a sweep and the tests run it, through
 ledare/signoff/programs.py: the program that a block's action runs, built for
 the build's own machine (`cfg = "exec"`), optimized, as the action's is, not

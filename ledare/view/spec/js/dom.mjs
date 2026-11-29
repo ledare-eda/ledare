@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Updating the page's elements: filling an element in place (`fillIn`) so
 // that a click never replaces the node that it was on; a segmented control;
 // and `el`, the views' shared element builder (common/js/dom.mjs).

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The schematic of the shared fixture's via stacks: a stage placed by a
 parent, which joins its ports by stacks of vias up to m5. Its layout is its
 stick diagram, vias.stk: the stage's ground rail continued on m1 out beside

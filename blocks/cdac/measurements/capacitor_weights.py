@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """CapacitorWeights, the CDAC's own measurement type: the weights of a
 binary-weighted capacitor array's bits, and from them its DNL, INL and
 gain, from one AC simulation.

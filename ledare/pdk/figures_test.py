@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Required hazard figures reject absent, non-figure and empty answers."""
 
 from __future__ import annotations

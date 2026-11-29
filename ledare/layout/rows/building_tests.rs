@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The building's tests: each transistor row drawn in its own coordinates
 //! ([`build_mos`], [`upright`]), centred, its symmetric halves mirror
 //! images where they share diffusion alike, its heads, straps, nitride

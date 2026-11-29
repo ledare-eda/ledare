@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the unified layout viewer in Mask-only GDS mode (`gds_view`) under
 // Node with no browser: pages that `gds_view` wrote, loaded in a document of
 // jsdom's, whose script runs as a browser runs it, through its own entry point,

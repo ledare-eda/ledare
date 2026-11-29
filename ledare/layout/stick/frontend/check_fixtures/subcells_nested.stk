@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell inside a subcell: `pair`, M1 | M2 about its axis, which `amp` places above its tail
     M0, whose drain it joins to the pair's. tail crosses `pair`'s cut, as M0 joins it, but no cut of

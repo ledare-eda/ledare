@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the rows' declarations read of Python's text and values, as Python
 //! reads them, so that a declaration's problem has Python's words: a value
 //! as a declaration's argument ([`Value`]), written as code or as Python's

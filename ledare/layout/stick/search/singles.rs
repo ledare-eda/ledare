@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Single edits from a strict draw's geometry: the search's second
 //! proposer, beside the freed solves, and what pruning reads its proposals
 //! by (proposals/done/stick_blocks.md, step 6b).

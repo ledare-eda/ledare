@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests symmetry_readings.py and read.py: the extracted netlist through the
 readings' file, every card, comment and line as `external_spice.parse`
 read it; the calibration's operating point and units through it, each

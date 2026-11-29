@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Samples in one unit, numpy's order of summation, and the statistics with
 //! their bounds, in spec.py's words. statistics_scipy_test holds `sigma` and
 //! `mean` to numpy's and scipy's on random samples of every number that a

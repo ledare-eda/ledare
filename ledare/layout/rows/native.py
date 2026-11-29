@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Native row placement for authored routing: the rows placed, none of them routed.
 
 The rows are rows of transistors (`row`), of taps (`tap`), of resistors

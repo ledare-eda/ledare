@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of native rows' guard rings (techniques.py's docstrings at
 //! 1f13ff108 say what each checks and why): each ring's tap and metal closed around the
 //! rows of transistors that it surrounds, its tap of their region's type

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests native row technique checks (`undummied`, `unmarked_sharing`,
 //! `stray_dummy_switches`) through `rows_placing::placement`,
 //! `draw_rows::placed`, `rows::declarations::parse_row`, and

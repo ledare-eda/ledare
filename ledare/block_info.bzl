@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """LedareBlockInfo: what a block's checks are built from.
 
 A block's `name` target, which `ledare_block` makes, returns it beside the

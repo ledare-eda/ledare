@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Layer resolution for the routing view: maps Ledare's logical layer names
 //! (`"nwell"`, `"diff"`, `"poly"`, `"m1"`, `"via1"`, `"m2"`, `"capm"`, …)
 //! through the PDK descriptor's `LayoutRules.layers` and KLayout's `.lyp`

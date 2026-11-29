@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The cells drawn elsewhere as gdstk 0.9.62 held them: the numbers below
 //! are what it wrote of the same files (scratch probes, kept in the MR's
 //! description), and gds_test.py holds seeded files of other units to it

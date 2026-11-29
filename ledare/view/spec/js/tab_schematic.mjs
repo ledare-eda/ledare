@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Schematic tab: the operating point on the block's schematic, the
 // device table, each device's share of the noise, and the words of a
 // device's saturation; of a line whose measures kept different operating

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's estimate of each MOSFET finger's stress from the length of its
 diffusion, for a PDK whose models leave it out: BSIM4's stress form, with
 another PDK's coefficients, as a shift of the finger's threshold and a

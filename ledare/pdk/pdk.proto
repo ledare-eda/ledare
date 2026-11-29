@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Describes a PDK to Ledare: its device classes, rules, simulation setup and
 // verification files. One textproto per PDK variant, in ledare/pdk/,
 // compiled to the binary proto that programs load (`pdk.load`).

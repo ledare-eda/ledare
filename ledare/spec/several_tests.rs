@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Several values in one statement as spec.py stated them: their keys,
 //! their checks in spec.py's order and their words, which reports record as
 //! a test's error, a limit by key, and a functional check's conditions.

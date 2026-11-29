@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! lowered_graphs_test.py built in Rust (lowered_graphs_cases): each
 //! request run through the lowering's program, as lowered.py's `result_of`
 //! ran it, what it drew applied to its layout by the drawing's own

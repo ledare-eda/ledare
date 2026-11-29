@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     X1 turned a quarter, its pin of bias lying 1000 nm across on m3: `up` stands on it alone, and a
     strap through it joins `b_left` and `b_right`, beside the row on either side, which leaves the

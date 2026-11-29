@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The planning round that only copies: where every invocation of the
 //! previous stage's plan is complete, a planner plans nothing, and writes
 //! the plan that `plan_stage` (ledare/spec/preparation.py) writes then,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A program of Ledare's run as a process, on files, as the build runs it
 (proposals/layout_in_rust.md, Decided 18): how a sweep and a test run a
 check's Rust program where they called its Python's function in process.

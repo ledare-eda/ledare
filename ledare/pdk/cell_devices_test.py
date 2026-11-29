@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds each PDK's file of the devices that ngspice builds of each
 subcircuit cell of its classes, `<pdk>_cell_devices.txtpb`
 (cell_devices.proto), by which every deck's

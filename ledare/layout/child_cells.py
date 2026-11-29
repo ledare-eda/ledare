@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The cells of the blocks that a layout places, as data.
 
 A parent's layout places each block that its schematic instantiates as the

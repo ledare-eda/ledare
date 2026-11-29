@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The electromigration line, as table.py writes it
 //! (`electromigration_line`): each net's wires and cuts against the limits
 //! of the PDK's source at the use's junction, at the DC states and over the

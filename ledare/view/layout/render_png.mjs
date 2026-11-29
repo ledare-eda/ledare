@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Renders a layout_view HTML page headlessly to PNG using jsdom +
 // @napi-rs/canvas (docs/proposals/done/routing_view.md, "Static output for agents").
 //

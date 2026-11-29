@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Builds structured `MessageView` / `FieldView` trees, typed Ledare values,
 //! and base-vs-variant diffs from decoded [`DynamicMessage`] instances.
 

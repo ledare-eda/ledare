@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The expectation core (proposals/done/measurements.md, "The runner, in Rust
 //! from the start", step 3; decisions/specs.md, "The expectation core is the
 //! crate `expectations`, ..."): what a spec's expectations mean, on

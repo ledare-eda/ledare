@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `draw_inputs`: the readers of what a step is given,
 // children's cells, callees and subcells, the
 // circuit's blocks, each refusal in stick_layout.py's and diagram.py's

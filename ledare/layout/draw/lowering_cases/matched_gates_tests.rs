@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Domain tests of `ledare/layout/routing/lowering/matched_gates_test.py`
 //! (`LoweringTest`, `MatchingTest`, `BranchTest`, `EqualTest`, `KeepOffTest`,
 //! and `PlacedGatesTest`), ported to Rust (step 17k).

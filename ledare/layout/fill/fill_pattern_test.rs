@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests that a block's fill, as the fill's program (fill.rs) draws it with
 //! each PDK's own generator, run as the layout's fill action runs it
 //! (fill_testing.rs), keeps the pattern of the PDK's fill rules that the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words of plate_reach_test.py's two refusals that it read
 //! (routing/lowering's `lowering_cases::plate_reach`), as the drawing words
 //! a lowering's failure (failure_words' `text`, `str` of its Unproven):

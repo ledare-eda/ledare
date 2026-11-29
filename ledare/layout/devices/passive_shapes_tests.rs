@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `strips` and `plates` on gf180mcuD's layers (resistor bodies on
 //! "resistor", their heads on "poly", MIM top plates on "capm" over bottom
 //! plates on "m4"), each answer what passive_shapes.py's Python gave on the

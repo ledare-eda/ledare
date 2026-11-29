@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The declarations of a schematic script, `<block>.schi.star`, as its host
 // writes them in one variant of its block: what the script's calls
 // stated, each with its place

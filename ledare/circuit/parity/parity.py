@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit parity test: what the circuit's library answers of an input
 in Python, which this program answers, is what it answers in Rust, which
 `circuit_answers` answers (proposals/done/procedural_schematics.md, "The

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The places of a block's MOSFET fingers, for simulations under a gradient
 across it (see ledare/sim/gradient.py).
 

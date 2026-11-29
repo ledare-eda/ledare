@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A command line written to a file, a word a line: `written_line <path>
 //! <word>...`. A subcell level's template runs it beside each subcell's
 //! drawing, on the drawing's own words, so that the layout's comparison

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests writing cells to GDS, by reading the files back with gdstk, and
 by what gdstk wrote of them, gds.py's writer before the crate `cell_gds`
 kept here as the oracle (`_gdstk_library`): of the cells below and of seeded

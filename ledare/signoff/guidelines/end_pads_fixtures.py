@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The end pads' fixtures (fixture_files.py), the cells whose end pads the
 sign-off program records, which the DMF.5 marker's reader reads
 (guidelines.rs's `stated_pad_why`, `measured_pad_blocker` and

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Where a block's currents enter its cell's nets: what the check reads of
 them, each device's at a DC state (`Currents`) and over a period of an
 activity (`Waveforms`), where it takes them, a state or an activity at a

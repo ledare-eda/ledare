@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for [`crate::html`]: Declarative Shadow DOM encapsulation,
 //! stylesheet safety, theme variable inheritance, rendering options, newline
 //! and gutter separation, NUL sanitization, and standalone pages.

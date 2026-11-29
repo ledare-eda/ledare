@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The overlap sensitivity's circuit, of the block's own extraction on
 sky130A, checked against its spec of data and run through the runner as the
 script runs it, up to its first simulation, which it doesn't start: the

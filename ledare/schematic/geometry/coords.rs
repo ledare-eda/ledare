@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Integer grid coordinates, bounding boxes, cardinal directions and symbol
 //! transforms (proposals/done/schematic_geometry.md, "Coordinates" and "Parts").
 //!

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests of what a spec check's report says that its netlist rests on
 (`block.record_resting`): the extraction's estimate of its transistors'
 nrs and nrd, Ledare's estimate of a finger's stress where the models leave

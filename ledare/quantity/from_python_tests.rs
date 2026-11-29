@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Expressions as text, parsed by Ruff, converted, checked and evaluated:
 //! the five limits that specs compute today, each construct that an
 //! expression holds, `q` of a string for a quantity, the limits on a text's

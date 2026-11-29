@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The dummies' schematics: rows with dummies at their ends
 (`row(..., dummies = n)`), each row's ends on its bulk, so that its dummies
 are tied where they are, nothing routed to them (dummies_two.stk,

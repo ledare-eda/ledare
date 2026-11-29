@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Helpers for tests that build schematics: a fragment of a circuit
 (`fragment`). Blocks can't import this module."""
 

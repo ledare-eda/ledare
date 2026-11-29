@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: the layout and its checks in Rust
 
 Status: done on 2026-11-29: every step built, 0a to 19, step 18's decisions and

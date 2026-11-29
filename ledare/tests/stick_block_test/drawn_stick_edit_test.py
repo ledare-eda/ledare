@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The main of a block's `<block>_stick_edit` (ledare/layout/stick/
 edit.py), as `drawn_stick_edit` runs it, on a copy of the block's diagram
 where a workspace would hold it: an edit that the block's parameters

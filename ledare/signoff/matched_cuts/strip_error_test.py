@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the sign-off program's refusal of a matched resistor whose strip the
 matched cuts don't find, at the program's boundary: the fixture `chain_strip`
 (matched_cuts_fixtures.py), R1's head on a moved to another net, measured by

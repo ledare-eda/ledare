@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guideline deck's outputs, on table_test.py's cases of them
 //! (PackageGuidelineTextTest's), and the matched cuts' intent scope.
 

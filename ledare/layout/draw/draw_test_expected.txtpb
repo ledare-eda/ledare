@@ -12638,7 +12638,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "649ce894831328b5f7293d1a1c54d86a541973e1e657fd73668f0eeb481cdc8f"
+    sha256: "1b40641f3b84550800b704e5eb22c3156027a90b8565e7f93b360bdf0c3ab581"
     size: 2191
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -12650,7 +12650,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "649ce894831328b5f7293d1a1c54d86a541973e1e657fd73668f0eeb481cdc8f"
+    sha256: "1b40641f3b84550800b704e5eb22c3156027a90b8565e7f93b360bdf0c3ab581"
     size: 2191
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -12662,7 +12662,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "649ce894831328b5f7293d1a1c54d86a541973e1e657fd73668f0eeb481cdc8f"
+    sha256: "1b40641f3b84550800b704e5eb22c3156027a90b8565e7f93b360bdf0c3ab581"
     size: 2191
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -12674,7 +12674,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "019a374190f23c7dcf9309bbce67c72adfc33058a94777bc554f3c1fde08bb3f"
+    sha256: "6f7fba924efe8455d0626f6f8300329e47df6a5983be002932ee9ca63f5630c2"
     size: 1882
     last_line: "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -12696,7 +12696,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "00a8d9ffe8edc95ca3c54f4db7ecb3014931571e1609ede9ea604c15a5e53210"
+    sha256: "ea806e515a40ad1ee26b495905879fd090be000a4d2d557f17b677f3c00e11d2"
     size: 1126
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
@@ -12708,7 +12708,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "42bf84f9724368e351f6314c3bfe117939bcd9211b3eb01700ec85bccc0cdecb"
+    sha256: "9aaea8e286efe97626e70a4fb53cd06e251623c33764c004167036d8376efe0f"
     size: 1978
     last_line: "The room between the rows that they need couldn\'t be found: IndexError: list index out of range"
   }
@@ -12720,7 +12720,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "a7a2a76eb45b81cfa28643e907bd332e550d4a951e180bcc627add0e609eb06f"
+    sha256: "3a9bbe8a8155cc9a7520c39e9dd42617d948aef5c18554cbf52a95f8ab76ca62"
     size: 1965
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
@@ -12732,7 +12732,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "e788542fc681d9b46bbc78d4d22fe08c5e5bc1c63531011fb98be7230020b36f"
+    sha256: "276b78b75a3e56b745d26c32f8fa3ae0f84eca8e1c40f9fe5a4a31a676030e12"
     size: 2038
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
@@ -12744,7 +12744,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "b80da09e2f49127d429baa375a477d009dc8bb205502df2e28479366e7edf11f"
+    sha256: "91d3a903512bc9c56cbe9f064f46af24900a63b8e24e884274a578e46bc12f01"
     size: 2106
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
@@ -12756,7 +12756,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "e8edcb25691f15ff4ec379658a08593c460fe0677ca29aeb7a75d9b81b983161"
+    sha256: "389af08489c892910fd3db088a78121b6c9d3ea4bfe10650a015860169af2357"
     size: 2279
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
@@ -12768,7 +12768,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "785defbd831af076d72c281a0834a1105a6eca6362e56776853c9f7fee61b518"
+    sha256: "570503afebc101860a7b4937cd7d669d4c84ee55a7420c36ed47c516430da20d"
     size: 1965
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
@@ -12780,7 +12780,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "fa40603228ad7e45a114d855a2827c1650e2ec3dbb1ab1504ceb6cc910d721c4"
+    sha256: "8605beada69471acfd345efe1cd512dc7a5c5e0ebe594328fa32c7531d06f0b2"
     size: 1951
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
@@ -12792,7 +12792,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "72261a01b80c4486c01ec6f65887ea139168b9c812cbd0f245d4167c857b7ff9"
+    sha256: "4a80ebe46811785c94e7dadb9734c014d1d0b8393478018f098d4c38361172ce"
     size: 1955
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
@@ -12804,7 +12804,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "763da75358507b4f68bb1d8c67928e850c97d02b0d7502b7de22ab2e70018a3c"
+    sha256: "0fcd8abee345e2e108063432deaae4a1e57c2036b8a6539b48ad28c8784b0e32"
     size: 1955
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
@@ -12816,7 +12816,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "ff3ee449625f20d69b468be20e0d9ad4dbfd79c86288a8cfea820c41b4ab5e4d"
+    sha256: "db1830fb622090f2b473ad5f57e1a5254e52d760f6f70ad1f4fe62e5408a161a"
     size: 2645
     last_line: "  ground above m1 as placed, pinned: $row.ground <= 0.95 um"
   }
@@ -12828,7 +12828,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "2ef45514b110c01a64b92b45cef8d0d83d15ce624b37321cd404612ea40f5f6c"
+    sha256: "fa7f8549cff187d47ffa845decb793f8b4d395e21a7cb232b488b8ccdfd199fc"
     size: 1991
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
@@ -12840,9 +12840,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "60ef7b83fe6cfdcef768743dd8288f3ed8f401b945d7f2d8a28fabb0bf18cb31"
+    sha256: "cedfad08ed65d23f32bc805f597cfe193fe5f662a0cb11f3685fd70b3140c619"
     size: 2804
-    last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30) above row.m1 (conflict.stk:14:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
+    last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:16:30) above row.m1 (conflict.stk:17:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
   requests: "f88dbc960683f4e0e5f33e53d22097964bbef85062190113109acd4f82b3f2de"
   requests: "c4130bae510d25eef100b68c289d7aa674f998b8f29f806ab3cba673ed28c03f"
@@ -12852,9 +12852,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "98055a46d8985a552cc9faa174ce2f0da3396828eade9f0a7de2f0bc29bf17c9"
+    sha256: "f581f09fc8732c38866801d513dfaa805dbed707ba3b574cb6db57de23afac5d"
     size: 2853
-    last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30) above row.m1 (conflict.stk:14:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
+    last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:16:30) above row.m1 (conflict.stk:17:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
   requests: "f88dbc960683f4e0e5f33e53d22097964bbef85062190113109acd4f82b3f2de"
   requests: "c4130bae510d25eef100b68c289d7aa674f998b8f29f806ab3cba673ed28c03f"
@@ -12864,7 +12864,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "e560d99e8d554ec451aed05535ffab07ef0c2d9c9bd05cb2a6216352d67a8979"
+    sha256: "f82674c9579a1a39295ead99e3f8b81f650c7d94dd2774c748d77375892177ff"
     size: 2032
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
@@ -12876,7 +12876,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "06ea92af6f313b200af1e56d7500b1ed5a85651ac40ed902cafe52b6101d40e5"
+    sha256: "9cbf4da1a2b62ddf203d6eb955767f441ffdb3a288eeba983a4b10d5458382aa"
     size: 2075
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
@@ -12888,7 +12888,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "7ffba326f7059c7b2783a69ff0342f2e421ee58da26032d6607063c67c2684a0"
+    sha256: "6988bb3673e25cffa3db8f7cdb29a060c0dd6bf1380e760282ef4964c778b7f3"
     size: 1979
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
@@ -12900,7 +12900,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "e0623f8a454ccfcb80de2af4bd8df48adf18e7731f66913884d0cfd870ac9d3b"
+    sha256: "1b10a505599922a4570a14c509196edd86308dab01b1171e67657b9a618a684b"
     size: 1973
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
@@ -12912,7 +12912,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "86af02b0b80e0251ea97578664132141e9d2c8eab8a533148f3e02541a481d32"
+    sha256: "7e692dd93f2e7b9f7e3702eb7863704da9ff56b36dad4615ad21428f2f33aa56"
     size: 1966
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
@@ -12924,7 +12924,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "7ee002e6518e65da58ad19c7d7c531a81faecc1d858893c6cef96faa38688b80"
+    sha256: "a8ddac5698db11a2e4413d9cd7b481b0c4a549d8c07536e828ce13a553635529"
     size: 2062
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\'"
   }
@@ -12936,7 +12936,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "da6c6061c9e4de5bb5dc00bca6a0c4bd92a6eaeb3f8b28c1e17827e9c7675c0c"
+    sha256: "bb520734949e12d4119e158a01a5899b3b112e030693a6e5690f91ad5c62d30f"
     size: 2004
     last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): rows\' gaps=[515] nm, top to bottom."
   }
@@ -12948,7 +12948,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "7a70e89f48ef525fd906a08e17e04ba29a1cc47d9f968666ca785dcd9cda8217"
+    sha256: "11c634a608f6efc8c87f3d0d77f88f2264d3596901777e623e70110c6ed2b3d0"
     size: 1869
     last_line: "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -12970,7 +12970,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "e2539c76d7511be3ed7315a13ceae67f0a137a5d3d19093f670ae59d46dc4d2d"
+    sha256: "ec39a67b40bfded5203dfd31cb70aa04f53e79e3b84b9d2e2d31952657981763"
     size: 1121
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
@@ -12995,7 +12995,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "a856fbed1b4106f48a9ad151da40fcf71b012640ebe740c30e0799178aef8f84"
+    sha256: "cc0d223a8781baf0c523db59ed9c43ed5bb56d5674919e334727e399a667a555"
     size: 1952
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
@@ -13007,7 +13007,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "2db16bded5387fb53083c43eab6d35b60c25b2d8b7bc2eed9cc7defb5c10ee3a"
+    sha256: "e0d29cc3d0ca8e828812267e6016c7827d9ebd53676849e74731deade7891925"
     size: 2025
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
@@ -13019,7 +13019,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "3cb8390e62b9b240bf44d0c202a4d501fa1ce6be4b56efa566e29f90178cb66c"
+    sha256: "9882920c2e662d55162a86c5944dd28e59e1ec78deed3a5f1f41d03b62b92268"
     size: 2093
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
@@ -13031,7 +13031,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "a0b38b490890b2aa255b9bf23e3e0f5203e8d03d74014249e746c18876e18e5a"
+    sha256: "d63981fe1b1c3ebec455f94c98305ab9a6448709cccf9f26bfcf163148252d0e"
     size: 2266
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
@@ -13043,7 +13043,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "3814cac96e25b9fb5ecf6544a40089c8134566ec7c08afb4a94b580606c8354f"
+    sha256: "8e11265913c4dc50ec9b86d924f160e27ee560de8e592879075e0ec9e852ae10"
     size: 1952
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
@@ -13055,7 +13055,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "9f3685262397077d553d4e45c2f76727decb3b8b6a36a80deff4bb08f4f4c5f2"
+    sha256: "228cc4a47bb47054a04d7bb2b47585b6f01d637a7a97b0cf1a5c3b1148f1dc6b"
     size: 1938
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
@@ -13067,7 +13067,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "f00ac235a9a24a1a44208facc50d61dc350c4e4af93504f063fce3c6dc1a2eaa"
+    sha256: "705b4cd450d5bf41d1ba735bc02aca974a22c81a200ff9a73ba14a802aaa2c8a"
     size: 1942
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
@@ -13079,7 +13079,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "883a308e89bfe57a7eec211c25d389d938eb86ddcaf1c7948a23f28669f0c3f2"
+    sha256: "c4cb7d2031812595e6ce36a9637e512abff0a234b0254270f75be7917b0e4d30"
     size: 1942
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
@@ -13091,7 +13091,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "15a579f33b16b714037499568116d3a4800dc0df6bb7be7ff1ca6312039c79dc"
+    sha256: "f4beca5be62b0f8375b2b9207514df89619bd9b9f8838610249cd96d5d138fb1"
     size: 2632
     last_line: "  ground above m1 as placed, pinned: $row.ground <= 0.95 um"
   }
@@ -13103,7 +13103,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "184e2198c4bbdd6b9cfce7a5fced02d6a010d0e9631fdff8bfd3df7dfacfa915"
+    sha256: "a21cb59b4d5dc83b1566b7754b4de5ecab0c1584cf5b309a99a5f993ac8a929d"
     size: 1978
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
@@ -13115,7 +13115,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "2fdd679e152c3b0ad4c89a4b66f73bc479ba08cb3637cdcb2009a887151cadef"
+    sha256: "868b28ac773949b547f311702db9291cc2afdb0b0bda80f420331b1261408c63"
     size: 1935
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -13127,7 +13127,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "3c55badc52653a97f0aae7cc312ab4b5d1a567fea801b63692111c1ac56a8961"
+    sha256: "0ce8678436fad11c22d2c882901c49423eaee2665d700e4ebb1fc389546dd1f7"
     size: 1967
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -13139,7 +13139,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "66ae1aa4609cdf8d63706890faaef9d02ff92f1fcd1312d90384df5f039a60c8"
+    sha256: "f07b4bb00dafba809a910433071aa3aeccd973932c32ebb1ad1352ddc033d893"
     size: 2019
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
@@ -13151,7 +13151,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "b8c5aec94ce48d885fd56c3303d4fb5a0a9e7b30bdab401befe228018b023bf1"
+    sha256: "eb4397daa802e7812c4dfaf8021bf70917a6993e87b894b7ee1250bf010b06b8"
     size: 2062
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
@@ -13163,7 +13163,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "55ae1d92780ee5174d3a1d5ff4bfe8fd466196e9b99ce2ab56a73bf9252abae3"
+    sha256: "b5c52c67fe2d62217ab2836b7a4d435715ab1daee7c786de107ed71f088b71ab"
     size: 1966
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
@@ -13175,7 +13175,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "0fa4e3c2cc77602a49b9a44f40a9d16a47066b048abf7e11fe82fa6c1c1d7b88"
+    sha256: "8aa9c81aacc8a51af75825f663ac9e1e13f433521dee7b03863366b2e172f196"
     size: 1960
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
@@ -13187,7 +13187,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "aa5ed660942904ec013560c3c558af60250b643863f47e7abc91b62d8dad3fcc"
+    sha256: "ad85cc93bdecc148dedb75fc24140686befb6aa9ea86364841e29768127edc20"
     size: 1953
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
@@ -13199,7 +13199,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "a5bfa8a78d90d510944d451d6b64d9dedf1529c9db3bb1cf63a90f0229ee138a"
+    sha256: "bf0e4ead5f327d11fc903158b59af409379abefddf087076e8331bdcc5d18021"
     size: 2049
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\'"
   }
@@ -13565,7 +13565,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "da6c6061c9e4de5bb5dc00bca6a0c4bd92a6eaeb3f8b28c1e17827e9c7675c0c"
+    sha256: "bb520734949e12d4119e158a01a5899b3b112e030693a6e5690f91ad5c62d30f"
     size: 2004
     last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): rows\' gaps=[515] nm, top to bottom."
   }
@@ -14546,7 +14546,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "eb3ba242567d7f13df2c408b764d64b12b643f404807ab61ee378461cf688b82"
+    sha256: "7d11ee65c5747e8d40cebb82e9617850f3c651f89bf143b675d9a0659fccdcf8"
     size: 2228
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -16085,8 +16085,8 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "95364a40a016dba921b2acb0cdfa95097a49cc4893efb3558614aa1fa810fc89"
-    size: 10443
+    sha256: "ae0fe8aa49f0ad56e115e199613fe8333a9d3e532c1c55375e1ca28dd2c1f3b1"
+    size: 10445
   }
   written {
     flag: "--drawn"
@@ -16188,8 +16188,8 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "4e0d558c935a614f9f4981a072a2c576dc45b694cf6ec344879717968782273f"
-    size: 5688
+    sha256: "20a4c1fd6d1399b9dbdf2500b5e0e4dd593841d7132b4ef5e59e0a4be31ab0cb"
+    size: 5690
   }
   written {
     flag: "--drawn"
@@ -16259,8 +16259,8 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "95364a40a016dba921b2acb0cdfa95097a49cc4893efb3558614aa1fa810fc89"
-    size: 10443
+    sha256: "ae0fe8aa49f0ad56e115e199613fe8333a9d3e532c1c55375e1ca28dd2c1f3b1"
+    size: 10445
   }
   written {
     flag: "--drawn"
@@ -16330,8 +16330,8 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "b3daaa484f78d834e70ebeb0fa0839bd9d82b7e872dfb6c83fdf5271c602f3e1"
-    size: 10409
+    sha256: "4b62bff4c1c16395b9e30cb1b40aea3df888400502b34bbe3a053bf2cbd10d67"
+    size: 10411
   }
   written {
     flag: "--drawn"
@@ -16406,7 +16406,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "649ce894831328b5f7293d1a1c54d86a541973e1e657fd73668f0eeb481cdc8f"
+    sha256: "1b40641f3b84550800b704e5eb22c3156027a90b8565e7f93b360bdf0c3ab581"
     size: 2191
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
@@ -16418,7 +16418,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "649ce894831328b5f7293d1a1c54d86a541973e1e657fd73668f0eeb481cdc8f"
+    sha256: "1b40641f3b84550800b704e5eb22c3156027a90b8565e7f93b360bdf0c3ab581"
     size: 2191
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }

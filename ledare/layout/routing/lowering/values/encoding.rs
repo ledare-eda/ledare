@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering's results as their messages, as the program writes them
 //! (decisions/routing.md, "The lowering's requests and its
 //! results, ... are messages ..."): a decision, a conflict, a room and what

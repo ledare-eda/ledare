@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The operating point that every simulation keeps once a request and seed
 //! (docs/simulations.md, "What every simulation keeps of its operating
 //! point"), read for the tools that show it, as `raw_plot` reads the

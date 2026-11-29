@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit parity test's own pieces: how an operation's exception ends
 it, how a declared intent's expansion ends, a module's symmetry, the
 package's canonical form and its modules' hashes, validation's problems,

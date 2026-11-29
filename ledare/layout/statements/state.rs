@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `Layout.state`'s check of statements against the layout that they are
 //! stated of, which layout.py's `Layout.state` and `Snapshot.state` call
 //! through `_core`, and a procedural layout's host at each statement's word

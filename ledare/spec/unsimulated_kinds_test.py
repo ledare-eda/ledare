@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That the kinds of simulation that a target may leave out are the same
 twice: the keys that a BUILD file may give `unsimulated` (`UNSIMULATED` in
 ledare/listing.bzl), and the words that the tables say them in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The redundant cuts' check on shapes made up for it by sky130A's via1,
 //! and on cells whose statements keep single cuts
 //! (redundant_cuts_fixtures.py), read as the sign-off program reads them

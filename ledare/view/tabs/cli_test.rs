@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! End-to-end tests of the `tab_view` CLI binary.
 
 use std::env;

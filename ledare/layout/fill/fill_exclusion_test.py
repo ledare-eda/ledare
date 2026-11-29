@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests `exclude_fill` and `leave_open` as `finish` draws and holds them:
 the PDK's fill exclusions over every MIM capacitor's bottom plate and over
 the areas that a block states, by its own fixtures, turned and mirrored too,

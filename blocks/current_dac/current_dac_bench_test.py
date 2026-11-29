@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The bench's fixtures simulated through its types, on both PDKs: its
 instances as its spec's tests call them, at the nominal corner and
 temperature, each run alone by its type (`data_run.call` and `measured`, on

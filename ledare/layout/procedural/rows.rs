@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows' words and their placement, as `#[starlark_module]` functions
 //! (proposals/done/procedural_layouts.md, "The rows and their placement"):
 //! Stick's words for a row, `row`, `rail`, `resistors`, `capacitors` and `diodes`,

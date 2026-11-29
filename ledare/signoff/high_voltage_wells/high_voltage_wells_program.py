@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The high-voltage wells' check's program as a sweep and a test measure a
 block with it: `measure`, the check's report of what it measures from,
 which its Rust program (high_voltage_wells_report.rs), the program of a

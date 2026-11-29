@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the resistor current check's program (resistor_currents_report.rs)
 as a sweep runs it, through resistor_currents_program.py, of readings
 built in process: a block under test whose top names no module of it. The

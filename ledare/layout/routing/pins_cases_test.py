@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds routing/pins.py's `pinning` on the real decisions reported by the
 `StatedBackTest` cases (testdata/pins_cases.txtpb), the five of Stick's four,
 the seven of routing/lowering's requests_test.py's six and the two of its

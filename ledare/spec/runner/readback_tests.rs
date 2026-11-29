@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! readback.rs's tests: the read-back's parser and its check, in
 //! readback.py's words, on instances of a cell of the tests' own.
 

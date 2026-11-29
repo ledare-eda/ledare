@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Scene assembly for the routing view: reads Ledare's expansion (`Expanded`),
 //! placed rows (`Rows`, initial and optionally lowered), optional lowering
 //! result (`Drawn`), declarations, statements, schematic circuit, finished

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Each block's own dummy fill, from its PDK's generator, and the marks
 //! that keep a chip's fill off the block once it is filled
 //! (decisions/layout_library.md, "A block carries its own fill, ...").

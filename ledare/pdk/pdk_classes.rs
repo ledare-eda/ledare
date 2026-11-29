@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A PDK's device classes in Rust, the crate `pdk_classes`: pdk.py's `Pdk`
 //! and its classes, which make a device of a size that they check, and
 //! parts.py's PDK parts, which the classes give as circuit.proto's

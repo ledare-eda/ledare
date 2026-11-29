@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holds the recordings of the readings that the pool checks' fixtures'
 generators simulated in their process (recordings.py) to those
 simulations, run again, as parsed messages, whatever the file's layout:

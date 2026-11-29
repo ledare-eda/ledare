@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The Symmetry and Drops lines, table_test.py's cases of them, on its toy
 //! block's symmetry report, and their structure held to their words
 //! (`problems_of_line`), each check refusing a line whose structure is

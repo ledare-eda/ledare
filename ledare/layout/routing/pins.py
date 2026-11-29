@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The statements that pin a lowering's open choices at the values that it
 reports (`pinning`), by docs/lowering.md's table, "The lowering's
 choices and their statements": what a client states to keep what a lowering

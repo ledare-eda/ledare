@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A helper that reads the environment, which no type's code may: the
 fixture of purity_sources_test.py."""
 

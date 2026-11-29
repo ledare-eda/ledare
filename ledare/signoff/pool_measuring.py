@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the checks that read the electromigration check's pool beside it
 share of how they measure, the voltage check's, the resistor currents', the
 high-voltage wells', the poly checks', the hot carrier check's and the

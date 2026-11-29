@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the operating point's join to the schematic, on a session's
 //! real outputs, the OTA's noise fixture before layout
 //! (ledare/sim/testdata/ota_noise_0_*), and on hand-made ones of both

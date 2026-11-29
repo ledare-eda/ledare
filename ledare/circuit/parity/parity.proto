@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // What the circuit's library answers of one input, in Python and in Rust,
 // which the circuit parity test holds equal
 // (proposals/done/procedural_schematics.md, "Step 7 in detail"). Each of step 7's

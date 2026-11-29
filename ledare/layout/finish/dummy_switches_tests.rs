@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The dummy switches' answers, each the old techniques.py's on the same
 //! shapes before its port (scratch's generator ran it on these seeded real
 //! rows), and their corners: neighbours joined by the diffusion between

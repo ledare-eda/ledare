@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SweptOffset (swept_offset.py), run as its program on an amplifier of
 Ledare's own whose offset its circuit gives: two transconductances `_GM`
 into `_R`, whose inputs a source sets `_OFFSET` apart. Its outputs differ

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     cells_passed.stk's `mirror_x` within the two rows that it can't pair: without `axis`, whose pin
     is its own image, it pairs no node, and lists the passed pins of inp and inn that no pin is the

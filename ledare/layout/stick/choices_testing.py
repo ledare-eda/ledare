@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks of what a drawing chose (choices.proto's `DiagramChoices`) against
 the text that its places are in, which the choices' tests share: each
 place's span, line and column found from the text alone, apart from the

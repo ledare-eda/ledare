@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's stick diagrams, their expansion and the lowering on the current
 DAC (blocks/current_dac), which draws from its own diagram,
 current_dac.stk: the counterparts on Stick of what its picture's test held
@@ -197,7 +200,7 @@ class DacTechniquesTest(unittest.TestCase):
         self.assertEqual(
             str(raised.exception),
             f"{_BLOCK}: its stick diagram fails in the variant:\n"
-            'current_dac.stk:13:17: `vdd` on "vdd" stands within the rows\' ends '
+            'current_dac.stk:16:17: `vdd` on "vdd" stands within the rows\' ends '
             "over the bands that a `clear` keeps clear of other nets (in "
             "current_dac on gf180mcuD)\n"
             '                vdd := column("vdd", to = "bottom", pin = "bottom"),\n'

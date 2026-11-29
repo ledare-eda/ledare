@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the hosts of procedural scripts share, the schematic's
 //! (ledare/schematic/procedural/) and the layout's
 //! (proposals/done/procedural_layouts.md, "The host"): a host evaluates a

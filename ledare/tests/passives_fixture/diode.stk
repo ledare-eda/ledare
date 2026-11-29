@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The diode of Ledare's passives fixture: an N+ diode over its tap, whose rail, vss, runs on to
     vss's column, and whose cathode, g, a strap takes to g's column, both columns to its right, each

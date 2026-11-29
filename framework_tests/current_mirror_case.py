@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The current mirror (blocks/current_mirror) as a specimen of native
 placement and the routing that a stick diagram states.
 

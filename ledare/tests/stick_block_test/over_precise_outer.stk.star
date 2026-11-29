@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The procedural layout of a block that places the block over a precise pair as X3.
 
 X3, `over_precise_script`, in a row of cells, every pin of its passed

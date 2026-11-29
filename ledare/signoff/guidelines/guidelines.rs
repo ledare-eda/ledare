@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The package's guideline findings judged by what a block declines, as
 //! guidelines.py judged them (proposals/done/layout_in_rust.md, step 16i): a
 //! DRC report's findings by guideline ID (`grouped`), their output counts

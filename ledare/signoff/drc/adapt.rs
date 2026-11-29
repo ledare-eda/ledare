@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `drc_adapt`, the program of a layout's DRC report action's adapting
 //! step (ledare/layout/layout.bzl's `layout_drc`), in Rust
 //! (proposals/done/layout_in_rust.md, step 15i):

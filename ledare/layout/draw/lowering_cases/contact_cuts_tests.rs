@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! native_access_test.py's `ContactCutsTest` and `CutChoicesTest` built in
 //! Rust (contact_cuts_cases): each request run through the lowering's
 //! program, as lowered.py's `result_of` ran it, what it drew applied to

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of supply_wires_test.py: supplies' and edges' wires as the
 //! lowering takes them from a graph written by hand, on a pair's row above
 //! its tap, placed from declarations; and the pictures' edges' runs and

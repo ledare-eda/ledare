@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A guard ring of the ground's taps around the pair and the tail."""
 
 def layout():

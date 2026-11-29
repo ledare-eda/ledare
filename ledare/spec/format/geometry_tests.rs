@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Unit tests for geometry fixtures in `.bench` files: parsing, canonical
 //! printing, refusal of legacy ASCII `drawing`, checker connectivity,
 //! `fixture_scene`, `fixture_places`, `shift_bench`, and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Lists and compares simulation pools' merged plans and solver requests, for
 //! the solver gate (docs/simulations.md, "Measuring a pool").
 //!

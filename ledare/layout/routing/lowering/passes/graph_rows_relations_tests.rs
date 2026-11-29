@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Run-area optima derived from end-pad unions, the cell's top and bottom
 //! edges derived from the top and the bottom row's offsets, and the
 //! relations' recorded answers: the correspondences and their refusals, the

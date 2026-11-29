@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters of the measurement type OpenLoopResponse
 // (open_loop_response.py), whose result is GainFigures (gain.proto).
 

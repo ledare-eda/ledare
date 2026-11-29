@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A declared device made by its class, as the Python finish's `_device`
 //! made it, which the circuit parity test keeps
 //! (ledare/circuit/parity/parity.py): the part that a script's device

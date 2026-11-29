@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes the rows' declarations of a stick diagram in one variant of its
 //! block (proposals/done/stick_blocks.md, step 1): reads the diagram, evaluates
 //! its formulas in the variant, resolves it there with every check of
@@ -370,8 +373,19 @@ impl Given<'_> {
             .map(|s| s.part.clone())
             .collect();
         let own = derived(&document, None).expect("the block's own layout");
+        // Keep the file and its source locations when only its SPDX notice
+        // distinguishes it from its derived source.
+        let has_spdx_notice = text.starts_with("# SPDX-FileCopyrightText: ")
+            && matches!(document.file_comment.as_slice(), [_, license]
+                if license.starts_with("SPDX-License-Identifier: "));
+        let own = if has_spdx_notice && text.split_once("\n\n").is_some_and(|(_, body)| body == own)
+        {
+            text
+        } else {
+            &own
+        };
         let declared =
-            self.derived_declared(&own, root_name(name, text, &own), Scope::Block(&parts))?;
+            self.derived_declared(own, root_name(name, text, own), Scope::Block(&parts))?;
         Ok((declared, found))
     }
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The mirror fixture with a subcell's row between its tracks: the subcell's outn and outp pins are
     the frame's one pair under `schematic()`.

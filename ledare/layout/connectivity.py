@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Checks that a layout's shapes connect as their nets say.
 
 Every shape on a conductor belongs to a net. Shapes on one layer that touch

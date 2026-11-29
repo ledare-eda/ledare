@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tolerance and the holding of single values, as holding.py held
 //! them, and the order in which the rule asks a quantity for its
 //! arithmetic, which is holding.py's, operation by operation.

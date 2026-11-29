@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """check_test's 1 : 2 current mirror as M2 M1 M2 over a tap of vss: M2's drains
 collected on m2, M1 diode-connected to the gates, vss exported on its first strap."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests arrays of cuts, the metal around them, and via stacks."""
 
 from __future__ import annotations

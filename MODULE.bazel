@@ -74,6 +74,14 @@ source_files(
     suffix = ".md",
 )
 
+spdx_sources = use_repo_rule("//tools/lint:source_files.bzl", "spdx_sources")
+
+spdx_sources(
+    name = "spdx_sources",
+    dev_dependency = True,
+    root = "//:MODULE.bazel",
+)
+
 # Test-only external repository with generated `.proto` sources for verifying
 # `_parameters_view`'s canonical cross-repository proto import handling.
 ext_proto_fixture = use_repo_rule("//ledare/tests/parameters_view_test:ext_proto_fixture.bzl", "ext_proto_fixture")
@@ -656,6 +664,35 @@ archive_override(
 # neither carries a license. #5293's, as its reporter cut it down, and #5564's,
 # as its reporter attached it.
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# HawkEye's upstream executables for the hosts that run the format and lint
+# targets. The Linux release is statically linked with musl.
+http_archive(
+    name = "hawkeye_linux_x86_64",
+    build_file = "//tools/lint:hawkeye.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "b353991dc911bcd83ec57b2fc786d2440bef16b926961442db461b43e212c18d",
+    strip_prefix = "hawkeye-x86_64-unknown-linux-musl",
+    urls = ["https://github.com/fast/hawkeye/releases/download/v7.2.0/hawkeye-x86_64-unknown-linux-musl.tar.xz"],
+)
+
+http_archive(
+    name = "hawkeye_macos_aarch64",
+    build_file = "//tools/lint:hawkeye.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "24fb4412ef7f176d4c8ece75f15365076d1d051e39770e7a79dffd03ea5049ae",
+    strip_prefix = "hawkeye-aarch64-apple-darwin",
+    urls = ["https://github.com/fast/hawkeye/releases/download/v7.2.0/hawkeye-aarch64-apple-darwin.tar.xz"],
+)
+
+http_archive(
+    name = "hawkeye_macos_x86_64",
+    build_file = "//tools/lint:hawkeye.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "841e3bbc5e02856c7cb1a8d0bc1688bbfdaf6ba41f6bbb19fc6ee6d7a10e9547",
+    strip_prefix = "hawkeye-x86_64-apple-darwin",
+    urls = ["https://github.com/fast/hawkeye/releases/download/v7.2.0/hawkeye-x86_64-apple-darwin.tar.xz"],
+)
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 

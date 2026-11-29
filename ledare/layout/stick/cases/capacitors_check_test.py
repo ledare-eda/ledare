@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The capacitors' cases on Stick (fixture_goldens.py, capacitors.py),
 capacitor rows among native rows, on a PDK: each that draws on it
 (`Fixture.pdks`) read and drawn from its diagram, passing DRC and LVS, every symmetry

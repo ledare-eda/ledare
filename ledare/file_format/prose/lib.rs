@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Prose: free text written as a `"""` block, wrapped to the lines' width,
 //! by the user's decision of 2026-11-19 (docs/bench_format.md, "Prose";
 //! decisions/specs.md, "A long prose string is printed as a `"""` block,

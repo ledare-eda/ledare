@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Test schema for `collect_data_test`: exercises Ledare's built-in parameter
 // and requirement types, `.proto` docstrings, ranges, defaults, variant API,
 // maps, editions oneofs, and child block embedding.

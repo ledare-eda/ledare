@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The element cards of an extracted netlist as the symmetry check's
 //! readings record them (symmetry_readings.proto's `Netlist`), read as
 //! external_spice.py's `Card` reads them: its kind, its nodes and its value

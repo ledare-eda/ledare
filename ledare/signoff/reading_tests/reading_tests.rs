@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The program's command line before its checks: its files of arguments
 //! as ledare/arguments.py's `parse` reads them, and what it refuses.
 

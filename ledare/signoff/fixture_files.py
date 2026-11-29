@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The files of a check's fixtures, which a test-only generator of the
 check's package writes as a build's action (proposals/done/layout_in_rust.md,
 steps 15j and 16j): the cells that the generator's Python draws, as the

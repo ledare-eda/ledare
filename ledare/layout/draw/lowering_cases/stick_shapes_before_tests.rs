@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the lowering program drew of `shapes_before_test.py`'s five cases
 //! (`stick_cases::stick_shapes_before`): reversing `placed.shapes` draws the
 //! exact same finished `Library` bytes, and where any gap is free, drawing

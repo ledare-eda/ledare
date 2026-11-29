@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The bank's layout, drawn from its stick diagram (mirror_bank.stk): the
 cells that its layout actions drew have every finger, a dummy at each end
 of each row and a pin of each port, on both PDKs; each of the diagram's

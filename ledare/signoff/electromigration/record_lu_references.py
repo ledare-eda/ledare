@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes lu_references.rs, the references that measuring_tests.rs holds the
 crate's LU to as base's solving_test.py held the solve: within 1e-7 of the
 largest of SciPy's solution, or no farther from the exact one than SciPy's

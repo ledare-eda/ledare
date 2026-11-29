@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Printing: a [`Document`]'s canonical text (proposals/done/schematic_format.md,
 //! "The front end", `schi_fmt`; proposals/done/schematic_geometry.md, "The formatter").
 //!

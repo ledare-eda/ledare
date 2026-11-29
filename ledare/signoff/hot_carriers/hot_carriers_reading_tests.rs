@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The hot carrier verdict held to hot_carriers_reading.py's words and
 //! marks, on hot_carriers_reading_test.py's report, which the parity probe
 //! held to base's; that test held the binding to them until 16i-15j

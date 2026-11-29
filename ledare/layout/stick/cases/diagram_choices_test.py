@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the stick cases' lowerings chose, in their diagrams' names, as the
 drawing program writes them (`draw --choices`;
 proposals/done/stick_blocks.md, 6e), each record the lowering's own, field for
@@ -214,13 +217,13 @@ class UnicodeLabelsTest(_Checks):
             for r in _choices(drawing).rooms
             for j in r.vias
         }
-        bare = occurrence(text, 14, "γ")
-        labelled = occurrence(text, 19, "ξ := via(γ)")
+        bare = occurrence(text, 17, "γ")
+        labelled = occurrence(text, 22, "ξ := via(γ)")
         for at, written in ((bare, "via(γ, {})"), (labelled, "ξ := via(γ, {})")):
             join, room = joins[at.start, at.end]
             self.assert_at(join.via, at)
             self.assertEqual(join.join, written.format(room.cuts))
-        line = text.encode().split(b"\n")[18]
+        line = text.encode().split(b"\n")[21]
         self.assertEqual(line.index("ξ".encode()) + 1, labelled.column + 1)
 
 
@@ -237,9 +240,9 @@ class SidesTest(_Checks):
                 "sky130A",
                 "dummy_switches.stk",
                 {
-                    "t_clk.clkb/sw.clkb.gate.1.via": (17, 'gate(sw, "clkb")'),
-                    "t_clk.clk/sw.clk.gate.0.via": (18, 'gate(sw, "clk")'),
-                    "clk_pin@t_clk": (18, "clk_pin"),
+                    "t_clk.clkb/sw.clkb.gate.1.via": (20, 'gate(sw, "clkb")'),
+                    "t_clk.clk/sw.clk.gate.0.via": (21, 'gate(sw, "clk")'),
+                    "clk_pin@t_clk": (21, "clk_pin"),
                 },
             ),
             (
@@ -248,9 +251,9 @@ class SidesTest(_Checks):
                 "gf180mcuD",
                 "widths_square.stk",
                 {
-                    "t_out.out/sw.out.sd.1.via": (18, 'contacts(sw, "out")'),
-                    "vss_pin@taps": (19, "vss_pin"),
-                    "vss_col@taps": (19, "vss_col"),
+                    "t_out.out/sw.out.sd.1.via": (21, 'contacts(sw, "out")'),
+                    "vss_pin@taps": (22, "vss_pin"),
+                    "vss_col@taps": (22, "vss_col"),
                 },
             ),
         ):

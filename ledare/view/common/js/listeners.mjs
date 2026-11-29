@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Listener lifecycle helpers shared by Ledare's interactive HTML views so
 // every mounted fragment unregisters all window/document/DOM listeners on
 // destroy().

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {

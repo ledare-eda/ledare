@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tolerances to which ngspice converges each analysis of Ledare's
 decks: the options that the simulator's commands select, and what the
 checks that hold a simulated value to a figure, and their tests, read of

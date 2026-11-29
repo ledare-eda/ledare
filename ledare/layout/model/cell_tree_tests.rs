@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of the crate `cell_tree`: libraries made, walked and flattened as
 // cell.py's `from_library`, `Cell.walk` and `Cell.flat` did, every refusal
 // in their words, names.py's `flat_name`, the nets as cell.py's `Nets`

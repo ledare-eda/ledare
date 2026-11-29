@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the tests' programs share (proposals/done/layout_in_rust.md, steps 16i-11,
 //! 16i-12, 19c-1 and 19d-1), reading.py's and answers_reading.py's in Rust, the
 //! crate `tests_program`: a `lexopt`-based `--option=value` command-line parser

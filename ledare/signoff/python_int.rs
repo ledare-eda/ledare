@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's arithmetic of ints that a check's Python did and its crate does
 //! with i128s: `true_division`, `n / d` of two ints, which Python rounds
 //! once, to the nearest double (Objects/longobject.c's

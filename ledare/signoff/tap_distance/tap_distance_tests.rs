@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tap distance's runs and their least class, a device's worst run,
 //! the ranking, the classes of the cells' devices and dummies, the errors
 //! in the Python's order, and a deep hierarchy on a small stack, on fingers

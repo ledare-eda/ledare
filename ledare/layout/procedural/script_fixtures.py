@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The blocks of the tests that draw a procedural layout in a test's
 process, script_test's and draw/'s drawers_test's, which copy no block: a
 transistor below the tap of its source and body at parameters that state

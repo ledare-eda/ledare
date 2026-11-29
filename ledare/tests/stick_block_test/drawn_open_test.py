@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The layers that a stick diagram leaves open, as the build draws and fills
 its block: the variant `drawn_open`, whose parameters make its diagram's
 `leave_open("m4", "m5", ...)` exist (`when = opened`), and `drawn_wide`, at

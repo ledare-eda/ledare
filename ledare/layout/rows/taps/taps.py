@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The latch-up tap distance (docs/proposals/done/signoff.md,
 "Latch-up: the tap distance by its context"): how far the furthest point of
 a transistor's diffusion is from the contacts of the nearest tap of its

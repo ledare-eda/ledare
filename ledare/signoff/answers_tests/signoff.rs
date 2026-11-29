@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The sign-off test, as answers_reading.py's `check_signoff` judged its
 //! report: the report of the sign-off checks' action, by what the target
 //! lists for each hazard of the catalogue that the action's checks answer,

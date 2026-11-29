@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A layout's GDS flattened into its top cell for Magic, as extraction.py's
 //! `_flat` wrote it with gdstk 0.9.62, the same bytes (`flat`).
 //!

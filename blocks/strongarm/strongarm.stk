@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 three_levels = p().output_crossing == "three_levels"
 four_tracks = p().output_crossing == "four_tracks"
 gf180 = pdk() == "gf180mcuD"

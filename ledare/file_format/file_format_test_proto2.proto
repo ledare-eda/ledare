@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // A proto2 message, whose `required` fields are required by their label.
 
 syntax = "proto2";

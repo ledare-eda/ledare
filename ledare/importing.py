@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a reference names, "module:attribute", as the build names a
 block's code to the programs of its actions (ledare/ledare.bzl): its
 schematic generator, its spec's class, its layout generator. One function,

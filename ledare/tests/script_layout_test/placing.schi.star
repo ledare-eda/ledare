@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The schematic of a block that places the block drawn from its
 procedural layout, `drawn`, for testing that a parent places a script's
 block as the cells that the child's own actions drew, given to it as data,

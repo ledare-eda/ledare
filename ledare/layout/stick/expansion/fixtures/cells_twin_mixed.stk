@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     X7's pin `p` on m2 and `q` on m3, of inp and inn, each with an m3 column on it: `col_p` lands on
     its pin by a via, which stands for it at the row, and `col_q` on its pin alone, whose terminal

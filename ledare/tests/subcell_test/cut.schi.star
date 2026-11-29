@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, cut.stk, cut into two subcells
 (stick_format.md, "Subcells"), each a `def` of the diagram drawn apart, by
 a chain of its own, and placed by the block's own rows of cells: `ringed`,

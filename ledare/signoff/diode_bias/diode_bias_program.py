@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The diode bias check's program as a sweep and a test measure a block
 with it: `measure`, the check's report of what it measures from, which its
 Rust program (diode_bias_report.rs), the program of a block's

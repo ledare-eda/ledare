@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters that the front end's tests and fixtures read: a field of
 // each kind that a formula or a path reads, and of each that neither can.
 

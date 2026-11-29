@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The model of a bench file and a spec file (proposals/done/measurements.md,
 // "Expressions"; decisions/specs.md, "The format of benches and specs"):
 // what the format's reader (ledare/spec/format/read.rs) reads a file into,

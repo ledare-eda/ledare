@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! The preamplifier's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against preamp.proto's messages, the condition's, the schemas of
@@ -135,13 +138,13 @@ fn the_differential_response_reads_a_pair_of_outputs_and_of_sources() {
     assert_eq!(
         bench_with("positive_output = \"outp\",", "positive_output = \"VINP\","),
         [
-            "preamp.bench:65:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture, by its name: its nets are ibias, inn, inp, outn, outp, vdd and vss"
+            "preamp.bench:68:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture, by its name: its nets are ibias, inn, inp, outn, outp, vdd and vss"
         ]
     );
     assert_eq!(
         bench_with("negative_source = \"VINN\",", "negative_source = \"outn\","),
         [
-            "preamp.bench:68:31: outn is a net of inputs, where negative_source binds a voltage source of the fixture, by its element's name: of its elements, VDD, VINN and VINP are"
+            "preamp.bench:71:31: outn is a net of inputs, where negative_source binds a voltage source of the fixture, by its element's name: of its elements, VDD, VINN and VINP are"
         ]
     );
 }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Item-form validators and check constants for block exceptions files.
 //!
 //! Each check key in `CHECKS` (`ledare/listing.bzl`) has a validator here that

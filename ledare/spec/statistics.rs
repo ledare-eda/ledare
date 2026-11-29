@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Statistics of Monte Carlo samples (decisions/specs.md, "Monte Carlo
 //! statistics"): samples, quantities, as numbers in one unit, their normative
 //! unit unless the spec names one (`samples`, `normative`), and their standard

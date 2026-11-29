@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests of a block's layout's checks whose verdicts read the PDK's
 //! sign-off answers, answers_reading.py's program in Rust
 //! (proposals/done/layout_in_rust.md, step 16i-12), apart from the other

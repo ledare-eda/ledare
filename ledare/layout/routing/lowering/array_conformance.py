@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Test-only access to the lowering's readings of arrays of cuts, the crate
 `array_rule`'s, through a test-only binary (array_conformance.rs), so that
 a test reads them without lowering a layout."""

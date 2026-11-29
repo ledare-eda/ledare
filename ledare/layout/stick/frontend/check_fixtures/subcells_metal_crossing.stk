@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell whose own devices alone join tail, its pair and their tail M0: the block's tap rail of
     tail carries it too, so tail crosses the cut, and the subcell pins it for the block to join.

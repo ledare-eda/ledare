@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The diodes' schematics, rows of a diode among native rows
 (diodes_alone.stk, diodes_both.stk, diodes_among.stk), each diode drawn
 with its own tap, whose rail is its terminal in the substrate or the

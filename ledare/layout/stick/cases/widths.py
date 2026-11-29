@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The widths' schematic and figures (widths_*.stk): wires of a stated
 width, `width(...)`, on an NMOS switch of 32 fingers (but `square_small`'s,
 of 6), its gate's via above it, its drains (out) on a track below it,

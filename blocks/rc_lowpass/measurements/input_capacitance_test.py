@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """InputCapacitance (input_capacitance.py), run as its program, on a fixture
 of its own whose capacitance its circuit gives: an ideal RC, `_R` into
 `_C`, its input driven by a source of `_AC` volts.

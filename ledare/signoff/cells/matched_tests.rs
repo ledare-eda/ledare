@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The matched cuts' answers given as data, as the matched cuts' Python tests
 //! gave them its own held cuts, which the modules' Python path held alone until
 //! the Rust path read them: the statements' counts of the cuts that they waive,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The readings that the pool checks' fixtures' generators simulated in
 their process, recorded once (`testdata/<case>_<pdk>.readings.txtpb` of the
 generator's package), which the generator reads in their place, so that a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the tests' program judges itself of a layout's checks, from their
 //! reports alone (proposals/done/layout_in_rust.md, step 16i): the symmetry test's
 //! verdict, by what the target lists for `symmetry` and `drops`

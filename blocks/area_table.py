@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Renders the blocks' measured areas from their committed layout goldens.
 
     bazel run //blocks:area_table

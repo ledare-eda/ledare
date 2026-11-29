@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A variant's declarations (proposals/done/schematic_format.md, "The front end";
 //! proposals/done/schematic_geometry.md): the file read and typed, evaluated in the
 //! variant, its connectivity (and optionally its full scene and block symbol)

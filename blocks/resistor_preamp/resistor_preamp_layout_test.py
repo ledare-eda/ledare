@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The resistor-load preamplifier's layout, drawn from its stick diagram
 (resistor_preamp.stk): its pins reach the edges that its schematic
 declares in the cell that its layout action drew; and, drawn in the

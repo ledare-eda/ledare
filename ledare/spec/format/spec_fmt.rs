@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Formats a bench or a spec file: reads it from stdin and writes its
 //! canonical text to stdout, or its diagnostics to stderr and exits 1. It
 //! reads the text's shape alone ([`spec_format::format`]), as it knows no

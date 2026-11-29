@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare design decisions: routing
 
 The routing IR and its clients: routing on placed terminals, its principles;
@@ -9762,6 +9767,10 @@ name a derived source by its file, so `--source=out/cut.stk` had them cite
 in the directories (they are the caller's, and given the diagram's own,
 `--source=.`, removing the earlier run's file of the diagram's name would remove
 the diagram).
+
+When a diagram matches its derived source apart from an SPDX notice, the
+declaration step gives the downstream steps the original file with its notice.
+They cite the diagram by filename at the original source lines.
 
 Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,

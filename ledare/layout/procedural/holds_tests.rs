@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use crate::testing::{ROWS, dac_outcome, error, outcome, program};
 
 /// The error of `holds`, on the rows that every test places, without its

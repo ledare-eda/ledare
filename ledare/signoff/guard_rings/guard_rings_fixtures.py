@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The guard rings' fixtures (fixture_files.py): cells whose rows the rows
 draw with rings (a rail's `ring`) on both PDKs, and cells made of them, as
 guard_rings_test drew them before the check's Python was deleted.

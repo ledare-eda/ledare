@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! stick_layout's failures, as stick_layout.py's steps (the Python's)
 //! failed and its `main` printed them, which the programs that take its
 //! place fail and print alike (proposals/done/layout_in_rust.md, steps 6 and

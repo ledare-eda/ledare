@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the expansion makes of each wire, column, rail and strap, and of
 //! each `pin`: the wires' and the side-by-side straps' runs are
 //! [`super::run`]'s, which this gives their joins.

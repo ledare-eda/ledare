@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A statistic of Monte Carlo samples, and its arithmetic by kind
 //! (decisions/specs.md, "A statistic is of quantities, of their values in one
 //! unit, ..."): its estimate and its one-sided bounds, scaled by a number,

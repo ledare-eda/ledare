@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Groups of gf180mcuD's via2 cuts placed by hand, each cut a via of its
 own, that the PDK's decks read as an array under its space or don't
 (array_rule.rs's `cluster_gaps`): for the lowering's reading of them,

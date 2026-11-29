@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes testdata/cornered.txtpb: cornered_answers.py's cases, each with the
 meetings that KLayout's width and space checks give, which the crate
 `cornered` is held to. Run it where the cases change, or where a KLayout

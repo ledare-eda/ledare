@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 use super::*;
 use declarations_rust_proto::ledare::procedural::{
     AgingCritical, ForwardBiased, Group as DeclaredGroup, Names, Net, Pair, ParasiticSymmetry,

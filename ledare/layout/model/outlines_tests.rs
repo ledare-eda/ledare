@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The union's polygons: their form, by hand, on a square, an L, a frame
 //! with a hole, an island in a hole, regions and holes that touch at a
 //! corner; and on seeded random rectangles of small grids, where holes and

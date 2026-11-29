@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """How the rows' placement reads the inverter's `abut("left", "right")`, which
 each inverter's cell, drawn from the inverter's stick diagram through the Rust
 layout binaries, records (decisions/routing.md, "Two cells of a row of cells

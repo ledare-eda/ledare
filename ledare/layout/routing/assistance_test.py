@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Intent queries select partners without choosing physical construction:
 `MatchedNets`, which the inspection reads. A script's query is the
 procedural layouts' host's `matched_nets`

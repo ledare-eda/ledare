@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A line's expectation, an `each` member's, and the tightness rule's order.
 
 use measurement_rust_proto::ledare::Measurement;

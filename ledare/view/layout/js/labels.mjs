@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Focus relation predicates, 1D/2D label collision repulsion, and rail badge helpers.
 
 import { BADGE_STYLE, MONO } from "./constants.mjs";

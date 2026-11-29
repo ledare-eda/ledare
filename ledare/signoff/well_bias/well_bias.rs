@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The well bias's check of a block's circuit: each body on a net of a port
 //! whose role the PDK's rule asks for, in the sign-off report's findings
 //! (docs/proposals/done/signoff.md, "Well bias"), and each second ring around a

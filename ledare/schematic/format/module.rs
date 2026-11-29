@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Module-level helpers and intent checks for a variant of a `.schi` file:
 //! verifying that every part and net named by a present intent belongs to the
 //! module, with a `when` hint when a named part is absent in this variant.

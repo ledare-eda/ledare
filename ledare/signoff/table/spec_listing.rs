@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the block's BUILD.bazel and its exceptions file say of its spec's
 //! tests, as ledare/spec/reading.py reads them for the table: what its spec
 //! checks leave out (`unsimulated`, of its `--unsimulated` lines) and the

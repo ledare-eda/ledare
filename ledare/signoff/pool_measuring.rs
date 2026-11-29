@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What every check that reads the electromigration check's pool records of
 //! its readings in its report, as pool_measuring.py records it: what the
 //! spec declares and refuses (`declared`), how many of the devices that the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate `placed`: what the rows' placement and the routing lowering
 //! both read of native rows, apart from the placement (rows/placed.py,
 //! rows/facing.py and native_ports.py's `vertical_window`), which

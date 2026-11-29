@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A sweep's shared sessions (session_cache.py): none unless shared; while
 shared, a request simulated once with each models, by whichever asks
 first, a failure of ngspice's kept but not a timeout nor the kernel's own

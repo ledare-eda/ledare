@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The high-voltage wells' line, on reports made up for it, as table.py's
 //! `high_voltage_wells_line` words them (table_test.py's cases of it are
 //! pool_shared_tests.rs's, with the other checks of the pool); what only the

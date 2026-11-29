@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Assembles `ledare.view.parameters.ParametersViewData` for one block or
 //! variant on one PDK without invoking a Python interpreter or importing any
 //! judging library.

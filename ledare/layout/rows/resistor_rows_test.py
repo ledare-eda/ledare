@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Resistor rows in native placement (`native.resistors`): drawn as matched
 resistors are, centred on the axis, a mirrored one's halves mirror images,
 their terminals holding a via's pad either way, and stacked among the rows

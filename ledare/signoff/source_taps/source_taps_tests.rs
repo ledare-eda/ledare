@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The source's taps' kernels on shapes made up for them, and the work
 //! that many taps, sources, fingers and shapes cost.
 //! source_taps_fixtures_test holds the rest, on rows that the rows draw.

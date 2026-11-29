@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A script-defined resistor block for testing undrawn children in the schematic view."""
 
 ports([inp("vin"), out("vout"), ground("vss")])

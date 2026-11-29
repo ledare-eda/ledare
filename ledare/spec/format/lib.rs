@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The file format that benches and specs share (proposals/done/measurements.md,
 //! "Expressions"; decisions/specs.md, "The format of benches and specs";
 //! docs/bench_format.md): its model, the protos of format.proto; its reader

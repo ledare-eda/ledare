@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program made of supply_wires_test.py's requests (rows_cases'
 //! `supply_wires`): a wire that continues the rail to the edge, as tall as
 //! the rail, and only one marked to; a wire as wide as its terminal that

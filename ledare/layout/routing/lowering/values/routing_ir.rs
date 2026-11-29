@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The routing IR's own small methods that the lowering reads: a segment's
 //! direction (`horizontal`); orders.py's `SpatialOrder.axis`, `edges`
 //! and its equality, and its `labelled` and transforms.py's `transformed_side` as they were,

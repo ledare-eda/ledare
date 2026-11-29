@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What Magic and netgen make of passives turned, on a PDK: each class of
 resistor, turned a quarter or a half, extracts at its own width and
 length, both for LVS, whose properties match, and with its parasitics; and

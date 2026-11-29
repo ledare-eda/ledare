@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The circuit parity test's wire cases: packages that a textproto can't
 state, whose encodings are written field by field, known fields and raw
 bytes among them, so that both languages' decoders read what Python's

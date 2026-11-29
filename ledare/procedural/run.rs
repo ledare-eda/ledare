@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The run of a script, as every host runs one: the interpreter's dialect
 //! and bounds, its globals, and the run's state that the words read and
 //! record into, which the evaluator's `extra` holds with the host's own

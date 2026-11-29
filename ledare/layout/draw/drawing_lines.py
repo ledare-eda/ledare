@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The command lines of a layout's own drawing steps, the block's and each
 subcell's, as the build's actions ran them, which a test of a drawer in a
 tool's process holds its lines to (ledare/layout/drawer_lines.py).

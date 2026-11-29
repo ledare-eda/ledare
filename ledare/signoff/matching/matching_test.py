@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the matching check's program (matching_program.py, which runs
 matching_report.rs): for each rule, a picture that passes it and one that
 fails it, placed as native rows where rows can place both, and drawn with

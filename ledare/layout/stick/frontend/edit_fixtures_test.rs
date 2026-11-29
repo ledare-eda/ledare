@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Makes each case of Ledare's edit fixtures (edit_fixtures/*.stk), a
 //! sequence of track edits, as `stick_frontend::edit` makes it, checked in
 //! the fixture's variant on gf180mcuD and sky130A, and compares what comes of

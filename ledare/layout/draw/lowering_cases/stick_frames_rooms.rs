@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lowering requests of `ledare/layout/stick/cases/frames_test.py`'s
 //! `FreeGapsTest` room cases: `frames/wide gaps=auto` on `gf180mcuD`, placed
 //! again by the rules at its widened heights, and its room holding two gaps

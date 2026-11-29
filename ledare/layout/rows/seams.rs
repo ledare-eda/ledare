@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The spaces that a row of cells keeps between two cells across a seam
 //! (decisions/routing.md, "At a seam between two cells, each pair of their
 //! shapes keeps the largest space ..."): between a shape of one cell and a shape of the other, the largest

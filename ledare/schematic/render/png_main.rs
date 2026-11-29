@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! CLI tool `schematic_png`: rasterizes a binary `ledare.schematic.Scene`
 //! (`.binpb`) or an SVG file (`.svg`) to a deterministic PNG image using only
 //! the checked-in fonts.

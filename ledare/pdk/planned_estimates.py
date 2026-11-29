@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a block takes of Ledare's estimates that the pool's planning reads,
 a column of the electromigration limits above the PDK's hottest (`plans`
 in ESTIMATES, ledare/listing.bzl), and the descriptor's answers filled

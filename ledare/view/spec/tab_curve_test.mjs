@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The Curve tab: the type's figure, the saved curves, their highlight and
 // controls, what a figure leaves out.
 // Of js/tab_curve.mjs, in jsdom (testing.mjs).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The evaluator's operators and functions, the units that they give, the
 //! rules of levels, temperatures and exponents, the check's agreement with
 //! evaluation, errors and their locations, and the five limits that specs

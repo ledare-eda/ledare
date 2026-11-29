@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The formulas of Ledare's formats that a block's parameters configure:
 //! values that depend on a parameter, written in Python's expression syntax
 //! with none of Python's meaning (stick_format.md, "Formulas"). A stick

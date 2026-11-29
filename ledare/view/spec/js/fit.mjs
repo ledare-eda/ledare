@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Text that fits its line: the claim's and the readout's shorter forms.
 
 import { resize as resizeFigure } from "../../common/figure/js/figure.mjs";

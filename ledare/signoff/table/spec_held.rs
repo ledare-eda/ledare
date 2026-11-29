@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The guidelines of the PDK's that only a limit of the block's spec can
 //! hold (`spec_held_lines`), a line each in the Guidelines part, of a block
 //! whose circuit has what the guideline is of: "Resistor size for accuracy"

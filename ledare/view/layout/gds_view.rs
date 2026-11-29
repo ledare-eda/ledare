@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes a Mask-only view of any GDS file using Ledare's unified layout
 //! viewer, one HTML page or with `--fragment` the view alone, for another page
 //! to embed (`ledare/view/layout`).

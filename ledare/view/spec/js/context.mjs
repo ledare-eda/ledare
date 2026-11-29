@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The view's elements and its data: its root, the shadow host, which the
 // inline script finds from where it stands or is bound to (html.rs,
 // `fragment`), and its shadow root, where the view's elements are; the

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Voltage divider
 
 A resistive divider from chains of identical poly unit resistors, so that the

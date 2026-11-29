@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The electromigration check: the current in each of a layout's wires and
 cuts, at the DC states and over the periods of the activities that the
 block's spec declares, against the PDK's limits at the junction temperature

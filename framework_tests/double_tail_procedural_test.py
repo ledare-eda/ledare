@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's lowering on the procedural double tail's graph
 (blocks/double_tail/double_tail.stk.star, the block
 `double_tail_procedural`'s layout): the drawing program draws the host's graph

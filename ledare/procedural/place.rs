@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Where a host's record or an error stands in the script: the call that
 //! made it, and the calls of the script's own functions that made that call.
 

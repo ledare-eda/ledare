@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The lowering's reading of cuts as an array (the test-only Rust adapter)
 against each of the gf180mcuD decks that Ledare runs, the PDK's and the
 DRC package's: each of cluster_cases.py's groups, every cut a via of its

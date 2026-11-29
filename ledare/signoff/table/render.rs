@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The table's markdown, of its data alone (`SignoffTable`): a comment that
 //! names the binary, the title, the introduction, its parts a blank line
 //! apart, with its paragraphs of the estimates and of the block's own

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Shifts page coordinates `>= from` on `--axis=x|y` by `--by=<int>` in
 //! fixtures of a `.bench` file and writes the canonically formatted
 //! result to stdout (proposals/done/schematic_geometry.md, Step 7).

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests passive_units.py: the strips and plates of resistors and MIM
 capacitors as the PDK's device library draws them on each PDK
 (`passives`), and drawn with shapes:

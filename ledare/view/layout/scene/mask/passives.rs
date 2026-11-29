@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Physical Mask highlight collection and passive device attribution
 //! (capacitors, resistors, diodes) from finished cell geometry.
 

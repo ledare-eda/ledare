@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The hot carrier check's channels as values, and the error of a channel
 result that the channels' bench can't read (`ChannelsError`), apart from
 the bench (channels.py), so that the check's report, which reads them in

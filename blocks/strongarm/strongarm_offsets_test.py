@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The comparators' types on the StrongARM's bench: the library's
 RegenerationOffset, which the spec's gradient test measures, and its own
 DecisionThreshold, each its spec's call (bench_calls.py), run alone on the

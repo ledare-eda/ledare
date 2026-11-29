@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The pins of a lowering's report (pins.py's `pinning`), on reports written
 by hand, by lowering.md's table ("The lowering's choices and their
 statements"): each room that no statement gave (`RoomTaken.stated`, not its

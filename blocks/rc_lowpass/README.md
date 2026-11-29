@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # RC low-pass filter
 
 A first-order low-pass filter from a high-resistance poly resistor and a MIM

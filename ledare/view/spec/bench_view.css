@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Lumiary AB
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 /* The bench and spec views' styles (ledare/view/spec), in sections that
  * follow the script's modules (js/). The view is a shadow host (html.rs,
  * `fragment`): these rules, after the views' shared chrome

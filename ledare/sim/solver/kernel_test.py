@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """That the kernel writes, for sessions that take every branch of its
 validation and normalization, the bytes that the Python kernel that it
 replaced wrote, and fails where the Python failed, with its messages and

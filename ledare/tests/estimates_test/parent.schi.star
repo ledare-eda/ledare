@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block that places the resistor that gives its own figure in place of
 Ledare's estimate of its mismatch (`resistor_overridden` in BUILD.bazel), whose
 own Monte Carlo samples deal the resistor's units by Ledare's estimate all the

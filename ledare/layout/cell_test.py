@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests building cells, their hierarchy, and their data form."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The resistor current test's verdict on its check's report, and its
 //! guideline's, the current that the PDK prefers, from the report alone
 //! (resistor_currents_reading.py; proposals/done/layout_in_rust.md, step 16i): its

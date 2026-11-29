@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The results' JSON: a check's lines and cells, their units and limits.
 
 use spec_report_rust_proto::ledare::spec_report::Netlist;

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block of three transistors and an instance of drawn's, drawn from a
 script whose subcells stand side by side in one row of cells beside the
 instance, sliced_row.stk.star (procedural_layouts.md, "Subcells"):

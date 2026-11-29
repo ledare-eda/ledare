@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Pure helpers for the sign-off view's "On the layout" tab: resolving Rust's
 // pointer-only `layout_groups` and `layout_unplaced` against `PageModel.parts`
 // (no item duplication in JSON), counting placed items in a section,

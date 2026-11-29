@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Capacitor rows in native placement (`native.Capacitors`): drawn as
 `passives.capacitor` draws a MIM capacitor, centred on the axis by its top
 plates, its terminals the metal above its bottom plate, its bound keeping

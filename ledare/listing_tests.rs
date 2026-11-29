@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The arguments' reading held to listing.py's on arguments made up for it;
 //! listing_parity in scratch held the binding to listing.py on every block's
 //! and fixture's files and on mutations of them, until 16i-15k deleted both.

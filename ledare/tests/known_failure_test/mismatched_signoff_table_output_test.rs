@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The mismatched block's sign-off table as its binary, `name_signoff_table`,
 //! prints and writes it, run as `bazel run` runs it (table_test.py's
 //! MainTest.test_it_writes_the_table_where_output_says, on a real block):

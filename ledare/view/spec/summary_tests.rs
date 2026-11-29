@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The summary: each limit, each measurement and a check's lines.
 
 use spec_report_rust_proto::ledare::spec_report::Netlist;

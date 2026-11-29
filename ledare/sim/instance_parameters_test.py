@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every instance parameter that the netlister writes for a PDK's devices is
 one that the device's subcircuit declares in the PDK's models. ngspice
 ignores an unknown parameter on a subcircuit's instance without a word

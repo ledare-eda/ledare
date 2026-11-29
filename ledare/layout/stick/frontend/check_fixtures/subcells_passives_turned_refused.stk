@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell whose row of resistors lays one of a mirrored pair across and not its mirror image,
     and turns the other 45 degrees.

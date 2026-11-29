@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's cells_layers.stk, as a script states it.
 
 A lone cell's four pins, each strapped on m4 to a column on m5 up to the

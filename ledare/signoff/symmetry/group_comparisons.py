@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every member comparison of the matched groups' comparison, the crate's
 (groups.rs), for the tests (proposals/done/layout_in_rust.md, step 16j): the
 check's report keeps a rule's shortfalls alone, so that the comparisons

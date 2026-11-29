@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """One transistor below the tap of its source and body, as transistor.stk.star
 draws it, but the tap's rail continued on m1 to the cell's left and right
 edges, a continuation from each end of it, each end a terminal of its own,

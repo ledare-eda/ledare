@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a test holds a statistic of Monte Carlo samples to: what it
 expects, within the two-sided interval that their number gives the
 statistic at `CONFIDENCE` (decisions/specs.md, "A test holds a statistic

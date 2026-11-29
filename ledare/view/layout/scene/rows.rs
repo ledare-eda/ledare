@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Phase 3: frames, symmetry axes, placed rows (transistor, passive, tap,
 //! guard ring, instance), row headers, contacts, and nwell geometry.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The values of the names that a bench's or a spec's expressions read, at
 //! a condition: the block's parameters and its use's requirements, `p().x`
 //! and `r().x`, each a quantity in the unit that its file states or a

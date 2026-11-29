@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The flatten of a stick diagram's subcells into the cell that places them
 //! (subcells.py's `flatten`; stick_format.md, "Subcells"), its parts of
 //! plain data, which the extension applies to the cell's own lists: the

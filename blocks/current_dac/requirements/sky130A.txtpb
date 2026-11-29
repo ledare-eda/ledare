@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # proto-file: blocks/current_dac/current_dac.proto
 # proto-message: blocks.current_dac.CurrentDacRequirements
 #

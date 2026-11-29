@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The tests of what the tests' programs share: running `main_with` as a
 //! native Rust program without CPython startup or text-I/O refusals.
 

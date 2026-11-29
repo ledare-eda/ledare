@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Tests of mirrored.rs: the regions of rectangles, their parts, growing
 // and shrinking them, the rings, the rectangles of a rectilinear polygon,
 // and the refusal of one that isn't; the images of a polygon's key.

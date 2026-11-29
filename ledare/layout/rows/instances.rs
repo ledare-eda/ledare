@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A row of cells (Stick's `cells`, declarations.proto's `Instances`): each
 //! of the schematic's instances that it names placed as the cell that its
 //! block's own layout drew, which the placement is given as data, by its

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! requests_test.py's `PathsTest` (paths.rs), the program's paths through
 //! its public messages alone: entries of no row in a drawing request's
 //! frames' alignment and rows' lists keep the drawn column; a stated room

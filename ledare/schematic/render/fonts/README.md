@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: GPL-3.0-only
+-->
+
 # Fonts for schematic PNG rendering
 
 `schematic_png` embeds the Regular and Bold fonts from the `@roboto` Bazel

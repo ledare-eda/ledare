@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A mirrored block's fill: where the PDK asks for it (`Fill.mirrored`), a
 //! block whose schematic declares mirror images gets fill that is its own image
 //! across its axis, x = 0: the fill of the side left of the axis, mirrored,

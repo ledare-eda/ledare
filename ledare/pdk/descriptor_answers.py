@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A PDK's descriptor's answers filled from Ledare's estimates that a set of
 checks' programs reads, as a block takes those that the pool's planning
 reads, as a file (descriptor_answers.proto): what the answers action

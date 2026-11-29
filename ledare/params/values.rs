@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Language-neutral inline parameter value AST, exact RFC 8259 JSON parser,
 //! and strict `with_values` merge.
 //!

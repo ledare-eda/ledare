@@ -71,81 +71,81 @@ withins:
 statements:
   same metal [M1, M2] coverage equal
 provenance:
-  iin.top: current_mirror.stk:8:17: the end of `iin` at the cell's top edge
-  vss.top: current_mirror.stk:10:17: the end of `vss` at the cell's top edge
-  vss.bottom: current_mirror.stk:10:17: the end of `vss` at the cell's bottom edge
-  vss@upper: current_mirror.stk:13:38: the via where `vss` lands on `upper`
-  upper.right_end: current_mirror.stk:13:17: the pin at `upper`'s right end
-  mirror.vss.gate.1: current_mirror.stk:17:52: one of `mirror`'s gate straps of "vss"
-  t_vss.vss/mirror.vss.gate.1.via: current_mirror.stk:17:52: the via of the wire of "vss" on `t_vss` over one of `mirror`'s gate straps of "vss"
-  mirror.vss.gate.2: current_mirror.stk:17:52: one of `mirror`'s gate straps of "vss"
-  t_vss.vss/mirror.vss.gate.2.via: current_mirror.stk:17:52: the via of the wire of "vss" on `t_vss` over one of `mirror`'s gate straps of "vss"
-  vss@t_vss: current_mirror.stk:17:73: the via where `vss` joins the wire of "vss" on `t_vss`
-  mirror.iin.gate.0: current_mirror.stk:18:53: one of `mirror`'s gate straps of "iin"
-  t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:18:53: the via of the wire of "iin" on `t_iin` over one of `mirror`'s gate straps of "iin"
-  iin@t_iin: current_mirror.stk:18:74: the landing of `iin` on the wire of "iin" on `t_iin` among the sets in its brackets
-  mirror.iout.sd.4: current_mirror.stk:23:46: one of `mirror`'s contacts of "iout"
-  t_iout.iout/mirror.iout.sd.4.via: current_mirror.stk:23:46: the via of the wire of "iout" on `t_iout` over one of `mirror`'s contacts of "iout"
-  mirror.iout.sd.5: current_mirror.stk:23:46: one of `mirror`'s contacts of "iout"
-  t_iout.iout/mirror.iout.sd.5.via: current_mirror.stk:23:46: the via of the wire of "iout" on `t_iout` over one of `mirror`'s contacts of "iout"
-  mirror.vss.sd.6: current_mirror.stk:25:39: one of `mirror`'s contacts of "vss"
-  ground/mirror.vss.sd.6: current_mirror.stk:25:39: the pin of `ground` where one of `mirror`'s contacts of "vss" is strapped to it
-  mirror.vss.sd.7: current_mirror.stk:25:39: one of `mirror`'s contacts of "vss"
-  ground/mirror.vss.sd.7: current_mirror.stk:25:39: the pin of `ground` where one of `mirror`'s contacts of "vss" is strapped to it
-  vss@ground: current_mirror.stk:25:64: the via where `vss` lands on `ground`
-  ground.right_end: current_mirror.stk:25:17: the pin at `ground`'s right end
-  mirror.iin.sd.3: current_mirror.stk:28:30: one of `mirror`'s contacts of "iin"
-  iin/t_iin-top: current_mirror.stk:8:17: a piece of `iin`
-  vss/upper-top: current_mirror.stk:10:17: a piece of `vss`
-  vss/t_vss-upper: current_mirror.stk:10:17: a piece of `vss`
-  vss/ground-t_vss: current_mirror.stk:10:17: a piece of `vss`
-  vss/bottom-ground: current_mirror.stk:10:17: a piece of `vss`
-  upper/right_end-vss: current_mirror.stk:13:17: `upper`'s metal taken on beyond its right end
-  t_vss.vss/mirror.vss.gate.1.escape: current_mirror.stk:17:52: the escape from one of `mirror`'s gate straps of "vss" to the wire of "vss" on `t_vss`
-  t_vss.vss/mirror.vss.gate.2.escape: current_mirror.stk:17:52: the escape from one of `mirror`'s gate straps of "vss" to the wire of "vss" on `t_vss`
-  t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:17:40: a piece of the wire of "vss" on `t_vss`
-  t_vss.vss/mirror.vss.gate.2-vss: current_mirror.stk:17:40: a piece of the wire of "vss" on `t_vss`
-  t_iin.iin/mirror.iin.gate.0.escape: current_mirror.stk:18:53: the escape from one of `mirror`'s gate straps of "iin" to the wire of "iin" on `t_iin`
-  t_iout.iout/mirror.iout.sd.4.escape: current_mirror.stk:23:46: the escape from one of `mirror`'s contacts of "iout" to the wire of "iout" on `t_iout`
-  t_iout.iout/mirror.iout.sd.5.escape: current_mirror.stk:23:46: the escape from one of `mirror`'s contacts of "iout" to the wire of "iout" on `t_iout`
-  t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:23:33: a piece of the wire of "iout" on `t_iout`
-  ground/mirror.vss.sd.6.strap: current_mirror.stk:25:39: the strap on m1 from one of `mirror`'s contacts of "vss" to `ground`
-  ground/mirror.vss.sd.7.strap: current_mirror.stk:25:39: the strap on m1 from one of `mirror`'s contacts of "vss" to `ground`
-  ground/right_end-vss: current_mirror.stk:25:17: `ground`'s metal taken on beyond its right end
-  strap.iin.mirror-mirror.gate/mirror.iin.sd.3: current_mirror.stk:28:30: the diode strap.iin.mirror-mirror.gate's strap from one of `mirror`'s contacts of "iin" to its gate straps
-  t_vss.vss/mirror.vss.gate.1: current_mirror.stk:17:52: the access from the wire of "vss" on `t_vss` to one of `mirror`'s gate straps of "vss"
-  t_vss.vss/mirror.vss.gate.2: current_mirror.stk:17:52: the access from the wire of "vss" on `t_vss` to one of `mirror`'s gate straps of "vss"
-  t_iin.iin/mirror.iin.gate.0: current_mirror.stk:18:53: the access from the wire of "iin" on `t_iin` to one of `mirror`'s gate straps of "iin"
-  t_iout.iout/mirror.iout.sd.4: current_mirror.stk:23:46: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
-  t_iout.iout/mirror.iout.sd.5: current_mirror.stk:23:46: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
-  left_of(iin, vss)/iin/t_iin-top/vss/upper-top: current_mirror.stk:10:17: the order of `iin` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
-  above(t_vss, t_iin)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:18:25: the order of `t_vss` above `t_iin`, as the frame's lines write them and both have wires on m2
-  above(t_vss, t_iout)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:23:17: the order of `t_vss` above `t_iout`, as the frame's lines write them and both have wires on m2
-  above(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:23:17: the order of `t_iin` above `t_iout`, as the frame's lines write them and both have wires on m2
-  left_of(mirror, vss)/row.mirror/vss/upper-top: current_mirror.stk:10:17: the order of `vss` right of the right end of `mirror`, as `columns` writes them
-  above(upper, t_vss)/row.upper/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:17:25: the order of `t_vss` below `upper`, the nearest band above its row `mirror`
-  above(t_vss, ground)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/row.ground: current_mirror.stk:17:25: the order of `t_vss` above `ground`, the nearest band below its row `mirror`
-  above(upper, t_iin)/native.upper.rail/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:18:25: the order of `t_iin` below `upper`, the nearest band above its row `mirror`
-  above(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: current_mirror.stk:18:25: the order of `t_iin` above `ground`, the nearest band below its row `mirror`
-  above(mirror, t_iout)/row.mirror/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:23:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
-  above(t_iout, ground)/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5/row.ground: current_mirror.stk:23:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
-  same_metal(["M1", "M2"], coverage = "equal"): current_mirror.stk:33:9: the statement same_metal(["M1", "M2"], coverage = "equal")
-  left_end(upper), iin, right_end(upper)/iin/t_iin-top: current_mirror.stk:8:17: the hold of `iin` within the width of `upper`, as `columns` writes it between the band's ends
-  native.upper.rail: current_mirror.stk:13:17: the rail of `upper`, as the rows place it
-  row.upper: current_mirror.stk:13:17: the bound of `upper`, as the rows place it
-  metal.upper.vss: current_mirror.stk:13:17: the metal on "vss" of `upper`, as the rows place it
-  native.mirror.iin.gate.0: current_mirror.stk:14:17: the support of one of `mirror`'s gate straps of "iin", as the rows place it
-  native.mirror.vss.gate.1: current_mirror.stk:14:17: the support of one of `mirror`'s gate straps of "vss", as the rows place it
-  native.mirror.vss.gate.2: current_mirror.stk:14:17: the support of one of `mirror`'s gate straps of "vss", as the rows place it
-  native.mirror.iin.sd.3: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "iin", as the rows place it
-  native.mirror.iout.sd.4: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "iout", as the rows place it
-  native.mirror.iout.sd.5: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "iout", as the rows place it
-  native.mirror.vss.sd.6: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "vss", as the rows place it
-  native.mirror.vss.sd.7: current_mirror.stk:14:17: the support of one of `mirror`'s contacts of "vss", as the rows place it
-  row.mirror: current_mirror.stk:14:17: the bound of `mirror`, as the rows place it
-  metal.mirror.iin: current_mirror.stk:14:17: the metal on "iin" of `mirror`, as the rows place it
-  metal.mirror.iout: current_mirror.stk:14:17: the metal on "iout" of `mirror`, as the rows place it
-  metal.mirror.vss: current_mirror.stk:14:17: the metal on "vss" of `mirror`, as the rows place it
-  native.ground.rail: current_mirror.stk:25:17: the rail of `ground`, as the rows place it
-  row.ground: current_mirror.stk:25:17: the bound of `ground`, as the rows place it
-  metal.ground.vss: current_mirror.stk:25:17: the metal on "vss" of `ground`, as the rows place it
+  iin.top: current_mirror.stk:11:17: the end of `iin` at the cell's top edge
+  vss.top: current_mirror.stk:13:17: the end of `vss` at the cell's top edge
+  vss.bottom: current_mirror.stk:13:17: the end of `vss` at the cell's bottom edge
+  vss@upper: current_mirror.stk:16:38: the via where `vss` lands on `upper`
+  upper.right_end: current_mirror.stk:16:17: the pin at `upper`'s right end
+  mirror.vss.gate.1: current_mirror.stk:20:52: one of `mirror`'s gate straps of "vss"
+  t_vss.vss/mirror.vss.gate.1.via: current_mirror.stk:20:52: the via of the wire of "vss" on `t_vss` over one of `mirror`'s gate straps of "vss"
+  mirror.vss.gate.2: current_mirror.stk:20:52: one of `mirror`'s gate straps of "vss"
+  t_vss.vss/mirror.vss.gate.2.via: current_mirror.stk:20:52: the via of the wire of "vss" on `t_vss` over one of `mirror`'s gate straps of "vss"
+  vss@t_vss: current_mirror.stk:20:73: the via where `vss` joins the wire of "vss" on `t_vss`
+  mirror.iin.gate.0: current_mirror.stk:21:53: one of `mirror`'s gate straps of "iin"
+  t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:21:53: the via of the wire of "iin" on `t_iin` over one of `mirror`'s gate straps of "iin"
+  iin@t_iin: current_mirror.stk:21:74: the landing of `iin` on the wire of "iin" on `t_iin` among the sets in its brackets
+  mirror.iout.sd.4: current_mirror.stk:26:46: one of `mirror`'s contacts of "iout"
+  t_iout.iout/mirror.iout.sd.4.via: current_mirror.stk:26:46: the via of the wire of "iout" on `t_iout` over one of `mirror`'s contacts of "iout"
+  mirror.iout.sd.5: current_mirror.stk:26:46: one of `mirror`'s contacts of "iout"
+  t_iout.iout/mirror.iout.sd.5.via: current_mirror.stk:26:46: the via of the wire of "iout" on `t_iout` over one of `mirror`'s contacts of "iout"
+  mirror.vss.sd.6: current_mirror.stk:28:39: one of `mirror`'s contacts of "vss"
+  ground/mirror.vss.sd.6: current_mirror.stk:28:39: the pin of `ground` where one of `mirror`'s contacts of "vss" is strapped to it
+  mirror.vss.sd.7: current_mirror.stk:28:39: one of `mirror`'s contacts of "vss"
+  ground/mirror.vss.sd.7: current_mirror.stk:28:39: the pin of `ground` where one of `mirror`'s contacts of "vss" is strapped to it
+  vss@ground: current_mirror.stk:28:64: the via where `vss` lands on `ground`
+  ground.right_end: current_mirror.stk:28:17: the pin at `ground`'s right end
+  mirror.iin.sd.3: current_mirror.stk:31:30: one of `mirror`'s contacts of "iin"
+  iin/t_iin-top: current_mirror.stk:11:17: a piece of `iin`
+  vss/upper-top: current_mirror.stk:13:17: a piece of `vss`
+  vss/t_vss-upper: current_mirror.stk:13:17: a piece of `vss`
+  vss/ground-t_vss: current_mirror.stk:13:17: a piece of `vss`
+  vss/bottom-ground: current_mirror.stk:13:17: a piece of `vss`
+  upper/right_end-vss: current_mirror.stk:16:17: `upper`'s metal taken on beyond its right end
+  t_vss.vss/mirror.vss.gate.1.escape: current_mirror.stk:20:52: the escape from one of `mirror`'s gate straps of "vss" to the wire of "vss" on `t_vss`
+  t_vss.vss/mirror.vss.gate.2.escape: current_mirror.stk:20:52: the escape from one of `mirror`'s gate straps of "vss" to the wire of "vss" on `t_vss`
+  t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:20:40: a piece of the wire of "vss" on `t_vss`
+  t_vss.vss/mirror.vss.gate.2-vss: current_mirror.stk:20:40: a piece of the wire of "vss" on `t_vss`
+  t_iin.iin/mirror.iin.gate.0.escape: current_mirror.stk:21:53: the escape from one of `mirror`'s gate straps of "iin" to the wire of "iin" on `t_iin`
+  t_iout.iout/mirror.iout.sd.4.escape: current_mirror.stk:26:46: the escape from one of `mirror`'s contacts of "iout" to the wire of "iout" on `t_iout`
+  t_iout.iout/mirror.iout.sd.5.escape: current_mirror.stk:26:46: the escape from one of `mirror`'s contacts of "iout" to the wire of "iout" on `t_iout`
+  t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:26:33: a piece of the wire of "iout" on `t_iout`
+  ground/mirror.vss.sd.6.strap: current_mirror.stk:28:39: the strap on m1 from one of `mirror`'s contacts of "vss" to `ground`
+  ground/mirror.vss.sd.7.strap: current_mirror.stk:28:39: the strap on m1 from one of `mirror`'s contacts of "vss" to `ground`
+  ground/right_end-vss: current_mirror.stk:28:17: `ground`'s metal taken on beyond its right end
+  strap.iin.mirror-mirror.gate/mirror.iin.sd.3: current_mirror.stk:31:30: the diode strap.iin.mirror-mirror.gate's strap from one of `mirror`'s contacts of "iin" to its gate straps
+  t_vss.vss/mirror.vss.gate.1: current_mirror.stk:20:52: the access from the wire of "vss" on `t_vss` to one of `mirror`'s gate straps of "vss"
+  t_vss.vss/mirror.vss.gate.2: current_mirror.stk:20:52: the access from the wire of "vss" on `t_vss` to one of `mirror`'s gate straps of "vss"
+  t_iin.iin/mirror.iin.gate.0: current_mirror.stk:21:53: the access from the wire of "iin" on `t_iin` to one of `mirror`'s gate straps of "iin"
+  t_iout.iout/mirror.iout.sd.4: current_mirror.stk:26:46: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
+  t_iout.iout/mirror.iout.sd.5: current_mirror.stk:26:46: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
+  left_of(iin, vss)/iin/t_iin-top/vss/upper-top: current_mirror.stk:13:17: the order of `iin` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_vss, t_iin)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:21:25: the order of `t_vss` above `t_iin`, as the frame's lines write them and both have wires on m2
+  above(t_vss, t_iout)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:26:17: the order of `t_vss` above `t_iout`, as the frame's lines write them and both have wires on m2
+  above(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:26:17: the order of `t_iin` above `t_iout`, as the frame's lines write them and both have wires on m2
+  left_of(mirror, vss)/row.mirror/vss/upper-top: current_mirror.stk:13:17: the order of `vss` right of the right end of `mirror`, as `columns` writes them
+  above(upper, t_vss)/row.upper/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:20:25: the order of `t_vss` below `upper`, the nearest band above its row `mirror`
+  above(t_vss, ground)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/row.ground: current_mirror.stk:20:25: the order of `t_vss` above `ground`, the nearest band below its row `mirror`
+  above(upper, t_iin)/native.upper.rail/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:21:25: the order of `t_iin` below `upper`, the nearest band above its row `mirror`
+  above(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: current_mirror.stk:21:25: the order of `t_iin` above `ground`, the nearest band below its row `mirror`
+  above(mirror, t_iout)/row.mirror/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:26:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
+  above(t_iout, ground)/t_iout.iout/mirror.iout.sd.4-mirror.iout.sd.5/row.ground: current_mirror.stk:26:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
+  same_metal(["M1", "M2"], coverage = "equal"): current_mirror.stk:36:9: the statement same_metal(["M1", "M2"], coverage = "equal")
+  left_end(upper), iin, right_end(upper)/iin/t_iin-top: current_mirror.stk:11:17: the hold of `iin` within the width of `upper`, as `columns` writes it between the band's ends
+  native.upper.rail: current_mirror.stk:16:17: the rail of `upper`, as the rows place it
+  row.upper: current_mirror.stk:16:17: the bound of `upper`, as the rows place it
+  metal.upper.vss: current_mirror.stk:16:17: the metal on "vss" of `upper`, as the rows place it
+  native.mirror.iin.gate.0: current_mirror.stk:17:17: the support of one of `mirror`'s gate straps of "iin", as the rows place it
+  native.mirror.vss.gate.1: current_mirror.stk:17:17: the support of one of `mirror`'s gate straps of "vss", as the rows place it
+  native.mirror.vss.gate.2: current_mirror.stk:17:17: the support of one of `mirror`'s gate straps of "vss", as the rows place it
+  native.mirror.iin.sd.3: current_mirror.stk:17:17: the support of one of `mirror`'s contacts of "iin", as the rows place it
+  native.mirror.iout.sd.4: current_mirror.stk:17:17: the support of one of `mirror`'s contacts of "iout", as the rows place it
+  native.mirror.iout.sd.5: current_mirror.stk:17:17: the support of one of `mirror`'s contacts of "iout", as the rows place it
+  native.mirror.vss.sd.6: current_mirror.stk:17:17: the support of one of `mirror`'s contacts of "vss", as the rows place it
+  native.mirror.vss.sd.7: current_mirror.stk:17:17: the support of one of `mirror`'s contacts of "vss", as the rows place it
+  row.mirror: current_mirror.stk:17:17: the bound of `mirror`, as the rows place it
+  metal.mirror.iin: current_mirror.stk:17:17: the metal on "iin" of `mirror`, as the rows place it
+  metal.mirror.iout: current_mirror.stk:17:17: the metal on "iout" of `mirror`, as the rows place it
+  metal.mirror.vss: current_mirror.stk:17:17: the metal on "vss" of `mirror`, as the rows place it
+  native.ground.rail: current_mirror.stk:28:17: the rail of `ground`, as the rows place it
+  row.ground: current_mirror.stk:28:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: current_mirror.stk:28:17: the metal on "vss" of `ground`, as the rows place it

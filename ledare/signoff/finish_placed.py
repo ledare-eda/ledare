@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows placed and finished by Stick's and the drawing program's Rust binaries
 (`stick_declarations`, `place_rows`, `draw --placed`, `finish_placed`), for
 sign-off fixtures that edit placed drawings with hand-drawn shapes, pins,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Sweeps: checks variants of a block's parameters against its spec, through
 layout and post-layout simulation. The command line of `ledare_block`'s
 `name_sweep` targets, whose main module, main.py, holds BLAS and OpenMP to

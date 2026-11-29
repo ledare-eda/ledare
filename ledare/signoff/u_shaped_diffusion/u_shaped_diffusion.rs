@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The U-shaped diffusion's check of a finished cell: each U of the block's own
 //! diffusion and taps, in the sign-off report's findings. The sign-off program
 //! runs it on a cell's shapes (signoff/cells, `Cells::u_shaped_diffusion`); its

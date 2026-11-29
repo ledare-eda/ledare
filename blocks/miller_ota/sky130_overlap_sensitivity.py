@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Conservative AC check with the MIM's extracted n/out overlap removed.
 
 The source must be a completed physical sweep with a matching GDS and LVS

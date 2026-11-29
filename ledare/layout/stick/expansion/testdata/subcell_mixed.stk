@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     XK, which leaves m3 open, beside XV, which fills it, in the one row of cells of the subcell
     `held`, which the block's own layout places: a column of bias on m3, within the row's ends,

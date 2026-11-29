@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lines of the hazards that the sign-off checks' action answers, as
 //! table.py writes them (`signoff_line`, `_stated`, `_stated_enclosures`,
 //! `_NONE_HELD`): the tap distance, the well bias, the tap contacts, the

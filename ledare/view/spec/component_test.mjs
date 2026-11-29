@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The component's keys: the arrows, Enter, Space and Escape.
 // Of js/component.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The words in which the spec test and the tables describe a report
 //! (proposals/done/measurements.md, step 3, the seventh slice): a measurement's
 //! value, margin and limit, a condition, the cap on the supplies, the

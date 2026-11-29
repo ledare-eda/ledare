@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A type's purity test checks its own modules and every application's
 Python source that they depend on, and nothing of the framework's: so a
 helper in a type's `deps` that reads the environment fails it."""

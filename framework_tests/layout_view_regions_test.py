@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The layout view's regions and its Logical placement on every block's view.
 
 The region that the view draws where a free item may stand is the box of its

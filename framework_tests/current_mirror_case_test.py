@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Integration of a stick diagram's routing with native placement and
 Layout.finish, on the current mirror and its m3 variant
 (current_mirror_case.py): the native rows draw none of the routing, and the

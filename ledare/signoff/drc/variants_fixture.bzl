@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The layout of variants_action_test, which no block draws: a GDS and its
 cells written by variants_fixture.py, as the LedareLayoutInfo that DRC's
 action reads (`layout_drc`: its `pdk`, `gds` and `cells` alone)."""

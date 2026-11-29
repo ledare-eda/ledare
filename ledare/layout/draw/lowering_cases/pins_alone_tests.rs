@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program drew of the lowering's cases of pins alone, no rows,
 //! that the Python applied to its layout and measured there
 //! (lowering_cases' `no_rows`, site_bounds_test.py's `SolvedBoundsTest`

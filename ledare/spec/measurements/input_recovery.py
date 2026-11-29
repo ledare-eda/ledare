@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """InputRecovery: how a differential amplifier's outputs recover from a large
 input when a small one of the other sign follows it, as a SAR conversion
 steps its comparator's inputs, clock period by clock period.

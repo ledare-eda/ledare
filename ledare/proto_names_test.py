@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """All Ledare protobuf names must coexist in one descriptor pool, even
 when their files do not import each other. The BUILD target lists every
 generated module, including test fixtures."""

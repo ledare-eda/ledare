@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A PDK's layout rules, as layout primitives ask for them.
 
 `Tech` wraps the `layout` section of a PDK's descriptor (`LayoutRules` in

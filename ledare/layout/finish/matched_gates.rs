@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks of the metal over matched devices' gates that a cell's
 //! statements of the same metal state (techniques.py's docstrings at
 //! 1f13ff108 say what each checks and why): the gates that each drawing draws of a statement's

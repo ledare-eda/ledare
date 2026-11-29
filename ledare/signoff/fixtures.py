@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The fixtures of the conformance suite's checks that read simulations in
 its process (conformance_test.py), whose layouts, a layout a hazard, are
 hazard_fixtures.py's: the electromigration check's

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Unit tests of layout_file.bzl's `layout_problem`: what a block's BUILD
 file fails to load with, of how it names its layout. A BUILD file that
 fails to load can't be a test's target, so they call the function, as

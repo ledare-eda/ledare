@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A preset's `without` that names a geometric intent that isn't the preset's."""
 
 ports([inout("a"), inout("b")])

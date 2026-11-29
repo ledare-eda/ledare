@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! G13's end caps and the finished cell's spaces: the free ends of gates'
 //! poly at the least end cap (relaxed_rules.py's `end_cap_candidates`,
 //! `_crossing`), what stops a cap (`_cap_blocker`), the rounds that draw

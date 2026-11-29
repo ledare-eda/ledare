@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Records the readings that a pool check's fixtures' generator simulated in
 its process (recordings.py): of each of the generator's simulated cases
 (`SIMULATED` of `--module`), on each of its PDKs, simulated as the generator

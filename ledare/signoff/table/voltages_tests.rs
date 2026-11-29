@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltage rows' words, as table.py wrote them: table_test.py's cases of the
 //! voltages, of the crate's split (`voltages_lines`), which holds and
 //! judges the report by the crate `voltages_reading` as table.py's does;

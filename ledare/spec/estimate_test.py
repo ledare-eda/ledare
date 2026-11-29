@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests that spec.py's `Estimate`, whose arithmetic is the expectation
 core's (ledare/spec/estimates.rs), is the frozen dataclass that it was:
 made by position or keyword, with its defaults, frozen, equal and hashed by

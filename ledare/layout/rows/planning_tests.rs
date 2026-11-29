@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The planning of the rows: the ways of turning a row's groups (`flips`,
 //! `turnings`), the rows bottom up and turned as declared, fingers split
 //! between places, mirrored rows' images, taps' kinds and wells, what the

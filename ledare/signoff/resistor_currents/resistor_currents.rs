@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The resistor current check's measuring and its guideline's, the current
 //! that the PDK prefers (resistor_currents.py's docstring says what they
 //! hold and why), in Rust (proposals/done/layout_in_rust.md, step 16e): the

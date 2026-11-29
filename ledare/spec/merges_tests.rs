@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A check's shards merged, as reading.py's `merge` and reports.py's
 //! `combined` made them: the cases that spec_test.py checked through
 //! `reading.merge`, and the orders, fields and words that it doesn't

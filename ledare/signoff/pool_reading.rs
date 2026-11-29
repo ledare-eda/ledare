@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the tests of the checks that read the electromigration check's pool
 //! share of their verdicts (pool_reading.py; proposals/done/layout_in_rust.md,
 //! step 16i): what the target lists for a check (`read`), the verdict on a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests for `tests_program::command`'s native Rust `--option=value` parser
 //! (proposals/done/layout_in_rust.md, step 19d-1).
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """drawer_lines.py's reading of the children's cells that a build's line
 gives (`children_given`), as stick_layout.py's `children_of` read them and
 the drawing program reads them (draw_inputs.rs, `children_of`): a valid

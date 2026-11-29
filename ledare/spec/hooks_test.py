@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The hooks that a spec declares: its block's DC states, `@operating_point`
 on the methods that build them, or `no_operating_point="why"` in its class
 statement, and its activities, `@activity`, or `no_activity="why"`, and

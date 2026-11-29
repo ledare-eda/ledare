@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the adapter's wrapper, drc_check.py's `adapt`, with the wrapper's
 dependencies alone, as a caller that depends on it alone runs it: the cells'
 refusal raised as its own class, CellError; the system's errors of the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests block_spec.py and importing.py: a block's spec built from the
 references and the files that a check's action names, of a block of this
 test's own, and what it refuses, each reference that names no attribute

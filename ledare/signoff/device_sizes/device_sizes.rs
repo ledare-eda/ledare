@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The device sizes' check of a block's circuit: each device whose sizes its
 //! class doesn't allow, in the sign-off report's findings
 //! (decisions/verification.md, "A device's sizes are held to what its class

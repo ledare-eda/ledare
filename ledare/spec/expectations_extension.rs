@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `ledare.spec._expectations`: the expectation core's statistics of Monte
 //! Carlo samples, of the crate `expectations` (proposals/done/measurements.md,
 //! step 3), an extension of its own, which spec.py imports, so that a check

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its procedural layout, tapping_script.stk.star, that
 places the block drawn from its own diagram, `drawn`, twice side by side in
 a row of cells, its child's tap rail of s exported to both of the child's

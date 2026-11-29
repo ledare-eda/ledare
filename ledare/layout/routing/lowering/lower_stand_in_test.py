@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests `ledare/layout/routing/lowering/lower_stand_in.py`: byte-safe launcher
 creation, `RUNFILES_DIR` env helpers, `wrap_draw` isolation, and `proxy`
 recording and filtering."""

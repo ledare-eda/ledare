@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An extracted netlist's marks as the extraction writes them, by marks.rs's
 //! writers, which extract.rs calls, of the fields that it is given, for the test that holds extracted_marks.py's
 //! readers to read them back (ledare/layout/extracted_marks_rust_test.py):

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The bins of the models of each MOSFET cell of a PDK's descriptor, as
 its simulations load them, for the device sizes' check
 (ledare/signoff/device_sizes/device_sizes.rs): a build step, `pdk_model_bins`

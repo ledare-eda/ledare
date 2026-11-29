@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """PropagationDelay (propagation_delay.py), run as its program on gates of
 Ledare's own whose delays their circuits give: an input pulse of edges far
 shorter than `_TAU` through a resistor into a capacitor, a non-inverting

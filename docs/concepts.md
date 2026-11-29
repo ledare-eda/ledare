@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ledare concepts
 
 Ledare (Swedish for "conductor") is a library and workflow for designing analog

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The solver kernel: a session's instructions and models in, its raw plots
 //! out. Every solver action runs it alone (ledare/spec/simulation.bzl),
 //! so its binary and its runfiles are in every solver action's key, and a
@@ -5,17 +8,14 @@
 //! (//ledare/sim:kernel_closure_test pins its closure). Keep it
 //! independent of circuits, benches, specs and waveform analysis.
 //!
-//! It writes the bytes that the Python kernel that it replaced wrote, to the
-//! bit (kernel_test.py), and fails where it failed, with its messages: a
-//! result's encoding is prost's, which is protobuf's deterministic one for
-//! these messages (no maps, no packed fields, each message's fields
-//! declared in the order of their numbers), and the parts of a raw plot's
-//! header that the Python read with Python's semantics (`int`, `repr`,
-//! `splitlines`) are read with them here.
+//! It writes the Python kernel's bytes and errors (kernel_test.py). Prost
+//! encodes results deterministically with no maps or packed fields and each
+//! message's fields in number order. The raw plot header fields that Python
+//! read with Python's `int`, `repr` and `splitlines` semantics are read the
+//! same way here.
 //!
-//! Beside them, which the Python had none of: it returns a text output as
-//! it is, where it is UTF-8 (`Output.text`); and it fails a session whose
-//! ngspice printed an error, though it exited 0 and wrote its outputs
+//! It returns UTF-8 text unchanged (`Output.text`) and fails a session if
+//! ngspice printed an error, even if ngspice exited 0 and wrote its outputs
 //! (`reported_error`).
 
 use std::collections::HashMap;

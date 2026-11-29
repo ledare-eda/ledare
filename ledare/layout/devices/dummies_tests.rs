@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `drawn` on a package of a leaf module (a MOSFET, two MIM capacitors and
 //! a resistor), a top module that places it, and a module of SPICE text,
 //! each answer what dummies.py's Python gave on the same package before

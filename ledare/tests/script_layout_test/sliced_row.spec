@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 spec(
     no_dc_state = "a fixture of a script's subcells in one row of cells, which simulates nothing",
     no_activity = "a fixture of a script's subcells in one row of cells, which simulates nothing",

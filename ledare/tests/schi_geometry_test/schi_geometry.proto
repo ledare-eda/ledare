@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Parameters for the geometry schematic end-to-end fixture blocks:
 // a common-source `stage` and a two-stage `chain` placing two `stage`
 // instances in series.

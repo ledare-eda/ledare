@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Schematic intents: what must hold, net classifications and matching presets.
 
 Helpers emit immutable intent values. The compiler combines them additively;

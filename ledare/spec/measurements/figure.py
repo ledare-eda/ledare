@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What a measurement type shows of a call's result (figure.proto): the
 figure that it judges, as its `show` builds it (measurement_type.py,
 `Shows`), which a spec view draws.

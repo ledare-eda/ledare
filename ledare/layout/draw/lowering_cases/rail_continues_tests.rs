@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the program made of rail_continues_test.py's requests (rows_cases'
 //! `rail_continues`): a pad that the rail holds, which needs no space from
 //! the straps to it; and a wire that continues the rail beyond its end, on

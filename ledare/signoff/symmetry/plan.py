@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The planner of the symmetry check's pool, a program of its own apart
 from the check's report (symmetry_report.rs), which ledare/spec/simulation.bzl's
 `symmetry_simulations` runs at each stage of a block's pool

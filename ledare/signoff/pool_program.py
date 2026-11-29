@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A Rust program of a check that reads the electromigration check's pool,
 run as a process on the files that its action reads, as a sweep and a test
 measure a block with it (proposals/done/layout_in_rust.md, Decided 18), where

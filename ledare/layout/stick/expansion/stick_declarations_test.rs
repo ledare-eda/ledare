@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Runs `stick_declarations` on diagrams with subcells (stick_format.md,
 //! "Subcells"), as a block's diagram in its variant on gf180mcuD:
 //!
@@ -639,15 +642,17 @@ fn main() {
         "{:?}",
         first.files.keys()
     );
+    assert_eq!(first.files["source/block.stk"], contacts.as_bytes());
     let again = inputs.run("reused", &contacts, &subcells());
     assert_eq!(again.code, Some(0), "{}", again.printed);
     assert!(
         again.files == first.files,
         "a rerun of the same text changed an output"
     );
+    let (header, body) = contacts.split_once("\n\n").expect("the SPDX notice");
     let noted = inputs.run(
         "reused",
-        &format!("\"\"\"A note of the file's.\"\"\"\n\n{contacts}"),
+        &format!("{header}\n\n\"\"\"A note of the file's.\"\"\"\n\n{body}"),
         &subcells(),
     );
     assert_eq!(noted.code, Some(2), "{}", noted.printed);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! One lowering, the one solve's assembly (decisions/routing.md,
 //! "The lowering decides every open choice inside one solve, ..."). It
 //! reads its graph (the crate `reading`), states the graph's relations

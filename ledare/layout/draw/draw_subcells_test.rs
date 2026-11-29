@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests a layout holding a subcell of its block's stick diagram through
 //! `finish` (`draw_rows::placed`, `draw_lowering::{state_of, snapshot_of,
 //! request, applied::{said, placed_again, open_layers}}`, and

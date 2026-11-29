@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Three resistors R0 R1 R2 chained on m1 (R1 flipped), endpoints and body exported."""
 
 def layout():

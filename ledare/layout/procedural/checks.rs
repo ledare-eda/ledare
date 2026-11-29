@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The checks after the run, on what a run that completes recorded
 //! (proposals/done/procedural_layouts.md, "The rows are placed once", "The
 //! host", "Statements"): the rows placed, and each row's and gap's value

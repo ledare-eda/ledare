@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! KLayout's layer properties, a `.lyp` file, which a PDK ships for the look
 //! that designers know from KLayout (docs/proposals/done/layout_in_rust.md, "How
 //! it looks"): each entry's source, its name, its fill and frame colours

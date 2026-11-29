@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Sign-off's sparse solve: a grounded Laplacian, the conductance matrix of
 //! a resistor network with the nodes held at 0 V left out, factored and
 //! solved by a crate from crates.io, faer, which only this crate names

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The crate's encoding, against the old cell.py's (scratch/library_oracle.py,
 //! run before the port): each cell's message, its fingerprint and a
 //! library's bytes, as the Python wrote them; and its wire format's edges.

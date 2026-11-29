@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The OTA's sweep of its spec of data (decisions/specs.md, "A sweep runs a
 spec of data's tests through the runner's crate in process, ..."): what
 its tests read of the layout, which a variant's run draws only where they

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The graph's straight runs: its explicit, monotone, same-layer chains of
 //! segments, never inferred connectivity
 //! (proposals/done/lowering_in_rust.md, "Helpers outside the package").

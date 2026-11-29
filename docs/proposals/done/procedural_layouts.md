@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: procedural layouts in Starlark
 
 Status: built, steps 1 to 10: what the hosts share, the crate `procedural_host`

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The fill's and the pads' readings on gf180mcuD's rules, each the old
 //! relaxed_rules.py's on the same shapes before its port (and main's
 //! layout.py `_drawn_landings`'s for `landings`); relaxed_rules_test.py

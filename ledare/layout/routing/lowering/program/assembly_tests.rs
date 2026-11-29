@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Lowering passes and selected-pad contracts: conditional geometry,
 //! returned discovery groups, native clearances, and bounded construction.
 //! The small inputs derive their optima from cut enclosures, metal area,

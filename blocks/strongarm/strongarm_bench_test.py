@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of the StrongARM's bench that its measurement types' tests don't
 hold: that the late-clkb test's fixture makes clkb as late as the
 requirements say, and the decisions' on time; and that the threshold's

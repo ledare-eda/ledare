@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A via beside a guard ring's column, where the lowering spreads the ring's
 rows (rings_nmos_beyond.stk): the drain's wire leaves the ring across its
 right column on m2 and comes down to m1 beyond it, at a via whose pads

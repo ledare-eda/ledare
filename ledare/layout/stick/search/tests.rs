@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of the channels and the write-back, on diagrams read with
 //! search_test.proto's parameters, which they read none of.
 

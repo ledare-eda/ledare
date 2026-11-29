@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The speed-critical fanout's fixtures (fixture_files.py), circuits that its
 tests read, built by the schematic API, each on the PDK of its name.
 

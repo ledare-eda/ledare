@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The search runner's own function, without a search (stick_search.py): the
 diagram that it searches where `--diagram` leaves it out, the block's
 checked-in one, `blocks/<block>/<block>.stk` for a block that draws from its

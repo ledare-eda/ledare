@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! First 36 lowering tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (lines 765–1347, MR E2;
 //! `proposals/done/layout_in_rust.md`, step 17).
@@ -101,54 +104,54 @@ t_tail.tail/pair.tail.sd.5.via (via1, tail) and t_tail.tail/tail.tail.sd.1.via (
     t_tail.tail/tail.tail.sd.1.via: its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
 An order of them on via1 alone isn't ruled out: state one, or change what these rows state, or the explicit path. No detour was chosen.",
             "\
-t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) (via1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) (via1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on via1; no relation keeps them apart on all the layers that it names together: each contradicts the differences there:
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 + 0.26 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:12:33): right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.13 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 + 0.26 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:12:33): right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.13 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on via1, m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 + 0.26 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 + 0.13 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:12:70): up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
-    tail.tail.sd.1 (shared_too_near.stk:12:70): native m1 pin window upper x: tail.tail.sd.1.x <= 0.51 um
-    pair.tail.sd.5 (shared_too_near.stk:12:46): native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:12:46): down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on via1, m1: these 7 can't all hold, as they add up to 0 >= 1.03 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 + 0.26 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:12:46): down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
-    pair.tail.sd.5 (shared_too_near.stk:12:46): native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
-    tail.tail.sd.1 (shared_too_near.stk:12:70): native m1 pin window lower x: tail.tail.sd.1.x >= 0.51 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:12:70): up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
+t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) (via1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) (via1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on via1; no relation keeps them apart on all the layers that it names together: each contradicts the differences there:
+  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
+    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 + 0.26 um
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y0 + 0.13 um
+    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.13 um
+  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: these 4 can't all hold, as they add up to 0 >= 0.52 um:
+    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 + 0.26 um
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.y0 + 0.13 um
+    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.13 um
+  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
+    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on via1, m1: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 + 0.26 um
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x0 + 0.13 um
+    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
+    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window upper x: tail.tail.sd.1.x <= 0.51 um
+    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
+    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
+  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: these 7 can't all hold, as they add up to 0 >= 1.03 um:
+    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on via1, m1: $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 + 0.26 um
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its via1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.via1.x0 + 0.13 um
+    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
+    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
+    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window lower x: tail.tail.sd.1.x >= 0.51 um
+    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its via1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.via1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
 An order of them on via1 alone isn't ruled out: state one, or change what these rows state, or the explicit path. No detour was chosen.
 Where the diagram writes them:
-shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of \"tail\" on `t_tail` over one of `pair`'s contacts of \"tail\"
+shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of \"tail\" on `t_tail` over one of `pair`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of \"tail\" on `t_tail` over one of `tail`'s contacts of \"tail\"
+shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of \"tail\" on `t_tail` over one of `tail`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:33: t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: a piece of the wire of \"tail\" on `t_tail`
+shared_too_near.stk:15:33: t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: a piece of the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:70: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:70: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
+shared_too_near.stk:15:70: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:46: pair.tail.sd.5: one of `pair`'s contacts of \"tail\"
+shared_too_near.stk:15:46: pair.tail.sd.5: one of `pair`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.escape: the escape from one of `pair`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.escape: the escape from one of `pair`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -185,54 +188,54 @@ t_tail.tail/pair.tail.sd.5.via (m1, tail) and t_tail.tail/tail.tail.sd.1.via (m1
     t_tail.tail/tail.tail.sd.1.via: its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
 Change what these rows state, or the explicit path. No detour was chosen.",
             "\
-t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) (m1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) (m1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on m1; no order can keep them apart: every relation contradicts the differences:
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 + 0.14 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 + 0.16 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:12:33): right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.16 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 + 0.14 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 + 0.16 um
-    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:12:33): right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.16 um
-  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
-    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 + 0.14 um
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 + 0.13 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:12:70): up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
-    tail.tail.sd.1 (shared_too_near.stk:12:70): native m1 pin window upper x: tail.tail.sd.1.x <= 0.39 um
-    pair.tail.sd.5 (shared_too_near.stk:12:46): native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:12:46): down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
-  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on m1: these 7 can't all hold, as they add up to 0 >= 0.79 um:
-    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46) on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 + 0.14 um
-    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:12:46): its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 + 0.13 um
-    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:12:46): down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
-    pair.tail.sd.5 (shared_too_near.stk:12:46): native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
-    tail.tail.sd.1 (shared_too_near.stk:12:70): native m1 pin window lower x: tail.tail.sd.1.x >= 0.39 um
-    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:12:70): up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
-    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:12:70): its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
+t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) (m1, tail) and t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) (m1, tail) lack a proven separation, as shapes of one net that the routing doesn't join on m1; no order can keep them apart: every relation contradicts the differences:
+  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
+    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) below t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 + 0.14 um
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.y >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y0 + 0.16 um
+    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/tail.tail.sd.1.via.y >= t_tail.tail/pair.tail.sd.5.via.y
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y1 >= t_tail.tail/tail.tail.sd.1.via.y + 0.16 um
+  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: these 4 can't all hold, as they add up to 0 >= 0.46 um:
+    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) below t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 + 0.14 um
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.y >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.y0 + 0.16 um
+    t_tail.tail/pair.tail.sd.5-tail.tail.sd.1 (shared_too_near.stk:15:33): right alignment: t_tail.tail/pair.tail.sd.5.via.y >= t_tail.tail/tail.tail.sd.1.via.y
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.y1 >= t_tail.tail/pair.tail.sd.5.via.y + 0.16 um
+  t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: these 7 can't all hold, as they add up to 0 >= 0.01 um:
+    order completed: t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) left of t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) on m1: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 + 0.14 um
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: t_tail.tail/tail.tail.sd.1.via.x >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x0 + 0.13 um
+    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: tail.tail.sd.1.x >= t_tail.tail/tail.tail.sd.1.via.x
+    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window upper x: tail.tail.sd.1.x <= 0.39 um
+    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window lower x: pair.tail.sd.5.x >= 0 um
+    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: t_tail.tail/pair.tail.sd.5.via.x >= pair.tail.sd.5.x
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x1 >= t_tail.tail/pair.tail.sd.5.via.x + 0.13 um
+  t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: these 7 can't all hold, as they add up to 0 >= 0.79 um:
+    order completed: t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70) left of t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46) on m1: $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 >= $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 + 0.14 um
+    t_tail.tail/pair.tail.sd.5.via (shared_too_near.stk:15:46): its m1 by its cuts: t_tail.tail/pair.tail.sd.5.via.x >= $pad.t_tail.tail/pair.tail.sd.5.via.m1.x0 + 0.13 um
+    t_tail.tail/pair.tail.sd.5.escape (shared_too_near.stk:15:46): down alignment: pair.tail.sd.5.x >= t_tail.tail/pair.tail.sd.5.via.x
+    pair.tail.sd.5 (shared_too_near.stk:15:46): native m1 pin window upper x: pair.tail.sd.5.x <= 0 um
+    tail.tail.sd.1 (shared_too_near.stk:15:70): native m1 pin window lower x: tail.tail.sd.1.x >= 0.39 um
+    t_tail.tail/tail.tail.sd.1.escape (shared_too_near.stk:15:70): up alignment: t_tail.tail/tail.tail.sd.1.via.x >= tail.tail.sd.1.x
+    t_tail.tail/tail.tail.sd.1.via (shared_too_near.stk:15:70): its m1 by its cuts: $pad.t_tail.tail/tail.tail.sd.1.via.m1.x1 >= t_tail.tail/tail.tail.sd.1.via.x + 0.13 um
 Change what these rows state, or the explicit path. No detour was chosen.
 Where the diagram writes them:
-shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of \"tail\" on `t_tail` over one of `pair`'s contacts of \"tail\"
+shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.via: the via of the wire of \"tail\" on `t_tail` over one of `pair`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of \"tail\" on `t_tail` over one of `tail`'s contacts of \"tail\"
+shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.via: the via of the wire of \"tail\" on `t_tail` over one of `tail`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:33: t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: a piece of the wire of \"tail\" on `t_tail`
+shared_too_near.stk:15:33: t_tail.tail/pair.tail.sd.5-tail.tail.sd.1: a piece of the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:70: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+shared_too_near.stk:15:70: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:70: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
+shared_too_near.stk:15:70: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                                                      ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:46: pair.tail.sd.5: one of `pair`'s contacts of \"tail\"
+shared_too_near.stk:15:46: pair.tail.sd.5: one of `pair`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near.stk:12:46: t_tail.tail/pair.tail.sd.5.escape: the escape from one of `pair`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+shared_too_near.stk:15:46: t_tail.tail/pair.tail.sd.5.escape: the escape from one of `pair`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -354,26 +357,26 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
         let want_located = format!(
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= {sum_um} um, each taken as many times as its number:
-  2 x tail.tail.sd.1 (shared_too_near_mirrored.stk:13:71): native m1 pin window lower x: tail.tail.sd.1.x >= {min_um} um
-  2 x t_tail.tail/tail.tail.sd.1.escape (shared_too_near_mirrored.stk:13:71): up alignment: c@t_tail.x = tail.tail.sd.1.x
-  1 x mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:13:71), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:11:46), pair.outp.sd.3 (shared_too_near_mirrored.stk:12:46) (x): 2 c@t_tail.x = 0 um
+  2 x tail.tail.sd.1 (shared_too_near_mirrored.stk:16:71): native m1 pin window lower x: tail.tail.sd.1.x >= {min_um} um
+  2 x t_tail.tail/tail.tail.sd.1.escape (shared_too_near_mirrored.stk:16:71): up alignment: c@t_tail.x = tail.tail.sd.1.x
+  1 x mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:16:71), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:14:46), pair.outp.sd.3 (shared_too_near_mirrored.stk:15:46) (x): 2 c@t_tail.x = 0 um
 Where the diagram writes them:
-shared_too_near_mirrored.stk:13:71: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
+shared_too_near_mirrored.stk:16:71: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
                 t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), contacts(tail, \"tail\"), c])),
                                                                       ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:13:71: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+shared_too_near_mirrored.stk:16:71: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
                 t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), contacts(tail, \"tail\"), c])),
                                                                       ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:13:71: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
+shared_too_near_mirrored.stk:16:71: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
                 t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), contacts(tail, \"tail\"), c])),
                                                                       ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:11:46: pair.outn.sd.2: one of `pair`'s contacts of \"outn\"
+shared_too_near_mirrored.stk:14:46: pair.outn.sd.2: one of `pair`'s contacts of \"outn\"
                 t_outn := track(wire(\"outn\", contacts(pair, \"outn\"))),
                                              ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:12:46: pair.outp.sd.3: one of `pair`'s contacts of \"outp\"
+shared_too_near_mirrored.stk:15:46: pair.outp.sd.3: one of `pair`'s contacts of \"outp\"
                 t_outp := track(wire(\"outp\", contacts(pair, \"outp\"), layer = \"m3\")),
                                              ^^^^^^^^^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:18:17: mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): the correspondence of a mirror_x
+shared_too_near_mirrored.stk:21:17: mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): the correspondence of a mirror_x
                 mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
         );

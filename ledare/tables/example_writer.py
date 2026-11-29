@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A table's writer for the tests of ledare/tables: it writes its
 `--line`s, then the lines of each file in the runfiles that it names, to the
 path that `--output` gives, as a block's table's writer does."""

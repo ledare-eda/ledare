@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The landings' cases on Stick (fixture_goldens.py, landings.py), columns
 that land on a tap row's rail or on a collector's track, on a PDK: each read and drawn from its diagram,
 passing DRC and LVS; each of its symmetry statements' points with its

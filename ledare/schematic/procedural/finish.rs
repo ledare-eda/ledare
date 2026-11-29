@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The finish of a schematic script, the crate `procedural_finish`: the
 //! circuit from a script's declarations, which the host wrote, the PDK's
 //! descriptor and the children's circuits, on the circuit's library

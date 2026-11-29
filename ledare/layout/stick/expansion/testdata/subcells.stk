@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The rows' fixture's top with X1 drawn apart, as a subcell, whose pins pass X1's through; mid,
     which X2 joins outside it, crosses its cut. Its gap between the two rows is stated, at least 0,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The procedural layout of a block that places the block drawn from its script twice.
 
 Two of the child, X1 mirrored left of the row's axis and X2 right of it,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The rows placed, none of them routed (rows/native.py's `place` and
 //! `place_frames`, which [`place`] and [`place_frames`] are): rows of
 //! transistors, of taps, of resistors, of a capacitor, of capacitor

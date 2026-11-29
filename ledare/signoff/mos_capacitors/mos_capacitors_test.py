@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests the MOS capacitors' figure in each PDK's answer filled from Ledare's
 estimates (`measuring.checked_answers`), and the sign-off test's verdict
 (the answers program's `signoff`, its judge `falls_short`) on the

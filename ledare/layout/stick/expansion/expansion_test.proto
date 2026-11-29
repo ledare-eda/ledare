@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 // The parameters that the expansion's own tests are typed by: a length
 // that a gap statement reads, which may be unset, a count, and the pins'
 // places that `pins_at` reads.

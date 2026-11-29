@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Strict single-pass protobuf text-format tokenizer and parser for
 //! `ledare.Exceptions` (`ledare/exceptions.proto`).
 //!

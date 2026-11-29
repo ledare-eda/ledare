@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Writes the GDS view's test files with gdstk, as Ledare's layouts are
 written: units of 1 nm (decisions/layout_library.md, "GDS files are written
 in 1 nm units") and a fixed timestamp.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Tests of `render`: lines and columns from 1, columns in characters, and
 //! carets under the range on its first line.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Python's `repr` of a float (`float_repr`), as spec.py's errors wrote a
 //! bound (`f"{low}"`) and protobuf's text format writes a double: the
 //! shortest decimal that reads back as the same double, the nearest of

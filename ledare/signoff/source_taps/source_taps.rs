@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The source's distance to its taps' geometry (proposals/done/layout_in_rust.md,
 //! step 15f), which the sign-off program's cells (`signoff_cells::Cells`,
 //! signoff/cells/sources.rs) ask: the cell's taps under their implants and

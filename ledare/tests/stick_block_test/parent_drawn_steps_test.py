@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The steps that draw a diagram that places a block
 (the declarations' and the expansion's, `stick_steps`, the rows' and the
 drawing program,
@@ -307,7 +310,7 @@ class PlacedTest(unittest.TestCase):
         child_module = block.instance("X1").name
         expected_rows_error = (
             f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
-            f"{package.top}: parent_drawn.stk:9: instances('X1', name='x1'): "
+            f"{package.top}: parent_drawn.stk:12: instances('X1', name='x1'): "
             f"no cells are given of X1's module, {child_module}: a row of "
             "cells places a block as the cell that the block's own layout "
             "drew, given as data and found by its module's name; name the "
@@ -328,7 +331,7 @@ class PlacedTest(unittest.TestCase):
             "diagram, parent_drawn.stk (step draw): nothing that reads the layout "
             "can be built until it can.\n"
             f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
-            f"{package.top}: parent_drawn.stk:9: instances('X1', name='x1'): "
+            f"{package.top}: parent_drawn.stk:12: instances('X1', name='x1'): "
             f"X1: no cells of its module, {child_module}, are given. A "
             "layout places a block as the cell that the block's own layout "
             "drew, given to it as data, found by its module's name in a row "

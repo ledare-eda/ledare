@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Rectangles and transformations in integer nanometers, and geometry's
 //! algorithms over many rectangles: `encloses`, `union_area`, `covered`,
 //! `regions`, `Region` and `joined` of geometry.py, which calls them

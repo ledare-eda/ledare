@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The vias' rooms in the solve (decisions/routing.md, "The
 //! lowering makes room for a second cut at every via that would make a
 //! ..."): each option's pads and footprints (`choice_footprints`,

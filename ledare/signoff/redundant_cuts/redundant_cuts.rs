@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The redundant cuts' check of a finished cell: each connection by one cut, in
 //! the sign-off report's findings, but on the nets that the block states keep
 //! single cuts, shortfalls that it accepts, which the report lists apart

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Quantities' units in Rust, ledare.quantity._quantity
 (quantity_extension.rs), imported as quantity.py imports it: values cross it
 both ways, its errors are ValueErrors with the crate's words, and it is a

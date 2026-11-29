@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The lines of the sign-off report's hazards and of the hazards that the
 //! PDK answers unchecked, ported from table_test.py's cases of them, on
 //! reports made up for them, against each PDK's answers of the table's set.

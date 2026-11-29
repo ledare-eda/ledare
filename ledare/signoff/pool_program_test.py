@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Tests pool_program.py on the diode bias's, the voltage check's and the
 resistor currents' programs, of readings built in process as a sweep
 builds them: the pool read only where the check reads it, as the Python

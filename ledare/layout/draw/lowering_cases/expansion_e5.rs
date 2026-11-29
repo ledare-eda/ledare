@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Final 12 tests ported from `ledare/layout/stick/expansion/lowered_test.py`
 //! (9 remaining `LoweredTest` tests + 3 `SubcellReservedTest` tests; MR E5,
 //! `proposals/done/layout_in_rust.md`, step 17).
@@ -282,7 +285,7 @@ pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad() {
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "strap_pin_mim.stk:12:17: the strap strap.vss.cc takes one terminal alone as its pin, \
+        "strap_pin_mim.stk:15:17: the strap strap.vss.cc takes one terminal alone as its pin, \
          and `cc`'s terminals of \"vss\" are 330 by 5130 nm of m4, which holds no pad of a via \
          from the metal above, 1180 by 1180 nm: make the pin a piece of its own, a strap on a \
          layer above it to a column, or a pin column (in fixture on sky130A)\n\
@@ -420,7 +423,7 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "lone_terminal.stk:11:44: the wire of \"mid\" on `t_mid` takes one of `chain`'s \
+        "lone_terminal.stk:14:44: the wire of \"mid\" on `t_mid` takes one of `chain`'s \
          terminals of \"mid\" alone, on its own metal, m1, so it draws nothing beyond the \
          terminal (in fixture on gf180mcuD)\n\
          \x20               t_mid := track(wire(\"mid\", contacts(chain, \"mid\"), layer = \"m1\")),\n\

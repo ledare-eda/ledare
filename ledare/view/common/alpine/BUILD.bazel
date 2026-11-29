@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 load("@rules_rust//rust:defs.bzl", "rust_library")
 
 # Alpine, which a viewer's page under ledare/view holds for its interaction

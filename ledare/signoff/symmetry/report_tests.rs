@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The report held to what check.py's `report_of` wrote of the same
 //! readings: its fields of the pairs' comparison and of the groups', and
 //! what the spec says of its typical DC state.

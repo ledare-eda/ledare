@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The drawing program (`draw`) on made command lines and on seeded changes
 to them (draw_runs.py), each run held to its recorded expectation
 (draw_expected.py, draw_test_expected.txtpb), which the comparison with the
@@ -3974,9 +3977,8 @@ class LoweringTest(_Expected):
         # the room's via a byte into `é`: the choice's place refused first,
         # its byte 0xe1, alike, as the Python evaluates the room's choice
         # before its vias (the re-check of !1346, which no test held).
-        text = '"""é"""\n\n\n' + _fixture("transistor").read_text().replace(
-            "g_col", "\u1c89"
-        )
+        _, body = _fixture("transistor").read_text().split("\n\n", 1)
+        text = '"""é"""\n\n\n' + body.replace("g_col", "\u1c89")
         argv = self.line("transistor", written=text)
         first, runs = self.live(argv)
         request = first.requests[-1]

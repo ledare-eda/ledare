@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The schemas that a bench and a spec are checked against: the block's
 //! parameters and requirements messages and the condition's, as
 //! descriptors; each measurement type's description, its parameters and

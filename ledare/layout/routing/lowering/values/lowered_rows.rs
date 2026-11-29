@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The native rows as the lowering reads them: their records, `Rows`,
 //! `Row`, `Frame` and `Contact`, and the objects that the routing keeps its
 //! shapes from (`Object`), as rows.py holds them on the caller's side, with

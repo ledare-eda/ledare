@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A block's own golden test, `<block>_layout_golden` (ledare.bzl's
 //! `_block_golden_test`), as block_golden.py's `--drawing` half once ran
 //! it: the Drawing, the cells and the circuit that the

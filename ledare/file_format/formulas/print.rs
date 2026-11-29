@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Printing: a formula's canonical text (stick_format.md, "Formatting"), on
 //! one line where it fits on its page, and else broken after its opening
 //! bracket, or in parentheses, one part a line. A string is written as JSON

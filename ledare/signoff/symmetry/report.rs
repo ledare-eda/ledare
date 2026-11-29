@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry check's report (symmetry_report.proto's `SymmetryReport`),
 //! of the circuit that the layout action drew and of the check's readings,
 //! as check.py's `report_of` assembled it, of the crate's comparisons: the

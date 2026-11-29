@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Test-only protobuf transport to the existing array readers. No rule lives here.
 
 use std::io::{Read, Write};

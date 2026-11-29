@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Canonical form and content hashes of circuits.
 
 A canonical Package has every unordered repeated field sorted, so that two

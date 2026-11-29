@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Writing a measurement type
 
 A measurement type is the Python that a kind of measurement needs: what it

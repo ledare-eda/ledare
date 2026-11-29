@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The solver through the C ABI: its optima, verdicts and work, its levels
 //! and their tie-breaks, and its narrowing of a conflict; each call's own
 //! work limit, and the budget left, which stops a solve below it; each

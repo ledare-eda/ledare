@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A message in protobuf's text format as Python's protobuf writes it,
 //! `text_format.MessageToString` of the pinned protobuf with its defaults
 //! (6.33.4, `as_utf8`), so that the reports that the runner writes through

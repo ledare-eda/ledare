@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The markdown of a table's data, as table_test.py's MainTest holds
 //! table.py's: its first lines and the heading's form (test_it_prints_...),
 //! the introduction's words (what a reader needs to read a row), the ratings' words

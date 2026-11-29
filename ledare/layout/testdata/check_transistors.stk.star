@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """check_test's four transistors M1..M4 in separate rows with three taps joined by
 column S: single-contact gates and drains exported on free-ended m2 stubs."""
 

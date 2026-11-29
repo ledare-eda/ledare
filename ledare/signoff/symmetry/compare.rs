@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The symmetry check's comparison of the pairs: each net's capacitances and
 //! the resistances in its network, of the extracted netlist, with its
 //! mirror image's, through the mirror images that the top module's symmetric

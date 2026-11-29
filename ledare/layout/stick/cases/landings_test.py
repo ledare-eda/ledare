@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the landings' cases on Stick draw (landings_*.stk), as the pictures'
 landings_test.py and track_landings_test.py hold their pictures
 (stick_blocks.md, 7e5): landings on a rail between its straps, ordered

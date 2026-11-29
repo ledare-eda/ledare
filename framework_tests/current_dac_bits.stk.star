@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's specimen of a script's array of subcells: the current DAC at
 five bits, each bit drawn apart by a call of `bit(i)`, its pair of
 switches above its source and a tap row between them, the calls side by

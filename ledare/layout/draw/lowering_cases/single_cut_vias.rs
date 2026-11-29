@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The requests of single_cut_vias_test.py's cases on segment_cases.py's
 //! `three_vias`: single cuts stated at the routing's vias (`single_cuts`'s
 //! `at`), as `Layout.state` states them on the placed rows, the drawing's

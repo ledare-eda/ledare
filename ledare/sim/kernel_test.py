@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`kernel.execute`, which runs the Rust kernel (ledare/sim/solver,
 whose kernel_test holds it to the Python kernel's bytes) for in-process
 callers: what it gives the kernel and ngspice, and what it raises."""

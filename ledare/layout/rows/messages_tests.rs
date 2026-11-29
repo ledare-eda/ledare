@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! That the declarations come back from their message as they went in, each
 //! kind of row and of value, and a gap and an alignment of every kind; that
 //! a request that places nothing that it can is answered with the

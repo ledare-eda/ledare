@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! An open choice, the vias' rooms, before the solve
 //! (decisions/routing.md, "The lowering makes room for a second
 //! cut at every via that would make a ..."): the vias whose cut a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The host of procedural layouts (proposals/done/procedural_layouts.md, "The
 //! crate and its program"): evaluates a layout script in one variant of its
 //! block and writes what Stick's first three steps write of a diagram: the

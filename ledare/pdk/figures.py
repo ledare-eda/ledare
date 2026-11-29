@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Require figures from a hazard's answer without loading the sign-off
 catalogue or its judging code. Drawing code can read the descriptor's
 answers through this library without importing signoff.proto.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`tapping`'s cell as its layout action drew it, on both PDKs: its
 children's tap rails of s, each exported to both of its cell's edges, and
 its own wire that continues them.

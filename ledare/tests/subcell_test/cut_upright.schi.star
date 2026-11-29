@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, cut_upright.stk, whose one subcell,
 `railed`, M1 below a tap rail of s exported to both of its edges, one pin
 from edge to edge, stands turned a quarter in a row of cells of the block's

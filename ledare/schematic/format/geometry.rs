@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Geometry schematics: bridging `.schi` [`Document`]s to `schematic_geometry`
 //! for symbol construction, connectivity-only resolution, full scene
 //! resolution, coordinate shifting (`schi_shift`), and placement inspection

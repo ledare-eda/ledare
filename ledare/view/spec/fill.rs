@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The view's content filled from what a spec check reads: the bench and the
 //! spec read and checked by the runner's loading (`spec_fixtures::load`)
 //! against the block's circuit from its schematic, its built parameters and

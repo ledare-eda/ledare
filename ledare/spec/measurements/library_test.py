@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ledare's library of types, each run as its program on a fixture of
 Ledare's own: an ideal amplifier of one pole, a transconductance `_GM`
 into `_R` and `_C`, whose figures its circuit gives; an ideal RC low-pass,

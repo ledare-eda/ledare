@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! plate_reach_test.py's tests (plate_reach.rs): the lowering holds a MIM
 //! capacitor's bottom plate as its decks grow it, whatever the net, and a
 //! cut on its plate cut's GDS layer its space from the top plate. The words

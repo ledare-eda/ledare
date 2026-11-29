@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The voltage check's measuring (voltages.py's docstring says what it
 //! holds and why), in Rust (proposals/done/layout_in_rust.md, step 16d): the
 //! crate `signoff_voltages`, which the check's extension,

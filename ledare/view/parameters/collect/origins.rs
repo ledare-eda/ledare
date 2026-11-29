@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Per-field provenance tracking across Ledare's variant/file/BUILD/child
 //! merge chain.
 

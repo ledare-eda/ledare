@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The copy of matching_rules.py held to its words; matching_rules_test.py
 //! holds its rules, levels met and names to the Python's own.
 

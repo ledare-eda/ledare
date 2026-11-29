@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """AmplifierSwing, the OTA's own measurement type: the open-loop transfer
 curve, and the outputs over which its gain is at least half its peak.
 

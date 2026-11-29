@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! `signoff_symmetry`'s comparison of the matched groups for one block's
 //! readings and circuit, a line each, every string hex and every figure by
 //! its bits, for the tests to read every member comparison of, which the

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The comments that identify an extracted netlist and locate its devices.
 
 `extraction.extract_parasitics` writes these marks; post-layout simulation and checks

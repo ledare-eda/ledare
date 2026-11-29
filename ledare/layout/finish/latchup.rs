@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The junctions that a block states its circuit may forward-bias, as its
 //! layout draws them, which the drawing program's `finish` runs
 //! (draw/finishing_checks.rs; proposals/done/layout_in_rust.md,

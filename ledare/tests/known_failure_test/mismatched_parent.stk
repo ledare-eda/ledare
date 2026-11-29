@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     The mismatched block placed as its own test checks it, its ports joined by m4 wires across it,
     each landing on its pins and each its port's pin, from the cell's left edge to its right: g's

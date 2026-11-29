@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the crate's tests share: the fixtures' inputs, the parameters of
 //! fixtures/parameters.txtpb and the children `left` and `right`, and a
 //! script's outcome with them, as the fixtures' golden file holds one.

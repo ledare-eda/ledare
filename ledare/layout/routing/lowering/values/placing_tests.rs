@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The solve's footprints and figures: a footprint's shape at
 //! coordinates, a shape at a point, fixed or moving with its row and frame
 //! where they aren't pinned, a segment's width on both PDKs, the solve's

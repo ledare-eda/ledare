@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A block drawn from its stick diagram, placing.stk, that places the block
 drawn from its own diagram, `drawn`, four times in two rows of cells, each
 row a mirrored pair: the upper row's two flipped top to bottom, one of them

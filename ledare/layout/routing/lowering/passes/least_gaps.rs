@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The room that a lowering that can't hold reports. The sets of gaps
 //! between the rows that the statements hold equal (`stated_alike`), which
 //! the passes' preamble reads, and those gaps held equal in the solve

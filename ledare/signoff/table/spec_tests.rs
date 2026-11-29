@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The spec's line, as table_test.py holds it (LinesTest's cases of the
 //! spec), on its toy block's reports: one expectation, `delay`, met before
 //! and after layout, or after layout not.

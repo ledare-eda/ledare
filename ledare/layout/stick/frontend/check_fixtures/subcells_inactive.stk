@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     A subcell whose call a `when` drops: it isn't drawn in the variant, and nothing of it is
     evaluated or checked there, its `require`, which fails, among it, though the block's own layout

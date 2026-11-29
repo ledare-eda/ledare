@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The poly checks' lines, ported from table_test.py's cases of them
 //! (PolyLinesTest's, and LinesTest's of a check with nothing that it
 //! holds), on reports made up for them as `_poly_report` makes them; then

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The schematic views that the build writes of latch.schi's blocks and of
 ledare/tests/schi_geometry_test's chain (ledare/view/schematic).
 
@@ -175,7 +178,7 @@ class SchematicViewTest(unittest.TestCase):
         preset = _entry(latch, "intent", "2")
         self.assertIn('preset_match(["M1", "M2"], level = p().input_matching)', preset)
         self.assertIn("The pair at the level that its use asks for", preset)
-        self.assertIn("latch.schi:80", preset)
+        self.assertIn("latch.schi:83", preset)
         self.assertIn("Its declaration gives no reason.", _entry(latch, "intent", "1"))
         aging = _entry(short, "intent", "7")
         self.assertIn('aging_critical("M3", when = long_life)', aging)

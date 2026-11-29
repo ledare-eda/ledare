@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What the checks make of `turned_rc`'s passives, which its rows turn, on
 its outputs as its actions wrote them, drawn by its stick diagram
 (`turned_rc_drawn`) and its procedural layout (`turned_rc_script`), the

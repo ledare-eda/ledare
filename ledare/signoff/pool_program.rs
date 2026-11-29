@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! What the Rust program of a check that reads the electromigration check's
 //! pool does of its action's files, as pool.py's `main` did for its Python
 //! (proposals/done/layout_in_rust.md, step 16d): the crate

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! A tests' program's files and failures as reading.py's: what a report's
 //! file and a listing's raise, of their Python classes and words, and
 //! netgen's report copied as `shutil.copyfile` copies it.

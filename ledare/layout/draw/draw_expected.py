@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """draw_test's recorded expectations of the drawing program
 (expectation.proto), case by case, which the test holds the program to:
 each recorded while the test compared the program with the Python's drawing

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     Ledare's fixture of symmetry across two levels of cuts: cut_paired's two subcells, `load` and
     `pair`, each drawing its pairs about its own axis, placed mirrored by a third, `both`, which the

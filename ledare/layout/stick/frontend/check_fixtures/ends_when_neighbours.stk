@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """
     `top`'s right end stands between the two bands' left ends on gf180mcuD and after them on
     sky130A, where its `when` drops it there: so the two left ends are neighbours on sky130A alone,

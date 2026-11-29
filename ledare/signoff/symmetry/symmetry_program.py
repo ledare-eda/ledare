@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The symmetry check's program as a sweep and a test measure a block with
 it: `symmetry_report`, the check's report of an extracted netlist's text,
 which its Rust program (symmetry_report.rs), the program of a block's
