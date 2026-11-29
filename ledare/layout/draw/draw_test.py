@@ -3217,8 +3217,8 @@ class LoweringTest(_Expected):
 
     def test_a_decision_is_written_again_as_python_writes_it(self) -> None:
         # A decision's `stated` out of order, which the drawing request
-        # carries sorted, as `_decision_message` writes the decision that it
-        # read: its drawing request alike.
+        # carries sorted, as messages.py's `_decision_message` wrote the
+        # decision that it read: its drawing request alike.
         text = _fixture("conflict").read_text()
         free = text.replace("        exact_gap(ground, m1, 0),\n", "")
 

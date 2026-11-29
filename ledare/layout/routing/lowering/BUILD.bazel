@@ -9,13 +9,12 @@ load(":rust.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
-# The lowering's requests and results as records (request.py, rows.py,
-# results.py, metric.py's records, failures.py) and their conversions to
-# and from lowering.proto's messages (messages.py, rows_messages.py,
+# The lowering's results and rows as records (rows.py, results.py,
+# metric.py's records, failures.py) and their conversions to and from
+# lowering.proto's messages (messages.py, rows_messages.py,
 # message_parts.py). The lowering is the program `program:lower`
-# (program/lower.rs), which routing/lowered.py, their caller's side, runs;
-# this library depends on none of layout.py, techniques.py and the rows'
-# placement.
+# (program/lower.rs); this library depends on none of layout.py,
+# techniques.py and the rows' placement.
 py_library(
     name = "lowering",
     srcs = [
@@ -24,7 +23,6 @@ py_library(
         "message_parts.py",
         "messages.py",
         "metric.py",
-        "request.py",
         "results.py",
         "rows.py",
         "rows_messages.py",
@@ -45,9 +43,9 @@ py_library(
     ],
 )
 
-# The lowering's requests and its decision as data (request.py's `Request`
-# and `Drawing`, results.py's `Decision`), which messages.py converts both
-# ways (proposals/done/lowering.md, "The messages and the program").
+# The lowering's requests and results as data (proposals/done/lowering.md,
+# "The messages and the program"), which messages.py converts the results of
+# both ways.
 proto_library(
     name = "lowering_proto",
     srcs = ["lowering.proto"],
@@ -83,7 +81,7 @@ buffa_rust_library(
 )
 
 # A drawing request with its first request and its decision, every field of
-# each message set, written by hand, which Python encodes for the Rust test.
+# each message set, written by hand, encoded for the Rust test.
 binary_proto(
     name = "drawing_binpb",
     testonly = True,
@@ -155,9 +153,10 @@ rust_test(
     ],
 )
 
-# Edits of the hand-written drawing request and rows that their decoding
-# refuses or takes, each with words of its refusal, which messages_test and
-# rows_messages_test hold messages.py's and rows_messages.py's decoding to.
+# Edits of the hand-written rows, room, drawing's result and failure that
+# their decoding refuses or takes, each with words of its refusal, which
+# rows_messages_test and results_messages_test hold rows_messages.py's and
+# messages.py's decoding to.
 py_library(
     name = "message_edits",
     testonly = True,
@@ -169,31 +168,6 @@ py_library(
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout/routing:graph_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
-    ],
-)
-
-# The requests' and the decision's conversions both ways: on values built
-# by hand, on the hand-written textproto, and on every picture fixture's
-# first request on both PDKs, each expanded and stopped where it would
-# lower; and the way back's refusals and what it takes (message_edits.py).
-py_test(
-    name = "messages_test",
-    size = "small",
-    srcs = ["messages_test.py"],
-    data = ["testdata/drawing.txtpb"],
-    deps = [
-        ":lowering",
-        ":lowering_py_pb2",
-        ":message_edits",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:statements",
-        "//ledare/layout/routing:ir",
-        "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -396,8 +370,10 @@ py_test(
 )
 
 # The lowering's results of a failed lowering that results_messages_test
-# reads (testdata/failed_*.txtpb, refused_request.txtpb), which the drawing's
-# lowering cases write of the Rust lowering's results and hold
+# reads (testdata/failed_conflict.txtpb, failed_room.txtpb,
+# refused_request.txtpb), and the room's request between them that the
+# drawing asks (failed_room_request.txtpb), which the drawing's lowering
+# cases write of the Rust lowering's results and hold
 # (//ledare/layout/draw/lowering_cases:results_fixtures).
 filegroup(
     name = "results_fixtures",
@@ -410,13 +386,13 @@ filegroup(
     ],
 )
 
-# The room's request and the lowering's results through their messages
-# (lowering.proto, messages.py) and back: some picture fixtures' drawings on
-# both PDKs, a failed lowering's room's request and its room as the Rust
-# lowering gave them (:results_fixtures), rooms and conflicts of every kind, a certificate's factors past 64 bits among them,
-# every kind of failure raised again, and what the way back refuses and
-# takes of message_edits.py's edits of the hand-written room's request, room,
-# drawing's result and failure.
+# The lowering's results through their messages (lowering.proto,
+# messages.py) and back: drawings with every field, a failed lowering's room
+# as the Rust lowering gave it (:results_fixtures), rooms and conflicts of
+# every kind, a certificate's factors past 64 bits among them, every kind of
+# failure raised again, and what the way back refuses and takes of
+# message_edits.py's edits of the hand-written room, drawing's result and
+# failure.
 py_test(
     name = "results_messages_test",
     size = "small",
@@ -425,7 +401,6 @@ py_test(
         "testdata/drawn.txtpb",
         "testdata/failure.txtpb",
         "testdata/room.txtpb",
-        "testdata/room_request.txtpb",
         ":results_fixtures",
     ],
     deps = [

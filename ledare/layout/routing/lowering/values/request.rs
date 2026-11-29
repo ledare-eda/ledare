@@ -1,7 +1,7 @@
 //! The lowering's requests as values: a first request (`Request`), its
 //! schematic (`Circuit`) and what is drawn before the routing (`Placed`), a
 //! drawing request (`Drawing`) and a room's request (`RoomRequest`), as
-//! request.py holds them on the caller's side, with the rule by which a
+//! lowering.proto's messages hold them, with the rule by which a
 //! request completes the orders that the graph leaves open (`Rule`); the
 //! edge of a cell that a port declares or that the cell abuts at is the
 //! crate `shapes`' (`Edge`, cell.py's). The PDK's descriptor, the
@@ -14,7 +14,7 @@
 //! requests and its results, ... are messages ..."). The crate `messages`
 //! decodes each from its message (lowering.proto's `Request`, `Drawing` and
 //! `RoomRequest`), refusing what the records can't hold or the lowering
-//! would read wrongly, as messages.py does.
+//! would read wrongly, as messages.py did.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -43,7 +43,7 @@ pub enum Rule {
 }
 
 impl Rule {
-    /// The rule as request.py's `Rule` names it: "rule" or "reversed".
+    /// The rule as request.py's `Rule` named it: "rule" or "reversed".
     pub fn name(self) -> &'static str {
         match self {
             Rule::Rule => "rule",

@@ -1,5 +1,5 @@
-// The lowering's requests and its results as data (request.py's `Request`,
-// `Drawing` and `RoomRequest`, results.py's `Decision` and `Drawn`, metric.py's
+// The lowering's requests and its results as data (the Rust's `Request`,
+// `Drawing`, `RoomRequest` and `Decision`, results.py's `Drawn`, metric.py's
 // `Conflict` and `Room`, and the failures): what its first request reads, the
 // decision that it returns where its solve moves the native rows, the drawing
 // request that draws by that decision, what a request drew, with its
@@ -373,7 +373,7 @@ message Ruled {
   Conflict conflict = 2;
 }
 
-// The room's request (request.py's `RoomRequest`): the failed first request,
+// The room's request (request.rs's `RoomRequest`): the failed first request,
 // its conflict, the orders that it stated of those that the graph leaves open,
 // and the shapes that its discovery found to cross a matched band, sorted as a
 // decision's are.

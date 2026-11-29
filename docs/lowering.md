@@ -1553,8 +1553,11 @@ bazel run @protobuf//:protoc -- --proto_path="$PWD" \
 
 `--encode` writes a request from its text the same way. The drawing program
 builds a first `Request` protobuf directly from a drawing's `Snapshot`
-(`draw_lowering::request::first`, `ledare/layout/draw/lowering_request.rs`); in
-Python, `messages.message_of` encodes `lowering`'s request and result records.
+(`draw_lowering::request::first`, `ledare/layout/draw/lowering_request.rs`); no
+Python encodes a request. In Python, `messages.message_of` encodes a result's
+records, a conflict, a room, a drawing's result or its limits, and
+`messages.failure_of` a failure; `conflict_of_message`, `room_of_message`,
+`drawn_of_message`, `limits_of_message` and `error_of_message` read them back.
 
 Step 17 of layout_in_rust.md held the routing's cases that moved to Rust byte
 for byte to recordings of their Python tests' requests, and deleted the
@@ -1645,12 +1648,13 @@ results when it was the divider's layout.
 ## The code
 
 The routing's package separates `graph.py`, `transforms.py`, `orders.py` and the
-lowering's package, `lowering/`, whose Rust crates are the lowering and whose
-Python holds its requests and results and their messages (`draw/lowering.rs` is
-its caller's side). Neither production code nor its tests depend on the research
-package or blocks. Tests use placed passive devices and synthetic native metal;
-the tests of routing on native rows that use real blocks, the current mirror's
-among them, are in `framework_tests`. The terminal-window utility lives in
+lowering's package, `lowering/`, whose Rust crates are the lowering and its
+requests' records and messages, and whose Python holds its results and native
+rows and their messages (`draw/lowering.rs` is its caller's side). Neither
+production code nor its tests depend on the research package or blocks. Tests
+use placed passive devices and synthetic native metal; the tests of routing on
+native rows that use real blocks, the current mirror's among them, are in
+`framework_tests`. The terminal-window utility lives in
 `layout/native_ports.py`, shared with rows. The rows' placement, which the
 lowering reads the placed rows of, is
 [layout.md, The rows' code](layout.md#the-rows-code).

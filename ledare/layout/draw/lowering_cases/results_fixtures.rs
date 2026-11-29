@@ -1,5 +1,6 @@
 //! The lowering's results that results_messages_test.py's tests of a failed
-//! lowering read, written as textprotos into routing/lowering/testdata/:
+//! lowering read, and the room's request between them that the drawing asks,
+//! written as textprotos into routing/lowering/testdata/:
 //! each made by the lowering's program (lowering_cases' `result_of`) of the
 //! requests that room_of.rs builds of room_of_test.py's case, M1's row
 //! above M2's and vss's tap at their least, pinned, too narrow for x's wide
@@ -86,7 +87,7 @@ fn fixtures() -> Vec<Fixture> {
             message: "ledare.lowering.RoomRequest",
             made: "The room's request of that failure, as the drawing asks it (draw_lowering's\n\
                    `room_request_of`): the first request, its conflict, orders and crossings.\n\
-                   results_messages_test.py's `ResultsMessagesTest` takes it both ways.",
+                   results_fixtures_test holds it to the request that the drawing asks now.",
             bytes: room_request.encode_to_vec(),
         },
         Fixture {

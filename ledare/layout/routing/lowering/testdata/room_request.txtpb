@@ -4,7 +4,7 @@
 # The room's request written by hand: a failed first request of two rows
 # and a wire between them, its conflict of two rows with its factors, an
 # order that it stated, and a shape that crosses a matched band.
-# message_edits.py edits it into what the way back refuses.
+# messages_tests.rs edits it into what the way back refuses.
 
 request {
   rules { name: "toy" family: "toy" grid_nm: 5 }
