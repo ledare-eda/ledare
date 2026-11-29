@@ -602,10 +602,25 @@ py_library(
     ],
 )
 
+# The lowering's results of a failed lowering that results_messages_test
+# reads (testdata/failed_*.txtpb, refused_request.txtpb), which the drawing's
+# lowering cases write of the Rust lowering's results and hold
+# (//ledare/layout/draw/lowering_cases:results_fixtures).
+filegroup(
+    name = "results_fixtures",
+    testonly = True,
+    srcs = [
+        "testdata/failed_conflict.txtpb",
+        "testdata/failed_room.txtpb",
+        "testdata/failed_room_request.txtpb",
+        "testdata/refused_request.txtpb",
+    ],
+)
+
 # The room's request and the lowering's results through their messages
 # (lowering.proto, messages.py) and back: some picture fixtures' drawings on
-# both PDKs, a failed lowering's room's request and its room, rooms and
-# conflicts of every kind, a certificate's factors past 64 bits among them,
+# both PDKs, a failed lowering's room's request and its room as the Rust
+# lowering gave them (:results_fixtures), rooms and conflicts of every kind, a certificate's factors past 64 bits among them,
 # every kind of failure raised again, and what the way back refuses and
 # takes of message_edits.py's edits of the hand-written room's request, room,
 # drawing's result and failure.
@@ -618,12 +633,12 @@ py_test(
         "testdata/failure.txtpb",
         "testdata/room.txtpb",
         "testdata/room_request.txtpb",
+        ":results_fixtures",
     ],
     deps = [
         ":lowering",
         ":lowering_py_pb2",
         ":message_edits",
-        "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
@@ -631,11 +646,6 @@ py_test(
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/layout/rows:placed",
-        "//ledare/layout/stick/cases:case_drawing",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
         "//tools/python:protobuf",
     ],
 )

@@ -1,8 +1,9 @@
 """Tests the room's request and the lowering's results as messages
 (lowering.proto, messages.py) both ways (what some cases' requests drew,
 `Drawn`, is the cases' messages_test's, ledare/layout/stick/cases): a
-drawing with every field, a failed lowering's room's
-request and its room, a room with no gaps and its conflict, the rooms that
+drawing with every field, a failed lowering's room's request and its room,
+as the Rust lowering gave them (`_fixture`), a room with no gaps and its
+conflict, the rooms that
 couldn't be determined, and a conflict with and without its factors, too;
 and a conflict with every field away from its default, and one whose
 certificate's factors pass 64 bits, which the solve gives; the limits that
@@ -13,7 +14,8 @@ edges that aren't what its terms give, a room's request without its
 conflict, and a drawing's kept statement or order of another kind.
 
 And the failures (`Failure`): a failed lowering's conflict and a refusal of
-its request, which `lowered.first` raises, and each kind of failure, each
+its request, as the Rust lowering gave them (`_fixture`), and each kind of
+failure, each
 held kind, lead and lacking, and each limit and pass of a work limit, among
 them, go to their message and are raised again of the same class with the
 same text, and the same message, through their bytes; a work limit is of
@@ -36,17 +38,13 @@ from typing import Any, Literal
 from unittest import mock
 
 from google.protobuf import text_format
+from google.protobuf.message import Message
 
-from ledare import units
 from ledare.layout import cell_pb2, statements_messages
 from ledare.layout.cell import CellError, NamedCut, Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.routing import graph as core
-from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import AccessBound
-from ledare.layout.routing.lowered import objects_of
 from ledare.layout.routing.lowering import (
     lowering_pb2,
     message_edits,
@@ -106,51 +104,23 @@ from ledare.layout.routing.lowering.results import (
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.placed import AtLeast
 from ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
-from ledare.layout.stick.cases import case_drawing
 from ledare.layout.tech import TechError
-from ledare.pdk import pdk as pdks
-from ledare.schematic.schematic import Netlist, ground, inout
 
 TESTDATA = Path(__file__).parent / "testdata"
 
-# x's m2 track w, 4 um wide, between two pins beyond the rows, which an
-# order holds between the upper row and the lower, whose gap the rows pin
-# at its least: too narrow for it (as room_of_test's).
-GRAPH = core.Graph(
-    (core.Pin("w0", "w0"), core.Pin("w1", "w1")),
-    (core.Segment("w", "m2", "w0", "w1", "right"),),
-    orders=(SpatialOrder("top_to_bottom", ("row.upper", "w", "row.lower")),),
-    widths=(core.Width("wide", ("x",), 4000, ("m2",)),),
-)
-PINS = {
-    "w0": Shape("m2", Rect(-12000, -8000, -8000, 12000), "x"),
-    "w1": Shape("m2", Rect(8000, -8000, 12000, 12000), "x"),
-}
+
+def _fixture[M: Message](name: str, kind: type[M]) -> M:
+    """The message of testdata/`name`, a `kind`: what the Rust lowering gave
+    of room_of_test's case, M1's row above M2's and vss's tap pinned at their
+    least, too narrow for x's wide m2 track that an order holds between them,
+    as //ledare/layout/draw/lowering_cases:results_fixtures wrote it, and
+    holds it."""
+    return text_format.Parse((TESTDATA / name).read_text(), kind())
+
 
 # The picture fixtures whose drawings go both ways: a first request that
 # draws, decisions of the arrays' selection and of completed orders, and
 # frames side by side.
-
-
-def _placed() -> tuple[Layout, NativeRows]:
-    """M1 above M2, each a diode of two fingers, and vss's tap, on
-    gf180mcuD, every gap pinned at its least."""
-    pdk = pdks.load("gf180mcuD")
-    device = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
-    netlist = Netlist()
-    netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
-    netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
-    block = netlist.build("rows", [inout("x"), inout("y"), ground("vss")])
-    layout = Layout(block, pdk)
-    native = layout.place_declarations(
-        case_drawing.declarations(
-            case_drawing.transistors("upper", "M1", sd="down"),
-            case_drawing.transistors("lower", "M2", sd="up"),
-            case_drawing.taps("vss", "vss"),
-            gaps=[0, 0],
-        )
-    )
-    return layout, native
 
 
 def _conflict(factors: tuple[int, ...] | None = (1, 1)) -> Conflict:
@@ -363,18 +333,20 @@ class ResultsMessagesTest(unittest.TestCase):
         )
 
     def test_a_failed_lowerings_room_request_and_room_go_both_ways(self) -> None:
-        layout, native = _placed()
-        request = lowered.request_of(
-            layout.snapshot(), GRAPH, PINS, objects_of(native), widen=False
-        )
-        with self.assertRaises(ConstraintError) as raised:
-            lowered.first(request)
-        error = raised.exception
-        assert error.conflict is not None and error.crossings is not None
-        room = RoomRequest(request, error.conflict, error.orders, error.crossings)
+        # The room's request of a failed lowering as the drawing asks it, its
+        # conflict and crossings among it, and the room that the lowering
+        # found of it: each read back to its record, which is the message
+        # whole again, and both ways.
+        written = _fixture("failed_room_request.txtpb", lowering_pb2.RoomRequest)
+        room = messages.room_request_of_message(written)
+        assert isinstance(room, RoomRequest)
+        assert room.conflict is not None and room.crossings is not None
+        self.assertEqual(messages.message_of(room), written)
         self.assert_both_ways(room, messages.room_request_of_message)
-        found = lowered.room_of(room)
+        written_room = _fixture("failed_room.txtpb", lowering_pb2.Room)
+        found = messages.room_of_message(written_room)
         assert found is not None and found.gaps is not None
+        self.assertEqual(messages.message_of(found), written_room)
         self.assert_both_ways(found, messages.room_of_message)
 
     def test_rooms_of_every_kind_go_both_ways(self) -> None:
@@ -688,15 +660,16 @@ class FailureMessagesTest(unittest.TestCase):
         return message
 
     def test_a_failed_lowerings_conflict_is_raised_again(self) -> None:
-        layout, native = _placed()
-        request = lowered.request_of(
-            layout.snapshot(), GRAPH, PINS, objects_of(native), widen=False
-        )
-        with self.assertRaises(ConstraintError) as raised:
-            lowered.first(request)
-        error = raised.exception
+        # The failure of the lowering of x's track between the rows at their
+        # least: a conflict, raised as the program's caller raises it, and
+        # its message whole again.
+        written = _fixture("failed_conflict.txtpb", lowering_pb2.Failure)
+        error = messages.error_of_message(written)
+        self.assertIs(type(error), ConstraintError)
+        assert isinstance(error, ConstraintError)
         assert error.conflict is not None and error.crossings is not None
         message = self.assert_raised_again(error)
+        self.assertEqual(message, written)
         again = messages.error_of_message(message)
         assert isinstance(again, ConstraintError)
         self.assertEqual(again.conflict, error.conflict)
@@ -710,15 +683,14 @@ class FailureMessagesTest(unittest.TestCase):
         self.assertTrue(message.conflict.HasField("crossings"))
 
     def test_a_refusal_of_the_lowerings_is_raised_again(self) -> None:
-        layout, native = _placed()
-        pins = {"w0": PINS["w0"]}
-        request = lowered.request_of(
-            layout.snapshot(), GRAPH, pins, objects_of(native), widen=False
-        )
-        with self.assertRaises(LayoutError) as raised:
-            lowered.first(request)
-        self.assertIs(type(raised.exception), LayoutError)
-        message = self.assert_raised_again(raised.exception)
+        # The failure of the lowering of the track at its first pin alone:
+        # a refusal of its request, raised as the program's caller raises
+        # it, and its message whole again.
+        written = _fixture("refused_request.txtpb", lowering_pb2.Failure)
+        error = messages.error_of_message(written)
+        self.assertIs(type(error), LayoutError)
+        message = self.assert_raised_again(error)
+        self.assertEqual(message, written)
         self.assertEqual(
             message.refused,
             lowering_pb2.Refused(

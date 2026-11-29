@@ -1,0 +1,2760 @@
+# proto-file: ledare/layout/routing/lowering/lowering.proto
+# proto-message: ledare.lowering.RoomRequest
+#
+# The room's request of that failure, as the drawing asks it (draw_lowering's
+# `room_request_of`): the first request, its conflict, orders and crossings.
+# results_messages_test.py's `ResultsMessagesTest` takes it both ways.
+#
+# Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the
+# Rust lowering's results; run it again where the lowering's results move.
+
+request {
+  rules {
+    name: "gf180mcuD"
+    family: "gf180mcu"
+    grid_nm: 5
+    device_classes {
+      name: "core"
+      description: "3.3 V devices"
+      nominal_supply { value: 3.3 unit: "V" }
+      nmos { cell: "nfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
+      pmos { cell: "pfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
+    }
+    device_classes {
+      name: "thick_oxide"
+      description: "6 V devices, normally used at 5 V"
+      nominal_supply { value: 5 unit: "V" }
+      nmos { cell: "nfet_06v0" min_length_nm: 700 min_finger_width_nm: 300 }
+      pmos { cell: "pfet_06v0" min_length_nm: 550 min_finger_width_nm: 300 }
+    }
+    resistor_classes {
+      name: "poly_high"
+      description: "1 kOhm/sq high-resistance p+ poly resistor (3.3 V area)"
+      cell: "ppolyf_u_1k"
+      sheet_resistance { value: 1029 unit: "ohm/sq" }
+      min_width_nm: 1000
+      min_length_nm: 1000
+      spice { width: "r_width" length: "r_length" }
+      end_resistance { value: 170 unit: "ohm" }
+      heads_in_model: true
+      noise {
+        thermal: false
+        source: "Measured in ngspice 47 (20 um at 1 um wide, 20.74 kOhm, 27 C): 1.70 nV/sqrt(Hz) against sqrt(4kTR) = 18.54 nV/sqrt(Hz) (0.09x, about 170 Ohm of head resistance alone)."
+      }
+    }
+    resistor_classes {
+      name: "poly_p"
+      description: "Unsalicided p+ poly resistor, about 350 Ohm/sq"
+      cell: "ppolyf_u"
+      sheet_resistance { value: 374 unit: "ohm/sq" }
+      min_width_nm: 800
+      min_length_nm: 1000
+      spice { width: "r_width" length: "r_length" }
+      end_resistance { value: 160 unit: "ohm" }
+      heads_in_model: true
+      noise {
+        thermal: false
+        source: "Measured in ngspice 47 (20 um at 0.8 um wide, 9.50 kOhm, 27 C): 1.63 nV/sqrt(Hz) against sqrt(4kTR) = 12.55 nV/sqrt(Hz) (0.13x, about 160 Ohm of head resistance alone)."
+      }
+    }
+    capacitor_classes {
+      name: "mim"
+      description: "2 fF/um^2 MIM capacitor (option B)"
+      cell: "cap_mim_2f0fF"
+      density { value: 2 unit: "fF/um^2" }
+      min_width_nm: 5000
+      min_length_nm: 5000
+      spice { width: "c_width" length: "c_length" }
+      extracted_cell: "cap_mim_2f0_m4m5_noshield"
+    }
+    simulation {
+      mosfet_form: SUBCIRCUIT
+      length_unit_m: 1
+      includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
+      always {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "cap_mim"
+      }
+      corners {
+        name: "ff"
+        libs {
+          file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+          section: "ff"
+        }
+        passive_corners {
+          name: "hh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "hl"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "lh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "ll"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "tt"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_typical"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_typical"
+          }
+        }
+      }
+      corners {
+        name: "fs"
+        libs {
+          file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+          section: "fs"
+        }
+        passive_corners {
+          name: "hh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "hl"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "lh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "ll"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "tt"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_typical"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_typical"
+          }
+        }
+      }
+      corners {
+        name: "sf"
+        libs {
+          file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+          section: "sf"
+        }
+        passive_corners {
+          name: "hh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "hl"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "lh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "ll"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "tt"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_typical"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_typical"
+          }
+        }
+      }
+      corners {
+        name: "ss"
+        libs {
+          file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+          section: "ss"
+        }
+        passive_corners {
+          name: "hh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "hl"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "lh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "ll"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "tt"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_typical"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_typical"
+          }
+        }
+      }
+      corners {
+        name: "tt"
+        libs {
+          file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+          section: "typical"
+        }
+        passive_corners {
+          name: "hh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "hl"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ss"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "lh"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ss"
+          }
+        }
+        passive_corners {
+          name: "ll"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_ff"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_ff"
+          }
+        }
+        passive_corners {
+          name: "tt"
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "res_typical"
+          }
+          libs {
+            file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+            section: "mimcap_typical"
+          }
+        }
+      }
+      mismatch_params { name: "sw_stat_mismatch" value: "1" }
+      process_params { name: "sw_stat_global" value: "1" }
+      nominal_temperature { value: 25 unit: "degC" }
+      spiceinit: "set ngbehavior=hsa"
+      monte_carlo_session: 8
+      mosfet_parallel_param: "par"
+      mismatch_cells {
+        cell: "nfet_03v3"
+        parameters: "mis_k"
+        parameters: "mis_vth"
+      }
+      mismatch_cells {
+        cell: "pfet_03v3"
+        parameters: "mis_k"
+        parameters: "mis_vth"
+      }
+      mismatch_cells {
+        cell: "nfet_06v0"
+        parameters: "mis_k"
+        parameters: "mis_vth"
+      }
+      mismatch_cells {
+        cell: "pfet_06v0"
+        parameters: "mis_k"
+        parameters: "mis_vth"
+      }
+      mismatch_cells {
+        cell: "cap_mim_2f0fF"
+        added {
+          parameter: "c_c0"
+          area: "c_area"
+          parallel: "par"
+          coefficient { value: 5.27 unit: "%*um" }
+        }
+      }
+      mismatch_cells {
+        cell: "ppolyf_u"
+        restored {
+          parameter: "mis_r"
+          area: "r_l"
+          area: "r_w"
+          parallel: "par"
+          pair_coefficient { value: 0.021 unit: "um" }
+        }
+      }
+      diodes {
+        file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+        section: "diode_typical"
+      }
+      diffusion_sheet_resistance { value: 7 unit: "ohm/sq" }
+      stress_subcircuits {
+        section {
+          file: "gf180mcuD/libs.tech/ngspice/sm141064.spice"
+          section: "fets_mm"
+        }
+        delvto: "mis_vth*sw_stat_mismatch"
+        mulu0: "1-mis_k*sw_stat_mismatch"
+      }
+      mosfet_parameters: "w"
+      mosfet_parameters: "l"
+      mosfet_parameters: "ad"
+      mosfet_parameters: "as"
+      mosfet_parameters: "pd"
+      mosfet_parameters: "ps"
+      mosfet_parameters: "nrd"
+      mosfet_parameters: "nrs"
+      mosfet_parameters: "sa"
+      mosfet_parameters: "sb"
+    }
+    verification {
+      magicrc: "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
+      netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
+      extraction_magicrc: "gf180mcuD/libs.tech/magic_extraction/gf180mcuD.magicrc"
+      fill {
+        klayout {
+          script: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+          variables { name: "no_scribe_line" value: "true" }
+        }
+        layers {
+          gds { layer: 22 datatype: 4 }
+          layer: "diff"
+          block { layer: 22 datatype: 5 }
+          edge_nm: 4000
+          space_nm: 3000
+          boundaries {
+            gds { layer: 21 }
+            name: "Nwell"
+            outside_nm: 1300
+            inside_nm: 1300
+          }
+          boundaries {
+            gds { layer: 12 }
+            name: "DNWELL"
+            outside_nm: 4000
+            inside_nm: 4000
+          }
+          boundaries {
+            gds { layer: 204 }
+            name: "LVPWELL"
+            outside_nm: 1300
+            inside_nm: 1300
+          }
+          boundaries {
+            gds { layer: 55 }
+            name: "Dualgate"
+            outside_nm: 1300
+            inside_nm: 1300
+          }
+        }
+        layers {
+          gds { layer: 30 datatype: 4 }
+          layer: "poly"
+          block { layer: 30 datatype: 5 }
+          edge_nm: 29700
+          space_nm: 2400
+          boundaries {
+            gds { layer: 21 }
+            name: "Nwell"
+            outside_nm: 1000
+            inside_nm: 1000
+          }
+          boundaries {
+            gds { layer: 12 }
+            name: "DNWELL"
+            outside_nm: 2000
+            inside_nm: 2000
+          }
+          boundaries {
+            gds { layer: 204 }
+            name: "LVPWELL"
+            outside_nm: 1000
+            inside_nm: 1000
+          }
+          boundaries {
+            gds { layer: 55 }
+            name: "Dualgate"
+            outside_nm: 1000
+            inside_nm: 1000
+          }
+        }
+        layers {
+          gds { layer: 34 datatype: 4 }
+          extracted_as: "m1"
+          layer: "m1"
+          block { layer: 34 datatype: 5 }
+          edge_nm: 6000
+          space_nm: 1200
+        }
+        layers {
+          gds { layer: 36 datatype: 4 }
+          extracted_as: "m2"
+          layer: "m2"
+          block { layer: 36 datatype: 5 }
+          edge_nm: 6000
+          space_nm: 1200
+        }
+        layers {
+          gds { layer: 42 datatype: 4 }
+          extracted_as: "m3"
+          layer: "m3"
+          block { layer: 42 datatype: 5 }
+          edge_nm: 6000
+          space_nm: 1200
+        }
+        layers {
+          gds { layer: 46 datatype: 4 }
+          extracted_as: "m4"
+          layer: "m4"
+          block { layer: 46 datatype: 5 }
+          edge_nm: 6000
+          space_nm: 1200
+        }
+        layers {
+          gds { layer: 81 datatype: 4 }
+          extracted_as: "m5"
+          layer: "m5"
+          block { layer: 81 datatype: 5 }
+          edge_nm: 6000
+          space_nm: 1200
+        }
+        marks {
+          gds { layer: 34 datatype: 5 }
+          name: "Metal1_BLK"
+          keeps: "m1"
+        }
+        marks {
+          gds { layer: 36 datatype: 5 }
+          name: "Metal2_BLK"
+          keeps: "m2"
+        }
+        marks {
+          gds { layer: 42 datatype: 5 }
+          name: "Metal3_BLK"
+          keeps: "m3"
+        }
+        marks {
+          gds { layer: 46 datatype: 5 }
+          name: "Metal4_BLK"
+          keeps: "m4"
+        }
+        marks {
+          gds { layer: 81 datatype: 5 }
+          name: "Metal5_BLK"
+          keeps: "m5"
+        }
+        marks {
+          gds { layer: 53 datatype: 5 }
+          name: "MetalT_BLK"
+        }
+        marks {
+          gds {}
+          name: "PR_bndry"
+        }
+        marks {
+          gds { layer: 22 datatype: 5 }
+          name: "COMP_BLK"
+          stripped: true
+          keeps: "diff"
+        }
+        marks {
+          gds { layer: 30 datatype: 5 }
+          name: "Poly2_BLK"
+          stripped: true
+          keeps: "poly"
+        }
+        mirrored: true
+        reading: "GF180MCU\'s fill scripts"
+      }
+    }
+    source_drain { shared_nm: 520 end_nm: 440 }
+    klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
+    layout {
+      layers {
+        name: "cap_mk"
+        gds { layer: 117 datatype: 5 }
+      }
+      layers {
+        name: "capm"
+        gds { layer: 75 }
+        min_space_nm: 600
+      }
+      layers {
+        name: "capm_via"
+        gds { layer: 41 }
+      }
+      layers {
+        name: "contact"
+        gds { layer: 33 }
+      }
+      layers {
+        name: "diff"
+        gds { layer: 22 }
+        min_width_nm: 220
+        min_space_nm: 280
+        min_area_nm2: 202500
+      }
+      layers {
+        name: "diode_mk"
+        gds { layer: 115 datatype: 5 }
+      }
+      layers {
+        name: "hres"
+        gds { layer: 62 }
+        min_space_nm: 400
+      }
+      layers {
+        name: "latchup_mk"
+        gds { layer: 137 datatype: 5 }
+      }
+      layers {
+        name: "lvpwell"
+        gds { layer: 204 }
+        min_width_nm: 600
+        min_space_nm: 860
+      }
+      layers {
+        name: "m1"
+        gds { layer: 34 }
+        pin { layer: 34 datatype: 10 }
+        label { layer: 34 datatype: 10 }
+        min_width_nm: 230
+        min_space_nm: 230
+        min_area_nm2: 144400
+        wide_width_nm: 10005
+        wide_space_nm: 300
+      }
+      layers {
+        name: "m2"
+        gds { layer: 36 }
+        pin { layer: 36 datatype: 10 }
+        label { layer: 36 datatype: 10 }
+        min_width_nm: 280
+        min_space_nm: 280
+        min_area_nm2: 144400
+        wide_width_nm: 10005
+        wide_space_nm: 300
+      }
+      layers {
+        name: "m3"
+        gds { layer: 42 }
+        pin { layer: 42 datatype: 10 }
+        label { layer: 42 datatype: 10 }
+        min_width_nm: 280
+        min_space_nm: 280
+        min_area_nm2: 144400
+        wide_width_nm: 10005
+        wide_space_nm: 300
+      }
+      layers {
+        name: "m4"
+        gds { layer: 46 }
+        pin { layer: 46 datatype: 10 }
+        label { layer: 46 datatype: 10 }
+        min_width_nm: 280
+        min_space_nm: 280
+        min_area_nm2: 144400
+        wide_width_nm: 10005
+        wide_space_nm: 300
+      }
+      layers {
+        name: "m5"
+        gds { layer: 81 }
+        pin { layer: 81 datatype: 10 }
+        label { layer: 81 datatype: 10 }
+        min_width_nm: 440
+        min_space_nm: 460
+        min_area_nm2: 562500
+        wide_width_nm: 10005
+        wide_space_nm: 600
+        wide_stubs: WHOLE
+      }
+      layers {
+        name: "mim_l_mk"
+        gds { layer: 117 datatype: 10 }
+      }
+      layers {
+        name: "ndmy"
+        gds { layer: 111 datatype: 5 }
+        min_width_nm: 800
+        min_space_nm: 20000
+      }
+      layers {
+        name: "nplus"
+        gds { layer: 32 }
+        min_width_nm: 400
+        min_space_nm: 400
+        min_area_nm2: 350000
+      }
+      layers {
+        name: "nwell"
+        gds { layer: 21 }
+        min_width_nm: 860
+        min_space_nm: 1400
+      }
+      layers {
+        name: "pmndmy"
+        gds { layer: 152 datatype: 5 }
+        min_width_nm: 800
+      }
+      layers {
+        name: "poly"
+        gds { layer: 30 }
+        min_width_nm: 180
+        min_space_nm: 240
+      }
+      layers {
+        name: "pplus"
+        gds { layer: 31 }
+        min_width_nm: 400
+        min_space_nm: 400
+        min_area_nm2: 350000
+      }
+      layers {
+        name: "res_mk"
+        gds { layer: 110 datatype: 5 }
+      }
+      layers {
+        name: "resistor"
+        gds { layer: 30 }
+      }
+      layers {
+        name: "sab"
+        gds { layer: 49 }
+        min_width_nm: 420
+        min_space_nm: 420
+        min_area_nm2: 2000000
+      }
+      layers {
+        name: "tap"
+        gds { layer: 22 }
+        min_width_nm: 220
+        min_space_nm: 280
+        min_area_nm2: 202500
+      }
+      layers {
+        name: "via1"
+        gds { layer: 35 }
+      }
+      layers {
+        name: "via2"
+        gds { layer: 38 }
+      }
+      layers {
+        name: "via3"
+        gds { layer: 40 }
+      }
+      layers {
+        name: "via4"
+        gds { layer: 41 }
+      }
+      cuts {
+        name: "contact"
+        below: "diff"
+        below: "tap"
+        below: "poly"
+        above: "m1"
+        size_nm: 220
+        space_nm: 250
+        array_space_nm: 280
+        array_cuts: 4
+        end_pad_layers: "poly"
+        array_reach_nm: 320
+        array_extent_nm: 1500
+      }
+      cuts {
+        name: "via1"
+        below: "m1"
+        above: "m2"
+        size_nm: 260
+        space_nm: 260
+        array_space_nm: 360
+        array_cuts: 4
+        end_pad_layers: "m1"
+        end_pad_layers: "m2"
+        array_reach_nm: 400
+        array_extent_nm: 1820
+        array_narrow_nm: 1860
+      }
+      cuts {
+        name: "via2"
+        below: "m2"
+        above: "m3"
+        size_nm: 260
+        space_nm: 260
+        array_space_nm: 360
+        array_cuts: 4
+        end_pad_layers: "m2"
+        end_pad_layers: "m3"
+        array_reach_nm: 400
+        array_extent_nm: 1820
+        array_narrow_nm: 1860
+      }
+      cuts {
+        name: "via3"
+        below: "m3"
+        above: "m4"
+        size_nm: 260
+        space_nm: 260
+        array_space_nm: 360
+        array_cuts: 4
+        end_pad_layers: "m3"
+        end_pad_layers: "m4"
+        array_reach_nm: 400
+        array_extent_nm: 1820
+        array_narrow_nm: 1860
+      }
+      cuts {
+        name: "via4"
+        below: "m4"
+        above: "m5"
+        size_nm: 260
+        space_nm: 260
+        array_space_nm: 360
+        array_cuts: 4
+        end_pad_layers: "m4"
+        end_pad_layers: "m5"
+        array_reach_nm: 400
+        array_extent_nm: 1820
+        array_narrow_nm: 1860
+      }
+      cuts {
+        name: "capm_via"
+        below: "capm"
+        above: "m5"
+        size_nm: 260
+        space_nm: 500
+      }
+      rules { layer: "diff" other: "contact" enclosure_nm: 70 }
+      rules { layer: "tap" other: "contact" enclosure_nm: 70 }
+      rules { layer: "poly" other: "contact" enclosure_nm: 70 }
+      rules {
+        layer: "m1"
+        other: "contact"
+        enclosure_nm: 5
+        end_enclosure_nm: 60
+      }
+      rules { layer: "m1" other: "via1" enclosure_nm: 0 end_enclosure_nm: 60 }
+      rules { layer: "m2" other: "via1" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "m2" other: "via2" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "m3" other: "via2" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "m3" other: "via3" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "m4" other: "via3" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "m4" other: "via4" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "m5" other: "via4" enclosure_nm: 10 end_enclosure_nm: 60 }
+      rules { layer: "poly" other: "diff" space_nm: 100 extension_nm: 220 }
+      rules { layer: "poly" other: "tap" space_nm: 100 }
+      rules { layer: "contact" other: "tap" space_nm: 170 }
+      rules { layer: "tap" other: "diff" space_nm: 280 }
+      rules { layer: "diff" other: "tap" space_nm: 280 }
+      rules { layer: "nplus" other: "diff" enclosure_nm: 230 }
+      rules { layer: "pplus" other: "diff" enclosure_nm: 230 }
+      rules { layer: "nplus" other: "tap" enclosure_nm: 160 }
+      rules { layer: "pplus" other: "tap" enclosure_nm: 160 }
+      rules { layer: "lvpwell" other: "diff" enclosure_nm: 160 }
+      rules { layer: "lvpwell" other: "tap" enclosure_nm: 160 }
+      rules { layer: "nwell" other: "diff" space_nm: 430 enclosure_nm: 430 }
+      rules { layer: "nwell" other: "tap" space_nm: 120 enclosure_nm: 120 }
+      rules { layer: "m4" other: "capm" enclosure_nm: 600 }
+      rules { layer: "capm" other: "capm_via" enclosure_nm: 400 }
+      rules {
+        layer: "m5"
+        other: "capm_via"
+        enclosure_nm: 10
+        end_enclosure_nm: 60
+      }
+      mos {
+        contact_to_gate_nm: 150
+        poly_contact_to_diff_nm: 170
+        implant_gate_poly_nm: 320
+        butted {
+          gate_space_nm: 320
+          contact_space_nm: 100
+          tap_length_nm: 220
+          edge_length_nm: 300
+        }
+      }
+      metals: "m1"
+      metals: "m2"
+      metals: "m3"
+      metals: "m4"
+      metals: "m5"
+      resistors {
+        cell: "ppolyf_u_1k"
+        head: "poly"
+        body: "resistor"
+        contact_start_nm: 320
+        contact_end_nm: 540
+        markers { layer: "res_mk" part: BODY sides_nm: 280 }
+        markers { layer: "sab" part: BODY sides_nm: 280 ends_nm: 100 }
+        markers { layer: "pplus" part: HEADS sides_nm: 200 ends_nm: 200 }
+        markers { layer: "hres" part: STRIP sides_nm: 400 ends_nm: 400 }
+        space_nm: 400
+        tap_space_nm: 700
+      }
+      resistors {
+        cell: "ppolyf_u"
+        head: "poly"
+        body: "resistor"
+        contact_start_nm: 220
+        contact_end_nm: 440
+        markers { layer: "res_mk" part: BODY sides_nm: 280 }
+        markers { layer: "sab" part: BODY sides_nm: 280 }
+        markers { layer: "pplus" part: STRIP sides_nm: 300 ends_nm: 300 }
+        space_nm: 400
+        tap_space_nm: 600
+      }
+      capacitors {
+        cell: "cap_mim_2f0fF"
+        plate: "capm"
+        bottom: "m4"
+        plate_cut: "capm_via"
+        markers { layer: "cap_mk" }
+        contact_space_nm: 400
+        contact_enclosure_nm: 400
+        plate_space_nm: 600
+        space_nm: 1200
+        length_marker { layer: "mim_l_mk" depth_nm: 100 }
+        plate_reach_nm: 1060
+      }
+      fill_exclusion: "ndmy"
+      relaxed_line_width_percent: 10
+      relaxed_line_width_source: "the low end of GF180MCU 5.3 item 2\'s 10 % to 20 %"
+      stated_fill_exclusions: "pmndmy"
+      diodes {
+        cell: "diode_nd2ps_03v3"
+        implant: "nplus"
+        well: "lvpwell"
+        markers { layer: "diode_mk" }
+        tap_space_nm: 480
+      }
+      diodes {
+        cell: "diode_pd2nw_03v3"
+        implant: "pplus"
+        well: "nwell"
+        markers { layer: "diode_mk" }
+        tap_space_nm: 480
+      }
+      relaxed_end_cap_percent: 10
+      relaxed_end_cap_source: "the low end of GF180MCU 5.3 item 2\'s 10 % to 20 %, for DMF.6\'s longer end cap"
+      relaxed_enclosure_percent: 10
+      relaxed_enclosure_source: "the low end of GF180MCU 5.3 item 3\'s 10 % to 20 %"
+      latchup_mark: "latchup_mk"
+      intervening_rows {
+        markers { layer: "res_mk" rule: "DCF.8b" }
+        markers { layer: "ndmy" rule: "DCF.11b" }
+        marker_side_nm: 80000
+        reach_nm: 20000
+        gap_nm: 3000
+      }
+      second_ring {
+        space_nm: 15000
+        width_nm: 2000
+        contact_ratio: 0.05
+        near_nmos { within_nm: 15000 distance_nm: 2000 }
+        near_pmos { within_nm: 10000 distance_nm: 5000 }
+        source: "GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4)"
+      }
+      relaxed_space_percent: 10
+      relaxed_space_source: "the low end of GF180MCU 5.3 item 2\'s 10 % to 20 %"
+      relaxed_poly_to_diffusion_percent: 10
+      relaxed_poly_to_diffusion_source: "the low end of GF180MCU 5.3 item 2\'s 10 % to 20 %, for DFM.7\'s and DFM.8\'s poly to COMP"
+      relaxed_step_percent: 10
+      relaxed_step_source: "the low end of GF180MCU 5.3 item 2\'s 10 % to 20 %, for DFM.11\'s wider gate from a step"
+    }
+    signoff {
+      tap_distance {
+        limits {
+          rules {
+            device_class: "core"
+            steps { distance_nm: 20000 }
+          }
+          rules {
+            device_class: "core"
+            steps { distance_nm: 15000 }
+            steps { well_space_nm: 1000 distance_nm: 30000 }
+            steps { well_space_nm: 2000 distance_nm: 50000 }
+            well_space_within_nm: 50000
+          }
+          rules {
+            device_class: "thick_oxide"
+            steps { distance_nm: 15000 }
+          }
+          rules {
+            device_class: "thick_oxide"
+            steps { distance_nm: 15000 }
+          }
+        }
+        source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      }
+      voltages {
+        limits {
+          kind: RELIABILITY
+          mosfets {
+            device_class: "core"
+            nmos {
+              gate_source { at_most { value: 3.63 unit: "V" } }
+              gate_drain { at_most { value: 3.63 unit: "V" } }
+              gate_body { at_most { value: 3.63 unit: "V" } }
+              drain_source { at_most { value: 3.63 unit: "V" } }
+              forward_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+              reverse_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+            }
+            pmos {
+              gate_source { at_most { value: 3.63 unit: "V" } }
+              gate_drain { at_most { value: 3.63 unit: "V" } }
+              gate_body { at_most { value: 3.63 unit: "V" } }
+              drain_source { at_most { value: 3.63 unit: "V" } }
+              forward_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+              reverse_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+            }
+          }
+          mosfets {
+            device_class: "thick_oxide"
+            nmos {
+              gate_source { at_most { value: 6 unit: "V" } }
+              gate_drain { at_most { value: 6 unit: "V" } }
+              gate_body { at_most { value: 6 unit: "V" } }
+              drain_source { at_most { value: 6.6 unit: "V" } }
+              forward_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+              reverse_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+            }
+            pmos {
+              gate_source { at_most { value: 6 unit: "V" } }
+              gate_drain { at_most { value: 6 unit: "V" } }
+              gate_body { at_most { value: 6 unit: "V" } }
+              drain_source { at_most { value: 6.6 unit: "V" } }
+              forward_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+              reverse_bias {
+                unchecked {
+                  reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+                }
+              }
+            }
+          }
+          resistors {
+            device_class: "poly_high"
+            across {
+              unchecked {
+                reason: "GF180MCU\'s electrical specifications give its 1 kOhm/sq poly resistor no voltage"
+              }
+            }
+          }
+          resistors {
+            device_class: "poly_p"
+            across {
+              unchecked {
+                reason: "GF180MCU\'s electrical specifications give its unsalicided p+ poly resistor no voltage"
+              }
+            }
+          }
+          capacitors {
+            device_class: "mim"
+            across {
+              at_most { value: 6.6 unit: "V" }
+              source: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+            }
+          }
+          diodes {
+            device_class: "ndiode"
+            across {
+              unchecked {
+                reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+              }
+            }
+          }
+          diodes {
+            device_class: "pdiode"
+            across {
+              unchecked {
+                reason: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+              }
+            }
+          }
+        }
+        source: "GF180MCU design manual, 14.1"
+      }
+      electromigration {
+        limits {
+          columns {
+            temperature { value: 85 unit: "degC" }
+            limits {
+              layer: "m1"
+              unidirectional { value: 2.09 unit: "mA/um" }
+              bidirectional { value: 3.14 unit: "mA/um" }
+            }
+            limits {
+              layer: "m2"
+              unidirectional { value: 2.09 unit: "mA/um" }
+              bidirectional { value: 3.14 unit: "mA/um" }
+            }
+            limits {
+              layer: "m3"
+              unidirectional { value: 2.09 unit: "mA/um" }
+              bidirectional { value: 3.14 unit: "mA/um" }
+            }
+            limits {
+              layer: "m4"
+              unidirectional { value: 2.09 unit: "mA/um" }
+              bidirectional { value: 3.14 unit: "mA/um" }
+            }
+            limits {
+              layer: "m5"
+              unidirectional { value: 4.5 unit: "mA/um" }
+              bidirectional { value: 7 unit: "mA/um" }
+            }
+            limits {
+              layer: "contact"
+              below: "poly"
+              unidirectional { value: 0.43 unit: "mA" }
+              bidirectional { value: 0.65 unit: "mA" }
+            }
+            limits {
+              layer: "contact"
+              unidirectional { value: 0.58 unit: "mA" }
+              bidirectional { value: 0.87 unit: "mA" }
+            }
+            limits {
+              layer: "via1"
+              unidirectional { value: 0.58 unit: "mA" }
+              bidirectional { value: 0.87 unit: "mA" }
+            }
+            limits {
+              layer: "via2"
+              unidirectional { value: 0.58 unit: "mA" }
+              bidirectional { value: 0.87 unit: "mA" }
+            }
+            limits {
+              layer: "via3"
+              unidirectional { value: 0.58 unit: "mA" }
+              bidirectional { value: 0.87 unit: "mA" }
+            }
+            limits {
+              layer: "via4"
+              unidirectional { value: 0.58 unit: "mA" }
+              bidirectional { value: 0.87 unit: "mA" }
+            }
+            limits {
+              layer: "capm_via"
+              unidirectional { value: 0.58 unit: "mA" }
+              bidirectional { value: 0.87 unit: "mA" }
+            }
+          }
+          columns {
+            temperature { value: 110 unit: "degC" }
+            limits {
+              layer: "m1"
+              unidirectional { value: 1 unit: "mA/um" }
+              bidirectional { value: 1.5 unit: "mA/um" }
+            }
+            limits {
+              layer: "m2"
+              unidirectional { value: 1 unit: "mA/um" }
+              bidirectional { value: 1.5 unit: "mA/um" }
+            }
+            limits {
+              layer: "m3"
+              unidirectional { value: 1 unit: "mA/um" }
+              bidirectional { value: 1.5 unit: "mA/um" }
+            }
+            limits {
+              layer: "m4"
+              unidirectional { value: 1 unit: "mA/um" }
+              bidirectional { value: 1.5 unit: "mA/um" }
+            }
+            limits {
+              layer: "m5"
+              unidirectional { value: 2.2 unit: "mA/um" }
+              bidirectional { value: 3 unit: "mA/um" }
+            }
+            limits {
+              layer: "contact"
+              below: "poly"
+              unidirectional { value: 0.21 unit: "mA" }
+              bidirectional { value: 0.3 unit: "mA" }
+            }
+            limits {
+              layer: "contact"
+              unidirectional { value: 0.28 unit: "mA" }
+              bidirectional { value: 0.42 unit: "mA" }
+            }
+            limits {
+              layer: "via1"
+              unidirectional { value: 0.28 unit: "mA" }
+              bidirectional { value: 0.42 unit: "mA" }
+            }
+            limits {
+              layer: "via2"
+              unidirectional { value: 0.28 unit: "mA" }
+              bidirectional { value: 0.42 unit: "mA" }
+            }
+            limits {
+              layer: "via3"
+              unidirectional { value: 0.28 unit: "mA" }
+              bidirectional { value: 0.42 unit: "mA" }
+            }
+            limits {
+              layer: "via4"
+              unidirectional { value: 0.28 unit: "mA" }
+              bidirectional { value: 0.42 unit: "mA" }
+            }
+            limits {
+              layer: "capm_via"
+              unidirectional { value: 0.28 unit: "mA" }
+              bidirectional { value: 0.42 unit: "mA" }
+            }
+          }
+          columns {
+            temperature { value: 125 unit: "degC" }
+            limits {
+              layer: "m1"
+              unidirectional { value: 0.67 unit: "mA/um" }
+              bidirectional { value: 1 unit: "mA/um" }
+            }
+            limits {
+              layer: "m2"
+              unidirectional { value: 0.67 unit: "mA/um" }
+              bidirectional { value: 1 unit: "mA/um" }
+            }
+            limits {
+              layer: "m3"
+              unidirectional { value: 0.67 unit: "mA/um" }
+              bidirectional { value: 1 unit: "mA/um" }
+            }
+            limits {
+              layer: "m4"
+              unidirectional { value: 0.67 unit: "mA/um" }
+              bidirectional { value: 1 unit: "mA/um" }
+            }
+            limits {
+              layer: "m5"
+              unidirectional { value: 1.5 unit: "mA/um" }
+              bidirectional { value: 2.2 unit: "mA/um" }
+            }
+            limits {
+              layer: "contact"
+              below: "poly"
+              unidirectional { value: 0.14 unit: "mA" }
+              bidirectional { value: 0.21 unit: "mA" }
+            }
+            limits {
+              layer: "contact"
+              unidirectional { value: 0.18 unit: "mA" }
+              bidirectional { value: 0.28 unit: "mA" }
+            }
+            limits {
+              layer: "via1"
+              unidirectional { value: 0.18 unit: "mA" }
+              bidirectional { value: 0.28 unit: "mA" }
+            }
+            limits {
+              layer: "via2"
+              unidirectional { value: 0.18 unit: "mA" }
+              bidirectional { value: 0.28 unit: "mA" }
+            }
+            limits {
+              layer: "via3"
+              unidirectional { value: 0.18 unit: "mA" }
+              bidirectional { value: 0.28 unit: "mA" }
+            }
+            limits {
+              layer: "via4"
+              unidirectional { value: 0.18 unit: "mA" }
+              bidirectional { value: 0.28 unit: "mA" }
+            }
+            limits {
+              layer: "capm_via"
+              unidirectional { value: 0.18 unit: "mA" }
+              bidirectional { value: 0.28 unit: "mA" }
+            }
+          }
+          unlimited: "capm"
+          resistances {
+            layer: "m1"
+            typical { value: 0.09 unit: "ohm" }
+            high { value: 0.104 unit: "ohm" }
+            low { value: 0.076 unit: "ohm" }
+          }
+          resistances {
+            layer: "m2"
+            typical { value: 0.09 unit: "ohm" }
+            high { value: 0.104 unit: "ohm" }
+            low { value: 0.076 unit: "ohm" }
+          }
+          resistances {
+            layer: "m3"
+            typical { value: 0.09 unit: "ohm" }
+            high { value: 0.104 unit: "ohm" }
+            low { value: 0.076 unit: "ohm" }
+          }
+          resistances {
+            layer: "m4"
+            typical { value: 0.09 unit: "ohm" }
+            high { value: 0.104 unit: "ohm" }
+            low { value: 0.076 unit: "ohm" }
+          }
+          resistances {
+            layer: "m5"
+            typical { value: 0.04 unit: "ohm" }
+            high { value: 0.049 unit: "ohm" }
+            low { value: 0.031 unit: "ohm" }
+          }
+          resistances {
+            layer: "capm"
+            typical { value: 0.09 unit: "ohm" }
+            high { value: 0.104 unit: "ohm" }
+            low { value: 0.076 unit: "ohm" }
+          }
+          resistances {
+            layer: "contact"
+            implant: "nplus"
+            typical { value: 6.3 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 6.3 unit: "ohm" }
+          }
+          resistances {
+            layer: "contact"
+            implant: "pplus"
+            typical { value: 5.2 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 5.2 unit: "ohm" }
+          }
+          resistances {
+            layer: "contact"
+            below: "poly"
+            typical { value: 5.9 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 5.9 unit: "ohm" }
+          }
+          resistances {
+            layer: "via1"
+            typical { value: 4.5 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 4.5 unit: "ohm" }
+          }
+          resistances {
+            layer: "via2"
+            typical { value: 4.5 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 4.5 unit: "ohm" }
+          }
+          resistances {
+            layer: "via3"
+            typical { value: 4.5 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 4.5 unit: "ohm" }
+          }
+          resistances {
+            layer: "via4"
+            typical { value: 4.5 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 4.5 unit: "ohm" }
+          }
+          resistances {
+            layer: "capm_via"
+            typical { value: 4.5 unit: "ohm" }
+            high { value: 15 unit: "ohm" }
+            low { value: 4.5 unit: "ohm" }
+          }
+        }
+        source: "GF180MCU design manual, 14.2: Tables 14.3 and 14.4"
+      }
+      matched_cuts {
+        limits {
+          enclosures { cut: "contact" layer: "m1" enclosure_nm: 120 }
+          enclosures { cut: "via1" layer: "m1" enclosure_nm: 120 }
+          enclosures { cut: "via1" layer: "m2" enclosure_nm: 120 }
+        }
+        guideline: true
+        source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      }
+    }
+    diode_classes {
+      name: "ndiode"
+      description: "N+ diffusion to the p substrate (3.3 V area)"
+      cell: "diode_nd2ps_03v3"
+      junction: N_IN_SUBSTRATE
+      min_width_nm: 450
+      min_length_nm: 450
+      spice {
+        area: "area"
+        perimeter: "pj"
+        extracted_area_factor: 1
+        extracted_perimeter_factor: 1
+      }
+      junction_class: "core"
+    }
+    diode_classes {
+      name: "pdiode"
+      description: "P+ diffusion to an n-well (3.3 V area)"
+      cell: "diode_pd2nw_03v3"
+      junction: P_IN_NWELL
+      min_width_nm: 450
+      min_length_nm: 450
+      spice {
+        area: "area"
+        perimeter: "pj"
+        extracted_area_factor: 1
+        extracted_perimeter_factor: 1
+      }
+      junction_class: "core"
+    }
+  }
+  circuit {
+    name: "rows_41de749ef841"
+    module {
+      name: "rows_41de749ef841"
+      kind: MANUFACTURABLE
+      ports { name: "x" direction: INOUT role: SIGNAL }
+      ports { name: "y" direction: INOUT role: SIGNAL }
+      ports { name: "vss" direction: INOUT role: GROUND }
+      netlist {
+        nets: "vss"
+        nets: "x"
+        nets: "y"
+        devices {
+          name: "M1"
+          mosfet {
+            d: "x"
+            g: "x"
+            s: "vss"
+            b: "vss"
+            cell: "nfet_03v3"
+            device_class: "core"
+            polarity: NMOS
+            finger_width_nm: 1000
+            length_nm: 1000
+            fingers: 2
+            multiplier: 1
+          }
+        }
+        devices {
+          name: "M2"
+          mosfet {
+            d: "y"
+            g: "y"
+            s: "vss"
+            b: "vss"
+            cell: "nfet_03v3"
+            device_class: "core"
+            polarity: NMOS
+            finger_width_nm: 1000
+            length_nm: 1000
+            fingers: 2
+            multiplier: 1
+          }
+        }
+      }
+    }
+  }
+  placed {
+    shapes {
+      layer: "tap"
+      net: "vss"
+      rect { x0: -1700 x1: 1700 y1: 360 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -1520 y0: 70 x1: -1300 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -1050 y0: 70 x1: -830 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -580 y0: 70 x1: -360 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -110 y0: 70 x1: 110 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 360 y0: 70 x1: 580 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 830 y0: 70 x1: 1050 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 1300 y0: 70 x1: 1520 y1: 290 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -1630 y0: 1200 x1: -1410 y1: 1420 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -1630 y0: 1670 x1: -1410 y1: 1890 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -1650 y0: 1140 x1: -1390 y1: 1950 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "poly"
+      net: "y"
+      rect { x0: -1260 y0: 575 x1: -260 y1: 2265 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: -1260 y0: 1045 x1: -260 y1: 2045 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: -110 y0: 1200 x1: 110 y1: 1420 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: -110 y0: 1670 x1: 110 y1: 1890 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "y"
+      rect { x0: -130 y0: 1140 x1: 130 y1: 1950 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "poly"
+      net: "y"
+      rect { x0: 260 y0: 575 x1: 1260 y1: 2265 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 260 y0: 1045 x1: 1260 y1: 2045 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 1410 y0: 1200 x1: 1630 y1: 1420 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 1410 y0: 1670 x1: 1630 y1: 1890 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 1390 y0: 1140 x1: 1650 y1: 1950 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -1700 y0: 1045 x1: -1260 y1: 2045 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      net: "y"
+      rect { x0: -260 y0: 1045 x1: 260 y1: 2045 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: 1260 y0: 1045 x1: 1700 y1: 2045 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "poly"
+      net: "y"
+      rect { x0: -1260 y0: 575 x1: 1260 y1: 935 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: -1050 y0: 645 x1: -830 y1: 865 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: -580 y0: 645 x1: -360 y1: 865 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: -110 y0: 645 x1: 110 y1: 865 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: 360 y0: 645 x1: 580 y1: 865 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "y"
+      rect { x0: 830 y0: 645 x1: 1050 y1: 865 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "y"
+      rect { x0: -1110 y0: 625 x1: 1110 y1: 885 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -1630 y0: 3350 x1: -1410 y1: 3570 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: -1630 y0: 2880 x1: -1410 y1: 3100 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: -1650 y0: 2820 x1: -1390 y1: 3630 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "poly"
+      net: "x"
+      rect { x0: -1260 y0: 2505 x1: -260 y1: 4195 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: -1260 y0: 2725 x1: -260 y1: 3725 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: -110 y0: 3350 x1: 110 y1: 3570 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: -110 y0: 2880 x1: 110 y1: 3100 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "x"
+      rect { x0: -130 y0: 2820 x1: 130 y1: 3630 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "poly"
+      net: "x"
+      rect { x0: 260 y0: 2505 x1: 1260 y1: 4195 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      rect { x0: 260 y0: 2725 x1: 1260 y1: 3725 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 1410 y0: 3350 x1: 1630 y1: 3570 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "vss"
+      rect { x0: 1410 y0: 2880 x1: 1630 y1: 3100 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "vss"
+      rect { x0: 1390 y0: 2820 x1: 1650 y1: 3630 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: -1700 y0: 2725 x1: -1260 y1: 3725 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      net: "x"
+      rect { x0: -260 y0: 2725 x1: 260 y1: 3725 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "diff"
+      net: "vss"
+      rect { x0: 1260 y0: 2725 x1: 1700 y1: 3725 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "poly"
+      net: "x"
+      rect { x0: -1260 y0: 3835 x1: 1260 y1: 4195 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: -1050 y0: 3905 x1: -830 y1: 4125 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: -580 y0: 3905 x1: -360 y1: 4125 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: -110 y0: 3905 x1: 110 y1: 4125 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: 360 y0: 3905 x1: 580 y1: 4125 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "contact"
+      net: "x"
+      rect { x0: 830 y0: 3905 x1: 1050 y1: 4125 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "m1"
+      net: "x"
+      rect { x0: -1110 y0: 3885 x1: 1110 y1: 4145 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "pplus"
+      rect { x0: -1860 y0: -160 x1: 1860 y1: 620 }
+      source: GENERATED
+    }
+    shapes {
+      layer: "nplus"
+      rect { x0: -1930 y0: 620 x1: 1930 y1: 4045 }
+      source: GENERATED
+    }
+    extent { x0: -1930 y0: -160 x1: 1930 y1: 4195 }
+    native_rows {
+      rows {
+        name: "upper"
+        offset: 3725
+        envelope { x0: -1700 y0: 2505 x1: 1700 y1: 4195 }
+        contacts {
+          name: "upper.vss.sd.1"
+          shape {
+            layer: "m1"
+            net: "vss"
+            rect { x0: -1635 y0: 2820 x1: -1405 y1: 3630 }
+          }
+          region { x0: -1650 y0: 2820 x1: -1390 y1: 3630 }
+          kind: SD
+          up: false
+        }
+        contacts {
+          name: "upper.x.gate.0"
+          shape {
+            layer: "m1"
+            net: "x"
+            rect { x0: -115 y0: 3885 x1: 115 y1: 4145 }
+          }
+          region { x0: -1110 y0: 3885 x1: 1110 y1: 4145 }
+          kind: GATE
+          up: true
+        }
+        contacts {
+          name: "upper.x.sd.3"
+          shape {
+            layer: "m1"
+            net: "x"
+            rect { x0: -115 y0: 2820 x1: 115 y1: 3630 }
+          }
+          region { x0: -130 y0: 2820 x1: 130 y1: 3630 }
+          kind: SD
+          up: false
+        }
+        contacts {
+          name: "upper.vss.sd.2"
+          shape {
+            layer: "m1"
+            net: "vss"
+            rect { x0: 1405 y0: 2820 x1: 1635 y1: 3630 }
+          }
+          region { x0: 1390 y0: 2820 x1: 1650 y1: 3630 }
+          kind: SD
+          up: false
+        }
+      }
+      rows {
+        name: "lower"
+        offset: 1045
+        envelope { x0: -1700 y0: 575 x1: 1700 y1: 2265 }
+        contacts {
+          name: "lower.vss.sd.1"
+          shape {
+            layer: "m1"
+            net: "vss"
+            rect { x0: -1635 y0: 1140 x1: -1405 y1: 1950 }
+          }
+          region { x0: -1650 y0: 1140 x1: -1390 y1: 1950 }
+          kind: SD
+          up: true
+        }
+        contacts {
+          name: "lower.y.gate.0"
+          shape {
+            layer: "m1"
+            net: "y"
+            rect { x0: -115 y0: 625 x1: 115 y1: 885 }
+          }
+          region { x0: -1110 y0: 625 x1: 1110 y1: 885 }
+          kind: GATE
+          up: false
+        }
+        contacts {
+          name: "lower.y.sd.3"
+          shape {
+            layer: "m1"
+            net: "y"
+            rect { x0: -115 y0: 1140 x1: 115 y1: 1950 }
+          }
+          region { x0: -130 y0: 1140 x1: 130 y1: 1950 }
+          kind: SD
+          up: true
+        }
+        contacts {
+          name: "lower.vss.sd.2"
+          shape {
+            layer: "m1"
+            net: "vss"
+            rect { x0: 1405 y0: 1140 x1: 1635 y1: 1950 }
+          }
+          region { x0: 1390 y0: 1140 x1: 1650 y1: 1950 }
+          kind: SD
+          up: true
+        }
+      }
+      rows {
+        name: "vss"
+        envelope { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+        rail {
+          name: "vss.rail"
+          shape {
+            layer: "m1"
+            net: "vss"
+            rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+          }
+          region { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+          kind: RAIL
+        }
+      }
+      pins {
+        name: "upper.x.gate.0"
+        shape {
+          layer: "m1"
+          net: "x"
+          rect { x0: -115 y0: 3885 x1: 115 y1: 4145 }
+        }
+      }
+      pins {
+        name: "upper.vss.sd.1"
+        shape {
+          layer: "m1"
+          net: "vss"
+          rect { x0: -1635 y0: 2820 x1: -1405 y1: 3630 }
+        }
+      }
+      pins {
+        name: "upper.vss.sd.2"
+        shape {
+          layer: "m1"
+          net: "vss"
+          rect { x0: 1405 y0: 2820 x1: 1635 y1: 3630 }
+        }
+      }
+      pins {
+        name: "upper.x.sd.3"
+        shape {
+          layer: "m1"
+          net: "x"
+          rect { x0: -115 y0: 2820 x1: 115 y1: 3630 }
+        }
+      }
+      pins {
+        name: "lower.y.gate.0"
+        shape {
+          layer: "m1"
+          net: "y"
+          rect { x0: -115 y0: 625 x1: 115 y1: 885 }
+        }
+      }
+      pins {
+        name: "lower.vss.sd.1"
+        shape {
+          layer: "m1"
+          net: "vss"
+          rect { x0: -1635 y0: 1140 x1: -1405 y1: 1950 }
+        }
+      }
+      pins {
+        name: "lower.vss.sd.2"
+        shape {
+          layer: "m1"
+          net: "vss"
+          rect { x0: 1405 y0: 1140 x1: 1635 y1: 1950 }
+        }
+      }
+      pins {
+        name: "lower.y.sd.3"
+        shape {
+          layer: "m1"
+          net: "y"
+          rect { x0: -115 y0: 1140 x1: 115 y1: 1950 }
+        }
+      }
+      pins {
+        name: "vss.rail"
+        shape {
+          layer: "m1"
+          net: "vss"
+          rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+        }
+      }
+      objects {
+        name: "native.upper.x.gate.0"
+        rect { x0: -1110 y0: 3885 x1: 1110 y1: 4145 }
+        row: "upper"
+        role: SUPPORT
+        net: "x"
+      }
+      objects {
+        name: "native.upper.vss.sd.1"
+        rect { x0: -1650 y0: 2820 x1: -1390 y1: 3630 }
+        row: "upper"
+        role: SUPPORT
+        net: "vss"
+      }
+      objects {
+        name: "native.upper.vss.sd.2"
+        rect { x0: 1390 y0: 2820 x1: 1650 y1: 3630 }
+        row: "upper"
+        role: SUPPORT
+        net: "vss"
+      }
+      objects {
+        name: "native.upper.x.sd.3"
+        rect { x0: -130 y0: 2820 x1: 130 y1: 3630 }
+        row: "upper"
+        role: SUPPORT
+        net: "x"
+      }
+      objects {
+        name: "row.upper"
+        rect { x0: -1700 y0: 2725 x1: 1700 y1: 3725 }
+        layers: "contact"
+        layers: "diff"
+        layers: "m1"
+        layers: "poly"
+        row: "upper"
+        role: BOUND
+      }
+      objects {
+        name: "metal.upper.vss"
+        rect { x0: -1650 y0: 2820 x1: 1650 y1: 3630 }
+        row: "upper"
+        role: METAL
+        net: "vss"
+      }
+      objects {
+        name: "metal.upper.x"
+        rect { x0: -1110 y0: 2820 x1: 1110 y1: 4145 }
+        row: "upper"
+        role: METAL
+        net: "x"
+      }
+      objects {
+        name: "native.lower.y.gate.0"
+        rect { x0: -1110 y0: 625 x1: 1110 y1: 885 }
+        row: "lower"
+        role: SUPPORT
+        net: "y"
+      }
+      objects {
+        name: "native.lower.vss.sd.1"
+        rect { x0: -1650 y0: 1140 x1: -1390 y1: 1950 }
+        row: "lower"
+        role: SUPPORT
+        net: "vss"
+      }
+      objects {
+        name: "native.lower.vss.sd.2"
+        rect { x0: 1390 y0: 1140 x1: 1650 y1: 1950 }
+        row: "lower"
+        role: SUPPORT
+        net: "vss"
+      }
+      objects {
+        name: "native.lower.y.sd.3"
+        rect { x0: -130 y0: 1140 x1: 130 y1: 1950 }
+        row: "lower"
+        role: SUPPORT
+        net: "y"
+      }
+      objects {
+        name: "row.lower"
+        rect { x0: -1700 y0: 1045 x1: 1700 y1: 2045 }
+        layers: "contact"
+        layers: "diff"
+        layers: "m1"
+        layers: "poly"
+        row: "lower"
+        role: BOUND
+      }
+      objects {
+        name: "metal.lower.vss"
+        rect { x0: -1650 y0: 1140 x1: 1650 y1: 1950 }
+        row: "lower"
+        role: METAL
+        net: "vss"
+      }
+      objects {
+        name: "metal.lower.y"
+        rect { x0: -1110 y0: 625 x1: 1110 y1: 1950 }
+        row: "lower"
+        role: METAL
+        net: "y"
+      }
+      objects {
+        name: "native.vss.rail"
+        rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+        row: "vss"
+        role: RAIL
+        net: "vss"
+      }
+      objects {
+        name: "row.vss"
+        rect { x0: -1700 x1: 1700 y1: 360 }
+        layers: "contact"
+        layers: "m1"
+        layers: "tap"
+        row: "vss"
+        role: BOUND
+      }
+      objects {
+        name: "metal.vss.vss"
+        rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+        row: "vss"
+        role: METAL
+        net: "vss"
+      }
+      anchors { name: "upper.x.gate.0" row: "upper" }
+      anchors { name: "native.upper.x.gate.0" row: "upper" }
+      anchors { name: "upper.vss.sd.1" row: "upper" }
+      anchors { name: "native.upper.vss.sd.1" row: "upper" }
+      anchors { name: "upper.vss.sd.2" row: "upper" }
+      anchors { name: "native.upper.vss.sd.2" row: "upper" }
+      anchors { name: "upper.x.sd.3" row: "upper" }
+      anchors { name: "native.upper.x.sd.3" row: "upper" }
+      anchors { name: "row.upper" row: "upper" }
+      anchors { name: "metal.upper.vss" row: "upper" }
+      anchors { name: "metal.upper.x" row: "upper" }
+      anchors { name: "lower.y.gate.0" row: "lower" }
+      anchors { name: "native.lower.y.gate.0" row: "lower" }
+      anchors { name: "lower.vss.sd.1" row: "lower" }
+      anchors { name: "native.lower.vss.sd.1" row: "lower" }
+      anchors { name: "lower.vss.sd.2" row: "lower" }
+      anchors { name: "native.lower.vss.sd.2" row: "lower" }
+      anchors { name: "lower.y.sd.3" row: "lower" }
+      anchors { name: "native.lower.y.sd.3" row: "lower" }
+      anchors { name: "row.lower" row: "lower" }
+      anchors { name: "metal.lower.vss" row: "lower" }
+      anchors { name: "metal.lower.y" row: "lower" }
+      anchors { name: "vss.rail" row: "vss" }
+      anchors { name: "native.vss.rail" row: "vss" }
+      anchors { name: "row.vss" row: "vss" }
+      anchors { name: "metal.vss.vss" row: "vss" }
+      owners { shape: 32 row: "upper" }
+      owners { shape: 33 row: "upper" }
+      owners { shape: 34 row: "upper" }
+      owners { shape: 35 row: "upper" }
+      owners { shape: 36 row: "upper" }
+      owners { shape: 37 row: "upper" }
+      owners { shape: 38 row: "upper" }
+      owners { shape: 39 row: "upper" }
+      owners { shape: 40 row: "upper" }
+      owners { shape: 41 row: "upper" }
+      owners { shape: 42 row: "upper" }
+      owners { shape: 43 row: "upper" }
+      owners { shape: 44 row: "upper" }
+      owners { shape: 45 row: "upper" }
+      owners { shape: 46 row: "upper" }
+      owners { shape: 47 row: "upper" }
+      owners { shape: 48 row: "upper" }
+      owners { shape: 49 row: "upper" }
+      owners { shape: 50 row: "upper" }
+      owners { shape: 51 row: "upper" }
+      owners { shape: 52 row: "upper" }
+      owners { shape: 53 row: "upper" }
+      owners { shape: 54 row: "upper" }
+      owners { shape: 9 row: "lower" }
+      owners { shape: 10 row: "lower" }
+      owners { shape: 11 row: "lower" }
+      owners { shape: 12 row: "lower" }
+      owners { shape: 13 row: "lower" }
+      owners { shape: 14 row: "lower" }
+      owners { shape: 15 row: "lower" }
+      owners { shape: 16 row: "lower" }
+      owners { shape: 17 row: "lower" }
+      owners { shape: 18 row: "lower" }
+      owners { shape: 19 row: "lower" }
+      owners { shape: 20 row: "lower" }
+      owners { shape: 21 row: "lower" }
+      owners { shape: 22 row: "lower" }
+      owners { shape: 23 row: "lower" }
+      owners { shape: 24 row: "lower" }
+      owners { shape: 25 row: "lower" }
+      owners { shape: 26 row: "lower" }
+      owners { shape: 27 row: "lower" }
+      owners { shape: 28 row: "lower" }
+      owners { shape: 29 row: "lower" }
+      owners { shape: 30 row: "lower" }
+      owners { shape: 31 row: "lower" }
+      owners { row: "vss" }
+      owners { shape: 1 row: "vss" }
+      owners { shape: 2 row: "vss" }
+      owners { shape: 3 row: "vss" }
+      owners { shape: 4 row: "vss" }
+      owners { shape: 5 row: "vss" }
+      owners { shape: 6 row: "vss" }
+      owners { shape: 7 row: "vss" }
+      owners { shape: 8 row: "vss" }
+      edges {
+        shape: 55
+        bottom { row: "vss" above: -160 }
+        top { row: "lower" above: -320 }
+      }
+      edges {
+        shape: 56
+        bottom { row: "vss" above: 520 }
+        top { row: "upper" above: 320 }
+      }
+      reaches {
+        lower: "vss"
+        upper: "lower"
+        most: 19274
+        reason: "row lower within gf180mcuD\'s latch-up distance, 20 um, of tap row vss: vss and lower at most 18.229 um further apart than at their least"
+      }
+      reaches {
+        lower: "vss"
+        upper: "upper"
+        most: 20277
+        reason: "row upper within gf180mcuD\'s latch-up distance, 20 um, of tap row vss: vss and upper at most 16.552 um further apart than at their least"
+      }
+      least: 2680
+      least: 1045
+      stated { nm: 0 }
+      stated { nm: 0 }
+      shapes {
+        layer: "tap"
+        net: "vss"
+        rect { x0: -1700 x1: 1700 y1: 360 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -1520 y0: 70 x1: -1300 y1: 290 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -1050 y0: 70 x1: -830 y1: 290 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -580 y0: 70 x1: -360 y1: 290 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -110 y0: 70 x1: 110 y1: 290 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 360 y0: 70 x1: 580 y1: 290 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 830 y0: 70 x1: 1050 y1: 290 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 1300 y0: 70 x1: 1520 y1: 290 }
+      }
+      shapes {
+        layer: "m1"
+        net: "vss"
+        rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -1630 y0: 1200 x1: -1410 y1: 1420 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -1630 y0: 1670 x1: -1410 y1: 1890 }
+      }
+      shapes {
+        layer: "m1"
+        net: "vss"
+        rect { x0: -1650 y0: 1140 x1: -1390 y1: 1950 }
+      }
+      shapes {
+        layer: "poly"
+        net: "y"
+        rect { x0: -1260 y0: 575 x1: -260 y1: 2265 }
+      }
+      shapes {
+        layer: "diff"
+        rect { x0: -1260 y0: 1045 x1: -260 y1: 2045 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: -110 y0: 1200 x1: 110 y1: 1420 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: -110 y0: 1670 x1: 110 y1: 1890 }
+      }
+      shapes {
+        layer: "m1"
+        net: "y"
+        rect { x0: -130 y0: 1140 x1: 130 y1: 1950 }
+      }
+      shapes {
+        layer: "poly"
+        net: "y"
+        rect { x0: 260 y0: 575 x1: 1260 y1: 2265 }
+      }
+      shapes {
+        layer: "diff"
+        rect { x0: 260 y0: 1045 x1: 1260 y1: 2045 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 1410 y0: 1200 x1: 1630 y1: 1420 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 1410 y0: 1670 x1: 1630 y1: 1890 }
+      }
+      shapes {
+        layer: "m1"
+        net: "vss"
+        rect { x0: 1390 y0: 1140 x1: 1650 y1: 1950 }
+      }
+      shapes {
+        layer: "diff"
+        net: "vss"
+        rect { x0: -1700 y0: 1045 x1: -1260 y1: 2045 }
+      }
+      shapes {
+        layer: "diff"
+        net: "y"
+        rect { x0: -260 y0: 1045 x1: 260 y1: 2045 }
+      }
+      shapes {
+        layer: "diff"
+        net: "vss"
+        rect { x0: 1260 y0: 1045 x1: 1700 y1: 2045 }
+      }
+      shapes {
+        layer: "poly"
+        net: "y"
+        rect { x0: -1260 y0: 575 x1: 1260 y1: 935 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: -1050 y0: 645 x1: -830 y1: 865 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: -580 y0: 645 x1: -360 y1: 865 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: -110 y0: 645 x1: 110 y1: 865 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: 360 y0: 645 x1: 580 y1: 865 }
+      }
+      shapes {
+        layer: "contact"
+        net: "y"
+        rect { x0: 830 y0: 645 x1: 1050 y1: 865 }
+      }
+      shapes {
+        layer: "m1"
+        net: "y"
+        rect { x0: -1110 y0: 625 x1: 1110 y1: 885 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -1630 y0: 3350 x1: -1410 y1: 3570 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: -1630 y0: 2880 x1: -1410 y1: 3100 }
+      }
+      shapes {
+        layer: "m1"
+        net: "vss"
+        rect { x0: -1650 y0: 2820 x1: -1390 y1: 3630 }
+      }
+      shapes {
+        layer: "poly"
+        net: "x"
+        rect { x0: -1260 y0: 2505 x1: -260 y1: 4195 }
+      }
+      shapes {
+        layer: "diff"
+        rect { x0: -1260 y0: 2725 x1: -260 y1: 3725 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: -110 y0: 3350 x1: 110 y1: 3570 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: -110 y0: 2880 x1: 110 y1: 3100 }
+      }
+      shapes {
+        layer: "m1"
+        net: "x"
+        rect { x0: -130 y0: 2820 x1: 130 y1: 3630 }
+      }
+      shapes {
+        layer: "poly"
+        net: "x"
+        rect { x0: 260 y0: 2505 x1: 1260 y1: 4195 }
+      }
+      shapes {
+        layer: "diff"
+        rect { x0: 260 y0: 2725 x1: 1260 y1: 3725 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 1410 y0: 3350 x1: 1630 y1: 3570 }
+      }
+      shapes {
+        layer: "contact"
+        net: "vss"
+        rect { x0: 1410 y0: 2880 x1: 1630 y1: 3100 }
+      }
+      shapes {
+        layer: "m1"
+        net: "vss"
+        rect { x0: 1390 y0: 2820 x1: 1650 y1: 3630 }
+      }
+      shapes {
+        layer: "diff"
+        net: "vss"
+        rect { x0: -1700 y0: 2725 x1: -1260 y1: 3725 }
+      }
+      shapes {
+        layer: "diff"
+        net: "x"
+        rect { x0: -260 y0: 2725 x1: 260 y1: 3725 }
+      }
+      shapes {
+        layer: "diff"
+        net: "vss"
+        rect { x0: 1260 y0: 2725 x1: 1700 y1: 3725 }
+      }
+      shapes {
+        layer: "poly"
+        net: "x"
+        rect { x0: -1260 y0: 3835 x1: 1260 y1: 4195 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: -1050 y0: 3905 x1: -830 y1: 4125 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: -580 y0: 3905 x1: -360 y1: 4125 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: -110 y0: 3905 x1: 110 y1: 4125 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: 360 y0: 3905 x1: 580 y1: 4125 }
+      }
+      shapes {
+        layer: "contact"
+        net: "x"
+        rect { x0: 830 y0: 3905 x1: 1050 y1: 4125 }
+      }
+      shapes {
+        layer: "m1"
+        net: "x"
+        rect { x0: -1110 y0: 3885 x1: 1110 y1: 4145 }
+      }
+      shapes {
+        layer: "pplus"
+        rect { x0: -1860 y0: -160 x1: 1860 y1: 620 }
+      }
+      shapes {
+        layer: "nplus"
+        rect { x0: -1930 y0: 620 x1: 1930 y1: 4045 }
+      }
+    }
+  }
+  graph {
+    nodes { pin { name: "w0" source: "w0" native_area: OFF } }
+    nodes { pin { name: "w1" source: "w1" native_area: OFF } }
+    segments { name: "w" layer: "m2" start: "w0" end: "w1" direction: RIGHT }
+    orders {
+      direction: TOP_TO_BOTTOM
+      items: "row.upper"
+      items: "w"
+      items: "row.lower"
+    }
+    widths { name: "wide" nets: "x" nm: 4000 layers: "m2" }
+  }
+  pins {
+    name: "w0"
+    shape {
+      layer: "m2"
+      net: "x"
+      rect { x0: -12000 y0: -8000 x1: -8000 y1: 12000 }
+    }
+  }
+  pins {
+    name: "w1"
+    shape {
+      layer: "m2"
+      net: "x"
+      rect { x0: 8000 y0: -8000 x1: 12000 y1: 12000 }
+    }
+  }
+  objects {
+    objects {
+      name: "native.upper.x.gate.0"
+      rect { x0: -1110 y0: 3885 x1: 1110 y1: 4145 }
+      row: "upper"
+      role: SUPPORT
+      net: "x"
+    }
+    objects {
+      name: "native.upper.vss.sd.1"
+      rect { x0: -1650 y0: 2820 x1: -1390 y1: 3630 }
+      row: "upper"
+      role: SUPPORT
+      net: "vss"
+    }
+    objects {
+      name: "native.upper.vss.sd.2"
+      rect { x0: 1390 y0: 2820 x1: 1650 y1: 3630 }
+      row: "upper"
+      role: SUPPORT
+      net: "vss"
+    }
+    objects {
+      name: "native.upper.x.sd.3"
+      rect { x0: -130 y0: 2820 x1: 130 y1: 3630 }
+      row: "upper"
+      role: SUPPORT
+      net: "x"
+    }
+    objects {
+      name: "row.upper"
+      rect { x0: -1700 y0: 2725 x1: 1700 y1: 3725 }
+      layers: "contact"
+      layers: "diff"
+      layers: "m1"
+      layers: "poly"
+      row: "upper"
+      role: BOUND
+    }
+    objects {
+      name: "metal.upper.vss"
+      rect { x0: -1650 y0: 2820 x1: 1650 y1: 3630 }
+      row: "upper"
+      role: METAL
+      net: "vss"
+    }
+    objects {
+      name: "metal.upper.x"
+      rect { x0: -1110 y0: 2820 x1: 1110 y1: 4145 }
+      row: "upper"
+      role: METAL
+      net: "x"
+    }
+    objects {
+      name: "native.lower.y.gate.0"
+      rect { x0: -1110 y0: 625 x1: 1110 y1: 885 }
+      row: "lower"
+      role: SUPPORT
+      net: "y"
+    }
+    objects {
+      name: "native.lower.vss.sd.1"
+      rect { x0: -1650 y0: 1140 x1: -1390 y1: 1950 }
+      row: "lower"
+      role: SUPPORT
+      net: "vss"
+    }
+    objects {
+      name: "native.lower.vss.sd.2"
+      rect { x0: 1390 y0: 1140 x1: 1650 y1: 1950 }
+      row: "lower"
+      role: SUPPORT
+      net: "vss"
+    }
+    objects {
+      name: "native.lower.y.sd.3"
+      rect { x0: -130 y0: 1140 x1: 130 y1: 1950 }
+      row: "lower"
+      role: SUPPORT
+      net: "y"
+    }
+    objects {
+      name: "row.lower"
+      rect { x0: -1700 y0: 1045 x1: 1700 y1: 2045 }
+      layers: "contact"
+      layers: "diff"
+      layers: "m1"
+      layers: "poly"
+      row: "lower"
+      role: BOUND
+    }
+    objects {
+      name: "metal.lower.vss"
+      rect { x0: -1650 y0: 1140 x1: 1650 y1: 1950 }
+      row: "lower"
+      role: METAL
+      net: "vss"
+    }
+    objects {
+      name: "metal.lower.y"
+      rect { x0: -1110 y0: 625 x1: 1110 y1: 1950 }
+      row: "lower"
+      role: METAL
+      net: "y"
+    }
+    objects {
+      name: "native.vss.rail"
+      rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+      row: "vss"
+      role: RAIL
+      net: "vss"
+    }
+    objects {
+      name: "row.vss"
+      rect { x0: -1700 x1: 1700 y1: 360 }
+      layers: "contact"
+      layers: "m1"
+      layers: "tap"
+      row: "vss"
+      role: BOUND
+    }
+    objects {
+      name: "metal.vss.vss"
+      rect { x0: -1700 y0: -10 x1: 1700 y1: 370 }
+      row: "vss"
+      role: METAL
+      net: "vss"
+    }
+  }
+  completion: RULE
+}
+conflict {
+  rows {
+    terms { variable: "$row.upper" coefficient: 1 }
+    terms { variable: "w0.y" coefficient: -1 }
+    lower: 601
+    reason: "orders[0]: row.upper above w, w 4 um wide by width wide"
+    names: "w"
+    names: "row.upper"
+    axes: AXIS_NONE
+    axes: Y
+    edges: EDGE_NONE
+    edges: EDGE_NONE
+  }
+  rows {
+    terms { variable: "$row.lower" coefficient: 1 }
+    terms { variable: "$row.upper" coefficient: -1 }
+    lower: -536
+    reason: "upper above lower as placed, pinned"
+    axes: AXIS_NONE
+    axes: AXIS_NONE
+    edges: EDGE_NONE
+    edges: EDGE_NONE
+  }
+  rows {
+    terms { variable: "w0.y" coefficient: 1 }
+    terms { variable: "$row.lower" coefficient: -1 }
+    lower: 601
+    reason: "orders[0]: w above row.lower, w 4 um wide by width wide"
+    names: "row.lower"
+    names: "w"
+    axes: Y
+    axes: AXIS_NONE
+    edges: EDGE_NONE
+    edges: EDGE_NONE
+  }
+  grid: 5
+  factors { factors: "1" factors: "1" factors: "1" }
+  of: 32
+}
