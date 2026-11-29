@@ -1,12 +1,15 @@
-"""The rows step (place_rows.rs) on an inverter's rows, as Stick's front end
-writes them, and on messages of values that the front end never writes, each
-of a type that the message reader refuses, or unset, which takes a default,
-of a source given as "", or of fields that the schema doesn't know.
+"""The rows step (place_rows.rs) and the Python decoder (`from_message.declared`,
+which `stick/cases/messages_test.py` still calls) on declarations messages.
 
-Each refusal is held to the exact wording captured from
-`Layout.place_declarations` at commit ac2eeca8e3108627325f2beb7ed7a72685483421,
-and each placed message is held byte for byte to the `PlaceRequest` and `Rows`
-of native placement (`native.request` and `native.placed`)."""
+`FromMessageTest` runs `place_rows.rs` on an inverter's rows, as Stick's front
+end writes them, and on messages of values that the front end never writes, each
+of a type that the message reader refuses, or unset, which takes a default, of a
+source given as "", or of fields that the schema doesn't know: each refusal is
+held to the exact wording captured from `Layout.place_declarations` at commit
+ac2eeca8e3108627325f2beb7ed7a72685483421, and each placed message is held byte
+for byte to the `PlaceRequest` and `Rows` of native placement (`native.request`
+and `native.placed`). `PythonDecoderTest` holds `from_message.declared` directly
+on `capacitor_units`, `diodes`, `instances`, `meets`, and `fill_groups`."""
 
 from __future__ import annotations
 
@@ -21,7 +24,8 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.rows import declarations_pb2 as d
-from ledare.layout.rows import declared_messages, native, testing
+from ledare.layout.rows import declared_messages, from_message, native, testing
+from ledare.layout.rows.declarations import RowsError
 from ledare.layout.statements_pb2 import Statements
 
 BLOCK = "//ledare/tests/rows:inverter"
@@ -234,6 +238,115 @@ class FromMessageTest(unittest.TestCase):
                     stderr.split(_PLACED, 1)[1], _REFUSED[name].rstrip() + "\n"
                 )
         self.assertEqual(placed, declared_messages.PLACED, placed)
+
+
+class PythonDecoderTest(unittest.TestCase):
+    """Direct coverage of `from_message.declared` on row kinds and top-level
+    fields while `from_message.py` remains live test-support."""
+
+    def test_capacitor_units_row_is_read_from_its_message(self) -> None:
+        message = d.Declarations()
+        frame = message.frames.add()
+        row = frame.rows.add().capacitor_units
+        row.places.extend(["C1", "-", "C1"])
+        row.name.str = "units"
+        row.legs.str = "up"
+        row.turned.add(instance="C1", degrees=180)
+        row.source = "units.stk.star:4"
+        found = from_message.declared(message)
+        assert found.rows is not None
+        (units_row,) = found.rows
+        self.assertEqual(
+            units_row,
+            native.CapacitorUnits(
+                ("C1", "-", "C1"),
+                "units",
+                "up",
+                (("C1", 180),),
+                source="units.stk.star:4",
+            ),
+        )
+        row.legs.str = "left"
+        with self.assertRaisesRegex(RowsError, "legs is 'left', not 'down' or 'up'"):
+            from_message.declared(message)
+
+    def test_diodes_row_is_read_from_its_message(self) -> None:
+        message = d.Declarations()
+        frame = message.frames.add()
+        row = frame.rows.add().diodes
+        row.names.append("D1")
+        row.name.str = "guard"
+        row.source = "diodes.stk:4"
+        found = from_message.declared(message)
+        assert found.rows is not None
+        (diodes_row,) = found.rows
+        self.assertEqual(
+            diodes_row, native.Diodes(("D1",), "guard", source="diodes.stk:4")
+        )
+        self.assertEqual(repr(diodes_row), "diodes('D1', name='guard')")
+        assert isinstance(diodes_row, native.Diodes)
+        self.assertEqual(diodes_row.images(), {})
+        row.names.append("D2")
+        with self.assertRaisesRegex(
+            RowsError,
+            r"^diodes\.stk:4: diodes\('D1 D2', name='guard'\): it names 2 diodes",
+        ):
+            from_message.declared(message)
+        row.ClearField("names")
+        row.names.append("D1")
+        row.name.int = 3
+        with self.assertRaisesRegex(RowsError, "name is 3, not a str"):
+            from_message.declared(message)
+
+    def test_instances_row_is_read_from_its_message(self) -> None:
+        message = d.Declarations()
+        frame = message.frames.add()
+        cells = frame.rows.add().instances
+        cells.left.extend(["X1", "X2"])
+        cells.name.str = "stages"
+        cells.mirrored.append("X2")
+        cells.turned.add(instance="X2", degrees=180)
+        cells.source = "buffer.stk:5"
+        found = from_message.declared(message)
+        assert found.rows is not None
+        (stages,) = found.rows
+        self.assertEqual(
+            stages,
+            native.instances(
+                "X1 X2", name="stages", mirrored=("X2",), turned={"X2": 180}
+            ),
+        )
+        assert isinstance(stages, native.Instances)
+        self.assertEqual(stages.source, "buffer.stk:5")
+
+    def test_meets_and_fill_groups_are_copied_from_their_message(self) -> None:
+        message = d.Declarations()
+        comparator = message.frames.add().rows.add().instances
+        comparator.left.append("XC")
+        comparator.name.str = "comparator"
+        meets = (
+            d.Meet(
+                a=d.PinSet(row="comparator", net="topp"),
+                b=d.PinSet(row="arrays", half=d.PinSet.LEFT, net="topp"),
+                source="dac.stk:9",
+            ),
+            d.Meet(
+                a=d.PinSet(row="comparator", net="topn"),
+                b=d.PinSet(row="arrays", half=d.PinSet.RIGHT, net="topn"),
+                source="dac.stk:9",
+            ),
+        )
+        message.meets.extend(meets)
+        group = d.FillGroup(instances=["XP", "XN"])
+        message.fill_groups.append(group)
+        found = from_message.declared(message)
+        self.assertEqual(found.meets, meets)
+        self.assertEqual(found.fill_groups, (group,))
+        # Copies: what changes the message after changes neither.
+        message.meets[0].a.net = "other"
+        message.fill_groups[0].instances.append("XC")
+        self.assertEqual(found.meets, meets)
+        self.assertEqual(found.fill_groups, (group,))
 
 
 if __name__ == "__main__":

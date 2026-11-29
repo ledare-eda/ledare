@@ -1,8 +1,8 @@
 """Native row placement for authored routing: the rows placed, none of them routed.
 
 The rows are rows of transistors (`row`), of taps (`tap`), of resistors
-(`resistors`), of a capacitor (`capacitors`), of capacitor units
-(`capacitor_units`) and of a diode (`Diodes`, which a stick diagram's and
+(`resistors`), of a capacitor (`Capacitors`), of capacitor units
+(`CapacitorUnits`) and of a diode (`Diodes`, which a stick diagram's and
 a script's `diodes` declare), from the top down. A resistor row, a
 capacitor row, a row of units and a diode row are passive rows: one
 drawing, of matched resistors (`passives.resistors`), of a MIM capacitor
@@ -48,7 +48,6 @@ tests, of the schematic's devices given by name.
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -96,7 +95,7 @@ from ledare.layout.rows.placed import at_least as at_least
 from ledare.layout.rows.placed import auto as auto
 from ledare.layout.rows.placed import free as _free
 from ledare.layout.rows.taps.taps import Furthest
-from ledare.layout.tech import Tech, TechError
+from ledare.layout.tech import Tech
 
 
 @dataclass(frozen=True, repr=False)
@@ -176,10 +175,10 @@ def resistors(
 
 @dataclass(frozen=True, repr=False)
 class Capacitors(_Statement):
-    """A row of one of the schematic's MIM capacitors, as the item
-    `capacitors` writes it, and where it was written (`source`):
-    ``names``, the capacitor, one; ``contacts``, the side ("left" or
-    "right") of its top plates on which its bottom plate's cuts stand,
+    """A row of one of the schematic's MIM capacitors, as a stick diagram's
+    and a script's `capacitors` write it, and where it was written
+    (`source`): ``names``, the capacitor, one; ``contacts``, the side ("left"
+    or "right") of its top plates on which its bottom plate's cuts stand,
     terminal b, as drawn before it is turned; and ``turned``, the
     capacitor's turn, by name, 90, 180 or 270, counterclockwise, its
     drawing turned, the side of its cuts with it. It is drawn as
@@ -204,37 +203,9 @@ class Capacitors(_Statement):
         return crate.capacitors_code(self)
 
 
-def capacitors(
-    names: str,
-    *,
-    name: str,
-    contacts: Literal["left", "right"],
-    turned: Mapping[str, int] | None = None,
-) -> Capacitors:
-    """A row of one of the schematic's MIM capacitors for
-    `Layout.place_rows`, as an item among its rows: ``names``, the
-    capacitor; ``contacts``, the side of its top plates on which its bottom
-    plate's cuts, terminal b, stand, "left" or "right", which a row states
-    as a row of transistors states ``sd``; ``turned``, its turn by name,
-    the cuts' side turning with it: capacitors("CC", name="cc",
-    contacts="left"), capacitors("CC", name="cc", contacts="left",
-    turned={"CC": 90}). A row of no capacitor or of several, an axis,
-    contacts that are neither side, and a turn of another capacitor or of
-    none of 90, 180 and 270, are a RowsError, after this call's line."""
-    source = _caller()
-    words = crate.capacitors(names, name, contacts, source)
-    return Capacitors(
-        tuple(words),
-        name,
-        contacts,
-        tuple((turned or {}).items()),
-        source=source,
-    )
-
-
 @dataclass(frozen=True, repr=False)
 class CapacitorUnits(_Statement):
-    """A row of capacitor units, as the item `capacitor_units` writes it,
+    """A row of capacitor units, as a script's `capacitor_units` writes it,
     and where it was written (`source`): ``places``, left to right, at
     each a capacitor of the schematic, of which it draws one unit, or "-",
     an empty place; ``legs``, the side that each unit's leg leaves it
@@ -271,38 +242,6 @@ class CapacitorUnits(_Statement):
 
     def __repr__(self) -> str:
         return crate.capacitor_units_code(self)
-
-
-def capacitor_units(
-    pattern: str,
-    *,
-    name: str,
-    legs: Literal["down", "up"],
-    turned: Mapping[str, int] | None = None,
-) -> CapacitorUnits:
-    """A row of capacitor units for `Layout.place_rows`, as an item among
-    its rows: ``pattern``, its places left to right, separated by spaces, a
-    capacitor of the schematic at each, of which it draws one unit, or "-"
-    at an empty place, which keeps its pitch; ``legs``, the side that the
-    units' legs leave from, "down" or "up", which a row states as a row of
-    transistors states ``sd``; ``turned``, its capacitors' turns by name,
-    every unit of one turned about its centre, its leg on the row's side:
-    capacitor_units("C1 C2 C1 C2", name="units", legs="down"),
-    capacitor_units("C1 - C1", name="upper", legs="up", turned={"C1":
-    90}). A pattern with an axis or a mark, or no capacitor, legs on
-    neither side, and a turn of a capacitor that it doesn't name, of one
-    twice or of none of 90, 180 and 270, are a RowsError, after this call's
-    line. A capacitor's units stand in rows of units alone, as many as its
-    multiplier together, which `Layout.place_rows` checks."""
-    source = _caller()
-    places = crate.capacitor_units(pattern, name, legs, source)
-    return CapacitorUnits(
-        tuple(places),
-        name,
-        legs,
-        tuple((turned or {}).items()),
-        source=source,
-    )
 
 
 @dataclass(frozen=True, repr=False)
@@ -528,7 +467,7 @@ class TapDistance:
 class MosRow:
     """A row of transistors as planned (rows/planning.rs's `plan`), which
     the placement's result carries, a placed row keeps (`NativeRow.plan`)
-    and a cell records for sign-off to draw again (`redrawing.row`).
+    and a cell records for sign-off to draw again (`signoff/cells/sources.rs`).
 
     Rows are bottom up: row 0 is the last row declared. A transistor row
     holds its groups left to right, each some fingers of one device
@@ -622,7 +561,7 @@ class NativeRow:
     transistor row's as planned, which the rows' crate draws
     (rows/building.rs's `build_mos`), and which a cell records for the
     source's distance to its taps' check to draw again
-    (`redrawing.row`); None for other rows.
+    (`signoff/cells/sources.rs`); None for other rows.
     """
 
     declaration: Native
@@ -888,12 +827,6 @@ class NativeRows:
         return _free(self.frame_gaps)
 
     @property
-    def any_free(self) -> bool:
-        """Whether a lowering may widen any gap: between rows or between
-        frames."""
-        return any(self.free) or any(self.frames_free)
-
-    @property
     def aligned(self) -> tuple[int, ...]:
         """Each frame's row that the alignment holds where it stands, by its
         index in ``rows``, left to right: its top row for frames aligned at
@@ -936,48 +869,6 @@ class NativeRows:
     @property
     def bbox(self) -> Rect:
         return Rect.bounding(s.rect for s in self.shapes)
-
-
-def own_nets(
-    rows: Sequence[Transistors | Taps], devices: Mapping[str, circuit_pb2.Mosfet]
-) -> set[str]:
-    """The nets of `rows`, whose metal may cross them where they are kept
-    clear (`Cleared`): their devices' terminals and bulks (of `devices`),
-    and their tap rows' nets (rows/native.rs's `own_nets`)."""
-    return set(_REQUESTS.own_nets(rows, devices))
-
-
-# The placement's own copy of each PDK's rules in Rust, by the rules in Rust
-# of `Tech` (`Tech._core`), which its copies share (`Tech.with_least_rows`),
-# kept as long as those: no Rust value crosses between the extensions.
-_RULES: weakref.WeakKeyDictionary[object, _placement.Rules] = (
-    weakref.WeakKeyDictionary()
-)
-
-
-def rules(tech: Tech) -> _placement.Rules:
-    """`tech`'s rules in Rust, as the placement's stages read them, with
-    the errors that they raise: `TechError`, `mos.MosError` and
-    `RowsError`."""
-    found = _RULES.get(tech._core)
-    if found is None:
-        found = _placement.Rules(
-            tech.pdk.descriptor.SerializeToString(),
-            TechError,
-            mos.MosError,
-            RowsError,
-        )
-        _RULES[tech._core] = found
-    return found
-
-
-def tap_width(tech: Tech, declaration: Taps) -> int:
-    """The least width that a tap row of `declaration` is drawn at across
-    its length, 0 for what its contacts need: its own (`Taps.width`), and,
-    of a ring around a ring, at least the PDK's width for a second ring
-    (`LayoutRules.second_ring`, GF180MCU's IO.2 and IO.4), which its
-    columns take too (rows/native.rs's `tap_width`)."""
-    return rules(tech).tap_width(declaration.width, bool(declaration.around))
 
 
 # Python's classes of the declarations, of which the extension writes a

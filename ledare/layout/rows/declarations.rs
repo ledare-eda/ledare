@@ -1296,7 +1296,7 @@ pub fn capacitors_call(names: &str, name: &Value, contacts: &Value) -> String {
 }
 
 /// The capacitor of `capacitors(names, name=..., contacts=...)`
-/// (native.py), or what is wrong with it: an axis ([`capacitor_words`]),
+/// (`Capacitors` in native.py), or what is wrong with it: an axis ([`capacitor_words`]),
 /// then contacts on neither side ([`contacts`]).
 pub fn capacitors(names: &str, contacts: &Value) -> Result<Vec<String>, Wrong> {
     let words = capacitor_words(names)?;

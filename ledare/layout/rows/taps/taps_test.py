@@ -188,7 +188,7 @@ class FurthestTest(unittest.TestCase):
             *tap,
         ]
         distances = taps.Distances(taps.Drawing.of(shapes))
-        self.assertTrue(distances.in_well(run))
+        self.assertIsNotNone(distances.region(run))
         found = distances.furthest(run)
         corner = (leg.x0, arm.y1)
         contact = min(
@@ -214,7 +214,7 @@ class FurthestTest(unittest.TestCase):
                 run = Rect(1000, 8000, 9000, 9000)
                 shapes = [Shape("nwell", well), Shape("diff", run, "d"), *ntap, *ptap]
                 distances = taps.Distances(taps.Drawing.of(shapes))
-                self.assertTrue(distances.in_well(run))
+                self.assertIsNotNone(distances.region(run))
                 found = distances.furthest(run)
                 brute, slack = _brute(run, _contacts(ntap), step=20)
                 self.assertGreaterEqual(found.distance, brute - taps.TOLERANCE_NM)

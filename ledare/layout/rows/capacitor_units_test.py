@@ -1,24 +1,21 @@
-"""Rows of capacitor units in native placement (`native.capacitor_units`):
-the declaration and what it refuses, at its line; its units placed through
-the placement's request, their terminals, the row's bound and its spaces,
-the plates that it counts, among other rows of units and beside a tap row
-that ties the substrate; and read from its message. Its drawing's own
-figures, its pitch, legs and turns, are rows/units_tests.rs's; a cell's
-record of its turned units is
+"""Rows of capacitor units in native placement (`native.CapacitorUnits`):
+its units placed through the placement's request, their terminals, the row's
+bound and its spaces, the plates that it counts, among other rows of units
+and beside a tap row that ties the substrate. Its declaration's checks and
+reading from a message are rows/declarations_tests.rs's and
+rows/from_message_tests.rs's; its drawing's own figures, its pitch, legs and
+turns, are rows/units_tests.rs's; a cell's record of its turned units is
 //ledare/tests/capacitor_units_test:turned_units_record_test's."""
 
 from __future__ import annotations
 
-import inspect
 import unittest
 from collections.abc import Sequence
-from typing import Any, cast
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout.rows import declarations_pb2, native, testing
+from ledare.layout.rows import native, testing
 from ledare.layout.rows.declarations import RowsError, tap
-from ledare.layout.rows.from_message import declared
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -58,86 +55,15 @@ def _place(tech: Tech, rows: Sequence[native.Native]) -> native.NativeRows:
     )
 
 
-def _line() -> int:
-    """The line of the caller's call."""
-    frame = inspect.currentframe()
-    assert frame is not None and frame.f_back is not None
-    return frame.f_back.f_lineno
-
-
-class DeclarationTest(unittest.TestCase):
-    def test_a_row_names_a_capacitor_or_none_at_each_place(self) -> None:
-        row = native.capacitor_units(
-            "C1 - C2 C1", name="units", legs="down", turned={"C2": 90}
-        )
-        self.assertEqual(row.places, ("C1", "-", "C2", "C1"))
-        self.assertEqual(row.names, ("C1", "C2"))
-        self.assertEqual((row.legs, row.turned), ("down", (("C2", 90),)))
-        self.assertEqual(row.images(), {})
-        self.assertEqual(
-            repr(row),
-            "capacitor_units('C1 - C2 C1', name='units', legs='down', "
-            "turned={'C2': 90})",
-        )
-
-    def test_a_row_that_isnt_one_is_refused_at_its_line(self) -> None:
-        for pattern, legs, turned, message in (
-            ("C1 | C1", "down", None, "its pattern holds '|'"),
-            ("- -", "down", None, "it names no capacitor"),
-            ("C1", "left", None, "legs is 'left'; its units' legs leave them"),
-            ("C1", "up", {"C2": 90}, "turns C2, which it doesn't name"),
-            ("C1", "up", {"C1": 45}, "turns C1 45 degrees"),
-        ):
-            with self.subTest(message=message):
-                with self.assertRaises(RowsError) as raised:
-                    line = _line() + 1
-                    native.capacitor_units(
-                        pattern, name="units", legs=cast(Any, legs), turned=turned
-                    )
-                self.assertTrue(
-                    str(raised.exception).startswith(
-                        f"capacitor_units_test.py:{line}: capacitor_units("
-                    ),
-                    str(raised.exception),
-                )
-                self.assertIn(message, str(raised.exception))
-
-    def test_a_row_is_read_from_its_message(self) -> None:
-        message = declarations_pb2.Declarations()
-        frame = message.frames.add()
-        row = frame.rows.add().capacitor_units
-        row.places.extend(["C1", "-", "C1"])
-        row.name.str = "units"
-        row.legs.str = "up"
-        row.turned.add(instance="C1", degrees=180)
-        row.source = "units.stk.star:4"
-        found = declared(message)
-        assert found.rows is not None
-        (units_row,) = found.rows
-        self.assertEqual(
-            units_row,
-            native.CapacitorUnits(
-                ("C1", "-", "C1"),
-                "units",
-                "up",
-                (("C1", 180),),
-                source="units.stk.star:4",
-            ),
-        )
-        row.legs.str = "left"
-        with self.assertRaisesRegex(RowsError, "legs is 'left', not 'down' or 'up'"):
-            declared(message)
-
-
 class PlacementTest(unittest.TestCase):
     def test_units_of_two_rows_over_a_tie(self) -> None:
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 (rules,) = tech.rules.capacitors
-                upper = native.capacitor_units("C1 - C1", name="upper", legs="down")
-                lower = native.capacitor_units(
-                    "C2 C2", name="lower", legs="up", turned={"C2": 270}
+                upper = native.CapacitorUnits(("C1", "-", "C1"), "upper", "down")
+                lower = native.CapacitorUnits(
+                    ("C2", "C2"), "lower", "up", (("C2", 270),)
                 )
                 result = _place(tech, (upper, lower, tap("vss", name="tie")))
                 self.assertEqual(dict(result.plates), {"C1": 2, "C2": 2})
@@ -180,26 +106,22 @@ class PlacementTest(unittest.TestCase):
         tech = testing.tech("sky130A")
         for rows, message in (
             (
-                (native.capacitor_units("C1 -", name="units", legs="down"),),
+                (native.CapacitorUnits(("C1", "-"), "units", "down"),),
                 "place_rows draws 1 unit of C1 in rows units, but the "
                 "schematic's C1 has 2",
             ),
             (
                 (
-                    native.capacitor_units(
-                        "C2", name="upper", legs="down", turned={"C2": 90}
-                    ),
-                    native.capacitor_units("C1 C2 C1", name="lower", legs="down"),
+                    native.CapacitorUnits(("C2",), "upper", "down", (("C2", 90),)),
+                    native.CapacitorUnits(("C1", "C2", "C1"), "lower", "down"),
                 ),
                 "its units are of one extent as drawn",
             ),
             (
                 (
-                    native.capacitor_units(
-                        "C2", name="upper", legs="down", turned={"C2": 90}
-                    ),
-                    native.capacitor_units("C2", name="lower", legs="down"),
-                    native.capacitor_units("C1 C1", name="third", legs="down"),
+                    native.CapacitorUnits(("C2",), "upper", "down", (("C2", 90),)),
+                    native.CapacitorUnits(("C2",), "lower", "down"),
+                    native.CapacitorUnits(("C1", "C1"), "third", "down"),
                 ),
                 "C2 isn't square, but row 'upper' turns its units a quarter and "
                 "row 'lower' doesn't",
@@ -211,8 +133,8 @@ class PlacementTest(unittest.TestCase):
 
     def test_a_capacitor_drawn_whole_and_as_units_is_refused(self) -> None:
         rows = (
-            native.capacitors("C1", name="whole", contacts="left"),
-            native.capacitor_units("C2 C1 C2", name="units", legs="down"),
+            native.Capacitors(("C1",), "whole", "left"),
+            native.CapacitorUnits(("C2", "C1", "C2"), "units", "down"),
         )
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):

@@ -97,7 +97,7 @@ def _second() -> native.Frame:
 def _compensation() -> native.Frame:
     return native.frame(
         "compensation",
-        native.capacitors("CC", name="cc", contacts="left"),
+        native.Capacitors(("CC",), "cc", "left"),
         native.resistors("RZ", name="rz", flipped=("RZ",)),
     )
 
@@ -939,9 +939,7 @@ class MisuseTest(unittest.TestCase):
                 {
                     "frames": [
                         compensation,
-                        native.frame(
-                            "again", native.capacitors("CC", name="c2", contacts="left")
-                        ),
+                        native.frame("again", native.Capacitors(("CC",), "c2", "left")),
                     ],
                     "gaps": (0,),
                 },

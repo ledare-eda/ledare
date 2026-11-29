@@ -1809,28 +1809,29 @@ terminal lands on it).
 
 **A row of a capacitor is drawn as `passives.capacitor` draws one, the side of
 its bottom plate's cuts stated, turned as its `turned` states, its top plates
-centred on the axis.** It is `capacitors("CC", name="cc", contacts="left")`: a
-row string that names one of the schematic's MIM capacitors, which
-`passives.capacitor` draws, each multiplier a top plate on one bottom plate, the
-bottom plate's cuts, terminal b, on the `contacts` side of the top plates. The
-row states that side as a row of transistors states `sd`, with no default:
-native placement takes orientations stated ("Expose native rows before authored
-routing, with explicit spacing"), and neither side is the natural one, as the
-side that terminal b leaves from is the routing's choice. `contacts` states that
-side as drawn, before any turn. Its `turned`,
-`capacitors("CC", name="cc", contacts="left", turned={"CC": 90})`, turns the
-drawing counterclockwise about its origin, 90, 180 or 270, before the row
-centres it, so the side of the cuts turns with it: `contacts = "left"` stands
-them below the top plates turned 90, at their right turned 180, and above them
-turned 270 (capacitor_rows_test.py). A half turn isn't the same geometry as the
-other side's drawing, its mirror image, as gf180mcuD's `MIM_L_MK` marker then
-stands at the top (passives_test.py's rotation test). A quarter turn stands the
-cuts above or below and the marker on a vertical edge, and swaps the width and
-the length that Magic reads, which the cell records and LVS and the extraction
-answer (layout_library.md, "A cell records each MIM capacitor and resistor that
-it turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
-`turned` as Python's does, which each front end checks with the rows' crate
-(`check_turned_capacitors`): `turned_rc_drawn`
+centred on the axis.** It is `capacitors("cc", "CC", contacts = "left")` in a
+procedural layout (or `cc := capacitors("CC", contacts = "left")` in Stick,
+`Capacitors` in `rows/native.py`): a row string that names one of the
+schematic's MIM capacitors, which `passives.capacitor` draws, each multiplier a
+top plate on one bottom plate, the bottom plate's cuts, terminal b, on the
+`contacts` side of the top plates. The row states that side as a row of
+transistors states `sd`, with no default: native placement takes orientations
+stated ("Expose native rows before authored routing, with explicit spacing"),
+and neither side is the natural one, as the side that terminal b leaves from is
+the routing's choice. `contacts` states that side as drawn, before any turn. Its
+`turned`, `capacitors("cc", "CC", contacts = "left", turned = {"CC": 90})`,
+turns the drawing counterclockwise about its origin, 90, 180 or 270, before the
+row centres it, so the side of the cuts turns with it: `contacts = "left"`
+stands them below the top plates turned 90, at their right turned 180, and above
+them turned 270 (capacitor_rows_test.py). A half turn isn't the same geometry as
+the other side's drawing, its mirror image, as gf180mcuD's `MIM_L_MK` marker
+then stands at the top (passives_test.py's rotation test). A quarter turn stands
+the cuts above or below and the marker on a vertical edge, and swaps the width
+and the length that Magic reads, which the cell records and LVS and the
+extraction answer (layout_library.md, "A cell records each MIM capacitor and
+resistor that it turns a quarter, ..."). Stick's `capacitors` and a procedural
+layout's take `turned` as `rows/declarations.rs` defines it, which each front
+end checks with the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on

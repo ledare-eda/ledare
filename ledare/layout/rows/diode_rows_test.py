@@ -1,8 +1,9 @@
-"""A row of a diode in native placement: its declaration read from its message
-(from_message.py), refused as the rows' crate refuses it, and placed through
-`native.request` and `native.placed`, its diode drawn once with its own tap,
-whose rail is the row's and the diode's terminal in the substrate. Direct
-exports on the cathode and tap rail finishing through `draw_for_tests` are in
+"""A row of a diode in native placement: placed through `native.request` and
+`native.placed`, its diode drawn once with its own tap, whose rail is the
+row's and the diode's terminal in the substrate. Its declaration's checks
+and reading from a message are rows/declarations_tests.rs's and
+rows/from_message_tests.rs's. Direct exports on the cathode and tap rail
+finishing through `draw_for_tests` are in
 //ledare/tests/script_layout_test:diode_direct_export_test."""
 
 from __future__ import annotations
@@ -11,9 +12,8 @@ import inspect
 import unittest
 
 from ledare import units
-from ledare.layout.rows import declarations_pb2, native, testing
+from ledare.layout.rows import native, testing
 from ledare.layout.rows.declarations import RowsError
-from ledare.layout.rows.from_message import declared
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -38,36 +38,6 @@ def _place(pdk: pdk_lib.Pdk, row: native.Diodes) -> native.NativeRows:
     """Places `row` on `_block(pdk)` through the rows' placement request."""
     found = native.request(Tech(pdk), _block(pdk).module, rows=(row,))
     return native.placed(found, rows=(row,), mosfets={})
-
-
-class DeclarationTest(unittest.TestCase):
-    def test_a_row_is_read_from_its_message(self) -> None:
-        message = declarations_pb2.Declarations()
-        frame = message.frames.add()
-        row = frame.rows.add().diodes
-        row.names.append("D1")
-        row.name.str = "guard"
-        row.source = "diodes.stk:4"
-        found = declared(message)
-        assert found.rows is not None
-        (diodes_row,) = found.rows
-        self.assertEqual(
-            diodes_row, native.Diodes(("D1",), "guard", source="diodes.stk:4")
-        )
-        self.assertEqual(repr(diodes_row), "diodes('D1', name='guard')")
-        assert isinstance(diodes_row, native.Diodes)
-        self.assertEqual(diodes_row.images(), {})
-        row.names.append("D2")
-        with self.assertRaisesRegex(
-            RowsError,
-            r"^diodes\.stk:4: diodes\('D1 D2', name='guard'\): it names 2 diodes",
-        ):
-            declared(message)
-        row.ClearField("names")
-        row.names.append("D1")
-        row.name.int = 3
-        with self.assertRaisesRegex(RowsError, "name is 3, not a str"):
-            declared(message)
 
 
 class PlacementTest(unittest.TestCase):
