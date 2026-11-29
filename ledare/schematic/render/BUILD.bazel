@@ -37,16 +37,20 @@ rust_test(
 )
 
 # Deterministic SVG / Scene -> PNG rasterizer (`schematic_png`;
-# proposals/done/schematic_geometry.md, "The PNG" and step 2). Embeds checked-in
-# Roboto Regular and Bold TrueType fonts and never loads host system fonts.
+# proposals/done/schematic_geometry.md, "The PNG" and step 2). Embeds pinned
+# Roboto Regular and Bold TrueType fonts fetched by Bazel.
 rust_library(
     name = "png",
     srcs = ["png_lib.rs"],
     compile_data = [
-        "fonts/Roboto-Bold.ttf",
-        "fonts/Roboto-Regular.ttf",
+        "@roboto//:bold",
+        "@roboto//:regular",
     ],
     crate_name = "schematic_png",
+    rustc_env = {
+        "ROBOTO_BOLD": "$(execpath @roboto//:bold)",
+        "ROBOTO_REGULAR": "$(execpath @roboto//:regular)",
+    },
     deps = [
         ":svg",
         "//ledare/schematic/geometry:scene_rust_proto",

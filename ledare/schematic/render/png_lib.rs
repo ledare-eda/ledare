@@ -1,7 +1,7 @@
 //! Deterministic PNG rasterizer for schematic scenes and SVGs (`schematic_png`;
 //! proposals/done/schematic_geometry.md, "The PNG" and step 2).
 //!
-//! Embeds checked-in open-source Roboto Regular and Bold TrueType fonts and
+//! Embeds pinned Roboto Regular and Bold TrueType fonts fetched by Bazel and
 //! never queries host system fonts, ensuring identical pixel output across
 //! machines and sandboxed Bazel workers.
 
@@ -22,13 +22,11 @@ pub const DEFAULT_PNG_SIZE: u32 = 1600;
 /// allocations.
 pub const MAX_PNG_SIZE: u32 = 16_384;
 
-/// Checked-in Roboto Regular TrueType font (Apache-2.0, googlefonts/roboto-2
-/// v2.138).
-const ROBOTO_REGULAR: &[u8] = include_bytes!("fonts/Roboto-Regular.ttf");
+/// Roboto Regular TrueType font (Apache-2.0, googlefonts/roboto-2 v2.138).
+const ROBOTO_REGULAR: &[u8] = include_bytes!(env!("ROBOTO_REGULAR"));
 
-/// Checked-in Roboto Bold TrueType font (Apache-2.0, googlefonts/roboto-2
-/// v2.138).
-const ROBOTO_BOLD: &[u8] = include_bytes!("fonts/Roboto-Bold.ttf");
+/// Roboto Bold TrueType font (Apache-2.0, googlefonts/roboto-2 v2.138).
+const ROBOTO_BOLD: &[u8] = include_bytes!(env!("ROBOTO_BOLD"));
 
 /// Options controlling PNG rendering.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,8 +74,8 @@ impl fmt::Display for PngError {
 
 impl std::error::Error for PngError {}
 
-/// Builds a hermetic [`fontdb::Database`] populated solely from the checked-in
-/// Roboto Regular and Bold fonts, with zero host font discovery.
+/// Builds a hermetic [`fontdb::Database`] populated from the embedded Roboto
+/// Regular and Bold fonts, with zero host font discovery.
 pub fn bundled_fontdb() -> fontdb::Database {
     let mut db = fontdb::Database::new();
     db.load_font_data(ROBOTO_REGULAR.to_vec());

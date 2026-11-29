@@ -1613,6 +1613,12 @@ a canonical `ledare.schematic.Scene` protobuf, which `schematic_svg`,
 every part, pin, wire, flag, and label carries the same names as the compiled
 circuit.
 
+**The schematic PNG renderer embeds fonts from a checksum-pinned Bazel
+archive.** The archive supplies Roboto Regular and Bold and their licence, which
+the font targets carry as Bazel package metadata. The embedded bytes make
+rendering independent of the host's font installation. The release archive keeps
+the upstream files out of Ledare's source tree.
+
 **A symbol's bodies are hollow: a block's outline, a port flag and an inversion
 bubble fill with nothing, so a drawing may not count on a body to hide what is
 under it.** The user's request of 2026-11-26: filled with the page's colour,

@@ -1,0 +1,25 @@
+load("@rules_license//rules:license.bzl", "license")
+
+package(default_package_metadata = [":license"])
+
+license(
+    name = "license",
+    copyright_notice = "Copyright 2011 Google Inc. All Rights Reserved.",
+    license_kinds = ["@rules_license//licenses/spdx:Apache-2.0"],
+    license_text = "LICENSE",
+    package_name = "Roboto",
+    package_url = "https://github.com/googlefonts/roboto-2/releases/tag/v2.138",
+    package_version = "2.138",
+)
+
+filegroup(
+    name = "bold",
+    srcs = ["Roboto-Bold.ttf"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "regular",
+    srcs = ["Roboto-Regular.ttf"],
+    visibility = ["//visibility:public"],
+)
