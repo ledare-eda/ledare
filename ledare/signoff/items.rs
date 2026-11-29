@@ -27,145 +27,40 @@ pub fn device<S: AsRef<str>>(instances: &[S], name: &str) -> String {
     item
 }
 
-/// How Python reads a name's characters past ASCII as digits, which the
-/// natural order of names asks of them (`natural`), and the most digits
-/// that it reads as an int: the binding asks Python, and a Rust caller of
-/// ASCII names gives `Ascii`.
-pub trait Digits {
-    /// The value of `c`, past ASCII, where it is a decimal digit, of
-    /// Unicode's `Nd`, which Python's `re` reads as `\d`
-    /// (`unicodedata.decimal`).
-    fn decimal(&self, c: char) -> Option<u8>;
-    /// Whether `c`, past ASCII and no decimal digit, is a digit, as
-    /// Python's `str.isdigit` reads it.
-    fn digit(&self, c: char) -> bool;
-    /// The most digits that Python reads as an int,
-    /// `sys.get_int_max_str_digits()`, 0 for none: asked only of a run of
-    /// more than `LEAST_MAX_DIGITS`, as no limit is less.
-    fn max_digits(&self) -> usize;
-}
-
-/// The least limit of an int's digits that Python takes
-/// (`sys.int_info.str_digits_check_threshold`).
-pub const LEAST_MAX_DIGITS: usize = 640;
-
-pub use python_digits::UNICODE_VERSION;
-
-/// The most digits that Python reads as an int by default, where no
-/// environment sets another (`sys.get_int_max_str_digits()`).
-pub const DEFAULT_MAX_DIGITS: usize = 4300;
-
-/// Names read as Python reads them, with no Python: its decimal digits
-/// (`unicodedata.decimal`) and the other characters that `str.isdigit`
-/// accepts, of Unicode's `UNICODE_VERSION`, as the crate `python_digits`
-/// reads them of the table that unicode_digits.py writes of Python's,
-/// which unicode_digits_test.py holds to it, and Python's default limit of
-/// an int's digits.
-pub struct Unicode;
-
-impl Digits for Unicode {
-    fn decimal(&self, c: char) -> Option<u8> {
-        python_digits::decimal(c)
-    }
-
-    fn digit(&self, c: char) -> bool {
-        python_digits::digit(c)
-    }
-
-    fn max_digits(&self) -> usize {
-        DEFAULT_MAX_DIGITS
-    }
-}
-
-/// Names of ASCII alone: no digit past it, and no limit.
-pub struct Ascii;
-
-impl Digits for Ascii {
-    fn decimal(&self, _: char) -> Option<u8> {
-        None
-    }
-
-    fn digit(&self, _: char) -> bool {
-        false
-    }
-
-    fn max_digits(&self) -> usize {
-        0
-    }
-}
-
-/// A part of a name in the natural order of names, as the checks' Python
-/// ordered items (their `_natural`s, matching_rules.py's `natural`): its
-/// letters before its numbers, its numbers by their value.
+/// A part of a name in natural order: non-digit runs (`Text`) before ASCII
+/// digit runs (`Number`), with numbers ordered by numeric value and no digit
+/// cap.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NamePart {
-    /// A run of characters that aren't decimal digits.
+    /// A run of characters that aren't ASCII digits (`'0'..='9'`).
     Text(String),
-    /// A run of decimal digits, as their values' ASCII without leading
-    /// zeros, by their count first, so that two numbers are in the order
-    /// of their values.
+    /// A run of ASCII digits, stored without leading `'0'`s, ordered by length
+    /// then digits so two numbers compare by numeric value.
     Number(usize, String),
 }
 
-/// A part of a name that Python's `int` refuses, which the natural order
-/// read as one: a run of decimal digits past its limit, or a run of other
-/// characters that are all digits ("²").
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NotAnInt(pub String);
-
-/// `name`'s key in the natural order of names, as Python's
-/// `[(int(part), "") if part.isdigit() else (-1, part) for part in
-/// re.split(r"(\d+)", name) if part]` keys it, its digits read as
-/// `digits` says; the part that Python's `int` refuses.
-pub fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, NotAnInt> {
-    let value = |c: char| match c.to_digit(10) {
-        Some(v) if c.is_ascii() => Some(v as u8),
-        _ if c.is_ascii() => None,
-        _ => digits.decimal(c),
-    };
-    let mut limit: Option<usize> = None;
+/// `name`'s key in natural order (M9 before M10): alternating runs of
+/// non-ASCII-digit text and ASCII digits (`'0'..='9'`), comparing digit runs
+/// by numeric value with no digit cap.
+pub fn natural(name: &str) -> Vec<NamePart> {
     let mut parts = Vec::new();
-    let mut run = String::new();
-    let mut values = String::new();
-    let mut decimal = false;
-    let mut close =
-        |run: &mut String, values: &mut String, decimal: bool, parts: &mut Vec<NamePart>| {
-            if run.is_empty() {
-                return Ok(());
-            }
-            let part = std::mem::take(run);
-            let read = std::mem::take(values);
-            if decimal {
-                let count = part.chars().count();
-                if count > LEAST_MAX_DIGITS {
-                    let most = *limit.get_or_insert_with(|| digits.max_digits());
-                    if most > 0 && count > most {
-                        return Err(NotAnInt(part));
-                    }
-                }
-                let value = read.trim_start_matches('0').to_owned();
-                parts.push(NamePart::Number(value.len(), value));
-            } else {
-                if part.chars().all(|c| !c.is_ascii() && digits.digit(c)) {
-                    return Err(NotAnInt(part));
-                }
-                parts.push(NamePart::Text(part));
-            }
-            Ok(())
-        };
-    for c in name.chars() {
-        let v = value(c);
-        if v.is_some() != decimal {
-            close(&mut run, &mut values, decimal, &mut parts)?;
-            decimal = v.is_some();
+    let bytes = name.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let digit = bytes[i].is_ascii_digit();
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() == digit {
+            i += 1;
         }
-        run.push(c);
-        if let Some(v) = v {
-            values.push(char::from(b'0' + v));
+        let part = &name[start..i];
+        if digit {
+            let value = part.trim_start_matches('0').to_owned();
+            parts.push(NamePart::Number(value.len(), value));
+        } else {
+            parts.push(NamePart::Text(part.to_owned()));
         }
     }
-    close(&mut run, &mut values, decimal, &mut parts)?;
-    Ok(parts)
+    parts
 }
 
 /// Device `name` of the module placed at `path`, the instances' names
@@ -342,53 +237,35 @@ mod tests {
         assert_eq!(device(&["", ""], ""), "/:");
     }
 
-    /// Digits past ASCII as a test reads them: Arabic-Indic, U+0660 to
-    /// U+0669, decimal; superscript two a digit that isn't; and a limit of
-    /// 700, asked once.
-    struct Indic(std::cell::Cell<usize>);
-
-    impl Digits for Indic {
-        fn decimal(&self, c: char) -> Option<u8> {
-            ('\u{660}'..='\u{669}')
-                .contains(&c)
-                .then(|| (c as u32 - 0x660) as u8)
-        }
-
-        fn digit(&self, c: char) -> bool {
-            c == '\u{b2}'
-        }
-
-        fn max_digits(&self) -> usize {
-            self.0.set(self.0.get() + 1);
-            700
-        }
-    }
-
     #[test]
-    fn names_in_their_natural_order_as_python_reads_them() {
-        let key = |n: &str| natural(n, &Ascii).unwrap();
+    fn names_in_natural_ascii_order() {
         let mut names = vec!["M10", "M9", "X1/X2:M3", "X1:M3", "a", "M", "M01b", "M1a"];
-        names.sort_by_cached_key(|n| key(n));
+        names.sort_by_cached_key(|n| natural(n));
         assert_eq!(
             names,
             ["M", "M1a", "M01b", "M9", "M10", "X1/X2:M3", "X1:M3", "a"]
         );
-        assert_eq!(key("M007"), key("M7"));
-        // Arabic-Indic digits by their values, as Python's int reads them.
-        let indic = Indic(std::cell::Cell::new(0));
-        assert_eq!(natural("M\u{661}\u{662}", &indic), natural("M12", &Ascii));
-        // A run of other digits, and a run past the limit, refused, the
-        // limit asked only past 640.
+        assert_eq!(natural("M007"), natural("M7"));
+        assert_eq!(natural("0"), vec![NamePart::Number(0, String::new())]);
+        assert!(natural("0") < natural("1"));
+        // Non-ASCII digits and superscripts are plain text, not numbers.
         assert_eq!(
-            natural("M1\u{b2}", &indic),
-            Err(NotAnInt("\u{b2}".to_owned()))
+            natural("M\u{661}\u{662}"),
+            vec![NamePart::Text("M\u{661}\u{662}".to_owned())]
         );
-        assert!(natural(&"1".repeat(700), &indic).is_ok());
-        assert_eq!(indic.0.get(), 1);
-        let long = "\u{661}".repeat(701);
-        assert_eq!(natural(&long, &indic), Err(NotAnInt(long.clone())));
-        assert!(natural(&"1".repeat(640), &indic).is_ok());
-        assert_eq!(indic.0.get(), 2);
+        assert_eq!(
+            natural("M1\u{b2}"),
+            vec![
+                NamePart::Text("M".to_owned()),
+                NamePart::Number(1, "1".to_owned()),
+                NamePart::Text("\u{b2}".to_owned()),
+            ]
+        );
+        // No 4300-digit cap: arbitrarily long ASCII digit runs compare by value.
+        let long_a = format!("M{}", "1".repeat(4301));
+        let long_b = format!("M{}", "1".repeat(5000));
+        assert!(natural("M2") < natural(&long_a));
+        assert!(natural(&long_a) < natural(&long_b));
     }
 
     #[test]
@@ -445,15 +322,5 @@ mod tests {
         walk.push("top");
         let again = walk.visit().unwrap();
         assert_eq!(walk.enter(again, ROOT), Err(Cycle));
-    }
-
-    /// Sign-off's names read Unicode's digits of the crate `python_digits`,
-    /// whose tests read each run of its table, and Python's default limit.
-    #[test]
-    fn the_unicode_digits_are_python_digits() {
-        assert_eq!(Unicode.decimal('\u{663}'), Some(3));
-        assert!(Unicode.digit('\u{b2}'));
-        assert!(!Unicode.digit('a'));
-        assert_eq!(Unicode.max_digits(), 4300);
     }
 }

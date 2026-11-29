@@ -17,7 +17,7 @@ use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, module};
 use geometry::Rect;
 use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout};
 use report_rust_proto::ledare::{MatchedCutJudgement, SignoffFinding, StatedMatchedCuts};
-use signoff_items::{Digits, NamePart};
+use signoff_items::natural;
 use signoff_rust_proto::ledare::RoutingOverResistors;
 
 use super::{Cells, Failure, Reading};
@@ -75,26 +75,14 @@ struct Declined {
     why: String,
 }
 
-/// `name`'s key in the order of items, its numbers by their values
-/// (the Python's `_natural`); the part that Python's `int` refuses.
-fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, Failure> {
-    signoff_items::natural(name, digits).map_err(Failure::NotAnInt)
-}
-
-/// `items`, sorted by the natural order of `key` of each, as Python's
-/// `sorted` with that key sorts them: each key made in their order, the
-/// first that fails refused, the sort stable.
-fn sorted_by_natural<T>(
-    items: Vec<T>,
-    key: impl Fn(&T) -> String,
-    digits: &impl Digits,
-) -> Result<Vec<T>, Failure> {
-    let mut keyed = items
+/// `items`, sorted by the natural order of `key` of each, stable.
+fn sorted_by_natural<T>(items: Vec<T>, key: impl Fn(&T) -> String) -> Vec<T> {
+    let mut keyed: Vec<(Vec<signoff_items::NamePart>, T)> = items
         .into_iter()
-        .map(|item| Ok((natural(&key(&item), digits)?, item)))
-        .collect::<Result<Vec<_>, Failure>>()?;
+        .map(|item| (natural(&key(&item)), item))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(keyed.into_iter().map(|(_, item)| item).collect())
+    keyed.into_iter().map(|(_, item)| item).collect()
 }
 
 /// The modules of `package` by name, the last of a name, as a dict holds
@@ -205,18 +193,18 @@ impl Cells {
     /// matched resistor whose strip isn't found the StripError. Every check
     /// that reads them reads these, as each of the Python's found them
     /// alike.
-    pub fn matched_cuts(&self, digits: &impl Digits) -> Result<&[MatchedCut], Failure> {
+    pub fn matched_cuts(&self) -> Result<&[MatchedCut], Failure> {
         if let Some(found) = self.matched.get() {
             return found.as_deref().map_err(Clone::clone);
         }
-        let found = self.find_matched_cuts(digits);
+        let found = self.find_matched_cuts();
         self.matched
             .get_or_init(|| found)
             .as_deref()
             .map_err(Clone::clone)
     }
 
-    fn find_matched_cuts(&self, digits: &impl Digits) -> Result<Vec<MatchedCut>, Failure> {
+    fn find_matched_cuts(&self) -> Result<Vec<MatchedCut>, Failure> {
         let read = self.matched_layers_read(None);
         let reading = self.reading(Some(&read))?;
         let layers = reading.matched_layers();
@@ -237,8 +225,8 @@ impl Cells {
                         .is_some_and(|devices| devices.contains(f.device.as_str()))
             })
             .collect();
-        let held = sorted_by_natural(held, |f| item_of(&f.path, &f.device), digits)?;
-        let heads = self.resistor_heads(&reading, &modules, &matched, digits)?;
+        let held = sorted_by_natural(held, |f| item_of(&f.path, &f.device));
+        let heads = self.resistor_heads(&reading, &modules, &matched)?;
         // Each cut layer's name, by its first definition's place, its last
         // definition's layers below, as the Python's dict held them.
         let rules = &self.tech.pdk().layout;
@@ -323,7 +311,6 @@ impl Cells {
         reading: &Reading<'_>,
         modules: &HashMap<&str, &Module>,
         matched: &HashMap<&str, BTreeSet<&str>>,
-        digits: &impl Digits,
     ) -> Result<Vec<Heads>, Failure> {
         let rules: HashMap<&str, &ResistorLayout> = self
             .tech
@@ -388,7 +375,7 @@ impl Cells {
                     _ => None,
                 })
                 .collect();
-            for (name, device) in sorted_by_natural(devices, |d| d.0.to_string(), digits)? {
+            for (name, device) in sorted_by_natural(devices, |d| d.0.to_string()) {
                 let rule = rules[device.cell.as_str()];
                 asked.push((path, item_of(path, name), rule, device));
                 queries.push((
@@ -454,7 +441,7 @@ impl Cells {
                 problems: missing,
             }));
         }
-        sorted_by_natural(found, |(item, _)| item.clone(), digits)
+        Ok(sorted_by_natural(found, |(item, _)| item.clone()))
     }
 
     /// The statements of the cells that their matched devices' cuts keep
@@ -462,7 +449,7 @@ impl Cells {
     /// the order of the cells and of their statements, each cell's matched
     /// transistors and resistors sorted by name, as the Python sorted them
     /// of every cell.
-    fn declined(&self, digits: &impl Digits) -> Result<Vec<Declined>, Failure> {
+    fn declined(&self) -> Result<Vec<Declined>, Failure> {
         let modules = modules(self.package()?);
         let mut found = Vec::new();
         for (path, at) in self.tree.walk(0, "") {
@@ -483,7 +470,7 @@ impl Cells {
                     })
                     .map(|d| d.name.as_str())
                     .collect();
-                devices = sorted_by_natural(named, |d| d.to_string(), digits)?;
+                devices = sorted_by_natural(named, |d| d.to_string());
             }
             for statement in &self.tree.geometry(at).no_matched_enclosures {
                 let names: Vec<&str> = if statement.devices.is_empty() {
@@ -505,16 +492,12 @@ impl Cells {
     /// for its layer (the Python's `_measured`): the cut, the
     /// conductor, the figure and the value, in nm, up to `REACH_NM`, -1
     /// where it doesn't cover the cut.
-    fn measured(
-        &self,
-        hazard: &MatchedCuts,
-        digits: &impl Digits,
-    ) -> Result<Vec<Measured>, Failure> {
+    fn measured(&self, hazard: &MatchedCuts) -> Result<Vec<Measured>, Failure> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         let read = self.matched_layers_read(Some(hazard));
         let reading = self.reading(Some(&read))?;
         let layers = reading.matched_layers();
-        let held = self.matched_cuts(digits)?.to_vec();
+        let held = self.matched_cuts()?.to_vec();
         let mut rules: HashMap<&str, Vec<(&str, i64)>> = HashMap::new();
         if let Some(Answer::Limits(limits)) = &hazard.answer {
             for rule in &limits.enclosures {
@@ -550,7 +533,6 @@ impl Cells {
         &self,
         hazard: &MatchedCuts,
         guidelines: &[(String, String, String)],
-        digits: &impl Digits,
     ) -> Result<Vec<MatchedCutJudgement>, Failure> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         let read = self.matched_layers_read(Some(hazard));
@@ -576,7 +558,7 @@ impl Cells {
             .iter()
             .map(|(cut, layer, output)| ((cut.as_str(), layer.as_str()), output.as_str()))
             .collect();
-        let held = self.matched_cuts(digits)?;
+        let held = self.matched_cuts()?;
         let mut asked = matched_cuts::Enclosures::new(layers);
         let mut judged = Vec::new();
         for cut in held {
@@ -612,17 +594,13 @@ impl Cells {
     /// device that its item names (`devices`), the matched device that
     /// holds its worst cut, a device of the circuit, as no dummy's finger
     /// is matched, so that the sign-off view can show it.
-    pub fn matched_findings(
-        &self,
-        hazard: &MatchedCuts,
-        digits: &impl Digits,
-    ) -> Result<Vec<SignoffFinding>, Failure> {
+    pub fn matched_findings(&self, hazard: &MatchedCuts) -> Result<Vec<SignoffFinding>, Failure> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         if !matches!(hazard.answer, Some(Answer::Limits(_))) {
             return Ok(Vec::new());
         }
         let excluded: HashSet<String> = self
-            .declined(digits)?
+            .declined()?
             .into_iter()
             .flat_map(|d| d.devices)
             .collect();
@@ -632,7 +610,7 @@ impl Cells {
         // them.
         let mut worst: Vec<(String, String, Worst)> = Vec::new();
         let mut places: HashMap<String, usize> = HashMap::new();
-        for (cut, layer, figure, value) in self.measured(hazard, digits)? {
+        for (cut, layer, figure, value) in self.measured(hazard)? {
             if waived(&cut, &excluded) {
                 continue;
             }
@@ -661,16 +639,16 @@ impl Cells {
                 }
             }
         }
-        let mut keyed = worst
+        let mut keyed: Vec<(Vec<signoff_items::NamePart>, SignoffFinding)> = worst
             .into_iter()
             .map(|(item, device, (ratio, value, figure, layer, cut))| {
                 let found = SignoffFinding {
                     devices: vec![device],
                     ..finding(item, ratio, value, figure, &layer, &cut, hazard)
                 };
-                Ok((natural(&found.item, digits)?, found))
+                (natural(&found.item), found)
             })
-            .collect::<Result<Vec<_>, Failure>>()?;
+            .collect();
         keyed.sort_by(|(ka, a), (kb, b)| {
             (-a.ratio)
                 .partial_cmp(&-b.ratio)
@@ -692,20 +670,16 @@ impl Cells {
     /// statement of its cells that their matched devices' cuts keep their
     /// layers' own least enclosures, with how many cuts it waives that fall
     /// short of the PDK's figure, each cut once.
-    pub fn matched_stated(
-        &self,
-        hazard: &MatchedCuts,
-        digits: &impl Digits,
-    ) -> Result<Vec<StatedMatchedCuts>, Failure> {
+    pub fn matched_stated(&self, hazard: &MatchedCuts) -> Result<Vec<StatedMatchedCuts>, Failure> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         if !matches!(hazard.answer, Some(Answer::Limits(_))) {
             return Ok(Vec::new());
         }
-        let statements = self.declined(digits)?;
+        let statements = self.declined()?;
         if statements.is_empty() {
             return Ok(Vec::new());
         }
-        let measured = self.measured(hazard, digits)?;
+        let measured = self.measured(hazard)?;
         let waived_cuts = stated_counts(&statements, &measured);
         statements
             .into_iter()

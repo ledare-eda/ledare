@@ -153,7 +153,6 @@ rust_library(
         ":tests_program_rust",
         "//ledare:listing_rust",
         "//ledare:python_format_rust",
-        "//ledare/signoff:items_rust",
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:report_files_rust",

@@ -11,10 +11,6 @@
 //! the test's Python gives it (python_str.rs).
 
 use python_str::Bytes;
-/// Python's limit of an int's digits by default, which no environment of
-/// Ledare's sets otherwise.
-pub use signoff_items::DEFAULT_MAX_DIGITS;
-use signoff_items::{Digits, Unicode};
 
 /// A matched group's level of geometric matching, lowest first (`LEVELS`).
 pub const LEVELS: [&str; 3] = ["minimal", "moderate", "precise"];
@@ -129,105 +125,45 @@ pub enum Part {
     Number(usize, Vec<u8>),
 }
 
-/// The bytes of `points`, as `encode("utf-8", "surrogatepass")` writes
-/// them: a lone surrogate as its three bytes.
-fn encode(points: &[u32]) -> Bytes {
-    let mut out = Vec::with_capacity(points.len());
-    for &p in points {
-        match p {
-            0..0x80 => out.push(p as u8),
-            0x80..0x800 => out.extend([0xC0 | (p >> 6) as u8, 0x80 | (p & 0x3F) as u8]),
-            0x800..0x10000 => out.extend([
-                0xE0 | (p >> 12) as u8,
-                0x80 | ((p >> 6) & 0x3F) as u8,
-                0x80 | (p & 0x3F) as u8,
-            ]),
-            _ => out.extend([
-                0xF0 | (p >> 18) as u8,
-                0x80 | ((p >> 12) & 0x3F) as u8,
-                0x80 | ((p >> 6) & 0x3F) as u8,
-                0x80 | (p & 0x3F) as u8,
-            ]),
-        }
-    }
-    out
+/// Whether the code point `p` is an ASCII digit (`'0'..='9'`).
+fn ascii_digit(p: u32) -> bool {
+    (b'0' as u32..=b'9' as u32).contains(&p)
 }
 
-/// The digit that the code point `p` is, of Unicode's decimal digits
-/// (`Nd`), which `re`'s `\d` matches and `int` reads; None of any other
-/// character and of a lone surrogate.
-fn decimal(p: u32) -> Option<u8> {
-    let c = char::from_u32(p)?;
-    if c.is_ascii() {
-        c.to_digit(10).map(|d| d as u8)
-    } else {
-        Unicode.decimal(c)
-    }
-}
-
-/// Whether the code point `p`, of no decimal digit, is a digit as
-/// `str.isdigit` reads it ("²").
-fn other_digit(p: u32) -> bool {
-    char::from_u32(p).is_some_and(|c| !c.is_ascii() && Unicode.digit(c))
-}
-
-/// `name`'s key by its letters and numbers, M9 before M10, as
-/// `[(int(part), "") if part.isdigit() else (-1, part) for part in
-/// re.split(r"(\d+)", name) if part]` keys the str of its code points
-/// (`natural`): the words of the ValueError that `int` raises of a run of
-/// decimal digits past `max_digits`, Python's limit
-/// (`sys.get_int_max_str_digits()`, 0 for none), or of a run of other
-/// characters that are all digits, whose `repr` CPython writes to 200
-/// characters (`%.200R`).
-pub fn natural(name: &[u8], max_digits: usize) -> Result<Vec<Part>, Bytes> {
+/// `name`'s key by its non-digit runs and ASCII digit runs (M9 before M10),
+/// comparing digit runs by numeric value with no digit cap (`natural`).
+pub fn natural(name: &[u8]) -> Vec<Part> {
     let points = python_str::code_points(name);
     let mut parts = Vec::new();
     let mut at = 0;
     while at < points.len() {
-        let digits = decimal(points[at]).is_some();
+        let digits = ascii_digit(points[at]);
         let end = at
             + points[at..]
                 .iter()
-                .take_while(|&&p| decimal(p).is_some() == digits)
+                .take_while(|&&p| ascii_digit(p) == digits)
                 .count();
         let run = &points[at..end];
         if digits {
-            if max_digits > 0 && run.len() > max_digits {
-                return Err(format!(
-                    "Exceeds the limit ({max_digits} digits) for integer string conversion: value \
-                     has {} digits; use sys.set_int_max_str_digits() to increase the limit",
-                    run.len()
-                )
-                .into_bytes());
-            }
             let value: Vec<u8> = run
                 .iter()
-                .map(|&p| b'0' + decimal(p).expect("a decimal digit"))
+                .map(|&p| p as u8)
                 .skip_while(|&d| d == b'0')
                 .collect();
             parts.push(Part::Number(value.len(), value));
-        } else if run.iter().all(|&p| other_digit(p)) {
-            let shown: String = python_str::repr(&encode(run)).chars().take(200).collect();
-            return Err(format!("invalid literal for int() with base 10: {shown}").into_bytes());
         } else {
             parts.push(Part::Text(run.to_vec()));
         }
         at = end;
     }
-    Ok(parts)
+    parts
 }
 
 /// A group's name: its members joined by "/", in the order of their names'
-/// letters and numbers, after its instance's path and ":" for a group of a
-/// placed block (`group_name`), each the code points of a str; a
-/// ValueError's words of the first member, in their order, whose key
-/// Python's `int` refuses, of `max_digits` (`natural`), as `sorted` keys
-/// them all first.
-pub fn group_name(path: &[u8], members: &[&[u8]], max_digits: usize) -> Result<Bytes, Bytes> {
-    let mut keyed = members
-        .iter()
-        .map(|&m| Ok((natural(m, max_digits)?, m)))
-        .collect::<Result<Vec<_>, Bytes>>()?;
+/// letters and ASCII numbers, after its instance's path and ":" for a group of
+/// a placed block (`group_name`), each the code points of a str.
+pub fn group_name(path: &[u8], members: &[&[u8]]) -> Bytes {
+    let mut keyed: Vec<(Vec<Part>, &[u8])> = members.iter().map(|&m| (natural(m), m)).collect();
     // Stable, as `sorted` is.
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     let joined = keyed
@@ -235,26 +171,21 @@ pub fn group_name(path: &[u8], members: &[&[u8]], max_digits: usize) -> Result<B
         .map(|&(_, m)| m)
         .collect::<Vec<_>>()
         .join(&b'/');
-    Ok(if path.is_empty() {
+    if path.is_empty() {
         joined
     } else {
         [path, b":", &joined].concat()
-    })
+    }
 }
 
 /// The name of the group that `name` names, its members in any order:
-/// "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2" (`normal_name`), of
-/// `max_digits` (`natural`).
-pub fn normal_name(name: &[u8], max_digits: usize) -> Result<Bytes, Bytes> {
+/// "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2" (`normal_name`).
+pub fn normal_name(name: &[u8]) -> Bytes {
     let (path, members) = match name.iter().rposition(|&b| b == b':') {
         Some(at) => (&name[..at], &name[at + 1..]),
         None => (&name[..0], name),
     };
-    group_name(
-        path,
-        &members.split(|&b| b == b'/').collect::<Vec<_>>(),
-        max_digits,
-    )
+    group_name(path, &members.split(|&b| b == b'/').collect::<Vec<_>>())
 }
 
 /// `value` to three significant digits, without an exponent or trailing

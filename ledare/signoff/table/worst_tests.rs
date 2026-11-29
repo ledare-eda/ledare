@@ -131,10 +131,9 @@ fn a_ratio_that_table_py_refuses_is_refused() {
         worst(&[("M1", f64::MAX, false)]),
         Err("rounded value too large to represent".to_string())
     );
-    assert_eq!(
-        worst(&[("M1²", 1.0, false)]),
-        Err("invalid literal for int() with base 10: '²'".to_string())
-    );
+    // Non-ASCII superscripts are plain text in ASCII natural order, not an error.
+    let found = worst(&[("M1²", 1.0, false)]).unwrap().unwrap();
+    assert_eq!(found.items, ["M1²"]);
 }
 
 /// Least figures that differ are "their figures", without "at least ", as

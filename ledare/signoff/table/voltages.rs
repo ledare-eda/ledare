@@ -93,8 +93,7 @@ fn fraction(finding: &Finding) -> f64 {
 /// them, a sentence a class, in the classes' order: how many, the figure,
 /// the worst ratio to the DC figure, to three significant figures, and the
 /// longest time past it, each naming its items, and why the block gives it
-/// (`_own_transients`). Refused where an item's place in the natural order
-/// is (`natural_set`).
+/// (`_own_transients`). Refused where `python_max` is.
 pub fn own_transients(met: &[&Finding]) -> Result<Vec<Sentence>, String> {
     let mut by_class: Vec<(&str, Vec<&Finding>)> = Vec::new();
     for &finding in met {
@@ -125,14 +124,14 @@ pub fn own_transients(met: &[&Finding]) -> Result<Vec<Sentence>, String> {
                 .iter()
                 .filter(|f| format_general(f.ratio, 3) == top)
                 .map(|f| f.item.clone()),
-        )?;
+        );
         let longest = python_max(found.iter().map(|f| fraction(f)))?;
         let at = natural_set(
             found
                 .iter()
                 .filter(|f| percent(fraction(f)) == percent(longest))
                 .map(|f| f.item.clone()),
-        )?;
+        );
         let s = if found.len() > 1 { "s" } else { "" };
         sentences.push(note(format!(
             "Its activities put {} item{s} past {of}, within the block's own figure for \
@@ -317,8 +316,8 @@ fn ledares(
 /// estimate held, by its estimate and its figure's key, as the action held
 /// it, `estimated` (`_voltages_line`). Refused, in Python's words, where
 /// table.py raises: a figure of the block's own that it gives no reason
-/// for (`given`), an item's place in the natural order, a ratio that
-/// doesn't round, and a bound of what the block lists (`listing`).
+/// for (`given`), a ratio that doesn't round, and a bound of what the block
+/// lists (`listing`).
 pub fn voltages_line(
     report: &Report,
     block: &Block,
@@ -657,7 +656,7 @@ pub fn voltages_line(
             .iter()
             .filter(|f| !f.stated.is_empty())
             .map(|f| f.item.clone()),
-    )?;
+    );
     if !stated.is_empty() {
         sentences.push(sentence(
             format!(
@@ -696,7 +695,7 @@ pub fn voltages_line(
         .filter(|f| f.transient_figure.as_option().is_some_and(|t| !t.met))
         .collect();
     if !beyond.is_empty() {
-        let items = natural_sorted(beyond.iter().map(|f| f.item.clone()).collect())?;
+        let items = natural_sorted(beyond.iter().map(|f| f.item.clone()).collect());
         let classes: BTreeSet<String> = beyond.iter().map(|f| code(&f.device_class)).collect();
         let classes: Vec<String> = classes.into_iter().collect();
         sentences.push(note(format!(

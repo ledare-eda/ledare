@@ -42,7 +42,7 @@ use num_bigint::BigUint;
 use num_traits::Zero;
 use report_rust_proto::ledare::SignoffFinding;
 use signoff_exact::{divided, to_f64};
-use signoff_items::{Digits, NotAnInt, natural};
+use signoff_items::natural;
 use signoff_rust_proto::ledare::__buffa::oneof::tap_contacts::Answer;
 use signoff_rust_proto::ledare::TapContacts;
 
@@ -93,13 +93,12 @@ pub fn findings(
     contacts: &[(Rect, Option<usize>)],
     hazard: &TapContacts,
     every: bool,
-    digits: &impl Digits,
-) -> Result<Vec<SignoffFinding>, NotAnInt> {
+) -> Vec<SignoffFinding> {
     let Some(Answer::Limits(limits)) = &hazard.answer else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     if fingers.is_empty() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     // The regions in the order that the Python's dict made them: its
     // contacts', then its fingers'.
@@ -151,7 +150,7 @@ pub fn findings(
         .map(|key| (*key, &regions[key]))
         .filter(|(_, region)| !region.channel_area.is_zero())
         .collect();
-    let names = names(&held, digits)?;
+    let names = names(&held);
     let figure = limits.at_least_fraction;
     let mut measured: Vec<SignoffFinding> = held
         .iter()
@@ -164,7 +163,7 @@ pub fn findings(
             .then_with(|| a.item.cmp(&b.item))
     });
     if every {
-        return Ok(measured);
+        return measured;
     }
     let falling: Vec<SignoffFinding> = measured
         .iter()
@@ -173,9 +172,9 @@ pub fn findings(
         .collect();
     if falling.is_empty() {
         measured.truncate(1);
-        Ok(measured)
+        measured
     } else {
-        Ok(falling)
+        falling
     }
 }
 
@@ -184,10 +183,7 @@ pub fn findings(
 /// where several n-wells' first device is one, each also by its place
 /// among them from the bottom left, "n-well of M7 (2 of 2)", so that no two
 /// regions are one item.
-fn names(
-    regions: &[(Option<usize>, &Region)],
-    digits: &impl Digits,
-) -> Result<HashMap<Option<usize>, String>, NotAnInt> {
+fn names(regions: &[(Option<usize>, &Region)]) -> HashMap<Option<usize>, String> {
     let mut names = HashMap::new();
     let mut by_first: HashMap<&str, Vec<(Option<usize>, &Region)>> = HashMap::new();
     for &(key, region) in regions {
@@ -195,12 +191,10 @@ fn names(
             names.insert(key, SUBSTRATE.to_owned());
             continue;
         }
-        // The first by the natural order, as Python's `min` keyed each
-        // device, the first part that its `int` refuses raised; and of
-        // those alike in it, by name.
+        // The first by the natural order, and of those alike in it, by name.
         let mut first: Option<(Vec<signoff_items::NamePart>, &String)> = None;
         for device in &region.devices {
-            let key = natural(device, digits)?;
+            let key = natural(device);
             if first.as_ref().is_none_or(|(least, _)| key < *least) {
                 first = Some((key, device));
             }
@@ -226,7 +220,7 @@ fn names(
             names.insert(key, format!("{N_WELL}{first}{suffix}"));
         }
     }
-    Ok(names)
+    names
 }
 
 /// The finding of `region`, `item`, the substrate where `key` is none,

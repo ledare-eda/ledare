@@ -3228,11 +3228,16 @@ Each MR's hand-in bar, for its review's findings:
         `measuring_test.py`, and `programs_test.py` to hold whole messages),
         deleted `python_os.rs`, `python_os_tests.rs`, `python_os_rust`, and
         `python_os_rust_test`, and extended `docs/decisions/layout_library.md`.
-      - **19d-4:** switch `//ledare/signoff:items_rust` and all sign-off callers
-        (`matching_rules`, `symmetry/groups`, `cells`, `tap_contacts`,
-        `speed_critical_fanout`, `table`, `reading_tests/checks`,
-        `pool_program`) to ASCII digits and drop the 4300-digit cap / `NotAnInt`
-        / `Digits` / `Unicode`.
+      - **19d-4, done:** switched `//ledare/signoff:items_rust` and every
+        sign-off caller (`matching_rules`, `matching_reading`,
+        `matching_measures`, `matching_check`, `layout_reading`, `tap_contacts`,
+        `cells`, `speed_critical_fanout`, `program`, `symmetry/groups`, `table`,
+        `reading_tests/checks`, `pool_program`, plus `matching_rules.py` and
+        `mirror_rules.py` for Python parity) to ASCII digits (`0`–`9`), dropped
+        the 4,300-digit cap / `NotAnInt` / `Digits` / `Unicode` / `Ascii` /
+        `DEFAULT_MAX_DIGITS` / `LEAST_MAX_DIGITS` / `UNICODE_VERSION`, removed
+        `//ledare/signoff:__pkg__` from `//ledare:python_digits_rust`'s
+        visibility, and updated `docs/decisions/layout_library.md`.
       - **19d-5:** switch `//ledare:python_float_rust`,
         `//ledare/circuit:external_spice_rust` (and `external_spice.py`
         `re.ASCII`), and `//ledare/circuit:net_names_rust` to ASCII digits and

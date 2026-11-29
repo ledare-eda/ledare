@@ -12,14 +12,11 @@
 //!                                          apart by tabs, a field's items
 //!                                          by "|"; each line of stdout the
 //!                                          level met
-//!     matching_rules_probe names <limit>   each line of stdin a name's
+//!     matching_rules_probe names           each line of stdin a name's
 //!                                          code points, as surrogatepass
 //!                                          writes them, in hex; each line
-//!                                          of stdout `value <hex>` of its
-//!                                          normal name's, or `ValueError
-//!                                          <hex>` of its refusal's words,
-//!                                          of `<limit>`, Python's of an
-//!                                          int's digits, 0 for none
+//!                                          of stdout the hex of its normal
+//!                                          name's code points
 
 use std::io::{self, BufRead, BufWriter, Write};
 
@@ -68,19 +65,12 @@ fn main() {
             }
         }
         Some("names") => {
-            let limit: usize = args
-                .get(2)
-                .and_then(|limit| limit.parse().ok())
-                .expect("Python's limit of an int's digits");
             for line in io::stdin().lock().lines() {
                 let line = line.expect("stdin");
-                match matching_rules::normal_name(&unhex(&line), limit) {
-                    Ok(normal) => writeln!(out, "value {}", hex(&normal)),
-                    Err(words) => writeln!(out, "ValueError {}", hex(&words)),
-                }
-                .expect("stdout");
+                let normal = matching_rules::normal_name(&unhex(&line));
+                writeln!(out, "{}", hex(&normal)).expect("stdout");
             }
         }
-        _ => panic!("rules, meets or names <limit>"),
+        _ => panic!("rules, meets or names"),
     }
 }

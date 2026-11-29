@@ -104,7 +104,6 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         "SymmetryReport",
         |r: &SymmetryReport| r.cell.as_str(),
     )?;
-    let max_digits = signoff_items::DEFAULT_MAX_DIGITS;
     let listed = args.all("--listed");
     let mut read = reader();
     let (entries, unchecked) =
@@ -124,26 +123,21 @@ pub fn symmetry(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
             .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
             .collect()
     };
-    let listing = layout_reading::listing_of(&pairs(SYMMETRY), &pairs(DROPS), max_digits)
-        .map_err(value_error)?;
+    let listing =
+        layout_reading::listing_of(&pairs(SYMMETRY), &pairs(DROPS)).map_err(value_error)?;
     let no_drops = unchecked.get(DROPS.as_bytes()).cloned().unwrap_or_default();
     let mut marks = Vec::new();
     let mut problems = layout_reading::parasitic_problems(&report, &listing.parasitics, &mut marks);
     layout_reading::apply(&mut report, &marks);
     marks.clear();
-    let found = layout_reading::rule_problems(&report, &listing.rules, max_digits, &mut marks);
+    let found = layout_reading::rule_problems(&report, &listing.rules, &mut marks);
     layout_reading::apply(&mut report, &marks);
-    problems.extend(found.map_err(value_error)?);
+    problems.extend(found);
     marks.clear();
-    let found = layout_reading::drops_problems(
-        &report,
-        &listing.drops,
-        no_drops.as_bytes(),
-        max_digits,
-        &mut marks,
-    );
+    let found =
+        layout_reading::drops_problems(&report, &listing.drops, no_drops.as_bytes(), &mut marks);
     layout_reading::apply(&mut report, &marks);
-    problems.extend(found.map_err(value_error)?);
+    problems.extend(found);
     write_report(
         DESCRIPTORS,
         &report,
@@ -182,15 +176,14 @@ pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
         let (taking, groups) = matching::as_taken(&report, &taken);
         matching::apply_taking(&mut report, &groups).map_err(matching_raised)?;
         problems = taking;
-        let max_digits = signoff_items::DEFAULT_MAX_DIGITS;
         let (entries, _) = pool_read(args, matching::CHECK)?;
         let entries: Vec<(Bytes, Bytes)> = entries
             .items
             .iter()
             .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
             .collect();
-        let known = matching::rules_of(&entries, max_digits).map_err(value_error)?;
-        let marked = matching::mark_known(&report, &known, max_digits);
+        let known = matching::rules_of(&entries).map_err(value_error)?;
+        let marked = matching::mark_known(&report, &known);
         matching::apply_known(&mut report, &marked).map_err(matching_raised)?;
     }
     write_report(

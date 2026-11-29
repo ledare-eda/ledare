@@ -53,7 +53,7 @@ use circuit::intents::speed_critical;
 use circuit::modules::Modules;
 use circuit_rust_proto::ledare::{Instance, Module, Netlist, Package, device, module};
 use report_rust_proto::ledare::SignoffFinding;
-use signoff_items::{Digits, NotAnInt, Placements, ROOT, natural};
+use signoff_items::{Placements, ROOT, natural};
 use signoff_rust_proto::ledare::__buffa::oneof::speed_critical_fanout::Answer;
 use signoff_rust_proto::ledare::SpeedCriticalFanout;
 
@@ -79,10 +79,6 @@ pub enum Error {
     /// the ports of the modules placed on it, where the Python's recursion
     /// raised a `RecursionError`.
     Recursion,
-    /// A part of a name that Python's `int` refuses, a run of digits past
-    /// its limit or of other digits ("²"), where the Python's order of
-    /// names raised a `ValueError`.
-    NotAnInt(String),
 }
 
 /// A net that a module states speed-critical, as an item names it; the
@@ -109,14 +105,13 @@ type Joined<'a> = HashMap<&'a str, (usize, &'a str)>;
 pub fn findings(
     package: &Package,
     hazard: &SpeedCriticalFanout,
-    digits: &impl Digits,
 ) -> Result<Vec<SignoffFinding>, Error> {
     let Some(Answer::Limits(limits)) = &hazard.answer else {
         return Ok(Vec::new());
     };
     let figure = limits.at_most;
     let mut found = Vec::new();
-    for net in nets(package, digits)? {
+    for net in nets(package)? {
         if figure == 0 {
             return Err(Error::ZeroDivision);
         }
@@ -162,8 +157,8 @@ pub fn named(devices: &[String]) -> String {
 
 /// How many nets of the circuit `package` the check holds: each that a
 /// module states speed-critical, where it is placed (`nets`).
-pub fn held(package: &Package, digits: &impl Digits) -> Result<usize, Error> {
-    Ok(nets(package, digits)?.len())
+pub fn held(package: &Package) -> Result<usize, Error> {
+    Ok(nets(package)?.len())
 }
 
 /// A module's gates and its placed modules' connections, by their nets.
@@ -253,28 +248,25 @@ enum Step<'a, T, K> {
     Leave(usize, K),
 }
 
-/// `names` in their natural order, as `digits` reads them, and of those
-/// alike in it ("M1", "M01"), in their own order; the first part that
-/// Python's `int` refuses, of the names in their order.
-fn ordered(names: Vec<String>, digits: &impl Digits) -> Result<Vec<String>, Error> {
-    let mut keyed = Vec::with_capacity(names.len());
-    for name in names {
-        let key = natural(&name, digits).map_err(|NotAnInt(part)| Error::NotAnInt(part))?;
-        keyed.push((key, name));
-    }
+/// `names` in their natural order, and of those alike in it ("M1", "M01"),
+/// in their own order.
+fn ordered(names: Vec<String>) -> Vec<String> {
+    let mut keyed: Vec<(Vec<signoff_items::NamePart>, String)> = names
+        .into_iter()
+        .map(|name| (natural(&name), name))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(keyed.into_iter().map(|(_, name)| name).collect())
+    keyed.into_iter().map(|(_, name)| name).collect()
 }
 
 /// Each net that a module of the circuit `package` states speed-critical,
 /// its top module's and those of the modules that it places, at every
 /// level, where each is placed, with the net as the block names it and the
 /// devices whose gates it drives within that module, in the natural order
-/// of their items. Each module's
-/// nets come in their order, then its instances' modules', depth first, as
-/// speed_critical_fanout.py walked them, and its errors so. Names are read
-/// in the natural order as Python reads their digits, `digits`.
-pub fn nets(package: &Package, digits: &impl Digits) -> Result<Vec<Net>, Error> {
+/// of their items. Each module's nets come in their order, then its
+/// instances' modules', depth first, as speed_critical_fanout.py walked
+/// them, and its errors so.
+pub fn nets(package: &Package) -> Result<Vec<Net>, Error> {
     let mut circuit = Circuit {
         modules: Modules::of(package),
         indexes: HashMap::new(),
@@ -306,7 +298,7 @@ pub fn nets(package: &Package, digits: &impl Digits) -> Result<Vec<Net>, Error> 
             let driven = gates(&mut circuit, module, net, at)?;
             // By their natural order, and of those alike in it ("M1",
             // "M01"), by their names, where the Python kept a set's order.
-            let devices = ordered(driven.into_iter().collect(), digits)?;
+            let devices = ordered(driven.into_iter().collect());
             let mut item = circuit.placements.path(at);
             item.push(net);
             let (owner, outer) = joined.get(net).copied().unwrap_or((at, net));
@@ -332,11 +324,10 @@ pub fn nets(package: &Package, digits: &impl Digits) -> Result<Vec<Net>, Error> 
             pending.push(Step::Visit(Some(instance.module.as_str()), carried, inner));
         }
     }
-    let mut keyed = Vec::with_capacity(found.len());
-    for net in found {
-        let key = natural(&net.item, digits).map_err(|NotAnInt(part)| Error::NotAnInt(part))?;
-        keyed.push((key, net));
-    }
+    let mut keyed: Vec<(Vec<signoff_items::NamePart>, Net)> = found
+        .into_iter()
+        .map(|net| (natural(&net.item), net))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     let found: Vec<Net> = keyed.into_iter().map(|(_, net)| net).collect();
     #[cfg(test)]
@@ -404,7 +395,7 @@ fn gates<'a>(
 #[cfg(test)]
 fn peak(package: &Package) -> usize {
     PEAK.with(|p| p.set(0));
-    nets(package, &signoff_items::Ascii).expect("the walk measures the package");
+    nets(package).expect("the walk measures the package");
     PEAK.with(std::cell::Cell::get)
 }
 

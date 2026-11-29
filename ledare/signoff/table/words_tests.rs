@@ -112,44 +112,34 @@ fn sentences_are_joined_without_their_full_stops() {
     );
 }
 
-/// M9 before M10, the parts as `re.split(r"(\d+)")` gives them, text
-/// before a number at the same place ("1" before "A", whose first part is
-/// "" before "A"), other scripts' digits by their value, and the refusals
-/// of Python's `int`.
+/// M9 before M10, ASCII digit runs (`0`–`9`), text before a number at the
+/// same place ("1" before "A", whose first part is "" before "A"), non-ASCII
+/// digits and superscripts ordered as text, and no 4300-digit cap.
 #[test]
-fn the_natural_order_is_table_py_s() {
+fn the_natural_order_is_ascii() {
     let sorted = natural_sorted(
-        ["M10", "M9", "A", "1", "M1a", "M1", "M٣", "", "M01"]
+        ["M10", "M9", "A", "1", "M1a", "M1", "M٣", "", "M01", "M1²"]
             .map(String::from)
             .to_vec(),
-    )
-    .unwrap();
+    );
     assert_eq!(
         sorted,
-        ["", "1", "A", "M1", "M01", "M1a", "M٣", "M9", "M10"]
+        ["", "1", "A", "M1", "M01", "M1a", "M1²", "M9", "M10", "M٣"]
     );
     // Tied items keep their order in a list, and are by their code points
     // in a set.
     assert_eq!(
-        natural_sorted(vec!["M01".into(), "M1".into()]).unwrap(),
+        natural_sorted(vec!["M01".into(), "M1".into()]),
         ["M01", "M1"]
     );
     assert_eq!(
-        natural_set(["M01", "M1", "M01"].map(String::from)).unwrap(),
+        natural_set(["M01", "M1", "M01"].map(String::from)),
         ["M01", "M1"]
-    );
-    assert_eq!(
-        natural("M1²"),
-        Err("invalid literal for int() with base 10: '²'".to_string())
     );
     let long = format!("M{}", "1".repeat(4301));
     assert_eq!(
-        natural(&long),
-        Err(
-            "Exceeds the limit (4300 digits) for integer string conversion: value has \
-             4301 digits; use sys.set_int_max_str_digits() to increase the limit"
-                .to_string()
-        )
+        natural_sorted(vec![long.clone(), "M2".into()]),
+        vec!["M2".to_string(), long]
     );
 }
 

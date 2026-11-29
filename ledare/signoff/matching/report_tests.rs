@@ -1940,13 +1940,12 @@ fn reference_groups<'p>(tree: &Tree, package: &'p Package) -> Result<Vec<Group<'
             }
             let properties: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
             let level = grade(&properties);
-            let members = sorted_by_key(&group.members, |m: &String| m.as_str())?;
+            let members = sorted_by_key(&group.members, |m: &String| m.as_str());
             let rules = (properties.iter())
                 .map(|&p| rule_of(p).ok_or_else(|| raised("KeyError", &p.to_string())))
                 .collect::<Result<Vec<_>, Fault>>()?;
             let named: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
-            let name = group_name(path.as_bytes(), &named, DEFAULT_MAX_DIGITS)
-                .map_err(|words| raised("ValueError", &String::from_utf8_lossy(&words)))?;
+            let name = group_name(path.as_bytes(), &named);
             found.push(Group {
                 path: path.clone(),
                 module,
@@ -2167,7 +2166,6 @@ fn ref_measure(
         &asked,
         related,
         sizes,
-        &Unicode,
     );
     if let Some(failed) = &found.failed
         && failed.before
@@ -2238,7 +2236,7 @@ fn reference_measured(
         Vec::new()
     };
     if let Some(foreign) = foreign {
-        out.untested = untested(tree, &modules, &given.tested, foreign, &prints)?;
+        out.untested = untested(tree, &modules, &given.tested, foreign, &prints);
     }
     if let Some(missing) = heads.iter().find(|head| !children.contains_key(*head)) {
         return Err(key_error(missing));

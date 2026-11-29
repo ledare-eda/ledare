@@ -137,8 +137,8 @@ fn partition(arg: &[u8]) -> (&[u8], Option<&[u8]>) {
     }
 }
 
-/// Whether `arg` is argparse's negative number, `^-\d+$|^-\d*\.\d+$` of a
-/// `str`, `\d` a Unicode decimal digit and `$` before a last newline too.
+/// Whether `arg` is a negative ASCII number, `^-[0-9]+$|^-[0-9]*\.[0-9]+$`
+/// (allowing a trailing newline).
 fn negative_number(arg: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(arg) else {
         return false;
@@ -147,11 +147,7 @@ fn negative_number(arg: &[u8]) -> bool {
     let Some(number) = text.strip_prefix('-') else {
         return false;
     };
-    let digits = |part: &str| {
-        use signoff_items::Digits;
-        part.chars()
-            .all(|c| signoff_items::Unicode.decimal(c).is_some())
-    };
+    let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
     match number.split_once('.') {
         None => !number.is_empty() && digits(number),
         Some((whole, part)) => digits(whole) && !part.is_empty() && digits(part),

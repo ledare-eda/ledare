@@ -15,7 +15,6 @@ use circuit_rust_proto::ledare::module;
 use pdk_rust_proto::ledare::Unchecked;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
 use signoff_fixtures::{circuit, circuit_report};
-use signoff_items::Unicode;
 use signoff_rust_proto::ledare::{
     FanoutLimit, SpeedCriticalFanout, speed_critical_fanout as answer,
 };
@@ -42,12 +41,8 @@ fn figure() -> SpeedCriticalFanout {
 
 /// The findings of the circuit of `fixture`, on gf180mcuD, by `hazard`.
 fn found(fixture: &str, hazard: &SpeedCriticalFanout) -> Vec<SignoffFinding> {
-    findings(
-        &circuit(PACKAGE, &format!("{fixture}_gf180mcuD")),
-        hazard,
-        &Unicode,
-    )
-    .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
+    findings(&circuit(PACKAGE, &format!("{fixture}_gf180mcuD")), hazard)
+        .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
 }
 
 /// Each finding's item of `fixture`'s circuit, with its fanout.
@@ -59,7 +54,7 @@ fn fanout(fixture: &str, hazard: &SpeedCriticalFanout) -> BTreeMap<String, f64> 
 }
 
 fn of(fixture: &str) -> Vec<Net> {
-    nets(&circuit(PACKAGE, &format!("{fixture}_gf180mcuD")), &Unicode)
+    nets(&circuit(PACKAGE, &format!("{fixture}_gf180mcuD")))
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
 }
 
@@ -150,7 +145,7 @@ fn a_placed_blocks_gates_count_through_its_port() {
         BTreeMap::from([("X3/clk".to_string(), 11.0), ("ck".to_string(), 11.0)])
     );
     let parent = circuit(PACKAGE, "parent_gf180mcuD");
-    assert_eq!(held(&parent, &Unicode), Ok(2));
+    assert_eq!(held(&parent), Ok(2));
     let nets: BTreeMap<String, Vec<String>> = of("parent")
         .into_iter()
         .map(|n| (n.item, n.devices))
@@ -184,10 +179,7 @@ fn a_placed_blocks_statement_stays_its_own() {
 #[test]
 fn a_block_that_states_no_net_has_no_finding() {
     assert_eq!(found("unstated_12", &figure()), Vec::new());
-    assert_eq!(
-        held(&circuit(PACKAGE, "unstated_12_gf180mcuD"), &Unicode),
-        Ok(0)
-    );
+    assert_eq!(held(&circuit(PACKAGE, "unstated_12_gf180mcuD")), Ok(0));
 }
 
 #[test]
@@ -214,7 +206,7 @@ fn spice_text_hides_its_devices() {
         .map(|m| m.name.as_str())
         .collect();
     assert_eq!(spice.len(), 1);
-    match findings(&package, &figure(), &Unicode) {
+    match findings(&package, &figure()) {
         Err(Error::Spice(words)) => assert!(
             words.contains(&format!("X1, a module of SPICE text ({})", spice[0])),
             "{words}"

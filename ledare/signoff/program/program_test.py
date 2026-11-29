@@ -312,7 +312,7 @@ class ProgramTest(unittest.TestCase):
             ),
             "a negative number in other digits": (
                 ["report", "--cells", "-٣", *full[1:]],
-                absent("-٣"),
+                refused,
             ),
             "a value of a space": (
                 ["report", "--cells", "--x y", *full[1:]],

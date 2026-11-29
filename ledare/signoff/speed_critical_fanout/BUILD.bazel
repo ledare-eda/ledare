@@ -102,7 +102,6 @@ rust_test(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
-        "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
     ],
 )

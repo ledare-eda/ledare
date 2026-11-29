@@ -26,7 +26,6 @@ rust_library(
         ":matching_rules_rust",
         "//ledare:listing_rust",
         "//ledare:python_format_rust",
-        "//ledare/signoff:items_rust",
     ],
 )
 
@@ -122,7 +121,6 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare:python_str_rust",
-        "//ledare/signoff:items_rust",
     ],
 )
 
@@ -230,7 +228,6 @@ rust_library(
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff:items_rust",
         "//ledare/signoff:readings_rust",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/electromigration:network_rust",

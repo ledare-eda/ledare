@@ -69,14 +69,7 @@ fn fingers() -> Vec<Finger> {
 
 #[test]
 fn every_region_by_its_first_device() {
-    let found = findings(
-        &fingers(),
-        &drawing(),
-        &hazard(0.03),
-        true,
-        &signoff_items::Ascii,
-    )
-    .unwrap();
+    let found = findings(&fingers(), &drawing(), &hazard(0.03), true);
     let items: Vec<&str> = found.iter().map(|f| f.item.as_str()).collect();
     // The first well holds two channels against one contact, the second
     // and the substrate one each: worst first, then by item.
@@ -109,7 +102,7 @@ fn of_first_devices_alike_the_first_by_name() {
         finger("", "M1", rect(2000, 2000, 3000, 2500)),
         finger("", "M01", rect(4000, 2000, 5000, 2500)),
     ];
-    let found = findings(&one, &drawing(), &hazard(0.03), true, &signoff_items::Ascii).unwrap();
+    let found = findings(&one, &drawing(), &hazard(0.03), true);
     assert_eq!(found[0].item, "n-well of M01");
 }
 
@@ -117,90 +110,39 @@ fn of_first_devices_alike_the_first_by_name() {
 fn those_that_fall_short_or_the_nearest() {
     // At 10 %, every region falls short; at 3 %, none does, and the
     // nearest alone is reported.
-    let found = findings(
-        &fingers(),
-        &drawing(),
-        &hazard(0.1),
-        false,
-        &signoff_items::Ascii,
-    )
-    .unwrap();
+    let found = findings(&fingers(), &drawing(), &hazard(0.1), false);
     assert_eq!(found.len(), 3);
     assert!(found.iter().all(|f| f.ratio >= 1.0));
-    let found = findings(
-        &fingers(),
-        &drawing(),
-        &hazard(0.03),
-        false,
-        &signoff_items::Ascii,
-    )
-    .unwrap();
+    let found = findings(&fingers(), &drawing(), &hazard(0.03), false);
     let items: Vec<&str> = found.iter().map(|f| f.item.as_str()).collect();
     assert_eq!(items, ["n-well of M1 (1 of 2)"]);
     assert!(found[0].ratio < 1.0);
     assert_eq!(
-        findings(
-            &fingers(),
-            &drawing(),
-            &TapContacts::default(),
-            false,
-            &signoff_items::Ascii
-        )
-        .unwrap(),
+        findings(&fingers(), &drawing(), &TapContacts::default(), false),
         vec![]
     );
-    assert_eq!(
-        findings(&[], &drawing(), &hazard(0.03), false, &signoff_items::Ascii).unwrap(),
-        vec![]
-    );
+    assert_eq!(findings(&[], &drawing(), &hazard(0.03), false), vec![]);
 }
 
-/// Python's limit of an int's digits, 4300.
-struct Limited;
-
-impl Digits for Limited {
-    fn decimal(&self, _: char) -> Option<u8> {
-        None
-    }
-
-    fn digit(&self, _: char) -> bool {
-        false
-    }
-
-    fn max_digits(&self) -> usize {
-        4300
-    }
-}
-
-/// A device's name with a run of digits longer than Python reads as an
-/// int: the digits, where the Python's order of names raised a
-/// `ValueError`.
+/// A device's name with more than 4,300 digits or non-ASCII characters
+/// orders in ASCII natural order without failing.
 #[test]
-fn a_run_of_digits_past_pythons_limit() {
+fn long_digits_and_non_ascii_names_succeed() {
     let long = format!("M{}", "1".repeat(4301));
-    let one = [finger("", &long, rect(2000, 2000, 3000, 2500))];
-    assert_eq!(
-        findings(&one, &drawing(), &hazard(0.03), true, &Limited),
-        Err(NotAnInt("1".repeat(4301)))
-    );
-    assert_eq!(
-        findings(&one, &drawing(), &hazard(0.03), true, &signoff_items::Ascii).map(|f| f.len()),
-        Ok(1)
-    );
+    let one = [
+        finger("", &long, rect(2000, 2000, 3000, 2500)),
+        finger("", "M\u{b2}", rect(4000, 2000, 5000, 2500)),
+    ];
+    let found = findings(&one, &drawing(), &hazard(0.03), true);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].item, format!("n-well of {long}"));
 }
 
 /// A region with channels and no tap: its ratio infinite, its contacts
 /// none.
 #[test]
 fn a_region_without_a_tap() {
-    let found = findings(
-        &fingers()[..1],
-        &[],
-        &hazard(0.03),
-        false,
-        &signoff_items::Ascii,
-    )
-    .unwrap();
+    let found = findings(&fingers()[..1], &[], &hazard(0.03), false);
     assert_eq!(found[0].ratio, f64::INFINITY);
     assert_eq!(
         found[0].context,
@@ -220,7 +162,7 @@ fn areas_past_64_and_128_bits() {
         channel: rect(i64::MIN, 0, 0, 1),
         region: None,
     }];
-    let found = findings(&wide, &contact, &hazard(0.03), true, &signoff_items::Ascii).unwrap();
+    let found = findings(&wide, &contact, &hazard(0.03), true);
     assert_eq!(found[0].ratio, 2.767_011_611_056_432_6e17);
     let huge: Vec<Finger> = (0..3)
         .map(|_| Finger {
@@ -230,7 +172,7 @@ fn areas_past_64_and_128_bits() {
             region: None,
         })
         .collect();
-    let found = findings(&huge, &contact, &hazard(0.03), true, &signoff_items::Ascii).unwrap();
+    let found = findings(&huge, &contact, &hazard(0.03), true);
     assert_eq!(found[0].value, 9.795_786_256_852_395e-38);
     assert!(
         found[0]

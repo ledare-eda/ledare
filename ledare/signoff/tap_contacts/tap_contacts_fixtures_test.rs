@@ -15,7 +15,6 @@ use geometry::Rect;
 use pdk_rust_proto::ledare::Unchecked;
 use report_rust_proto::ledare::SignoffFinding;
 use signoff_fixtures::{cells, flat, own, report, signoff};
-use signoff_items::Unicode;
 use signoff_rust_proto::ledare::{TapContactArea, TapContacts, tap_contacts};
 
 const PACKAGE: &str = "ledare/signoff/tap_contacts";
@@ -43,7 +42,7 @@ fn answer(fraction: f64) -> TapContacts {
 
 fn findings(fixture: &str, hazard: &TapContacts) -> Vec<SignoffFinding> {
     cells(PACKAGE, fixture)
-        .tap_contacts(hazard, false, &Unicode)
+        .tap_contacts(hazard, false)
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
 }
 

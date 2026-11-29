@@ -350,7 +350,6 @@ rust_library(
     visibility = [
         "//ledare:__pkg__",
         "//ledare/circuit:__subpackages__",
-        "//ledare/signoff:__pkg__",
     ],
 )
 

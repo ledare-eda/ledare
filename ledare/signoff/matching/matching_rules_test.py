@@ -15,7 +15,7 @@ import random
 import subprocess
 import sys
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
@@ -36,26 +36,17 @@ def _probe(arguments: Sequence[str], stdin: str = "") -> list[str]:
     ).stdout.splitlines()
 
 
-def _crate_normal_names(names: Sequence[str], limit: int) -> list[tuple[str, str]]:
-    """The crate's `normal_name` of each of `names`, of `limit`, Python's of
-    an int's digits: `("value", name)`, or `("ValueError", words)`."""
+def _crate_normal_names(names: Sequence[str]) -> list[str]:
+    """The crate's `normal_name` of each of `names`."""
     lines = "".join(
         name.encode("utf-8", "surrogatepass").hex() + "\n" for name in names
     )
-    outcomes = []
-    for line in _probe(["names", str(limit)], lines):
-        kind, _, words = line.partition(" ")
-        outcomes.append((kind, bytes.fromhex(words).decode("utf-8", "surrogatepass")))
+    outcomes = [
+        bytes.fromhex(line).decode("utf-8", "surrogatepass")
+        for line in _probe(["names"], lines)
+    ]
     assert len(outcomes) == len(names)
     return outcomes
-
-
-def _outcome(call: Callable[[], str]) -> tuple[str, str]:
-    """What `call` returns, or the words of the ValueError that it raises."""
-    try:
-        return ("value", call())
-    except ValueError as error:
-        return ("ValueError", str(error))
 
 
 class CopyTest(unittest.TestCase):
@@ -104,28 +95,20 @@ class CopyTest(unittest.TestCase):
         parts = ["M", "X1", "10", "9", "09", "٣", "²", "a²", "\udc80", "", ":", "/"]
         names = ["".join(p) for p in itertools.product(parts, repeat=3)]
         names += ["1" * 4300, "1" * 4301 + "/M1", "M1/" + "²" * 300]
-        crate = _crate_normal_names(names, sys.get_int_max_str_digits())
+        crate = _crate_normal_names(names)
         for name, outcome in zip(names, crate):
-            self.assertEqual(
-                outcome, _outcome(lambda: matching_rules.normal_name(name)), name
-            )
+            self.assertEqual(outcome, matching_rules.normal_name(name), name)
 
-    def test_a_group_s_name_within_python_s_limit(self) -> None:
-        """A member's number is read within the limit of an int's digits
-        that Python is set to at the call: its least, 640, none, 0, and its
-        default."""
+    def test_a_group_s_name_ignores_python_s_int_digit_limit(self) -> None:
+        """ASCII natural ordering has no 4300-digit cap in either Rust or
+        Python, even when `sys.set_int_max_str_digits` is lowered."""
         default = sys.get_int_max_str_digits()
         names = ["M" + "1" * n + "/M2" for n in (640, 641, 4300, 4301, 5000)]
+        crate = _crate_normal_names(names)
         try:
-            for limit in (640, 0, default):
-                sys.set_int_max_str_digits(limit)
-                crate = _crate_normal_names(names, limit)
-                for name, outcome in zip(names, crate):
-                    self.assertEqual(
-                        outcome,
-                        _outcome(lambda: matching_rules.normal_name(name)),
-                        (limit, len(name)),
-                    )
+            sys.set_int_max_str_digits(640)
+            for name, outcome in zip(names, crate):
+                self.assertEqual(outcome, matching_rules.normal_name(name), len(name))
         finally:
             sys.set_int_max_str_digits(default)
 
