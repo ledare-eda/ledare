@@ -20,7 +20,7 @@ use std::hash::Hash;
 use geometry::{Rect, Within};
 use num_bigint::BigUint;
 use num_traits::Zero;
-use signoff_items::{Digits, NamePart, NotAnInt};
+use signoff_items::{NamePart, natural};
 
 mod passives;
 
@@ -493,9 +493,6 @@ pub enum Raised {
     PassiveSizes(&'static str, String),
     /// An AssertionError: the non-minimum size of a group without fingers.
     Assertion,
-    /// What Python's `int` raises of a name's part that the natural order
-    /// of names read as one (signoff_items's `NotAnInt`).
-    NotAnInt(String),
 }
 
 const EMPTY_MAX: Raised = Raised::Value("max() iterable argument is empty");
@@ -713,11 +710,6 @@ fn rule(
         crossings: Vec::new(),
         inapplicable: "",
     }
-}
-
-/// matching_rules.py's `natural`, its error as the Python's `int` raises.
-fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, Raised> {
-    signoff_items::natural(name, digits).map_err(|NotAnInt(part)| Raised::NotAnInt(part))
 }
 
 /// `of_units`: counts of members' units, (count, member, units) each,
@@ -1136,15 +1128,9 @@ type Found<'a> = (Num, &'static str, &'static str, Vec<(&'a str, Num)>);
 /// Each member's places of a role's sides, by its name.
 type Sides<'a> = Ordered<&'a str, Vec<[Num; 5]>>;
 
-fn difference(
-    found: &Found,
-    show: impl Fn(Num) -> String,
-    digits: &impl Digits,
-) -> Result<String, Raised> {
+fn difference(found: &Found, show: impl Fn(Num) -> String) -> String {
     let (_, sides, words, at) = found;
-    let keys: Vec<Vec<NamePart>> = (at.iter())
-        .map(|(name, _)| natural(name, digits))
-        .collect::<Result<_, _>>()?;
+    let keys: Vec<Vec<NamePart>> = at.iter().map(|(name, _)| natural(name)).collect();
     let first_of = |key: &dyn Fn(Num) -> Num| {
         let mut best = 0;
         for i in 1..at.len() {
@@ -1161,20 +1147,16 @@ fn difference(
     };
     let most = first_of(&|v: Num| v.negated());
     let least = first_of(&|v: Num| v);
-    Ok(format!(
+    format!(
         "{sides}' {words}: {}'s {} where {}'s is {}",
         at[most].0,
         show(at[most].1),
         at[least].0,
         show(at[least].1)
-    ))
+    )
 }
 
-fn same_contact_positions(
-    members: &[Held],
-    measured: &Measured,
-    digits: &impl Digits,
-) -> Result<Rule, Raised> {
+fn same_contact_positions(members: &[Held], measured: &Measured) -> Rule {
     let limit = CONTACTS_NM as f64 / 1000.0;
     let mut by_role: Ordered<Role, Sides> = Ordered::new();
     for m in members {
@@ -1193,7 +1175,7 @@ fn same_contact_positions(
         .collect();
     if compared.is_empty() {
         let detail = "fewer than two members have a source or drain beside a gate";
-        return Ok(rule(SAME_CONTACTS, 0.0, limit, "um", true, detail.into()));
+        return rule(SAME_CONTACTS, 0.0, limit, "um", true, detail.into());
     }
     compared.sort_by_key(|(role, _)| *role);
     let mut counted: Found = (Num::Float(0.0), "", "", Vec::new());
@@ -1218,23 +1200,23 @@ fn same_contact_positions(
     let none_counted = counted.0.compare(Num::Int(0)) == Some(std::cmp::Ordering::Equal);
     let passed = none_counted && value.le(Num::Int(CONTACTS_NM.into()));
     let detail = if !none_counted {
-        difference(&counted, |n| python_format::format_g(n.float()), digits)?
+        difference(&counted, |n| python_format::format_g(n.float()))
     } else if !passed {
-        format!("{}, {} apart", difference(&spread, um, digits)?, um(value))
+        format!("{}, {} apart", difference(&spread, um), um(value))
     } else {
         format!(
             "every member's contacts stand alike in its sources and drains, within {}",
             um(value)
         )
     };
-    Ok(rule(
+    rule(
         SAME_CONTACTS,
         value.thousandth(),
         limit,
         "um",
         passed,
         detail,
-    ))
+    )
 }
 
 fn distance_rule(members: &[Held], words: &Words) -> Result<Rule, Raised> {
@@ -1654,12 +1636,7 @@ fn no_mim(members: &[Held], metal: &Layers, words: &Words) -> Result<(Rule, Part
 /// The non-minimum size: every unit's width and length against the
 /// multiple of its class's least, a transistor's by its class and polarity
 /// and a passive's by its kind and class.
-fn non_minimum(
-    members: &[Held],
-    devices: Devices,
-    sizes: &Sizes,
-    digits: &impl Digits,
-) -> Result<Rule, Raised> {
+fn non_minimum(members: &[Held], devices: Devices, sizes: &Sizes) -> Result<Rule, Raised> {
     type Short<'s> = (f64, &'s str, i128, i64);
     let mut worst: Option<(f64, &str, &str, i128, i64)> = None;
     let mut short: Ordered<&str, Short> = Ordered::new();
@@ -1700,9 +1677,7 @@ fn non_minimum(
             um(Num::Int(least.into()))
         )
     } else {
-        let keys: Vec<Vec<NamePart>> = (short.keys.iter())
-            .map(|name| natural(name, digits))
-            .collect::<Result<_, _>>()?;
+        let keys: Vec<Vec<NamePart>> = short.keys.iter().map(|name| natural(name)).collect();
         let mut order: Vec<usize> = (0..short.len()).collect();
         order.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
         // The ratios are of positive ints, never NaN nor -0, so that their
@@ -1851,7 +1826,6 @@ fn compactness(
     members: &[Held],
     allowed: &HashSet<&str>,
     measured: &Measured,
-    digits: &impl Digits,
 ) -> Result<(Rule, Parts), Raised> {
     let area = bounding(members.iter().flat_map(|m| &m.rects))?;
     let inside = |rect: &Rect| {
@@ -1903,9 +1877,7 @@ fn compactness(
         nouns.sort_by_key(|&i| others.keys[i]);
         for i in nouns {
             let names = &others.values[i].0;
-            let keys: Vec<Vec<NamePart>> = (names.iter())
-                .map(|name| natural(name, digits))
-                .collect::<Result<_, _>>()?;
+            let keys: Vec<Vec<NamePart>> = names.iter().map(|name| natural(name)).collect();
             let mut order: Vec<usize> = (0..names.len()).collect();
             order.sort_by(|&a, &b| keys[a].cmp(&keys[b]));
             let sorted: Vec<&String> = order.iter().map(|&j| &names[j]).collect();
@@ -2116,13 +2088,11 @@ fn unrelated_conductors<'a>(
 /// placed at `path` in `measured`, in their order, as matching_measures.py's
 /// and matching_passives.py's `measure` measured them; the non-minimum size
 /// by `sizes`, which a group that asks for it has; `related` the members of
-/// the groups that share a member with it; the natural order of names read
-/// with `digits`. A group of resistors or capacitors is measured by its
-/// units, the same metal and no MIM above on the layers above them alone:
-/// every metal over a strip, those over its top plate over a plate. A rule
-/// that guards against what the kind lacks holds it, saying why. The same
-/// wiring is the Python's, marked in its place.
-#[allow(clippy::too_many_arguments)]
+/// the groups that share a member with it. A group of resistors or
+/// capacitors is measured by its units, the same metal and no MIM above on
+/// the layers above them alone: every metal over a strip, those over its top
+/// plate over a plate. A rule that guards against what the kind lacks holds
+/// it, saying why. The same wiring is the Python's, marked in its place.
 pub fn measure(
     measured: &Measured,
     path: &str,
@@ -2131,7 +2101,6 @@ pub fn measure(
     rules: &[String],
     related: &HashSet<String>,
     sizes: Option<&Sizes>,
-    digits: &impl Digits,
 ) -> Measures {
     let held: Vec<Held> = (members.iter())
         .map(|m| Held::new(measured, path, m, devices))
@@ -2184,7 +2153,7 @@ pub fn measure(
             (GATE_DIRECTION, _) => alone(gate_direction(&held, words)),
             (DISTANCE, _) => alone(distance_rule(&held, words)),
             (SAME_WELL, _) => alone(Ok(same_well(&held, words))),
-            (SAME_CONTACTS, None) => alone(same_contact_positions(&held, measured, digits)),
+            (SAME_CONTACTS, None) => alone(Ok(same_contact_positions(&held, measured))),
             (CURRENT_DIRECTION, None) => alone(Ok(current_direction(&held))),
             (CURRENT_DIRECTION, Some(_)) => alone(Ok(passives::current_direction(&held))),
             (INTERDIGITATION_RULE, _) => alone(interdigitation(&held)),
@@ -2194,12 +2163,12 @@ pub fn measure(
             (SAME_METAL, _) => with(same_metal(&held, &metal, words, &layers)),
             (NO_MIM, _) => with(no_mim(&held, &metal, words)),
             (NON_MINIMUM, _) => match sizes {
-                Some(sizes) => alone(non_minimum(&held, devices, sizes, digits)),
+                Some(sizes) => alone(non_minimum(&held, devices, sizes)),
                 None => Err(Raised::Assertion),
             },
             (COMMON_CENTROID, _) => alone(common_centroid(&held)),
             (DISPERSION_RULE, _) => alone(dispersion(&held)),
-            (COMPACTNESS, _) => with(compactness(path, &held, &allowed, measured, digits)),
+            (COMPACTNESS, _) => with(compactness(path, &held, &allowed, measured)),
             (SAME_WELL_EDGES, None) => alone(well_edges(&held)),
             (NO_UNRELATED, _) => conductors_at(&held, measured)
                 .and_then(|at| with(unrelated_conductors(&held, &at, words, measured))),

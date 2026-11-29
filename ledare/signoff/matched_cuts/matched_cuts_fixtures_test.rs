@@ -20,7 +20,6 @@ use geometry::Rect;
 use pdk_rust_proto::ledare::MatchedCuts;
 use report_rust_proto::ledare::{SignoffFinding, StatedMatchedCuts};
 use signoff_fixtures::{cells, flat, geometry, report, signoff};
-use signoff_items::Unicode;
 
 const PACKAGE: &str = "ledare/signoff/matched_cuts";
 const HAZARD: &str = "matched_cuts";
@@ -49,7 +48,7 @@ fn answer(pdk: &str) -> MatchedCuts {
 /// The check's findings of `fixture` by its PDK's own answer.
 fn found(fixture: &str) -> Vec<SignoffFinding> {
     cells(PACKAGE, fixture)
-        .matched_findings(&answer(pdk_of(fixture)), &Unicode)
+        .matched_findings(&answer(pdk_of(fixture)))
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
 }
 
@@ -72,7 +71,7 @@ struct Held {
 fn held(fixture: &str) -> Vec<Held> {
     let cells = cells(PACKAGE, fixture);
     let cuts = cells
-        .matched_cuts(&Unicode)
+        .matched_cuts()
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"));
     cuts.iter()
         .map(|c| Held {
@@ -107,7 +106,7 @@ fn the_via(fixture: &str) -> Held {
 /// its PDK's own answer.
 fn stated(fixture: &str) -> Vec<StatedMatchedCuts> {
     cells(PACKAGE, fixture)
-        .matched_stated(&answer(pdk_of(fixture)), &Unicode)
+        .matched_stated(&answer(pdk_of(fixture)))
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
 }
 
@@ -578,7 +577,7 @@ fn a_matched_resistors_heads_first_via1_is_held() {
 fn a_matched_resistor_whose_strip_isnt_found_is_an_error() {
     let fixture = "chain_strip_gf180mcuD";
     let failure = cells(PACKAGE, fixture)
-        .matched_findings(&answer("gf180mcuD"), &Unicode)
+        .matched_findings(&answer("gf180mcuD"))
         .expect_err("R1's strip isn't found");
     let signoff_cells::Failure::Strips(error) = &failure else {
         panic!("{failure:?}")

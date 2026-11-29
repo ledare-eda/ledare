@@ -174,47 +174,30 @@ fn names_and_grades_are_python_s() {
         .iter()
         .map(|m| m.to_string())
         .collect();
-    assert_eq!(group_name(&members).unwrap(), "M007/M7/M9/M10/Ma2/Mb");
+    assert_eq!(group_name(&members), "M007/M7/M9/M10/Ma2/Mb");
     // Its members in that order, as the report gives them
     // (`GroupParasitics.members`).
-    assert_eq!(
-        in_order(&members).unwrap(),
-        ["M007", "M7", "M9", "M10", "Ma2", "Mb"]
-    );
-    // A number past the digits that Python's int converts, leading zeros
-    // counted, refused in Python's words, the first member's first.
+    assert_eq!(in_order(&members), ["M007", "M7", "M9", "M10", "Ma2", "Mb"]);
+    // Long ASCII digit runs have no 4300-digit cap, and non-ASCII digits and
+    // superscripts are plain text rather than numbers.
     let long = |name: &str, digits: usize, digit: char| -> String {
         format!("{name}{}", digit.to_string().repeat(digits))
     };
-    assert!(group_name(&[long("M", 4300, '1'), "M2".into()]).is_ok());
+    let zeros = long("M", 4301, '0');
+    let ones = long("M", 4301, '1');
     assert_eq!(
-        group_name(&["M2".into(), long("M", 4301, '0'), long("N", 4302, '1')]),
-        Err(Raised::new(
-            "ValueError",
-            "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 \
-             digits; use sys.set_int_max_str_digits() to increase the limit"
-        ))
-    );
-    // A part of digits that aren't decimal, which `re`'s `\d` doesn't split
-    // out but `str.isdigit` reads as a number, refused as `int("²")`
-    // refuses it, before a longer number of a later member (!1377's
-    // review); decimal digits past ASCII read as their values, M٣ after M2
-    // and M١٠ after M9; and such digits within a part of letters, text.
-    assert_eq!(
-        group_name(&["M2".into(), "M1\u{b2}2".into(), long("M", 4301, '0')]),
-        Err(Raised::new(
-            "ValueError",
-            "invalid literal for int() with base 10: '\u{b2}'"
-        ))
+        group_name(&[ones.clone(), "M2".into(), zeros.clone()]),
+        format!("{zeros}/M2/{ones}")
     );
     assert_eq!(
-        group_name(&["M\u{663}".into(), "M2".into(), "M\u{b9}\u{b2}".into()]).unwrap(),
-        "M2/M\u{663}/M\u{b9}\u{b2}"
+        group_name(&["M2".into(), "M1\u{b2}2".into()]),
+        "M1\u{b2}2/M2"
     );
     assert_eq!(
-        group_name(&["M\u{661}\u{660}".into(), "M9".into()]).unwrap(),
-        "M9/M\u{661}\u{660}"
+        group_name(&["M\u{663}".into(), "M2".into(), "M\u{b9}\u{b2}".into()]),
+        "M2/M\u{b9}\u{b2}/M\u{663}"
     );
+    assert_eq!(group_name(&["M\u{663}".into(), "M9".into()]), "M9/M\u{663}");
     for (properties, grade) in [
         (vec![], "custom"),
         (vec![1, 2, 3, 16, 18], "minimal"),

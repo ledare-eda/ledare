@@ -38,8 +38,8 @@ pub struct Worst {
 /// None for none, a NaN ratio being none. Where any item is over, the worst
 /// is the most of those that are, and the items at it are those over and
 /// those at most their figures; where none is, the most of all, and every
-/// item at it. Refused where a ratio is (`ratio`) or an item's place in
-/// the natural order is (`natural`), as table.py raises there.
+/// item at it. Refused where a ratio is (`ratio`), as table.py raises
+/// there.
 pub fn worst<S: AsRef<str>>(found: &[(S, f64, bool)]) -> Result<Option<Worst>, String> {
     let held: Vec<(&str, f64, bool)> = found
         .iter()
@@ -77,10 +77,10 @@ pub fn worst<S: AsRef<str>>(found: &[(S, f64, bool)]) -> Result<Option<Worst>, S
             }
         }
     }
-    let mut keyed = at
+    let mut keyed: Vec<_> = at
         .into_iter()
-        .map(|(item, over)| Ok(((!over, natural(item)?), item, over)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .map(|(item, over)| ((!over, natural(item)), item, over))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     let within = keyed
         .iter()

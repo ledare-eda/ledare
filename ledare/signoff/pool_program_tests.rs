@@ -178,25 +178,11 @@ fn a_declined_column_that_would_cover_the_use() {
         "no source covers x at -5.5 °C; the target declines estimated_electromigration_at_150c, \
          Ledare's estimate of the limits above the PDK's hottest, which would cover it"
     );
-    // Unicode's decimal digits, which Python's `\d` and `float` read: the
-    // Arabic-Indic 2.5 °C, which the column covers.
-    assert_eq!(
-        uncovered(
-            "no source covers mock at \u{662}.\u{665} °C",
-            &declining(&[100.0])
-        )
-        .unwrap(),
-        "no source covers mock at \u{662}.\u{665} °C; the target declines \
-         estimated_electromigration_at_150c, Ledare's estimate of the limits above the PDK's \
-         hottest, which would cover it"
-    );
-    // A superscript two, a digit but no decimal one, which `\d` doesn't
-    // match; and a PDK's name of a separator that `str.isspace` counts a
-    // space, which `\S` doesn't, so that neither says anything.
-    // And digits of several bytes followed by what isn't " °C", which the
-    // regex backs off from a character at a time to no match, cutting no
-    // digit.
+    // Non-ASCII digits, superscripts, and non-temperature suffixes are not
+    // matched as ASCII temperatures; a PDK's name of a separator that
+    // `str.isspace` counts a space isn't matched either.
     for error in [
+        "no source covers mock at \u{662}.\u{665} °C",
         "no source covers mock at \u{b2} °C",
         "no source covers mo\u{1c}ck at 140 °C",
         "no source covers mock at \u{662}.\u{665}x °C",

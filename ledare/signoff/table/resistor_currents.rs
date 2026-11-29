@@ -144,9 +144,8 @@ fn figure_of(limits: &[f64]) -> Of {
 /// at the DC states, against the PDK's figure, of its kind, a guideline
 /// where the PDK states it so. Refused where table.py raises, in Python's
 /// words and its order: a check that isn't one of the two where the
-/// verdict names it, a mark that the message refuses, the title, an item's
-/// place in the natural order and a ratio (`worst`), and what the block
-/// lists (`listing`).
+/// verdict names it, a mark that the message refuses, the title, a ratio
+/// (`worst`), and what the block lists (`listing`).
 pub fn resistor_currents_line(
     report: &Report,
     block: &Block,

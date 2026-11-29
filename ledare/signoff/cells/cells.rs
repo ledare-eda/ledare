@@ -42,7 +42,6 @@ use fingers::Found;
 use geometry::{Empty, Rect};
 use pdk_rust_proto::ledare::{Pdk, tap_distance as tap_answer};
 use report_rust_proto::ledare::{SignoffFinding, StatedSingleCuts};
-use signoff_items::{Digits, NotAnInt};
 use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, TapContacts};
 use taps::{Distances, Drawing};
 use tech::{TapError, Tech};
@@ -75,8 +74,7 @@ pub mod python;
 /// (fingers.py's FingerError); a cell placed within itself
 /// (RecursionError); a device of no class, by its path and name, and a
 /// module that the circuit doesn't have, by its name (KeyError); a limit of
-/// 0 (ZeroDivisionError); a name whose digits Python's `int` refuses
-/// (`NotAnInt`, its ValueError); matched resistors whose strips aren't
+/// 0 (ZeroDivisionError); matched resistors whose strips aren't
 /// found (ValueError, as the matched cuts' Python's StripError was one);
 /// passives that aren't the circuit's (passive_units.py's UnitError); a
 /// strip's covered area past
@@ -104,7 +102,6 @@ pub enum Failure {
     Missing(String, String),
     NoModule(String),
     ZeroDivision,
-    NotAnInt(NotAnInt),
     Strips(StripError),
     Units(passive_units::UnitError),
     Area,
@@ -452,13 +449,11 @@ impl Cells {
     }
 
     /// The tap contacts' findings (`tap_contacts::findings`) by
-    /// `hazard`, of every region with `every`, the devices' names read by
-    /// `digits`.
+    /// `hazard`, of every region with `every`.
     pub fn tap_contacts(
         &self,
         hazard: &TapContacts,
         every: bool,
-        digits: &impl Digits,
     ) -> Result<Vec<SignoffFinding>, Failure> {
         if !matches!(
             hazard.answer,
@@ -486,7 +481,7 @@ impl Cells {
                 region: self.distances.region(&f.channel),
             })
             .collect();
-        tap_contacts_of(&fingers, &contacts, hazard, every, digits)
+        Ok(tap_contacts_of(&fingers, &contacts, hazard, every))
     }
 
     /// The fingers as the butted taps read them, and the top's own taps by
@@ -608,17 +603,14 @@ fn measure(
 }
 
 /// The tap contacts' findings of `fingers` and `contacts`, given as data,
-/// each with its region, by `hazard`, of every region with `every`, the
-/// devices' names read by `digits`, after its fingers: a name whose digits
-/// Python's `int` refuses its `NotAnInt`.
+/// each with its region, by `hazard`, of every region with `every`.
 pub fn tap_contacts_of(
     fingers: &[tap_contacts::Finger],
     contacts: &[(Rect, Option<usize>)],
     hazard: &TapContacts,
     every: bool,
-    digits: &impl Digits,
-) -> Result<Vec<SignoffFinding>, Failure> {
-    tap_contacts::findings(fingers, contacts, hazard, every, digits).map_err(Failure::NotAnInt)
+) -> Vec<SignoffFinding> {
+    tap_contacts::findings(fingers, contacts, hazard, every)
 }
 
 /// The tap distance's findings of `fingers`, given as data, of the devices

@@ -788,9 +788,7 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
             _ => false,
         },
         Some(family @ (Family::SYMMETRY | Family::DROPS)) => {
-            known
-                && crate::symmetry::report_name(alias, family == Family::DROPS).as_deref()
-                    == Some(item.item.as_str())
+            known && crate::symmetry::report_name(alias, family == Family::DROPS) == item.item
         }
         Some(Family::SPEC_HELD) => {
             known

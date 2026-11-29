@@ -21,7 +21,6 @@ use report_rust_proto::ledare::{SignoffError, SignoffReport};
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_cells::{Cells, Failure, python};
 use signoff_hazards::Answer;
-use signoff_items::Unicode;
 use signoff_rust_proto::ledare::Signoff;
 use tech::Tech;
 
@@ -238,7 +237,7 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
             let every = filled.filled("tap_contacts");
             w.found
                 .findings
-                .extend(cells.tap_contacts(&answers.tap_contacts, every, &Unicode)?);
+                .extend(cells.tap_contacts(&answers.tap_contacts, every)?);
             w.checked("tap_contacts");
         }
     }
@@ -296,7 +295,7 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     let mut cuts_found = false;
     let mut strip_error = None;
     if finger_error.is_none() && figures(&answers.matched_cuts) {
-        match cells.matched_cuts(&Unicode) {
+        match cells.matched_cuts() {
             Ok(_) => cuts_found = true,
             Err(Failure::Strips(found)) => strip_error = Some(found.to_string()),
             Err(failure) => return Err(failure.into()),
@@ -318,14 +317,12 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
                     .collect();
                 w.found
                     .matched_cut_guidelines
-                    .extend(cells.matched_judgements(hazard, &guidelines, &Unicode)?);
+                    .extend(cells.matched_judgements(hazard, &guidelines)?);
             }
-            w.found
-                .findings
-                .extend(cells.matched_findings(hazard, &Unicode)?);
+            w.found.findings.extend(cells.matched_findings(hazard)?);
             w.found
                 .stated_matched_cuts
-                .extend(cells.matched_stated(hazard, &Unicode)?);
+                .extend(cells.matched_stated(hazard)?);
             w.checked("matched_cuts");
         }
     }
@@ -525,10 +522,9 @@ fn circuit_checks(
             w.found.findings.extend(speed_critical_fanout::findings(
                 package,
                 &answers.speed_critical_fanout,
-                &Unicode,
             )?);
         }
-        speed_critical_fanout::held(package, &Unicode)
+        speed_critical_fanout::held(package)
     })();
     match fanout {
         Ok(held) => {
@@ -585,10 +581,6 @@ fn fanout_error(failure: speed_critical_fanout::Error) -> Raised {
         Error::Missing(name) => python::key_error(&name).into(),
         Error::ZeroDivision => Raised::new("ZeroDivisionError", "division by zero"),
         Error::Recursion => Raised::new("RecursionError", "maximum recursion depth exceeded"),
-        Error::NotAnInt(part) => Raised::new(
-            "ValueError",
-            python::not_an_int(&part, signoff_items::DEFAULT_MAX_DIGITS, &Unicode),
-        ),
     }
 }
 

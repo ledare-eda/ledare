@@ -32,7 +32,6 @@ rust_library(
         "//ledare/pdk:signoff_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:hazards_rust",
-        "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/cells:cells_rust",
@@ -69,7 +68,6 @@ rust_binary(
     deps = [
         ":program_rust",
         "//ledare:python_format_rust",
-        "//ledare/signoff:items_rust",
         "@crates//:buffa",
     ],
 )

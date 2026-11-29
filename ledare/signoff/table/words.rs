@@ -19,7 +19,7 @@ use std::collections::HashMap;
 
 use python_format::{format_fixed, is_space, repr};
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution};
-use signoff_items::{DEFAULT_MAX_DIGITS, Digits, NamePart, NotAnInt, Unicode};
+use signoff_items::NamePart;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, CheckedBy, Failure, LeftOut, Line, Note, Purpose, Rating, Sentence, Source,
     left_out::Whose, sentence::Of,
@@ -142,34 +142,17 @@ pub fn named<S: AsRef<str>>(items: &[S], most: usize) -> String {
 }
 
 /// An item's place in the natural order of items (`_natural`): its parts
-/// as Python's `re.split(r"(\d+)", item)` splits them, text and numbers in
+/// as `re.split(r"([0-9]+)", item)` splits them, text and ASCII numbers in
 /// turn, from text to text, "" where there is none, each number by its
 /// value, so that M9 comes before M10. Two items whose parts are alike,
 /// "M1" and "M01", tie.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Natural(Vec<NamePart>);
 
-/// `item`'s place in the natural order (`Natural`), its digits read as
-/// Python 3.12's `re` and `str.isdigit` read them; refused where Python's
-/// `int` refuses a part, a run of other digits ("²") or a number of more
-/// digits than it reads, in its words.
-pub fn natural(item: &str) -> Result<Natural, String> {
-    let parts = signoff_items::natural(item, &Unicode).map_err(|NotAnInt(part)| {
-        let count = part.chars().count();
-        if part
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_digit() || Unicode.decimal(c).is_some())
-        {
-            format!(
-                "Exceeds the limit ({DEFAULT_MAX_DIGITS} digits) for integer string \
-                 conversion: value has {count} digits; use sys.set_int_max_str_digits() \
-                 to increase the limit"
-            )
-        } else {
-            format!("invalid literal for int() with base 10: {}", repr(&part))
-        }
-    })?;
+/// `item`'s place in the natural order (`Natural`), splitting on ASCII
+/// digit runs (`0`–`9`) with no digit-count limit.
+pub fn natural(item: &str) -> Natural {
+    let parts = signoff_items::natural(item);
     let mut key = Vec::with_capacity(parts.len() + 2);
     for part in parts {
         let number = matches!(part, NamePart::Number(..));
@@ -182,36 +165,31 @@ pub fn natural(item: &str) -> Result<Natural, String> {
     if key.len() % 2 == 0 {
         key.push(NamePart::Text(String::new()));
     }
-    Ok(Natural(key))
+    Natural(key)
 }
 
-/// `items` in natural order, as Python's `sorted(items, key=_natural)`
-/// orders a list: those that tie in the order that they came, as Python's
-/// sort is stable. Refused where an item's key is (`natural`), every key
-/// read first, as Python's `sorted` reads them.
-pub fn natural_sorted(items: Vec<String>) -> Result<Vec<String>, String> {
-    let mut keyed = items
+/// `items` in natural order: those that tie keep the order that they came
+/// in (stable sort).
+pub fn natural_sorted(items: Vec<String>) -> Vec<String> {
+    let mut keyed: Vec<(Natural, String)> = items
         .into_iter()
-        .map(|item| Ok((natural(&item)?, item)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .map(|item| (natural(&item), item))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(keyed.into_iter().map(|(_, item)| item).collect())
+    keyed.into_iter().map(|(_, item)| item).collect()
 }
 
-/// The distinct `items` in natural order, as table.py's `sorted({...},
-/// key=_natural)` orders a set, but those that tie, "M1" and "M01", by
-/// their code points: a set's order is its strings' hashes', which
-/// `PYTHONHASHSEED` varies from run to run, so that table.py has no one
-/// order of them (proposals/done/signoff_table_in_rust.md, "Parity hazards").
-pub fn natural_set(items: impl IntoIterator<Item = String>) -> Result<Vec<String>, String> {
+/// The distinct `items` in natural order, breaking ties ("M1" and "M01") by
+/// their code points.
+pub fn natural_set(items: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
-    let mut keyed = items
+    let mut keyed: Vec<(Natural, String)> = items
         .into_iter()
         .filter(|item| seen.insert(item.clone()))
-        .map(|item| Ok((natural(&item)?, item)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .map(|item| (natural(&item), item))
+        .collect();
     keyed.sort();
-    Ok(keyed.into_iter().map(|(_, item)| item).collect())
+    keyed.into_iter().map(|(_, item)| item).collect()
 }
 
 /// A sentence of `words` and what it says.

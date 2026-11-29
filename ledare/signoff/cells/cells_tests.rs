@@ -159,13 +159,11 @@ fn a_transistor_s_taps_are_read_of_its_library() {
     let distance = read.tap_distance().unwrap();
     assert_eq!(distance.len(), 1);
     assert_eq!(distance[0].item, "M1");
-    let contacts = read
-        .tap_contacts(&contacts_hazard(0.03), true, &signoff_items::Ascii)
-        .unwrap();
+    let contacts = read.tap_contacts(&contacts_hazard(0.03), true).unwrap();
     assert_eq!(contacts.len(), 1);
     // A hazard that the PDK leaves unanswered: no finding.
     assert_eq!(
-        read.tap_contacts(&TapContacts::default(), false, &signoff_items::Ascii),
+        read.tap_contacts(&TapContacts::default(), false),
         Ok(Vec::new())
     );
     let butted = ButtedTaps {
@@ -217,7 +215,7 @@ fn a_tap_distance_of_no_figure_is_the_layouts_tech_error() {
 fn an_unanswered_tap_contacts_hazard_reads_no_circuit() {
     let read = cells(Vec::new(), package(vec![]));
     assert_eq!(
-        read.tap_contacts(&TapContacts::default(), false, &signoff_items::Ascii),
+        read.tap_contacts(&TapContacts::default(), false),
         Ok(Vec::new())
     );
 }
@@ -237,11 +235,11 @@ fn fingers_that_aren_t_the_circuit_s_are_refused() {
     );
     assert_eq!(read.butted_held(), Err(Failure::Fingers(error.clone())));
     assert_eq!(
-        read.tap_contacts(&contacts_hazard(0.03), false, &signoff_items::Ascii),
+        read.tap_contacts(&contacts_hazard(0.03), false),
         Err(Failure::Fingers(error))
     );
     assert_eq!(
-        read.tap_contacts(&TapContacts::default(), false, &signoff_items::Ascii),
+        read.tap_contacts(&TapContacts::default(), false),
         Ok(vec![])
     );
 }
@@ -358,28 +356,10 @@ fn a_cell_placed_within_itself_is_refused_before_any_run_is_measured() {
     assert_eq!(measured, 0);
 }
 
-/// The most digits that Python's `int` reads by default.
-struct PythonLimit;
-
-impl Digits for PythonLimit {
-    fn decimal(&self, _: char) -> Option<u8> {
-        None
-    }
-
-    fn digit(&self, _: char) -> bool {
-        false
-    }
-
-    fn max_digits(&self) -> usize {
-        4300
-    }
-}
-
-/// A device's name whose digits are past Python's limit (tap_checks_test.py),
-/// given as data: the part that Python's `int` refuses, whose ValueError the
-/// binding raises in Python's words.
+/// A device's name with more than 4,300 digits orders in ASCII natural order
+/// without failing.
 #[test]
-fn a_name_past_python_s_digits_is_refused() {
+fn a_name_with_many_digits_succeeds() {
     let digits = "1".repeat(4301);
     let fingers = [tap_contacts::Finger {
         path: String::new(),
@@ -387,8 +367,9 @@ fn a_name_past_python_s_digits_is_refused() {
         channel: rect(0, 0, 1000, 1000),
         region: Some(0),
     }];
-    let found = tap_contacts_of(&fingers, &[], &contacts_hazard(0.03), false, &PythonLimit);
-    assert_eq!(found, Err(Failure::NotAnInt(NotAnInt(digits))));
+    let found = tap_contacts_of(&fingers, &[], &contacts_hazard(0.03), false);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].item, format!("n-well of M{digits}"));
 }
 
 fn library_of(shapes: Vec<ShapeMessage>) -> Vec<u8> {
@@ -981,7 +962,7 @@ fn the_matched_cuts_rank_by_ratio_then_by_the_items_natural_order() {
         source: "a test's".to_string(),
         ..Default::default()
     };
-    let found = read.matched_findings(&hazard, &PythonLimit).unwrap();
+    let found = read.matched_findings(&hazard).unwrap();
     let ranked: Vec<(&str, Option<f64>, Option<f64>, f64)> = found
         .iter()
         .map(|f| (f.item.as_str(), f.x_um, f.y_um, f.ratio))
@@ -993,7 +974,7 @@ fn the_matched_cuts_rank_by_ratio_then_by_the_items_natural_order() {
             ("M10: contact", Some(3.25), Some(0.21), 5.0),
         ]
     );
-    let stated = read.matched_stated(&hazard, &PythonLimit).unwrap();
+    let stated = read.matched_stated(&hazard).unwrap();
     let expected = StatedMatchedCuts {
         path: String::new(),
         devices: vec!["M3".to_string()],
@@ -1099,12 +1080,10 @@ fn cells_placed_twice_at_every_level_are_each_bounded_once() {
 
 /// A failure in the class and the words that Python raised, as the
 /// sign-off program reports it (python.rs), each as the build's Python 3.12
-/// words it: a KeyError's of a tuple and of a `Rect`, `int`'s refusals of a
-/// digit that isn't decimal and of digits past its limit, and a `Rect`'s
-/// edge past 64 bits.
+/// words it: a KeyError's of a tuple and of a `Rect`, and a `Rect`'s edge
+/// past 64 bits.
 #[test]
 fn a_failure_is_python_s_class_and_words() {
-    use signoff_items::NotAnInt;
     let words = |f: Failure| f.python();
     assert_eq!(
         words(Failure::Missing("X1".to_string(), "M1".to_string())),
@@ -1117,25 +1096,6 @@ fn a_failure_is_python_s_class_and_words() {
     assert_eq!(
         words(Failure::NoModule("M\u{b2}".to_string())),
         ("KeyError", "'M\u{b2}'".to_string())
-    );
-    assert_eq!(
-        words(Failure::NotAnInt(NotAnInt("\u{b2}".to_string()))),
-        (
-            "ValueError",
-            "invalid literal for int() with base 10: '\u{b2}'".to_string()
-        )
-    );
-    // CPython's repr of the part at most 200 characters: whole at 198
-    // digits, its closing quote dropped at 199 (!1276's review).
-    let invalid = |count: usize| words(Failure::NotAnInt(NotAnInt("\u{b2}".repeat(count))));
-    let prefix = "invalid literal for int() with base 10: '";
-    assert_eq!(
-        invalid(198),
-        ("ValueError", format!("{prefix}{}'", "\u{b2}".repeat(198)))
-    );
-    assert_eq!(
-        invalid(199),
-        ("ValueError", format!("{prefix}{}", "\u{b2}".repeat(199)))
     );
     // A growth past the C long that the binding converts it to, apart from
     // an edge grown past 64 bits.
@@ -1156,14 +1116,6 @@ fn a_failure_is_python_s_class_and_words() {
         ))),
         ("OverflowError", python::PAST_64_BITS.to_string())
     );
-    let exceeds = "Exceeds the limit (4300 digits) for integer string conversion: value has \
-                   4301 digits; use sys.set_int_max_str_digits() to increase the limit";
-    for digit in ["1", "\u{661}"] {
-        assert_eq!(
-            words(Failure::NotAnInt(NotAnInt(digit.repeat(4301)))),
-            ("ValueError", exceeds.to_string())
-        );
-    }
     assert_eq!(
         words(Failure::Rings(guard_rings::Error::Made([1 << 63, 0, 1, 1]))),
         (

@@ -781,10 +781,9 @@ dependency updates Unicode); chasing later CPython releases' tables and startup
 checks (unending churn for behavior no block build depends on).
 
 - **Sign-off reading-test programs** (`ledare/signoff/reading_tests`,
-  `ledare/signoff/answers_tests`; steps 19c-1, 19d-1, 19d-2, 19d-3a): read and
-  write UTF-8 directly on Rust's standard streams, ignore CPython's startup and
-  text-I/O environment variables, and use `signoff_items::DEFAULT_MAX_DIGITS`
-  without consulting `PYTHONINTMAXSTRDIGITS`; parse arguments in
+  `ledare/signoff/answers_tests`; steps 19c-1, 19d-1, 19d-2, 19d-3a, 19d-4):
+  read and write UTF-8 directly on Rust's standard streams and ignore CPython's
+  startup and text-I/O environment variables; parse arguments in
   `reading_tests/command.rs` on `lexopt` as strict `--option=value` (keeping
   `@<rlocation>` argument files expanded in `program::command_line` and
   `-h`/`--help` refused with usage and exit 2, without prefix abbreviations,
@@ -814,6 +813,14 @@ checks (unending churn for behavior no block build depends on).
   `OSError` subclass name without `[Errno N]`, and format non-UTF-8 paths in
   diagnostics with lossy U+FFFD and `{:?}` quoting rather than CPython's
   `\udcXX`, `path_repr`, or `UnicodeEncodeError` wording.
+- **Sign-off natural ordering and digit scanning** (`ledare/signoff:items_rust`
+  and its callers in `matching`, `symmetry`, `cells`, `tap_contacts`,
+  `speed_critical_fanout`, `layout_reading`, `program`, `pool_program`, `table`,
+  and `reading_tests/checks`, plus `matching_rules.py` and `mirror_rules.py`;
+  step 19d-4): split and scan ASCII digits (`0`–`9`) directly with no
+  4,300-digit cap, dropping `signoff_items`'s dependency on
+  `//ledare:python_digits_rust` and deleting `Digits`, `Unicode`, `Ascii`,
+  `NotAnInt`, `DEFAULT_MAX_DIGITS`, `LEAST_MAX_DIGITS`, and `UNICODE_VERSION`.
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

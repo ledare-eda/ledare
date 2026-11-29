@@ -29,7 +29,6 @@ use matching_report_rust_proto::ledare::{
 };
 use matching_rules::{in_words, is_rule, meets, normal_name, three_digits};
 use python_format::{format_g, is_space};
-use signoff_items::{Digits, Unicode};
 
 /// The key that names the check in `known_violations`.
 pub const CHECK: &str = "matching";
@@ -68,9 +67,8 @@ fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 /// Matching entries, each its item and why, by normalized group name, then
 /// rule (`rules_of`): a ValueError's words of an item that isn't a group
-/// and a rule, a group's rule listed twice, or a member's name whose key
-/// Python's `int` refuses, of `max_digits` (`matching_rules::natural`).
-pub fn rules_of(entries: &[(Bytes, Bytes)], max_digits: usize) -> Result<Rules, Bytes> {
+/// and a rule, or a group's rule listed twice.
+pub fn rules_of(entries: &[(Bytes, Bytes)]) -> Result<Rules, Bytes> {
     let mut known: Rules = Vec::new();
     let mut at: HashMap<Bytes, usize> = HashMap::new();
     let mut listed_rules: Vec<HashSet<Bytes>> = Vec::new();
@@ -84,7 +82,7 @@ pub fn rules_of(entries: &[(Bytes, Bytes)], max_digits: usize) -> Result<Rules, 
             ]));
         };
         let rule = &listed[split + 2..];
-        let group = normal_name(&listed[..split], max_digits)?;
+        let group = normal_name(&listed[..split]);
         let k = *at.entry(group.clone()).or_insert_with(|| {
             known.push((group.clone(), Vec::new()));
             listed_rules.push(HashSet::new());
@@ -112,14 +110,6 @@ pub enum Mark {
     Known(usize, usize, Bytes),
 }
 
-/// How `mark_known` marked the report, in order, and a ValueError's words,
-/// where a name's key raised it, after the marks made before it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Known {
-    pub marks: Vec<Mark>,
-    pub error: Option<Bytes>,
-}
-
 /// Whether the str of `text`'s code points is empty or Python's spaces
 /// alone: `not text.strip()`.
 fn blank(text: &[u8]) -> bool {
@@ -130,14 +120,9 @@ fn blank(text: &[u8]) -> bool {
 
 /// The rules that `known` lists in `report`, by group, its members in any
 /// order, then rule, each the code points of a str, and the entries that
-/// name nothing measured (`mark_known`); `int`'s limit `max_digits`
-/// (`matching_rules::natural`).
-pub fn mark_known(
-    report: &Report,
-    known: &[(Bytes, Vec<(Bytes, Bytes)>)],
-    max_digits: usize,
-) -> Known {
-    let mut out = Known::default();
+/// name nothing measured (`mark_known`).
+pub fn mark_known(report: &Report, known: &[(Bytes, Vec<(Bytes, Bytes)>)]) -> Vec<Mark> {
+    let mut marks = Vec::new();
     // The last group of a name, as a dict of them keeps it.
     let entries: HashMap<&[u8], usize> = report
         .groups
@@ -148,13 +133,7 @@ pub fn mark_known(
     let mut names: Vec<&(Bytes, Vec<(Bytes, Bytes)>)> = known.iter().collect();
     names.sort_by_cached_key(|(name, _)| listing::code_points(name));
     for (name, rules) in names {
-        let group = match normal_name(name, max_digits) {
-            Ok(group) => group,
-            Err(words) => {
-                out.error = Some(words);
-                return out;
-            }
-        };
+        let group = normal_name(name);
         let entry = entries.get(group.as_slice()).copied();
         let mut rules: Vec<&(Bytes, Bytes)> = rules.iter().collect();
         rules.sort_by_cached_key(|(rule, why)| {
@@ -163,7 +142,7 @@ pub fn mark_known(
         for (rule, why) in rules {
             let listed = cat(&[&item(&group, rule), b" for ", CHECK.as_bytes()]);
             let Some(k) = entry else {
-                out.marks.push(Mark::Unknown(cat(&[
+                marks.push(Mark::Unknown(cat(&[
                     &listed,
                     b", but ",
                     &group,
@@ -174,7 +153,7 @@ pub fn mark_known(
             };
             let g = &report.groups[k];
             if !g.unchecked.is_empty() {
-                out.marks.push(Mark::Unknown(cat(&[
+                marks.push(Mark::Unknown(cat(&[
                     &listed,
                     b", but ",
                     &group,
@@ -187,14 +166,14 @@ pub fn mark_known(
                 } else {
                     Vec::new()
                 };
-                out.marks.push(Mark::Unknown(cat(&[
+                marks.push(Mark::Unknown(cat(&[
                     &listed,
                     b", which the symmetry test checks: list it under ",
                     check.as_bytes(),
                     &named,
                 ])));
             } else if !is_rule(rule) {
-                out.marks.push(Mark::Unknown(cat(&[
+                marks.push(Mark::Unknown(cat(&[
                     &listed,
                     b", but ",
                     listing::repr(rule).as_bytes(),
@@ -203,7 +182,7 @@ pub fn mark_known(
             } else if let Some(r) = g.rules.iter().position(|r| r.rule.as_bytes() == rule) {
                 let inapplicable = &g.rules[r].inapplicable;
                 if !inapplicable.is_empty() {
-                    out.marks.push(Mark::Unknown(cat(&[
+                    marks.push(Mark::Unknown(cat(&[
                         &listed,
                         b", which doesn't apply to ",
                         &group,
@@ -211,13 +190,12 @@ pub fn mark_known(
                         inapplicable.as_bytes(),
                     ])));
                 } else if blank(why) {
-                    out.marks
-                        .push(Mark::Unknown(cat(&[&listed, b", with no reason"])));
+                    marks.push(Mark::Unknown(cat(&[&listed, b", with no reason"])));
                 } else {
-                    out.marks.push(Mark::Known(k, r, why.clone()));
+                    marks.push(Mark::Known(k, r, why.clone()));
                 }
             } else {
-                out.marks.push(Mark::Unknown(cat(&[
+                marks.push(Mark::Unknown(cat(&[
                     &listed,
                     b", which ",
                     &group,
@@ -226,7 +204,7 @@ pub fn mark_known(
             }
         }
     }
-    out
+    marks
 }
 
 /// `math.isclose(a, b, rel_tol)`, of no absolute tolerance.
@@ -469,11 +447,11 @@ pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), Raised
     }
 }
 
-/// Sets `mark_known`'s marks, `known`, on `report`, one at a time in their
-/// order, as matching_reading.py's `mark_known` sets them on its caller's
-/// message: an entry that names nothing measured appended to its
-/// `unknown`, a listed rule's why its `known`. For a caller in Rust, the
-/// sign-off table; the binding gave the marks to the Python instead.
+/// Sets `mark_known`'s marks on `report`, one at a time in their order, as
+/// matching_reading.py's `mark_known` sets them on its caller's message: an
+/// entry that names nothing measured appended to its `unknown`, a listed
+/// rule's why its `known`. For a caller in Rust, the sign-off table; the
+/// binding gave the marks to the Python instead.
 ///
 /// Refused where the Python raises, its class and words, with the marks
 /// before it set and none after:
@@ -485,13 +463,10 @@ pub fn apply_taking(report: &mut Report, groups: &[Taking]) -> Result<(), Raised
 ///   as the Python indexes the groups before the rules; that mark not set;
 /// - a mark whose words are a str with a lone surrogate, which no report's
 ///   or listing's str is: the UnicodeEncodeError that the message raises of
-///   it (`encoded`), that mark not set, an index's refusal
-///   first, as the Python reaches the rule before it sets its str;
-/// - after every mark, `mark_known`'s own refusal where it gives one, of a
-///   group's member's name that `int` refuses a number of: the ValueError
-///   that matching_reading.py raises of its words, every mark set.
-pub fn apply_known(report: &mut Report, known: &Known) -> Result<(), Raised> {
-    for mark in &known.marks {
+///   it (`encoded`), that mark not set, an index's refusal first, as the
+///   Python reaches the rule before it sets its str.
+pub fn apply_known(report: &mut Report, marks: &[Mark]) -> Result<(), Raised> {
+    for mark in marks {
         match mark {
             Mark::Unknown(words) => report.unknown.push(encoded(words)?),
             Mark::Known(group, rule, why) => {
@@ -503,10 +478,7 @@ pub fn apply_known(report: &mut Report, known: &Known) -> Result<(), Raised> {
             }
         }
     }
-    match &known.error {
-        Some(words) => Err(Raised::new(VALUE_ERROR, words.clone())),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 /// Whether each kept rule of `group` passes, as `taking` holds it, by rule,
@@ -641,17 +613,15 @@ pub fn fill(text: &str) -> String {
     lines.join("\n")
 }
 
-/// `text` with the space between a decimal digit and "um" or "%" no-break,
-/// "\xa0", as `re.sub(r"(\d) (um|%)", "\\1\xa0\\2", text)` makes it, so
-/// that a number keeps its unit on its line.
+/// `text` with the space between an ASCII digit and "um" or "%" no-break,
+/// "\xa0", so that a number keeps its unit on its line.
 fn keep_units(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     while at < chars.len() {
         let c = chars[at];
-        let digit = c.is_ascii_digit() || Unicode.decimal(c).is_some();
-        if digit && chars.get(at + 1) == Some(&' ') {
+        if c.is_ascii_digit() && chars.get(at + 1) == Some(&' ') {
             let unit = if chars[at + 2..].starts_with(&['u', 'm']) {
                 Some("um")
             } else if chars.get(at + 2) == Some(&'%') {

@@ -143,7 +143,7 @@ fn worst_part(found: &[(&str, f64, bool, f64)], narrow: bool) -> Result<Option<S
                 at.push((*item).to_string());
             }
         }
-        let at = natural_sorted(at)?;
+        let at = natural_sorted(at);
         let limits = distinct(
             critical
                 .iter()

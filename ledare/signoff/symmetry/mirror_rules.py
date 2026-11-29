@@ -36,10 +36,16 @@ def group_name(members: Iterable[str]) -> str:
 
 
 def _natural(name: str) -> list[tuple[int, str]]:
-    """A key that orders names by their letters and numbers: M9 before
-    M10."""
-    return [
-        (int(part), "") if part.isdigit() else (-1, part)
-        for part in re.split(r"(\d+)", name)
-        if part
-    ]
+    """A key that orders names by their letters and ASCII numbers: M9 before
+    M10. Non-ASCII digits and superscripts are ordered as text, and ASCII
+    digit runs of any length are compared without calling `int()`."""
+    parts: list[tuple[int, str]] = []
+    for part in re.split(r"([0-9]+)", name):
+        if not part:
+            continue
+        if part.isascii() and part.isdigit():
+            trimmed = part.lstrip("0")
+            parts.append((len(trimmed), trimmed))
+        else:
+            parts.append((-1, part))
+    return parts

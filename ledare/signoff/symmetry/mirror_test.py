@@ -2363,12 +2363,10 @@ class PlannerTest(unittest.TestCase):
             list(planned.calibrations),
         )
 
-    def test_a_member_whose_number_int_refuses(self) -> None:
-        """M1 renamed M1²2, in the package and its intents, past the
-        circuit's validation: "²" is a digit to `str.isdigit` but not to
-        `re`'s `\\d`, so that its group's name is refused as Python's `int`
-        refuses it, by the planner as when it compared the groups in
-        Python, and by the report."""
+    def test_a_member_with_non_ascii_superscript_orders_as_text(self) -> None:
+        """M1 renamed M1²2, in the package and its intents: "²" is plain text
+        under ASCII natural ordering, so both the planner and the report accept
+        the group name without raising ValueError."""
         package = circuit_pb2.Package()
         package.CopyFrom(self.bank.package)
         (top,) = (m for m in package.modules if m.name == package.top)
@@ -2377,13 +2375,11 @@ class PlannerTest(unittest.TestCase):
         top.CopyFrom(
             text_format.Parse(text.replace('"M1"', '"M1²2"'), circuit_pb2.Module())
         )
-        refused = r"^invalid literal for int\(\) with base 10: '²'$"
-        with self.assertRaisesRegex(ValueError, refused):
-            self._plan(package, self.spice)
-        with self.assertRaisesRegex(ValueError, refused):
-            symmetry_program.symmetry_report(
-                self.pdk, self.spice, package, self.operating, spec_class=_PlannedSpec
-            )
+        self._plan(package, self.spice)
+        report = symmetry_program.symmetry_report(
+            self.pdk, self.spice, package, self.operating, spec_class=_PlannedSpec
+        )
+        self.assertIn("M1²2/M2", [group.group for group in report.groups])
 
 
 if __name__ == "__main__":

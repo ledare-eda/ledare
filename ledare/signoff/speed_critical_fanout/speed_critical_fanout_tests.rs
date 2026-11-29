@@ -120,7 +120,7 @@ fn block() -> Package {
 
 #[test]
 fn a_nets_gates_through_the_hierarchy_each_once() {
-    let found = nets(&block(), &signoff_items::Ascii).unwrap();
+    let found = nets(&block()).unwrap();
     assert_eq!(
         found,
         [
@@ -141,12 +141,12 @@ fn a_nets_gates_through_the_hierarchy_each_once() {
             },
         ]
     );
-    assert_eq!(held(&block(), &signoff_items::Ascii), Ok(3));
+    assert_eq!(held(&block()), Ok(3));
 }
 
 #[test]
 fn the_findings_against_the_figure() {
-    let found = findings(&block(), &limit(2), &signoff_items::Ascii).unwrap();
+    let found = findings(&block(), &limit(2)).unwrap();
     let clk = found.iter().find(|f| f.item == "clk").unwrap();
     assert_eq!((clk.value, clk.limit, clk.ratio), (4.0, 2.0, 2.0));
     assert_eq!(clk.context, "M1, M3, X1:M1 and X2:M1");
@@ -176,23 +176,13 @@ fn the_findings_against_the_figure() {
     );
     assert!(found.iter().all(|f| f.x_um.is_none()));
     assert_eq!(
-        findings(
-            &block(),
-            &SpeedCriticalFanout::default(),
-            &signoff_items::Ascii
-        ),
+        findings(&block(), &SpeedCriticalFanout::default()),
         Ok(vec![])
     );
-    assert_eq!(
-        findings(&block(), &limit(0), &signoff_items::Ascii),
-        Err(Error::ZeroDivision)
-    );
+    assert_eq!(findings(&block(), &limit(0)), Err(Error::ZeroDivision));
     // No net, no finding, and no division.
     let quiet = package("top", vec![netlist("top", vec![], vec![], vec![])]);
-    assert_eq!(
-        findings(&quiet, &limit(0), &signoff_items::Ascii),
-        Ok(vec![])
-    );
+    assert_eq!(findings(&quiet, &limit(0)), Ok(vec![]));
 }
 
 #[test]
@@ -217,7 +207,7 @@ fn names_alike_in_the_natural_order_come_by_their_names() {
         vec![],
         vec![stated("clk")],
     );
-    let found = nets(&package("top", vec![top]), &signoff_items::Ascii).unwrap();
+    let found = nets(&package("top", vec![top])).unwrap();
     assert_eq!(found[0].devices, ["M001", "M01", "M1"]);
 }
 
@@ -227,12 +217,9 @@ fn names_alike_in_the_natural_order_come_by_their_names() {
 #[test]
 fn errors_in_the_walks_order() {
     let missing = package("nowhere", vec![]);
+    assert_eq!(nets(&missing), Err(Error::Missing("nowhere".to_owned())));
     assert_eq!(
-        nets(&missing, &signoff_items::Ascii),
-        Err(Error::Missing("nowhere".to_owned()))
-    );
-    assert_eq!(
-        nets(&package("top", vec![spice("top")]), &signoff_items::Ascii),
+        nets(&package("top", vec![spice("top")])),
         Err(Error::Spice(
             "the block is SPICE text (top), whose devices the check can't see".to_owned()
         ))
@@ -249,10 +236,7 @@ fn errors_in_the_walks_order() {
     // The stated net reaches X2's SPICE text before X1's module is looked
     // up.
     assert_eq!(
-        nets(
-            &package("top", vec![top.clone(), spice("ext")]),
-            &signoff_items::Ascii
-        ),
+        nets(&package("top", vec![top.clone(), spice("ext")])),
         Err(Error::Spice(
             "X2, a module of SPICE text (ext), whose devices the check can't see".to_owned()
         ))
@@ -263,10 +247,7 @@ fn errors_in_the_walks_order() {
         netlist.instances[1].connections.clear();
     }
     assert_eq!(
-        nets(
-            &package("top", vec![unstated, spice("ext")]),
-            &signoff_items::Ascii
-        ),
+        nets(&package("top", vec![unstated, spice("ext")])),
         Err(Error::Missing("gone".to_owned()))
     );
 }
@@ -301,7 +282,7 @@ fn each_gate_is_compared_once() {
         (0..n).map(|i| stated(&format!("n{i}"))).collect(),
     );
     COUNT.with(|c| c.set(0));
-    let found = nets(&package("top", vec![inner, top]), &signoff_items::Ascii).unwrap();
+    let found = nets(&package("top", vec![inner, top])).unwrap();
     assert_eq!(found.len(), n);
     assert!(found.iter().all(|net| net.devices.len() == 2));
     let read = COUNT.with(std::cell::Cell::get);
@@ -317,14 +298,11 @@ fn each_gate_is_compared_once() {
 #[test]
 fn cycles_as_the_pythons_recursion_raised_them() {
     let selfish = netlist("top", vec![], vec![placed("X1", "top", &[])], vec![]);
-    assert_eq!(
-        nets(&package("top", vec![selfish]), &signoff_items::Ascii),
-        Err(Error::Recursion)
-    );
+    assert_eq!(nets(&package("top", vec![selfish])), Err(Error::Recursion));
     let child = netlist("child", vec![], vec![placed("X2", "top", &[])], vec![]);
     let top = netlist("top", vec![], vec![placed("X1", "child", &[])], vec![]);
     assert_eq!(
-        nets(&package("top", vec![top, child]), &signoff_items::Ascii),
+        nets(&package("top", vec![top, child])),
         Err(Error::Recursion)
     );
     // A net that reaches itself: the stated net clk on X1's port p, which
@@ -342,7 +320,7 @@ fn cycles_as_the_pythons_recursion_raised_them() {
         vec![stated("clk")],
     );
     assert_eq!(
-        nets(&package("top", vec![top, looping]), &signoff_items::Ascii),
+        nets(&package("top", vec![top, looping])),
         Err(Error::Recursion)
     );
     // An earlier sibling's error first, as the Python's walk met it.
@@ -353,7 +331,7 @@ fn cycles_as_the_pythons_recursion_raised_them() {
         vec![],
     );
     assert_eq!(
-        nets(&package("top", vec![top]), &signoff_items::Ascii),
+        nets(&package("top", vec![top])),
         Err(Error::Missing("gone".to_owned()))
     );
 }
@@ -376,91 +354,37 @@ fn no_stated_net_reads_no_gate() {
         vec![],
     );
     COUNT.with(|c| c.set(0));
-    assert_eq!(
-        nets(&package("top", vec![top, inner]), &signoff_items::Ascii),
-        Ok(vec![])
-    );
+    assert_eq!(nets(&package("top", vec![top, inner])), Ok(vec![]));
     assert_eq!(COUNT.with(std::cell::Cell::get), 0);
 }
 
-/// Python's limit of an int's digits, 4300, and Arabic-Indic digits,
-/// U+0660 to U+0669, as Python's `\d` reads them.
-struct Pythons;
-
-impl signoff_items::Digits for Pythons {
-    fn decimal(&self, c: char) -> Option<u8> {
-        ('\u{660}'..='\u{669}')
-            .contains(&c)
-            .then(|| (c as u32 - 0x660) as u8)
-    }
-
-    fn digit(&self, _: char) -> bool {
-        false
-    }
-
-    fn max_digits(&self) -> usize {
-        4300
-    }
-}
-
-/// A name with a run of digits longer than Python reads as an int, ASCII's
-/// or Arabic-Indic: the digits, where the Python's order of names raised a
-/// `ValueError`; none without a limit.
+/// Long digit runs and non-ASCII digits/superscripts order in ASCII natural
+/// order without failing.
 #[test]
-fn a_run_of_digits_past_pythons_limit() {
-    for digit in ["1", "\u{661}"] {
-        let long = format!("M{}", digit.repeat(4301));
-        let top = netlist(
-            "top",
-            vec![mosfet(&long, "clk")],
-            vec![],
-            vec![stated("clk")],
-        );
-        let circuit = package("top", vec![top]);
-        assert_eq!(
-            nets(&circuit, &Pythons),
-            Err(Error::NotAnInt(digit.repeat(4301)))
-        );
-    }
+fn long_digits_and_non_ascii_names_succeed() {
     let long = format!("M{}", "1".repeat(4301));
     let top = netlist(
         "top",
-        vec![mosfet(&long, "clk")],
+        vec![
+            mosfet(&long, "clk"),
+            mosfet("M1\u{b2}", "clk"),
+            mosfet("M\u{b2}", "clk"),
+            mosfet("M\u{663}", "clk"),
+            mosfet("M9", "clk"),
+        ],
         vec![],
         vec![stated("clk")],
     );
+    let found = nets(&package("top", vec![top])).unwrap();
     assert_eq!(
-        nets(&package("top", vec![top]), &signoff_items::Ascii).map(|n| n.len()),
-        Ok(1)
-    );
-}
-
-/// By the program's own digits, Unicode's: superscript two after a number,
-/// a part of its own, which Python's `str.isdigit` read as a digit and its
-/// `int` refused, the check's error; and a name where it is no part of its
-/// own, `M²`, read as text, the net's device by its name.
-#[test]
-fn a_part_of_digits_that_arent_decimal() {
-    let of = |name: &str| {
-        let top = netlist(
-            "top",
-            vec![mosfet(name, "clk")],
-            vec![],
-            vec![stated("clk")],
-        );
-        package("top", vec![top])
-    };
-    assert_eq!(
-        nets(&of("M1\u{b2}"), &signoff_items::Unicode),
-        Err(Error::NotAnInt("\u{b2}".to_owned()))
-    );
-    assert_eq!(
-        nets(&of("M\u{b2}"), &signoff_items::Unicode),
-        Ok(vec![Net {
-            item: "clk".to_owned(),
-            net: "clk".to_owned(),
-            devices: vec!["M\u{b2}".to_owned()],
-        }])
+        found[0].devices,
+        vec![
+            "M1\u{b2}".to_owned(),
+            "M9".to_owned(),
+            long,
+            "M\u{b2}".to_owned(),
+            "M\u{663}".to_owned(),
+        ]
     );
 }
 
@@ -512,7 +436,7 @@ fn a_deep_hierarchy_on_a_small_stack() {
     }
     let fanout = std::thread::Builder::new()
         .stack_size(128 * 1024)
-        .spawn(move || nets(&circuit, &signoff_items::Ascii).map(|found| found[0].devices.len()))
+        .spawn(move || nets(&circuit).map(|found| found[0].devices.len()))
         .unwrap()
         .join()
         .unwrap();
@@ -527,10 +451,6 @@ fn an_unused_spice_module_is_no_error() {
         vec![],
         vec![stated("clk")],
     );
-    let found = nets(
-        &package("top", vec![top, spice("elsewhere")]),
-        &signoff_items::Ascii,
-    )
-    .unwrap();
+    let found = nets(&package("top", vec![top, spice("elsewhere")])).unwrap();
     assert_eq!(found[0].devices, ["M1"]);
 }

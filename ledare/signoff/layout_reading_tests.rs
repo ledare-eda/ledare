@@ -6,9 +6,6 @@ use symmetry_report_rust_proto::ledare::{MirrorComparison, SymmetryMismatch};
 
 use super::*;
 
-/// Python's limit of an int's digits by default.
-const MOST: usize = matching_rules::DEFAULT_MAX_DIGITS;
-
 fn words(all: &[Bytes]) -> Vec<String> {
     all.iter()
         .map(|w| String::from_utf8(w.clone()).unwrap())
@@ -66,34 +63,18 @@ fn pairs(all: &[(&str, &str)]) -> Vec<(Bytes, Bytes)> {
 
 #[test]
 fn a_group_s_name_keeps_its_path() {
-    assert_eq!(group_name(b"X1:M2/M1", MOST), Ok(b"X1:M1/M2".to_vec()));
-    assert_eq!(group_name(b"M10/M9", MOST), Ok(b"M9/M10".to_vec()));
+    assert_eq!(group_name(b"X1:M2/M1"), b"X1:M1/M2".to_vec());
+    assert_eq!(group_name(b"M10/M9"), b"M9/M10".to_vec());
     // A colon before no path stays, as `rpartition` keeps it.
-    assert_eq!(group_name(b":M2/M1", MOST), Ok(b":M1/M2".to_vec()));
+    assert_eq!(group_name(b":M2/M1"), b":M1/M2".to_vec());
     assert_eq!(
-        group_name("M1/\u{b2}".as_bytes(), MOST),
-        Err("invalid literal for int() with base 10: '\u{b2}'"
-            .as_bytes()
-            .to_vec())
+        group_name("M1/\u{b2}".as_bytes()),
+        "M1/\u{b2}".as_bytes().to_vec()
     );
-}
-
-/// A member's number is read within Python's limit as it is set: of 641
-/// digits, refused at 640; of 4,301, read with no limit, 0.
-#[test]
-fn a_group_s_name_within_python_s_limit() {
-    let long = |n: usize| format!("M{}/M2", "1".repeat(n)).into_bytes();
-    assert!(group_name(&long(640), 640).is_ok());
+    let long = format!("M{}/M2", "1".repeat(4301)).into_bytes();
     assert_eq!(
-        group_name(&long(641), 640).unwrap_err(),
-        b"Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; \
-          use sys.set_int_max_str_digits() to increase the limit"
-            .to_vec()
-    );
-    assert!(group_name(&long(4301), MOST).is_err());
-    assert_eq!(
-        group_name(&long(4301), 0),
-        Ok(format!("M2/M{}", "1".repeat(4301)).into_bytes())
+        group_name(&long),
+        format!("M2/M{}", "1".repeat(4301)).into_bytes()
     );
 }
 
@@ -105,7 +86,6 @@ fn a_listing_by_parasitic_rule_and_drops() {
             ("M2/M1: same coupling", "b"),
         ]),
         &pairs(&[("M2/M1", "c")]),
-        MOST,
     )
     .unwrap();
     assert_eq!(
@@ -121,7 +101,7 @@ fn a_listing_by_parasitic_rule_and_drops() {
     );
     assert_eq!(found.drops, pairs(&[("M1/M2", "c")]));
     assert_eq!(
-        listing_of(&[], &pairs(&[("M2/M1", "c"), ("M1/M2", "d")]), MOST),
+        listing_of(&[], &pairs(&[("M2/M1", "c"), ("M1/M2", "d")])),
         Err(b"drops lists M1/M2 twice".to_vec())
     );
 }
@@ -164,8 +144,8 @@ fn the_rules_their_marks_and_their_refusals() {
     let listed = |rule: &str| vec![((b"M2/M1".to_vec(), rule.as_bytes().to_vec()), b"w".to_vec())];
     let mut marks = Vec::new();
     assert_eq!(
-        rule_problems(&report(), &listed(COUPLING), MOST, &mut marks),
-        Ok(Vec::new())
+        rule_problems(&report(), &listed(COUPLING), &mut marks),
+        Vec::<Bytes>::new()
     );
     assert_eq!(
         marks,
@@ -175,9 +155,7 @@ fn the_rules_their_marks_and_their_refusals() {
             why: b"w".to_vec()
         }]
     );
-    let refused = |rule: &str| {
-        words(&rule_problems(&report(), &listed(rule), MOST, &mut Vec::new()).unwrap())
-    };
+    let refused = |rule: &str| words(&rule_problems(&report(), &listed(rule), &mut Vec::new()));
     assert_eq!(
         refused("dummies")[0],
         "known_violations lists M1/M2: dummies for symmetry, but dummies is a geometric rule, \
@@ -195,7 +173,7 @@ fn the_rules_their_marks_and_their_refusals() {
     );
     // Unlisted, the coupling falls short.
     assert_eq!(
-        words(&rule_problems(&report(), &[], MOST, &mut Vec::new()).unwrap()),
+        words(&rule_problems(&report(), &[], &mut Vec::new())),
         [
             "M1/M2: same coupling falls short, which known_violations doesn't list for symmetry on \
           sky130A"
@@ -206,7 +184,7 @@ fn the_rules_their_marks_and_their_refusals() {
 #[test]
 fn the_drops_opt_out_and_its_marks() {
     let mut marks = Vec::new();
-    let found = drops_problems(&report(), &[], b"logic", MOST, &mut marks).unwrap();
+    let found = drops_problems(&report(), &[], b"logic", &mut marks);
     assert_eq!(
         words(&found),
         [
@@ -222,10 +200,8 @@ fn the_drops_opt_out_and_its_marks() {
         &stateless,
         &pairs(&[("M2/M1", "w")]),
         b"no DC state",
-        MOST,
         &mut marks,
-    )
-    .unwrap();
+    );
     assert_eq!(marks, [Mark::DropsUnchecked(b"no DC state".to_vec())]);
     assert_eq!(
         words(&found),

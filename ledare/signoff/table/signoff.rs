@@ -127,15 +127,14 @@ fn single_cut_reason(found: &StatedSingleCuts, entries: &Dict<Entry>, diagram: b
 /// via that drew them where the statement names the vias: a sentence a
 /// reason (`_stated`). The reason is the statement's, or, of a block on a
 /// stick diagram or one that places such a block, its exceptions file's
-/// entry's for the item (`Listed::diagram`). Refused where an item's place
-/// in the natural order is (`natural`), every key read first.
-pub fn stated(report: &SignoffReport, listed: &Listed) -> Result<Vec<Sentence>, String> {
+/// entry's for the item (`Listed::diagram`).
+pub fn stated(report: &SignoffReport, listed: &Listed) -> Vec<Sentence> {
     let entries = listed.entries(SINGLE_CUTS);
-    let mut keyed = report
+    let mut keyed: Vec<_> = report
         .stated
         .iter()
-        .map(|found| Ok((natural(&found.item)?, found)))
-        .collect::<Result<Vec<_>, String>>()?;
+        .map(|found| (natural(&found.item), found))
+        .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     let mut by_why: Vec<(String, Vec<AcceptedItem>)> = Vec::new();
     for (_, found) in keyed {
@@ -154,7 +153,7 @@ pub fn stated(report: &SignoffReport, listed: &Listed) -> Result<Vec<Sentence>, 
             None => by_why.push((why, vec![item])),
         }
     }
-    Ok(by_why
+    by_why
         .into_iter()
         .map(|(why, items)| {
             let acceptance = Acceptance {
@@ -165,7 +164,7 @@ pub fn stated(report: &SignoffReport, listed: &Listed) -> Result<Vec<Sentence>, 
             };
             sentence(stated_words(&acceptance), acceptance)
         })
-        .collect())
+        .collect()
 }
 
 /// The words of a matched cuts' statement, `acceptance`, of one item:
@@ -412,7 +411,7 @@ fn worst_part(found: &[Held<'_>]) -> Result<(Option<Sentence>, bool), String> {
         at = Some(Worst {
             top,
             value,
-            items: natural_set(items)?,
+            items: natural_set(items),
             within: Vec::new(),
         });
     }
@@ -599,7 +598,7 @@ pub fn signoff_line(
         return Ok(made(line, none));
     }
     let stated = match hazard {
-        SINGLE_CUTS => stated(report, listed)?,
+        SINGLE_CUTS => stated(report, listed),
         "matched_cuts" => stated_enclosures(report),
         _ => Vec::new(),
     };

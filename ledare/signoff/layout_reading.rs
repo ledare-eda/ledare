@@ -10,11 +10,9 @@
 //! it (16i-15h).
 //!
 //! What the verdict marks comes back as marks (`Mark`), in the order that
-//! reading.py made them, for the caller to make on its own message; a
-//! ValueError's words of a group's name whose key Python's `int` refuses,
-//! after the marks before it. Every str that a caller gives is its code
-//! points, as listing.rs takes it, and so are the words that hold one, as
-//! reading.py's were.
+//! reading.py made them, for the caller to make on its own message. Every
+//! str that a caller gives is its code points, as listing.rs takes it, and
+//! so are the words that hold one, as reading.py's were.
 
 use std::collections::{HashMap, HashSet};
 
@@ -53,19 +51,14 @@ fn by_code_points<T>(items: &mut [T], key: impl Fn(&T) -> &[u8]) {
 }
 
 /// The name of the group that `name` names, its members joined by "/" in
-/// any order, after the path of its instance and ":" (`group_name`): a
-/// ValueError's words of a member whose key Python's `int` refuses, of
-/// its limit `max_digits` (`matching_rules::natural`).
-pub fn group_name(name: &[u8], max_digits: usize) -> Result<Bytes, Bytes> {
+/// any order, after the path of its instance and ":" (`group_name`).
+pub fn group_name(name: &[u8]) -> Bytes {
     let (path, members): (&[u8], &[u8]) = match name.iter().rposition(|&b| b == b':') {
         Some(at) => (&name[..=at], &name[at + 1..]),
         None => (b"", name),
     };
     let members: Vec<&[u8]> = members.split(|&b| b == b'/').collect();
-    Ok(cat(&[
-        path,
-        &matching_rules::group_name(b"", &members, max_digits)?,
-    ]))
+    cat(&[path, &matching_rules::group_name(b"", &members)])
 }
 
 /// What a target lists for the symmetry test (`SymmetryListing`), each
@@ -81,34 +74,24 @@ pub struct Listing {
 
 /// The group, its members in order, and the rule that `item` names; None
 /// of an item that names a parasitic (`_group_and_rule`).
-fn group_and_rule(item: &[u8], max_digits: usize) -> Result<Option<(Bytes, Bytes)>, Bytes> {
-    let Some(at) = rfind(item, b": ") else {
-        return Ok(None);
-    };
+fn group_and_rule(item: &[u8]) -> Option<(Bytes, Bytes)> {
+    let at = rfind(item, b": ")?;
     let group = &item[..at];
     if group.is_empty() || group.contains(&b' ') {
-        return Ok(None);
+        return None;
     }
-    Ok(Some((
-        group_name(group, max_digits)?,
-        item[at + 2..].to_vec(),
-    )))
+    Some((group_name(group), item[at + 2..].to_vec()))
 }
 
 /// A `SymmetryListing` of the `symmetry` and `drops` entries
 /// (`symmetry_listing_of`), each `(item, why)`: a ValueError's words of a
-/// group's rule or drops listed twice, or of a name that `int` refuses, of
-/// its limit `max_digits`.
-pub fn listing_of(
-    symmetry: &[(Bytes, Bytes)],
-    drops: &[(Bytes, Bytes)],
-    max_digits: usize,
-) -> Result<Listing, Bytes> {
+/// group's rule or drops listed twice.
+pub fn listing_of(symmetry: &[(Bytes, Bytes)], drops: &[(Bytes, Bytes)]) -> Result<Listing, Bytes> {
     let mut found = Listing::default();
     let mut rule_at: HashSet<(Bytes, Bytes)> = HashSet::new();
     // The entries are a mapping's, each item once.
     for (item, why) in symmetry {
-        match group_and_rule(item, max_digits)? {
+        match group_and_rule(item) {
             None => found.parasitics.push((item.clone(), why.clone())),
             Some(named) => {
                 if !rule_at.insert(named.clone()) {
@@ -127,7 +110,7 @@ pub fn listing_of(
     }
     let mut drops_at: HashSet<Bytes> = HashSet::new();
     for (item, why) in drops {
-        let group = group_name(item, max_digits)?;
+        let group = group_name(item);
         if !drops_at.insert(group.clone()) {
             return Err(cat(&[
                 DROPS_CHECK.as_bytes(),
@@ -276,18 +259,16 @@ fn groups_by_name(report: &Report) -> HashMap<&[u8], usize> {
 
 /// What fails the comparison of `report`'s matched groups by their
 /// parasitic rules but the drops, by the shortfalls that `listed` accepts
-/// (`rule_problems`), each listed rule marked; a ValueError's words of a
-/// listed group's name that `int` refuses, of its limit `max_digits`.
+/// (`rule_problems`), each listed rule marked.
 pub fn rule_problems(
     report: &Report,
     listed: &[((Bytes, Bytes), Bytes)],
-    max_digits: usize,
     marks: &mut Vec<Mark>,
-) -> Result<Vec<Bytes>, Bytes> {
+) -> Vec<Bytes> {
     let mut normal: Vec<((Bytes, Bytes), Bytes)> = Vec::new();
     let mut normal_at: HashMap<(Bytes, Bytes), usize> = HashMap::new();
     for ((group, rule), why) in listed {
-        let key = (group_name(group, max_digits)?, rule.clone());
+        let key = (group_name(group), rule.clone());
         match normal_at.get(&key) {
             Some(&k) => normal[k].1 = why.clone(),
             None => {
@@ -406,7 +387,7 @@ pub fn rule_problems(
             }
         }
     }
-    Ok(problems)
+    problems
 }
 
 /// `group`'s drops, by their index, if its intents ask for them (`_drops`).
@@ -472,19 +453,17 @@ pub fn drops_opt_out_problem(report: &Report, no_drops: &[u8]) -> Option<Bytes> 
 }
 
 /// What fails the drops of `report`'s matched groups (`drops_problems`),
-/// each mark of the report an event; a ValueError's words of a listed
-/// group's name that `int` refuses, of its limit `max_digits`.
+/// each mark of the report an event.
 pub fn drops_problems(
     report: &Report,
     listed: &[(Bytes, Bytes)],
     no_drops: &[u8],
-    max_digits: usize,
     marks: &mut Vec<Mark>,
-) -> Result<Vec<Bytes>, Bytes> {
+) -> Vec<Bytes> {
     let mut normal: Vec<(Bytes, Bytes)> = Vec::new();
     let mut normal_at: HashMap<Bytes, usize> = HashMap::new();
     for (group, why) in listed {
-        let name = group_name(group, max_digits)?;
+        let name = group_name(group);
         match normal_at.get(&name) {
             Some(&k) => normal[k].1 = why.clone(),
             None => {
@@ -496,17 +475,17 @@ pub fn drops_problems(
     let problem = drops_opt_out_problem(report, no_drops);
     if let Some(problem) = problem {
         if report.typical_state.is_empty() {
-            return Ok(vec![problem]);
+            return vec![problem];
         }
         let mut found = vec![problem];
         found.extend(listed_drops_problems(report, &normal, &normal_at, marks));
-        return Ok(found);
+        return found;
     }
     if !no_drops.is_empty() {
         marks.push(Mark::DropsUnchecked(no_drops.to_vec()));
         let mut groups: Vec<&Bytes> = normal.iter().map(|(g, _)| g).collect();
         by_code_points(&mut groups, |g| g);
-        return Ok(groups
+        return groups
             .into_iter()
             .map(|group| {
                 cat(&[
@@ -518,9 +497,9 @@ pub fn drops_problems(
                     .as_bytes(),
                 ])
             })
-            .collect());
+            .collect();
     }
-    Ok(listed_drops_problems(report, &normal, &normal_at, marks))
+    listed_drops_problems(report, &normal, &normal_at, marks)
 }
 
 /// What fails the measured drops of `report`'s groups by what `listed`

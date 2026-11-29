@@ -41,8 +41,8 @@
 //! `high_voltage_wells` and `diode_bias` (16i-11c), so that no block's layout check
 //! test runs reading.py, which 16i-15 deletes once the sweep's count of the
 //! symmetry report and known_failure_test's reports_test.py move off it
-//! (16i-15b and 16i-15d). The symmetry and matching checks read their groups'
-//! names with `signoff_items::DEFAULT_MAX_DIGITS` without consulting
+//! (16i-15b and 16i-15d). The symmetry and matching checks order their
+//! groups' names by ASCII digits without a digit-count limit or consulting
 //! `PYTHONINTMAXSTRDIGITS`. Each prints what its report says, writes it as
 //! textproto to Bazel's undeclared outputs, with netgen's LVS report, and
 //! exits 1 if the layout doesn't pass. What the Python raised, it raises in

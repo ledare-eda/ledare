@@ -789,7 +789,6 @@ rust_library(
     crate_name = "signoff_items",
     crate_root = "items.rs",
     visibility = ["//ledare/signoff:__subpackages__"],
-    deps = ["//ledare:python_digits_rust"],
 )
 
 rust_test(
@@ -1101,7 +1100,6 @@ rust_library(
     crate_root = "pool_program.rs",
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
-        ":items_rust",
         ":readings_rust",
         ":readings_rust_proto",
         "//ledare:os_error_rust",

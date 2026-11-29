@@ -1,6 +1,5 @@
 use super::python_numbers::{Num, builtin_sum, in_words, three_digits};
 use super::*;
-use signoff_items::Ascii;
 
 fn finger(device: &str, channel: Rect, diffusion: Rect, source: Option<Side>) -> Finger {
     Finger {
@@ -59,7 +58,6 @@ fn measured_rules(measured: &Measured, names: &[&str], rules: &[&str]) -> Measur
         &rules,
         &HashSet::new(),
         None,
-        &Ascii,
     )
 }
 
@@ -211,7 +209,6 @@ fn the_non_minimum_size_reads_the_class_s_least() {
             &rules,
             &HashSet::new(),
             Some(sizes),
-            &Ascii,
         )
     };
     let found = held(&sizes((300, 40)));
@@ -235,7 +232,6 @@ fn the_non_minimum_size_reads_the_class_s_least() {
         &rules,
         &HashSet::new(),
         None,
-        &Ascii,
     );
     assert_eq!(found.failed.map(|f| f.error), Some(Raised::Assertion));
     let other = Sizes {
@@ -373,7 +369,6 @@ fn the_same_metal_of_no_layer_raises_as_the_python() {
         &[SAME_METAL.to_string()],
         &HashSet::new(),
         None,
-        &Ascii,
     );
     assert_eq!(
         found.failed.map(|f| f.error),

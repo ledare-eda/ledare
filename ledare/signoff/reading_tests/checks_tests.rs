@@ -665,7 +665,7 @@ fn the_symmetry_test_reads_its_listing_files() {
             .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
             .collect()
     };
-    let found = layout_reading::listing_of(&pairs("symmetry"), &pairs("drops"), 4300).unwrap();
+    let found = layout_reading::listing_of(&pairs("symmetry"), &pairs("drops")).unwrap();
     let bytes = |text: &str| text.as_bytes().to_vec();
     assert_eq!(
         found.parasitics,
@@ -875,14 +875,14 @@ fn the_symmetry_test_judges_the_drops_opt_out() {
     }
 }
 
-/// `symmetry` and `matching` ignore `PYTHONINTMAXSTRDIGITS` and always use
-/// `signoff_items::DEFAULT_MAX_DIGITS`.
+/// `symmetry` and `matching` ignore `PYTHONINTMAXSTRDIGITS` and have no
+/// 4300-digit cap on group names.
 #[test]
-fn the_tests_ignore_pythonintmaxstrdigits_and_use_default_limit() {
+fn the_tests_ignore_pythonintmaxstrdigits_and_have_no_digit_cap() {
     use buffa::Message;
     let at = directory("digits");
     let medium = format!("M{}/M2", "1".repeat(641));
-    let over = format!("M{}/M2", "1".repeat(signoff_items::DEFAULT_MAX_DIGITS + 1));
+    let over = format!("M{}/M2", "1".repeat(4301));
     let symmetry_path = at.join("symmetry_report.binpb");
     std::fs::write(&symmetry_path, symmetry_report().encode_to_vec()).unwrap();
     let matching_path = at.join("matching_report.binpb");
@@ -930,15 +930,15 @@ fn the_tests_ignore_pythonintmaxstrdigits_and_use_default_limit() {
         unsafe { std::env::remove_var("PYTHONINTMAXSTRDIGITS") };
         found
     };
-    for limit in [Some("640"), Some("1"), None] {
-        let (symmetry_read, matching_read) = run(&medium, limit);
-        assert!(
-            symmetry_read.is_ok() && matching_read.is_ok(),
-            "limit={limit:?}: {symmetry_read:?} {matching_read:?}"
-        );
+    for group in [&medium, &over] {
+        for limit in [Some("640"), Some("1"), Some("0"), None] {
+            let (symmetry_read, matching_read) = run(group, limit);
+            assert!(
+                symmetry_read.is_ok() && matching_read.is_ok(),
+                "limit={limit:?}: {symmetry_read:?} {matching_read:?}"
+            );
+        }
     }
-    let refused = Err("ValueError".to_string());
-    assert_eq!(run(&over, Some("0")), (refused.clone(), refused));
 }
 
 /// A rule whose estimate the target declines dropped from the report that

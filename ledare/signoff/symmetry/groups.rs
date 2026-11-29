@@ -203,60 +203,22 @@ pub fn groups(package: &Package) -> Result<Vec<&MatchGroup>, Raised> {
         .collect())
 }
 
-/// `name`'s key, by its letters and numbers, as mirror_rules.py's
-/// `_natural` keys it, `[(int(part), "") if part.isdigit() else (-1, part)
-/// for part in re.split(r"(\d+)", name) if part]`, of Python's digits
-/// (`signoff_items::natural`, `Unicode`): the part that its `int(part)`
-/// refuses a ValueError, in Python's words (`not_an_int`), the first in
-/// the name's order.
-fn natural(name: &str) -> Result<Vec<signoff_items::NamePart>, Raised> {
-    signoff_items::natural(name, &signoff_items::Unicode)
-        .map_err(|signoff_items::NotAnInt(part)| Raised::new("ValueError", not_an_int(&part)))
-}
-
-/// The words of Python's `int` of `part`, which it refuses
-/// (`signoff_items::NotAnInt`): a run of decimal digits longer than its
-/// default limit (`DEFAULT_MAX_DIGITS`), leading zeros counted, or a run of
-/// other characters that `str.isdigit` reads as digits, "²", which `re`'s
-/// `\d` doesn't split as decimal ones.
-fn not_an_int(part: &str) -> String {
-    use signoff_items::Digits;
-    let decimal = part.chars().all(|c| {
-        c.is_ascii_digit() || (!c.is_ascii() && signoff_items::Unicode.decimal(c).is_some())
-    });
-    if decimal {
-        format!(
-            "Exceeds the limit ({} digits) for integer string conversion: value has {} \
-             digits; use sys.set_int_max_str_digits() to increase the limit",
-            signoff_items::DEFAULT_MAX_DIGITS,
-            part.chars().count()
-        )
-    } else {
-        // CPython renders the part's `repr` at most 200 characters long
-        // (`%.200R`), its closing quote dropped past them.
-        let shown: String = python_format::repr(part).chars().take(200).collect();
-        format!("invalid literal for int() with base 10: {shown}")
-    }
-}
-
 /// A matched group's name: its members joined by "/", in the order of their
 /// names' letters and numbers, M9 before M10 (`group_name`).
-pub fn group_name(members: &[String]) -> Result<String, Raised> {
-    Ok(in_order(members)?.join("/"))
+pub fn group_name(members: &[String]) -> String {
+    in_order(members).join("/")
 }
 
 /// A matched group's members in the order of their names' letters and
-/// numbers, as its name joins them (`group_name`). Each key is made first,
-/// in the members' order, as `sorted` makes them, so that the first refused
-/// is the one raised.
-pub fn in_order(members: &[String]) -> Result<Vec<String>, Raised> {
-    let mut keyed = members
+/// numbers, as its name joins them (`group_name`).
+pub fn in_order(members: &[String]) -> Vec<String> {
+    let mut keyed: Vec<(Vec<signoff_items::NamePart>, &str)> = members
         .iter()
-        .map(|m| Ok((natural(m)?, m.as_str())))
-        .collect::<Result<Vec<_>, Raised>>()?;
+        .map(|m| (signoff_items::natural(m), m.as_str()))
+        .collect();
     // Stable, by the key alone, as `sorted` keeps equal keys' order.
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(keyed.into_iter().map(|(_, m)| m.to_string()).collect())
+    keyed.into_iter().map(|(_, m)| m.to_string()).collect()
 }
 
 /// The geometric properties and their display names, in `GEOMETRY`'s
@@ -1183,7 +1145,7 @@ pub fn compare_groups(
     };
     let mut results = Vec::new();
     for group in found {
-        let ordered = in_order(&group.members)?;
+        let ordered = in_order(&group.members);
         let label = ordered.join("/");
         let geometry: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
         let level = geometric_grade(&geometry);

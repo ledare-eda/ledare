@@ -19,7 +19,7 @@ use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry, Taken};
 use matching_reading::{CHECK, apply_known, apply_taking, as_taken, mark_known, rules_of};
 use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport};
-use matching_rules::{DEFAULT_MAX_DIGITS, normal_name, three_digits};
+use matching_rules::{normal_name, three_digits};
 use python_format::format_g;
 use signoff_rust_proto::ledare::{Omission, Signoff, matched_sizes};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -258,10 +258,10 @@ fn left_sentence(omitted: &Omitted) -> Sentence {
 /// A listed item, "M2/M1: dummies", as the report names its group's rule,
 /// "M1/M2: dummies": its group's name normalized as the test reads it
 /// (`matching_rules::normal_name`); None of one that isn't a group and a
-/// rule, or whose name `int` refuses a number of.
+/// rule.
 pub(crate) fn normal_item(item: &[u8]) -> Option<Vec<u8>> {
     let at = item.windows(2).rposition(|w| w == b": ")?;
-    let mut group = normal_name(&item[..at], DEFAULT_MAX_DIGITS).ok()?;
+    let mut group = normal_name(&item[..at]);
     group.extend_from_slice(&item[at..]);
     Some(group)
 }
@@ -489,8 +489,8 @@ pub fn matching_line(
             .iter()
             .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
             .collect();
-        let rules = rules_of(&listed_rules, DEFAULT_MAX_DIGITS).map_err(|words| text(&words))?;
-        let known = mark_known(&report, &rules, DEFAULT_MAX_DIGITS);
+        let rules = rules_of(&listed_rules).map_err(|words| text(&words))?;
+        let known = mark_known(&report, &rules);
         apply_known(&mut report, &known).map_err(|raised| text(&raised.words))?;
         // Each entry's name and bound, by its item as the report names it,
         // which `rules_of` has read every one of.

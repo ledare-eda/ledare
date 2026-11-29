@@ -40,7 +40,6 @@ use layout_reading::{
 use listing::Bytes;
 use pool_reading::first_upper;
 use python_format::format_general;
-use signoff_items::DEFAULT_MAX_DIGITS;
 use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Group, Item, LeftOut, Line, Place, Rating, Resting, left_out::Whose,
     resting, sentence::Of as Says,
@@ -130,18 +129,13 @@ fn units_rest(report: &SymmetryReport, drops: bool) -> (String, Vec<Resting>) {
 /// A group of `name` and rule `rule` that `item` of the `symmetry` listing
 /// names, its members in order, as the symmetry test's listing reads it
 /// (`_group_and_rule`); None of a parasitic's item.
-fn group_and_rule(item: &[u8]) -> Result<Option<(Bytes, Bytes)>, String> {
-    let Some(at) = item.windows(2).rposition(|w| w == b": ") else {
-        return Ok(None);
-    };
+fn group_and_rule(item: &[u8]) -> Option<(Bytes, Bytes)> {
+    let at = item.windows(2).rposition(|w| w == b": ")?;
     let group = &item[..at];
     if group.is_empty() || group.contains(&b' ') {
-        return Ok(None);
+        return None;
     }
-    Ok(Some((
-        group_name(group, DEFAULT_MAX_DIGITS).map_err(|why| text(&why))?,
-        item[at + 2..].to_vec(),
-    )))
+    Some((group_name(group), item[at + 2..].to_vec()))
 }
 
 /// Each entry that accepts an item of the report, its name as the block
@@ -154,27 +148,27 @@ struct Bounds {
 }
 
 impl Bounds {
-    fn symmetry(listed: &Listed) -> Result<Bounds, String> {
+    fn symmetry(listed: &Listed) -> Bounds {
         let mut found = Bounds::default();
         for (item, entry) in &listed.entries(SYMMETRY).items {
-            let name = match group_and_rule(item)? {
+            let name = match group_and_rule(item) {
                 Some((group, rule)) => format!("{}: {}", text(&group), text(&rule)),
                 None => text(item),
             };
             found.named.insert(name, (text(item), entry.at_most));
         }
-        Ok(found)
+        found
     }
 
-    fn drops(listed: &Listed) -> Result<Bounds, String> {
+    fn drops(listed: &Listed) -> Bounds {
         let mut found = Bounds::default();
         for (item, entry) in &listed.entries(DROPS_CHECK).items {
-            let group = group_name(item, DEFAULT_MAX_DIGITS).map_err(|why| text(&why))?;
+            let group = group_name(item);
             found
                 .named
                 .insert(text(&group), (text(item), entry.at_most));
         }
-        Ok(found)
+        found
     }
 
     /// What accepts the item of `name` that the test marks: the entry, by
@@ -522,35 +516,24 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
             .map(|(item, entry)| (item.clone(), entry.why.as_bytes().to_vec()))
             .collect()
     };
-    let known = listing_of(&pairs(SYMMETRY), &pairs(DROPS_CHECK), DEFAULT_MAX_DIGITS)
-        .map_err(|why| text(&why))?;
+    let known = listing_of(&pairs(SYMMETRY), &pairs(DROPS_CHECK)).map_err(|why| text(&why))?;
     let no_drops = listed.why_unchecked(DROPS_CHECK);
     let mut marks = Vec::new();
     let mut problems = parasitic_problems(report, &known.parasitics, &mut marks);
-    problems.extend(
-        rule_problems(report, &known.rules, DEFAULT_MAX_DIGITS, &mut marks)
-            .map_err(|why| text(&why))?,
-    );
-    let drops_problems = drops_problems(
-        report,
-        &known.drops,
-        no_drops.as_bytes(),
-        DEFAULT_MAX_DIGITS,
-        &mut marks,
-    )
-    .map_err(|why| text(&why))?;
+    problems.extend(rule_problems(report, &known.rules, &mut marks));
+    let drops_problems = drops_problems(report, &known.drops, no_drops.as_bytes(), &mut marks);
     let problems: Vec<String> = problems.iter().map(|p| text(p)).collect();
     let drops_problems: Vec<String> = drops_problems.iter().map(|p| text(p)).collect();
 
     let mut symmetry = symmetry_line(report, listed, &problems)?;
-    let mirrors = mirror_items(report, &marks, &Bounds::symmetry(listed)?);
-    let (rules, groups) = group_items(report, false, &marks, &Bounds::symmetry(listed)?);
+    let mirrors = mirror_items(report, &marks, &Bounds::symmetry(listed));
+    let (rules, groups) = group_items(report, false, &marks, &Bounds::symmetry(listed));
     symmetry.items = mirrors.into_iter().chain(rules).collect();
     symmetry.checked_by.get_or_insert_default().groups = groups;
     (symmetry.resting, symmetry.rests_on) = units_rest(report, false);
 
     let mut drops = drops_line(report, listed, &drops_problems, no_drops)?;
-    let (items, groups) = group_items(report, true, &marks, &Bounds::drops(listed)?);
+    let (items, groups) = group_items(report, true, &marks, &Bounds::drops(listed));
     drops.items = items;
     let by = drops.checked_by.get_or_insert_default();
     by.groups = groups;
@@ -1094,17 +1077,14 @@ fn mirror_place_problems(item: &Item) -> Option<String> {
 
 /// The name in the report of an item that the block lists: of `symmetry`,
 /// a group's rule with its members in order, or a parasitic's as it is; of
-/// `drops`, the group with its members in order. None where the listing
-/// would refuse it.
-pub(crate) fn report_name(item: &str, drops: bool) -> Option<String> {
+/// `drops`, the group with its members in order.
+pub(crate) fn report_name(item: &str, drops: bool) -> String {
     if drops {
-        return group_name(item.as_bytes(), DEFAULT_MAX_DIGITS)
-            .ok()
-            .map(|g| text(&g));
+        return text(&group_name(item.as_bytes()));
     }
-    match group_and_rule(item.as_bytes()).ok()? {
-        Some((group, rule)) => Some(format!("{}: {}", text(&group), text(&rule))),
-        None => Some(item.to_string()),
+    match group_and_rule(item.as_bytes()) {
+        Some((group, rule)) => format!("{}: {}", text(&group), text(&rule)),
+        None => item.to_string(),
     }
 }
 
@@ -1126,13 +1106,7 @@ fn acceptance_problems(line: &Line, drops: bool, found: &mut Vec<String>) {
             continue;
         }
         for accepted in &acceptance.items {
-            let Some(name) = report_name(&accepted.item, drops) else {
-                found.push(format!(
-                    "its acceptance names `{}`, which no listing reads",
-                    accepted.item
-                ));
-                continue;
-            };
+            let name = report_name(&accepted.item, drops);
             let items: Vec<&Item> = line
                 .items
                 .iter()

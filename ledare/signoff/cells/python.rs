@@ -102,33 +102,10 @@ fn grown_error(rect: &Rect, by: i128) -> (&'static str, String) {
     }
 }
 
-/// The words of Python's `int` of `part`, which it refuses, with the
-/// limit of `most` digits: a part of decimal digits past the limit, or one
-/// of other digits (`signoff_items::NotAnInt`).
-pub fn not_an_int(part: &str, most: usize, digits: &impl signoff_items::Digits) -> String {
-    let decimal = part
-        .chars()
-        .all(|c| c.is_ascii_digit() || (!c.is_ascii() && digits.decimal(c).is_some()));
-    if decimal {
-        format!(
-            "Exceeds the limit ({most} digits) for integer string conversion: value has {} \
-             digits; use sys.set_int_max_str_digits() to increase the limit",
-            part.chars().count()
-        )
-    } else {
-        // CPython renders the part's `repr` at most 200 characters long
-        // (`%.200R`), its closing quote dropped past them.
-        let shown: String = python_format::repr(part).chars().take(200).collect();
-        format!("invalid literal for int() with base 10: {shown}")
-    }
-}
-
 impl Failure {
     /// The failure as the Python raised it: its class and its words, as
-    /// the binding raises them, of names read as Python reads them
-    /// (`signoff_items::Unicode`).
+    /// the binding raises them.
     pub fn python(&self) -> (&'static str, String) {
-        let unicode = signoff_items::Unicode;
         match self {
             Failure::Overflow => ("OverflowError", PAST_64_BITS.to_string()),
             Failure::Unread(words) => ("ValueError", words.clone()),
@@ -149,10 +126,6 @@ impl Failure {
             ),
             Failure::NoModule(name) => key_error(name),
             Failure::ZeroDivision => ("ZeroDivisionError", "float division by zero".to_string()),
-            Failure::NotAnInt(signoff_items::NotAnInt(part)) => (
-                "ValueError",
-                not_an_int(part, signoff_items::DEFAULT_MAX_DIGITS, &unicode),
-            ),
             // A ValueError, as the matched cuts' Python's StripError was one,
             // which step 15j deleted with the Python.
             Failure::Strips(found) => ("ValueError", found.to_string()),

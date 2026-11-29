@@ -37,10 +37,9 @@ use matching_measures::{Devices, Kind, Member, Outcome, Part, Parts, Raised as M
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
 };
-use matching_rules::{DEFAULT_MAX_DIGITS, Part as NamePart, group_name, in_words, natural};
+use matching_rules::{Part as NamePart, group_name, in_words, natural};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 use python_format::repr;
-use signoff_items::Unicode;
 
 /// A placed block's group, measured in its parent and in its cell by
 /// itself, differs only by rounding, the cell being moved and turned,
@@ -115,10 +114,6 @@ fn measuring(error: Measuring) -> Fault {
             raised("KeyError", &format!("({}, {})", repr(kind), repr(&class)))
         }
         Measuring::Assertion => raised("AssertionError", ""),
-        Measuring::NotAnInt(part) => raised(
-            "ValueError",
-            &signoff_cells::python::not_an_int(&part, DEFAULT_MAX_DIGITS, &Unicode),
-        ),
     }
 }
 
@@ -274,21 +269,18 @@ pub fn grade(properties: &[i32]) -> String {
     }
 }
 
-/// `name`'s key by its letters and numbers (matching_rules.py's `natural`),
-/// the ValueError of Python's `int` where it refuses one.
-fn key(name: &str) -> Result<Vec<NamePart>, Fault> {
-    natural(name.as_bytes(), DEFAULT_MAX_DIGITS)
-        .map_err(|words| raised("ValueError", &String::from_utf8_lossy(&words)))
+/// `name`'s key by its letters and numbers (matching_rules.py's `natural`).
+fn key(name: &str) -> Vec<NamePart> {
+    natural(name.as_bytes())
 }
 
 /// `names` sorted by their keys (`key`), stable, every key read first, as
 /// `sorted` reads them.
-fn sorted_by_key<T: Clone>(names: &[T], name: impl Fn(&T) -> &str) -> Result<Vec<T>, Fault> {
-    let mut keyed = (names.iter())
-        .map(|n| Ok((key(name(n))?, n.clone())))
-        .collect::<Result<Vec<_>, Fault>>()?;
+fn sorted_by_key<T: Clone>(names: &[T], name: impl Fn(&T) -> &str) -> Vec<T> {
+    let mut keyed: Vec<(Vec<NamePart>, T)> =
+        (names.iter()).map(|n| (key(name(n)), n.clone())).collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(keyed.into_iter().map(|(_, n)| n).collect())
+    keyed.into_iter().map(|(_, n)| n).collect()
 }
 
 /// `member` of a group of the cell placed at `path` as the sign-off table's
@@ -384,13 +376,12 @@ fn groups_with_modules<'p>(
             }
             let properties: Vec<i32> = group.geometry.iter().map(|g| g.to_i32()).collect();
             let level = grade(&properties);
-            let members = sorted_by_key(&group.members, |m: &String| m.as_str())?;
+            let members = sorted_by_key(&group.members, |m: &String| m.as_str());
             let rules = (properties.iter())
                 .map(|&p| rule_of(p).ok_or_else(|| raised("KeyError", &p.to_string())))
                 .collect::<Result<Vec<_>, Fault>>()?;
             let named: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
-            let name = group_name(path.as_bytes(), &named, DEFAULT_MAX_DIGITS)
-                .map_err(|words| raised("ValueError", &String::from_utf8_lossy(&words)))?;
+            let name = group_name(path.as_bytes(), &named);
             found.push(Group {
                 path: path.clone(),
                 module,
@@ -516,10 +507,10 @@ fn untested(
     drawn: &HashSet<String>,
     foreign: &HashMap<String, String>,
     prints: &[String],
-) -> Result<Vec<String>, Fault> {
+) -> Vec<String> {
     let mut found: Vec<(String, String, usize)> = Vec::new();
     let mut at_name: HashMap<String, usize> = HashMap::new();
-    let instances = |parent: usize| -> Result<Vec<(String, usize)>, Fault> {
+    let instances = |parent: usize| -> Vec<(String, usize)> {
         let given: Vec<(String, usize)> = (tree.cells()[parent].instances.iter())
             .map(|i| (i.name.clone(), i.cell))
             .collect();
@@ -527,7 +518,7 @@ fn untested(
     };
     // Each level's instances still to visit, and its prefix.
     let mut stack: Vec<(std::vec::IntoIter<(String, usize)>, String)> =
-        vec![(instances(0)?.into_iter(), String::new())];
+        vec![(instances(0).into_iter(), String::new())];
     while let Some((next, prefix)) = stack.last_mut() {
         let Some((name, placed)) = next.next() else {
             stack.pop();
@@ -542,7 +533,7 @@ fn untested(
         let place = format!("{prefix}{name}");
         let cell = tree.name(placed);
         let Some(whose) = foreign.get(cell) else {
-            let below = instances(placed)?;
+            let below = instances(placed);
             stack.push((below.into_iter(), format!("{place}/")));
             continue;
         };
@@ -556,7 +547,7 @@ fn untested(
             }
         }
     }
-    Ok(found
+    found
         .into_iter()
         .map(|(place, whose, more)| {
             let mut words = format!("{place}, {whose}");
@@ -566,7 +557,7 @@ fn untested(
             }
             words
         })
-        .collect())
+        .collect()
 }
 
 /// The kind of device that the rules measure of a device of the circuit's
@@ -1023,7 +1014,6 @@ fn measure(
         &asked,
         related,
         sizes,
-        &Unicode,
     );
     if let Some(failed) = &found.failed
         && failed.before
@@ -1250,7 +1240,7 @@ fn measured(
         Vec::new()
     };
     if let Some(foreign) = foreign {
-        out.untested = untested(tree, &modules, &given.tested, foreign, &prints)?;
+        out.untested = untested(tree, &modules, &given.tested, foreign, &prints);
     }
     // Each head is an instance of the cell, a KeyError of one that isn't,
     // as the Python looked each up, of an instance whose name holds "/".

@@ -110,13 +110,18 @@ def group_name(path: str, members: Sequence[str]) -> str:
 
 
 def natural(name: str) -> list[tuple[int, str]]:
-    """A key that orders names by their letters and numbers: M9 before
-    M10."""
-    return [
-        (int(part), "") if part.isdigit() else (-1, part)
-        for part in re.split(r"(\d+)", name)
-        if part
-    ]
+    """A key that orders names by their non-digit runs and ASCII digit runs
+    (M9 before M10), comparing digit runs by numeric value with no digit cap."""
+    parts: list[tuple[int, str]] = []
+    for part in re.split(r"([0-9]+)", name):
+        if not part:
+            continue
+        if part[0].isascii() and part[0].isdigit():
+            trimmed = part.lstrip("0")
+            parts.append((len(trimmed), trimmed))
+        else:
+            parts.append((-1, part))
+    return parts
 
 
 def normal_name(name: str) -> str:

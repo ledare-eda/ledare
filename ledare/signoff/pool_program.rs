@@ -520,10 +520,9 @@ pub fn uncovered(error: &str, limits: &Limits) -> Result<String, Raised> {
 }
 
 /// The temperature in `error` where it says that no source covers a PDK
-/// at it, as limits.py's `_UNCOVERED` finds it, "no source covers \S+ at
-/// (-?[\d.]+) °C", the first that does, its number's text: `\S` any
-/// character that `str.isspace` counts no space, `\d` any of Unicode's
-/// decimal digits, as Python's `re` reads them of a str.
+/// at it, matching "no source covers \S+ at (-?[0-9.]+) °C", the first that
+/// does, its number's text: `\S` any character that `str.isspace` counts no
+/// space, and ASCII digits `0`–`9`.
 fn uncovered_celsius(error: &str) -> Option<&str> {
     const LEAD: &str = "no source covers ";
     let mut from = 0;
@@ -553,17 +552,12 @@ fn uncovered_celsius(error: &str) -> Option<&str> {
             };
             let number_len = tail
                 .char_indices()
-                .take_while(|&(k, c)| decimal(c).is_some() || c == '.' || (k == 0 && c == '-'))
+                .take_while(|&(k, c)| c.is_ascii_digit() || c == '.' || (k == 0 && c == '-'))
                 .map(|(_, c)| c.len_utf8())
                 .sum::<usize>();
-            // `[\d.]+` backs off a character at a time, so each length ends
-            // at a character's end: a digit of several bytes is never cut.
-            let mut lengths: Vec<usize> = tail[..number_len]
-                .char_indices()
-                .map(|(k, c)| k + c.len_utf8())
-                .collect();
-            lengths.reverse();
-            for length in lengths {
+            // `[0-9.]+` backs off a byte at a time.
+            let mut lengths: Vec<usize> = (1..=number_len).rev().collect();
+            for length in lengths.drain(..) {
                 let number = &tail[..length];
                 if number == "-" || !tail[length..].starts_with(" °C") {
                     continue;
@@ -575,26 +569,14 @@ fn uncovered_celsius(error: &str) -> Option<&str> {
     None
 }
 
-/// The value of `c` where it is one of Unicode's decimal digits, which
-/// Python's `\d` and `float` read.
-fn decimal(c: char) -> Option<u8> {
-    use signoff_items::Digits;
-    signoff_items::Unicode.decimal(c)
-}
-
-/// `float(text)` of decimal digits, points and a leading minus, each digit
-/// read as its ASCII one, as Python's `float` reads Unicode's: None where
-/// Python refuses it ("1.2.3", ".").
+/// `float(text)` of ASCII digits, at most one point, and an optional leading
+/// minus: None where it is not a number ("1.2.3", ".").
 fn python_float(text: &str) -> Option<f64> {
-    let ascii: String = text
-        .chars()
-        .map(|c| decimal(c).map_or(c, |d| char::from(b'0' + d)))
-        .collect();
-    let digits = ascii.strip_prefix('-').unwrap_or(&ascii);
-    if digits.matches('.').count() > 1 || !digits.chars().any(|c| c.is_ascii_digit()) {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.matches('.').count() > 1 || !digits.bytes().any(|b| b.is_ascii_digit()) {
         return None;
     }
-    ascii.parse::<f64>().ok()
+    text.parse::<f64>().ok()
 }
 
 /// The exit status of a program whose readings hold no pool's part
