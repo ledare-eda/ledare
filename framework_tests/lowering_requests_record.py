@@ -49,6 +49,12 @@ _CASES = "ledare.layout.stick.cases"
 # `Layout` built in Python, each recorded for the parity gate of the Rust cases
 # that it moves to (proposals/layout_in_rust.md, step 17).
 _MODULES: tuple[str, ...] = ()
+# The modules named `*_test` of those packages that are a golden test's
+# main script, with no unittest cases, which a package's walk skips: the
+# stick cases' fixture goldens draw by the drawing program, which hands its
+# requests within it and makes no entry. Any other module of no tests is an
+# error, as a typo's would be.
+_RUNNERS = frozenset({"ledare.layout.stick.cases.fixture_golden_test"})
 
 
 def _ran(test: str) -> tuple[list[lowering_pb2.LoweringRequest], bool]:
@@ -84,14 +90,23 @@ def _load(name: str) -> list[str]:
     return ids
 
 
-def _tests(package: str) -> list[str]:
-    """The ids of every test of ``package``'s modules."""
+def _tests(package: str, runners: frozenset[str] = _RUNNERS) -> list[str]:
+    """The ids of every test of ``package``'s modules but its golden
+    runners, ``runners``' (`_RUNNERS`). Raises ``ValueError`` where a runner
+    that it names under ``package`` is no module of it."""
     found = importlib.import_module(package)
     ids: list[str] = []
+    seen: set[str] = set()
     for module in pkgutil.iter_modules(found.__path__, package + "."):
-        if not module.name.endswith("_test"):
+        seen.add(module.name)
+        if not module.name.endswith("_test") or module.name in runners:
             continue
         ids.extend(_load(module.name))
+    missing = sorted(
+        r for r in runners if r.startswith(package + ".") and r not in seen
+    )
+    if missing:
+        raise ValueError(f"no such golden runner in {package!r}: {', '.join(missing)}")
     return ids
 
 

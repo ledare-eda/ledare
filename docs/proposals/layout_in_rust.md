@@ -1342,8 +1342,14 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         aren't the schematic's; block_golden.py's `report`, which the second
         alone still called, went with its test. Gate: their golden files the
         same bytes.
-      - **The stick cases' fixture goldens,** after 3c, 3d and the renaming's MR
-        2\.
+      - **The stick cases' fixture goldens, done:** `Fixture.entry` is the
+        Drawing that the program wrote of the case (`DrawnLayout.drawing`) in
+        place of golden.py's `cell_drawing` of its cell, and fixture_golden_test
+        hands each family's entries to the same runner (block_golden.py's
+        `handed_over`), sharded as before. Gate: the families' golden files the
+        same bytes; `--update` rewriting dummies' and crossings' the same, and
+        `--dump` writing the same Drawings, in the same words, as golden.py at
+        base; and a seeded hash failing in golden.py's words.
       - **12c-last:** golden.py and golden_test deleted, once each of its
         callers has gone where it goes:
         - block_golden.py's `Entry`, `drawn`, `failed` and `parser` move into
@@ -1363,7 +1369,9 @@ Detailed into its MRs once Part A's step 7 is in. In order:
           subcell's cell go, where a Rust test holds finishing_files.rs's
           refusal of it, else move to one;
         - the stick cases' fixture goldens (fixture_goldens, fixture_golden_test
-          and fixture_goldens_test) are their MR above;
+          and fixture_goldens_test) take the entry and the parser from
+          block_golden.py, as they hand their entries to its `handed_over`, and
+          their shards from tools/python;
         - and layout_test's case goes with layout.py.
     - **12d, golden.py out of `ledare/layout`,** done, so that `golden/` can
       hold Python: a module of that name hid the directory, as Python took
