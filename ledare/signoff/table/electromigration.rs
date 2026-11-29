@@ -38,7 +38,7 @@ use crate::inputs::Listed;
 use crate::pool_shared::{accepted_problems, unchecked_words, unpurposed};
 use crate::words::{
     UNLISTED, and, code, fails, hooks, line, note, qualified, refusals, sentence, single, strip,
-    text, title,
+    title,
 };
 use crate::worst::{Of, at_worst, limit_holds, worst};
 
@@ -70,13 +70,10 @@ const A_CUT: &str = "mA per cut";
 const NONE_LIMITED: &str = "No current in a wire or a cut that a source limits";
 
 /// Why the verdict stopped, in Python's words: the ZeroDivisionError of a
-/// figure of 0 that holds a wire. A mark of a str that isn't one, which
-/// report.py's message refuses, can't come of the table's inputs, which
-/// are protobuf's and its arguments' UTF-8; it is refused all the same.
+/// figure of 0 that holds a wire.
 fn refused(refusal: Refusal) -> String {
     match refusal {
         Refusal::DivisionByZero => DIVISION_BY_ZERO.to_string(),
-        Refusal::Unencodable => "a mark of a str that isn't valid UTF-8".to_string(),
     }
 }
 
@@ -111,8 +108,8 @@ fn wire_item(
     over: bool,
     entries: &Dict<Entry>,
 ) -> Item {
-    let name = text(&item(net.as_bytes(), layer.layer.as_bytes()));
-    let entry = entries.get(name.as_bytes());
+    let name = item(net, &layer.layer);
+    let entry = entries.get(&name);
     let (value, limit, ratio) = judged_of(wire);
     let unchecked = if role != WORST {
         ""
@@ -230,24 +227,21 @@ pub fn electromigration_line(
     let mut events = Vec::new();
     let mut found = as_taken(&mut marked, &taken, &mut events).map_err(refused)?;
     let entries = listed.entries(CHECK);
-    let given_entries: Vec<(Vec<u8>, Vec<u8>, Option<f64>)> = entries
+    let given_entries: Vec<(String, String, Option<f64>)> = entries
         .items
         .iter()
-        .map(|(item, entry)| (item.clone(), entry.why.clone().into_bytes(), entry.at_most))
+        .map(|(item, entry)| (item.clone(), entry.why.clone(), entry.at_most))
         .collect();
-    let wires = wires_of(&given_entries).map_err(|words| text(&words))?;
-    found.extend(
-        judge(
-            &mut marked,
-            block.label.as_bytes(),
-            listed.why_unchecked(CHECK).as_bytes(),
-            &wires,
-            &[],
-            &mut events,
-        )
-        .map_err(refused)?,
-    );
-    let problems: Vec<String> = found.iter().map(|p| text(p)).collect();
+    let wires = wires_of(&given_entries)?;
+    found.extend(judge(
+        &mut marked,
+        &block.label,
+        listed.why_unchecked(CHECK),
+        &wires,
+        &[],
+        &mut events,
+    ));
+    let problems = found;
     let report = &marked;
     let whole = columns(report);
     // The first of each estimate that held anything, as `setdefault` keeps
@@ -338,11 +332,11 @@ pub fn electromigration_line(
         kept.unit = units.get(estimate_name).copied().unwrap_or("").to_string();
         kept.short = short.contains(&estimate_name);
         checked_by.estimates.push(kept);
-        if taken.declined.contains(estimate_name.as_bytes()) {
+        if taken.declined.contains(estimate_name) {
             continue;
         }
         let mut what = format!("{holds_words} by {}", estimate(e));
-        if taken.overridden.contains(estimate_name.as_bytes()) {
+        if taken.overridden.contains(estimate_name) {
             what = format!(
                 "{holds_words} by the block's own figure, in place of {}",
                 estimate(e)
@@ -386,7 +380,7 @@ pub fn electromigration_line(
         .filter(|(_, layer)| judged_of(&layer.worst).1 != 0.0)
         .map(|(net, layer)| {
             (
-                text(&item(net.as_bytes(), layer.layer.as_bytes())),
+                item(net, &layer.layer),
                 judged_of(&layer.worst).2,
                 !layer.over.is_empty(),
             )

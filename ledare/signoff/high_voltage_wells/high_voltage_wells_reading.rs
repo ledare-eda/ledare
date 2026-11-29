@@ -9,15 +9,13 @@
 //! its binding went with high_voltage_wells_reading.py, which gave it
 //! (16i-15j).
 //!
-//! The verdict's marks of the report as the target sees it (`Marks`), which
-//! the binding gave back for the Python to set on its own message, as the
-//! Python's verdict marked it. Every str that a caller gives is its code
-//! points, as pool_reading.rs takes it, and so are the words that hold one.
+//! The verdict's marks of the report as the target sees it (`Marks`). Every
+//! str that a caller gives is UTF-8, as pool_reading.rs takes it, and so
+//! are the words that hold one.
 
 use std::collections::{HashMap, HashSet};
 
 use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport as Report, WellFinding};
-use listing::Bytes;
 use pool_reading::{Declared, Known, OptOut, first_upper, reads, sorted};
 use python_format::{format_g, format_general};
 
@@ -32,11 +30,11 @@ pub const SUBJECT: &str = "n-well";
 
 /// How the verdict marked the report: why it is unchecked, where the
 /// target's opt-out says so, and each listed net's entry, by the index of
-/// its finding, each the code points of a str.
+/// its finding.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marks {
-    pub unchecked: Option<Bytes>,
-    pub known: Vec<(usize, Bytes)>,
+    pub unchecked: Option<String>,
+    pub known: Vec<(usize, String)>,
 }
 
 /// A report's declarations, as pool_reading reads them.
@@ -49,10 +47,6 @@ pub fn declared(report: &Report) -> Declared {
         pdk: report.pdk.clone(),
         unchecked: report.unchecked.clone(),
     }
-}
-
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
 }
 
 fn plural(n: impl PartialEq<i64> + Copy) -> &'static str {
@@ -89,80 +83,63 @@ pub fn describe(finding: &WellFinding) -> String {
 
 /// The index of each item's finding, the last of two of one item, as a
 /// dict of them kept it.
-fn by_item(report: &Report) -> HashMap<&[u8], usize> {
+fn by_item(report: &Report) -> HashMap<&str, usize> {
     report
         .wells
         .iter()
         .enumerate()
-        .map(|(k, f)| (f.item.as_bytes(), k))
+        .map(|(k, f)| (f.item.as_str(), k))
         .collect()
 }
 
 /// What fails `report` by what `known` lists (`known_problems`), and each
 /// listed net's entry, by its finding, which the verdict marks.
-pub fn known_problems(report: &Report, known: &Known) -> (Vec<Bytes>, Vec<(usize, Bytes)>) {
+pub fn known_problems(report: &Report, known: &Known) -> (Vec<String>, Vec<(usize, String)>) {
     let mut problems = Vec::new();
     let mut marks = Vec::new();
     let at = by_item(report);
     for (listed, entry) in sorted(known) {
-        let Some(&k) = at.get(listed.as_slice()) else {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                format!(
-                    ", which no well that the check measures is on in {} on {}",
-                    report.cell, report.pdk
-                )
-                .as_bytes(),
-            ]));
+        let Some(&k) = at.get(listed.as_str()) else {
+            problems.push(format!(
+                "known_violations lists {listed}, which no well that the check measures is on in \
+                 {} on {}",
+                report.cell, report.pdk
+            ));
             continue;
         };
         marks.push((k, entry.why.clone()));
         let finding = &report.wells[k];
         if !finding.falls_short {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                format!(
-                    ", which no longer falls short: {}; remove it from the list",
-                    describe(finding)
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, which no longer falls short: {}; remove it from \
+                 the list",
+                describe(finding)
+            ));
         }
     }
-    let names: HashSet<&[u8]> = known.iter().map(|(name, _)| name.as_slice()).collect();
+    let names: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     let marker = report.rule.as_option().map_or("", |r| r.marker.as_str());
     for finding in &report.wells {
-        if finding.falls_short && !names.contains(finding.item.as_bytes()) {
-            problems.push(
-                format!(
-                    "{}'s wells are above {} V without {marker} over them, which \
-                     known_violations doesn't list on {}: {}",
-                    finding.item,
-                    format_g(finding.above_v),
-                    report.pdk,
-                    describe(finding)
-                )
-                .into_bytes(),
-            );
+        if finding.falls_short && !names.contains(finding.item.as_str()) {
+            problems.push(format!(
+                "{}'s wells are above {} V without {marker} over them, which known_violations \
+                 doesn't list on {}: {}",
+                finding.item,
+                format_g(finding.above_v),
+                report.pdk,
+                describe(finding)
+            ));
         }
     }
     (problems, marks)
 }
 
 /// What fails `report`, which `target`'s action wrote (`judge`), each
-/// problem's words, which name the target as its argument's bytes; and how
-/// it marked the report.
-pub fn judge(
-    report: &Report,
-    target: &[u8],
-    no_check: &[u8],
-    known: &Known,
-) -> (Vec<Bytes>, Marks) {
-    let listed: Vec<&[u8]> = sorted(known)
+/// problem's words, and how it marked the report.
+pub fn judge(report: &Report, target: &str, no_check: &str, known: &Known) -> (Vec<String>, Marks) {
+    let listed: Vec<&str> = sorted(known)
         .iter()
-        .map(|(name, _)| name.as_slice())
+        .map(|(name, _)| name.as_str())
         .collect();
     let given = OptOut {
         target,
@@ -170,13 +147,8 @@ pub fn judge(
         absent: if report.well_count != 0 { "" } else { SUBJECT },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) = pool_reading::opt_out_verdict(
-        &declared(report),
-        CHECK.as_bytes(),
-        READS.as_bytes(),
-        given,
-        &listed,
-    );
+    let (verdict, unchecked) =
+        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
     let mut marks = Marks {
         unchecked,
         ..Marks::default()
@@ -185,7 +157,7 @@ pub fn judge(
         return (verdict, marks);
     }
     if !report.error.is_empty() {
-        return (vec![report.error.clone().into_bytes()], marks);
+        return (vec![report.error.clone()], marks);
     }
     let (problems, known_marks) = known_problems(report, known);
     marks.known = known_marks;
@@ -194,26 +166,20 @@ pub fn judge(
 
 /// What the Python raised where `apply_marks` refuses a mark, its class
 /// and words: of a net that the report doesn't have, the IndexError of
-/// `report.wells[at]`, or its TypeError past the largest index; of a str
-/// that holds a lone surrogate, the UnicodeEncodeError with which the
-/// message refuses it.
+/// `report.wells[at]`, or its TypeError past the largest index.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Raised {
     Index(&'static str),
     Type(&'static str),
-    UnicodeEncode(String),
 }
 
 impl Raised {
     /// Its class and words, as the last line of Python's traceback gives
-    /// them, `<class>: <words>`, the words a str's code points, as every
-    /// judge's are. Each is ASCII: CPython quotes a lone surrogate in its
-    /// UnicodeEncodeError as an escape, `'\udcff'`.
-    pub fn python(&self) -> (&'static str, Bytes) {
+    /// them, `<class>: <words>`.
+    pub fn python(&self) -> (&'static str, String) {
         match self {
-            Raised::Index(words) => ("IndexError", words.as_bytes().to_vec()),
-            Raised::Type(words) => ("TypeError", words.as_bytes().to_vec()),
-            Raised::UnicodeEncode(words) => ("UnicodeEncodeError", words.clone().into_bytes()),
+            Raised::Index(words) => ("IndexError", (*words).to_string()),
+            Raised::Type(words) => ("TypeError", (*words).to_string()),
         }
     }
 }
@@ -229,38 +195,6 @@ fn finding_at(found: &mut [WellFinding], at: usize) -> Result<&mut WellFinding, 
         .ok_or(Raised::Index("list index out of range"))
 }
 
-/// A mark's str as the message holds it, of the code points that `judge`
-/// gives: their text, or, where they hold a lone surrogate (a byte of no
-/// code point read as one, as `listing::code_points` reads it), the
-/// UnicodeEncodeError with which Python's message refuses that str, of the
-/// first run of them, by their positions among its characters.
-fn held_text(code: &[u8]) -> Result<String, Raised> {
-    if let Ok(text) = std::str::from_utf8(code) {
-        return Ok(text.to_string());
-    }
-    let points = listing::code_points(code);
-    let lone = |point: &u32| (0xD800..0xE000).contains(point);
-    let start = points.iter().position(lone).unwrap_or(0);
-    let run = points[start..]
-        .iter()
-        .take_while(|p| lone(p))
-        .count()
-        .max(1);
-    Err(Raised::UnicodeEncode(if run == 1 {
-        format!(
-            "'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates \
-             not allowed",
-            points.get(start).copied().unwrap_or(0)
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
-             allowed",
-            start + run - 1
-        )
-    }))
-}
-
 /// Makes `judge`'s marks, `marks`, on `report`, one at a time, in their
 /// order, as high_voltage_wells_reading.py's `judge` sets them on its
 /// message: why it is unchecked, then each listed net's entry; so that a
@@ -268,16 +202,16 @@ fn held_text(code: &[u8]) -> Result<String, Raised> {
 /// (proposals/done/signoff_table_in_rust.md, MR 12), holds the report that the
 /// Python's verdict leaves. Refused where the Python's assignment raises,
 /// with its class and words (`Raised`): a net that `report` doesn't have,
-/// which no mark of `judge`'s of that report is, and a str that holds a
-/// lone surrogate, which no Rust str does. The marks before the refused one
-/// stay made, as the Python's left them; nothing of the refused one is.
+/// which no mark of `judge`'s of that report is. The marks before the
+/// refused one stay made, as the Python's left them; nothing of the
+/// refused one is.
 pub fn apply_marks(report: &mut Report, marks: &Marks) -> Result<(), Raised> {
     if let Some(why) = &marks.unchecked {
-        report.unchecked = held_text(why)?;
+        report.unchecked = why.clone();
     }
     for (at, why) in &marks.known {
         let finding = finding_at(&mut report.wells, *at)?;
-        finding.known = held_text(why)?;
+        finding.known = why.clone();
     }
     Ok(())
 }

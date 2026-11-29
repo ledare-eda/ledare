@@ -27,10 +27,10 @@ use crate::arguments::Block;
 use crate::inputs::Listed;
 use crate::pool_shared::{
     Shape, acceptance_problems, activities_words, alike, by_is, checked_by, device, known,
-    limits_at, rated, rating_of, shape, texts, unchecked_groups, unchecked_words,
+    limits_at, rated, rating_of, shape, unchecked_groups, unchecked_words,
 };
 use crate::words::{
-    UNLISTED, failing, hooks, line, note, qualified, refusals, sentence, single, text, title,
+    UNLISTED, failing, hooks, line, note, qualified, refusals, sentence, single, title,
 };
 use crate::worst::{Of, at_worst, figure_holds, worst};
 
@@ -82,7 +82,7 @@ fn items(report: &Report, listed: &Listed, check: &str) -> Vec<Item> {
         .resistors
         .iter()
         .map(|f| {
-            let entry = entries.get(f.item.as_bytes());
+            let entry = entries.get(&f.item);
             Item {
                 item: f.item.clone(),
                 role: STATE.to_string(),
@@ -157,14 +157,14 @@ pub fn resistor_currents_line(
     let entries = known(listed, check);
     let (problems, marks) = judge(
         &report,
-        block.label.as_bytes(),
-        listed.why_unchecked(check).as_bytes(),
+        &block.label,
+        listed.why_unchecked(check),
         &entries,
-        check.as_bytes(),
+        check,
     )
     // `NAMES[check]`'s KeyError, of the check.
     .map_err(|_| repr(check))?;
-    apply_marks(&mut report, &marks).map_err(|raised| text(&raised.python().1))?;
+    apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let mut by = String::new();
     let mut checked = CheckedBy::default();
     if !report.source.is_empty() && report.unchecked.is_empty() && report.error.is_empty() {
@@ -193,7 +193,7 @@ pub fn resistor_currents_line(
         ..line
     };
     if !problems.is_empty() {
-        return Ok(made(failing(&name, &by, &texts(&problems))));
+        return Ok(made(failing(&name, &by, &problems)));
     }
     if !report.unchecked.is_empty() {
         return Ok(made(opted_out(&name, check, listed, &report.unchecked)));

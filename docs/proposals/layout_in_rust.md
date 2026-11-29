@@ -3346,28 +3346,22 @@ Each MR's hand-in bar, for its review's findings:
           UTF-8 `String`/`&str`, refusing non-UTF-8 strings at the PyO3 boundary
           with `UnicodeEncodeError`, and updated
           `docs/decisions/layout_library.md`.
-        - **19d-6b:** after `!1685` and S1 land, retire
-          `//ledare:python_str_rust` (`Bytes`, `code_points`, `repr`, `text`)
-          from `ledare/listing.rs`, `matching_rules`, the sign-off
-          reading/judge/table crates (`answers_reading`, `pool_reading`,
-          `layout_reading`, `matching_reading` dropping `UNICODE_ENCODE_ERROR`,
-          `guidelines`, `diode_bias_reading`, `electromigration_reading`,
-          `high_voltage_wells_reading`, `hot_carriers_reading`,
-          `poly_currents_reading`, `resistor_currents_reading`,
-          `voltages_{reading,words}`, `report_files`, `table`, `reading_tests`,
-          `answers_tests`), and the Python-bridge IPC
-          (`listing_arguments.proto`, `shortfalls.proto`, `arguments.py`,
-          `sweep/sweep.py`) to UTF-8 `&str`/`String`, and delete
-          `//ledare:python_str_rust` outright (keeping the layout side's
-          `surrogatepass` uses, which
-          [cpython_shaped_helpers.md](cpython_shaped_helpers.md) ends in parts:
-          at its step 2, `draw/placed.proto`'s fields now and `finish_order.rs`
-          after MR 10 removes `_core.finish`; with the cell model's port,
-          `subcells/flatten.rs`'s and `core_extension.rs`'s, which stay while
-          `SubcellsFlattening` and the bindings take Python's strs). Gate: every
-          block's sign-off, matching, cells, and table outputs SHA-256
-          identical, non-UTF-8 refused plainly where values become data, and no
-          `LedareSimulate` key changes.
+        - **19d-6b, done:** retired `//ledare:python_str_rust` (`Bytes`,
+          `code_points`, `repr`, `text`) and deleted it outright; switched
+          `ledare/listing.rs`, `matching_rules`, `catalogue`, `report_files`,
+          all sign-off reading/judge/table crates (`answers_reading`,
+          `pool_reading`, `layout_reading`, `matching_reading` dropping
+          `UNICODE_ENCODE_ERROR`, `guidelines`, `diode_bias_reading`,
+          `electromigration_reading`, `high_voltage_wells_reading`,
+          `hot_carriers_reading`, `poly_currents_reading`,
+          `resistor_currents_reading`, `voltages_reading`, `voltages_words`,
+          `table`, `reading_tests`, `answers_tests`), `view/signoff`, and the
+          Python-bridge IPC (`listing_arguments.proto`, `shortfalls.proto`,
+          `arguments.py`, `sweep/sweep.py`) to UTF-8 `&str`/`String`, refusing
+          non-UTF-8 wire bytes and lone surrogates plainly (keeping the layout
+          side's `surrogatepass` uses for
+          [cpython_shaped_helpers.md](cpython_shaped_helpers.md)), and updated
+          `docs/decisions/layout_library.md`.
 
     - **19e, remaining `argparse` ports:** move the remaining `argparse` ports
       onto `lexopt`: on the sign-off side `ledare/signoff/program/main.rs`,

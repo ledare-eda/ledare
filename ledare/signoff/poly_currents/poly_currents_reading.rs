@@ -15,17 +15,13 @@
 //! The verdict marks the report here as the target sees it, as the Python
 //! marked its message, so that a caller in Rust, the sign-off table's,
 //! reads the report as marked; and it records each mark, in the Python's
-//! order (`Event`), which the binding gave back for the Python to make on
-//! its own message, so that a str that the message refused, a lone
-//! surrogate, left it as the Python's did. Every str that a caller
-//! gives is its code points, as pool_reading.rs takes it; the report here
-//! holds such a str's text where it is valid. What the Python raised of its
-//! figures and its keys is refused as it raised it (`Raised`), after the
-//! marks before it.
+//! order (`Event`). Every str that a caller gives is UTF-8, as
+//! pool_reading.rs takes it. What the Python raised of its figures and its
+//! keys is refused as it raised it (`Raised`), after the marks before it.
 
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use listing::{Bytes, Dict, Taken};
+use listing::{Dict, Taken};
 use poly_currents_report_rust_proto::ledare::{
     PolyCurrentsReport as Report, PolyNet as Net, PolyRun as Run,
 };
@@ -67,13 +63,12 @@ const TIES: f64 = 1e-6;
 /// its net's rounding (ties.py's `NOISE`).
 const NOISE: f64 = 1e-7;
 
-/// Each check, for people, as its test and its failures name it (`NAMES`),
-/// by its key's code points: none of another key, which the Python's
-/// lookup raised a KeyError of.
-pub fn name(check: &[u8]) -> Option<&'static str> {
-    if check == CHECK.as_bytes() {
+/// Each check, for people, as its test and its failures name it (`NAMES`):
+/// none of another key, which the Python's lookup raised a KeyError of.
+pub fn name(check: &str) -> Option<&'static str> {
+    if check == CHECK {
         Some("poly current")
-    } else if check == NARROW.as_bytes() {
+    } else if check == NARROW {
         Some("narrow poly")
     } else {
         None
@@ -81,49 +76,29 @@ pub fn name(check: &[u8]) -> Option<&'static str> {
 }
 
 /// What the Python raised: a float division by zero; the IndexError of a
-/// net of no runs, where its worst is read; the KeyError of a check of no
-/// name, of its code points; or, of a mark of a str of a lone surrogate's
-/// code points, what its message refused before the mark changed
-/// anything, which the report here refuses alike, its event the last,
-/// which the Python's replay refused. Or, of the binding's entries, where
-/// the net of an entry whose pin isn't a float is marked with it, after
-/// its why, that entry, by its item's code points, which the binding
-/// refused as no float (`known_problems_given`).
+/// net of no runs, where its worst is read; or the KeyError of a check of
+/// no name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Raised {
     ZeroDivision,
     Index,
-    Key(Bytes),
-    Unencodable,
-    Pin(Bytes),
+    Key(String),
 }
 
 impl Raised {
     /// The class and words of what the Python raised, but a KeyError's
-    /// key, which the binding gave as the str of its code points.
+    /// key, which carries its own string.
     pub fn python(&self) -> (&'static str, &'static str) {
         match self {
             Raised::ZeroDivision => ("ZeroDivisionError", "float division by zero"),
             Raised::Index => ("IndexError", "list index out of range"),
             Raised::Key(_) => ("KeyError", ""),
-            Raised::Unencodable => ("unencodable", ""),
-            Raised::Pin(_) => ("pin", ""),
         }
     }
 }
 
-/// `bytes` as the str that a mark sets, after `event`, which the Python's
-/// replay makes, is recorded; `Unencodable` where they are a lone
-/// surrogate's code points.
-fn encodable(bytes: &[u8], event: Event, events: &mut Vec<Event>) -> Result<String, Raised> {
-    events.push(event);
-    std::str::from_utf8(bytes)
-        .map(str::to_string)
-        .map_err(|_| Raised::Unencodable)
-}
-
-fn named(check: &[u8]) -> Result<&'static str, Raised> {
-    name(check).ok_or_else(|| Raised::Key(check.to_vec()))
+fn named(check: &str) -> Result<&'static str, Raised> {
+    name(check).ok_or_else(|| Raised::Key(check.to_string()))
 }
 
 /// A mark of the verdict's on the report, in the order that the Python made
@@ -131,7 +106,7 @@ fn named(check: &[u8]) -> Result<&'static str, Raised> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// `report.unchecked`, the opt-out's reason.
-    Unchecked(Bytes),
+    Unchecked(String),
     /// Every net dropped, of an estimate that the target declines.
     Dropped,
     /// `report.drop_limit_mv`.
@@ -154,17 +129,12 @@ pub enum Event {
         ratio: f64,
         over: bool,
     },
-    /// A listed net's `known` and `at_most`, none of an entry whose pin
-    /// is refused after its why.
+    /// A listed net's `known` and `at_most`.
     Known {
         net: usize,
-        why: Bytes,
+        why: String,
         at_most: Option<f64>,
     },
-}
-
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
 }
 
 /// The figures that a run's verdicts read, its current per um and its drop
@@ -350,13 +320,12 @@ pub fn rated(
 }
 
 /// The problem of a target that gives an estimate's own figure.
-fn own_figure(estimate: &str, figure: f64, unit: &str, pdk: &str) -> Bytes {
+fn own_figure(estimate: &str, figure: f64, unit: &str, pdk: &str) -> String {
     format!(
         "the target gives {estimate}'s own figure, {} {unit}, on {pdk}: a block overrides an \
          estimate with a figure of its own, or takes it",
         format_g(figure)
     )
-    .into_bytes()
 }
 
 /// `report`, of `check`, as the target takes Ledare's estimates of its
@@ -369,21 +338,16 @@ fn own_figure(estimate: &str, figure: f64, unit: &str, pdk: &str) -> Bytes {
 pub fn as_taken(
     report: &mut Report,
     taken: &Taken,
-    check: &[u8],
+    check: &str,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Raised> {
+) -> Result<Vec<String>, Raised> {
     // Each estimate's last count, as a dict of them keeps it.
     let mut held: Dict<bool> = Dict::new();
     for found in &report.estimated {
-        held.set(found.estimate.as_bytes(), found.held != 0);
+        held.set(&found.estimate, found.held != 0);
     }
-    let mut problems = listing::stale(
-        taken,
-        &held,
-        named(check)?.as_bytes(),
-        report.pdk.as_bytes(),
-    );
-    let once = |problems: Vec<Bytes>| {
+    let mut problems = listing::stale(taken, &held, named(check)?, &report.pdk);
+    let once = |problems: Vec<String>| {
         let mut seen = HashSet::new();
         problems
             .into_iter()
@@ -393,13 +357,13 @@ pub fn as_taken(
     if report
         .estimated
         .iter()
-        .any(|e| taken.declined.contains(e.estimate.as_bytes()))
+        .any(|e| taken.declined.contains(&e.estimate))
     {
         report.nets.clear();
         events.push(Event::Dropped);
         return Ok(once(problems));
     }
-    let narrow = check == NARROW.as_bytes();
+    let narrow = check == NARROW;
     let mut limit = report.nets.first().map_or(0.0, |net| net.limit);
     let mut drop_mv = report.drop_limit_mv;
     let mut given = false;
@@ -410,11 +374,7 @@ pub fn as_taken(
         report.least_um
     };
     for found in &report.estimated {
-        let Some(&figure) = taken
-            .figures
-            .get(found.estimate.as_bytes())
-            .and_then(|f| f.get(b""))
-        else {
+        let Some(&figure) = taken.figures.get(&found.estimate).and_then(|f| f.get("")) else {
             continue;
         };
         given = true;
@@ -480,9 +440,9 @@ pub fn describe_run(run: &Run) -> String {
 
 /// A net's worst run against its figure, for people (`describe`): the
 /// IndexError of a net of no runs, as reading its worst raised it.
-pub fn describe(net: &Net, check: &[u8]) -> Result<String, Raised> {
+pub fn describe(net: &Net, check: &str) -> Result<String, Raised> {
     let worst = net.runs.first().ok_or(Raised::Index)?;
-    let against = if check == NARROW.as_bytes() {
+    let against = if check == NARROW {
         if !worst.critical {
             "no run whose drop is critical".to_string()
         } else {
@@ -508,9 +468,9 @@ pub fn describe(net: &Net, check: &[u8]) -> Result<String, Raised> {
     Ok(format!("{}, {against}: {}", net.item, describe_run(worst)))
 }
 
-/// The target's entries of `known_violations` for a check, by item, each
-/// the code points of its name, its why, and its pin.
-pub type Known = [(Bytes, pool_reading::Listed)];
+/// The target's entries of `known_violations` for a check, by item: its
+/// name, its why, and its pin.
+pub type Known = [(String, pool_reading::Listed)];
 
 /// What fails `report`, of `check`, by what `known` lists, by item
 /// (`known_problems`): a net over its figure that it doesn't list, or more
@@ -523,43 +483,24 @@ pub type Known = [(Bytes, pool_reading::Listed)];
 pub fn known_problems(
     report: &mut Report,
     known: &Known,
-    check: &[u8],
+    check: &str,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Raised> {
-    known_problems_given(report, known, &HashSet::new(), check, events)
-}
-
-/// `known_problems`, of entries some of whose pins, by their items, a
-/// Python caller gave of another type than a float (`untyped`): each
-/// judged in its turn, as the Python's judged it, so that what it raised
-/// before is raised first, the marks before kept; and such an entry's net
-/// marked with its why, then refused (`Raised::Pin`), where the Python
-/// set its pin.
-pub fn known_problems_given(
-    report: &mut Report,
-    known: &Known,
-    untyped: &HashSet<Bytes>,
-    check: &[u8],
-    events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Raised> {
+) -> Result<Vec<String>, Raised> {
     let mut problems = Vec::new();
     // The last net of each item, as a dict of them keeps it.
-    let mut found: HashMap<Bytes, usize> = HashMap::new();
+    let mut found: HashMap<String, usize> = HashMap::new();
     for (n, net) in report.nets.iter().enumerate() {
-        found.insert(net.item.as_bytes().to_vec(), n);
+        found.insert(net.item.clone(), n);
     }
     for (listed, entry) in pool_reading::sorted(known) {
         let Some(&n) = found.get(listed) else {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                b", whose poly the ",
-                named(check)?.as_bytes(),
-                b" check doesn't measure a DC current in, in ",
-                report.cell.as_bytes(),
-                b" on ",
-                report.pdk.as_bytes(),
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, whose poly the {} check doesn't measure a DC \
+                 current in, in {} on {}",
+                named(check)?,
+                report.cell,
+                report.pdk
+            ));
             continue;
         };
         // A pin of none, or 0 of either sign, as 0.0, as `at_most or 0.0`
@@ -568,50 +509,39 @@ pub fn known_problems_given(
             Some(pin) if pin != 0.0 => pin,
             _ => 0.0,
         };
-        let pinned = !untyped.contains(listed);
-        let event = Event::Known {
+        events.push(Event::Known {
             net: n,
             why: entry.why.clone(),
-            at_most: pinned.then_some(at_most),
-        };
-        let why = encodable(&entry.why, event, events)?;
+            at_most: Some(at_most),
+        });
         let net = &mut report.nets[n];
-        net.known = why;
-        if !pinned {
-            return Err(Raised::Pin(listed.clone()));
-        }
+        net.known = entry.why.clone();
         net.at_most = at_most;
         let net = &report.nets[n];
         if !net.over {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                b", which is ",
-                format_general(net.ratio, 3).as_bytes(),
-                b" of its figure: remove it from the list",
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, which is {} of its figure: remove it from the \
+                 list",
+                format_general(net.ratio, 3)
+            ));
         } else if entry.at_most.is_none_or(|pin| net.ratio > pin) {
-            problems.push(cat(&[
-                listed,
-                b" is ",
-                format_general(net.ratio, 3).as_bytes(),
-                b" of its figure, more than the ",
-                format_g(at_most).as_bytes(),
-                b" that known_violations accepts: ",
-                describe(net, check)?.as_bytes(),
-            ]));
+            problems.push(format!(
+                "{listed} is {} of its figure, more than the {} that known_violations accepts: {}",
+                format_general(net.ratio, 3),
+                format_g(at_most),
+                describe(net, check)?
+            ));
         }
     }
-    let listed: HashSet<&[u8]> = known.iter().map(|(name, _)| name.as_slice()).collect();
+    let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for net in &report.nets {
-        if net.over && !listed.contains(net.item.as_bytes()) {
-            problems.push(cat(&[
-                net.item.as_bytes(),
-                b"'s poly is over its figure, which known_violations doesn't list on ",
-                report.pdk.as_bytes(),
-                b": ",
-                describe(net, check)?.as_bytes(),
-            ]));
+        if net.over && !listed.contains(net.item.as_str()) {
+            problems.push(format!(
+                "{}'s poly is over its figure, which known_violations doesn't list on {}: {}",
+                net.item,
+                report.pdk,
+                describe(net, check)?
+            ));
         }
     }
     Ok(problems)
@@ -638,41 +568,16 @@ fn declared(report: &Report) -> Declared {
 /// each shortfall against what `known` lists (`known_problems`).
 pub fn judge(
     report: &mut Report,
-    target: &[u8],
-    no_check: &[u8],
+    target: &str,
+    no_check: &str,
     known: &Known,
-    check: &[u8],
+    check: &str,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Raised> {
-    judge_given(
-        report,
-        target,
-        no_check,
-        known,
-        &HashSet::new(),
-        check,
-        taken,
-        events,
-    )
-}
-
-/// `judge`, of entries some of whose pins a Python caller gave of another
-/// type than a float (`untyped`, `known_problems_given`).
-#[allow(clippy::too_many_arguments)]
-pub fn judge_given(
-    report: &mut Report,
-    target: &[u8],
-    no_check: &[u8],
-    known: &Known,
-    untyped: &HashSet<Bytes>,
-    check: &[u8],
-    taken: &Taken,
-    events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Raised> {
-    let listed: Vec<&[u8]> = pool_reading::sorted(known)
+) -> Result<Vec<String>, Raised> {
+    let listed: Vec<&str> = pool_reading::sorted(known)
         .iter()
-        .map(|(name, _)| name.as_slice())
+        .map(|(name, _)| name.as_str())
         .collect();
     let given = OptOut {
         target,
@@ -681,9 +586,10 @@ pub fn judge_given(
         unanswered: report.unanswered,
     };
     let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared(report), check, READS.as_bytes(), given, &listed);
+        pool_reading::opt_out_verdict(&declared(report), check, READS, given, &listed);
     if let Some(why) = unchecked {
-        report.unchecked = encodable(&why, Event::Unchecked(why.clone()), events)?;
+        events.push(Event::Unchecked(why.clone()));
+        report.unchecked = why;
     }
     if let Some(mut verdict) = verdict {
         // Without poly, nothing rests on an estimate either.
@@ -693,10 +599,10 @@ pub fn judge_given(
         return Ok(verdict);
     }
     if !report.error.is_empty() {
-        return Ok(vec![report.error.clone().into_bytes()]);
+        return Ok(vec![report.error.clone()]);
     }
     let mut problems = as_taken(report, taken, check, events)?;
-    problems.extend(known_problems_given(report, known, untyped, check, events)?);
+    problems.extend(known_problems(report, known, check, events)?);
     Ok(problems)
 }
 
@@ -712,7 +618,7 @@ fn capitalized(text: &str) -> String {
 /// What `report`, of `check`, says, for people (`summary`): the KeyError
 /// of a check of no name, or the IndexError of a net of no runs, as the
 /// Python raised them.
-pub fn summary(report: &Report, check: &[u8]) -> Result<String, Raised> {
+pub fn summary(report: &Report, check: &str) -> Result<String, Raised> {
     let head = format!(
         "{} of {} on {}",
         capitalized(named(check)?),
@@ -735,7 +641,7 @@ pub fn summary(report: &Report, check: &[u8]) -> Result<String, Raised> {
         lines.push("  No poly".to_string());
         return Ok(lines.join("\n"));
     }
-    if check == NARROW.as_bytes() {
+    if check == NARROW {
         lines.push(format!(
             "  A run's drop is critical at {} mV or more",
             format_g(report.drop_limit_mv)

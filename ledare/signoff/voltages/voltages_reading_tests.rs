@@ -45,27 +45,21 @@ fn report() -> Report {
     }
 }
 
-fn words(all: &[Bytes]) -> Vec<String> {
-    all.iter()
-        .map(|w| String::from_utf8(w.clone()).unwrap())
-        .collect()
-}
-
-fn own(figure: &[u8], value: f64) -> Taken {
+fn own(figure: &str, value: f64) -> Taken {
     let mut taken = Taken::default();
-    taken.overridden.set(b"e", b"why".to_vec());
+    taken.overridden.set("e", "why".to_string());
     let mut given = Dict::new();
     given.set(figure, value);
-    taken.figures.set(b"e", given);
+    taken.figures.set("e", given);
     taken
 }
 
 #[test]
 fn a_decline_leaves_each_finding_unchecked() {
     let mut taken = Taken::default();
-    taken.declined.set(b"e", b"for speed".to_vec());
+    taken.declined.set("e", "for speed".to_string());
     let held = hold(&report(), &taken, &Dict::new());
-    let why = b"Ledare's rough estimate declined, as its BUILD.bazel lists: for speed".to_vec();
+    let why = "Ledare's rough estimate declined, as its BUILD.bazel lists: for speed".to_string();
     assert_eq!(
         held.events,
         [
@@ -87,7 +81,7 @@ fn a_decline_leaves_each_finding_unchecked() {
 
 #[test]
 fn an_own_figure_holds_each_finding_again() {
-    let held = hold(&report(), &own(b"core: nmos", 2.0), &Dict::new());
+    let held = hold(&report(), &own("core: nmos", 2.0), &Dict::new());
     assert_eq!(
         held.events[0],
         Event::Held {
@@ -99,14 +93,10 @@ fn an_own_figure_holds_each_finding_again() {
         }
     );
     // The estimate's own figure is refused; a figure that held no item too.
-    let mut taken = own(b"core: nmos", 1.0 * (1.0 + 1e-10));
-    taken.figures.get_mut(b"e").unwrap().set(b"core: pmos", 1.0);
+    let mut taken = own("core: nmos", 1.0 * (1.0 + 1e-10));
+    taken.figures.get_mut("e").unwrap().set("core: pmos", 1.0);
     let held = hold(&report(), &taken, &Dict::new());
-    let messages: Vec<String> = held
-        .issues
-        .iter()
-        .map(|i| String::from_utf8(i.message.clone()).unwrap())
-        .collect();
+    let messages: Vec<&str> = held.issues.iter().map(|i| i.message.as_str()).collect();
     assert_eq!(
         messages,
         [
@@ -124,19 +114,19 @@ fn an_own_figure_holds_each_finding_again() {
 fn a_transient_meets_its_class_s_own_figure() {
     let mut figures = Dict::new();
     figures.set(
-        b"core",
+        "core",
         TransientFigure {
             peak: 1.3,
             duty: 0.05,
-            why: b"brief".to_vec(),
+            why: "brief".to_string(),
         },
     );
     figures.set(
-        b"thick",
+        "thick",
         TransientFigure {
             peak: 1.3,
             duty: 0.05,
-            why: b"none".to_vec(),
+            why: "none".to_string(),
         },
     );
     let held = hold(&report(), &Taken::default(), &figures);
@@ -146,27 +136,27 @@ fn a_transient_meets_its_class_s_own_figure() {
             at: 0,
             peak: 1.3,
             duty: 0.05,
-            why: b"brief".to_vec(),
+            why: "brief".to_string(),
             met: true,
         }
     );
     assert_eq!(
-        words(&held.figure_problems),
+        held.figure_problems,
         [
             "the target gives its own figure for thick's transients on gf180mcuD, but no item of \
           the class is over its DC figure over the activities' periods: remove it"
         ]
     );
     // Beyond its duty, none that it holds meets it.
-    figures.get_mut(b"core").unwrap().duty = 0.01;
+    figures.get_mut("core").unwrap().duty = 0.01;
     figures = {
         let mut only = Dict::new();
-        only.set(b"core", figures.get(b"core").unwrap().clone());
+        only.set("core", figures.get("core").unwrap().clone());
         only
     };
     let held = hold(&report(), &Taken::default(), &figures);
     assert_eq!(
-        words(&held.figure_problems),
+        held.figure_problems,
         [
             "the target gives its own figure for core's transients on gf180mcuD, which none of the \
           1 item that it holds meets: raise it, with why, or remove it and list them"
@@ -214,17 +204,17 @@ fn a_forward_bias_of_another_kind_raises_after_the_marks_before_it() {
     transient.quantity = "forward V_DB".into();
     transient.kind = "res".into();
     let mut taken = Taken::default();
-    taken.declined.set(b"x", b"none".to_vec());
+    taken.declined.set("x", "none".to_string());
     let mut figures = Dict::new();
     figures.set(
-        b"core",
+        "core",
         TransientFigure {
             peak: 1.3,
             duty: 0.05,
-            why: Vec::new(),
+            why: String::new(),
         },
     );
-    let held = hold(&odd, &own(b"core: nmos", 2.0), &figures);
+    let held = hold(&odd, &own("core: nmos", 2.0), &figures);
     // The terminal held again by the own figure; the transient, a resistor's
     // now, holds no figure of the estimate's and raises.
     assert_eq!(held.events.len(), 1);
@@ -254,11 +244,11 @@ fn a_forward_bias_without_a_space_is_no_overshoot() {
     forward.transients[0].quantity = "forwardx".into();
     let mut figures = Dict::new();
     figures.set(
-        b"core",
+        "core",
         TransientFigure {
             peak: 1.3,
             duty: 0.05,
-            why: Vec::new(),
+            why: String::new(),
         },
     );
     let held = hold(&forward, &Taken::default(), &figures);
@@ -269,13 +259,9 @@ fn a_forward_bias_without_a_space_is_no_overshoot() {
 #[test]
 fn an_override_of_what_held_nothing_is_stale() {
     let mut taken = Taken::default();
-    taken.overridden.set(b"gone", b"why".to_vec());
+    taken.overridden.set("gone", "why".to_string());
     let held = hold(&report(), &taken, &Dict::new());
-    let messages: Vec<String> = held
-        .issues
-        .iter()
-        .map(|i| String::from_utf8(i.message.clone()).unwrap())
-        .collect();
+    let messages: Vec<&str> = held.issues.iter().map(|i| i.message.as_str()).collect();
     assert_eq!(
         messages,
         [
@@ -353,14 +339,14 @@ fn the_nodes_that_cover_an_item() {
     assert_eq!(causes, &[(List::Terminals, 0, 1), (List::Terminals, 0, 0)]);
 }
 
-fn entries_of(names: &[(&str, &str, Option<f64>)]) -> Vec<(Bytes, pool_reading::Listed)> {
+fn entries_of(names: &[(&str, &str, Option<f64>)]) -> Vec<(String, pool_reading::Listed)> {
     names
         .iter()
         .map(|(name, why, at_most)| {
             (
-                name.as_bytes().to_vec(),
+                (*name).to_string(),
                 pool_reading::Listed {
-                    why: why.as_bytes().to_vec(),
+                    why: (*why).to_string(),
                     at_most: *at_most,
                 },
             )
@@ -389,9 +375,9 @@ fn a_node_s_entry_accepts_its_items() {
             Mark::Cleared,
             Mark::Known {
                 at: (List::Terminals, 0),
-                why: b"kicked".to_vec(),
+                why: "kicked".to_string(),
                 at_most: 1.6,
-                by: b"y: overshoot".to_vec(),
+                by: "y: overshoot".to_string(),
             },
         ]
     );
@@ -402,12 +388,8 @@ fn a_node_s_entry_accepts_its_items() {
         &mut marks,
     )
     .unwrap();
-    let words: Vec<String> = issues
-        .iter()
-        .map(|(_, w)| String::from_utf8(w.clone()).unwrap())
-        .collect();
     assert_eq!(
-        words[0],
+        issues[0].1,
         "known_violations lists M1: V_GS, which y puts over its figure: list the node and its \
          cause, y: overshoot, not the item"
     );
@@ -447,7 +429,7 @@ fn a_hundredth_up_and_its_refusals() {
     zero.limit_v = 0.0;
     assert_eq!(margin(&zero, 1.8, 1e-6), Err(Raised::ZeroDivision));
     assert_eq!(
-        entry_at_most(&report(), b"gone"),
+        entry_at_most(&report(), "gone"),
         Err(Raised::Value("max() iterable argument is empty"))
     );
 }
@@ -566,7 +548,7 @@ fn a_refusal_gives_its_python_class_and_words() {
             "float division by zero",
         ),
     ] {
-        assert_eq!(raised.python(), (class, words.as_bytes().to_vec()));
+        assert_eq!(raised.python(), (class, words.to_string()));
     }
 }
 
@@ -582,14 +564,14 @@ fn held_copy(report: &Report, taken: &Taken, figures: &Dict<TransientFigure>) ->
     copy
 }
 
-fn figure(peak: f64, duty: f64, why: &[u8]) -> Dict<TransientFigure> {
+fn figure(peak: f64, duty: f64, why: &str) -> Dict<TransientFigure> {
     let mut figures = Dict::new();
     figures.set(
-        b"core",
+        "core",
         TransientFigure {
             peak,
             duty,
-            why: why.to_vec(),
+            why: why.to_string(),
         },
     );
     figures
@@ -603,7 +585,7 @@ fn figure(peak: f64, duty: f64, why: &[u8]) -> Dict<TransientFigure> {
 #[test]
 fn hold_s_events_made_on_a_copy_are_its_copy() {
     let mut declined = Taken::default();
-    declined.declined.set(b"e", b"for speed".to_vec());
+    declined.declined.set("e", "for speed".to_string());
     let mut stated = report();
     stated.stale_forward_bias = vec![ForwardBiasStatement {
         item: "an earlier judging's".into(),
@@ -626,11 +608,11 @@ fn hold_s_events_made_on_a_copy_are_its_copy() {
     odd.transients[0].kind = "res".into();
     let cases: [(Report, Taken, Dict<TransientFigure>); 6] = [
         (report(), declined, Dict::new()),
-        (report(), own(b"core: nmos", 2.0), Dict::new()),
-        (report(), Taken::default(), figure(1.3, 0.05, b"brief")),
-        (report(), Taken::default(), figure(1.3, 0.01, b"brief")),
-        (stated, own(b"core: nmos", 1.2), figure(1.3, 0.05, b"")),
-        (odd, own(b"core: nmos", 2.0), figure(1.3, 0.05, b"")),
+        (report(), own("core: nmos", 2.0), Dict::new()),
+        (report(), Taken::default(), figure(1.3, 0.05, "brief")),
+        (report(), Taken::default(), figure(1.3, 0.01, "brief")),
+        (stated, own("core: nmos", 1.2), figure(1.3, 0.05, "")),
+        (odd, own("core: nmos", 2.0), figure(1.3, 0.05, "")),
     ];
     for (report, taken, figures) in cases {
         let held = hold(&report, &taken, &figures);
@@ -645,7 +627,7 @@ fn hold_s_events_made_on_a_copy_are_its_copy() {
 fn replay(report: &mut Report, marks: &[Mark]) {
     for mark in marks {
         match mark {
-            Mark::Unchecked(why) => report.unchecked = String::from_utf8(why.clone()).unwrap(),
+            Mark::Unchecked(why) => report.unchecked = why.clone(),
             Mark::Cleared => {
                 for finding in report
                     .supplies
@@ -662,7 +644,7 @@ fn replay(report: &mut Report, marks: &[Mark]) {
                 }
             }
             Mark::StaleKnown { at, why } => {
-                report.stale_forward_bias[*at].known = String::from_utf8(why.clone()).unwrap();
+                report.stale_forward_bias[*at].known = why.clone();
             }
             Mark::Known {
                 at,
@@ -671,9 +653,9 @@ fn replay(report: &mut Report, marks: &[Mark]) {
                 by,
             } => {
                 let marked = &mut list_mut(report, at.0)[at.1];
-                marked.known = String::from_utf8(why.clone()).unwrap();
+                marked.known = why.clone();
                 marked.at_most = *at_most;
-                marked.known_by = String::from_utf8(by.clone()).unwrap();
+                marked.known_by = by.clone();
             }
         }
     }
@@ -737,7 +719,7 @@ fn a_kind_of_figures_in_words() {
 
 // The reading test's verdicts, words and counts (voltages_reading_test.py).
 
-const TARGET: &[u8] = b"//t:block";
+const TARGET: &str = "//t:block";
 const MODEL_VALIDITY: pdk_rust_proto::ledare::voltage_figures::Kind =
     pdk_rust_proto::ledare::voltage_figures::Kind::MODEL_VALIDITY;
 
@@ -943,7 +925,7 @@ fn kicked() -> Report {
 }
 
 /// What `kicked`'s block lists.
-fn nodes_known() -> Vec<(Bytes, pool_reading::Listed)> {
+fn nodes_known() -> Vec<(String, pool_reading::Listed)> {
     entries_of(&[
         ("x: overshoot", "an output", Some(1.08)),
         ("y: PMOS forward bias", "a forward bias", Some(1.6)),
@@ -1044,7 +1026,7 @@ fn owned() -> Report {
 }
 
 fn core_figure(peak: f64, duty: f64) -> Dict<TransientFigure> {
-    figure(peak, duty, b"the models a little past them")
+    figure(peak, duty, "the models a little past them")
 }
 
 /// `owned`'s report with a gate to body held by an overridden estimate.
@@ -1071,10 +1053,10 @@ fn overridden() -> (Report, Taken) {
     let mut taken = Taken::default();
     taken
         .overridden
-        .set(b"estimated_gate_body_voltage", b"a test's".to_vec());
+        .set("estimated_gate_body_voltage", "a test's".to_string());
     let mut given = Dict::new();
-    given.set(b"core: nmos", 2.0);
-    taken.figures.set(b"estimated_gate_body_voltage", given);
+    given.set("core: nmos", 2.0);
+    taken.figures.set("estimated_gate_body_voltage", given);
     (report, taken)
 }
 
@@ -1092,35 +1074,34 @@ fn held_problems(held: &Held) -> Vec<String> {
     let mut out = Vec::new();
     for issue in &held.issues {
         if seen.insert(issue.message.clone()) {
-            out.push(String::from_utf8(issue.message.clone()).unwrap());
+            out.push(issue.message.clone());
         }
     }
-    out.extend(words(&held.figure_problems));
+    out.extend(held.figure_problems.iter().cloned());
     out
 }
 
 fn judged_words(
     report: &mut Report,
-    no_check: &[u8],
-    known: &[(Bytes, pool_reading::Listed)],
+    no_check: &str,
+    known: &[(String, pool_reading::Listed)],
 ) -> Vec<String> {
     let mut marks = Vec::new();
-    let problems = judge(report, TARGET, no_check, known, &mut marks).unwrap();
-    words(&problems)
+    judge(report, TARGET, no_check, known, &mut marks).unwrap()
 }
 
 fn to_list_text(
     report: &Report,
-    known: &[(Bytes, pool_reading::Listed)],
+    known: &[(String, pool_reading::Listed)],
     taken: &Taken,
-    target: &[u8],
+    target: &str,
 ) -> String {
-    String::from_utf8(to_list(report, known, taken, target).unwrap()).unwrap()
+    to_list(report, known, taken, target).unwrap()
 }
 
-fn override_taken(estimate: &[u8], why: &[u8], fig: &[u8], value: f64) -> Taken {
+fn override_taken(estimate: &str, why: &str, fig: &str, value: f64) -> Taken {
     let mut taken = Taken::default();
-    taken.overridden.set(estimate, why.to_vec());
+    taken.overridden.set(estimate, why.to_string());
     let mut given = Dict::new();
     given.set(fig, value);
     taken.figures.set(estimate, given);
@@ -1133,7 +1114,7 @@ fn override_taken(estimate: &[u8], why: &[u8], fig: &[u8], value: f64) -> Taken 
 fn an_item_over_its_figure_that_isnt_listed() {
     let mut report = sky130_report();
     assert_eq!(
-        judged_words(&mut report, b"", &[]),
+        judged_words(&mut report, "", &[]),
         [
             "M1: V_GS is over its figure, which no node puts there and known_violations doesn't \
              list on sky130A: M1: V_GS, 2.1 V, 1.08 of 1.95 V; typical at tt, 90 °C, vdd 1.949 V"
@@ -1145,7 +1126,7 @@ fn an_item_over_its_figure_that_isnt_listed() {
 fn listed_and_accepted() {
     let mut report = sky130_report();
     let known = entries_of(&[("M1: V_GS", "a switch", Some(1.1))]);
-    assert_eq!(judged_words(&mut report, b"", &known), Vec::<String>::new());
+    assert_eq!(judged_words(&mut report, "", &known), Vec::<String>::new());
     assert_eq!(report.terminals[0].known, "a switch");
     assert!(report.terminals[0].at_most.is_finite());
     assert_eq!(report.terminals[0].at_most, 1.1);
@@ -1157,7 +1138,7 @@ fn listed_beyond_what_it_accepts() {
     let mut report = sky130_report();
     let known = entries_of(&[("M1: V_GS", "why", Some(1.05))]);
     assert_eq!(
-        judged_words(&mut report, b"", &known),
+        judged_words(&mut report, "", &known),
         [
             "M1: V_GS is 1.077 of its figure, more than the 1.05 that known_violations accepts: \
              M1: V_GS, 2.1 V, 1.08 of 1.95 V; typical at tt, 90 °C, vdd 1.949 V"
@@ -1175,7 +1156,7 @@ fn stale_entries() {
         ("M9: V_GS", "why", Some(1.1)),
     ]);
     assert_eq!(
-        judged_words(&mut report, b"", &known),
+        judged_words(&mut report, "", &known),
         [
             "known_violations lists M1: V_DS, which is 0.5128 of its figure: remove it from the \
              list",
@@ -1190,7 +1171,7 @@ fn stale_entries() {
 fn the_opt_out() {
     let mut report = sky130_report();
     assert_eq!(
-        judged_words(&mut report, b"logic", &[]),
+        judged_words(&mut report, "logic", &[]),
         [
             "//t:block's unchecked names electromigration ('logic'), which the voltages check \
              follows, but its spec declares the DC state typical, at which the voltages check \
@@ -1205,7 +1186,7 @@ fn an_error_fails_it() {
     let mut report = sky130_report();
     report.error = "//t:block on sky130A: its requirements don't set lifetime".into();
     let expected = report.error.clone();
-    assert_eq!(judged_words(&mut report, b"", &[]), [expected]);
+    assert_eq!(judged_words(&mut report, "", &[]), [expected]);
 }
 
 // ForwardBiasTest
@@ -1222,7 +1203,7 @@ fn a_stated_junction_past_its_figure_is_the_block_s() {
         ),
         (false, "a pad's")
     );
-    assert_eq!(judged_words(&mut report, b"", &[]), Vec::<String>::new());
+    assert_eq!(judged_words(&mut report, "", &[]), Vec::<String>::new());
     let text = summary(&report);
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(
@@ -1237,7 +1218,7 @@ fn a_stated_junction_past_its_figure_is_the_block_s() {
 #[test]
 fn an_override_keeps_the_statement_held() {
     for (volts, fig) in [(0.4, 0.35), (0.25, 0.2)] {
-        let taken = override_taken(b"estimated_forward_bias", b"a test's", b"core: nmos", fig);
+        let taken = override_taken("estimated_forward_bias", "a test's", "core: nmos", fig);
         let (mut report, held) = held_report(&forward(volts, true), &taken, &Dict::new());
         assert_eq!(held_problems(&held), Vec::<String>::new(), "{volts} {fig}");
         assert_eq!(report.terminals.len(), 1);
@@ -1250,7 +1231,7 @@ fn an_override_keeps_the_statement_held() {
             "{volts} {fig}"
         );
         assert!(report.stale_forward_bias.is_empty(), "{volts} {fig}");
-        assert_eq!(judged_words(&mut report, b"", &[]), Vec::<String>::new());
+        assert_eq!(judged_words(&mut report, "", &[]), Vec::<String>::new());
     }
 }
 
@@ -1265,7 +1246,7 @@ fn a_stale_statement_fails_unless_listed() {
         .collect();
     assert_eq!(stale, ["M1: forward V_DB"]);
     assert_eq!(
-        judged_words(&mut report, b"", &[]),
+        judged_words(&mut report, "", &[]),
         [
             "M1: forward V_DB is stated forward-biased (a pad's), but no condition of the bench \
              forward-biases it past its figure in block on sky130A: list the item in the \
@@ -1284,7 +1265,7 @@ fn a_stale_statement_fails_unless_listed() {
         "the pad's use, which no bench drives",
         None,
     )]);
-    assert_eq!(judged_words(&mut report, b"", &known), Vec::<String>::new());
+    assert_eq!(judged_words(&mut report, "", &known), Vec::<String>::new());
     assert_eq!(
         report.stale_forward_bias[0].known,
         "the pad's use, which no bench drives"
@@ -1315,7 +1296,7 @@ fn an_unstated_junction_past_its_figure_needs_the_statement() {
         entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]),
     ] {
         let mut judged = report.clone();
-        assert_eq!(judged_words(&mut judged, b"", &known), expected);
+        assert_eq!(judged_words(&mut judged, "", &known), expected);
     }
 }
 
@@ -1361,7 +1342,7 @@ why, which marks its diffusion and rings its row:
         vec![],
         entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]),
     ] {
-        let text = to_list_text(&report, &known, &Taken::default(), b"");
+        let text = to_list_text(&report, &known, &Taken::default(), "");
         assert_eq!(text, expected);
     }
 }
@@ -1371,7 +1352,7 @@ fn a_placed_block_s_statement_is_in_its_module() {
     let mut report = forward(0.4, false);
     report.terminals[0].item = "X1:M1: forward V_SB".into();
     report.terminals[0].quantity = "forward V_SB".into();
-    let text = to_list_text(&report, &[], &Taken::default(), b"");
+    let text = to_list_text(&report, &[], &Taken::default(), "");
     let statements: Vec<&str> = text
         .lines()
         .filter(|line| line.contains("ForwardBiased("))
@@ -1409,7 +1390,7 @@ fn a_stale_statement_beside_an_item_to_list() {
         .collect();
     assert_eq!(keys, ["M2: V_GS", "M1: forward V_DB"]);
     assert_eq!(
-        to_list_text(&report, &[], &Taken::default(), b""),
+        to_list_text(&report, &[], &Taken::default(), ""),
         "\
 For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
 known_violation {
@@ -1426,18 +1407,18 @@ fn the_forward_bias_estimate_cant_be_declined() {
     let mut taken = Taken::default();
     taken
         .declined
-        .set(b"estimated_forward_bias", b"a test's".to_vec());
+        .set("estimated_forward_bias", "a test's".to_string());
     let held = hold(&forward(0.4, false), &taken, &Dict::new());
     assert_eq!(held.refused, None);
     assert_eq!(
         held.issues,
         [Issue {
-            estimate: b"estimated_forward_bias".to_vec(),
-            message: b"the target declines estimated_forward_bias on sky130A, whose figure tells \
-                       which junctions are forward-biased, which GF180MCU's 14.3 asks a block to \
-                       state: give the figure of the block's own, with why, in its place"
-                .to_vec(),
-            figure: b"core: nmos".to_vec(),
+            estimate: "estimated_forward_bias".to_string(),
+            message: "the target declines estimated_forward_bias on sky130A, whose figure tells \
+                      which junctions are forward-biased, which GF180MCU's 14.3 asks a block to \
+                      state: give the figure of the block's own, with why, in its place"
+                .to_string(),
+            figure: "core: nmos".to_string(),
             quantity: "forward V_DB".into(),
         }]
     );
@@ -1450,7 +1431,7 @@ fn elsewhere_the_figure_s_concessions_hold() {
     let (mut report, held) = held_report(&raw, &Taken::default(), &Dict::new());
     assert_eq!(held_problems(&held), Vec::<String>::new());
     let known = entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]);
-    assert_eq!(judged_words(&mut report, b"", &known), Vec::<String>::new());
+    assert_eq!(judged_words(&mut report, "", &known), Vec::<String>::new());
 }
 
 // TransientsTest
@@ -1460,7 +1441,7 @@ fn transients_judged() {
     let mut report = switching();
     let known = entries_of(&[("M1: V_GS", "why", Some(1.1))]);
     assert_eq!(
-        judged_words(&mut report, b"", &known),
+        judged_words(&mut report, "", &known),
         [
             "M1: V_DS is over its figure, which no node puts there and known_violations doesn't \
              list on sky130A: M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, \
@@ -1480,10 +1461,7 @@ fn transients_listed_by_their_worst() {
         ("M1: V_DS", "why", Some(1.2)),
         ("M2: V_DS", "why", Some(1.1)),
     ]);
-    assert_eq!(
-        judged_words(&mut report, b"", &listed),
-        Vec::<String>::new()
-    );
+    assert_eq!(judged_words(&mut report, "", &listed), Vec::<String>::new());
     let transient_known: Vec<&str> = report
         .transients
         .iter()
@@ -1505,7 +1483,7 @@ fn transients_listed_by_their_worst() {
         ("M2: V_DS", "why", Some(1.1)),
     ]);
     assert_eq!(
-        judged_words(&mut stricter, b"", &tighter),
+        judged_words(&mut stricter, "", &tighter),
         [
             "M1: V_DS is 1.128 of its figure, more than the 1.1 that known_violations accepts: \
              M1: V_DS, 2.2 V, 1.13 of 1.95 V; cycling at ss, 90 °C, vdd 1.949 V, 0.25 ns into \
@@ -1560,7 +1538,7 @@ fn what_to_list_where_no_node_puts_it() {
             &switching(),
             &entries_of(&[("M1: V_GS", "a switch", Some(1.1))]),
             &Taken::default(),
-            b"",
+            "",
         ),
         "\
 For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
@@ -1578,7 +1556,7 @@ known_violation {
         ("M2: V_DS", "why", Some(1.03)),
     ]);
     assert_eq!(
-        to_list_text(&switching(), &listed, &Taken::default(), b""),
+        to_list_text(&switching(), &listed, &Taken::default(), ""),
         ""
     );
 }
@@ -1602,7 +1580,7 @@ fn a_forward_bias_to_list() {
         ..Default::default()
     });
     assert_eq!(
-        to_list_text(&report, &[], &Taken::default(), b""),
+        to_list_text(&report, &[], &Taken::default(), ""),
         "\
 For voltages on sky130A, the new known_violation items for the target's exceptions file would be:
 known_violation {
@@ -1641,8 +1619,8 @@ fn an_item_worst_at_a_dc_state() {
     }
     let held_m = margin(report.terminals.last().unwrap(), 1.9494, STATIC_RELTOL).unwrap();
     assert_eq!(at_most(1.0999, held_m), Ok(1.1));
-    assert_eq!(entry_at_most(&report, b"M4: V_GS"), Ok(1.11));
-    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    assert_eq!(entry_at_most(&report, "M4: V_GS"), Ok(1.11));
+    let listed = to_list_text(&report, &[], &Taken::default(), "");
     let lines: Vec<&str> = listed.lines().collect();
     assert!(
         lines.contains(
@@ -1656,7 +1634,7 @@ fn an_item_worst_at_a_dc_state() {
 fn what_no_entry_accepts() {
     let mut report = switching();
     report.transients[2].ratio = f64::INFINITY;
-    let found = to_list_text(&report, &[], &Taken::default(), b"");
+    let found = to_list_text(&report, &[], &Taken::default(), "");
     let lines: Vec<&str> = found.lines().collect();
     assert!(
         lines.contains(&"# M2: V_DS is infinitely over its figure, which no entry accepts"),
@@ -1667,7 +1645,7 @@ fn what_no_entry_accepts() {
         ("M1: V_DS", "why", Some(1.14)),
     ]);
     assert_eq!(
-        to_list_text(&report, &known, &Taken::default(), b""),
+        to_list_text(&report, &known, &Taken::default(), ""),
         "# M2: V_DS is infinitely over its figure, which no entry accepts"
     );
 }
@@ -1733,7 +1711,7 @@ fn summary_what_it_says() {
 fn summary_by_node() {
     let mut report = kicked();
     assert_eq!(
-        judged_words(&mut report, b"", &nodes_known()),
+        judged_words(&mut report, "", &nodes_known()),
         Vec::<String>::new()
     );
     let text = summary(&report);
@@ -1859,15 +1837,15 @@ fn the_nodes_that_cover_every_item_of_kicked() {
         ]
     );
     assert_eq!(
-        node_entry(b"X1:mid: PMOS forward bias"),
-        Some((&b"X1:mid"[..], &b"PMOS forward bias"[..]))
+        node_entry("X1:mid: PMOS forward bias"),
+        Some(("X1:mid", "PMOS forward bias"))
     );
     assert_eq!(
-        node_entry(b"X1:mid: NMOS forward bias"),
-        Some((&b"X1:mid"[..], &b"NMOS forward bias"[..]))
+        node_entry("X1:mid: NMOS forward bias"),
+        Some(("X1:mid", "NMOS forward bias"))
     );
-    assert_eq!(node_entry(b"X1:M3: V_GS"), None);
-    assert_eq!(node_entry(b"X1:mid: forward bias"), None);
+    assert_eq!(node_entry("X1:M3: V_GS"), None);
+    assert_eq!(node_entry("X1:mid: forward bias"), None);
 }
 
 #[test]
@@ -1915,10 +1893,7 @@ fn a_finding_as_bad_as_the_worst_covers_it_too() {
     assert_eq!(m6_nodes(&report), ["q"]);
     let mut listed = nodes_known();
     listed.extend(entries_of(&[("q: overshoot", "a kick", Some(1.03))]));
-    assert_eq!(
-        judged_words(&mut report, b"", &listed),
-        Vec::<String>::new()
-    );
+    assert_eq!(judged_words(&mut report, "", &listed), Vec::<String>::new());
     let mut far = kicked();
     far.states.push("typical".into());
     far.terminals.push(dc(2.0));
@@ -1930,7 +1905,7 @@ fn a_finding_as_bad_as_the_worst_covers_it_too() {
 fn any_node_that_covers_it_accepts_it() {
     let mut report = kicked();
     assert_eq!(
-        judged_words(&mut report, b"", &nodes_known()),
+        judged_words(&mut report, "", &nodes_known()),
         Vec::<String>::new()
     );
     let by: Vec<(&str, &str)> = report
@@ -1951,11 +1926,11 @@ fn any_node_that_covers_it_accepts_it() {
     );
     let without_x: Vec<_> = nodes_known()
         .into_iter()
-        .filter(|(k, _)| k.as_slice() != b"x: overshoot")
+        .filter(|(k, _)| k.as_str() != "x: overshoot")
         .collect();
     let mut fresh = kicked();
     assert_eq!(
-        judged_words(&mut fresh, b"", &without_x),
+        judged_words(&mut fresh, "", &without_x),
         Vec::<String>::new()
     );
 }
@@ -1971,7 +1946,7 @@ fn strict_both_ways() {
         ("M5: V_DS", "why", Some(1.06)),
     ]);
     assert_eq!(
-        judged_words(&mut report, b"", &listed),
+        judged_words(&mut report, "", &listed),
         [
             "known_violations lists M1: V_GS, which y puts over its figure: list the node and its \
              cause, y: overshoot, not the item",
@@ -2019,7 +1994,7 @@ fn a_forward_bias_by_its_polarity() {
         ]
     );
     assert_eq!(
-        judged_words(&mut report, b"", &nodes_known()),
+        judged_words(&mut report, "", &nodes_known()),
         [
             "M6: forward V_SB is over its figure, which y puts there by NMOS forward bias, which \
              known_violations doesn't list on sky130A: M6: forward V_SB, 0.35 V, 1.17 of 0.3 V; \
@@ -2080,7 +2055,7 @@ fn a_forward_bias_by_its_polarity() {
             ),
         ]
     );
-    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let listed = to_list_text(&report, &[], &Taken::default(), "");
     let lines: Vec<&str> = listed.lines().collect();
     for line in [
         "  item { name: \"y: NMOS forward bias\" at_most: 1.2 }",
@@ -2095,7 +2070,7 @@ fn a_forward_bias_by_its_polarity() {
         "an NMOS's",
         Some(1.25),
     )]));
-    assert_eq!(judged_words(&mut report, b"", &own), Vec::<String>::new());
+    assert_eq!(judged_words(&mut report, "", &own), Vec::<String>::new());
     assert_eq!(
         known_by(&report, "M3: forward V_DB"),
         "y: PMOS forward bias"
@@ -2106,11 +2081,11 @@ fn a_forward_bias_by_its_polarity() {
     );
     let nmos_only: Vec<_> = own
         .iter()
-        .filter(|(k, _)| k.as_slice() != b"y: PMOS forward bias")
+        .filter(|(k, _)| k.as_str() != "y: PMOS forward bias")
         .cloned()
         .collect();
     assert_eq!(
-        judged_words(&mut report, b"", &nmos_only),
+        judged_words(&mut report, "", &nmos_only),
         [
             "M3: forward V_DB is over its figure, which y puts there by PMOS forward bias, which \
              known_violations doesn't list on sky130A: M3: forward V_DB, 0.15 V, 1.5 of 0.1 V; \
@@ -2119,7 +2094,7 @@ fn a_forward_bias_by_its_polarity() {
     );
     let mut base = kicked();
     assert_eq!(
-        judged_words(&mut base, b"", &own),
+        judged_words(&mut base, "", &own),
         [
             "known_violations lists y: NMOS forward bias, but y puts no item over its figure by \
              NMOS forward bias in block on sky130A: remove it from the list"
@@ -2187,7 +2162,7 @@ fn an_infinite_ratio_is_counted_individually_but_not_listed() {
         (individual.node.as_str(), individual.cause.as_str()),
         ("", "")
     );
-    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let listed = to_list_text(&report, &[], &Taken::default(), "");
     assert!(
         listed.lines().any(
             |l| l == "# M3: forward V_DB is infinitely over its figure, which no entry accepts"
@@ -2206,18 +2181,18 @@ fn nodes_what_to_list() {
             ("z".into(), vec!["overshoot"]),
         ]
     );
-    let m1_gs = entry_at_most(&report, b"M1: V_GS").unwrap();
-    let m1_gd = entry_at_most(&report, b"M1: V_GD").unwrap();
-    let m3 = entry_at_most(&report, b"M3: forward V_DB").unwrap();
-    let m2 = entry_at_most(&report, b"M2: V_DS").unwrap();
-    let m5 = entry_at_most(&report, b"M5: V_DS").unwrap();
+    let m1_gs = entry_at_most(&report, "M1: V_GS").unwrap();
+    let m1_gd = entry_at_most(&report, "M1: V_GD").unwrap();
+    let m3 = entry_at_most(&report, "M3: forward V_DB").unwrap();
+    let m2 = entry_at_most(&report, "M2: V_DS").unwrap();
+    let m5 = entry_at_most(&report, "M5: V_DS").unwrap();
     let past = m1_gs.max(m1_gd);
     assert_eq!(
         to_list_text(
             &report,
             &entries_of(&[("z: overshoot", "a tail", Some(1.02))]),
             &Taken::default(),
-            b"stage_fast",
+            "stage_fast",
         ),
         format!(
             "For voltages on sky130A, the new known_violation items for the target's exceptions \
@@ -2240,7 +2215,7 @@ fn nodes_what_to_list() {
         )
     );
     assert_eq!(
-        to_list_text(&kicked(), &nodes_known(), &Taken::default(), b""),
+        to_list_text(&kicked(), &nodes_known(), &Taken::default(), ""),
         ""
     );
 }
@@ -2258,7 +2233,7 @@ fn to_list_skips_findings_already_accepted_by_another_node() {
         &report,
         &entries_of(&[("b: overshoot", "already covers M1", Some(1.5))]),
         &Taken::default(),
-        b"",
+        "",
     );
     assert_eq!(
         listed_ok,
@@ -2280,7 +2255,7 @@ known_violation {
             ("M2: V_DS", "why", Some(1.5)),
         ]),
         &Taken::default(),
-        b"",
+        "",
     );
     assert_eq!(
         listed_low,
@@ -2296,7 +2271,7 @@ To update existing items for voltages on sky130A:
             ("M2: V_DS", "why", Some(1.5)),
         ]),
         &Taken::default(),
-        b"",
+        "",
     );
     assert_eq!(
         listed_stale_individual,
@@ -2315,7 +2290,7 @@ known_violation {
         ("M2: V_DS", "why", Some(1.5)),
     ]);
     assert_eq!(
-        judged_words(&mut report, b"", &accepted),
+        judged_words(&mut report, "", &accepted),
         Vec::<String>::new()
     );
 }
@@ -2325,9 +2300,9 @@ known_violation {
 #[test]
 fn an_invalid_override_retains_its_estimate_figure_and_quantity() {
     let taken = override_taken(
-        b"estimated_gate_body_voltage",
-        b"the same figure",
-        b"core: nmos",
+        "estimated_gate_body_voltage",
+        "the same figure",
+        "core: nmos",
         1.95,
     );
     let held = hold(&estimated(), &taken, &Dict::new());
@@ -2335,12 +2310,12 @@ fn an_invalid_override_retains_its_estimate_figure_and_quantity() {
     assert_eq!(
         held.issues,
         [Issue {
-            estimate: b"estimated_gate_body_voltage".to_vec(),
-            message: b"the target gives estimated_gate_body_voltage's own figure of 'core: \
-                       nmos', 1.95 V, on sky130A: a block overrides an estimate with a figure of \
-                       its own, or takes it"
-                .to_vec(),
-            figure: b"core: nmos".to_vec(),
+            estimate: "estimated_gate_body_voltage".to_string(),
+            message: "the target gives estimated_gate_body_voltage's own figure of 'core: \
+                      nmos', 1.95 V, on sky130A: a block overrides an estimate with a figure of \
+                      its own, or takes it"
+                .to_string(),
+            figure: "core: nmos".to_string(),
             quantity: "V_GB".into(),
         }]
     );
@@ -2351,7 +2326,7 @@ fn a_decline_leaves_its_items_unchecked_in_its_words() {
     let mut taken = Taken::default();
     taken
         .declined
-        .set(b"estimated_gate_body_voltage", b"a test's".to_vec());
+        .set("estimated_gate_body_voltage", "a test's".to_string());
     let (report, held) = held_report(&estimated(), &taken, &Dict::new());
     assert_eq!(held_problems(&held), Vec::<String>::new());
     let found = report
@@ -2376,12 +2351,7 @@ fn an_override_holds_an_item_to_the_blocks_figure() {
             .expect("V_GB")
             .clone()
     };
-    let taken_low = override_taken(
-        b"estimated_gate_body_voltage",
-        b"a test's",
-        b"core: nmos",
-        1.8,
-    );
+    let taken_low = override_taken("estimated_gate_body_voltage", "a test's", "core: nmos", 1.8);
     let (report, held) = held_report(&estimated(), &taken_low, &Dict::new());
     assert_eq!(held_problems(&held), Vec::<String>::new());
     let found = gate_body(&report);
@@ -2390,9 +2360,9 @@ fn an_override_holds_an_item_to_the_blocks_figure() {
     assert!(found.over);
     // By `beyond_v` (1.898 < 1.899), not `volts` (1.9 > 1.899).
     let taken_within = override_taken(
-        b"estimated_gate_body_voltage",
-        b"a test's",
-        b"core: nmos",
+        "estimated_gate_body_voltage",
+        "a test's",
+        "core: nmos",
         1.899,
     );
     let (report, held) = held_report(&estimated(), &taken_within, &Dict::new());
@@ -2402,12 +2372,7 @@ fn an_override_holds_an_item_to_the_blocks_figure() {
 
 #[test]
 fn what_nothing_rests_on_is_refused() {
-    let unheld = override_taken(
-        b"estimated_gate_body_voltage",
-        b"a test's",
-        b"core: pmos",
-        2.0,
-    );
+    let unheld = override_taken("estimated_gate_body_voltage", "a test's", "core: pmos", 2.0);
     assert_eq!(
         held_problems(&hold(&estimated(), &unheld, &Dict::new())),
         [
@@ -2416,9 +2381,9 @@ fn what_nothing_rests_on_is_refused() {
         ]
     );
     let same = override_taken(
-        b"estimated_gate_body_voltage",
-        b"a test's",
-        b"core: nmos",
+        "estimated_gate_body_voltage",
+        "a test's",
+        "core: nmos",
         1.95,
     );
     assert_eq!(
@@ -2431,7 +2396,7 @@ fn what_nothing_rests_on_is_refused() {
     let mut declined_est = Taken::default();
     declined_est
         .declined
-        .set(b"estimated_gate_body_voltage", b"a test's".to_vec());
+        .set("estimated_gate_body_voltage", "a test's".to_string());
     assert_eq!(
         held_problems(&hold(&sky130_report(), &declined_est, &Dict::new())),
         [
@@ -2477,14 +2442,11 @@ fn an_item_within_own_figure_needs_no_entry() {
         ("y: PMOS forward bias", "a forward bias", Some(1.6)),
         ("w: NMOS forward bias", "an NMOS's forward bias", Some(1.25)),
     ]);
-    assert_eq!(
-        judged_words(&mut report, b"", &listed),
-        Vec::<String>::new()
-    );
+    assert_eq!(judged_words(&mut report, "", &listed), Vec::<String>::new());
     let mut with_stale = listed;
     with_stale.extend(entries_of(&[("y: overshoot", "a kick", Some(1.08))]));
     assert_eq!(
-        judged_words(&mut report, b"", &with_stale),
+        judged_words(&mut report, "", &with_stale),
         [
             "known_violations lists y: overshoot, but y puts no item over its figure by \
              overshoot in block on sky130A: remove it from the list"
@@ -2504,11 +2466,11 @@ fn own_figure_peak_is_held_within_the_tolerance() {
 fn a_figure_that_holds_nothing_is_refused() {
     let mut both = core_figure(1.1, 0.05);
     both.set(
-        b"thick_oxide",
+        "thick_oxide",
         TransientFigure {
             peak: 1.1,
             duty: 0.05,
-            why: b"the models a little past them".to_vec(),
+            why: "the models a little past them".to_string(),
         },
     );
     assert_eq!(
@@ -2529,11 +2491,11 @@ fn a_figure_that_holds_nothing_is_refused() {
     errored.error = "no lifetime".into();
     let mut thick = Dict::new();
     thick.set(
-        b"thick_oxide",
+        "thick_oxide",
         TransientFigure {
             peak: 1.1,
             duty: 0.05,
-            why: b"the models a little past them".to_vec(),
+            why: "the models a little past them".to_string(),
         },
     );
     assert_eq!(
@@ -2597,7 +2559,7 @@ fn the_least_figure_to_suggest() {
         least_figures(&report, &Taken::default()).unwrap(),
         [("core".into(), (peak, 0.09, 3))]
     );
-    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let listed = to_list_text(&report, &[], &Taken::default(), "");
     let expected_tail = format!(
         "Or, for the transients of a class on sky130A, the block's own figure in place of the DC \
          figures (transient_figures), with why, which would hold the items over them over the \
@@ -2646,7 +2608,7 @@ fn no_figure_holds_an_item_past_it_for_every_period() {
     assert!(duty.is_finite());
     assert!(duty >= 1.0, "{duty}");
     assert_eq!(count, 3);
-    let listed = to_list_text(&report, &[], &Taken::default(), b"");
+    let listed = to_list_text(&report, &[], &Taken::default(), "");
     let lines: Vec<&str> = listed.lines().collect();
     assert!(
         lines.contains(
@@ -2682,7 +2644,7 @@ fn an_item_that_the_blocks_override_of_an_estimate_holds() {
     assert_eq!(least, least_figures(&without, &Taken::default()).unwrap());
     assert_eq!(least.len(), 1);
     assert_eq!((least[0].1.1, least[0].1.2), (0.09, 3));
-    let listed = to_list_text(&report, &[], &taken, b"");
+    let listed = to_list_text(&report, &[], &taken, "");
     assert!(listed.contains("\"core\": {\"peak\""), "{listed}");
     assert!(listed.contains("# 3 items"), "{listed}");
 }
@@ -2791,8 +2753,8 @@ fn unknown_fields_of_the_report_and_of_a_finding() {
     let mut dirty_judged = dirty_report.clone();
     let mut clean_judged = held_report(&owned(), &Taken::default(), &figures).0;
     assert_eq!(
-        judged_words(&mut dirty_judged, b"", &[]),
-        judged_words(&mut clean_judged, b"", &[])
+        judged_words(&mut dirty_judged, "", &[]),
+        judged_words(&mut clean_judged, "", &[])
     );
     assert_eq!(summary(&dirty_judged), summary(&clean_judged));
     assert_eq!(
@@ -2872,11 +2834,11 @@ fn judging_twice() {
         ),
     ]);
     let other = entries_of(&[("M1: V_GS", "another why", Some(1.15))]);
-    let judge_all = |listings: &[&[(Bytes, pool_reading::Listed)]]| -> (Report, Vec<String>) {
+    let judge_all = |listings: &[&[(String, pool_reading::Listed)]]| -> (Report, Vec<String>) {
         let mut judging = held.clone();
         let mut problems = Vec::new();
         for known in listings {
-            problems = judged_words(&mut judging, b"", known);
+            problems = judged_words(&mut judging, "", known);
         }
         (judging, problems)
     };

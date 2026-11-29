@@ -57,11 +57,11 @@ fn figures(given: &[(&str, f64, f64, &str)]) -> Dict<voltages_reading::Transient
     let mut found = Dict::new();
     for &(class, peak, duty, why) in given {
         found.set(
-            class.as_bytes(),
+            class,
             voltages_reading::TransientFigure {
                 peak,
                 duty,
-                why: why.as_bytes().to_vec(),
+                why: why.to_string(),
             },
         );
     }
@@ -342,9 +342,10 @@ fn a_report_is_read_by_its_known_fields() {
 }
 
 /// The voltages' figures of the file that `--figures` names, a
-/// `BlockTransientFigures`, a reason of any size or bytes; none without
-/// it; its OSError or DecodeError where it can't be read; and no other
-/// check's count reading it, as the sweep's Python counted each apart.
+/// `BlockTransientFigures`, a UTF-8 reason of any size (including NUL),
+/// non-UTF-8 wire bytes refused with DecodeError; none without it; its
+/// OSError or DecodeError where it can't be read; and no other check's
+/// count reading it, as the sweep's Python counted each apart.
 #[test]
 fn the_voltages_figures_are_those_of_their_file() {
     let mut report = VoltagesReport {
@@ -376,14 +377,14 @@ fn the_voltages_figures_are_those_of_their_file() {
         ..Default::default()
     };
     std::fs::write(at.join("diodes.binpb"), diodes.encode_to_vec()).unwrap();
-    let mut why = vec![b'x'; 131_072];
-    why.extend(b"\0\xff");
+    let mut why = "x".repeat(131_072);
+    why.push('\0');
     std::fs::write(
         at.join("figures.binpb"),
         BlockTransientFigures {
             figures: vec![
                 BlockTransientFigure {
-                    device_class: b"core".to_vec(),
+                    device_class: "core".into(),
                     peak: 1.1,
                     duty: 0.05,
                     why,
@@ -391,7 +392,7 @@ fn the_voltages_figures_are_those_of_their_file() {
                 },
                 // Another class's, which holds the report's item not.
                 BlockTransientFigure {
-                    device_class: b"io".to_vec(),
+                    device_class: "io".into(),
                     peak: 0.5,
                     duty: 0.0,
                     ..Default::default()
@@ -403,6 +404,42 @@ fn the_voltages_figures_are_those_of_their_file() {
     )
     .unwrap();
     std::fs::write(at.join("corrupt.binpb"), b"\x0a\x05").unwrap();
+    // Structurally valid BlockTransientFigures wire messages whose `string`
+    // fields carry invalid UTF-8 (0xff in `device_class`, or a surrogate's
+    // three-byte surrogatepass encoding in `why`).
+    let figure_wire = |device_class: &[u8], why: &[u8]| -> Vec<u8> {
+        let mut figure = Vec::new();
+        // Field 1 (device_class): tag 0x0a.
+        figure.push(0x0a);
+        figure.push(u8::try_from(device_class.len()).unwrap());
+        figure.extend_from_slice(device_class);
+        // Field 2 (peak): tag 0x11, 64-bit IEEE-754 little-endian.
+        figure.push(0x11);
+        figure.extend_from_slice(&1.1_f64.to_le_bytes());
+        // Field 3 (duty): tag 0x19, 64-bit IEEE-754 little-endian.
+        figure.push(0x19);
+        figure.extend_from_slice(&0.05_f64.to_le_bytes());
+        // Field 4 (why): tag 0x22.
+        figure.push(0x22);
+        figure.push(u8::try_from(why.len()).unwrap());
+        figure.extend_from_slice(why);
+        // Outer field 1 (figures): tag 0x0a.
+        let mut wire = vec![0x0a, u8::try_from(figure.len()).unwrap()];
+        wire.extend_from_slice(&figure);
+        wire
+    };
+    let valid_wire: BlockTransientFigures = DecodeOptions::new()
+        .decode_from_slice(&figure_wire(b"core", b"ok"))
+        .unwrap();
+    assert_eq!(valid_wire.figures.len(), 1);
+    assert_eq!(valid_wire.figures[0].device_class, "core");
+    assert_eq!(valid_wire.figures[0].why, "ok");
+    std::fs::write(at.join("bad_class.binpb"), figure_wire(b"core\xff", b"ok")).unwrap();
+    std::fs::write(
+        at.join("surrogate_why.binpb"),
+        figure_wire(b"core", b"bad\xed\xa0\x80"),
+    )
+    .unwrap();
     let run = |check: &str, report: &str, figures: Option<&str>| {
         let mut argv: Vec<OsString> = [
             "counts".to_string(),
@@ -439,15 +476,24 @@ fn the_voltages_figures_are_those_of_their_file() {
             at.join("missing.binpb").display()
         ))
     );
-    assert_eq!(
-        run("voltages", "report.binpb", Some("corrupt.binpb")),
-        Err(
-            "google.protobuf.message.DecodeError: Error parsing message with type \
-             'ledare.BlockTransientFigures'\n"
-                .to_string()
-        )
-    );
-    for figures in ["figures.binpb", "missing.binpb", "corrupt.binpb"] {
+    for bad in ["corrupt.binpb", "bad_class.binpb", "surrogate_why.binpb"] {
+        assert_eq!(
+            run("voltages", "report.binpb", Some(bad)),
+            Err(
+                "google.protobuf.message.DecodeError: Error parsing message with type \
+                 'ledare.BlockTransientFigures'\n"
+                    .to_string()
+            ),
+            "{bad}"
+        );
+    }
+    for figures in [
+        "figures.binpb",
+        "missing.binpb",
+        "corrupt.binpb",
+        "bad_class.binpb",
+        "surrogate_why.binpb",
+    ] {
         assert_eq!(
             run("diode_bias", "diodes.binpb", Some(figures)),
             Ok(vec!["X1:D1".to_string()]),

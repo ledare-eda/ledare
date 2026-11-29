@@ -176,13 +176,13 @@ pub fn decked(catalogue: &DynamicMessage) -> Vec<(&str, DeckRules)> {
         .collect()
 }
 
-/// Whether `answer` claims for its hazard the rule named `rule`, its code
-/// points (`DrcRule.name`), of a deck of `kind` that ran (`DrcDeck.kind`):
+/// Whether `answer` claims for its hazard the rule named `rule`
+/// (`DrcRule.name`), of a deck of `kind` that ran (`DrcDeck.kind`):
 /// a rule that it names of the deck that it names, or any of a deck of the
 /// hazard alone (`WHOLE`) (`claims`).
-pub fn claims(answer: &DeckRules, kind: i32, rule: &[u8]) -> bool {
+pub fn claims(answer: &DeckRules, kind: i32, rule: &str) -> bool {
     kind == answer.deck.to_i32()
-        && (WHOLE.contains(&kind) || answer.rules.iter().any(|r| r.as_bytes() == rule))
+        && (WHOLE.contains(&kind) || answer.rules.iter().any(|r| r == rule))
 }
 
 /// Whether `message` sets any field, as Python's `ListFields` lists them.

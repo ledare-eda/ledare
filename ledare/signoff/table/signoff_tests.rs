@@ -90,13 +90,9 @@ fn listed(known: &[&str], diagram: bool, taken: Taken) -> Listed {
             why: why.to_string(),
             at_most: (!at_most.is_empty()).then(|| at_most.parse().expect("a float")),
         };
-        let mut entries = found
-            .listed_entries
-            .get(check.as_bytes())
-            .cloned()
-            .unwrap_or_default();
-        entries.set(item.as_bytes(), entry);
-        found.listed_entries.set(check.as_bytes(), entries);
+        let mut entries = found.listed_entries.get(check).cloned().unwrap_or_default();
+        entries.set(item, entry);
+        found.listed_entries.set(check, entries);
     }
     found
 }
@@ -799,15 +795,13 @@ fn taking(declined: &[&str], overridden: &[(&str, &str, f64)]) -> Taken {
     let mut taken = Taken::default();
     for decline in declined {
         let (name, why) = decline.split_once('|').expect("a decline");
-        taken.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+        taken.declined.set(name, why.to_string());
     }
     for &(name, why, figure) in overridden {
-        taken
-            .overridden
-            .set(name.as_bytes(), why.as_bytes().to_vec());
+        taken.overridden.set(name, why.to_string());
         let mut figures = Dict::new();
-        figures.set(b"", figure);
-        taken.figures.set(name.as_bytes(), figures);
+        figures.set("", figure);
+        taken.figures.set(name, figures);
     }
     taken
 }

@@ -762,7 +762,7 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
     }
     let known = item.accepted_by == KNOWN_VIOLATION;
     match line.family.as_known() {
-        Some(Family::VOLTAGES) => known && voltages_reading::node_entry(alias.as_bytes()).is_some(),
+        Some(Family::VOLTAGES) => known && voltages_reading::node_entry(alias).is_some(),
         Some(Family::DECK) => {
             known
                 && item.role == crate::drc::ANTENNA
@@ -777,9 +777,7 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
         }
         Some(Family::MATCHING) => match item.role.as_str() {
             crate::matching::RULE => {
-                known
-                    && crate::matching::normal_item(alias.as_bytes()).as_deref()
-                        == Some(item.item.as_bytes())
+                known && crate::matching::normal_item(alias).as_deref() == Some(item.item.as_str())
             }
             crate::matching::CROSSING => {
                 item.accepted_by == crate::matching::WAIVER

@@ -9,19 +9,12 @@
 //! program contains a test's judging code"), which the tests' programs and
 //! the sign-off table link; its binding went with listing.py (16i-15k).
 //!
-//! An argument is a str's code points, as `str.encode("utf-8",
-//! "surrogatepass")` writes them: UTF-8, a lone surrogate, which Python's
-//! `sys.argv` decodes of a byte that its filesystem's encoding doesn't read,
-//! written as its three bytes; and what the crate says, a refusal's words,
-//! an entry's name, is a str so written, which the binding decoded so, so
-//! that each was the str that listing.py gave, whatever the filesystem's
-//! encoding. A check's own name is a word of the test's code.
+//! Arguments, names, and refusal words are UTF-8 strings.
 
 use std::collections::{HashMap, HashSet};
 
 use buffa::DecodeOptions;
 use exceptions_rust_proto::ledare::CheckExceptions;
-pub use python_str::{Bytes, code_points, repr, text};
 
 /// A listed shortfall's reason and its pin (`Entry`): for a PDK figure, a
 /// bound on its ratio; for redundant cuts and Us of diffusion, their count.
@@ -32,96 +25,57 @@ pub struct Entry {
 }
 
 /// A file of an argument that couldn't be read, as `locate` and
-/// `read_bytes` raised it: its error, the binding's (`cause`), and, of an
-/// OSError, which listing.py took, its words, `str()` of it; of another,
-/// which it let through, none.
+/// `read_bytes` raised it: its error (`cause`), and, of an OSError, which
+/// listing.py took, its words; of another, which it let through, none.
 #[derive(Debug)]
 pub struct Unread<E> {
     pub cause: E,
-    pub words: Option<Bytes>,
+    pub words: Option<String>,
 }
 
 /// What a file of an argument is, as its reader gives it: its path's words,
-/// as `str()` of the path gives them, which a refusal of its bytes names,
-/// and its bytes. The binding gives none, and names the path itself, as
-/// listing.py named it only there.
-pub type Read = (Bytes, Vec<u8>);
+/// which a refusal of its bytes names, and its bytes.
+pub type Read = (String, Vec<u8>);
 
 /// The reader of the file at an argument's rlocation.
-pub type Reader<'a, E> = dyn FnMut(&[u8]) -> Result<Read, Unread<E>> + 'a;
+pub type Reader<'a, E> = dyn FnMut(&str) -> Result<Read, Unread<E>> + 'a;
 
 /// How the reading of the arguments fails, each a ValueError as listing.py
 /// raised it, its words: of itself; of a file that couldn't be read, `from`
 /// its OSError, whose words end them, of the check and the rlocation; or of
 /// a file that doesn't decode, `from` protobuf's DecodeError, its words
 /// `decode`, of the check and the file's path; or the reader's own error,
-/// which isn't an OSError, as it raised it. The parts are the binding's, of
-/// which listing.py raises the ValueError, its chain Python's own.
+/// which isn't an OSError, as it raised it.
 #[derive(Debug)]
 pub enum Failure<E> {
-    Value(Bytes),
+    Value(String),
     Unreadable {
-        words: Bytes,
+        words: String,
         cause: E,
-        check: Bytes,
-        rlocation: Bytes,
+        check: String,
+        rlocation: String,
     },
     Corrupt {
-        words: Bytes,
+        words: String,
         decode: String,
-        check: Bytes,
-        path: Bytes,
+        check: String,
+        path: String,
     },
     Raised(E),
 }
 
 impl<E> Failure<E> {
-    fn value(words: Bytes) -> Self {
+    fn value(words: String) -> Self {
         Failure::Value(words)
     }
-}
-
-/// `parts` joined, each the bytes of its words.
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
-/// `bytes` partitioned at their first `separator`, as `str.partition` does:
-/// before it, whether there is one, and after it.
-fn partition(bytes: &[u8], separator: u8) -> (&[u8], bool, &[u8]) {
-    match bytes.iter().position(|&b| b == separator) {
-        Some(at) => (&bytes[..at], true, &bytes[at + 1..]),
-        None => (bytes, false, &[]),
-    }
-}
-
-/// `bytes` split at `separator`, at most `splits` times, as
-/// `str.split(separator, splits)` does; every time where None.
-fn split(bytes: &[u8], separator: u8, splits: Option<usize>) -> Vec<&[u8]> {
-    let mut out = Vec::new();
-    let mut rest = bytes;
-    loop {
-        if splits.is_some_and(|n| out.len() == n) {
-            break;
-        }
-        match rest.iter().position(|&b| b == separator) {
-            Some(at) => {
-                out.push(&rest[..at]);
-                rest = &rest[at + 1..];
-            }
-            None => break,
-        }
-    }
-    out.push(rest);
-    out
 }
 
 /// A dict of names as Python's keeps it: each once, in the order first
 /// set, its value the last set.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dict<V> {
-    pub items: Vec<(Bytes, V)>,
-    at: HashMap<Bytes, usize>,
+    pub items: Vec<(String, V)>,
+    at: HashMap<String, usize>,
 }
 
 impl<V> Default for Dict<V> {
@@ -138,31 +92,31 @@ impl<V> Dict<V> {
         }
     }
 
-    pub fn contains(&self, key: &[u8]) -> bool {
+    pub fn contains(&self, key: &str) -> bool {
         self.at.contains_key(key)
     }
 
-    pub fn get(&self, key: &[u8]) -> Option<&V> {
+    pub fn get(&self, key: &str) -> Option<&V> {
         self.at.get(key).map(|&k| &self.items[k].1)
     }
 
-    pub fn get_mut(&mut self, key: &[u8]) -> Option<&mut V> {
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut V> {
         self.at.get(key).map(|&k| &mut self.items[k].1)
     }
 
-    pub fn set(&mut self, key: &[u8], value: V) {
+    pub fn set(&mut self, key: &str, value: V) {
         match self.at.get(key) {
             Some(&k) => self.items[k].1 = value,
             None => {
-                self.at.insert(key.to_vec(), self.items.len());
-                self.items.push((key.to_vec(), value));
+                self.at.insert(key.to_owned(), self.items.len());
+                self.items.push((key.to_owned(), value));
             }
         }
     }
 
     /// The value of `key`, set to `default()` where there is none, as a
     /// `defaultdict` gives it.
-    pub fn entry(&mut self, key: &[u8], default: impl FnOnce() -> V) -> &mut V {
+    pub fn entry(&mut self, key: &str, default: impl FnOnce() -> V) -> &mut V {
         if !self.at.contains_key(key) {
             self.set(key, default());
         }
@@ -182,32 +136,18 @@ impl<V> Dict<V> {
 /// word of its code.
 pub type Checks<'a> = &'a [&'a str];
 
-/// A check's name as a key of the arguments' bytes.
-fn key(check: &str) -> &[u8] {
-    check.as_bytes()
-}
-
 /// Refuses a line of a check that the test doesn't read (`_check`).
-fn known<E>(
-    flag: &str,
-    argument: &[u8],
-    check: &[u8],
-    checks: Checks<'_>,
-) -> Result<(), Failure<E>> {
-    if checks.iter().any(|c| key(c) == check) {
+fn known<E>(flag: &str, argument: &str, check: &str, checks: Checks<'_>) -> Result<(), Failure<E>> {
+    if checks.contains(&check) {
         return Ok(());
     }
     let mut sorted: Vec<&str> = checks.to_vec();
-    sorted.sort_by_key(|c| code_points(c.as_bytes()));
-    Err(Failure::value(cat(&[
-        flag.as_bytes(),
-        b"=",
-        argument,
-        b" names ",
-        repr(check).as_bytes(),
-        b", which this test doesn't read: it reads ",
-        sorted.join(", ").as_bytes(),
-    ])))
+    sorted.sort_unstable();
+    Err(Failure::value(format!(
+        "{flag}={argument} names {}, which this test doesn't read: it reads {}",
+        python_format::repr(check),
+        sorted.join(", ")
+    )))
 }
 
 /// What the target lists for each of `checks`, empty where nothing, and why
@@ -217,57 +157,48 @@ fn known<E>(
 pub type Listed = (Dict<Dict<Entry>>, Dict<String>);
 
 pub fn listed<E>(
-    arguments: &[&[u8]],
+    arguments: &[&str],
     checks: Checks<'_>,
     read: &mut Reader<'_, E>,
 ) -> Result<Listed, Failure<E>> {
     let mut entries: Dict<Dict<Entry>> = Dict::new();
     for check in checks {
-        entries.set(key(check), Dict::new());
+        entries.set(check, Dict::new());
     }
     let mut opted_out: Dict<String> = Dict::new();
-    let mut seen: HashSet<&[u8]> = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for &argument in arguments {
-        let (check, separator, rlocation) = partition(argument, b'|');
-        if !separator || rlocation.is_empty() {
-            return Err(Failure::value(cat(&[
-                b"--listed=",
-                argument,
-                b" isn't <check>|<rlocation>",
-            ])));
+        let Some((check, rlocation)) = argument.split_once('|') else {
+            return Err(Failure::value(format!(
+                "--listed={argument} isn't <check>|<rlocation>"
+            )));
+        };
+        if rlocation.is_empty() {
+            return Err(Failure::value(format!(
+                "--listed={argument} isn't <check>|<rlocation>"
+            )));
         }
         known("--listed", argument, check, checks)?;
         if !seen.insert(check) {
-            return Err(Failure::value(cat(&[b"--listed names ", check, b" twice"])));
+            return Err(Failure::value(format!("--listed names {check} twice")));
         }
         let message = read_check_exceptions(rlocation, check, read)?;
-        if message.check.as_bytes() != check {
-            return Err(Failure::value(cat(&[
-                b"--listed=",
-                argument,
-                b" names ",
-                check,
-                b", but ",
-                rlocation,
-                b" is for ",
-                python_format::repr(&message.check).as_bytes(),
-            ])));
+        if message.check != check {
+            return Err(Failure::value(format!(
+                "--listed={argument} names {check}, but {rlocation} is for {}",
+                python_format::repr(&message.check)
+            )));
         }
         let listed = entries.get_mut(check).expect("a check that the test reads");
         for item in &message.items {
-            if listed.contains(item.name.as_bytes()) {
-                return Err(Failure::value(cat(&[
-                    b"--listed=",
-                    argument,
-                    b" lists ",
-                    check,
-                    b"'s ",
-                    item.name.as_bytes(),
-                    b" twice",
-                ])));
+            if listed.contains(&item.name) {
+                return Err(Failure::value(format!(
+                    "--listed={argument} lists {check}'s {} twice",
+                    item.name
+                )));
             }
             listed.set(
-                item.name.as_bytes(),
+                &item.name,
                 Entry {
                     why: item.why.clone(),
                     at_most: item.at_most,
@@ -284,23 +215,16 @@ pub fn listed<E>(
 /// The `CheckExceptions` of the file at `rlocation`, `check`'s
 /// (`_read_check_exceptions`).
 fn read_check_exceptions<E>(
-    rlocation: &[u8],
-    check: &[u8],
+    rlocation: &str,
+    check: &str,
     read: &mut Reader<'_, E>,
 ) -> Result<CheckExceptions, Failure<E>> {
     let (path, raw) = read(rlocation).map_err(|unread| match unread.words {
         Some(words) => Failure::Unreadable {
-            words: cat(&[
-                b"cannot read CheckExceptions for ",
-                check,
-                b" from ",
-                rlocation,
-                b": ",
-                &words,
-            ]),
+            words: format!("cannot read CheckExceptions for {check} from {rlocation}: {words}"),
             cause: unread.cause,
-            check: check.to_vec(),
-            rlocation: rlocation.to_vec(),
+            check: check.to_owned(),
+            rlocation: rlocation.to_owned(),
         },
         None => Failure::Raised(unread.cause),
     })?;
@@ -310,17 +234,10 @@ fn read_check_exceptions<E>(
         .map_err(|_| {
             let decode = "Error parsing message with type 'ledare.CheckExceptions'".to_string();
             Failure::Corrupt {
-                words: cat(&[
-                    b"corrupt CheckExceptions for ",
-                    check,
-                    b" in ",
-                    &path,
-                    b": ",
-                    decode.as_bytes(),
-                ]),
+                words: format!("corrupt CheckExceptions for {check} in {path}: {decode}"),
                 decode,
-                check: check.to_vec(),
-                path: path.clone(),
+                check: check.to_owned(),
+                path,
             }
         })
 }
@@ -331,19 +248,21 @@ fn read_check_exceptions<E>(
 pub type Children = (Dict<Dict<Dict<Entry>>>, Dict<Dict<String>>);
 
 pub fn listed_children<E>(
-    arguments: &[&[u8]],
+    arguments: &[&str],
     checks: Checks<'_>,
     read: &mut Reader<'_, E>,
 ) -> Result<Children, Failure<E>> {
-    let mut by_target: Dict<Vec<&[u8]>> = Dict::new();
+    let mut by_target: Dict<Vec<&str>> = Dict::new();
     for &argument in arguments {
-        let (target, separator, rest) = partition(argument, b'|');
-        if !separator || target.is_empty() {
-            return Err(Failure::value(cat(&[
-                b"--listed-child=",
-                argument,
-                b" isn't <target>|<check>|<rlocation>",
-            ])));
+        let Some((target, rest)) = argument.split_once('|') else {
+            return Err(Failure::value(format!(
+                "--listed-child={argument} isn't <target>|<check>|<rlocation>"
+            )));
+        };
+        if target.is_empty() {
+            return Err(Failure::value(format!(
+                "--listed-child={argument} isn't <target>|<check>|<rlocation>"
+            )));
         }
         by_target.entry(target, Vec::new).push(rest);
     }
@@ -361,21 +280,23 @@ pub fn listed_children<E>(
 
 /// Why the block declines each of Ledare's estimates that it declines, of
 /// `--declined-estimate` arguments, "<estimate>|<why>" (`declined`).
-pub fn declined(arguments: &[&[u8]]) -> Result<Dict<Bytes>, Bytes> {
+pub fn declined(arguments: &[&str]) -> Result<Dict<String>, String> {
     let mut found = Dict::new();
     for &argument in arguments {
-        let (estimate, separator, why) = partition(argument, b'|');
-        if !separator || estimate.is_empty() {
-            return Err(cat(&[
-                b"--declined-estimate=",
-                argument,
-                b" isn't <estimate>|<why>",
-            ]));
+        let Some((estimate, why)) = argument.split_once('|') else {
+            return Err(format!(
+                "--declined-estimate={argument} isn't <estimate>|<why>"
+            ));
+        };
+        if estimate.is_empty() {
+            return Err(format!(
+                "--declined-estimate={argument} isn't <estimate>|<why>"
+            ));
         }
         if found.contains(estimate) {
-            return Err(cat(&[b"--declined-estimate names ", estimate, b" twice"]));
+            return Err(format!("--declined-estimate names {estimate} twice"));
         }
-        found.set(estimate, why.to_vec());
+        found.set(estimate, why.to_owned());
     }
     Ok(found)
 }
@@ -383,40 +304,36 @@ pub fn declined(arguments: &[&[u8]]) -> Result<Dict<Bytes>, Bytes> {
 /// Why the block gives its own figure in place of each of Ledare's
 /// estimates that it overrides, by PDK, then estimate, of
 /// `--estimate-override` arguments, "<pdk>|<estimate>|<why>" (`overridden`).
-pub fn overridden(arguments: &[&[u8]]) -> Result<Dict<Dict<Bytes>>, Bytes> {
-    let mut found: Dict<Dict<Bytes>> = Dict::new();
+pub fn overridden(arguments: &[&str]) -> Result<Dict<Dict<String>>, String> {
+    let mut found: Dict<Dict<String>> = Dict::new();
     for &argument in arguments {
-        let fields = split(argument, b'|', Some(2));
+        let fields: Vec<&str> = argument.splitn(3, '|').collect();
         if fields.len() != 3 || fields[0].is_empty() || fields[1].is_empty() {
-            return Err(cat(&[
-                b"--estimate-override=",
-                argument,
-                b" isn't <pdk>|<estimate>|<why>",
-            ]));
+            return Err(format!(
+                "--estimate-override={argument} isn't <pdk>|<estimate>|<why>"
+            ));
         }
         let (pdk, estimate, why) = (fields[0], fields[1], fields[2]);
         let by = found.entry(pdk, Dict::new);
         if by.contains(estimate) {
-            return Err(cat(&[
-                b"--estimate-override names ",
-                estimate,
-                b" on ",
-                pdk,
-                b" twice",
-            ]));
+            return Err(format!(
+                "--estimate-override names {estimate} on {pdk} twice"
+            ));
         }
-        by.set(estimate, why.to_vec());
+        by.set(estimate, why.to_owned());
     }
     Ok(found)
 }
 
 /// `float(text)` of an argument's str, reading CPython's `float` grammar with
-/// ASCII digits only; its ValueError's words where it refuses it, as of a lone
-/// surrogate.
-fn float(text: &[u8]) -> Result<f64, Bytes> {
-    let refused = || format!("could not convert string to float: {}", repr(text)).into_bytes();
-    let text = self::text(text).ok_or_else(refused)?;
-    python_float::parse(&text).ok_or_else(refused)
+/// ASCII digits only; its ValueError's words where it refuses it.
+fn float(text: &str) -> Result<f64, String> {
+    python_float::parse(text).ok_or_else(|| {
+        format!(
+            "could not convert string to float: {}",
+            python_format::repr(text)
+        )
+    })
 }
 
 /// The block's own figures in place of Ledare's estimates of a check's
@@ -425,30 +342,22 @@ fn float(text: &[u8]) -> Result<f64, Bytes> {
 /// "<pdk>|<estimate>|<figure>|<value>" (`figures`).
 pub type Figures = Dict<Dict<Dict<f64>>>;
 
-pub fn figures(arguments: &[&[u8]]) -> Result<Figures, Bytes> {
+pub fn figures(arguments: &[&str]) -> Result<Figures, String> {
     let mut found: Figures = Dict::new();
     for &argument in arguments {
-        let fields = split(argument, b'|', None);
+        let fields: Vec<&str> = argument.split('|').collect();
         if fields.len() != 4 || fields[0].is_empty() || fields[1].is_empty() {
-            return Err(cat(&[
-                b"--estimate-figure=",
-                argument,
-                b" isn't <pdk>|<estimate>|<figure>|<value>",
-            ]));
+            return Err(format!(
+                "--estimate-figure={argument} isn't <pdk>|<estimate>|<figure>|<value>"
+            ));
         }
         let (pdk, estimate, figure, value) = (fields[0], fields[1], fields[2], fields[3]);
         let given = found.entry(pdk, Dict::new).entry(estimate, Dict::new);
         if given.contains(figure) {
-            let named: &[u8] = if figure.is_empty() { b"figure" } else { figure };
-            return Err(cat(&[
-                b"--estimate-figure names ",
-                estimate,
-                b"'s ",
-                named,
-                b" on ",
-                pdk,
-                b" twice",
-            ]));
+            let named = if figure.is_empty() { "figure" } else { figure };
+            return Err(format!(
+                "--estimate-figure names {estimate}'s {named} on {pdk} twice"
+            ));
         }
         given.set(figure, float(value)?);
     }
@@ -460,15 +369,15 @@ pub fn figures(arguments: &[&[u8]]) -> Result<Figures, Bytes> {
 /// overrides each that it overrides, and its own figures, by estimate.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Taken {
-    pub declined: Dict<Bytes>,
-    pub overridden: Dict<Bytes>,
+    pub declined: Dict<String>,
+    pub overridden: Dict<String>,
     pub figures: Dict<Dict<f64>>,
 }
 
 impl Taken {
     /// What the block takes of the estimates of `names` alone (`Taken.of`).
-    pub fn of(&self, names: &HashSet<Bytes>) -> Taken {
-        fn kept<V: Clone>(dict: &Dict<V>, names: &HashSet<Bytes>) -> Dict<V> {
+    pub fn of(&self, names: &HashSet<String>) -> Taken {
+        fn kept<V: Clone>(dict: &Dict<V>, names: &HashSet<String>) -> Dict<V> {
             let mut out = Dict::new();
             for (name, value) in &dict.items {
                 if names.contains(name) {
@@ -491,11 +400,11 @@ impl Taken {
 /// override, or an argument is refused, in that order: the figures, then the
 /// overrides, then the declines.
 pub fn taken(
-    declined_arguments: &[&[u8]],
-    overridden_arguments: &[&[u8]],
-    figure_arguments: &[&[u8]],
-    pdk: &[u8],
-) -> Result<Taken, Bytes> {
+    declined_arguments: &[&str],
+    overridden_arguments: &[&str],
+    figure_arguments: &[&str],
+    pdk: &str,
+) -> Result<Taken, String> {
     let found = figures(figure_arguments)?
         .get(pdk)
         .cloned()
@@ -504,22 +413,19 @@ pub fn taken(
         .get(pdk)
         .cloned()
         .unwrap_or_default();
-    let mut stray: Vec<&Bytes> = found
+    let mut stray: Vec<&str> = found
         .items
         .iter()
-        .map(|(name, _)| name)
+        .map(|(name, _)| name.as_str())
         .filter(|name| !whys.contains(name))
         .collect();
     if !stray.is_empty() {
-        stray.sort_by_key(|name| code_points(name));
+        stray.sort_unstable();
         stray.dedup();
-        let names: Vec<&[u8]> = stray.iter().map(|n| n.as_slice()).collect();
-        return Err(cat(&[
-            &names.join(&b", "[..]),
-            b" on ",
-            pdk,
-            b" has a figure without its --estimate-override",
-        ]));
+        return Err(format!(
+            "{} on {pdk} has a figure without its --estimate-override",
+            stray.join(", ")
+        ));
     }
     Ok(Taken {
         declined: declined(declined_arguments)?,
@@ -531,46 +437,31 @@ pub fn taken(
 /// What is wrong with what a target takes of Ledare's estimates that
 /// `check`'s report says it held, `held`, by estimate, each with whether the
 /// check held any item to it, as the truth of its count (`stale`).
-pub fn stale(taken: &Taken, held: &Dict<bool>, check: &[u8], pdk: &[u8]) -> Vec<Bytes> {
-    let mut names: Vec<&Bytes> = taken
+pub fn stale(taken: &Taken, held: &Dict<bool>, check: &str, pdk: &str) -> Vec<String> {
+    let mut names: Vec<&str> = taken
         .declined
         .items
         .iter()
         .chain(taken.overridden.items.iter())
-        .map(|(name, _)| name)
+        .map(|(name, _)| name.as_str())
         .collect();
-    names.sort_by_key(|name| code_points(name));
+    names.sort_unstable();
     names.dedup();
     let mut problems = Vec::new();
     for name in names {
-        let how: &[u8] = if taken.declined.contains(name) {
-            b"declines"
+        let how = if taken.declined.contains(name) {
+            "declines"
         } else {
-            b"overrides"
+            "overrides"
         };
         match held.get(name) {
-            None => problems.push(cat(&[
-                b"the target ",
-                how,
-                b" ",
-                name,
-                b" on ",
-                pdk,
-                b", which the ",
-                check,
-                b" check didn't hold: remove it",
-            ])),
-            Some(false) => problems.push(cat(&[
-                b"the target ",
-                how,
-                b" ",
-                name,
-                b" on ",
-                pdk,
-                b", but the ",
-                check,
-                b" check held nothing in the block to it: remove it",
-            ])),
+            None => problems.push(format!(
+                "the target {how} {name} on {pdk}, which the {check} check didn't hold: remove it"
+            )),
+            Some(false) => problems.push(format!(
+                "the target {how} {name} on {pdk}, but the {check} check held nothing in the \
+                 block to it: remove it"
+            )),
             Some(true) => {}
         }
     }
@@ -583,47 +474,34 @@ pub fn stale(taken: &Taken, held: &Dict<bool>, check: &[u8], pdk: &[u8]) -> Vec<
 pub struct TransientFigure {
     pub peak: f64,
     pub duty: f64,
-    pub why: Bytes,
+    pub why: String,
 }
 
 /// The block's own figures for its devices' transients, by PDK, then device
 /// class, of `--transient-figure` arguments,
 /// "<pdk>|<class>|<peak>|<duty>|<why>" (`transient_figures`).
-pub fn transient_figures(arguments: &[&[u8]]) -> Result<Dict<Dict<TransientFigure>>, Bytes> {
+pub fn transient_figures(arguments: &[&str]) -> Result<Dict<Dict<TransientFigure>>, String> {
     let mut found: Dict<Dict<TransientFigure>> = Dict::new();
     for &argument in arguments {
-        let fields = split(argument, b'|', Some(4));
+        let fields: Vec<&str> = argument.splitn(5, '|').collect();
         if fields.len() != 5 || fields[0].is_empty() || fields[1].is_empty() {
-            return Err(cat(&[
-                b"--transient-figure=",
-                argument,
-                b" isn't <pdk>|<class>|<peak>|<duty>|<why>",
-            ]));
+            return Err(format!(
+                "--transient-figure={argument} isn't <pdk>|<class>|<peak>|<duty>|<why>"
+            ));
         }
         let (pdk, class) = (fields[0], fields[1]);
         let by = found.entry(pdk, Dict::new);
         if by.contains(class) {
-            return Err(cat(&[
-                b"--transient-figure names ",
-                class,
-                b" on ",
-                pdk,
-                b" twice",
-            ]));
+            return Err(format!("--transient-figure names {class} on {pdk} twice"));
         }
         let figure = TransientFigure {
             peak: float(fields[2])?,
             duty: float(fields[3])?,
-            why: fields[4].to_vec(),
+            why: fields[4].to_owned(),
         };
         by.set(class, figure);
     }
     Ok(found)
-}
-
-/// The bytes of a message's string, which protobuf holds as UTF-8.
-pub fn of_str(text: &str) -> &[u8] {
-    text.as_bytes()
 }
 
 #[cfg(test)]

@@ -17,9 +17,7 @@ fn listed(known: &[&str], unfinishing: &[&str]) -> Listed {
             why: why.to_string(),
             at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
         };
-        entries
-            .entry(check.as_bytes(), Dict::new)
-            .set(item.as_bytes(), entry);
+        entries.entry(check, Dict::new).set(item, entry);
     }
     Listed {
         unfinishing: unfinishing
@@ -175,7 +173,7 @@ fn a_nan_bound_is_its_own_group() {
     let mut entries: Dict<Entry> = Dict::new();
     for (item, at_most) in [("M1", f64::NAN), ("M2", 1.5), ("M3", f64::NAN), ("M4", 1.2)] {
         entries.set(
-            item.as_bytes(),
+            item,
             Entry {
                 why: "w".into(),
                 at_most: Some(at_most),
@@ -196,9 +194,7 @@ fn an_opt_out_and_nothing_at_risk() {
     let line = opted_out("Drops", "drops", &listed, "the PDK has none");
     assert_eq!(line.rating, UNLISTED);
     assert_eq!(line.result, "the PDK has none");
-    listed
-        .listed_unchecked
-        .set(b"drops", "no pair.".to_string());
+    listed.listed_unchecked.set("drops", "no pair.".to_string());
     let line = opted_out("Drops", "drops", &listed, "the PDK has none");
     assert_eq!(line.rating, Rating::UNCHECKED);
     assert_eq!(line.check, "Drops");
@@ -225,7 +221,7 @@ fn two_nan_bounds_are_two_clauses() {
     let mut entries: Dict<Entry> = Dict::new();
     for item in ["M1", "M2"] {
         entries.set(
-            item.as_bytes(),
+            item,
             Entry {
                 why: "w".into(),
                 at_most: Some(f64::NAN),
@@ -244,7 +240,7 @@ fn two_nan_bounds_are_two_clauses() {
 fn a_bound_is_of_a_least_where_its_words_say_so() {
     let mut entries: Dict<Entry> = Dict::new();
     entries.set(
-        b"M1",
+        "M1",
         Entry {
             why: "w".into(),
             at_most: Some(2.0),

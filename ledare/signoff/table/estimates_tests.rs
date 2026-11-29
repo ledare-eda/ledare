@@ -21,15 +21,15 @@ fn found(estimate: &str, held: i32) -> EstimatedFigure {
 fn taken(declined: &[&str], overridden: &[(&str, &[(&str, f64)])]) -> Taken {
     let mut taken = Taken::default();
     for name in declined {
-        taken.declined.set(name.as_bytes(), b"too rough".to_vec());
+        taken.declined.set(name, "too rough".to_string());
     }
     for (name, figures) in overridden {
-        taken.overridden.set(name.as_bytes(), b"measured".to_vec());
+        taken.overridden.set(name, "measured".to_string());
         let mut own = Dict::new();
         for (figure, value) in *figures {
-            own.set(figure.as_bytes(), *value);
+            own.set(figure, *value);
         }
-        taken.figures.set(name.as_bytes(), own);
+        taken.figures.set(name, own);
     }
     taken
 }
@@ -190,7 +190,7 @@ fn what_the_block_takes_of_a_reader_s_estimates() {
             .declined
             .items
             .iter()
-            .map(|(name, _)| String::from_utf8_lossy(name).into_owned())
+            .map(|(name, _)| name.clone())
             .collect()
     };
     assert_eq!(
@@ -230,13 +230,13 @@ fn an_estimate_read_back_from_what_checked_it() {
             }
         );
         let mut own = Taken::default();
-        if let Some(why) = taken.declined.get(name.as_bytes()) {
-            own.declined.set(name.as_bytes(), why.clone());
+        if let Some(why) = taken.declined.get(name) {
+            own.declined.set(name, why.clone());
         }
-        if let Some(why) = taken.overridden.get(name.as_bytes()) {
-            own.overridden.set(name.as_bytes(), why.clone());
-            let figures = taken.figures.get(name.as_bytes()).unwrap().clone();
-            own.figures.set(name.as_bytes(), figures);
+        if let Some(why) = taken.overridden.get(name) {
+            own.overridden.set(name, why.clone());
+            let figures = taken.figures.get(name).unwrap().clone();
+            own.figures.set(name, figures);
         }
         assert_eq!(back, own, "{name}");
     }

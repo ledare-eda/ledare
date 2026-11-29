@@ -41,58 +41,22 @@ fn an_entry_pins_its_ratio() {
         ..Default::default()
     };
     let known = [(
-        b"R1".to_vec(),
+        "R1".to_string(),
         Listed {
-            why: b"w".to_vec(),
+            why: "w".to_string(),
             at_most: Some(-0.0),
         },
     )];
-    let (verdict, marks) = judge(&report, b"//t:block", b"", &known, CHECK.as_bytes()).unwrap();
+    let (verdict, marks) = judge(&report, "//t:block", "", &known, CHECK).unwrap();
     assert_eq!(
-        String::from_utf8(verdict[0].clone()).unwrap(),
+        verdict[0],
         "R1 is 1.25 of its figure, more than the 0 that known_violations accepts: R1, 1 uA/um \
          (2 uA in 2 um), 1.25 of 0.8 uA/um; typical at tt"
     );
     // `entry.at_most or 0.0`: a pin of -0.0 is nought's.
-    assert_eq!(marks.known, [(0, b"w".to_vec(), 0.0)]);
+    assert_eq!(marks.known, [(0, "w".to_string(), 0.0)]);
     assert_eq!(marks.known[0].2.to_bits(), 0.0f64.to_bits());
-    assert_eq!(summary(&report, b"other"), Err(NotACheck));
-}
-
-/// A listed resistor's name and why, and the check, cross as their code
-/// points, a lone surrogate among them, as the Python held them.
-#[test]
-fn a_lone_surrogate_reaches_the_words() {
-    let report = Report {
-        cell: "block".into(),
-        pdk: "gf180mcuD".into(),
-        declared: vec!["typical".into()],
-        resistor_count: 1,
-        resistors: vec![finding("R1", 0.5, false)],
-        ..Default::default()
-    };
-    let known = [(
-        b"R\xed\xa0\x80".to_vec(),
-        Listed {
-            why: b"\xed\xa0\x80".to_vec(),
-            at_most: None,
-        },
-    )];
-    let (verdict, marks) = judge(&report, b"//t:block", b"", &known, PREFERRED.as_bytes()).unwrap();
-    assert_eq!(
-        verdict,
-        [
-            b"known_violations lists R\xed\xa0\x80, which the preferred resistor current check \
-           doesn't measure at a DC state in block on gf180mcuD"
-                .to_vec()
-        ]
-    );
-    assert!(marks.known.is_empty());
-    assert_eq!(
-        judge(&report, b"//t:block", b"", &known, b"\xed\xa0\x80"),
-        Err(NotACheck)
-    );
-    assert_eq!(summary(&report, b"\xed\xa0\x80"), Err(NotACheck));
+    assert_eq!(summary(&report, "other"), Err(NotACheck));
 }
 
 /// `judge`'s marks made on the report as resistor_currents_reading.py sets
@@ -113,13 +77,13 @@ fn the_marks_are_made_as_the_python_makes_them() {
         ..Default::default()
     };
     let known = [(
-        b"R1".to_vec(),
+        "R1".to_string(),
         Listed {
-            why: b"steered".to_vec(),
+            why: "steered".to_string(),
             at_most: Some(1.6),
         },
     )];
-    let (_, marks) = judge(&report, b"//t:block", b"", &known, CHECK.as_bytes()).unwrap();
+    let (_, marks) = judge(&report, "//t:block", "", &known, CHECK).unwrap();
     let mut expected = report.clone();
     expected.resistors[2].known = "steered".into();
     expected.resistors[2].at_most = 1.6;
@@ -134,37 +98,37 @@ fn the_marks_are_made_as_the_python_makes_them() {
         resistor_count: 1,
         ..Default::default()
     };
-    let (_, marks) = judge(&none, b"//t:block", b"a test's", &[], CHECK.as_bytes()).unwrap();
-    assert_eq!(marks.unchecked.as_deref(), Some(&b"a test's"[..]));
+    let (_, marks) = judge(&none, "//t:block", "a test's", &[], CHECK).unwrap();
+    assert_eq!(marks.unchecked.as_deref(), Some("a test's"));
     apply_marks(&mut none, &marks).unwrap();
     assert_eq!(none.unchecked, "a test's");
 }
 
 /// A mark that the Python's assignment raises at is refused with its class
 /// and words, the marks before it made and nothing of it: a resistor that
-/// the report doesn't have, an index past the largest that Python reads,
-/// and a str that holds a lone surrogate.
+/// the report doesn't have, and an index past the largest that Python
+/// reads.
 #[test]
 fn a_mark_that_the_python_raises_at_is_refused() {
     let report = Report {
         resistors: vec![finding("R1", 1.25, true)],
         ..Default::default()
     };
-    let marks = |unchecked: &[u8], known: KnownMarks| Marks {
-        unchecked: Some(unchecked.to_vec()),
+    let marks = |unchecked: &str, known: KnownMarks| Marks {
+        unchecked: Some(unchecked.to_string()),
         known,
     };
     let mut found = report.clone();
     let refused = apply_marks(
         &mut found,
         &marks(
-            b"why",
-            vec![(0, b"w".to_vec(), 1.5), (1, b"x".to_vec(), 2.0)],
+            "why",
+            vec![(0, "w".to_string(), 1.5), (1, "x".to_string(), 2.0)],
         ),
     );
     assert_eq!(
         refused.map_err(|r| r.python()),
-        Err(("IndexError", "list index out of range".as_bytes().to_vec()))
+        Err(("IndexError", "list index out of range".to_string()))
     );
     let mut expected = report.clone();
     expected.unchecked = "why".into();
@@ -174,47 +138,13 @@ fn a_mark_that_the_python_raises_at_is_refused() {
     let mut found = report.clone();
     let refused = apply_marks(
         &mut found,
-        &marks(b"why", vec![(usize::MAX, b"w".to_vec(), 1.5)]),
+        &marks("why", vec![(usize::MAX, "w".to_string(), 1.5)]),
     );
     assert_eq!(
         refused.map_err(|r| r.python()),
-        Err((
-            "TypeError",
-            "list indices must be integers".as_bytes().to_vec()
-        ))
+        Err(("TypeError", "list indices must be integers".to_string()))
     );
     assert_eq!(found.unchecked, "why");
-    // The message refuses a lone surrogate, as of a run of them, by their
-    // positions among the str's characters.
-    let mut found = report.clone();
-    let refused = apply_marks(
-        &mut found,
-        &marks(b"why", vec![(0, b"\xc3\xa9\xed\xa0\x80".to_vec(), 1.5)]),
-    );
-    assert_eq!(
-        refused.map_err(|r| r.python()),
-        Err((
-            "UnicodeEncodeError",
-            "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
-                .as_bytes()
-                .to_vec()
-        ))
-    );
-    assert_eq!(
-        (found.unchecked.as_str(), found.resistors[0].known.as_str()),
-        ("why", "")
-    );
-    assert_eq!(found.resistors[0].at_most, 0.0);
-    let mut found = report.clone();
-    let refused = apply_marks(&mut found, &marks(b"a\xed\xa0\x80\xed\xb0\x80", vec![]));
-    assert_eq!(
-        refused,
-        Err(Raised::UnicodeEncode(
-            "'utf-8' codec can't encode characters in position 1-2: surrogates not allowed"
-                .to_string()
-        ))
-    );
-    assert_eq!(found, report);
 }
 
 /// A block on sky130A with one load over its figure and one within it
@@ -265,24 +195,16 @@ fn sky130_report() -> Report {
 
 fn entry(at_most: Option<f64>, why: &str) -> Listed {
     Listed {
-        why: why.as_bytes().to_vec(),
+        why: why.to_string(),
         at_most,
     }
 }
 
-fn words(verdict: Vec<Bytes>) -> Vec<String> {
-    verdict
-        .into_iter()
-        .map(|w| String::from_utf8(w).unwrap())
-        .collect()
-}
-
 #[test]
 fn a_resistor_over_its_figure_that_isnt_listed() {
-    let (verdict, marks) =
-        judge(&sky130_report(), b"//t:block", b"", &[], CHECK.as_bytes()).unwrap();
+    let (verdict, marks) = judge(&sky130_report(), "//t:block", "", &[], CHECK).unwrap();
     assert_eq!(
-        words(verdict),
+        verdict,
         [
             "R1 is over its figure, which known_violations doesn't list on sky130A: R1, 580 uA/um \
              (406 uA in 0.7 um), 1.16 of 500 uA/um; steered at fs, passives ll, 90 °C, vdd 1.949 V"
@@ -294,9 +216,9 @@ fn a_resistor_over_its_figure_that_isnt_listed() {
 #[test]
 fn listed_and_accepted() {
     let mut found = sky130_report();
-    let known = [(b"R1".to_vec(), entry(Some(1.2), "steered"))];
-    let (verdict, marks) = judge(&found, b"//t:block", b"", &known, CHECK.as_bytes()).unwrap();
-    assert_eq!(verdict, Vec::<Bytes>::new());
+    let known = [("R1".to_string(), entry(Some(1.2), "steered"))];
+    let (verdict, marks) = judge(&found, "//t:block", "", &known, CHECK).unwrap();
+    assert_eq!(verdict, Vec::<String>::new());
     apply_marks(&mut found, &marks).unwrap();
     assert_eq!(found.resistors[0].known, "steered");
     assert!(found.resistors[0].at_most.is_finite());
@@ -305,43 +227,29 @@ fn listed_and_accepted() {
 
 #[test]
 fn listed_beyond_what_it_accepts() {
-    let known = [(b"R1".to_vec(), entry(Some(1.1), "why"))];
-    let (verdict, marks) = judge(
-        &sky130_report(),
-        b"//t:block",
-        b"",
-        &known,
-        CHECK.as_bytes(),
-    )
-    .unwrap();
+    let known = [("R1".to_string(), entry(Some(1.1), "why"))];
+    let (verdict, marks) = judge(&sky130_report(), "//t:block", "", &known, CHECK).unwrap();
     assert_eq!(
-        words(verdict),
+        verdict,
         [
             "R1 is 1.16 of its figure, more than the 1.1 that known_violations accepts: R1, 580 \
              uA/um (406 uA in 0.7 um), 1.16 of 500 uA/um; steered at fs, passives ll, 90 °C, vdd \
              1.949 V"
         ]
     );
-    assert_eq!(marks.known, [(0, b"why".to_vec(), 1.1)]);
+    assert_eq!(marks.known, [(0, "why".to_string(), 1.1)]);
 }
 
 #[test]
 fn stale_entries() {
     let known = [
-        (b"R1".to_vec(), entry(Some(1.2), "why")),
-        (b"X1:R2".to_vec(), entry(Some(1.2), "why")),
-        (b"R9".to_vec(), entry(Some(1.2), "why")),
+        ("R1".to_string(), entry(Some(1.2), "why")),
+        ("X1:R2".to_string(), entry(Some(1.2), "why")),
+        ("R9".to_string(), entry(Some(1.2), "why")),
     ];
-    let (verdict, marks) = judge(
-        &sky130_report(),
-        b"//t:block",
-        b"",
-        &known,
-        CHECK.as_bytes(),
-    )
-    .unwrap();
+    let (verdict, marks) = judge(&sky130_report(), "//t:block", "", &known, CHECK).unwrap();
     assert_eq!(
-        words(verdict),
+        verdict,
         [
             "known_violations lists R9, which the resistor current check doesn't measure at a DC \
              state in block on sky130A",
@@ -350,22 +258,15 @@ fn stale_entries() {
     );
     assert_eq!(
         marks.known,
-        [(0, b"why".to_vec(), 1.2), (1, b"why".to_vec(), 1.2)]
+        [(0, "why".to_string(), 1.2), (1, "why".to_string(), 1.2)]
     );
 }
 
 #[test]
 fn the_opt_out_is_refused_with_the_checks_key_and_what_it_reads() {
-    let (verdict, marks) = judge(
-        &sky130_report(),
-        b"//t:block",
-        b"logic",
-        &[],
-        CHECK.as_bytes(),
-    )
-    .unwrap();
+    let (verdict, marks) = judge(&sky130_report(), "//t:block", "logic", &[], CHECK).unwrap();
     assert_eq!(
-        words(verdict),
+        verdict,
         [
             "//t:block's unchecked names electromigration ('logic'), which the resistor_currents \
              check follows, but its spec declares the DC state steered, at which the \
@@ -380,41 +281,10 @@ fn the_opt_out_is_refused_with_the_checks_key_and_what_it_reads() {
 fn an_error_fails_it() {
     let mut found = sky130_report();
     found.error = "//t:block on sky130A: its requirements don't set lifetime".into();
-    let (verdict, marks) = judge(&found, b"//t:block", b"", &[], CHECK.as_bytes()).unwrap();
-    assert_eq!(
-        words(verdict),
-        ["//t:block on sky130A: its requirements don't set lifetime"]
-    );
-    assert_eq!(marks, Marks::default());
-}
-
-#[test]
-fn a_lone_surrogate_on_a_block_without_resistors() {
-    let mut found = sky130_report();
-    found.resistor_count = 0;
-    found.resistors.clear();
-    let known = [(
-        b"R\xed\xb2\x80".to_vec(),
-        Listed {
-            why: b"\xed\xa0\x80".to_vec(),
-            at_most: None,
-        },
-    )];
-    let (verdict, marks) = judge(
-        &found,
-        b"//t:block",
-        b"\xed\xa0\x80",
-        &known,
-        CHECK.as_bytes(),
-    )
-    .unwrap();
+    let (verdict, marks) = judge(&found, "//t:block", "", &[], CHECK).unwrap();
     assert_eq!(
         verdict,
-        [
-            b"the target lists R\xed\xb2\x80 for resistor_currents, but block has no resistor on \
-              sky130A: remove it"
-                .to_vec()
-        ]
+        ["//t:block on sky130A: its requirements don't set lifetime"]
     );
     assert_eq!(marks, Marks::default());
 }
@@ -432,7 +302,7 @@ fn summary_what_it_says() {
         unchecked: "no figure holds them".into(),
         ..Default::default()
     });
-    let text = summary(&found, CHECK.as_bytes()).unwrap();
+    let text = summary(&found, CHECK).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(
         lines,

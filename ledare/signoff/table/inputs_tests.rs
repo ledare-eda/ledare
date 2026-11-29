@@ -284,7 +284,7 @@ fn what_the_block_lists() {
         .listed;
     let tap = found.entries("tap_distance");
     assert_eq!(
-        tap.get(b"M1"),
+        tap.get("M1"),
         Some(&Entry {
             why: "a reason".to_string(),
             at_most: Some(1.25)
@@ -339,11 +339,8 @@ fn what_the_block_takes_of_ledares_estimates() {
     let found = read_process(&block, &process, &nothing)
         .expect("read")
         .listed;
-    let names = |dict: &Dict<Vec<u8>>| -> Vec<String> {
-        dict.items
-            .iter()
-            .map(|(k, _)| String::from_utf8_lossy(k).into_owned())
-            .collect()
+    let names = |dict: &Dict<String>| -> Vec<String> {
+        dict.items.iter().map(|(k, _)| k.clone()).collect()
     };
     assert_eq!(
         names(&found.estimates),
@@ -359,11 +356,11 @@ fn what_the_block_takes_of_ledares_estimates() {
         found
             .taken
             .figures
-            .get(b"estimated_tap_contacts")
-            .and_then(|f| f.get(b"")),
+            .get("estimated_tap_contacts")
+            .and_then(|f| f.get("")),
         Some(&2.5)
     );
-    let core = found.transient_figures.get(b"core").expect("sky130A's");
+    let core = found.transient_figures.get("core").expect("sky130A's");
     assert_eq!((core.peak, core.duty), (1.1, 0.05));
     assert_eq!(found.transient_figures.len(), 1);
 }

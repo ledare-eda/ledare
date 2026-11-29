@@ -128,7 +128,7 @@ fn listed(known: &[&str], taken: Taken) -> Listed {
             panic!("{line}")
         };
         entries.set(
-            item.as_bytes(),
+            item,
             Entry {
                 why: why.to_string(),
                 at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
@@ -136,7 +136,7 @@ fn listed(known: &[&str], taken: Taken) -> Listed {
         );
     }
     let mut listed_entries = Dict::new();
-    listed_entries.set(b"voltages", entries);
+    listed_entries.set("voltages", entries);
     Listed {
         listed_entries,
         taken,
@@ -149,11 +149,11 @@ fn listed(known: &[&str], taken: Taken) -> Listed {
 fn core_figure(peak: f64, duty: f64, why: &str) -> Dict<listing::TransientFigure> {
     let mut figures = Dict::new();
     figures.set(
-        b"core",
+        "core",
         listing::TransientFigure {
             peak,
             duty,
-            why: why.as_bytes().to_vec(),
+            why: why.to_string(),
         },
     );
     figures
@@ -172,12 +172,10 @@ fn listed_with(known: &[&str], taken: Taken, figures: &Dict<listing::TransientFi
 /// `core: nmos`, with why.
 fn overridden(why: &str, figure: f64) -> Taken {
     let mut taken = Taken::default();
-    taken
-        .overridden
-        .set(GATE_BODY.as_bytes(), why.as_bytes().to_vec());
+    taken.overridden.set(GATE_BODY, why.to_string());
     let mut own = Dict::new();
-    own.set(b"core: nmos", figure);
-    taken.figures.set(GATE_BODY.as_bytes(), own);
+    own.set("core: nmos", figure);
+    taken.figures.set(GATE_BODY, own);
     taken
 }
 
@@ -256,12 +254,12 @@ fn judged(report: &Report, listed: &Listed) -> Report {
     }
     let mut held = report.clone();
     apply_held(&mut held, &hold(report, &Taken::default(), &figures).events);
-    let entries: Vec<(Vec<u8>, pool_reading::Listed)> = listed
+    let entries: Vec<(String, pool_reading::Listed)> = listed
         .entries("voltages")
         .items
         .into_iter()
         .map(|(item, entry)| {
-            let why = entry.why.into_bytes();
+            let why = entry.why;
             let at_most = entry.at_most;
             (item, pool_reading::Listed { why, at_most })
         })
@@ -945,9 +943,7 @@ fn a_failing_an_opted_out_and_an_empty_row() {
     let mut unchecked = toy();
     unchecked.unchecked = "no spec".into();
     let mut opted = listed(&[], Taken::default());
-    opted
-        .listed_unchecked
-        .set(b"voltages", "no spec yet".into());
+    opted.listed_unchecked.set("voltages", "no spec yet".into());
     let line = voltages_line(
         &unchecked,
         &block(),
@@ -1032,7 +1028,7 @@ fn a_supply_a_declined_estimate_and_an_estimate_met() {
     let mut declined = Taken::default();
     declined
         .declined
-        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+        .set(GATE_BODY, "too rough for it".to_string());
     let line = voltage_row(&report, &listed(&[], declined), "gate and channel");
     assert_eq!(line.rating, Rating::UNCHECKED);
     assert!(
@@ -1102,7 +1098,7 @@ fn an_estimate_overridden_and_its_refusal() {
     );
     let mut reasonless = taken;
     reasonless.overridden = Dict::new();
-    reasonless.overridden.set(b"another", b"why".to_vec());
+    reasonless.overridden.set("another", "why".to_string());
     assert_eq!(
         voltages_lines(&report, &block(), &listed(&[], reasonless), None),
         Err("'estimated_gate_body_voltage'".to_string())
@@ -1445,7 +1441,7 @@ fn a_row_s_structure_mutated_without_its_words_fails() {
     let mut declined = Taken::default();
     declined
         .declined
-        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+        .set(GATE_BODY, "too rough for it".to_string());
     let report = estimated_toy();
     let mut line = voltage_row(&report, &listed(&[], declined), "gate and channel");
     assert_eq!(inconsistent(&line), Vec::<String>::new());
@@ -1603,7 +1599,7 @@ fn an_unchecked_quantity_s_owner_is_of_the_structure() {
     let mut declined = Taken::default();
     declined
         .declined
-        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+        .set(GATE_BODY, "too rough for it".to_string());
     let line = voltage_row(&report, &listed(&[], declined), "gate and channel");
     let taken: Vec<(&str, held_estimate::Taken)> = line
         .checked_by
@@ -2096,10 +2092,10 @@ fn an_estimate_error_shared_by_quantities_appears_once_on_its_row() {
     let mut taken = Taken::default();
     taken
         .overridden
-        .set(b"estimated_forward_bias", b"the block's claim".to_vec());
+        .set("estimated_forward_bias", "the block's claim".to_string());
     let mut own = Dict::new();
-    own.set(b"core: nmos", 0.3);
-    taken.figures.set(b"estimated_forward_bias", own);
+    own.set("core: nmos", 0.3);
+    taken.figures.set("estimated_forward_bias", own);
     let line = voltages_lines(&report, &forward_block(), &listed(&[], taken), None)
         .unwrap()
         .into_iter()
@@ -2154,11 +2150,9 @@ fn unheld_estimate_error_keeps_its_scope_without_measurements() {
         estimate.held = 0;
     }
     let mut taken = Taken::default();
-    taken
-        .declined
-        .set(GATE_BODY.as_bytes(), b"declined".to_vec());
+    taken.declined.set(GATE_BODY, "declined".to_string());
     let mut opted = listed(&[], taken);
-    opted.listed_unchecked.set(b"voltages", "no hooks".into());
+    opted.listed_unchecked.set("voltages", "no hooks".into());
     let found = split(&report, &opted);
     assert_eq!(row(&found, "gate and channel").rating, Rating::NOT_OK);
     assert_eq!(row(&found, "supply").rating, Rating::UNCHECKED);
@@ -2175,7 +2169,7 @@ fn a_stale_accepted_item_beside_an_opt_out_fails_its_row_only() {
     report.declared.clear();
     report.unchecked = "no hooks".into();
     let mut opted = listed(&["M1: V_GB|1.1|not measured"], Taken::default());
-    opted.listed_unchecked.set(b"voltages", "no hooks".into());
+    opted.listed_unchecked.set("voltages", "no hooks".into());
     let found = split(&report, &opted);
     let gate = row(&found, "gate and channel");
     assert_eq!(gate.rating, Rating::NOT_OK);
@@ -2295,9 +2289,7 @@ fn voltage_opt_out_uses_the_circuit_inventory() {
         ..Report::default()
     };
     let mut opted = Listed::default();
-    opted
-        .listed_unchecked
-        .set(b"voltages", "no spec yet".into());
+    opted.listed_unchecked.set("voltages", "no spec yet".into());
     let rows_of = |circuit: &Package| -> Vec<Line> {
         voltages_lines(&report, &block(), &opted, Some(circuit))
             .unwrap()
@@ -2357,7 +2349,7 @@ fn a_check_with_nothing_that_it_holds() {
     for why in ["", "capacitors only"] {
         let mut opted = Listed::default();
         if !why.is_empty() {
-            opted.listed_unchecked.set(b"voltages", why.into());
+            opted.listed_unchecked.set("voltages", why.into());
         }
         assert_eq!(listed_rows(&report, &opted), Vec::<Line>::new(), "{why}");
     }
@@ -2554,7 +2546,7 @@ fn an_estimate_s_issue_of_no_row_is_refused() {
     let mut declined = Taken::default();
     declined
         .declined
-        .set(GATE_BODY.as_bytes(), b"too rough for it".to_vec());
+        .set(GATE_BODY, "too rough for it".to_string());
     assert_eq!(
         voltages_lines(&toy(), &block(), &listed(&[], declined), None),
         Err(format!("voltage report has no scope for {GATE_BODY}"))

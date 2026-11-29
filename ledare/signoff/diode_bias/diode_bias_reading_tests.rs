@@ -43,10 +43,7 @@ fn an_infinite_ratio_is_infinity_s_sign() {
         ..Default::default()
     };
     let problems = rule_problems(&report, &[]);
-    assert!(
-        String::from_utf8_lossy(&problems[0]).contains("at ∞ of it"),
-        "{problems:?}"
-    );
+    assert!(problems[0].contains("at ∞ of it"), "{problems:?}");
 }
 
 #[test]
@@ -62,8 +59,8 @@ fn a_figure_of_the_block_s_holds_its_diode() {
     };
     let mut figures = Dict::new();
     let mut given = Dict::new();
-    given.set(b"core: nmos", 0.3);
-    figures.set(b"e", given);
+    given.set("core: nmos", 0.3);
+    figures.set("e", given);
     let taken = Taken {
         declined: HashSet::new(),
         figures,
@@ -116,12 +113,12 @@ fn an_estimate_s_own_figure_is_refused_once() {
         ..Default::default()
     };
     let mut given = Dict::new();
-    given.set(b"a", within_above);
-    given.set(b"b", beyond_above);
-    given.set(b"c", within_below);
-    given.set(b"d", beyond_below);
+    given.set("a", within_above);
+    given.set("b", beyond_above);
+    given.set("c", within_below);
+    given.set("d", beyond_below);
     let mut figures = Dict::new();
-    figures.set(b"e", given);
+    figures.set("e", given);
     let taken = Taken {
         declined: HashSet::new(),
         figures,
@@ -184,14 +181,14 @@ fn the_marks_are_made_as_the_python_makes_them() {
     };
     let mut figures = Dict::new();
     let mut given = Dict::new();
-    given.set(b"core: nmos", 0.5);
-    figures.set(b"e", given);
+    given.set("core: nmos", 0.5);
+    figures.set("e", given);
     let taken = Taken {
         declined: HashSet::new(),
         figures,
     };
     let mut judged = report.clone();
-    let (_, marks) = judge(&mut judged, b"//t:block", b"", &[], &taken);
+    let (_, marks) = judge(&mut judged, "//t:block", "", &[], &taken);
     assert_eq!(marks.held.len(), 1);
     let mut copy = report.clone();
     apply_marks(&mut copy, &marks).unwrap();
@@ -207,7 +204,7 @@ fn the_marks_are_made_as_the_python_makes_them() {
         diodes: 1,
         ..Default::default()
     };
-    let (_, marks) = judge(&mut none, b"//t:block", b"a test's", &[], &Taken::default());
+    let (_, marks) = judge(&mut none, "//t:block", "a test's", &[], &Taken::default());
     assert_eq!(none.unchecked, "no DC state");
     apply_marks(&mut none, &marks).unwrap();
     assert_eq!(none.unchecked, "a test's");
@@ -215,8 +212,7 @@ fn the_marks_are_made_as_the_python_makes_them() {
 
 /// A mark that the Python's assignment raises at is refused with its class
 /// and words, the marks before it made and nothing of it: a diode that the
-/// report doesn't have, an index past the largest that Python reads, and a
-/// str that holds a lone surrogate.
+/// report doesn't have, and an index past the largest that Python reads.
 #[test]
 fn a_mark_that_the_python_raises_at_is_refused() {
     let base = Report {
@@ -233,13 +229,13 @@ fn a_mark_that_the_python_raises_at_is_refused() {
     let refused = apply_marks(
         &mut found,
         &Marks {
-            unchecked: Some(b"why".to_vec()),
+            unchecked: Some("why".to_string()),
             held: vec![held(0), held(1)],
         },
     );
     assert_eq!(
         refused.map_err(|r| r.python()),
-        Err(("IndexError", "list index out of range".as_bytes().to_vec()))
+        Err(("IndexError", "list index out of range".to_string()))
     );
     let mut expected = base.clone();
     expected.unchecked = "why".into();
@@ -257,29 +253,7 @@ fn a_mark_that_the_python_raises_at_is_refused() {
     );
     assert_eq!(
         refused.map_err(|r| r.python()),
-        Err((
-            "TypeError",
-            "list indices must be integers".as_bytes().to_vec()
-        ))
-    );
-    assert_eq!(found, base);
-    let mut found = base.clone();
-    let refused = apply_marks(
-        &mut found,
-        &Marks {
-            unchecked: Some(b"\xff".to_vec()),
-            held: vec![held(0)],
-        },
-    );
-    // A byte of no code point, read as a lone surrogate.
-    assert_eq!(
-        refused.map_err(|r| r.python()),
-        Err((
-            "UnicodeEncodeError",
-            "'utf-8' codec can't encode character '\\udcff' in position 0: surrogates not allowed"
-                .as_bytes()
-                .to_vec()
-        ))
+        Err(("TypeError", "list indices must be integers".to_string()))
     );
     assert_eq!(found, base);
 }

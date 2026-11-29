@@ -13,12 +13,8 @@
 //!
 //! The verdict marks the report as the target sees it, as the Python marked
 //! its message: the report here, and each mark, in the Python's order
-//! (`Event`), which the binding gave back for the Python to make on its
-//! own message, so that a str that the message refused, a lone surrogate,
-//! left it as the Python's did. Every str that a caller gives is its
-//! code points, as pool_reading.rs takes it; the report here holds such a
-//! str's text where it is valid, and the Python's message refused it where
-//! it wasn't, before any word of the report's held it.
+//! (`Event`). Every str that a caller gives is UTF-8, as pool_reading.rs
+//! takes it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,7 +22,7 @@ use hot_carriers_report_rust_proto::ledare::{
     HotCarrierDevice as Device, HotCarrierFinding as Finding, HotCarrierOwnFigure as OwnFigure,
     HotCarrierPoint as Point, HotCarriersReport as Report,
 };
-use listing::{Bytes, Dict, Taken};
+use listing::{Dict, Taken};
 use pool_reading::{Declared, Known, OptOut, sorted};
 use python_format::{format_g, format_general};
 
@@ -99,12 +95,12 @@ impl Way {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// `report.unchecked`, the opt-out's reason.
-    Unchecked(Bytes),
+    Unchecked(String),
     /// A finding cleared but for its item, unchecked for its declines.
     Declined {
         device: usize,
         which: Which,
-        why: Bytes,
+        why: String,
     },
     /// `report.own_figures.add(...)`.
     Own {
@@ -112,7 +108,7 @@ pub enum Event {
         estimated: f64,
         figure: f64,
         unit: &'static str,
-        why: Bytes,
+        why: String,
     },
     /// A device's `floor_ua`.
     Floor { device: usize, floor_ua: f64 },
@@ -128,19 +124,9 @@ pub enum Event {
     Known {
         device: usize,
         which: Which,
-        why: Bytes,
+        why: String,
         at_most: f64,
     },
-}
-
-/// The text of a str's code points, for the report here: where it holds a
-/// lone surrogate, the message refuses the mark first.
-fn lossy(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
 }
 
 /// Each finding of `device`, by its field: its drain's, then, where they
@@ -371,37 +357,35 @@ pub fn as_taken(
     report: &mut Report,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, DivisionByZero> {
+) -> Result<Vec<String>, DivisionByZero> {
     let mut held: Dict<bool> = Dict::new();
     for e in &report.estimated {
-        held.set(e.estimate.as_bytes(), e.held != 0);
+        held.set(&e.estimate, e.held != 0);
     }
-    let mut problems = listing::stale(taken, &held, NAME.as_bytes(), report.pdk.as_bytes());
+    let mut problems = listing::stale(taken, &held, NAME, &report.pdk);
     let declined: Vec<&str> = report
         .estimated
         .iter()
-        .filter(|e| taken.declined.contains(e.estimate.as_bytes()))
+        .filter(|e| taken.declined.contains(&e.estimate))
         .map(|e| e.estimate.as_str())
         .collect();
     if !declined.is_empty() {
         let why = declined
             .iter()
             .map(|name| {
-                cat(&[
-                    b"the target declines ",
-                    name.as_bytes(),
-                    b": ",
-                    taken.declined.get(name.as_bytes()).expect("declined"),
-                ])
+                format!(
+                    "the target declines {name}: {}",
+                    taken.declined.get(name).expect("declined"),
+                )
             })
             .collect::<Vec<_>>()
-            .join(&b"; "[..]);
+            .join("; ");
         for (d, which) in findings(report) {
             let found = finding_mut(&mut report.devices[d], which);
             if found.unchecked.is_empty() {
                 *found = Finding {
                     item: std::mem::take(&mut found.item),
-                    unchecked: lossy(&why),
+                    unchecked: why.clone(),
                     ..Default::default()
                 };
                 events.push(Event::Declined {
@@ -421,11 +405,7 @@ pub fn as_taken(
         .map(|e| (e.estimate.clone(), e.field.clone()))
         .collect();
     for (estimate, field) in estimated {
-        let Some(&figure) = taken
-            .figures
-            .get(estimate.as_bytes())
-            .and_then(|own| own.get(b""))
-        else {
+        let Some(&figure) = taken.figures.get(&estimate).and_then(|own| own.get("")) else {
             continue;
         };
         given = true;
@@ -434,17 +414,13 @@ pub fn as_taken(
         } else {
             (std::mem::replace(&mut fraction, figure), "of the most V_DS")
         };
-        let why = taken
-            .overridden
-            .get(estimate.as_bytes())
-            .cloned()
-            .unwrap_or_default();
+        let why = taken.overridden.get(&estimate).cloned().unwrap_or_default();
         report.own_figures.push(OwnFigure {
             estimate: estimate.clone(),
             estimated: mine,
             figure,
             unit: unit.to_string(),
-            why: lossy(&why),
+            why: why.clone(),
             ..Default::default()
         });
         events.push(Event::Own {
@@ -455,15 +431,12 @@ pub fn as_taken(
             why,
         });
         if is_close(figure, mine, 1e-9) {
-            problems.push(
-                format!(
-                    "the target gives {estimate}'s own figure, {} {unit}, on {}: a block \
-                     overrides an estimate with a figure of its own, or takes it",
-                    format_g(figure),
-                    report.pdk
-                )
-                .into_bytes(),
-            );
+            problems.push(format!(
+                "the target gives {estimate}'s own figure, {} {unit}, on {}: a block \
+                 overrides an estimate with a figure of its own, or takes it",
+                format_g(figure),
+                report.pdk
+            ));
         }
     }
     if given {
@@ -473,7 +446,7 @@ pub fn as_taken(
 }
 
 /// `problems`, each once, in the order first found.
-fn once(mut problems: Vec<Bytes>) -> Vec<Bytes> {
+fn once(mut problems: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
     problems.retain(|p| seen.insert(p.clone()));
     problems
@@ -489,37 +462,27 @@ fn at_most_or_zero(at_most: Option<f64>) -> f64 {
 
 /// What fails `report` by what `known` lists, by item (`known_problems`),
 /// each listed finding marked with its entry, an event.
-pub fn known_problems(report: &mut Report, known: &Known, events: &mut Vec<Event>) -> Vec<Bytes> {
+pub fn known_problems(report: &mut Report, known: &Known, events: &mut Vec<Event>) -> Vec<String> {
     let mut problems = Vec::new();
     // The last finding of an item, as a dict of them keeps it.
-    let found: HashMap<Bytes, (usize, Which)> = findings(report)
+    let found: HashMap<String, (usize, Which)> = findings(report)
         .into_iter()
-        .map(|(d, w)| {
-            (
-                finding(&report.devices[d], w).item.clone().into_bytes(),
-                (d, w),
-            )
-        })
+        .map(|(d, w)| (finding(&report.devices[d], w).item.clone(), (d, w)))
         .collect();
     for (listed, entry) in sorted(known) {
         let Some(&(d, which)) = found.get(listed) else {
-            problems.push(cat(&[
-                b"the exceptions file lists ",
-                listed,
-                format!(
-                    ", which the {NAME} check doesn't measure in {} on {}: it measures the \
-                     MOSFETs at their classes' least lengths, an NMOS's bidirectional too, and \
-                     a stated one's aging-critical",
-                    report.cell, report.pdk
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "the exceptions file lists {listed}, which the {NAME} check doesn't measure in {} \
+                 on {}: it measures the MOSFETs at their classes' least lengths, an NMOS's \
+                 bidirectional too, and a stated one's aging-critical",
+                report.cell, report.pdk
+            ));
             continue;
         };
         let pin = at_most_or_zero(entry.at_most);
         {
             let marked = finding_mut(&mut report.devices[d], which);
-            marked.known = lossy(&entry.why);
+            marked.known = entry.why.clone();
             marked.at_most = pin;
         }
         events.push(Event::Known {
@@ -531,52 +494,38 @@ pub fn known_problems(report: &mut Report, known: &Known, events: &mut Vec<Event
         let device = &report.devices[d];
         let it = finding(device, which);
         if !it.unchecked.is_empty() {
-            problems.push(cat(&[
-                b"the exceptions file lists ",
-                listed,
-                format!(
-                    ", which nothing judges: {}: remove it from the list",
-                    it.unchecked
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "the exceptions file lists {listed}, which nothing judges: {}: remove it from the \
+                 list",
+                it.unchecked
+            ));
         } else if !it.over {
-            problems.push(cat(&[
-                b"the exceptions file lists ",
-                listed,
-                format!(
-                    ", which is {} of its figure: remove it from the list",
-                    format_general(it.ratio, 3)
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "the exceptions file lists {listed}, which is {} of its figure: remove it from \
+                 the list",
+                format_general(it.ratio, 3)
+            ));
         } else if entry.at_most.is_none_or(|most| it.ratio > most) {
-            problems.push(cat(&[
-                listed,
-                format!(
-                    " is {} of its figure, more than the {} that the exceptions file accepts: {}",
-                    format_general(it.ratio, 3),
-                    format_g(pin),
-                    describe(device, it)
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "{listed} is {} of its figure, more than the {} that the exceptions file accepts: \
+                 {}",
+                format_general(it.ratio, 3),
+                format_g(pin),
+                describe(device, it)
+            ));
         }
     }
-    let names: HashSet<&[u8]> = known.iter().map(|(name, _)| name.as_slice()).collect();
+    let names: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for (d, which) in findings(report) {
         let device = &report.devices[d];
         let it = finding(device, which);
-        if it.over && !names.contains(it.item.as_bytes()) {
-            problems.push(
-                format!(
-                    "{} is over its figure, which the exceptions file doesn't list on {}: {}",
-                    it.item,
-                    report.pdk,
-                    describe(device, it)
-                )
-                .into_bytes(),
-            );
+        if it.over && !names.contains(it.item.as_str()) {
+            problems.push(format!(
+                "{} is over its figure, which the exceptions file doesn't list on {}: {}",
+                it.item,
+                report.pdk,
+                describe(device, it)
+            ));
         }
     }
     problems
@@ -599,15 +548,15 @@ fn declared(report: &Report) -> Declared {
 /// division raised, after the marks before it.
 pub fn judge(
     report: &mut Report,
-    target: &[u8],
-    no_check: &[u8],
+    target: &str,
+    no_check: &str,
     known: &Known,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, DivisionByZero> {
-    let listed: Vec<&[u8]> = sorted(known)
+) -> Result<Vec<String>, DivisionByZero> {
+    let listed: Vec<&str> = sorted(known)
         .iter()
-        .map(|(name, _)| name.as_slice())
+        .map(|(name, _)| name.as_str())
         .collect();
     let given = OptOut {
         target,
@@ -615,15 +564,10 @@ pub fn judge(
         absent: if report.mosfets != 0 { "" } else { SUBJECT },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) = pool_reading::opt_out_verdict(
-        &declared(report),
-        CHECK.as_bytes(),
-        READS.as_bytes(),
-        given,
-        &listed,
-    );
+    let (verdict, unchecked) =
+        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
     if let Some(why) = unchecked {
-        report.unchecked = lossy(&why);
+        report.unchecked = why.clone();
         events.push(Event::Unchecked(why));
     }
     if let Some(mut verdict) = verdict {
@@ -634,7 +578,7 @@ pub fn judge(
         return Ok(verdict);
     }
     if !report.error.is_empty() {
-        return Ok(vec![report.error.clone().into_bytes()]);
+        return Ok(vec![report.error.clone()]);
     }
     let mut problems = as_taken(report, taken, events)?;
     problems.extend(known_problems(report, known, events));
@@ -686,15 +630,14 @@ pub fn at_most(finding: &Finding) -> Result<f64, Raised> {
 
 /// What the target would list to accept every finding over its figure that
 /// `known` doesn't accept (`to_list`), each item with `at_most`, scoped to
-/// `target` where it is given; empty where there is none. The words are
-/// the code points of a str, as an entry's why is.
-pub fn to_list(report: &Report, known: &Known, target: &[u8]) -> Result<Bytes, Raised> {
-    let by: HashMap<&[u8], &pool_reading::Listed> = known
+/// `target` where it is given; empty where there is none.
+pub fn to_list(report: &Report, known: &Known, target: &str) -> Result<String, Raised> {
+    let by: HashMap<&str, &pool_reading::Listed> = known
         .iter()
-        .map(|(name, entry)| (name.as_slice(), entry))
+        .map(|(name, entry)| (name.as_str(), entry))
         .collect();
-    let mut new_items: Vec<Bytes> = Vec::new();
-    let mut update_items: Vec<Bytes> = Vec::new();
+    let mut new_items: Vec<String> = Vec::new();
+    let mut update_items: Vec<String> = Vec::new();
     for (d, which) in findings(report) {
         let it = finding(&report.devices[d], which);
         if !it.over {
@@ -705,44 +648,41 @@ pub fn to_list(report: &Report, known: &Known, target: &[u8]) -> Result<Bytes, R
             it.item,
             format_g(at_most(it)?)
         );
-        match by.get(it.item.as_bytes()) {
-            None => new_items.push(line.into_bytes()),
-            Some(entry) if it.ratio > at_most_or_zero(entry.at_most) => update_items.push(cat(&[
-                line.as_bytes(),
-                b"  # listed: \"",
-                &entry.why,
-                b"\"",
-            ])),
+        match by.get(it.item.as_str()) {
+            None => new_items.push(line),
+            Some(entry) if it.ratio > at_most_or_zero(entry.at_most) => {
+                update_items.push(format!("{line}  # listed: \"{}\"", entry.why));
+            }
             Some(_) => {}
         }
     }
     if new_items.is_empty() && update_items.is_empty() {
-        return Ok(Vec::new());
+        return Ok(String::new());
     }
-    let mut lines: Vec<Bytes> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
     if !new_items.is_empty() {
-        lines.push(
-            format!(
-                "To accept them on {}, in the target's exceptions file:",
-                report.pdk
-            )
-            .into_bytes(),
-        );
-        lines.push(b"guideline_decline {".to_vec());
-        lines.push(format!("  check: \"{CHECK}\"").into_bytes());
-        lines.push(format!("  pdk: \"{}\"", report.pdk).into_bytes());
+        lines.push(format!(
+            "To accept them on {}, in the target's exceptions file:",
+            report.pdk
+        ));
+        lines.push("guideline_decline {".to_string());
+        lines.push(format!("  check: \"{CHECK}\""));
+        lines.push(format!("  pdk: \"{}\"", report.pdk));
         if !target.is_empty() {
-            lines.push(cat(&[b"  target: \"", target, b"\""]));
+            lines.push(format!("  target: \"{target}\""));
         }
-        lines.push(b"  why: \"<why>\"".to_vec());
+        lines.push("  why: \"<why>\"".to_string());
         lines.extend(new_items);
-        lines.push(b"}".to_vec());
+        lines.push("}".to_string());
     }
     if !update_items.is_empty() {
-        lines.push(format!("To update existing items for {CHECK} on {}:", report.pdk).into_bytes());
+        lines.push(format!(
+            "To update existing items for {CHECK} on {}:",
+            report.pdk
+        ));
         lines.extend(update_items);
     }
-    Ok(lines.join(&b'\n'))
+    Ok(lines.join("\n"))
 }
 
 /// The fraction of the most |V_DS| and the current a square that hold

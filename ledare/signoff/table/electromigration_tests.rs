@@ -62,19 +62,13 @@ pub(crate) fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed
             why: why.to_string(),
             at_most: (!at_most.is_empty()).then(|| at_most.parse().expect("a float")),
         };
-        let mut entries = found
-            .listed_entries
-            .get(check.as_bytes())
-            .cloned()
-            .unwrap_or_default();
-        entries.set(item.as_bytes(), entry);
-        found.listed_entries.set(check.as_bytes(), entries);
+        let mut entries = found.listed_entries.get(check).cloned().unwrap_or_default();
+        entries.set(item, entry);
+        found.listed_entries.set(check, entries);
     }
     for line in unchecked {
         let (check, why) = line.split_once('|').expect("a check and why");
-        found
-            .listed_unchecked
-            .set(check.as_bytes(), why.to_string());
+        found.listed_unchecked.set(check, why.to_string());
     }
     found
 }
@@ -84,15 +78,13 @@ pub(crate) fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed
 pub(crate) fn taking(declined: &[(&str, &str)], overridden: &[(&str, &str, f64)]) -> Taken {
     let mut found = Taken::default();
     for (name, why) in declined {
-        found.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+        found.declined.set(name, (*why).to_string());
     }
     for (name, why, figure) in overridden {
-        found
-            .overridden
-            .set(name.as_bytes(), why.as_bytes().to_vec());
+        found.overridden.set(name, (*why).to_string());
         let mut figures = Dict::new();
-        figures.set(b"", *figure);
-        found.figures.set(name.as_bytes(), figures);
+        figures.set("", *figure);
+        found.figures.set(name, figures);
     }
     found
 }

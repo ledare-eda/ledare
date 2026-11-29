@@ -17,7 +17,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use voltages_reading::python_sort;
 
 use crate::inputs::Listed;
-use crate::words::{UNLISTED, and, code, note, ratio, sentence, single, text as words_text};
+use crate::words::{UNLISTED, and, code, note, ratio, sentence, single};
 
 #[cfg(test)]
 #[path = "accepts_tests.rs"]
@@ -186,24 +186,23 @@ pub fn accepts(
     least: bool,
     counted: &str,
 ) -> Result<Vec<Sentence>, String> {
-    let mut sorted: Vec<(&[u8], &Entry)> = entries
+    let mut sorted: Vec<(&str, &Entry)> = entries
         .items
         .iter()
-        .map(|(item, entry)| (item.as_slice(), entry))
+        .map(|(item, entry)| (item.as_str(), entry))
         .collect();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
     type Bounds = Vec<(Option<f64>, Vec<(String, AcceptedItem)>)>;
     let mut by_why: Vec<(&str, Bounds)> = Vec::new();
     for (item, entry) in sorted {
-        let item = words_text(item);
-        let note = detail.get(&item).map_or("", String::as_str);
+        let note = detail.get(item).map_or("", String::as_str);
         let text = if note.is_empty() {
-            code(&item)
+            code(item)
         } else {
-            format!("{} ({note})", code(&item))
+            format!("{} ({note})", code(item))
         };
         let accepted = AcceptedItem {
-            item,
+            item: item.to_string(),
             at_most: entry.at_most,
             least: least && counted.is_empty(),
             detail: note.to_string(),

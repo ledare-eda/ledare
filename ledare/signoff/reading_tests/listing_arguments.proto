@@ -37,60 +37,57 @@ message ListingArguments {
 }
 
 // An exception, by the name that Python's traceback gives its class, and
-// its words, a str's code points.
+// its words.
 message Refusal {
   string class_name = 1;
-  bytes words = 2;
+  string words = 2;
 }
 
 // The arguments that the mode reads of a file (`--in`), given alone, so
-// that a value may be of any length and hold any code point, a
-// NUL or a lone surrogate among them: each an option and its value, in
-// order. What the mode writes of them is code points too: each `bytes` a
-// str's, as UTF-8 with surrogates passed.
+// that a value may be of any length and hold a NUL, which a command line
+// cannot: each an option and its value, in order, as UTF-8.
 message GivenArguments {
   repeated GivenArgument arguments = 1;
 }
 
 message GivenArgument {
   string option = 1;
-  // A str's code points, as UTF-8 with surrogates passed.
-  bytes value = 2;
+  string value = 2;
 }
 
 message ListedEntry {
-  bytes check = 1;
-  bytes name = 2;
-  bytes why = 3;
+  string check = 1;
+  string name = 2;
+  string why = 3;
   optional double at_most = 4;
 }
 
 message OptedOut {
-  bytes check = 1;
-  bytes why = 2;
+  string check = 1;
+  string why = 2;
 }
 
 message ChildOptedOut {
-  bytes target = 1;
-  bytes check = 2;
-  bytes why = 3;
+  string target = 1;
+  string check = 2;
+  string why = 3;
 }
 
 message DeclinedEstimate {
-  bytes estimate = 1;
-  bytes why = 2;
+  string estimate = 1;
+  string why = 2;
 }
 
 message OverriddenEstimate {
-  bytes pdk = 1;
-  bytes estimate = 2;
-  bytes why = 3;
+  string pdk = 1;
+  string estimate = 2;
+  string why = 3;
 }
 
 message GivenTransientFigure {
-  bytes pdk = 1;
-  bytes device_class = 2;
+  string pdk = 1;
+  string device_class = 2;
   double peak = 3;
   double duty = 4;
-  bytes why = 5;
+  string why = 5;
 }

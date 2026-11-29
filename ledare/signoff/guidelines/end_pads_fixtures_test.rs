@@ -66,7 +66,7 @@ fn marker(r: [i64; 4]) -> Violation {
 fn why(found: &SignoffReport, output: &str, r: [i64; 4], source: i64) -> String {
     let violation = marker(r);
     let finding = Finding {
-        output: output.as_bytes(),
+        output,
         violation: &violation,
         source,
     };
@@ -78,7 +78,7 @@ fn why(found: &SignoffReport, output: &str, r: [i64; 4], source: i64) -> String 
 fn blocker(found: &SignoffReport, r: [i64; 4]) -> String {
     let violation = marker(r);
     let finding = Finding {
-        output: VIA1.as_bytes(),
+        output: VIA1,
         violation: &violation,
         source: GENERATED,
     };

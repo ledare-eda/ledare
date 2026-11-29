@@ -45,64 +45,26 @@ fn a_net_is_described_as_the_python_describes_it() {
 fn the_verdict_marks_what_the_target_lists() {
     let known = [
         (
-            b"mid".to_vec(),
+            "mid".to_string(),
             Listed {
-                why: b"w".to_vec(),
+                why: "w".to_string(),
                 at_most: None,
             },
         ),
         (
-            b"gone".to_vec(),
+            "gone".to_string(),
             Listed {
-                why: b"x".to_vec(),
+                why: "x".to_string(),
                 at_most: None,
             },
         ),
     ];
-    let (verdict, marks) = judge(&report(), b"//t:block", b"", &known);
-    let words: Vec<String> = verdict
-        .into_iter()
-        .map(|w| String::from_utf8(w).unwrap())
-        .collect();
+    let (words, marks) = judge(&report(), "//t:block", "", &known);
     assert_eq!(words.len(), 3, "{words:?}");
     assert!(words[0].starts_with("known_violations lists gone, which no well"));
     assert!(words[1].starts_with("known_violations lists mid, which no longer falls short"));
     assert!(words[2].starts_with("vdd's wells are above 3.6 V without  over them"));
-    assert_eq!(marks.known, [(1, b"w".to_vec())]);
-}
-
-/// The opt-out's reason and a listed net's name and why cross as their
-/// code points, a lone surrogate among them, as the Python held them: of a
-/// block without an n-well, the listed net's refusal, whatever the reason.
-#[test]
-fn a_lone_surrogate_reaches_the_words() {
-    let known = [(
-        b"n\xed\xb2\x80".to_vec(),
-        Listed {
-            why: b"\xed\xa0\x80".to_vec(),
-            at_most: None,
-        },
-    )];
-    let without = Report {
-        well_count: 0,
-        wells: Vec::new(),
-        ..report()
-    };
-    let (verdict, marks) = judge(&without, b"//t:block", b"\xed\xa0\x80", &known);
-    assert_eq!(
-        verdict,
-        [
-            b"the target lists n\xed\xb2\x80 for high_voltage_wells, but block has no n-well on \
-           gf180mcuD: remove it"
-                .to_vec()
-        ]
-    );
-    assert_eq!(marks, Marks::default());
-    // A block with one: the opt-out marks the report with its reason.
-    let (verdict, marks) = judge(&report(), b"//t:block", b"\xed\xa0\x80", &known);
-    assert_eq!(verdict.len(), 1);
-    assert!(verdict[0].starts_with(b"//t:block's unchecked names electromigration ('\\ud800')"));
-    assert_eq!(marks.unchecked.as_deref(), None);
+    assert_eq!(marks.known, [(1, "w".to_string())]);
 }
 
 #[test]
@@ -121,13 +83,13 @@ fn the_marks_are_made_as_the_python_makes_them() {
     let mut found = report();
     found.wells.push(finding("vdd", true));
     let known = [(
-        b"vdd".to_vec(),
+        "vdd".to_string(),
         Listed {
-            why: b"a test's".to_vec(),
+            why: "a test's".to_string(),
             at_most: None,
         },
     )];
-    let (_, marks) = judge(&found, b"//t:block", b"", &known);
+    let (_, marks) = judge(&found, "//t:block", "", &known);
     let mut expected = found.clone();
     expected.wells[2].known = "a test's".into();
     apply_marks(&mut found, &marks).unwrap();
@@ -139,60 +101,41 @@ fn the_marks_are_made_as_the_python_makes_them() {
         well_count: 1,
         ..Default::default()
     };
-    let (_, marks) = judge(&none, b"//t:block", b"capacitors only", &[]);
+    let (_, marks) = judge(&none, "//t:block", "capacitors only", &[]);
     apply_marks(&mut none, &marks).unwrap();
     assert_eq!(none.unchecked, "capacitors only");
 }
 
 /// A mark that the Python's assignment raises at is refused with its class
 /// and words, the marks before it made and nothing of it: a net that the
-/// report doesn't have, an index past the largest that Python reads, and a
-/// str that holds a lone surrogate.
+/// report doesn't have, and an index past the largest that Python reads.
 #[test]
 fn a_mark_that_the_python_raises_at_is_refused() {
     let base = report();
-    let marks = |known: Vec<(usize, Bytes)>| Marks {
-        unchecked: Some(b"why".to_vec()),
+    let marks = |known: Vec<(usize, String)>| Marks {
+        unchecked: Some("why".to_string()),
         known,
     };
     let mut found = base.clone();
     let refused = apply_marks(
         &mut found,
-        &marks(vec![(1, b"w".to_vec()), (2, b"x".to_vec())]),
+        &marks(vec![(1, "w".to_string()), (2, "x".to_string())]),
     );
     assert_eq!(
         refused.map_err(|r| r.python()),
-        Err(("IndexError", "list index out of range".as_bytes().to_vec()))
+        Err(("IndexError", "list index out of range".to_string()))
     );
     let mut expected = base.clone();
     expected.unchecked = "why".into();
     expected.wells[1].known = "w".into();
     assert_eq!(found, expected);
     let mut found = base.clone();
-    let refused = apply_marks(&mut found, &marks(vec![(usize::MAX, b"w".to_vec())]));
+    let refused = apply_marks(&mut found, &marks(vec![(usize::MAX, "w".to_string())]));
     assert_eq!(
         refused.map_err(|r| r.python()),
-        Err((
-            "TypeError",
-            "list indices must be integers".as_bytes().to_vec()
-        ))
+        Err(("TypeError", "list indices must be integers".to_string()))
     );
     assert_eq!(found.unchecked, "why");
-    let mut found = base.clone();
-    let refused = apply_marks(&mut found, &marks(vec![(0, b"\xed\xb2\x80x".to_vec())]));
-    assert_eq!(
-        refused.map_err(|r| r.python()),
-        Err((
-            "UnicodeEncodeError",
-            "'utf-8' codec can't encode character '\\udc80' in position 0: surrogates not allowed"
-                .as_bytes()
-                .to_vec()
-        ))
-    );
-    assert_eq!(
-        (found.unchecked.as_str(), found.wells[0].known.as_str()),
-        ("why", "")
-    );
 }
 
 /// A block on sky130A with a 5 V well without the marker and a 1.8 V one
@@ -248,18 +191,11 @@ fn sky130_report() -> Report {
     }
 }
 
-fn words(verdict: Vec<Bytes>) -> Vec<String> {
-    verdict
-        .into_iter()
-        .map(|w| String::from_utf8(w).unwrap())
-        .collect()
-}
-
 #[test]
 fn a_net_that_falls_short_unlisted() {
-    let (verdict, marks) = judge(&sky130_report(), b"//t:block", b"", &[]);
+    let (verdict, marks) = judge(&sky130_report(), "//t:block", "", &[]);
     assert_eq!(
-        words(verdict),
+        verdict,
         [
             "vhigh's wells are above 1.8 V without hvi over them, which known_violations doesn't \
              list on sky130A: vhigh, 1 well (0 marked), 5 V, above 1.8 V; typical at tt; unmarked \
@@ -273,42 +209,42 @@ fn a_net_that_falls_short_unlisted() {
 fn listed_and_stale() {
     let mut found = sky130_report();
     let known = [(
-        b"vhigh".to_vec(),
+        "vhigh".to_string(),
         Listed {
-            why: b"a test".to_vec(),
+            why: "a test".to_string(),
             at_most: None,
         },
     )];
-    let (verdict, marks) = judge(&found, b"//t:block", b"", &known);
-    assert_eq!(verdict, Vec::<Bytes>::new());
+    let (verdict, marks) = judge(&found, "//t:block", "", &known);
+    assert_eq!(verdict, Vec::<String>::new());
     apply_marks(&mut found, &marks).unwrap();
     assert_eq!(found.wells[0].known, "a test");
     let listed = [
         (
-            b"vhigh".to_vec(),
+            "vhigh".to_string(),
             Listed {
-                why: b"a test".to_vec(),
+                why: "a test".to_string(),
                 at_most: None,
             },
         ),
         (
-            b"vdd".to_vec(),
+            "vdd".to_string(),
             Listed {
-                why: b"stale".to_vec(),
+                why: "stale".to_string(),
                 at_most: None,
             },
         ),
         (
-            b"nowhere".to_vec(),
+            "nowhere".to_string(),
             Listed {
-                why: b"names nothing".to_vec(),
+                why: "names nothing".to_string(),
                 at_most: None,
             },
         ),
     ];
-    let (problems, marks) = judge(&sky130_report(), b"//t:block", b"", &listed);
+    let (problems, marks) = judge(&sky130_report(), "//t:block", "", &listed);
     assert_eq!(
-        words(problems),
+        problems,
         [
             "known_violations lists nowhere, which no well that the check measures is on in block \
              on sky130A",
@@ -318,15 +254,15 @@ fn listed_and_stale() {
     );
     assert_eq!(
         marks.known,
-        [(1, b"stale".to_vec()), (0, b"a test".to_vec())]
+        [(1, "stale".to_string()), (0, "a test".to_string())]
     );
 }
 
 #[test]
 fn the_opt_out_is_refused_with_the_checks_key_and_what_it_reads() {
-    let (verdict, marks) = judge(&sky130_report(), b"//t:block", b"logic", &[]);
+    let (verdict, marks) = judge(&sky130_report(), "//t:block", "logic", &[]);
     assert_eq!(
-        words(verdict),
+        verdict,
         [
             "//t:block's unchecked names electromigration ('logic'), which the high_voltage_wells \
              check follows, but its spec declares the DC state typical, at which the \

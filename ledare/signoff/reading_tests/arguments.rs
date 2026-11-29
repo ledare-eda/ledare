@@ -18,28 +18,25 @@
 //!
 //! An `--in` a file of the arguments, a `GivenArguments`, given alone,
 //! once, and with no option's value beside it (`alone`), each value a
-//! str's code points, so that a value may be longer than a command line
-//! holds, or hold a NUL, which none may, or a lone surrogate, which
-//! listing.py read as any other code point (`Values`); a listing's path the
-//! OS's bytes of its code points, as `os.fsencode` makes them. What it
-//! writes holds code points too. Each kind in the order that its arguments give
-//! it, written to `--out` as a `ListingArguments` (listing_arguments.proto);
-//! a refusal listing.py's, in its class and words, written there too, with
-//! the exception that listing.py raised it from, where it did, as well as
-//! to stderr, so that a caller raises it as listing.py did, of whatever
-//! lines.
+//! UTF-8 string, so that a value may be longer than a command line holds,
+//! or hold a NUL, which none may (`Values`). What it writes holds UTF-8
+//! strings too. Each kind in the order that its arguments give it, written
+//! to `--out` as a `ListingArguments` (listing_arguments.proto); a refusal
+//! listing.py's, in its class and words, written there too, with the
+//! exception that listing.py raised it from, where it did, as well as to
+//! stderr, so that a caller raises it as listing.py did, of whatever lines.
 
 use std::io::Write;
 use std::path::Path;
 
 use buffa::Message;
-use listing::{Bytes, Dict, Failure, Unread};
+use listing::{Dict, Failure, Unread};
 use listing_arguments_rust_proto::ledare::{
     ChildOptedOut, DeclinedEstimate, GivenArguments, GivenTransientFigure, ListedEntry,
     ListingArguments, OptedOut, OverriddenEstimate, Refusal,
 };
 use tests_program::command::{Arguments, Option_, Program};
-use tests_program::files::{Raised, an_os_error, words};
+use tests_program::files::{Raised, an_os_error};
 
 #[cfg(test)]
 #[path = "arguments_tests.rs"]
@@ -69,11 +66,11 @@ fn options(_: &str) -> Vec<Option_> {
 }
 
 /// What the mode refused: listing.py's exception, its class and its words,
-/// a str's code points, and what it raised it from, where it did.
+/// and what it raised it from, where it did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
     pub class: String,
-    pub words: Bytes,
+    pub words: String,
     pub cause: Option<Box<Cause>>,
 }
 
@@ -82,14 +79,14 @@ pub struct Refused {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cause {
     pub class: String,
-    pub words: Bytes,
+    pub words: String,
 }
 
 impl Cause {
     fn of(raised: Raised) -> Box<Cause> {
         Box::new(Cause {
             class: raised.class,
-            words: raised.words.into_bytes(),
+            words: raised.words,
         })
     }
 }
@@ -98,17 +95,17 @@ impl Refused {
     fn of(raised: Raised) -> Refused {
         Refused {
             class: raised.class,
-            words: raised.words.into_bytes(),
+            words: raised.words,
             cause: None,
         }
     }
 }
 
 /// listing.py's ValueError of `said`.
-fn refused(said: &[u8], cause: Option<Box<Cause>>) -> Refused {
+fn refused(said: String, cause: Option<Box<Cause>>) -> Refused {
     Refused {
         class: "ValueError".into(),
-        words: said.to_vec(),
+        words: said,
         cause,
     }
 }
@@ -119,10 +116,10 @@ fn refused(said: &[u8], cause: Option<Box<Cause>>) -> Refused {
 /// DecodeError; or what the reader raised that isn't an OSError.
 fn failed(failure: Failure<Box<Cause>>) -> Refused {
     match failure {
-        Failure::Value(said) => refused(&said, None),
-        Failure::Unreadable { words, cause, .. } => refused(&words, Some(cause)),
+        Failure::Value(said) => refused(said, None),
+        Failure::Unreadable { words, cause, .. } => refused(words, Some(cause)),
         Failure::Corrupt { words, decode, .. } => refused(
-            &words,
+            words,
             Some(Cause::of(Raised::new(
                 "google.protobuf.message.DecodeError",
                 decode,
@@ -136,95 +133,35 @@ fn failed(failure: Failure<Box<Cause>>) -> Refused {
     }
 }
 
-/// `code_points`, a str's, as the OS's bytes, as `os.fsencode` makes them
-/// of a UTF-8 file system: each code point's UTF-8, but a surrogate of
-/// U+DC80 to U+DCFF the byte that it escapes; else the position of the
-/// first other surrogate, which no OS's path holds, and the surrogate.
-fn fs_bytes(code_points: &[u8]) -> Result<Vec<u8>, (usize, u32)> {
-    let mut found = Vec::with_capacity(code_points.len());
-    for (at, point) in listing::code_points(code_points).into_iter().enumerate() {
-        match char::from_u32(point) {
-            Some(c) => found.extend(c.to_string().as_bytes()),
-            None if (0xDC80..=0xDCFF).contains(&point) => found.push((point - 0xDC00) as u8),
-            None => return Err((at, point)),
-        }
-    }
-    Ok(found)
-}
-
-/// The str's code points of the OS's `bytes`, as `os.fsdecode` decodes
-/// them: UTF-8, each byte that isn't the surrogate that escapes it.
-fn fs_code_points(bytes: &[u8]) -> Bytes {
-    let mut found = Vec::with_capacity(bytes.len());
-    for chunk in bytes.utf8_chunks() {
-        found.extend(chunk.valid().as_bytes());
-        for &byte in chunk.invalid() {
-            let point = 0xDC00 + u32::from(byte);
-            found.extend([
-                0xE0 | (point >> 12) as u8,
-                0x80 | ((point >> 6) & 0x3F) as u8,
-                0x80 | (point & 0x3F) as u8,
-            ]);
-        }
-    }
-    found
-}
-
 /// The OSError that `error`, of `path`, is, in Rust's wording under its
 /// matching Python `OSError` subclass name.
 fn os_cause(error: &std::io::Error, path: &Path) -> Box<Cause> {
     Cause::of(Raised::from(report_files::os_error(error, path)))
 }
 
-/// The reader of a listing's file at an rlocation, a str's code points, as
-/// listing.py's reads it (`_reader`, `_runfile`): its path found by the
-/// runfiles as rules_python's library finds it, of the OS's bytes of the
-/// rlocation (`fs_bytes`), else the FileNotFoundError of one that the
-/// runfiles don't hold; then read, of what the read raised its errno, its
-/// words and its file, as `Path.read_bytes` raised it. Of an rlocation of a
-/// surrogate that escapes no byte, the runfiles' refusal of a path that isn't
-/// normalized, else the FileNotFoundError, as `Path.exists` finds no file of
-/// a path that doesn't encode.
-fn read_listing(rlocation: &[u8]) -> Result<listing::Read, Unread<Box<Cause>>> {
-    use std::os::unix::ffi::OsStrExt;
+/// The reader of a listing's file at an rlocation, as listing.py's reads
+/// it (`_reader`, `_runfile`): its path found by the runfiles as
+/// rules_python's library finds it, else the FileNotFoundError of one that
+/// the runfiles don't hold; then read, of what the read raised its class
+/// and words.
+fn read_listing(rlocation: &str) -> Result<listing::Read, Unread<Box<Cause>>> {
     let unread = |cause: Box<Cause>| {
         let words = an_os_error(&cause.class).then(|| cause.words.clone());
         Unread { cause, words }
     };
     let missing = || {
-        let mut cause = Cause::of(Raised::new("FileNotFoundError", ""));
-        cause.words = [rlocation, b" is not in the runfiles"].concat();
-        unread(cause)
+        unread(Cause::of(Raised::new(
+            "FileNotFoundError",
+            format!("{rlocation} is not in the runfiles"),
+        )))
     };
-    let fs = match fs_bytes(rlocation) {
-        Ok(fs) => fs,
-        Err(_) => {
-            // A surrogate that escapes no byte, which no OS's path holds:
-            // runfiles normalization checks run on its ASCII alone, then no
-            // file is found.
-            return Err(
-                match report_files::check_rlocation(std::ffi::OsStr::from_bytes(rlocation)) {
-                    Err((class, said)) => {
-                        let mut cause = Cause::of(Raised::new(class, said.clone()));
-                        if let Some(at) = said.find(": \"").filter(|_| said.starts_with("path is "))
-                        {
-                            cause.words = [&said.as_bytes()[..at + 3], rlocation, b"\""].concat();
-                        }
-                        unread(cause)
-                    }
-                    Ok(()) => missing(),
-                },
-            );
-        }
-    };
-    let located = report_files::rlocation(std::ffi::OsStr::from_bytes(&fs))
+    let located = report_files::rlocation(std::ffi::OsStr::new(rlocation))
         .map_err(|raised| unread(Cause::of(Raised::from(raised))))?;
-    let Some(located) = located else {
+    let Some(path) = located else {
         return Err(missing());
     };
     // Use the path as given (no pathlib normalization); ignore ENOENT, EBADF,
     // ENOTDIR, and ELOOP and report other stat errors.
-    let path = located;
     match std::fs::metadata(&path) {
         Ok(_) => {}
         Err(error)
@@ -240,7 +177,7 @@ fn read_listing(rlocation: &[u8]) -> Result<listing::Read, Unread<Box<Cause>>> {
         Err(error) => return Err(unread(os_cause(&error, &path))),
     }
     let bytes = std::fs::read(&path).map_err(|error| unread(os_cause(&error, &path)))?;
-    Ok((fs_code_points(path.as_os_str().as_bytes()), bytes))
+    Ok((path.display().to_string(), bytes))
 }
 
 /// Why the command line is refused of an `--in`, which the helper gives
@@ -269,34 +206,24 @@ pub fn alone(args: &Arguments) -> Option<String> {
 }
 
 /// The values of each option: the command line's, or, of an `--in`, which
-/// `alone` gives no value beside, the file's, each a str's code points.
+/// `alone` gives no value beside, the file's.
 struct Values<'a> {
     args: &'a Arguments,
     given: GivenArguments,
 }
 
 impl Values<'_> {
-    fn all(&self, option: &str) -> Vec<Bytes> {
-        let mut found: Vec<Bytes> = self
-            .args
-            .all(option)
-            .iter()
-            .map(|value| value.as_bytes().to_vec())
-            .collect();
+    fn all(&self, option: &str) -> Vec<&str> {
+        let mut found: Vec<&str> = self.args.all(option);
         found.extend(
             self.given
                 .arguments
                 .iter()
                 .filter(|given| given.option == option)
-                .map(|given| given.value.clone()),
+                .map(|given| given.value.as_str()),
         );
         found
     }
-}
-
-/// `values` as the crates take them.
-fn slices(values: &[Bytes]) -> Vec<&[u8]> {
-    values.iter().map(Vec::as_slice).collect()
 }
 
 /// The kinds of values that the mode reads, in the order that it reads
@@ -360,22 +287,7 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
         args,
         given: given(args)?,
     };
-    let checks: Vec<String> = values
-        .all("--check")
-        .iter()
-        .map(|c| {
-            std::str::from_utf8(c).map(str::to_string).map_err(|_| {
-                Refused::of(Raised::new(
-                    "ValueError",
-                    format!(
-                        "--check value is not UTF-8: {:?}",
-                        String::from_utf8_lossy(c)
-                    ),
-                ))
-            })
-        })
-        .collect::<Result<_, _>>()?;
-    let checks: Vec<&str> = checks.iter().map(String::as_str).collect();
+    let checks = values.all("--check");
     let mut read = read_listing;
     let mut declined = Dict::new();
     let mut overridden = Dict::new();
@@ -388,25 +300,24 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
     for kind in kinds(&values.given) {
         match kind {
             "--declined-estimate" => {
-                declined = listing::declined(&slices(&values.all(kind)))
-                    .map_err(|said| refused(&said, None))?;
+                declined =
+                    listing::declined(&values.all(kind)).map_err(|said| refused(said, None))?;
             }
             "--estimate-override" => {
-                overridden = listing::overridden(&slices(&values.all(kind)))
-                    .map_err(|said| refused(&said, None))?;
+                overridden =
+                    listing::overridden(&values.all(kind)).map_err(|said| refused(said, None))?;
             }
             "--transient-figure" => {
-                figures = listing::transient_figures(&slices(&values.all(kind)))
-                    .map_err(|said| refused(&said, None))?;
+                figures = listing::transient_figures(&values.all(kind))
+                    .map_err(|said| refused(said, None))?;
             }
             "--listed" => {
                 (entries, opted_out) =
-                    listing::listed(&slices(&values.all(kind)), &checks, &mut read)
-                        .map_err(failed)?;
+                    listing::listed(&values.all(kind), &checks, &mut read).map_err(failed)?;
             }
             _ => {
                 (_, child_opted_out) =
-                    listing::listed_children(&slices(&values.all(kind)), &checks, &mut read)
+                    listing::listed_children(&values.all(kind), &checks, &mut read)
                         .map_err(failed)?;
             }
         }
@@ -458,7 +369,7 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
                 by.items.iter().map(move |(name, entry)| ListedEntry {
                     check: check.clone(),
                     name: name.clone(),
-                    why: entry.why.clone().into_bytes(),
+                    why: entry.why.clone(),
                     at_most: entry.at_most,
                     ..Default::default()
                 })
@@ -469,7 +380,7 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
             .iter()
             .map(|(check, why)| OptedOut {
                 check: check.clone(),
-                why: why.clone().into_bytes(),
+                why: why.clone(),
                 ..Default::default()
             })
             .collect(),
@@ -480,7 +391,7 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
                 by.items.iter().map(move |(check, why)| ChildOptedOut {
                     target: target.clone(),
                     check: check.clone(),
-                    why: why.clone().into_bytes(),
+                    why: why.clone(),
                     ..Default::default()
                 })
             })
@@ -490,10 +401,10 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
 }
 
 /// The file's `Refusal` of a refusal's class and words.
-fn refusal(class: &str, words: &[u8]) -> Refusal {
+fn refusal(class: &str, words: &str) -> Refusal {
     Refusal {
         class_name: class.into(),
-        words: words.to_vec(),
+        words: words.into(),
         ..Default::default()
     }
 }
@@ -533,7 +444,7 @@ pub fn arguments(args: &Arguments, _out: &mut dyn Write) -> Result<bool, Raised>
                     }),
                 ..Default::default()
             },
-            Some(Raised::new(&refused.class, words(&refused.words))),
+            Some(Raised::new(&refused.class, refused.words)),
         ),
     };
     write_whole(out, &found.encode_to_vec())

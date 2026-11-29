@@ -9,14 +9,12 @@
 //! its binding went with resistor_currents_reading.py, which gave it
 //! (16i-15j).
 //!
-//! The verdict's marks of the report as the target sees it (`Marks`), which
-//! the binding gave back for the Python to set on its own message, as the
-//! Python's verdict marked it. Every str that a caller gives is its code
-//! points, as pool_reading.rs takes it, and so are the words that hold one.
+//! The verdict's marks of the report as the target sees it (`Marks`). Every
+//! str that a caller gives is UTF-8, as pool_reading.rs takes it, and so
+//! are the words that hold one.
 
 use std::collections::{HashMap, HashSet};
 
-use listing::Bytes;
 use pool_reading::{Declared, Known, OptOut, first_upper, sorted};
 use python_format::{format_g, format_general};
 use resistor_currents_report_rust_proto::ledare::{
@@ -33,12 +31,12 @@ pub const READS: &str = "its resistors' currents";
 /// What the check holds, as its failures name it.
 pub const SUBJECT: &str = "resistor";
 
-/// Each check, for people (`NAMES`), by the code points of its name: None
-/// of another, whose KeyError the binding raised.
-pub fn name(check: &[u8]) -> Option<&'static str> {
-    if check == CHECK.as_bytes() {
+/// Each check, for people (`NAMES`): None of another, whose KeyError the
+/// binding raised.
+pub fn name(check: &str) -> Option<&'static str> {
+    if check == CHECK {
         Some("resistor current")
-    } else if check == PREFERRED.as_bytes() {
+    } else if check == PREFERRED {
         Some("preferred resistor current")
     } else {
         None
@@ -66,19 +64,15 @@ pub fn kind(kind: i32) -> &'static str {
 
 /// How the verdict marked the report: why it is unchecked, where the
 /// target's opt-out says so, and each listed resistor's entry and its
-/// `at_most`, by the index of its finding, each str its code points.
+/// `at_most`, by the index of its finding.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marks {
-    pub unchecked: Option<Bytes>,
+    pub unchecked: Option<String>,
     pub known: KnownMarks,
 }
 
 /// Each listed resistor's entry and its `at_most`, by its finding.
-pub type KnownMarks = Vec<(usize, Bytes, f64)>;
-
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
+pub type KnownMarks = Vec<(usize, String, f64)>;
 
 fn per_um(ma_per_um: f64) -> String {
     format!("{} uA/um", format_general(ma_per_um * 1e3, 4))
@@ -125,74 +119,58 @@ fn at_most_or_zero(at_most: Option<f64>) -> f64 {
 pub fn known_problems(
     report: &Report,
     known: &Known,
-    check: &[u8],
-) -> Result<(Vec<Bytes>, KnownMarks), NotACheck> {
+    check: &str,
+) -> Result<(Vec<String>, KnownMarks), NotACheck> {
     let mut problems = Vec::new();
     let mut marks = Vec::new();
-    let at: HashMap<&[u8], usize> = report
+    let at: HashMap<&str, usize> = report
         .resistors
         .iter()
         .enumerate()
-        .map(|(k, f)| (f.item.as_bytes(), k))
+        .map(|(k, f)| (f.item.as_str(), k))
         .collect();
     for (listed, entry) in sorted(known) {
-        let Some(&k) = at.get(listed.as_slice()) else {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                format!(
-                    ", which the {} check doesn't measure at a DC state in {} on {}",
-                    name(check).ok_or(NotACheck)?,
-                    report.cell,
-                    report.pdk
-                )
-                .as_bytes(),
-            ]));
+        let Some(&k) = at.get(listed.as_str()) else {
+            problems.push(format!(
+                "known_violations lists {listed}, which the {} check doesn't measure at a DC state \
+                 in {} on {}",
+                name(check).ok_or(NotACheck)?,
+                report.cell,
+                report.pdk
+            ));
             continue;
         };
         marks.push((k, entry.why.clone(), at_most_or_zero(entry.at_most)));
         let finding = &report.resistors[k];
         if !finding.unchecked.is_empty() {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                format!(", which no figure holds: {}", finding.unchecked).as_bytes(),
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, which no figure holds: {}",
+                finding.unchecked
+            ));
         } else if !finding.over {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                listed,
-                format!(
-                    ", which is {} of its figure: remove it from the list",
-                    format_general(finding.ratio, 3)
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, which is {} of its figure: remove it from the \
+                 list",
+                format_general(finding.ratio, 3)
+            ));
         } else if entry.at_most.is_none_or(|most| finding.ratio > most) {
-            problems.push(cat(&[
-                listed,
-                format!(
-                    " is {} of its figure, more than the {} that known_violations accepts: {}",
-                    format_general(finding.ratio, 3),
-                    format_g(at_most_or_zero(entry.at_most)),
-                    describe(finding)
-                )
-                .as_bytes(),
-            ]));
+            problems.push(format!(
+                "{listed} is {} of its figure, more than the {} that known_violations accepts: {}",
+                format_general(finding.ratio, 3),
+                format_g(at_most_or_zero(entry.at_most)),
+                describe(finding)
+            ));
         }
     }
-    let names: HashSet<&[u8]> = known.iter().map(|(name, _)| name.as_slice()).collect();
+    let names: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for finding in &report.resistors {
-        if finding.over && !names.contains(finding.item.as_bytes()) {
-            problems.push(
-                format!(
-                    "{} is over its figure, which known_violations doesn't list on {}: {}",
-                    finding.item,
-                    report.pdk,
-                    describe(finding)
-                )
-                .into_bytes(),
-            );
+        if finding.over && !names.contains(finding.item.as_str()) {
+            problems.push(format!(
+                "{} is over its figure, which known_violations doesn't list on {}: {}",
+                finding.item,
+                report.pdk,
+                describe(finding)
+            ));
         }
     }
     Ok((problems, marks))
@@ -203,14 +181,14 @@ pub fn known_problems(
 /// `check` isn't one of the two and a problem names it.
 pub fn judge(
     report: &Report,
-    target: &[u8],
-    no_check: &[u8],
+    target: &str,
+    no_check: &str,
     known: &Known,
-    check: &[u8],
-) -> Result<(Vec<Bytes>, Marks), NotACheck> {
-    let listed: Vec<&[u8]> = sorted(known)
+    check: &str,
+) -> Result<(Vec<String>, Marks), NotACheck> {
+    let listed: Vec<&str> = sorted(known)
         .iter()
-        .map(|(name, _)| name.as_slice())
+        .map(|(name, _)| name.as_str())
         .collect();
     let given = OptOut {
         target,
@@ -231,7 +209,7 @@ pub fn judge(
         unchecked: report.unchecked.clone(),
     };
     let (verdict, unchecked) =
-        pool_reading::opt_out_verdict(&declared, check, READS.as_bytes(), given, &listed);
+        pool_reading::opt_out_verdict(&declared, check, READS, given, &listed);
     let mut marks = Marks {
         unchecked,
         ..Marks::default()
@@ -240,7 +218,7 @@ pub fn judge(
         return Ok((verdict, marks));
     }
     if !report.error.is_empty() {
-        return Ok((vec![report.error.clone().into_bytes()], marks));
+        return Ok((vec![report.error.clone()], marks));
     }
     let (problems, known_marks) = known_problems(report, known, check)?;
     marks.known = known_marks;
@@ -249,26 +227,20 @@ pub fn judge(
 
 /// What the Python raised where `apply_marks` refuses a mark, its class
 /// and words: of a resistor that the report doesn't have, the IndexError of
-/// `report.resistors[at]`, or its TypeError past the largest index; of a
-/// str that holds a lone surrogate, the UnicodeEncodeError with which the
-/// message refuses it.
+/// `report.resistors[at]`, or its TypeError past the largest index.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Raised {
     Index(&'static str),
     Type(&'static str),
-    UnicodeEncode(String),
 }
 
 impl Raised {
     /// Its class and words, as the last line of Python's traceback gives
-    /// them, `<class>: <words>`, the words a str's code points, as every
-    /// judge's are. Each is ASCII: CPython quotes a lone surrogate in its
-    /// UnicodeEncodeError as an escape, `'\udcff'`.
-    pub fn python(&self) -> (&'static str, Bytes) {
+    /// them, `<class>: <words>`.
+    pub fn python(&self) -> (&'static str, String) {
         match self {
-            Raised::Index(words) => ("IndexError", words.as_bytes().to_vec()),
-            Raised::Type(words) => ("TypeError", words.as_bytes().to_vec()),
-            Raised::UnicodeEncode(words) => ("UnicodeEncodeError", words.clone().into_bytes()),
+            Raised::Index(words) => ("IndexError", (*words).to_string()),
+            Raised::Type(words) => ("TypeError", (*words).to_string()),
         }
     }
 }
@@ -284,38 +256,6 @@ fn finding_at(found: &mut [Finding], at: usize) -> Result<&mut Finding, Raised> 
         .ok_or(Raised::Index("list index out of range"))
 }
 
-/// A mark's str as the message holds it, of the code points that `judge`
-/// gives: their text, or, where they hold a lone surrogate (a byte of no
-/// code point read as one, as `listing::code_points` reads it), the
-/// UnicodeEncodeError with which Python's message refuses that str, of the
-/// first run of them, by their positions among its characters.
-fn held_text(code: &[u8]) -> Result<String, Raised> {
-    if let Ok(text) = std::str::from_utf8(code) {
-        return Ok(text.to_string());
-    }
-    let points = listing::code_points(code);
-    let lone = |point: &u32| (0xD800..0xE000).contains(point);
-    let start = points.iter().position(lone).unwrap_or(0);
-    let run = points[start..]
-        .iter()
-        .take_while(|p| lone(p))
-        .count()
-        .max(1);
-    Err(Raised::UnicodeEncode(if run == 1 {
-        format!(
-            "'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates \
-             not allowed",
-            points.get(start).copied().unwrap_or(0)
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
-             allowed",
-            start + run - 1
-        )
-    }))
-}
-
 /// Makes `judge`'s marks, `marks`, on `report`, one at a time, in their
 /// order, as resistor_currents_reading.py's `judge` sets them on its
 /// message: why it is unchecked, then each listed resistor's entry and its
@@ -323,16 +263,16 @@ fn held_text(code: &[u8]) -> Result<String, Raised> {
 /// (proposals/done/signoff_table_in_rust.md, MR 12), holds the report that the
 /// Python's verdict leaves. Refused where the Python's assignment raises,
 /// with its class and words (`Raised`): a resistor that `report` doesn't
-/// have, which no mark of `judge`'s of that report is, and a str that holds
-/// a lone surrogate, which no Rust str does. The marks before the refused
-/// one stay made, as the Python's left them; nothing of the refused one is.
+/// have, which no mark of `judge`'s of that report is. The marks before
+/// the refused one stay made, as the Python's left them; nothing of the
+/// refused one is.
 pub fn apply_marks(report: &mut Report, marks: &Marks) -> Result<(), Raised> {
     if let Some(why) = &marks.unchecked {
-        report.unchecked = held_text(why)?;
+        report.unchecked = why.clone();
     }
     for (at, why, at_most) in &marks.known {
         let finding = finding_at(&mut report.resistors, *at)?;
-        finding.known = held_text(why)?;
+        finding.known = why.clone();
         finding.at_most = *at_most;
     }
     Ok(())
@@ -340,7 +280,7 @@ pub fn apply_marks(report: &mut Report, marks: &Marks) -> Result<(), Raised> {
 
 /// What `report`, of `check`, says, for people (`summary`); `NotACheck` of
 /// a check that isn't one of the two.
-pub fn summary(report: &Report, check: &[u8]) -> Result<String, NotACheck> {
+pub fn summary(report: &Report, check: &str) -> Result<String, NotACheck> {
     let named = name(check).ok_or(NotACheck)?;
     let head = format!(
         "{}s of {} on {}",

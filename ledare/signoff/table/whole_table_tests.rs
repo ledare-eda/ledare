@@ -216,8 +216,8 @@ fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed {
     for line in known {
         let parts: Vec<&str> = line.splitn(4, '|').collect();
         let at_most = (!parts[2].is_empty()).then(|| parts[2].parse().expect("a float"));
-        entries.entry(parts[0].as_bytes(), Dict::new).set(
-            parts[1].as_bytes(),
+        entries.entry(parts[0], Dict::new).set(
+            parts[1],
             Entry {
                 why: parts[3].into(),
                 at_most,
@@ -227,7 +227,7 @@ fn listed(known: &[&str], unchecked: &[&str], taken: Taken) -> Listed {
     let mut opted_out: Dict<String> = Dict::new();
     for line in unchecked {
         let (check, why) = line.split_once('|').expect("<check>|<why>");
-        opted_out.set(check.as_bytes(), why.to_string());
+        opted_out.set(check, why.to_string());
     }
     Listed {
         unfinishing: UNFINISHING
@@ -1437,7 +1437,7 @@ fn a_decline_of_another_pdks_estimate_reaches_no_line() {
         "estimated_tap_contacts",
         "estimated_well_bias",
     ] {
-        taken.declined.set(name.as_bytes(), b"a test's".to_vec());
+        taken.declined.set(name, "a test's".to_string());
     }
     let mut inputs = toy("GF180MCUD_ANSWERS");
     inputs.pdk = "gf180mcuD".into();

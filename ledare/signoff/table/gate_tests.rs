@@ -242,7 +242,7 @@ fn an_acceptances_structure_is_its_words() {
     let mut entries: listing::Dict<listing::Entry> = listing::Dict::new();
     for (item, at_most) in [("M1", Some(1.1)), ("M2", Some(1.1)), ("M3", None)] {
         entries.set(
-            item.as_bytes(),
+            item,
             listing::Entry {
                 why: "accepted reason".into(),
                 at_most,
@@ -322,7 +322,7 @@ fn an_acceptance_of_both_signed_zeros() {
         let mut entries: listing::Dict<listing::Entry> = listing::Dict::new();
         for (item, at_most) in [("M1", first), ("M2", second)] {
             entries.set(
-                item.as_bytes(),
+                item,
                 listing::Entry {
                     why: "same reason".into(),
                     at_most: Some(at_most),
@@ -522,14 +522,14 @@ fn the_drc_familys_items() {
     // A DRC item whose listing states a bound that it lacks.
     let mut entries = listing::Dict::new();
     entries.set(
-        b"M1.1",
+        "M1.1",
         listing::Entry {
             why: "accepted".into(),
             at_most: Some(1.25),
         },
     );
     let mut listed_entries = listing::Dict::new();
-    listed_entries.set(b"drc", entries);
+    listed_entries.set("drc", entries);
     let listed = crate::inputs::Listed {
         listed_entries,
         ..Default::default()
@@ -614,14 +614,14 @@ fn the_drc_familys_items_rechecked() {
     let listed_line = |at_most: Option<f64>| {
         let mut entries = listing::Dict::new();
         entries.set(
-            b"M1.1",
+            "M1.1",
             listing::Entry {
                 why: "accepted".into(),
                 at_most,
             },
         );
         let mut listed_entries = listing::Dict::new();
-        listed_entries.set(b"drc", entries);
+        listed_entries.set("drc", entries);
         let listed = crate::inputs::Listed {
             listed_entries,
             ..Default::default()
@@ -926,7 +926,7 @@ fn the_reviews_contract_cases() {
     let mut entries = listing::Dict::new();
     for name in ["vdd: m1", "vdd: m2"] {
         entries.set(
-            name.as_bytes(),
+            name,
             listing::Entry {
                 why: "okay".into(),
                 at_most: Some(2.0),
@@ -934,7 +934,7 @@ fn the_reviews_contract_cases() {
         );
     }
     let mut listed = crate::inputs::Listed::default();
-    listed.listed_entries.set(b"electromigration", entries);
+    listed.listed_entries.set("electromigration", entries);
     let em = crate::electromigration::electromigration_line(
         &em,
         "source",

@@ -44,7 +44,7 @@ use crate::heading::OWN_TRANSIENTS;
 use crate::inputs::Listed;
 use crate::words::{
     UNLISTED, and, code, fails, hooks, line, named, natural_set, natural_sorted, note, python_max,
-    refusals, sentence, single, strip, text,
+    refusals, sentence, single, strip,
 };
 use crate::worst::{Of, Worst, at_worst, distinct, figure_holds, worst};
 
@@ -218,7 +218,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
             } else if let Some(figure) = met {
                 (figure.why.clone(), OWN_FIGURE.to_string(), none(), None)
             } else if let Some(entry) = (!f.known_by.is_empty())
-                .then(|| entries.get(f.known_by.as_bytes()))
+                .then(|| entries.get(&f.known_by))
                 .flatten()
             {
                 let named = if f.known_by == f.item {
@@ -397,10 +397,10 @@ pub fn voltages_line(
     for (estimate, figures) in &taken.figures.items {
         let mut held_here = Dict::new();
         for (figure, value) in &figures.items {
-            if found.iter().any(|f| {
-                f.estimate.as_bytes() == estimate.as_slice()
-                    && figure_of(f).as_bytes() == figure.as_slice()
-            }) {
+            if found
+                .iter()
+                .any(|f| f.estimate == *estimate && figure_of(f) == *figure)
+            {
                 held_here.set(figure, *value);
             }
         }
@@ -457,7 +457,7 @@ pub fn voltages_line(
             .copied()
             .filter(|f| f.estimate == name)
             .partition(|f| given_figure(f, &row).is_some());
-        let declined = row.declined.contains(name.as_bytes());
+        let declined = row.declined.contains(name);
         if !theirs.is_empty() && !declined {
             let (label, coded) = quantities_of(&theirs, !ours.is_empty());
             joined(&mut by, format!("{coded} by {}", estimate(e)));
@@ -490,9 +490,9 @@ pub fn voltages_line(
                     estimate(e)
                 ),
             );
-            let own = row.figures.get(name.as_bytes());
+            let own = row.figures.get(name);
             let given_here = ledares(estimated, name, |figure| {
-                own.is_some_and(|own| own.contains(figure.as_bytes()))
+                own.is_some_and(|own| own.contains(figure))
             });
             let pairs: Vec<(&str, f64)> = given_here
                 .iter()
@@ -513,7 +513,7 @@ pub fn voltages_line(
     // row leaves unchecked says whose reason it is of its structure.
     for f in &found {
         if f.estimate.is_empty()
-            || !row.declined.contains(f.estimate.as_bytes())
+            || !row.declined.contains(&f.estimate)
             || checked.estimates.iter().any(|e| e.estimate == f.estimate)
         {
             continue;
@@ -524,10 +524,7 @@ pub fn voltages_line(
             .filter(|g| g.estimate == f.estimate)
             .collect();
         let (label, _) = quantities_of(&of, false);
-        let why = row
-            .declined
-            .get(f.estimate.as_bytes())
-            .map_or_else(String::new, |w| text(w));
+        let why = row.declined.get(&f.estimate).cloned().unwrap_or_default();
         checked.estimates.push(HeldEstimate {
             estimate: f.estimate.clone(),
             holds: label,
@@ -738,7 +735,7 @@ pub fn voltages_line(
         if findings.iter().any(|f| {
             f.unchecked == finding.unchecked
                 && !f.estimate.is_empty()
-                && row.declined.contains(f.estimate.as_bytes())
+                && row.declined.contains(&f.estimate)
         }) {
             left_out.whose = Whose::BLOCK.into();
         }
@@ -765,9 +762,7 @@ pub fn voltages_line(
     // Rated on what a figure holds: unlisted where none does, as the PDK
     // gives none; Unchecked where the block declines an estimate that held
     // some of it, as it leaves that part out.
-    let declined = held_by
-        .iter()
-        .any(|(name, _)| row.declined.contains(name.as_bytes()));
+    let declined = held_by.iter().any(|(name, _)| row.declined.contains(name));
     let rating = if row_over(&items(report, listed)) || !report.stale_forward_bias.is_empty() {
         Rating::NOT_OK
     } else if declined {
@@ -1037,11 +1032,11 @@ pub fn voltages_lines(
     }
     let known = listed.entries(CHECK);
     let mut common: Vec<String> = Vec::new();
-    let no_check = listed.why_unchecked(CHECK).as_bytes();
-    let target = block.label.as_bytes();
+    let no_check = listed.why_unchecked(CHECK);
+    let target = block.label.as_str();
     // The opt-out's verdict of the entries `entries`, as the test gives
     // it, marking the report unchecked for the opt-out's reason.
-    let opt_out = |held: &mut Report, entries: &[&[u8]]| -> Option<Vec<String>> {
+    let opt_out = |held: &mut Report, entries: &[&str]| -> Option<Vec<String>> {
         let absent = if held.device_count != 0 { "" } else { SUBJECT };
         let given = OptOut {
             target,
@@ -1049,23 +1044,13 @@ pub fn voltages_lines(
             absent,
             unanswered: held.unanswered,
         };
-        let (verdict, unchecked) = opt_out_verdict(
-            &declared(held),
-            CHECK.as_bytes(),
-            READS.as_bytes(),
-            given,
-            entries,
-        );
+        let (verdict, unchecked) = opt_out_verdict(&declared(held), CHECK, READS, given, entries);
         if let Some(why) = unchecked {
-            held.unchecked = text(&why);
+            held.unchecked = why;
         }
-        verdict.map(|found| found.iter().map(|m| text(m)).collect())
+        verdict
     };
-    let mut items: Vec<&[u8]> = known
-        .items
-        .iter()
-        .map(|(item, _)| item.as_slice())
-        .collect();
+    let mut items: Vec<&str> = known.items.iter().map(|(item, _)| item.as_str()).collect();
     items.sort();
     let issues: Vec<(String, String)> = if let Some(verdict) = opt_out(&mut held, &[]) {
         common.extend(verdict);
@@ -1075,7 +1060,7 @@ pub fn voltages_lines(
         for item in items {
             for message in opt_out(&mut held, &[item]).unwrap_or_default() {
                 if !common.contains(&message) {
-                    found.push((text(item), message));
+                    found.push((item.to_string(), message));
                 }
             }
         }
@@ -1084,24 +1069,20 @@ pub fn voltages_lines(
         common.push(held.error.clone());
         Vec::new()
     } else {
-        let entries: Vec<(Vec<u8>, pool_reading::Listed)> = known
+        let entries: Vec<(String, pool_reading::Listed)> = known
             .items
             .iter()
             .map(|(item, entry)| {
                 (
                     item.clone(),
                     pool_reading::Listed {
-                        why: entry.why.as_bytes().to_vec(),
+                        why: entry.why.clone(),
                         at_most: entry.at_most,
                     },
                 )
             })
             .collect();
-        known_issues(&mut held, &entries, &mut Vec::new())
-            .map_err(raised)?
-            .into_iter()
-            .map(|(item, message)| (text(&item), text(&message)))
-            .collect()
+        known_issues(&mut held, &entries, &mut Vec::new()).map_err(raised)?
     };
 
     let mut rows: Vec<Report> = PARTS
@@ -1174,15 +1155,14 @@ pub fn voltages_lines(
             .insert("junctions");
     }
     for (name, _) in &known.items {
-        let name = text(name);
-        if by_entry.contains_key(&name) {
+        if by_entry.contains_key(name) {
             continue;
         }
-        let parts = match by_item.get(&name) {
+        let parts = match by_item.get(name) {
             Some(parts) if !parts.is_empty() => parts.clone(),
             _ => {
-                let node = node_entry(name.as_bytes());
-                let part = if node.is_some_and(|(_, what)| what != b"overshoot") {
+                let node = node_entry(name);
+                let part = if node.is_some_and(|(_, what)| what != "overshoot") {
                     "junctions"
                 } else {
                     voltage_part(name.rsplit_once(": ").map_or(name.as_str(), |(_, q)| q))
@@ -1190,13 +1170,13 @@ pub fn voltages_lines(
                 BTreeSet::from([part])
             }
         };
-        by_entry.insert(name, parts);
+        by_entry.insert(name.clone(), parts);
     }
     let mut problems: Vec<Vec<String>> = PARTS.iter().map(|_| Vec::new()).collect();
-    problems[at("transients")].extend(holding.figure_problems.iter().map(|p| text(p)));
+    problems[at("transients")].extend(holding.figure_problems.iter().cloned());
     for issue in &holding.issues {
-        let estimate = text(&issue.estimate);
-        let figure = text(&issue.figure);
+        let estimate = issue.estimate.as_str();
+        let figure = issue.figure.as_str();
         let mut affected: BTreeSet<&str> = BTreeSet::new();
         for (part, row) in PARTS.iter().zip(&rows) {
             if row.terminals.iter().chain(&row.transients).any(|f| {
@@ -1229,7 +1209,7 @@ pub fn voltages_lines(
             return Err(format!("voltage report has no scope for {estimate}"));
         }
         for part in affected {
-            problems[at(part)].push(text(&issue.message));
+            problems[at(part)].push(issue.message.clone());
         }
     }
     for (item, message) in &issues {
@@ -1280,7 +1260,7 @@ pub fn voltages_lines(
             .collect();
         let mut entries = Dict::new();
         for (item, entry) in &known.items {
-            if by_entry[&text(item)].contains(part) {
+            if by_entry[item].contains(part) {
                 entries.set(item, entry.clone());
             }
         }
@@ -1311,7 +1291,7 @@ pub fn voltages_lines(
             row.activities.clear();
         }
         let mut listed_entries = Dict::new();
-        listed_entries.set(CHECK.as_bytes(), entries);
+        listed_entries.set(CHECK, entries);
         let row_listed = Listed {
             listed_entries,
             ..listed.clone()

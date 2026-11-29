@@ -305,7 +305,7 @@ fn what_table_py_raises_is_refused() {
     let mut taken = Taken::default();
     taken
         .overridden
-        .set(b"estimated_forward_bias", b"measured".to_vec());
+        .set("estimated_forward_bias", "measured".to_string());
     assert_eq!(
         diode_bias_line(&diode_bias_report(), &block(), &listed(&[], &[], taken)),
         Err("'estimated_forward_bias'".to_string())

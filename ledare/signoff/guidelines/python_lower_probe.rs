@@ -12,44 +12,57 @@
 //!                                 ones', `cased <first> <last>`, in hex
 
 use std::io::{self, BufRead, BufWriter, Write};
+use std::process::ExitCode;
 
-/// The bytes of `points` as the crate reads a str: UTF-8, a lone
-/// surrogate's three bytes as surrogatepass writes them.
-fn encoded(points: &[u32]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(points.len() * 4);
-    for &p in points {
-        match char::from_u32(p) {
-            Some(c) => bytes.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
-            None => bytes.extend([
-                0xE0 | (p >> 12) as u8,
-                0x80 | ((p >> 6) & 0x3F) as u8,
-                0x80 | (p & 0x3F) as u8,
-            ]),
-        }
-    }
-    bytes
+fn parse_line(line: &str) -> Result<String, String> {
+    line.split_whitespace()
+        .map(|word| {
+            if !word.is_ascii() || !word.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(format!("invalid code point in hex: {word:?}"));
+            }
+            let point = u32::from_str_radix(word, 16)
+                .map_err(|_| format!("invalid code point in hex: {word:?}"))?;
+            char::from_u32(point).ok_or_else(|| format!("not a Unicode scalar value: 0x{point:x}"))
+        })
+        .collect()
 }
 
-fn main() {
+fn run() -> Result<(), String> {
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
-    if std::env::args().nth(1).as_deref() == Some("casing") {
-        let (ignorable, cased) = guidelines::casing();
-        for (name, ranges) in [("ignorable", ignorable), ("cased", cased)] {
-            for (first, last) in ranges {
-                writeln!(out, "{name} {first:x} {last:x}").expect("stdout");
+    match std::env::args().nth(1).as_deref() {
+        Some("casing") => {
+            let (ignorable, cased) = guidelines::casing();
+            for (name, ranges) in [("ignorable", ignorable), ("cased", cased)] {
+                for (first, last) in ranges {
+                    writeln!(out, "{name} {first:x} {last:x}")
+                        .map_err(|error| format!("stdout: {error}"))?;
+                }
             }
+            return out.flush().map_err(|error| format!("stdout: {error}"));
         }
-        return;
+        None => {}
+        Some(other) => return Err(format!("unknown mode: {other:?}")),
     }
     for line in io::stdin().lock().lines() {
-        let line = line.expect("stdin");
-        let points: Vec<u32> = line
-            .split_whitespace()
-            .map(|word| u32::from_str_radix(word, 16).expect("a code point in hex"))
+        let line = line.map_err(|error| format!("stdin: {error}"))?;
+        let text = parse_line(&line)?;
+        let lowered = guidelines::python_lower(&text);
+        let words: Vec<String> = lowered
+            .chars()
+            .map(|c| format!("{:x}", u32::from(c)))
             .collect();
-        let lowered = listing::code_points(&guidelines::python_lower(&encoded(&points)));
-        let words: Vec<String> = lowered.iter().map(|p| format!("{p:x}")).collect();
-        writeln!(out, "{}", words.join(" ")).expect("stdout");
+        writeln!(out, "{}", words.join(" ")).map_err(|error| format!("stdout: {error}"))?;
+    }
+    out.flush().map_err(|error| format!("stdout: {error}"))
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("python_lower_probe: {error}");
+            ExitCode::FAILURE
+        }
     }
 }

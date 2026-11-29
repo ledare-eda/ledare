@@ -15,15 +15,15 @@ use buffa::{DecodeOptions, Message};
 use buffa_descriptor::reflect::DynamicMessage;
 use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
-use listing::{Bytes, Dict};
+use listing::Dict;
 use pdk_rust_proto::ledare::Pdk;
 use report_files::os_error;
 use report_rust_proto::ledare::SignoffReport;
 use signoff_rust_proto::ledare::Signoff;
 use tests_program::command::Arguments;
 use tests_program::files::{
-    Raised, an_os_error, bytes_of, coded, listing_failure, print, read_report, reader, runfile,
-    words, write_report,
+    Raised, an_os_error, bytes_of, listing_failure, print, read_report, reader, runfile,
+    write_report,
 };
 
 #[cfg(test)]
@@ -683,8 +683,8 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
             )
         })?;
         let earlier: Vec<&str> = found.iter().map(|(name, _, _)| name.as_str()).collect();
-        let read = guidelines::declines(path.as_bytes(), &message.declines, &earlier)
-            .map_err(|said| Raised::new("ValueError", words(&said)))?;
+        let read = guidelines::declines(path, &message.declines, &earlier)
+            .map_err(|said| Raised::new("ValueError", said))?;
         // Each new: the crate refuses a guideline that an earlier file
         // declines, where guidelines.py's dict would have taken it again.
         found.extend(read);
@@ -714,14 +714,14 @@ pub(crate) fn known_of(args: &Arguments, checks: &[&str]) -> Result<Known, Raise
     let listed_arguments = args.all("--listed");
     let mut read = reader();
     let (entries, _) =
-        listing::listed(&coded(&listed_arguments), checks, &mut read).map_err(listing_failure)?;
+        listing::listed(&listed_arguments, checks, &mut read).map_err(listing_failure)?;
     // Each key's items, as `{key: items ... if items}` keeps them: a key of
     // none reads as one that isn't listed, so it is kept as it is.
     let mut listed: Known = Dict::new();
     for (key, items) in &entries.items {
         let mut kept: Items = Dict::new();
         for (item, entry) in &items.items {
-            kept.set(item, (entry.why.as_bytes().to_vec(), entry.at_most));
+            kept.set(item, (entry.why.clone(), entry.at_most));
         }
         listed.set(key, kept);
     }
@@ -773,13 +773,8 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         print(out, &format!("  {}: {}", named.join(" "), deck.violations))?;
         for rule in &deck.rules {
             let finding = drc_finding(&decked, deck, rule).map_err(answers_raised)?;
-            let said = describe_drc_rule(
-                finding.key.as_bytes(),
-                finding.item.as_bytes(),
-                rule,
-                &listed,
-            );
-            print(out, &format!("    {}", words(&said)))?;
+            let said = describe_drc_rule(finding.key, finding.item, rule, &listed);
+            print(out, &format!("    {said}"))?;
             // Magic's antenna check's, under the rule of their plane.
             for violation in &deck.antennas {
                 if rule.description
@@ -796,8 +791,8 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
             "Where each violation is: drc/drc.lyrdb in the test's outputs",
         )?;
     }
-    let checked: Vec<&[u8]> = checked.iter().map(|rule| rule.as_bytes()).collect();
-    let mut problems: Vec<Bytes> = drc_problems(&report, &decked, &listed, &checked)
+    let checked: Vec<&str> = checked.iter().map(String::as_str).collect();
+    let mut problems: Vec<String> = drc_problems(&report, &decked, &listed, &checked)
         .map_err(answers_raised)?
         .into_iter()
         .flat_map(|(_, found)| found)
@@ -808,14 +803,14 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         .as_option()
         .cloned()
         .unwrap_or_default();
-    let matched: Vec<&[u8]> = package
+    let matched: Vec<&str> = package
         .matched_cuts
         .iter()
-        .map(|item| item.guideline.as_bytes())
+        .map(|item| item.guideline.as_str())
         .collect();
     let accepted = listed_declines(&args.all("--listed-guidelines"))?;
     let mut judged = matched.clone();
-    judged.extend(package.redundant_cuts.iter().map(|id| id.as_bytes()));
+    judged.extend(package.redundant_cuts.iter().map(String::as_str));
     let signoff_report = args.one("--signoff-report");
     let signoff: Option<SignoffReport> = if signoff_report.is_empty() {
         None
@@ -831,20 +826,16 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         .iter()
         .map(|(name, counts, _)| {
             (
-                name.as_bytes(),
+                name.as_str(),
                 counts
                     .iter()
-                    .map(|(output, count)| (output.as_bytes(), i64::from(*count)))
+                    .map(|(output, count)| (output.as_str(), i64::from(*count)))
                     .collect(),
             )
         })
         .collect();
-    let relaxed: Vec<&[u8]> = package
-        .relaxed_widths
-        .iter()
-        .map(|id| id.as_bytes())
-        .collect();
-    let pads: Vec<&[u8]> = package.end_pads.iter().map(|id| id.as_bytes()).collect();
+    let relaxed: Vec<&str> = package.relaxed_widths.iter().map(String::as_str).collect();
+    let pads: Vec<&str> = package.end_pads.iter().map(String::as_str).collect();
     problems.extend(
         guidelines::problems(
             &report,
@@ -862,7 +853,7 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
     if !problems.is_empty() {
         print(out, "\nThe DRC check fails:")?;
         for problem in &problems {
-            print(out, &format!("  {}", words(problem)))?;
+            print(out, &format!("  {problem}"))?;
         }
     }
     Ok(problems.is_empty())
@@ -870,5 +861,5 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
 
 /// What the answers' crate raised, as the Python raised it.
 pub(crate) fn answers_raised(raised: answers_reading::Raised) -> Raised {
-    Raised::new(raised.class, words(&raised.words))
+    Raised::new(raised.class, raised.words)
 }

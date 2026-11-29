@@ -11,15 +11,14 @@
 //! diode_bias_reading.py, which gave it (16i-15j).
 //!
 //! The verdict marks the report as the target sees it, as the Python marked
-//! its message: the report here, and its marks (`Marks`), which the binding
-//! gave back for the Python's own message. Every str that a caller gives
-//! is its code points, as pool_reading.rs takes it, and so are the words
+//! its message: the report here, and its marks (`Marks`). Every str that a
+//! caller gives is UTF-8, as pool_reading.rs takes it, and so are the words
 //! that hold one.
 
 use std::collections::HashSet;
 
 use diode_bias_report_rust_proto::ledare::{DiodeBiasReport as Report, DiodeFinding as Finding};
-use listing::{Bytes, Dict};
+use listing::Dict;
 use pool_reading::{Declared, Known, OptOut, first_upper, reads, sorted};
 use python_format::format_general;
 
@@ -33,11 +32,10 @@ pub const READS: &str = "its diodes' terminals";
 pub const SUBJECT: &str = "diode";
 
 /// What the target takes of Ledare's estimates (listing.py's `Taken`):
-/// those that it declines, and its own figures, by estimate, then figure,
-/// each name the bytes of its argument.
+/// those that it declines, and its own figures, by estimate, then figure.
 #[derive(Clone, Debug, Default)]
 pub struct Taken {
-    pub declined: HashSet<Bytes>,
+    pub declined: HashSet<String>,
     pub figures: Dict<Dict<f64>>,
 }
 
@@ -55,7 +53,7 @@ pub struct Held {
 /// target's opt-out says so, and each diode held to the block's figure.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marks {
-    pub unchecked: Option<Bytes>,
+    pub unchecked: Option<String>,
     pub held: Vec<Held>,
 }
 
@@ -127,11 +125,10 @@ pub fn as_taken(report: &mut Report, taken: &Taken) -> (Vec<String>, Vec<Held>) 
     let mut problems: Vec<String> = Vec::new();
     let mut held: Dict<i64> = Dict::new();
     for found in &report.estimated {
-        *held.entry(found.estimate.as_bytes(), || 0) += i64::from(found.held);
+        *held.entry(&found.estimate, || 0) += i64::from(found.held);
     }
     for (name, diodes) in &held.items {
         if *diodes != 0 && taken.declined.contains(name) {
-            let name = String::from_utf8_lossy(name);
             problems.push(format!(
                 "the target declines {name} on {}, which holds {diodes} diode{} to {}'s reverse \
                  bias, a rule that no block declines: give its own figure in estimate_overrides \
@@ -149,8 +146,8 @@ pub fn as_taken(report: &mut Report, taken: &Taken) -> (Vec<String>, Vec<Held>) 
         }
         let Some(&figure) = taken
             .figures
-            .get(finding.estimate.as_bytes())
-            .and_then(|given| given.get(finding.junction.as_bytes()))
+            .get(&finding.estimate)
+            .and_then(|given| given.get(&finding.junction))
         else {
             continue;
         };
@@ -190,33 +187,27 @@ pub fn as_taken(report: &mut Report, taken: &Taken) -> (Vec<String>, Vec<Held>) 
 }
 
 /// What fails `report` as its rule holds it (`rule_problems`).
-pub fn rule_problems(report: &Report, known: &Known) -> Vec<Bytes> {
-    let mut problems: Vec<Bytes> = sorted(known)
+pub fn rule_problems(report: &Report, known: &Known) -> Vec<String> {
+    let mut problems: Vec<String> = sorted(known)
         .iter()
         .map(|(item, _)| {
-            [
-                b"the target lists ".as_slice(),
-                item,
-                format!(" for {CHECK}, a rule whose shortfall no block accepts: remove it")
-                    .as_bytes(),
-            ]
-            .concat()
+            format!(
+                "the target lists {item} for {CHECK}, a rule whose shortfall no block accepts: \
+                 remove it"
+            )
         })
         .collect();
     for finding in &report.findings {
         if finding.over {
-            problems.push(
-                format!(
-                    "{} is forward-biased beyond its junction's figure, at {} of it, against \
-                     {}'s reverse bias on {}, a rule that no block accepts a shortfall of: {}",
-                    finding.item,
-                    ratio(finding),
-                    report.rule,
-                    report.pdk,
-                    describe(finding)
-                )
-                .into_bytes(),
-            );
+            problems.push(format!(
+                "{} is forward-biased beyond its junction's figure, at {} of it, against \
+                 {}'s reverse bias on {}, a rule that no block accepts a shortfall of: {}",
+                finding.item,
+                ratio(finding),
+                report.rule,
+                report.pdk,
+                describe(finding)
+            ));
         }
     }
     problems
@@ -226,14 +217,14 @@ pub fn rule_problems(report: &Report, known: &Known) -> Vec<Bytes> {
 /// problem's words, and how it marked the report.
 pub fn judge(
     report: &mut Report,
-    target: &[u8],
-    no_check: &[u8],
+    target: &str,
+    no_check: &str,
     known: &Known,
     taken: &Taken,
-) -> (Vec<Bytes>, Marks) {
-    let listed: Vec<&[u8]> = sorted(known)
+) -> (Vec<String>, Marks) {
+    let listed: Vec<&str> = sorted(known)
         .iter()
-        .map(|(name, _)| name.as_slice())
+        .map(|(name, _)| name.as_str())
         .collect();
     let given = OptOut {
         target,
@@ -249,13 +240,8 @@ pub fn judge(
         pdk: report.pdk.clone(),
         unchecked: report.unchecked.clone(),
     };
-    let (verdict, unchecked) = pool_reading::opt_out_verdict(
-        &declared,
-        CHECK.as_bytes(),
-        READS.as_bytes(),
-        given,
-        &listed,
-    );
+    let (verdict, unchecked) =
+        pool_reading::opt_out_verdict(&declared, CHECK, READS, given, &listed);
     let mut marks = Marks {
         unchecked,
         ..Marks::default()
@@ -264,37 +250,30 @@ pub fn judge(
         return (verdict, marks);
     }
     if !report.error.is_empty() {
-        return (vec![report.error.clone().into_bytes()], marks);
+        return (vec![report.error.clone()], marks);
     }
-    let (problems, held) = as_taken(report, taken);
+    let (mut problems, held) = as_taken(report, taken);
     marks.held = held;
-    let mut problems: Vec<Bytes> = problems.into_iter().map(String::into_bytes).collect();
     problems.extend(rule_problems(report, known));
     (problems, marks)
 }
 
 /// What the Python raised where `apply_marks` refuses a mark, its class
 /// and words: of a diode that the report doesn't have, the IndexError of
-/// `report.findings[at]`, or its TypeError past the largest index; of a
-/// str that holds a lone surrogate, the UnicodeEncodeError with which the
-/// message refuses it.
+/// `report.findings[at]`, or its TypeError past the largest index.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Raised {
     Index(&'static str),
     Type(&'static str),
-    UnicodeEncode(String),
 }
 
 impl Raised {
     /// Its class and words, as the last line of Python's traceback gives
-    /// them, `<class>: <words>`, the words a str's code points, as every
-    /// judge's are. Each is ASCII: CPython quotes a lone surrogate in its
-    /// UnicodeEncodeError as an escape, `'\udcff'`.
-    pub fn python(&self) -> (&'static str, Bytes) {
+    /// them, `<class>: <words>`.
+    pub fn python(&self) -> (&'static str, String) {
         match self {
-            Raised::Index(words) => ("IndexError", words.as_bytes().to_vec()),
-            Raised::Type(words) => ("TypeError", words.as_bytes().to_vec()),
-            Raised::UnicodeEncode(words) => ("UnicodeEncodeError", words.clone().into_bytes()),
+            Raised::Index(words) => ("IndexError", (*words).to_string()),
+            Raised::Type(words) => ("TypeError", (*words).to_string()),
         }
     }
 }
@@ -310,38 +289,6 @@ fn finding_at(found: &mut [Finding], at: usize) -> Result<&mut Finding, Raised> 
         .ok_or(Raised::Index("list index out of range"))
 }
 
-/// A mark's str as the message holds it, of the code points that `judge`
-/// gives: their text, or, where they hold a lone surrogate (a byte of no
-/// code point read as one, as `listing::code_points` reads it), the
-/// UnicodeEncodeError with which Python's message refuses that str, of the
-/// first run of them, by their positions among its characters.
-fn held_text(code: &[u8]) -> Result<String, Raised> {
-    if let Ok(text) = std::str::from_utf8(code) {
-        return Ok(text.to_string());
-    }
-    let points = listing::code_points(code);
-    let lone = |point: &u32| (0xD800..0xE000).contains(point);
-    let start = points.iter().position(lone).unwrap_or(0);
-    let run = points[start..]
-        .iter()
-        .take_while(|p| lone(p))
-        .count()
-        .max(1);
-    Err(Raised::UnicodeEncode(if run == 1 {
-        format!(
-            "'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates \
-             not allowed",
-            points.get(start).copied().unwrap_or(0)
-        )
-    } else {
-        format!(
-            "'utf-8' codec can't encode characters in position {start}-{}: surrogates not \
-             allowed",
-            start + run - 1
-        )
-    }))
-}
-
 /// Makes `judge`'s marks, `marks`, on `report`, one at a time, in their
 /// order, as diode_bias_reading.py's `judge` sets them on its message: why
 /// it is unchecked, then each diode held to the block's own figure, its
@@ -352,13 +299,12 @@ fn held_text(code: &[u8]) -> Result<String, Raised> {
 /// this makes the one and makes the others again, as they were; on a copy
 /// that `judge` didn't hold, all of them. Refused where the Python's
 /// assignment raises, with its class and words (`Raised`): a diode that
-/// `report` doesn't have, which no mark of `judge`'s of that report is, and
-/// a str that holds a lone surrogate, which no Rust str does. The marks
-/// before the refused one stay made, as the Python's left them; nothing of
-/// the refused one is.
+/// `report` doesn't have, which no mark of `judge`'s of that report is.
+/// The marks before the refused one stay made, as the Python's left them;
+/// nothing of the refused one is.
 pub fn apply_marks(report: &mut Report, marks: &Marks) -> Result<(), Raised> {
     if let Some(why) = &marks.unchecked {
-        report.unchecked = held_text(why)?;
+        report.unchecked = why.clone();
     }
     for held in &marks.held {
         let finding = finding_at(&mut report.findings, held.at)?;

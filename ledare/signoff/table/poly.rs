@@ -36,7 +36,7 @@ use crate::inputs::Listed;
 use crate::pool_shared::{accepted_problems, activities_words, unpurposed};
 use crate::words::{
     fails, hooks, line, natural_sorted, note, python_min, qualified, ratio, refusals, sentence,
-    single, text, title,
+    single, title,
 };
 use crate::worst::{Of, Worst, at_worst, distinct, worst};
 
@@ -55,15 +55,10 @@ const MA_PER_UM: &str = "mA per um";
 const UM: &str = "um";
 
 /// What the poly checks' test raised, in Python's words: str() of its
-/// exception, a KeyError's its key's repr. A mark of a str that isn't
-/// one, or a pin that isn't a float, can't come of the table's inputs,
-/// which are protobuf's and its arguments' UTF-8 and floats; each is
-/// refused all the same.
+/// exception, a KeyError's its key's repr.
 fn raised(found: Raised) -> String {
     match found {
-        Raised::Key(key) => repr(&text(&key)),
-        Raised::Unencodable => "a mark of a str that isn't valid UTF-8".to_string(),
-        Raised::Pin(item) => format!("the pin of {} isn't a float", repr(&text(&item))),
+        Raised::Key(key) => repr(&key),
         other => other.python().1.to_string(),
     }
 }
@@ -76,7 +71,7 @@ fn raised(found: Raised) -> String {
 /// worst; what the block lists of it; the estimate of its figure; and its
 /// place, the net, the run's point and the instance that holds it.
 fn net_item(net: &PolyNet, narrow: bool, entries: &Dict<Entry>, figure: &str) -> Item {
-    let entry = entries.get(net.item.as_bytes());
+    let entry = entries.get(&net.item);
     let worst = net.runs.first();
     let value = worst.map_or(0.0, |run| {
         if narrow {
@@ -215,14 +210,14 @@ pub fn poly_currents_line(
         own.insert(&e.estimate, figure);
     }
     let entries = listed.entries(check);
-    let known: Vec<(Vec<u8>, pool_reading::Listed)> = entries
+    let known: Vec<(String, pool_reading::Listed)> = entries
         .items
         .iter()
         .map(|(item, entry)| {
             (
                 item.clone(),
                 pool_reading::Listed {
-                    why: entry.why.clone().into_bytes(),
+                    why: entry.why.clone(),
                     at_most: entry.at_most,
                 },
             )
@@ -232,17 +227,14 @@ pub fn poly_currents_line(
     let mut events = Vec::new();
     let problems: Vec<String> = judge(
         &mut marked,
-        block.label.as_bytes(),
-        listed.why_unchecked(check).as_bytes(),
+        &block.label,
+        listed.why_unchecked(check),
         &known,
-        check.as_bytes(),
+        check,
         &taken,
         &mut events,
     )
-    .map_err(raised)?
-    .iter()
-    .map(|p| text(p))
-    .collect();
+    .map_err(raised)?;
     let report = &marked;
     let (source_words, source) = qualified(&report.source, report.guideline);
     let mut checked_by = CheckedBy {
@@ -257,7 +249,7 @@ pub fn poly_currents_line(
             let mut words = Vec::new();
             for found in &estimated {
                 let mut said = estimate(found);
-                if taken.overridden.contains(found.estimate.as_bytes()) && found.held != 0 {
+                if taken.overridden.contains(&found.estimate) && found.held != 0 {
                     said = format!("the block's own figure, in place of {said}");
                     let (figure, unit) = own[found.estimate.as_str()];
                     given_sentences.push(given(found, &taken, &[("", figure)], unit)?);
@@ -362,7 +354,7 @@ pub fn poly_currents_line(
     }
     if let Some(found) = estimated
         .iter()
-        .find(|e| taken.declined.contains(e.estimate.as_bytes()))
+        .find(|e| taken.declined.contains(&e.estimate))
     {
         let line = single(&name, &by, declined(found, &taken)?, Rating::UNCHECKED);
         return Ok(made(line, none));

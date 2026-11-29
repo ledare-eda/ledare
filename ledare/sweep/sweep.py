@@ -236,11 +236,6 @@ ANSWERS = "_main/ledare/signoff/answers_tests/answers_reading"
 FILL = "_main/ledare/layout/fill/fill_program"
 
 
-def _code(text: str) -> bytes:
-    """`text`'s code points, as the crates take a str."""
-    return text.encode("utf-8", "surrogatepass")
-
-
 def _signal(number: int) -> str:
     """The signal's name, or its number where it has none."""
     try:
@@ -300,10 +295,10 @@ def counted(
                 shortfalls_pb2.BlockTransientFigures(
                     figures=[
                         shortfalls_pb2.BlockTransientFigure(
-                            device_class=_code(device_class),
+                            device_class=device_class,
                             peak=figure.peak,
                             duty=figure.duty,
-                            why=_code(figure.why),
+                            why=figure.why,
                         )
                         for device_class, figure in figures.items()
                     ]

@@ -11,15 +11,15 @@ use super::*;
 /// path "/runfiles/<rlocation>".
 fn reader(
     files: Vec<(&'static str, Vec<u8>)>,
-) -> impl FnMut(&[u8]) -> Result<Read, Unread<&'static str>> {
-    move |rlocation: &[u8]| {
+) -> impl FnMut(&str) -> Result<Read, Unread<&'static str>> {
+    move |rlocation: &str| {
         files
             .iter()
-            .find(|(name, _)| name.as_bytes() == rlocation)
-            .map(|(name, bytes)| (format!("/runfiles/{name}").into_bytes(), bytes.clone()))
+            .find(|(name, _)| *name == rlocation)
+            .map(|(name, bytes)| (format!("/runfiles/{name}"), bytes.clone()))
             .ok_or(Unread {
                 cause: "OSError",
-                words: Some(b"[Errno 2] No such file or directory".to_vec()),
+                words: Some("[Errno 2] No such file or directory".to_owned()),
             })
     }
 }
@@ -42,12 +42,12 @@ fn exceptions(check: &str, items: &[(&str, &str, Option<f64>)], why: Option<&str
     .encode_to_vec()
 }
 
-fn words<E: std::fmt::Debug>(failure: Failure<E>) -> Vec<u8> {
+fn words<E: std::fmt::Debug>(failure: Failure<E>) -> String {
     match failure {
         Failure::Value(words)
         | Failure::Unreadable { words, .. }
         | Failure::Corrupt { words, .. } => words,
-        Failure::Raised(error) => format!("raised {error:?}").into_bytes(),
+        Failure::Raised(error) => format!("raised {error:?}"),
     }
 }
 
@@ -65,24 +65,24 @@ fn the_listed_entries_are_each_check_s_in_order() {
         ("b.binpb", exceptions("drops", &[], Some("no DC state"))),
     ]);
     let (entries, unchecked) = listed(
-        &[b"symmetry|a.binpb", b"drops|b.binpb"],
+        &["symmetry|a.binpb", "drops|b.binpb"],
         &["drops", "symmetry", "matching"],
         &mut read,
     )
     .unwrap();
-    let checks: Vec<&[u8]> = entries.items.iter().map(|(c, _)| c.as_slice()).collect();
-    assert_eq!(checks, [&b"drops"[..], b"symmetry", b"matching"]);
-    let symmetry = entries.get(b"symmetry").unwrap();
+    let checks: Vec<&str> = entries.items.iter().map(|(c, _)| c.as_str()).collect();
+    assert_eq!(checks, ["drops", "symmetry", "matching"]);
+    let symmetry = entries.get("symmetry").unwrap();
     assert_eq!(symmetry.len(), 2);
     assert_eq!(
-        symmetry.get(b"x"),
+        symmetry.get("x"),
         Some(&Entry {
             why: "y".into(),
             at_most: Some(1.5)
         })
     );
     assert_eq!(
-        unchecked.get(b"drops").map(String::as_str),
+        unchecked.get("drops").map(String::as_str),
         Some("no DC state")
     );
 }
@@ -90,50 +90,46 @@ fn the_listed_entries_are_each_check_s_in_order() {
 #[test]
 fn a_listing_is_refused_in_listing_py_s_words() {
     let file = exceptions("symmetry", &[("a", "", None), ("a", "", None)], None);
-    let cases: Vec<(&[u8], &[u8])> = vec![
-        (b"symmetry", b"--listed=symmetry isn't <check>|<rlocation>"),
-        (b"symmetry|", b"--listed=symmetry| isn't <check>|<rlocation>"),
-        // An undecodable byte of the argument as it is, and as a lone
-        // surrogate where the words are its repr.
+    let cases: Vec<(&str, &str)> = vec![
+        ("symmetry", "--listed=symmetry isn't <check>|<rlocation>"),
+        ("symmetry|", "--listed=symmetry| isn't <check>|<rlocation>"),
         (
-            b"m\x80|x",
-            b"--listed=m\x80|x names 'm\\udc80', which this test doesn't read: it reads drops, symmetry",
+            "mα|x",
+            "--listed=mα|x names 'mα', which this test doesn't read: it reads drops, symmetry",
         ),
         (
-            b"drops|missing",
-            b"cannot read CheckExceptions for drops from missing: [Errno 2] No such file or directory",
+            "drops|missing",
+            "cannot read CheckExceptions for drops from missing: [Errno 2] No such file or directory",
         ),
         (
-            b"drops|bad",
-            b"corrupt CheckExceptions for drops in /runfiles/bad: Error parsing message with type 'ledare.CheckExceptions'",
+            "drops|bad",
+            "corrupt CheckExceptions for drops in /runfiles/bad: Error parsing message with type 'ledare.CheckExceptions'",
         ),
-        (b"drops|a", b"--listed=drops|a names drops, but a is for 'symmetry'"),
-        (b"symmetry|a", b"--listed=symmetry|a lists symmetry's a twice"),
+        (
+            "drops|a",
+            "--listed=drops|a names drops, but a is for 'symmetry'",
+        ),
+        ("symmetry|a", "--listed=symmetry|a lists symmetry's a twice"),
     ];
     for (argument, expected) in cases {
         let mut read = reader(vec![("a", file.clone()), ("bad", vec![0xff])]);
         let found = listed(&[argument], &["symmetry", "drops"], &mut read).unwrap_err();
-        assert_eq!(
-            words(found),
-            expected,
-            "{}",
-            String::from_utf8_lossy(argument)
-        );
+        assert_eq!(words(found), expected, "{argument}");
     }
     let mut twice = reader(vec![("e", exceptions("drops", &[], None))]);
     assert_eq!(
-        words(listed(&[b"drops|e", b"drops|e"], &["drops"], &mut twice).unwrap_err()),
-        b"--listed names drops twice"
+        words(listed(&["drops|e", "drops|e"], &["drops"], &mut twice).unwrap_err()),
+        "--listed names drops twice"
     );
     // A reader's error that isn't an OSError is its own.
-    let mut raising = |_: &[u8]| -> Result<Read, Unread<&'static str>> {
+    let mut raising = |_: &str| -> Result<Read, Unread<&'static str>> {
         Err(Unread {
             cause: "KeyError",
             words: None,
         })
     };
     assert!(matches!(
-        listed(&[b"drops|e"], &["drops"], &mut raising),
+        listed(&["drops|e"], &["drops"], &mut raising),
         Err(Failure::Raised("KeyError"))
     ));
 }
@@ -148,69 +144,66 @@ fn a_parent_s_children_are_by_their_targets() {
         ("c2", exceptions("electromigration", &[], Some("nothing"))),
     ]);
     let (entries, unchecked) = listed_children(
-        &[b"//a:x|electromigration|c1", b"//b:y|electromigration|c2"],
+        &["//a:x|electromigration|c1", "//b:y|electromigration|c2"],
         &["electromigration"],
         &mut read,
     )
     .unwrap();
     assert_eq!(entries.len(), 2);
     assert_eq!(unchecked.len(), 1);
-    assert!(unchecked.get(b"//b:y").is_some());
+    assert!(unchecked.get("//b:y").is_some());
     assert_eq!(
         words(
-            listed_children(&[b"|electromigration|c1"], &["electromigration"], &mut read)
+            listed_children(&["|electromigration|c1"], &["electromigration"], &mut read)
                 .unwrap_err()
         ),
-        b"--listed-child=|electromigration|c1 isn't <target>|<check>|<rlocation>"
+        "--listed-child=|electromigration|c1 isn't <target>|<check>|<rlocation>"
     );
 }
 
 #[test]
 fn the_estimates_taken_are_read_as_listing_py_reads_them() {
-    let declined_found = declined(&[b"a|why", b"b|"]).unwrap();
-    assert_eq!(declined_found.get(b"b").map(Vec::as_slice), Some(&b""[..]));
+    let declined_found = declined(&["a|why", "b|"]).unwrap();
+    assert_eq!(declined_found.get("b").map(String::as_str), Some(""));
     assert_eq!(
-        declined(&[b"a|x", b"a|y"]).unwrap_err(),
-        b"--declined-estimate names a twice"
+        declined(&["a|x", "a|y"]).unwrap_err(),
+        "--declined-estimate names a twice"
     );
     assert_eq!(
-        overridden(&[b"gf|e"]).unwrap_err(),
-        b"--estimate-override=gf|e isn't <pdk>|<estimate>|<why>"
+        overridden(&["gf|e"]).unwrap_err(),
+        "--estimate-override=gf|e isn't <pdk>|<estimate>|<why>"
     );
     // The why keeps its bars: a split of two.
-    let over = overridden(&[b"gf|e|a|b"]).unwrap();
+    let over = overridden(&["gf|e|a|b"]).unwrap();
     assert_eq!(
-        over.get(b"gf").unwrap().get(b"e").map(Vec::as_slice),
-        Some(&b"a|b"[..])
+        over.get("gf").unwrap().get("e").map(String::as_str),
+        Some("a|b")
     );
-    let found = figures(&[b"gf|e||1_000", b"gf|e|peak| 2e3 "]).unwrap();
+    let found = figures(&["gf|e||1_000", "gf|e|peak| 2e3 "]).unwrap();
     assert_eq!(
-        found.get(b"gf").unwrap().get(b"e").unwrap().get(b""),
+        found.get("gf").unwrap().get("e").unwrap().get(""),
         Some(&1000.0)
     );
     assert_eq!(
-        figures(&[b"gf|e||1.2.3"]).unwrap_err(),
-        b"could not convert string to float: '1.2.3'"
+        figures(&["gf|e||1.2.3"]).unwrap_err(),
+        "could not convert string to float: '1.2.3'"
     );
     assert_eq!(
-        figures(&[b"gf|e||1", b"gf|e||2"]).unwrap_err(),
-        b"--estimate-figure names e's figure on gf twice"
+        figures(&["gf|e||1", "gf|e||2"]).unwrap_err(),
+        "--estimate-figure names e's figure on gf twice"
     );
     assert_eq!(
-        taken(&[], &[b"gf|f|own"], &[b"gf|e||1", b"gf|d||2"], b"gf").unwrap_err(),
-        b"d, e on gf has a figure without its --estimate-override"
+        taken(&[], &["gf|f|own"], &["gf|e||1", "gf|d||2"], "gf").unwrap_err(),
+        "d, e on gf has a figure without its --estimate-override"
     );
-    let found = taken(&[b"x|no"], &[b"gf|e|own"], &[b"gf|e||1"], b"gf").unwrap();
-    assert!(found.declined.contains(b"x") && found.overridden.contains(b"e"));
+    let found = taken(&["x|no"], &["gf|e|own"], &["gf|e||1"], "gf").unwrap();
+    assert!(found.declined.contains("x") && found.overridden.contains("e"));
     let held: Dict<bool> = {
         let mut held = Dict::new();
-        held.set(b"e", false);
+        held.set("e", false);
         held
     };
-    let problems: Vec<String> = stale(&found, &held, b"voltages", b"gf")
-        .into_iter()
-        .map(|p| String::from_utf8(p).unwrap())
-        .collect();
+    let problems = stale(&found, &held, "voltages", "gf");
     assert_eq!(
         problems,
         [
@@ -222,17 +215,17 @@ fn the_estimates_taken_are_read_as_listing_py_reads_them() {
 
 #[test]
 fn transient_figures_are_by_pdk_then_class() {
-    let found = transient_figures(&[b"gf|io|1.5|0.25|the pads|ring"]).unwrap();
-    let figure = found.get(b"gf").unwrap().get(b"io").unwrap();
+    let found = transient_figures(&["gf|io|1.5|0.25|the pads|ring"]).unwrap();
+    let figure = found.get("gf").unwrap().get("io").unwrap();
     assert_eq!((figure.peak, figure.duty), (1.5, 0.25));
-    assert_eq!(figure.why, b"the pads|ring");
+    assert_eq!(figure.why, "the pads|ring");
     assert_eq!(
-        transient_figures(&[b"gf|io|x|1|w"]).unwrap_err(),
-        b"could not convert string to float: 'x'"
+        transient_figures(&["gf|io|x|1|w"]).unwrap_err(),
+        "could not convert string to float: 'x'"
     );
     assert_eq!(
-        transient_figures(&[b"gf|io|1|1|w", b"gf|io|1|1|w"]).unwrap_err(),
-        b"--transient-figure names io on gf twice"
+        transient_figures(&["gf|io|1|1|w", "gf|io|1|1|w"]).unwrap_err(),
+        "--transient-figure names io on gf twice"
     );
 }
 
@@ -243,38 +236,27 @@ fn transient_figures_are_by_pdk_then_class() {
 /// A PDK's figures by class, as text.
 type Classes = Vec<(String, f64, f64, String)>;
 
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8(bytes.to_vec()).unwrap()
-}
-
 /// A decline's reason, the same on every PDK, and an override's, by PDK; a
 /// reason keeps every `|`; none given, none read.
 #[test]
 fn reasons_by_estimate() {
-    let found = declined(&[b"estimated_resistor_mismatch|why, with | in it"]).unwrap();
+    let found = declined(&["estimated_resistor_mismatch|why, with | in it"]).unwrap();
     assert_eq!(
         found.items,
         [(
-            b"estimated_resistor_mismatch".to_vec(),
-            b"why, with | in it".to_vec()
+            "estimated_resistor_mismatch".to_owned(),
+            "why, with | in it".to_owned()
         )]
     );
     let found = overridden(&[
-        b"gf180mcuD|estimated_resistor_mismatch|why | this",
-        b"sky130A|estimated_well_bias|another",
+        "gf180mcuD|estimated_resistor_mismatch|why | this",
+        "sky130A|estimated_well_bias|another",
     ])
     .unwrap();
     let by_pdk: Vec<(String, Vec<(String, String)>)> = found
         .items
         .iter()
-        .map(|(pdk, reasons)| {
-            let reasons = reasons
-                .items
-                .iter()
-                .map(|(e, w)| (text(e), text(w)))
-                .collect();
-            (text(pdk), reasons)
-        })
+        .map(|(pdk, reasons)| (pdk.clone(), reasons.items.clone()))
         .collect();
     let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
     assert_eq!(
@@ -297,26 +279,26 @@ fn reasons_by_estimate() {
 /// What no rule writes of a decline or an override is refused.
 #[test]
 fn estimates_refuse_what_no_rule_writes() {
-    let cases: Vec<(Bytes, &str)> = vec![
+    let cases: Vec<(String, &str)> = vec![
         (
-            declined(&[b"estimated_resistor_mismatch"]).unwrap_err(),
+            declined(&["estimated_resistor_mismatch"]).unwrap_err(),
             "--declined-estimate=estimated_resistor_mismatch isn't <estimate>|<why>",
         ),
         (
-            declined(&[b"estimated_x|a", b"estimated_x|b"]).unwrap_err(),
+            declined(&["estimated_x|a", "estimated_x|b"]).unwrap_err(),
             "--declined-estimate names estimated_x twice",
         ),
         (
-            overridden(&[b"estimated_resistor_mismatch|why"]).unwrap_err(),
+            overridden(&["estimated_resistor_mismatch|why"]).unwrap_err(),
             "--estimate-override=estimated_resistor_mismatch|why isn't <pdk>|<estimate>|<why>",
         ),
         (
-            overridden(&[b"gf180mcuD|estimated_x|a", b"gf180mcuD|estimated_x|b"]).unwrap_err(),
+            overridden(&["gf180mcuD|estimated_x|a", "gf180mcuD|estimated_x|b"]).unwrap_err(),
             "--estimate-override names estimated_x on gf180mcuD twice",
         ),
     ];
     for (words, expected) in cases {
-        assert_eq!(text(&words), expected);
+        assert_eq!(words, expected);
     }
 }
 
@@ -325,9 +307,9 @@ fn estimates_refuse_what_no_rule_writes() {
 #[test]
 fn transient_figures_by_pdk_and_class() {
     let found = transient_figures(&[
-        b"gf180mcuD|core|1.05|0.05|why, with | in it",
-        b"sky130A|core|1.1|0.05|another",
-        b"sky130A|thick_oxide|1.2|0.1|a third",
+        "gf180mcuD|core|1.05|0.05|why, with | in it",
+        "sky130A|core|1.1|0.05|another",
+        "sky130A|thick_oxide|1.2|0.1|a third",
     ])
     .unwrap();
     let all: Vec<(String, Classes)> = found
@@ -337,9 +319,9 @@ fn transient_figures_by_pdk_and_class() {
             let classes = classes
                 .items
                 .iter()
-                .map(|(class, f)| (text(class), f.peak, f.duty, text(&f.why)))
+                .map(|(class, f)| (class.clone(), f.peak, f.duty, f.why.clone()))
                 .collect();
-            (text(pdk), classes)
+            (pdk.clone(), classes)
         })
         .collect();
     let figure = |class: &str, peak: f64, duty: f64, why: &str| {
@@ -369,26 +351,20 @@ fn transient_figures_by_pdk_and_class() {
 #[test]
 fn transient_figures_refuse_what_no_rule_writes() {
     for argument in [
-        &b"sky130A|core|1.1|0.05"[..],
-        b"|core|1.1|0.05|why",
-        b"sky130A||1.1|0.05|why",
+        "sky130A|core|1.1|0.05",
+        "|core|1.1|0.05|why",
+        "sky130A||1.1|0.05|why",
     ] {
         assert_eq!(
-            text(&transient_figures(&[argument]).unwrap_err()),
-            format!(
-                "--transient-figure={} isn't <pdk>|<class>|<peak>|<duty>|<why>",
-                text(argument)
-            )
+            transient_figures(&[argument]).unwrap_err(),
+            format!("--transient-figure={argument} isn't <pdk>|<class>|<peak>|<duty>|<why>")
         );
     }
     assert_eq!(
-        text(
-            &transient_figures(&[b"sky130A|core|1.1|0.05|a", b"sky130A|core|1.2|0.1|b"])
-                .unwrap_err()
-        ),
+        transient_figures(&["sky130A|core|1.1|0.05|a", "sky130A|core|1.2|0.1|b"]).unwrap_err(),
         "--transient-figure names core on sky130A twice"
     );
-    assert!(transient_figures(&[b"sky130A|core|high|0.05|why"]).is_err());
+    assert!(transient_figures(&["sky130A|core|high|0.05|why"]).is_err());
 }
 
 /// A check's entries by their items' names, as text.
@@ -437,10 +413,10 @@ fn entries_and_the_unchecked_of_each_check() {
     ]);
     let (entries, unchecked) = listed(
         &[
-            b"electromigration|em.binpb",
-            b"matching|matching.binpb",
-            b"voltages|zero.binpb",
-            b"drops|drops.binpb",
+            "electromigration|em.binpb",
+            "matching|matching.binpb",
+            "voltages|zero.binpb",
+            "drops|drops.binpb",
         ],
         &[
             "electromigration",
@@ -455,14 +431,7 @@ fn entries_and_the_unchecked_of_each_check() {
     let all: Vec<(String, Named)> = entries
         .items
         .iter()
-        .map(|(check, items)| {
-            let items = items
-                .items
-                .iter()
-                .map(|(n, e)| (text(n), e.clone()))
-                .collect();
-            (text(check), items)
-        })
+        .map(|(check, items)| (check.clone(), items.items.clone()))
         .collect();
     assert_eq!(
         all,
@@ -491,7 +460,7 @@ fn entries_and_the_unchecked_of_each_check() {
     );
     assert_eq!(
         unchecked.items,
-        [(b"drops".to_vec(), "clocked comparator".to_string())]
+        [("drops".to_owned(), "clocked comparator".to_string())]
     );
 }
 
@@ -517,8 +486,8 @@ fn a_parent_s_children_entries_and_unchecked() {
     ]);
     let (entries, unchecked) = listed_children(
         &[
-            b"//t:inverter|electromigration|inv.binpb",
-            b"//t:buffer|electromigration|buf.binpb",
+            "//t:inverter|electromigration|inv.binpb",
+            "//t:buffer|electromigration|buf.binpb",
         ],
         &["electromigration"],
         &mut read,
@@ -531,16 +500,9 @@ fn a_parent_s_children_entries_and_unchecked() {
             let checks = checks
                 .items
                 .iter()
-                .map(|(check, items)| {
-                    let items = items
-                        .items
-                        .iter()
-                        .map(|(n, e)| (text(n), e.clone()))
-                        .collect();
-                    (text(check), items)
-                })
+                .map(|(check, items)| (check.clone(), items.items.clone()))
                 .collect();
-            (text(target), checks)
+            (target.clone(), checks)
         })
         .collect();
     assert_eq!(
@@ -562,14 +524,7 @@ fn a_parent_s_children_entries_and_unchecked() {
     let opted: Vec<(String, Vec<(String, String)>)> = unchecked
         .items
         .iter()
-        .map(|(target, checks)| {
-            let checks = checks
-                .items
-                .iter()
-                .map(|(check, why)| (text(check), why.clone()))
-                .collect();
-            (text(target), checks)
-        })
+        .map(|(target, checks)| (target.clone(), checks.items.clone()))
         .collect();
     assert_eq!(
         opted,
@@ -578,22 +533,20 @@ fn a_parent_s_children_entries_and_unchecked() {
             vec![("electromigration".to_string(), "no DC state".to_string())]
         )]
     );
-    let refused = |argument: &[u8], read: &mut Reader<'_, &'static str>| {
-        text(&words(
-            listed_children(&[argument], &["electromigration"], read).unwrap_err(),
-        ))
+    let refused = |argument: &str, read: &mut Reader<'_, &'static str>| {
+        words(listed_children(&[argument], &["electromigration"], read).unwrap_err())
     };
     assert_eq!(
-        refused(b"no_separator", &mut read),
+        refused("no_separator", &mut read),
         "--listed-child=no_separator isn't <target>|<check>|<rlocation>"
     );
     assert_eq!(
-        refused(b"//t:inverter|electromigration|missing.binpb", &mut read),
+        refused("//t:inverter|electromigration|missing.binpb", &mut read),
         "cannot read CheckExceptions for electromigration from missing.binpb: [Errno 2] No such \
          file or directory"
     );
     assert_eq!(
-        refused(b"//t:inverter|electromigration|corrupt.binpb", &mut read),
+        refused("//t:inverter|electromigration|corrupt.binpb", &mut read),
         "corrupt CheckExceptions for electromigration in /runfiles/corrupt.binpb: Error parsing \
          message with type 'ledare.CheckExceptions'"
     );

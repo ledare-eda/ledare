@@ -8,14 +8,9 @@
 // the binding alone until 16i-15j deleted both.
 
 use super::*;
-use signoff_fixtures::pool_report;
-
-/// The text of a str's code points, as the tests replay a mark.
-fn lossy(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
 use electromigration_report_rust_proto::ledare::NetCurrent;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use signoff_fixtures::pool_report;
 
 fn wire(value: f64, limit: f64) -> WireCurrent {
     WireCurrent {
@@ -96,10 +91,10 @@ fn report() -> Report {
 fn replayed(report: &mut Report, events: &[Event]) {
     for event in events {
         match event {
-            Event::Unchecked(why) => report.unchecked = lossy(why),
+            Event::Unchecked(why) => report.unchecked = why.clone(),
             Event::Declined { net, layer, words } => {
                 let measured = layer_mut(report, *net, *layer);
-                measured.declined = lossy(words);
+                measured.declined = words.clone();
                 unlimited(measured.worst.get_or_insert_default());
                 for wire in &mut measured.over {
                     unlimited(wire);
@@ -141,7 +136,7 @@ fn replayed(report: &mut Report, events: &[Event]) {
                 at_most,
             } => {
                 let measured = layer_mut(report, *net, *layer);
-                measured.known = lossy(why);
+                measured.known = why.clone();
                 measured.at_most = *at_most;
             }
             Event::Inner { net, layer, wire } => {
@@ -155,26 +150,26 @@ fn replayed(report: &mut Report, events: &[Event]) {
 fn taken(declined: &[(&str, &str)], figures: &[(&str, f64)]) -> Taken {
     let mut taken = Taken::default();
     for (name, why) in declined {
-        taken.declined.set(name.as_bytes(), why.as_bytes().to_vec());
+        taken.declined.set(name, (*why).to_string());
     }
     for (name, figure) in figures {
-        taken.overridden.set(name.as_bytes(), b"its own".to_vec());
+        taken.overridden.set(name, "its own".to_string());
         let mut given = Dict::new();
-        given.set(b"", *figure);
-        taken.figures.set(name.as_bytes(), given);
+        given.set("", *figure);
+        taken.figures.set(name, given);
     }
     taken
 }
 
-fn known(entries: &[(&str, &str, f64)]) -> Vec<((Bytes, Bytes), Known)> {
+fn known(entries: &[(&str, &str, f64)]) -> Vec<((String, String), Known)> {
     entries
         .iter()
         .map(|(net, layer, at_most)| {
             (
-                (net.as_bytes().to_vec(), layer.as_bytes().to_vec()),
+                ((*net).to_string(), (*layer).to_string()),
                 Known {
                     at_most: *at_most,
-                    why: b"why".to_vec(),
+                    why: "why".to_string(),
                 },
             )
         })
@@ -207,16 +202,11 @@ fn the_report_is_marked_as_its_events_mark_it() {
             ("vdd", "contact", 9.0),
             ("vss", "m9", 1.0),
         ]);
-        let children = vec![(b"//t:child".to_vec(), vec![(b"y".to_vec(), b"m1".to_vec())])];
-        let verdict = judge(
-            &mut marked,
-            b"//t:inv",
-            b"",
-            &listed,
-            &children,
-            &mut events,
-        )
-        .expect("judged");
+        let children = vec![(
+            "//t:child".to_string(),
+            vec![("y".to_string(), "m1".to_string())],
+        )];
+        let verdict = judge(&mut marked, "//t:inv", "", &listed, &children, &mut events);
         let mut copy = report();
         replayed(&mut copy, &events);
         assert_eq!(marked, copy, "{declines:?} {figures:?}");
@@ -224,7 +214,7 @@ fn the_report_is_marked_as_its_events_mark_it() {
         assert!(
             verdict
                 .iter()
-                .any(|p| p.starts_with(b"known_violations lists vss: m9")),
+                .any(|p| p.starts_with("known_violations lists vss: m9")),
             "{problems:?} {verdict:?}"
         );
     }
@@ -297,22 +287,19 @@ fn closeness_is_maths() {
 #[test]
 fn entries_are_read_by_net_and_layer() {
     let entries = vec![
-        (b"X1/a: b: m1".to_vec(), b"w".to_vec(), Some(2.0)),
-        (b"vdd: m1".to_vec(), b"v".to_vec(), Some(1.5)),
+        ("X1/a: b: m1".to_string(), "w".to_string(), Some(2.0)),
+        ("vdd: m1".to_string(), "v".to_string(), Some(1.5)),
     ];
     let found = wires_of(&entries).expect("read");
-    assert_eq!(found[0].0, (b"X1/a: b".to_vec(), b"m1".to_vec()));
+    assert_eq!(found[0].0, ("X1/a: b".to_string(), "m1".to_string()));
     assert_eq!(found[1].1.at_most, 1.5);
-    for bad in [(b"vdd".to_vec(), None), (b"vdd: m1".to_vec(), None)] {
-        let (name, at_most) = bad;
+    for (name, at_most) in [("vdd", None), ("vdd: m1", None)] {
         assert_eq!(
-            wires_of(&[(name.clone(), b"w".to_vec(), at_most)]),
-            Err(cat(&[
-                b"electromigration lists ",
-                &name,
-                b", which isn't a net and a layer with the worst ratio to its limit that it \
-                  accepts",
-            ]))
+            wires_of(&[(name.to_string(), "w".to_string(), at_most)]),
+            Err(format!(
+                "electromigration lists {name}, which isn't a net and a layer with the worst \
+                 ratio to its limit that it accepts"
+            ))
         );
     }
 }
@@ -335,10 +322,6 @@ fn a_wire_is_worded_as_pythons() {
         describe(&wide, "m1"),
         "1 mA per um RMS, m1 0.5 um wide across a, b and 2 more, at (1.00, 2.00) um, which no \
          source limits; idle, typical resistances, out"
-    );
-    assert_eq!(
-        describe_code_points(&wide, b"\xed\xa0\x80")[..32],
-        *b"1 mA per um RMS, \xed\xa0\x80 0.5 um wide"
     );
 }
 
@@ -363,7 +346,7 @@ fn what_an_estimate_held_is_a_count_of_any_sign() {
     assert!(
         problems
             .iter()
-            .all(|p| !p.ends_with(b"held nothing in the block to it: remove it")),
+            .all(|p| !p.ends_with("held nothing in the block to it: remove it")),
         "{problems:?}"
     );
     let mut cancelled = report();
@@ -373,7 +356,7 @@ fn what_an_estimate_held_is_a_count_of_any_sign() {
     let problems =
         as_taken(&mut cancelled, &taken(&[], &[("licon", 0.5)]), &mut events).expect("taken");
     assert!(
-        problems[0].ends_with(b"held nothing in the block to it: remove it"),
+        problems[0].ends_with("held nothing in the block to it: remove it"),
         "{problems:?}"
     );
 }
@@ -424,7 +407,7 @@ fn a_problem_is_said_once() {
         as_taken(&mut twice, &taken(&[], &[("licon", 1.0)]), &mut events).expect("taken");
     let own: Vec<_> = problems
         .iter()
-        .filter(|p| p.starts_with(b"the target gives licon's own figure"))
+        .filter(|p| p.starts_with("the target gives licon's own figure"))
         .collect();
     assert_eq!(own.len(), 1, "{problems:?}");
 }
@@ -453,11 +436,7 @@ fn the_entries_read_the_last_net_of_a_name_in_their_order() {
         ("a", "z", 1.0),
         ("b", "y", 1.0),
     ]);
-    let problems = known_problems(&mut twice, &listed, &mut events).expect("judged");
-    let said: Vec<String> = problems
-        .iter()
-        .map(|p| String::from_utf8_lossy(p).into_owned())
-        .collect();
+    let said = known_problems(&mut twice, &listed, &mut events);
     assert!(
         said[0].starts_with("known_violations lists a: z,"),
         "{said:?}"
@@ -480,10 +459,9 @@ fn the_entries_read_the_last_net_of_a_name_in_their_order() {
 fn a_layer_at_what_its_entry_accepts_passes() {
     let mut marked = report();
     let mut events = Vec::new();
-    let problems =
-        known_problems(&mut marked, &known(&[("vdd", "m1", 2.0)]), &mut events).expect("judged");
+    let problems = known_problems(&mut marked, &known(&[("vdd", "m1", 2.0)]), &mut events);
     assert!(
-        problems.iter().all(|p| !p.starts_with(b"vdd: m1 is")),
+        problems.iter().all(|p| !p.starts_with("vdd: m1 is")),
         "{problems:?}"
     );
 }
@@ -508,11 +486,8 @@ fn an_errors_lines_are_pythons() {
     let mut error = report();
     error.error = "a\r\nb\u{b}c\u{2028}d".to_string();
     let mut events = Vec::new();
-    let problems = judge(&mut error, b"//t:inv", b"", &[], &[], &mut events).expect("judged");
-    assert_eq!(
-        problems[..4],
-        [b"a".to_vec(), b"b".to_vec(), b"c".to_vec(), b"d".to_vec()]
-    );
+    let problems = judge(&mut error, "//t:inv", "", &[], &[], &mut events);
+    assert_eq!(problems[..4], ["a", "b", "c", "d"]);
 }
 
 #[test]
@@ -520,67 +495,9 @@ fn an_opt_out_marks_the_report_unchecked() {
     let mut opted = report();
     opted.declared.clear();
     let mut events = Vec::new();
-    judge(&mut opted, b"//t:inv", b"logic", &[], &[], &mut events).expect("judged");
+    judge(&mut opted, "//t:inv", "logic", &[], &[], &mut events);
     assert_eq!(opted.unchecked, "logic");
-    assert_eq!(events, vec![Event::Unchecked(b"logic".to_vec())]);
-}
-
-#[test]
-fn a_why_that_isnt_a_str_marks_nothing() {
-    // A listed layer's why of a lone surrogate's code points, which the
-    // Python's message refuses before either field changes: the report
-    // here left as it was, the layer neither known nor pinned (Sol's review
-    // of !1367).
-    let mut marked = report();
-    let mut events = Vec::new();
-    let mut listed = known(&[("vdd", "m1", 2.5)]);
-    listed[0].1.why = b"\xed\xa0\x80".to_vec();
-    assert_eq!(
-        known_problems(&mut marked, &listed, &mut events),
-        Err(Refusal::Unencodable)
-    );
-    assert_eq!(marked, report());
-    assert!(matches!(
-        events[..],
-        [Event::Known {
-            net: 0,
-            layer: 0,
-            ..
-        }]
-    ));
-    // Of an opt-out and of a decline alike.
-    let mut opted = report();
-    opted.declared.clear();
-    assert_eq!(
-        judge(
-            &mut opted,
-            b"//t:inv",
-            b"\xed\xa0\x80",
-            &[],
-            &[],
-            &mut Vec::new()
-        ),
-        Err(Refusal::Unencodable)
-    );
-    let mut declined = report();
-    declined.declared.clear();
-    assert_eq!(
-        as_taken(
-            &mut declined,
-            &taken(&[("licon", "\u{fffd}")], &[]),
-            &mut Vec::new()
-        )
-        .map(|_| ()),
-        Ok(())
-    );
-    let mut lone = taken(&[], &[]);
-    lone.declined.set(b"licon", b"\xed\xa0\x80".to_vec());
-    let mut declined = report();
-    assert_eq!(
-        as_taken(&mut declined, &lone, &mut Vec::new()),
-        Err(Refusal::Unencodable)
-    );
-    assert_eq!(declined, report());
+    assert_eq!(events, vec![Event::Unchecked("logic".to_string())]);
 }
 
 /// The package whose fixtures' reports the tests read.
@@ -615,11 +532,6 @@ fn shortfall() -> WireCurrent {
     }
 }
 
-/// `problems` as text.
-fn said(problems: &[Bytes]) -> Vec<String> {
-    problems.iter().map(|p| lossy(p)).collect()
-}
-
 /// At 20 mA the inverter's supplies' wires fall short at every condition
 /// of its use (`inverter_over`): unlisted, each fails, named as
 /// known_violations lists it; listed with the worst ratio accepted, they
@@ -638,22 +550,15 @@ fn shortfalls_and_what_lists_them() {
                 .map(|m| (net.net.clone(), m.layer.clone(), m.worst.ratio))
         })
         .collect();
-    // As Python sorts tuples of a net, a layer and a ratio.
     short.sort_by(|a, b| {
-        (
-            listing::code_points(a.0.as_bytes()),
-            listing::code_points(a.1.as_bytes()),
-        )
-            .cmp(&(
-                listing::code_points(b.0.as_bytes()),
-                listing::code_points(b.1.as_bytes()),
-            ))
+        (a.0.as_str(), a.1.as_str())
+            .cmp(&(b.0.as_str(), b.1.as_str()))
             .then(a.2.total_cmp(&b.2))
     });
     assert!(!short.is_empty());
     assert!(short.iter().all(|(_, _, ratio)| *ratio > 1.0), "{short:?}");
-    let unlisted = known_problems(&mut report, &[], &mut Vec::new()).expect("judged");
-    let mut named: Vec<String> = said(&unlisted)
+    let unlisted = known_problems(&mut report, &[], &mut Vec::new());
+    let mut named: Vec<String> = unlisted
         .iter()
         .map(|p| {
             let (item, _) = p
@@ -672,7 +577,7 @@ fn shortfalls_and_what_lists_them() {
         .map(|(n, l, ratio)| (n.as_str(), l.as_str(), ratio * 1.01))
         .collect();
     let problems = known_problems(&mut report, &known(&accepted), &mut Vec::new());
-    assert_eq!(problems, Ok(Vec::new()));
+    assert_eq!(problems, Vec::<String>::new());
     let (net, layer, ratio) = &short[0];
     let at = report
         .nets
@@ -690,7 +595,6 @@ fn shortfalls_and_what_lists_them() {
     let mut tight = accepted.clone();
     tight[0].2 = ratio * 0.99;
     let problems = known_problems(&mut report, &known(&tight), &mut Vec::new());
-    let problems = said(&problems.expect("judged"));
     assert_eq!(problems.len(), 1, "{problems:?}");
     let more = format!(
         "more than the {} that known_violations accepts",
@@ -703,7 +607,6 @@ fn shortfalls_and_what_lists_them() {
         &known(&[(net.as_str(), layer.as_str(), *ratio)]),
         &mut Vec::new(),
     );
-    let stale = said(&stale.expect("judged"));
     assert_eq!(stale.len(), 1, "{stale:?}");
     assert!(stale[0].contains("remove it from the list"), "{stale:?}");
     let missing = known_problems(
@@ -712,7 +615,7 @@ fn shortfalls_and_what_lists_them() {
         &mut Vec::new(),
     );
     assert_eq!(
-        said(&missing.expect("judged")),
+        missing,
         [
             format!(
                 "known_violations lists a: m1, but a carries no current in {}'s wires",
@@ -752,7 +655,6 @@ fn the_judged_figures_are_what_the_judge_reads() {
         &known(&[("vdd", "m1", 1.2000001)]),
         &mut Vec::new(),
     );
-    let problems = said(&problems.expect("judged"));
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
         problems[0].contains("more than the 1.2 that known_violations accepts"),
@@ -785,7 +687,7 @@ fn a_listed_layer_that_no_source_limits() {
     };
     let problems = known_problems(&mut report, &known(&[("a", "capm", 2.0)]), &mut Vec::new());
     assert_eq!(
-        said(&problems.expect("judged")),
+        problems,
         ["known_violations lists a: capm, but no source limits capm"]
     );
     let capm = &report.nets[0].layers[0];
@@ -881,8 +783,7 @@ fn almost_equal_is_pythons() {
 /// The verdict of `report`, its target "//t:c", which opts out of nothing,
 /// of `listed`'s entries.
 fn judged(report: &mut Report, listed: &[(&str, &str, f64)]) -> Vec<String> {
-    let problems = judge(report, b"//t:c", b"", &known(listed), &[], &mut Vec::new());
-    said(&problems.expect("judged"))
+    judge(report, "//t:c", "", &known(listed), &[], &mut Vec::new())
 }
 
 /// Ledare's estimates as they are: nothing wrong, and nothing fails.
@@ -916,7 +817,7 @@ fn a_layers_figure_declined_leaves_it_unchecked() {
         &mut Vec::new(),
     );
     assert_eq!(
-        said(&problems.expect("judged")),
+        problems,
         [
             "known_violations lists vdd: contact, but the target declines estimated_contact, \
              which alone limits contact"
@@ -986,7 +887,7 @@ fn a_columns_figure_was_the_actions() {
         let own = taken(&[], &[(name, figure)]);
         let problems = as_taken(&mut estimated_report(), &own, &mut Vec::new());
         assert_eq!(
-            said(&problems.expect("taken")),
+            problems.expect("taken"),
             [format!(
                 "the target gives {name}'s own figure, {figure}, on sky130A: a block overrides \
                  an estimate with a figure of its own, or takes it"
@@ -1009,7 +910,7 @@ fn what_nothing_rests_on_is_refused() {
     );
     let problems = as_taken(&mut report, &declines, &mut Vec::new());
     assert_eq!(
-        said(&problems.expect("taken")),
+        problems.expect("taken"),
         [
             "the target declines estimated_contact on sky130A, but the electromigration check \
              held nothing in the block to it: remove it",
@@ -1027,7 +928,7 @@ fn what_nothing_rests_on_is_refused() {
     let column = taken(&[("estimated_column", "why")], &[]);
     let problems = as_taken(&mut uncovered, &column, &mut Vec::new());
     assert_eq!(
-        said(&problems.expect("taken")),
+        problems.expect("taken"),
         [
             "the target declines estimated_column on sky130A, which the electromigration check \
              didn't hold: remove it"
@@ -1049,7 +950,7 @@ fn what_nothing_rests_on_is_refused() {
     );
     let problems = as_taken(&mut unchecked, &both, &mut Vec::new());
     assert_eq!(
-        said(&problems.expect("taken")),
+        problems.expect("taken"),
         [
             "the target declines estimated_column on sky130A, which the electromigration check \
              didn't hold: remove it",
@@ -1218,10 +1119,10 @@ fn marked_where_the_childs_target_lists_its_net_and_layer() {
         ..shortfall()
     };
     let listed = vec![(
-        b"//t:inverter".to_vec(),
+        "//t:inverter".to_string(),
         vec![
-            (b"vdd".to_vec(), b"m1".to_vec()),
-            (b"vss".to_vec(), b"m1".to_vec()),
+            ("vdd".to_string(), "m1".to_string()),
+            ("vss".to_string(), "m1".to_string()),
         ],
     )];
     for target in ["//t:inverter", ""] {
@@ -1274,23 +1175,23 @@ fn judged_fixture(
     children: &[(&str, &[(&str, &str)])],
 ) -> (Report, Vec<String>) {
     let mut report = fixture_report(&format!("{case}_{pdk}"));
-    let children: Vec<(Bytes, Vec<(Bytes, Bytes)>)> = (children.iter())
+    let children: Vec<(String, Vec<(String, String)>)> = (children.iter())
         .map(|(child, wires)| {
             let wires = (wires.iter())
-                .map(|(net, layer)| (net.as_bytes().to_vec(), layer.as_bytes().to_vec()))
+                .map(|(net, layer)| ((*net).to_string(), (*layer).to_string()))
                 .collect();
-            (child.as_bytes().to_vec(), wires)
+            ((*child).to_string(), wires)
         })
         .collect();
     let problems = judge(
         &mut report,
-        target.as_bytes(),
-        no_check.as_bytes(),
+        target,
+        no_check,
         &known(listed),
         &children,
         &mut Vec::new(),
     );
-    (report, said(&problems.expect("judged")))
+    (report, problems)
 }
 
 /// What `report` gives of `net`'s `layer`.
@@ -1618,8 +1519,8 @@ fn the_test_fails_on_its_steering_whatever_was_measured() {
         steering: steering.to_string(),
         ..Default::default()
     };
-    let problems = judge(&mut measured, b"//t:inv", b"", &[], &[], &mut Vec::new());
-    assert_eq!(said(&problems.expect("judged")), [steering]);
+    let problems = judge(&mut measured, "//t:inv", "", &[], &[], &mut Vec::new());
+    assert_eq!(problems, [steering]);
     let mut unchecked = Report {
         cell: "pair".to_string(),
         pdk: GF180.to_string(),
@@ -1628,13 +1529,13 @@ fn the_test_fails_on_its_steering_whatever_was_measured() {
     };
     let problems = judge(
         &mut unchecked,
-        b"//t:pair",
-        b"logic",
+        "//t:pair",
+        "logic",
         &[],
         &[],
         &mut Vec::new(),
     );
-    assert_eq!(problems, Ok(Vec::new()));
+    assert_eq!(problems, Vec::<String>::new());
     assert_eq!(unchecked.unchecked, "logic");
     let mut bare = Report {
         cell: "inv".to_string(),
@@ -1642,11 +1543,8 @@ fn the_test_fails_on_its_steering_whatever_was_measured() {
         declared: vec!["the DC state midway".to_string()],
         ..Default::default()
     };
-    let problems = judge(&mut bare, b"//t:inv", b"", &[], &[], &mut Vec::new());
-    assert_eq!(
-        said(&problems.expect("judged")),
-        ["the check measured nothing of inv"]
-    );
+    let problems = judge(&mut bare, "//t:inv", "", &[], &[], &mut Vec::new());
+    assert_eq!(problems, ["the check measured nothing of inv"]);
 }
 
 /// A steered DC state's split, as the check's crate gives it of the pair at
@@ -1676,54 +1574,6 @@ fn how_the_pair_splits_its_current() {
         "  high_inp holds inp above inn: the pair's drains split 95.0 % (M1, on inp) to 5.0 % \
          (M2, on inn) at its most even, 0.1 mA in all, at ss"
     ));
-}
-
-/// Two listed layers in their order, the second's why a lone surrogate: the
-/// first stays marked, the second neither known nor pinned
-/// (report_test.py's `test_a_refused_mark_leaves_those_before_it`).
-#[test]
-fn a_refused_mark_leaves_those_before_it() {
-    let mut found = Report {
-        cell: "inv".into(),
-        pdk: GF180.into(),
-        states: vec!["on".into()],
-        declared: vec!["on".into()],
-        nets: vec![NetCurrent {
-            net: "vdd".into(),
-            amperes: 1e-3,
-            layers: vec![
-                layer("m1", "", wire(2.0, 1.0), vec![wire(2.0, 1.0)]),
-                layer("m2", "", wire(2.0, 1.0), vec![wire(2.0, 1.0)]),
-            ],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let listed = [
-        (
-            (b"vdd".to_vec(), b"m2".to_vec()),
-            Known {
-                at_most: 2.5,
-                why: b"\xed\xa0\x80".to_vec(),
-            },
-        ),
-        (
-            (b"vdd".to_vec(), b"m1".to_vec()),
-            Known {
-                at_most: 2.5,
-                why: b"first".to_vec(),
-            },
-        ),
-    ];
-    assert_eq!(
-        known_problems(&mut found, &listed, &mut Vec::new()),
-        Err(Refusal::Unencodable)
-    );
-    let m1 = &found.nets[0].layers[0];
-    let m2 = &found.nets[0].layers[1];
-    assert!(m1.at_most.is_finite() && m2.at_most.is_finite());
-    assert_eq!((m1.known.as_str(), m1.at_most), ("first", 2.5));
-    assert_eq!((m2.known.as_str(), m2.at_most), ("", 0.0));
 }
 
 /// The target's own figure 0 at zero current (boundary `0.0 > 0.0` false, so

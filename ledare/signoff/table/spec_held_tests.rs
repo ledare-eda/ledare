@@ -237,8 +237,8 @@ fn listed(known: &[&str], unsimulated: &[&str], estimates: &[(&str, &str)]) -> L
         let [check, item, at_most, why] = line.splitn(4, '|').collect::<Vec<_>>()[..] else {
             panic!("{line}")
         };
-        entries.entry(check.as_bytes(), listing::Dict::new).set(
-            item.as_bytes(),
+        entries.entry(check, listing::Dict::new).set(
+            item,
             listing::Entry {
                 why: why.to_string(),
                 at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
@@ -247,7 +247,7 @@ fn listed(known: &[&str], unsimulated: &[&str], estimates: &[(&str, &str)]) -> L
     }
     let mut reasons = listing::Dict::new();
     for (estimate, why) in estimates {
-        reasons.set(estimate.as_bytes(), why.as_bytes().to_vec());
+        reasons.set(estimate, (*why).to_string());
     }
     Listed {
         unsimulated: unsimulated.iter().map(|l| l.to_string()).collect(),

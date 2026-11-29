@@ -86,8 +86,8 @@ fn listed(known: &[&str]) -> Listed {
     for line in known {
         let parts: Vec<&str> = line.splitn(4, '|').collect();
         let at_most = (!parts[2].is_empty()).then(|| parts[2].parse().expect("a float"));
-        entries.entry(parts[0].as_bytes(), Dict::new).set(
-            parts[1].as_bytes(),
+        entries.entry(parts[0], Dict::new).set(
+            parts[1],
             Entry {
                 why: parts[3].into(),
                 at_most,

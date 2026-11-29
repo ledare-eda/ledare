@@ -611,7 +611,7 @@ fn the_inverter_s_currents() {
         assert_eq!(measured.worst.state, "on", "{}", measured.layer);
     }
     let known = electromigration_reading::known_problems(&mut report, &[], &mut Vec::new());
-    assert_eq!(known.ok(), Some(Vec::new()));
+    assert_eq!(known, Vec::<String>::new());
     let summary = electromigration_reading::summary(&report);
     assert!(
         summary.contains("0 wires and 0 cuts over their limits"),

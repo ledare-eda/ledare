@@ -16,20 +16,15 @@
 //! The verdict marks the report here as the target sees it, as the Python
 //! marked its message, so that a caller in Rust, the sign-off table's,
 //! reads the report as marked; and it records each mark, in the Python's
-//! order (`Event`), which the binding gave back for the Python to make on
-//! its own message, so that a str that the message refused, a lone
-//! surrogate, left it as the Python's did. Every str that a caller
-//! gives is its code points, as pool_reading.rs takes it; a mark of one
-//! that isn't a str, a lone surrogate's, stops the verdict before it
-//! changes the report here, as the Python's message refused it before it
-//! changed anything (`Refusal::Unencodable`).
+//! order (`Event`). Every str that a caller gives is UTF-8, as
+//! pool_reading.rs takes it.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use electromigration_report_rust_proto::ledare::{
     ElectromigrationReport as Report, LayerCurrent, SteeredSplit, WireCurrent,
 };
-use listing::{Bytes, Dict, Taken};
+use listing::{Dict, Taken};
 use pool_reading::{Declared, OptOut};
 use python_format::{format_fixed, format_g, format_general, splitlines};
 
@@ -53,54 +48,33 @@ pub const NODE_LAYERS: [&str; 3] = ["diff", "tap", "poly"];
 pub const DIVISION_BY_ZERO: &str = "float division by zero";
 
 /// Why the verdict stopped, after the marks before it, as the Python's
-/// stopped: a float division by zero, which it raised; or a mark of a str
-/// of a lone surrogate's code points, which its message refused before
-/// the mark changed anything, and which the report here refuses alike,
-/// its event the last, which the Python's replay refuses.
+/// stopped: a float division by zero, which it raised.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     DivisionByZero,
-    Unencodable,
-}
-
-/// `bytes` as the str that a mark sets, or `Unencodable` where they are a
-/// lone surrogate's code points, after `event`, which the Python's replay
-/// refuses, is recorded.
-fn encodable(bytes: &[u8], event: Event, events: &mut Vec<Event>) -> Result<String, Refusal> {
-    match std::str::from_utf8(bytes) {
-        Ok(text) => {
-            events.push(event);
-            Ok(text.to_string())
-        }
-        Err(_) => {
-            events.push(event);
-            Err(Refusal::Unencodable)
-        }
-    }
 }
 
 /// A net's layer whose wires the block knows to fall short, an entry of
 /// `known_violation` for the check (`Known`): the worst of its limit that
-/// it accepts, and why, the code points of a str.
+/// it accepts, and why.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Known {
     pub at_most: f64,
-    pub why: Bytes,
+    pub why: String,
 }
 
-/// A net and a layer, each the code points of a str.
-pub type Wire = (Bytes, Bytes);
+/// A net and a layer.
+pub type Wire = (String, String);
 
 /// The target's entries for the check, by net and layer.
 pub type Wires = [(Wire, Known)];
 
-/// A target's entry, its name, why and pin, each str the code points of
-/// one.
-pub type Entry = (Bytes, Bytes, Option<f64>);
+/// A target's entry, its name, why and pin.
+pub type Entry = (String, String, Option<f64>);
 
 /// What each child's own target lists, by the child's target, then the net
 /// as the child names it and the layer.
-pub type Children = [(Bytes, Vec<(Bytes, Bytes)>)];
+pub type Children = [(String, Vec<(String, String)>)];
 
 /// A wire held to a block's own figure, as the Python's `_hold` held a copy
 /// of it: the wire that it copies, an index of the layer's `over`, or its
@@ -118,7 +92,7 @@ pub struct Held {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// `report.unchecked`, the opt-out's reason.
-    Unchecked(Bytes),
+    Unchecked(String),
     /// A layer whose estimate the target declines: its `declined`, these
     /// words; its worst's and its wires' limits and ratios 0, the judged
     /// too where a wire has them, its worst made present; its `over`
@@ -126,7 +100,7 @@ pub enum Event {
     Declined {
         net: usize,
         layer: usize,
-        words: Bytes,
+        words: String,
     },
     /// A layer held to the target's own figure: copies of `wires`, each
     /// held to `figure`; its worst held to it, by `worst`; its `over` the
@@ -149,7 +123,7 @@ pub enum Event {
     Known {
         net: usize,
         layer: usize,
-        why: Bytes,
+        why: String,
         at_most: f64,
     },
     /// A wire over its limit whose child's own target lists it: its `inner`,
@@ -161,14 +135,10 @@ pub enum Event {
     },
 }
 
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
 /// How `known_violations` names a net's layer, as a failure of the check
 /// names it (`item`): "vdd: m3".
-pub fn item(net: &[u8], layer: &[u8]) -> Bytes {
-    cat(&[net, b": ", layer])
+pub fn item(net: &str, layer: &str) -> String {
+    format!("{net}: {layer}")
 }
 
 /// The figures that a wire's verdicts read, its value, its limit and its
@@ -199,12 +169,11 @@ pub fn columns(report: &Report) -> BTreeSet<String> {
 /// What a layer whose estimate the target declines says of it, in the words
 /// of how far to trust the estimate (`declined`): "Ledare's rough estimate
 /// declined, as its BUILD.bazel lists: ...".
-pub fn declined(firmness: &str, why: &[u8]) -> Bytes {
-    cat(&[
-        pool_reading::first_upper(firmness).as_bytes(),
-        b" declined, as its BUILD.bazel lists: ",
-        why,
-    ])
+pub fn declined(firmness: &str, why: &str) -> String {
+    format!(
+        "{} declined, as its BUILD.bazel lists: {why}",
+        pool_reading::first_upper(firmness),
+    )
 }
 
 /// Whether `a` and `b` are close, as Python's `math.isclose(a, b,
@@ -222,16 +191,12 @@ fn close(a: f64, b: f64) -> bool {
 }
 
 /// The problem of a target that gives an estimate's own figure.
-fn own_figure(name: &[u8], figure: f64, pdk: &str) -> Bytes {
-    cat(&[
-        b"the target gives ",
-        name,
-        b"'s own figure, ",
-        format_g(figure).as_bytes(),
-        b", on ",
-        pdk.as_bytes(),
-        b": a block overrides an estimate with a figure of its own, or takes it",
-    ])
+fn own_figure(name: &str, figure: f64, pdk: &str) -> String {
+    format!(
+        "the target gives {name}'s own figure, {}, on {pdk}: a block overrides an estimate with a \
+         figure of its own, or takes it",
+        format_g(figure)
+    )
 }
 
 fn layer_mut(report: &mut Report, net: usize, layer: usize) -> &mut LayerCurrent {
@@ -278,40 +243,39 @@ fn held(wire: &WireCurrent, source: Option<usize>, figure: f64) -> Result<Held, 
 /// figure by its worst value; a decline or an override refused where the
 /// check held nothing to the estimate, or where the target gives the
 /// estimate's own figure. Stopped (`Refusal`) where a figure of 0 holds a
-/// wire, or a decline's why isn't a str,
-/// after the marks before it.
+/// wire, after the marks before it.
 pub fn as_taken(
     report: &mut Report,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Refusal> {
+) -> Result<Vec<String>, Refusal> {
     // Each estimate's count of what it held, as Python's ints add up, and
     // its last firmness.
     let mut counts: Dict<i128> = Dict::new();
     let mut firmness: HashMap<String, String> = HashMap::new();
     for found in &report.estimated {
-        *counts.entry(found.estimate.as_bytes(), || 0) += i128::from(found.held);
+        *counts.entry(&found.estimate, || 0) += i128::from(found.held);
         firmness.insert(found.estimate.clone(), found.firmness.clone());
     }
     let mut held_by: Dict<bool> = Dict::new();
     for (name, count) in &counts.items {
         held_by.set(name, *count != 0);
     }
-    let mut problems = listing::stale(taken, &held_by, CHECK.as_bytes(), report.pdk.as_bytes());
+    let mut problems = listing::stale(taken, &held_by, CHECK, &report.pdk);
     if report.states.is_empty() && report.activities.is_empty() {
         return Ok(problems);
     }
     let whole = columns(report);
-    let mut given: Vec<&Bytes> = taken
+    let mut given: Vec<&str> = taken
         .figures
         .items
         .iter()
-        .map(|(name, _)| name)
-        .filter(|name| std::str::from_utf8(name).is_ok_and(|name| whole.contains(name)))
+        .map(|(name, _)| name.as_str())
+        .filter(|name| whole.contains(*name))
         .collect();
-    given.sort_by_key(|name| listing::code_points(name));
+    given.sort_unstable();
     for name in given {
-        let figure = taken.figures.get(name).and_then(|f| f.get(b""));
+        let figure = taken.figures.get(name).and_then(|f| f.get(""));
         if let Some(&figure) = figure
             && close(figure, report.estimated_derating)
         {
@@ -332,19 +296,18 @@ pub fn as_taken(
         if name.is_empty() || whole.contains(&name) {
             continue;
         }
-        if let Some(why) = taken.declined.get(name.as_bytes()) {
+        if let Some(why) = taken.declined.get(&name) {
             let words = declined(
                 firmness
                     .get(&name)
                     .map_or("Ledare's estimate", String::as_str),
                 why,
             );
-            let event = Event::Declined {
+            events.push(Event::Declined {
                 net: n,
                 layer: l,
                 words: words.clone(),
-            };
-            let words = encodable(&words, event, events)?;
+            });
             let measured = layer_mut(report, n, l);
             measured.declined = words;
             unlimited(measured.worst.get_or_insert_default());
@@ -354,12 +317,12 @@ pub fn as_taken(
             measured.over.clear();
             continue;
         }
-        let Some(&figure) = taken.figures.get(name.as_bytes()).and_then(|f| f.get(b"")) else {
+        let Some(&figure) = taken.figures.get(&name).and_then(|f| f.get("")) else {
             continue;
         };
         let worst = &*measured.worst;
         if close(figure, judged_of(worst).1) {
-            problems.push(own_figure(name.as_bytes(), figure, &report.pdk));
+            problems.push(own_figure(&name, figure, &report.pdk));
         }
         let mut sources: Vec<Option<usize>> = measured
             .over
@@ -420,25 +383,18 @@ pub fn as_taken(
 /// One of the check's entries, its name, why and pin, by net and layer
 /// (`wires_of`'s): the words of the ValueError of one that isn't a net and a
 /// layer, `: ` between them, with a pin.
-pub fn wire_of(listed: &[u8], why: &[u8], at_most: Option<f64>) -> Result<(Wire, Known), Bytes> {
-    let split = listed
-        .windows(2)
-        .rposition(|pair| pair == b": ")
-        .map(|at| (&listed[..at], &listed[at + 2..]));
-    let (Some((net, layer)), Some(at_most)) = (split, at_most) else {
-        return Err(cat(&[
-            CHECK.as_bytes(),
-            b" lists ",
-            listed,
-            b", which isn't a net and a layer with the worst ratio to its limit that it \
-              accepts",
-        ]));
+pub fn wire_of(listed: &str, why: &str, at_most: Option<f64>) -> Result<(Wire, Known), String> {
+    let (Some((net, layer)), Some(at_most)) = (listed.rsplit_once(": "), at_most) else {
+        return Err(format!(
+            "{CHECK} lists {listed}, which isn't a net and a layer with the worst ratio to its \
+             limit that it accepts"
+        ));
     };
     Ok((
-        (net.to_vec(), layer.to_vec()),
+        (net.to_string(), layer.to_string()),
         Known {
             at_most,
-            why: why.to_vec(),
+            why: why.to_string(),
         },
     ))
 }
@@ -446,7 +402,7 @@ pub fn wire_of(listed: &[u8], why: &[u8], at_most: Option<f64>) -> Result<(Wire,
 /// The check's entries, `(name, why, at_most)`, by net and layer
 /// (`wires_of`): the words of the ValueError of the first that isn't a net
 /// and a layer with a pin (`wire_of`).
-pub fn wires_of(entries: &[Entry]) -> Result<Vec<(Wire, Known)>, Bytes> {
+pub fn wires_of(entries: &[Entry]) -> Result<Vec<(Wire, Known)>, String> {
     let mut found: Vec<(Wire, Known)> = Vec::new();
     let mut at: HashMap<Wire, usize> = HashMap::new();
     for (listed, why, at_most) in entries {
@@ -468,26 +424,26 @@ pub fn wires_of(entries: &[Entry]) -> Result<Vec<(Wire, Known)>, Bytes> {
 /// (`mark_inner`): its `inner`, its child, the marks in `events`. It
 /// excuses nothing of the parent's verdict.
 pub fn mark_inner(report: &mut Report, children: &Children, events: &mut Vec<Event>) {
-    type Listed<'c> = HashMap<&'c [u8], HashSet<(&'c [u8], &'c [u8])>>;
+    type Listed<'c> = HashMap<&'c str, HashSet<(&'c str, &'c str)>>;
     let listed: Listed<'_> = children
         .iter()
         .map(|(target, wires)| {
             (
-                target.as_slice(),
+                target.as_str(),
                 wires
                     .iter()
-                    .map(|(net, layer)| (net.as_slice(), layer.as_slice()))
+                    .map(|(net, layer)| (net.as_str(), layer.as_str()))
                     .collect(),
             )
         })
         .collect();
     for (n, net) in report.nets.iter_mut().enumerate() {
         for (l, measured) in net.layers.iter_mut().enumerate() {
-            let layer = measured.layer.as_bytes();
+            let layer = measured.layer.as_str();
             for (w, wire) in measured.over.iter_mut().enumerate() {
                 let inner = listed
-                    .get(wire.child.as_bytes())
-                    .is_some_and(|wires| wires.contains(&(wire.instance_net.as_bytes(), layer)));
+                    .get(wire.child.as_str())
+                    .is_some_and(|wires| wires.contains(&(wire.instance_net.as_str(), layer)));
                 if inner {
                     wire.inner = wire.child.clone();
                     events.push(Event::Inner {
@@ -501,13 +457,10 @@ pub fn mark_inner(report: &mut Report, children: &Children, events: &mut Vec<Eve
     }
 }
 
-/// `known`'s entries in the order of their keys, as `sorted` orders tuples
-/// of strs, by their code points.
-fn sorted(known: &Wires) -> Vec<&((Bytes, Bytes), Known)> {
-    let mut items: Vec<&((Bytes, Bytes), Known)> = known.iter().collect();
-    items.sort_by_cached_key(|((net, layer), _)| {
-        (listing::code_points(net), listing::code_points(layer))
-    });
+/// `known`'s entries in the order of their keys.
+fn sorted(known: &Wires) -> Vec<&((String, String), Known)> {
+    let mut items: Vec<&((String, String), Known)> = known.iter().collect();
+    items.sort_by(|a, b| a.0.cmp(&b.0));
     items
 }
 
@@ -516,115 +469,83 @@ fn sorted(known: &Wires) -> Vec<&((Bytes, Bytes), Known)> {
 /// than the entry accepts; and an entry of a net and layer that no longer
 /// falls short, that the report doesn't have, or that no source limits. It
 /// marks each listed layer with its entry, the marks in `events`.
-pub fn known_problems(
-    report: &mut Report,
-    known: &Wires,
-    events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Refusal> {
+pub fn known_problems(report: &mut Report, known: &Wires, events: &mut Vec<Event>) -> Vec<String> {
     let mut problems = Vec::new();
     // The last net of each name, as a dict of them keeps it.
-    let mut nets: HashMap<&[u8], usize> = HashMap::new();
+    let mut nets: HashMap<String, usize> = HashMap::new();
     for (n, net) in report.nets.iter().enumerate() {
-        nets.insert(net.net.as_bytes(), n);
+        nets.insert(net.net.clone(), n);
     }
-    let nets: HashMap<Bytes, usize> = nets.into_iter().map(|(k, v)| (k.to_vec(), v)).collect();
     for ((net, layer), entry) in sorted(known) {
         let listed = item(net, layer);
         let Some(&n) = nets.get(net) else {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                &listed,
-                b", but ",
-                net,
-                b" carries no current in ",
-                report.cell.as_bytes(),
-                b"'s wires",
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, but {net} carries no current in {}'s wires",
+                report.cell
+            ));
             continue;
         };
-        let Some(l) = report.nets[n]
-            .layers
-            .iter()
-            .position(|m| m.layer.as_bytes() == layer.as_slice())
-        else {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                &listed,
-                b", but ",
-                net,
-                b" has no current on ",
-                layer,
-            ]));
+        let Some(l) = report.nets[n].layers.iter().position(|m| m.layer == *layer) else {
+            problems.push(format!(
+                "known_violations lists {listed}, but {net} has no current on {layer}"
+            ));
             continue;
         };
-        let event = Event::Known {
+        events.push(Event::Known {
             net: n,
             layer: l,
             why: entry.why.clone(),
             at_most: entry.at_most,
-        };
-        let why = encodable(&entry.why, event, events)?;
+        });
         let measured = layer_mut(report, n, l);
-        measured.known = why;
+        measured.known = entry.why.clone();
         measured.at_most = entry.at_most;
         let measured = &report.nets[n].layers[l];
         let (_, limit, ratio) = judged_of(&measured.worst);
         if !measured.declined.is_empty() {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                &listed,
-                b", but the target declines ",
-                measured.estimate.as_bytes(),
-                b", which alone limits ",
-                layer,
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, but the target declines {}, which alone limits \
+                 {layer}",
+                measured.estimate
+            ));
         } else if limit == 0.0 {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                &listed,
-                b", but no source limits ",
-                layer,
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, but no source limits {layer}"
+            ));
         } else if measured.over.is_empty() {
-            problems.push(cat(&[
-                b"known_violations lists ",
-                &listed,
-                b", whose worst wire is ",
-                format_general(ratio, 3).as_bytes(),
-                b" of its limit: remove it from the list",
-            ]));
+            problems.push(format!(
+                "known_violations lists {listed}, whose worst wire is {} of its limit: remove it \
+                 from the list",
+                format_general(ratio, 3)
+            ));
         } else if ratio > entry.at_most {
-            problems.push(cat(&[
-                &listed,
-                b" is ",
-                format_general(ratio, 3).as_bytes(),
-                b" of its limit, more than the ",
-                format_g(entry.at_most).as_bytes(),
-                b" that known_violations accepts: ",
-                describe(&measured.worst, &measured.layer).as_bytes(),
-            ]));
+            problems.push(format!(
+                "{listed} is {} of its limit, more than the {} that known_violations accepts: {}",
+                format_general(ratio, 3),
+                format_g(entry.at_most),
+                describe(&measured.worst, &measured.layer)
+            ));
         }
     }
-    let listed: HashSet<(&[u8], &[u8])> = known
+    let listed: HashSet<(&str, &str)> = known
         .iter()
-        .map(|((net, layer), _)| (net.as_slice(), layer.as_slice()))
+        .map(|((net, layer), _)| (net.as_str(), layer.as_str()))
         .collect();
     for net in &report.nets {
         for measured in &net.layers {
             if !measured.over.is_empty()
-                && !listed.contains(&(net.net.as_bytes(), measured.layer.as_bytes()))
+                && !listed.contains(&(net.net.as_str(), measured.layer.as_str()))
             {
-                problems.push(cat(&[
-                    &item(net.net.as_bytes(), measured.layer.as_bytes()),
-                    b" is over its limit, which known_violations doesn't list on ",
-                    report.pdk.as_bytes(),
-                    b": ",
-                    describe(&measured.worst, &measured.layer).as_bytes(),
-                ]));
+                problems.push(format!(
+                    "{} is over its limit, which known_violations doesn't list on {}: {}",
+                    item(&net.net, &measured.layer),
+                    report.pdk,
+                    describe(&measured.worst, &measured.layer)
+                ));
             }
         }
     }
-    Ok(problems)
+    problems
 }
 
 /// A figure of a wire's current in words, after its value; none for the
@@ -650,14 +571,7 @@ fn at(state: &str, condition: &str) -> String {
 
 /// A wire's current, of `layer`, for people (`_describe`).
 pub fn describe(wire: &WireCurrent, layer: &str) -> String {
-    String::from_utf8(describe_code_points(wire, layer.as_bytes()))
-        .expect("the words of a str are a str")
-}
-
-/// `describe` of a layer's code points, which may hold a lone surrogate, as
-/// a Python caller gives it.
-pub fn describe_code_points(wire: &WireCurrent, layer: &[u8]) -> Bytes {
-    let (size, unit): (Bytes, &str) = if wire.cuts != 0 {
+    let (size, unit) = if wire.cuts != 0 {
         let on = if NODE_LAYERS.contains(&wire.below.as_str()) {
             format!(" on {}", wire.below)
         } else {
@@ -665,11 +579,7 @@ pub fn describe_code_points(wire: &WireCurrent, layer: &[u8]) -> Bytes {
         };
         let plural = if wire.cuts > 1 { "s" } else { "" };
         (
-            cat(&[
-                format!("{} cut{plural} of ", wire.cuts).as_bytes(),
-                layer,
-                on.as_bytes(),
-            ]),
+            format!("{} cut{plural} of {layer}{on}", wire.cuts),
             "mA a cut",
         )
     } else {
@@ -679,14 +589,10 @@ pub fn describe_code_points(wire: &WireCurrent, layer: &[u8]) -> Bytes {
             across.push_str(&format!(" and {} more", shapes.len() - 2));
         }
         (
-            cat(&[
-                layer,
-                format!(
-                    " {} um wide across {across}",
-                    format_general(wire.width_um, 3)
-                )
-                .as_bytes(),
-            ]),
+            format!(
+                "{layer} {} um wide across {across}",
+                format_general(wire.width_um, 3)
+            ),
             "mA per um",
         )
     };
@@ -700,24 +606,16 @@ pub fn describe_code_points(wire: &WireCurrent, layer: &[u8]) -> Bytes {
     } else {
         ", which no source limits".to_string()
     };
-    cat(&[
-        format!(
-            "{} {unit}{}, ",
-            format_general(wire.value_ma, 3),
-            figure_words(&wire.figure)
-        )
-        .as_bytes(),
-        &size,
-        format!(
-            ", at ({}, {}) um{limited}; {}, {} resistances, {}",
-            format_fixed(wire.x_um, 2),
-            format_fixed(wire.y_um, 2),
-            at(&wire.state, &wire.condition),
-            wire.resistances,
-            wire.exit
-        )
-        .as_bytes(),
-    ])
+    format!(
+        "{} {unit}{}, {size}, at ({}, {}) um{limited}; {}, {} resistances, {}",
+        format_general(wire.value_ma, 3),
+        figure_words(&wire.figure),
+        format_fixed(wire.x_um, 2),
+        format_fixed(wire.y_um, 2),
+        at(&wire.state, &wire.condition),
+        wire.resistances,
+        wire.exit
+    )
 }
 
 /// How a steered DC state's pair splits its current, for people (`_split`).
@@ -900,38 +798,34 @@ fn declared(report: &Report) -> Declared {
 /// lists it (`children`, `mark_inner`).
 pub fn judge(
     report: &mut Report,
-    target: &[u8],
-    no_check: &[u8],
+    target: &str,
+    no_check: &str,
     known: &Wires,
     children: &Children,
     events: &mut Vec<Event>,
-) -> Result<Vec<Bytes>, Refusal> {
-    let listed: Vec<Bytes> = sorted(known)
+) -> Vec<String> {
+    let listed: Vec<String> = sorted(known)
         .iter()
         .map(|((net, layer), _)| item(net, layer))
         .collect();
-    let listed: Vec<&[u8]> = listed.iter().map(Vec::as_slice).collect();
+    let listed: Vec<&str> = listed.iter().map(String::as_str).collect();
     let given = OptOut {
         target,
         no_check,
         absent: "",
         unanswered: false,
     };
-    let (verdict, unchecked) = pool_reading::opt_out_verdict(
-        &declared(report),
-        CHECK.as_bytes(),
-        READS.as_bytes(),
-        given,
-        &listed,
-    );
+    let (verdict, unchecked) =
+        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
     if let Some(why) = unchecked {
-        report.unchecked = encodable(&why, Event::Unchecked(why.clone()), events)?;
+        events.push(Event::Unchecked(why.clone()));
+        report.unchecked = why;
     }
     if let Some(verdict) = verdict {
-        return Ok(verdict);
+        return verdict;
     }
     if !report.steering.is_empty() {
-        return Ok(vec![report.steering.clone().into_bytes()]);
+        return vec![report.steering.clone()];
     }
     if report.states.is_empty() && report.activities.is_empty() {
         let said = if report.error.is_empty() {
@@ -939,13 +833,13 @@ pub fn judge(
         } else {
             report.error.clone()
         };
-        return Ok(vec![said.into_bytes()]);
+        return vec![said];
     }
     mark_inner(report, children, events);
-    let mut problems: Vec<Bytes> = splitlines(&report.error)
+    let mut problems: Vec<String> = splitlines(&report.error)
         .iter()
-        .map(|line| line.as_bytes().to_vec())
+        .map(|line| (*line).to_string())
         .collect();
-    problems.extend(known_problems(report, known, events)?);
-    Ok(problems)
+    problems.extend(known_problems(report, known, events));
+    problems
 }

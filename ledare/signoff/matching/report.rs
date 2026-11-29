@@ -271,7 +271,7 @@ pub fn grade(properties: &[i32]) -> String {
 
 /// `name`'s key by its letters and numbers (matching_rules.py's `natural`).
 fn key(name: &str) -> Vec<NamePart> {
-    natural(name.as_bytes())
+    natural(name)
 }
 
 /// `names` sorted by their keys (`key`), stable, every key read first, as
@@ -380,15 +380,15 @@ fn groups_with_modules<'p>(
             let rules = (properties.iter())
                 .map(|&p| rule_of(p).ok_or_else(|| raised("KeyError", &p.to_string())))
                 .collect::<Result<Vec<_>, Fault>>()?;
-            let named: Vec<&[u8]> = members.iter().map(|m| m.as_bytes()).collect();
-            let name = group_name(path.as_bytes(), &named);
+            let named: Vec<&str> = members.iter().map(String::as_str).collect();
+            let name = group_name(&path, &named);
             found.push(Group {
                 path: path.clone(),
                 module,
                 members,
                 level,
                 rules,
-                name: String::from_utf8_lossy(&name).into_owned(),
+                name,
             });
         }
     }

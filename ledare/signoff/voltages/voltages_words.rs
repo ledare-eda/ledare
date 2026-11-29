@@ -16,7 +16,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use listing::{Bytes, Taken};
+use listing::Taken;
 use pool_reading::{Declared, Known, Listed, OptOut, sorted};
 use python_format::{format_fixed, format_g, format_general};
 use voltages_report_rust_proto::ledare::{
@@ -72,12 +72,12 @@ impl Raised {
     /// ZeroDivisionError's "float division by zero". The words a str's
     /// code points (every judge crate's `Raised` gives them by this
     /// accessor).
-    pub fn python(&self) -> (&'static str, Bytes) {
+    pub fn python(&self) -> (&'static str, String) {
         match self {
-            Raised::Key(key) => ("KeyError", python_format::repr(key).into_bytes()),
-            Raised::Value(words) => ("ValueError", words.as_bytes().to_vec()),
-            Raised::Overflow(words) => ("OverflowError", words.as_bytes().to_vec()),
-            Raised::ZeroDivision => ("ZeroDivisionError", b"float division by zero".to_vec()),
+            Raised::Key(key) => ("KeyError", python_format::repr(key)),
+            Raised::Value(words) => ("ValueError", (*words).to_string()),
+            Raised::Overflow(words) => ("OverflowError", (*words).to_string()),
+            Raised::ZeroDivision => ("ZeroDivisionError", "float division by zero".to_string()),
         }
     }
 }
@@ -96,29 +96,19 @@ const EMPTY_MAX: &str = "max() iterable argument is empty";
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
     /// `report.unchecked`, the opt-out's reason.
-    Unchecked(Bytes),
+    Unchecked(String),
     /// What an earlier judging marked cleared: each finding's `known`,
     /// `at_most` and `known_by`, and each stale statement's `known`.
     Cleared,
     /// A stale statement's `known`, by its index.
-    StaleKnown { at: usize, why: Bytes },
+    StaleKnown { at: usize, why: String },
     /// A finding marked with an entry, which `by` names.
     Known {
         at: At,
-        why: Bytes,
+        why: String,
         at_most: f64,
-        by: Bytes,
+        by: String,
     },
-}
-
-fn cat(parts: &[&[u8]]) -> Bytes {
-    parts.concat()
-}
-
-/// The text of a str's code points, for the report here: where it holds a
-/// lone surrogate, the message refuses the mark first.
-fn lossy(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// `report`'s list.
@@ -311,14 +301,10 @@ pub fn needs_statement(report: &Report, finding: &Finding) -> bool {
 }
 
 /// The node and the cause that an entry names, "fn: overshoot", or None of
-/// an item's entry (`node_entry`), each the code points of a str.
-pub fn node_entry(listed: &[u8]) -> Option<(&[u8], &[u8])> {
-    let at = listed.windows(2).rposition(|w| w == b": ")?;
-    let what = &listed[at + 2..];
-    CAUSES
-        .iter()
-        .any(|c| c.as_bytes() == what)
-        .then_some((&listed[..at], what))
+/// an item's entry (`node_entry`).
+pub fn node_entry(listed: &str) -> Option<(&str, &str)> {
+    let (node, what) = listed.rsplit_once(": ")?;
+    CAUSES.contains(&what).then_some((node, what))
 }
 
 fn reltol(finding: &Finding) -> f64 {
@@ -457,37 +443,34 @@ fn or_zero(at_most: Option<f64>) -> f64 {
 fn accepting(
     finding: &Finding,
     nodes: &[String],
-    known: &HashMap<&[u8], &Listed>,
-) -> Result<Option<Bytes>, Raised> {
-    let names: Vec<Bytes> = if nodes.is_empty() {
-        vec![finding.item.clone().into_bytes()]
+    known: &HashMap<&str, &Listed>,
+) -> Result<Option<String>, Raised> {
+    let names: Vec<String> = if nodes.is_empty() {
+        vec![finding.item.clone()]
     } else {
         let what = cause(finding)?;
-        nodes
-            .iter()
-            .map(|node| format!("{node}: {what}").into_bytes())
-            .collect()
+        nodes.iter().map(|node| format!("{node}: {what}")).collect()
     };
     Ok(names.into_iter().find(|name| {
         known
-            .get(name.as_slice())
+            .get(name.as_str())
             .is_some_and(|entry| finding.ratio <= or_zero(entry.at_most))
     }))
 }
 
 /// Marks every finding of `item` with `entry`, which `by` names (`_mark`).
-fn mark(report: &mut Report, item: &[u8], by: &[u8], entry: &Listed, marks: &mut Vec<Mark>) {
+fn mark(report: &mut Report, item: &str, by: &str, entry: &Listed, marks: &mut Vec<Mark>) {
     for k in each(report, &ALL) {
         let marked = &mut list_mut(report, k.0)[k.1];
-        if marked.item.as_bytes() == item {
-            marked.known = lossy(&entry.why);
+        if marked.item == item {
+            marked.known = entry.why.clone();
             marked.at_most = or_zero(entry.at_most);
-            marked.known_by = lossy(by);
+            marked.known_by = by.to_string();
             marks.push(Mark::Known {
                 at: k,
                 why: entry.why.clone(),
                 at_most: or_zero(entry.at_most),
-                by: by.to_vec(),
+                by: by.to_string(),
             });
         }
     }
@@ -500,7 +483,7 @@ pub fn known_issues(
     report: &mut Report,
     known: &Known,
     marks: &mut Vec<Mark>,
-) -> Result<Vec<(Bytes, Bytes)>, Raised> {
+) -> Result<Vec<(String, String)>, Raised> {
     for k in each(report, &ALL) {
         let f = &mut list_mut(report, k.0)[k.1];
         f.known.clear();
@@ -511,15 +494,15 @@ pub fn known_issues(
         statement.known.clear();
     }
     marks.push(Mark::Cleared);
-    let entries: HashMap<&[u8], &Listed> = known
+    let entries: HashMap<&str, &Listed> = known
         .iter()
-        .map(|(name, entry)| (name.as_slice(), entry))
+        .map(|(name, entry)| (name.as_str(), entry))
         .collect();
-    let mut problems: Vec<(Bytes, Bytes)> = Vec::new();
+    let mut problems: Vec<(String, String)> = Vec::new();
     let found: Vec<At> = judged(report);
-    let found_by: HashMap<Bytes, At> = found
+    let found_by: HashMap<String, At> = found
         .iter()
-        .map(|&k| (at(report, k).item.clone().into_bytes(), k))
+        .map(|&k| (at(report, k).item.clone(), k))
         .collect();
     let over: Vec<At> = found
         .iter()
@@ -541,11 +524,11 @@ pub fn known_issues(
         }
     }
     stale.sort_by(|a, b| a.0.cmp(&b.0));
-    let stale_items: HashSet<Bytes> = stale.iter().map(|(i, _)| i.clone().into_bytes()).collect();
+    let stale_items: HashSet<String> = stale.iter().map(|(i, _)| i.clone()).collect();
     for (item, s) in &stale {
-        match entries.get(item.as_bytes()) {
+        match entries.get(item.as_str()) {
             Some(entry) => {
-                report.stale_forward_bias[*s].known = lossy(&entry.why);
+                report.stale_forward_bias[*s].known = entry.why.clone();
                 marks.push(Mark::StaleKnown {
                     at: *s,
                     why: entry.why.clone(),
@@ -554,15 +537,14 @@ pub fn known_issues(
             None => {
                 let statement = &report.stale_forward_bias[*s];
                 problems.push((
-                    item.clone().into_bytes(),
+                    item.clone(),
                     format!(
                         "{item} is stated forward-biased ({}), but no condition of the bench \
                          forward-biases it past its figure in {} on {}: list the item in the \
                          exceptions file with the evidence that the bench lacks, or remove the \
                          statement (ForwardBiased)",
                         statement.why, report.cell, report.pdk
-                    )
-                    .into_bytes(),
+                    ),
                 ));
             }
         }
@@ -573,7 +555,7 @@ pub fn known_issues(
         let finding = at(report, k);
         if needs_statement(report, finding) {
             problems.push((
-                finding.item.clone().into_bytes(),
+                finding.item.clone(),
                 format!(
                     "{} is forward-biased past its figure, which GF180MCU's 14.3 asks a block to \
                      state (ForwardBiased), marking its diffusion and ringing it, and which no \
@@ -581,8 +563,7 @@ pub fn known_issues(
                     finding.item,
                     report.pdk,
                     describe(finding)
-                )
-                .into_bytes(),
+                ),
             ));
         }
     }
@@ -609,9 +590,7 @@ pub fn known_issues(
             let mut puts = false;
             for &k in &over {
                 let f = at(report, k);
-                if nodes[&f.item].iter().any(|n| n.as_bytes() == node)
-                    && cause(f)?.as_bytes() == what
-                {
+                if nodes[&f.item].iter().any(|n| n == node) && cause(f)? == what {
                     puts = true;
                     break;
                 }
@@ -619,15 +598,10 @@ pub fn known_issues(
             if !puts {
                 problems.push((
                     listed.clone(),
-                    cat(&[
-                        b"known_violations lists ",
-                        listed,
-                        b", but ",
-                        node,
-                        b" puts no item over its figure by ",
-                        what,
-                        format!(" in {cell} on {pdk}: remove it from the list").as_bytes(),
-                    ]),
+                    format!(
+                        "known_violations lists {listed}, but {node} puts no item over its figure \
+                         by {what} in {cell} on {pdk}: remove it from the list"
+                    ),
                 ));
             }
             continue;
@@ -635,18 +609,16 @@ pub fn known_issues(
         let Some(&k) = found_by.get(listed) else {
             problems.push((
                 listed.clone(),
-                cat(&[
-                    b"known_violations lists ",
-                    listed,
-                    format!(", which the voltage check doesn't measure in {cell} on {pdk}")
-                        .as_bytes(),
-                ]),
+                format!(
+                    "known_violations lists {listed}, which the voltage check doesn't measure in \
+                     {cell} on {pdk}"
+                ),
             ));
             continue;
         };
         mark(report, listed, listed, entry, marks);
         let finding = at(report, k);
-        let lists = |rest: String| cat(&[b"known_violations lists ", listed, rest.as_bytes()]);
+        let lists = |rest: String| format!("known_violations lists {listed}{rest}");
         if !finding.unchecked.is_empty() {
             problems.push((
                 listed.clone(),
@@ -674,16 +646,13 @@ pub fn known_issues(
         } else if entry.at_most.is_none_or(|most| finding.ratio > most) {
             problems.push((
                 listed.clone(),
-                cat(&[
-                    listed,
-                    format!(
-                        " is {} of its figure, more than the {} that known_violations accepts: {}",
-                        format_general(finding.ratio, 4),
-                        format_g(or_zero(entry.at_most)),
-                        describe(finding)
-                    )
-                    .as_bytes(),
-                ]),
+                format!(
+                    "{listed} is {} of its figure, more than the {} that known_violations \
+                     accepts: {}",
+                    format_general(finding.ratio, 4),
+                    format_g(or_zero(entry.at_most)),
+                    describe(finding)
+                ),
             ));
         }
     }
@@ -692,62 +661,58 @@ pub fn known_issues(
         let item = finding.item.as_str();
         let by = &nodes[item];
         let taking = accepting(&finding, by, &entries)?;
-        let listed: Vec<Bytes> = if by.is_empty() {
+        let listed: Vec<String> = if by.is_empty() {
             Vec::new()
         } else {
             let what = cause(&finding)?;
             by.iter()
-                .map(|node| format!("{node}: {what}").into_bytes())
-                .filter(|name| entries.contains_key(name.as_slice()))
+                .map(|node| format!("{node}: {what}"))
+                .filter(|name| entries.contains_key(name.as_str()))
                 .collect()
         };
         if let Some(name) = taking {
-            let entry = entries[name.as_slice()];
-            mark(report, item.as_bytes(), &name, entry, marks);
+            let entry = entries[name.as_str()];
+            mark(report, item, &name, entry, marks);
         } else if let Some(first) = listed.first() {
-            let entry = entries[first.as_slice()];
-            mark(report, item.as_bytes(), first, entry, marks);
+            let entry = entries[first.as_str()];
+            mark(report, item, first, entry, marks);
             let most = first_max(
                 listed
                     .iter()
-                    .map(|name| or_zero(entries[name.as_slice()].at_most)),
+                    .map(|name| or_zero(entries[name.as_str()].at_most)),
                 |v| v,
             )
             .expect("an entry");
-            let named: Vec<String> = listed.iter().map(|n| lossy(n)).collect();
             problems.push((
-                item.as_bytes().to_vec(),
+                item.to_string(),
                 format!(
                     "{item} is {} of its figure, more than the {} that known_violations accepts \
                      of {}: {}",
                     format_general(finding.ratio, 4),
                     format_g(most),
-                    or(&named),
+                    or(&listed),
                     describe(&finding)
-                )
-                .into_bytes(),
+                ),
             ));
         } else if !by.is_empty() {
             problems.push((
-                item.as_bytes().to_vec(),
+                item.to_string(),
                 format!(
                     "{item} is over its figure, which {} puts there by {}, which known_violations \
                      doesn't list on {pdk}: {}",
                     or(by),
                     cause(&finding)?,
                     describe(&finding)
-                )
-                .into_bytes(),
+                ),
             ));
-        } else if !entries.contains_key(item.as_bytes()) {
+        } else if !entries.contains_key(item) {
             problems.push((
-                item.as_bytes().to_vec(),
+                item.to_string(),
                 format!(
                     "{item} is over its figure, which no node puts there and known_violations \
                      doesn't list on {pdk}: {}",
                     describe(&finding)
-                )
-                .into_bytes(),
+                ),
             ));
         }
     }
@@ -769,14 +734,14 @@ fn declared(report: &Report) -> Declared {
 /// mark an event; what `cause` raised, after the marks before it.
 pub fn judge(
     report: &mut Report,
-    target: &[u8],
-    no_check: &[u8],
+    target: &str,
+    no_check: &str,
     known: &Known,
     marks: &mut Vec<Mark>,
-) -> Result<Vec<Bytes>, Raised> {
-    let listed: Vec<&[u8]> = sorted(known)
+) -> Result<Vec<String>, Raised> {
+    let listed: Vec<&str> = sorted(known)
         .iter()
-        .map(|(name, _)| name.as_slice())
+        .map(|(name, _)| name.as_str())
         .collect();
     let given = OptOut {
         target,
@@ -788,22 +753,17 @@ pub fn judge(
         },
         unanswered: report.unanswered,
     };
-    let (verdict, unchecked) = pool_reading::opt_out_verdict(
-        &declared(report),
-        CHECK.as_bytes(),
-        READS.as_bytes(),
-        given,
-        &listed,
-    );
+    let (verdict, unchecked) =
+        pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
     if let Some(why) = unchecked {
-        report.unchecked = lossy(&why);
+        report.unchecked = why.clone();
         marks.push(Mark::Unchecked(why));
     }
     if let Some(verdict) = verdict {
         return Ok(verdict);
     }
     if !report.error.is_empty() {
-        return Ok(vec![report.error.clone().into_bytes()]);
+        return Ok(vec![report.error.clone()]);
     }
     Ok(known_issues(report, known, marks)?
         .into_iter()
@@ -1170,7 +1130,7 @@ pub fn at_most(ratio: f64, margin_of: f64) -> Result<f64, Raised> {
 /// The `at_most` that accepts `item` of `report` wherever it is measured
 /// (`entry_at_most`): Python's ValueError where none of its findings has a
 /// figure and a finite ratio.
-pub fn entry_at_most(report: &Report, item: &[u8]) -> Result<f64, Raised> {
+pub fn entry_at_most(report: &Report, item: &str) -> Result<f64, Raised> {
     let mut best: Option<f64> = None;
     for (lists, rel) in [
         (&[List::Supplies, List::Terminals][..], STATIC_RELTOL),
@@ -1178,7 +1138,7 @@ pub fn entry_at_most(report: &Report, item: &[u8]) -> Result<f64, Raised> {
     ] {
         for k in each(report, lists) {
             let f = at(report, k);
-            if f.item.as_bytes() != item
+            if f.item != item
                 || !f.unchecked.is_empty()
                 || !(f.limit_v > 0.0)
                 || !f.ratio.is_finite()
@@ -1406,18 +1366,17 @@ fn statement(finding: &Finding) -> Result<String, Raised> {
 
 /// What the target would list for the check on the report's PDK to accept
 /// every item over its figure, where `known` doesn't, ready to paste
-/// (`to_list`); empty where `known` accepts every item. Its words are the
-/// code points of a str, as the target's and an entry's why are.
+/// (`to_list`); empty where `known` accepts every item.
 pub fn to_list(
     report: &Report,
     known: &Known,
     taken: &Taken,
-    target: &[u8],
-) -> Result<Bytes, Raised> {
+    target: &str,
+) -> Result<String, Raised> {
     let covers = Covers::of(report);
-    let entries: HashMap<&[u8], &Listed> = known
+    let entries: HashMap<&str, &Listed> = known
         .iter()
-        .map(|(name, entry)| (name.as_slice(), entry))
+        .map(|(name, entry)| (name.as_str(), entry))
         .collect();
     let over: Vec<At> = judged(report)
         .into_iter()
@@ -1432,11 +1391,11 @@ pub fn to_list(
         }
     }
     if all {
-        return Ok(Vec::new());
+        return Ok(String::new());
     }
     let mut statements: Vec<String> = Vec::new();
     let mut infinite: Vec<String> = Vec::new();
-    let mut update: Vec<(Bytes, f64)> = Vec::new();
+    let mut update: Vec<(String, f64)> = Vec::new();
     let mut node_found: Vec<At> = Vec::new();
     let mut individual: Vec<At> = Vec::new();
     let mut by_item = over;
@@ -1459,13 +1418,13 @@ pub fn to_list(
             continue;
         }
         let what = cause(f)?;
-        let mut existing: Vec<Bytes> = nodes
+        let mut existing: Vec<String> = nodes
             .iter()
-            .map(|node| format!("{node}: {what}").into_bytes())
-            .filter(|name| entries.contains_key(name.as_slice()))
+            .map(|node| format!("{node}: {what}"))
+            .filter(|name| entries.contains_key(name.as_str()))
             .collect();
-        if nodes.is_empty() && entries.contains_key(f.item.as_bytes()) {
-            existing.push(f.item.clone().into_bytes());
+        if nodes.is_empty() && entries.contains_key(f.item.as_str()) {
+            existing.push(f.item.clone());
         }
         if existing.is_empty() {
             if nodes.is_empty() {
@@ -1475,9 +1434,9 @@ pub fn to_list(
             }
             continue;
         }
-        existing.sort_by_cached_key(|name| listing::code_points(name));
+        existing.sort_unstable();
         let key = existing.swap_remove(0);
-        let bound = entry_at_most(report, f.item.as_bytes())?;
+        let bound = entry_at_most(report, &f.item)?;
         match update.iter_mut().find(|(n, _)| *n == key) {
             Some((_, b)) => {
                 if bound > *b {
@@ -1497,7 +1456,7 @@ pub fn to_list(
             for &k in &node_found {
                 let f = at(report, k);
                 if cause(f)? == what && covers.nodes(&f.item).contains(&node) {
-                    let v = entry_at_most(report, f.item.as_bytes())?;
+                    let v = entry_at_most(report, &f.item)?;
                     most = Some(match most {
                         Some(b) if !(v > b) => b,
                         _ => v,
@@ -1513,76 +1472,67 @@ pub fn to_list(
     }
     for &k in &individual {
         let f = at(report, k);
-        let most = entry_at_most(report, f.item.as_bytes())?;
+        let most = entry_at_most(report, &f.item)?;
         new_items.push(format!(
             "  item {{ name: \"{}\" at_most: {} }}  # no node puts it over its figure",
             f.item,
             format_g(most)
         ));
     }
-    update.sort_by_cached_key(|(name, _)| listing::code_points(name));
-    let update_items: Vec<Bytes> = update
+    update.sort_by(|a, b| a.0.cmp(&b.0));
+    let update_items: Vec<String> = update
         .iter()
         .map(|(key, bound)| {
-            cat(&[
-                b"  item { name: \"",
-                key,
-                format!("\" at_most: {} }}  # listed: \"", format_g(*bound)).as_bytes(),
-                &entries[key.as_slice()].why,
-                b"\"",
-            ])
+            format!(
+                "  item {{ name: \"{key}\" at_most: {} }}  # listed: \"{}\"",
+                format_g(*bound),
+                entries[key.as_str()].why
+            )
         })
         .collect();
-    let mut lines: Vec<Bytes> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
     if !new_items.is_empty() {
-        lines.push(
-            format!(
-                "For voltages on {}, the new known_violation items for the target's exceptions \
-                 file would be:",
-                report.pdk
-            )
-            .into_bytes(),
-        );
-        lines.push(b"known_violation {".to_vec());
-        lines.push(b"  check: \"voltages\"".to_vec());
-        lines.push(format!("  pdk: \"{}\"", report.pdk).into_bytes());
+        lines.push(format!(
+            "For voltages on {}, the new known_violation items for the target's exceptions \
+             file would be:",
+            report.pdk
+        ));
+        lines.push("known_violation {".to_string());
+        lines.push("  check: \"voltages\"".to_string());
+        lines.push(format!("  pdk: \"{}\"", report.pdk));
         if !target.is_empty() {
-            lines.push(cat(&[b"  target: \"", target, b"\""]));
+            lines.push(format!("  target: \"{target}\""));
         }
-        lines.push(b"  why: \"<why>\"".to_vec());
-        lines.extend(new_items.into_iter().map(String::into_bytes));
-        lines.push(b"}".to_vec());
+        lines.push("  why: \"<why>\"".to_string());
+        lines.extend(new_items);
+        lines.push("}".to_string());
     }
     if !update_items.is_empty() {
-        lines
-            .push(format!("To update existing items for voltages on {}:", report.pdk).into_bytes());
+        lines.push(format!(
+            "To update existing items for voltages on {}:",
+            report.pdk
+        ));
         lines.extend(update_items);
     }
-    lines.extend(infinite.into_iter().map(String::into_bytes));
+    lines.extend(infinite);
     if !statements.is_empty() {
-        lines.push(
-            format!(
-                "For voltages on {}, which marks a forward-biased diffusion and no \
-                 exceptions-file entry waives, the block's schematic would state each junction \
-                 forward-biased, in its intents, with why, which marks its diffusion and rings \
-                 its row:",
-                report.pdk
-            )
-            .into_bytes(),
-        );
-        lines.extend(statements.into_iter().map(String::into_bytes));
+        lines.push(format!(
+            "For voltages on {}, which marks a forward-biased diffusion and no \
+             exceptions-file entry waives, the block's schematic would state each junction \
+             forward-biased, in its intents, with why, which marks its diffusion and rings \
+             its row:",
+            report.pdk
+        ));
+        lines.extend(statements);
     }
     let least = least_figures(report, taken)?;
     if !least.is_empty() {
-        lines.push(
-            format!(
-                "Or, for the transients of a class on {}, the block's own figure in place of the \
-                 DC figures (transient_figures), with why, which would hold the items over them \
-                 over the activities' periods here, at the least:",
-                report.pdk
-            )
-            .into_bytes(),
-        );
+        lines.push(format!(
+            "Or, for the transients of a class on {}, the block's own figure in place of the \
+             DC figures (transient_figures), with why, which would hold the items over them \
+             over the activities' periods here, at the least:",
+            report.pdk
+        ));
         lines.extend(least.into_iter().map(|(class, (peak, duty, count))| {
             if duty < 1.0 {
                 format!(
@@ -1598,8 +1548,7 @@ pub fn to_list(
                     plural(count, "item")
                 )
             }
-            .into_bytes()
         }));
     }
-    Ok(lines.join(&b'\n'))
+    Ok(lines.join("\n"))
 }

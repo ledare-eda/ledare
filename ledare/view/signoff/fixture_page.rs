@@ -88,33 +88,33 @@ fn fixture_block() -> Block {
 fn fixture_listed() -> Listed {
     let mut voltage_entries: Dict<Entry> = Dict::new();
     voltage_entries.set(
-        b"inn: overshoot",
+        "inn: overshoot",
         Entry {
             why: "start-up transient on `vdd`".into(),
             at_most: Some(1.3),
         },
     );
     voltage_entries.set(
-        b"M2: V_GS",
+        "M2: V_GS",
         Entry {
             why: "bootstrap overdrive".into(),
             at_most: Some(1.2),
         },
     );
     let mut listed_entries: Dict<Dict<Entry>> = Dict::new();
-    listed_entries.set(b"voltages", voltage_entries);
+    listed_entries.set("voltages", voltage_entries);
 
     let mut listed_unchecked: Dict<String> = Dict::new();
-    listed_unchecked.set(b"poly_currents", "no DC state for `fixture`.".into());
-    listed_unchecked.set(b"drops", "a clocked comparator".into());
+    listed_unchecked.set("poly_currents", "no DC state for `fixture`.".into());
+    listed_unchecked.set("drops", "a clocked comparator".into());
 
     let mut transient_figures: Dict<listing::TransientFigure> = Dict::new();
     transient_figures.set(
-        b"core",
+        "core",
         listing::TransientFigure {
             peak: 1.2,
             duty: 0.1,
-            why: b"1.8 V core switching transient".to_vec(),
+            why: "1.8 V core switching transient".into(),
         },
     );
 

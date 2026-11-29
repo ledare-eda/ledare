@@ -68,13 +68,11 @@ fn listed(
             why: why.to_string(),
             at_most: (!at_most.is_empty()).then(|| at_most.parse().unwrap()),
         };
-        entries
-            .entry(check.as_bytes(), Dict::new)
-            .set(item.as_bytes(), entry);
+        entries.entry(check, Dict::new).set(item, entry);
     }
     let mut reasons = Dict::new();
     for (estimate, why) in estimates {
-        reasons.set(estimate.as_bytes(), why.as_bytes().to_vec());
+        reasons.set(estimate, (*why).to_string());
     }
     Listed {
         unfinishing: unfinishing

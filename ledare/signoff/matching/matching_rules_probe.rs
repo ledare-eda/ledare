@@ -12,18 +12,27 @@
 //!                                          apart by tabs, a field's items
 //!                                          by "|"; each line of stdout the
 //!                                          level met
-//!     matching_rules_probe names           each line of stdin a name's
-//!                                          code points, as surrogatepass
-//!                                          writes them, in hex; each line
-//!                                          of stdout the hex of its normal
-//!                                          name's code points
+//!     matching_rules_probe names           each line of stdin a name's UTF-8
+//!                                          bytes in hex; each line of stdout
+//!                                          the hex of its normal name's UTF-8
+//!                                          bytes
 
 use std::io::{self, BufRead, BufWriter, Write};
+use std::process::ExitCode;
 
-fn unhex(text: &str) -> Vec<u8> {
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).expect("a byte in hex"))
+fn unhex(text: &str) -> Result<Vec<u8>, String> {
+    if !text.is_ascii()
+        || !text.len().is_multiple_of(2)
+        || !text.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(format!("invalid hex: {text:?}"));
+    }
+    text.as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let digits = std::str::from_utf8(pair).map_err(|_| format!("invalid hex: {text:?}"))?;
+            u8::from_str_radix(digits, 16).map_err(|_| format!("invalid hex: {text:?}"))
+        })
         .collect()
 }
 
@@ -36,41 +45,61 @@ fn items(field: &str) -> Vec<&str> {
     field.split('|').filter(|item| !item.is_empty()).collect()
 }
 
-fn main() {
+fn run() -> Result<(), String> {
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("rules") => {
             for (rule, level) in matching_rules::RULES {
-                writeln!(out, "{rule}\t{}", matching_rules::LEVELS[level]).expect("stdout");
+                writeln!(out, "{rule}\t{}", matching_rules::LEVELS[level])
+                    .map_err(|error| format!("stdout: {error}"))?;
             }
         }
         Some("meets") => {
             for line in io::stdin().lock().lines() {
-                let line = line.expect("stdin");
+                let line = line.map_err(|error| format!("stdin: {error}"))?;
                 let fields: Vec<&str> = line.split('\t').collect();
                 let [level, passed, unmeasured] = fields[..] else {
-                    panic!("a level, the rules passed and those unmeasured: {line:?}");
+                    return Err(format!(
+                        "expected level, passed and unmeasured separated by tabs: {line:?}"
+                    ));
                 };
                 let passed: Vec<(&str, bool)> = items(passed)
                     .into_iter()
                     .map(|item| {
-                        let (rule, pass) = item.rsplit_once('=').expect("rule=1 or rule=0");
-                        (rule, pass == "1")
+                        let (rule, pass) = item
+                            .rsplit_once('=')
+                            .ok_or_else(|| format!("expected rule=1 or rule=0: {item:?}"))?;
+                        Ok((rule, pass == "1"))
                     })
-                    .collect();
+                    .collect::<Result<_, String>>()?;
                 let met = matching_rules::meets(&passed, level, &items(unmeasured));
-                writeln!(out, "{met}").expect("stdout");
+                writeln!(out, "{met}").map_err(|error| format!("stdout: {error}"))?;
             }
         }
         Some("names") => {
             for line in io::stdin().lock().lines() {
-                let line = line.expect("stdin");
-                let normal = matching_rules::normal_name(&unhex(&line));
-                writeln!(out, "{}", hex(&normal)).expect("stdout");
+                let line = line.map_err(|error| format!("stdin: {error}"))?;
+                let bytes = unhex(&line)?;
+                let text = String::from_utf8(bytes)
+                    .map_err(|error| format!("invalid UTF-8 for {line:?}: {error}"))?;
+                let normal = matching_rules::normal_name(&text);
+                writeln!(out, "{}", hex(normal.as_bytes()))
+                    .map_err(|error| format!("stdout: {error}"))?;
             }
         }
-        _ => panic!("rules, meets or names"),
+        _ => return Err("usage: matching_rules_probe <rules|meets|names>".into()),
+    }
+    out.flush().map_err(|error| format!("stdout: {error}"))
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("matching_rules_probe: {error}");
+            ExitCode::FAILURE
+        }
     }
 }

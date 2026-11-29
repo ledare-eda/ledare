@@ -72,7 +72,7 @@ fn the_crate_reads_the_blocks_inputs() {
     assert!(
         listed
             .entries("matching")
-            .contains(b"M2/M1: common centroid")
+            .contains("M2/M1: common centroid")
     );
     assert!(listed.taken.declined.is_empty() && listed.taken.overridden.is_empty());
 }
