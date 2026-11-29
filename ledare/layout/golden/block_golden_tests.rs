@@ -1,14 +1,15 @@
-// Tests of the block's golden test: its arguments as block_golden.py's
-// parser took them, and its refusals; the files of arguments; the three
+// Tests of the block's golden test: its `lexopt`-based `--flag=value`
+// arguments and refusals; the files of arguments; the three
 // files of each process, held to each other; the fingers that aren't the
 // circuit's; and a whole run, on files of the test's own.
 
 use super::*;
 use cell_rust_proto::ledare::{Geometry, Library, Placement, Rect as RectMessage, Shape};
 use circuit_rust_proto::ledare::{Module, module};
+use std::os::unix::ffi::OsStringExt;
 
-fn strings(args: &[&str]) -> Vec<String> {
-    args.iter().map(|a| (*a).to_string()).collect()
+fn strings(args: &[&str]) -> Vec<OsString> {
+    args.iter().map(OsString::from).collect()
 }
 
 fn usage(args: &[&str]) -> String {
@@ -19,111 +20,118 @@ fn usage(args: &[&str]) -> String {
 }
 
 #[test]
-fn the_arguments_are_read_as_argparse_read_them() {
+fn the_arguments_are_read_strictly_as_flag_equals_value_and_update() {
     let options = parsed(strings(&[
         "--source=p/t.txtpb",
-        "--target",
-        "//p:t",
+        "--target=//p:t",
         "--drawing=gf180mcuD=_main/d",
-        "--cel=gf180mcuD=_main/c",
-        "--circuit",
-        "gf180mcuD=_main/k",
-        "--upd",
+        "--cells=gf180mcuD=_main/c",
+        "--circuit=gf180mcuD=_main/k",
+        "--update",
         "--written=/w",
+        "--dump=/d",
     ]))
     .unwrap();
     assert_eq!(options.args.source, "p/t.txtpb");
     assert_eq!(options.args.target, "//p:t");
     assert!(options.args.update);
-    assert_eq!(options.args.written, "/w");
+    assert_eq!(options.args.written, Path::new("/w"));
+    assert_eq!(options.args.dump, Path::new("/d"));
     assert_eq!(options.drawing, ["gf180mcuD=_main/d"]);
     assert_eq!(options.cells, ["gf180mcuD=_main/c"]);
     assert_eq!(options.circuit, ["gf180mcuD=_main/k"]);
+    // Values starting with `-`, holding spaces, or empty work when attached with `=`.
+    let options = parsed(strings(&[
+        "--source=-1",
+        "--target=-a b",
+        "--layout=",
+        "--entries=e.binpb",
+    ]))
+    .unwrap();
+    assert_eq!(
+        (
+            options.args.source.as_str(),
+            options.args.target.as_str(),
+            options.layout.as_deref(),
+            options.entries.as_deref(),
+        ),
+        ("-1", "-a b", Some(""), Some(Path::new("e.binpb")))
+    );
 }
 
 #[test]
-fn what_argparse_refused_is_refused_in_its_words() {
-    assert_eq!(
-        usage(&["--target=t"]),
-        "the following arguments are required: --source"
-    );
+fn invalid_arguments_and_argparse_quirks_are_refused() {
+    assert_eq!(usage(&["--target=t"]), "missing --source");
+    assert_eq!(usage(&["--source=s"]), "missing --target");
+    assert_eq!(usage(&[]), "missing --source, --target");
     assert_eq!(
         usage(&["--source=s", "--target=t", "x"]),
-        "unrecognized arguments: x"
+        "unexpected argument \"x\""
     );
+    // Prefix abbreviations are refused as unexpected options.
     assert_eq!(
         usage(&["--source=s", "--target=t", "--c=a"]),
-        "ambiguous option: --c=a could match --changes, --child-layout, --cells, --circuit"
-    );
-    // A negative number, or a value with a space, is a value.
-    let options = parsed(strings(&["--source", "-1", "--target", "-a b"])).unwrap();
-    assert_eq!(
-        (options.args.source, options.args.target),
-        ("-1".into(), "-a b".into())
+        "unexpected option \"--c\""
     );
     assert_eq!(
-        usage(&["--source=s", "--target=t", "--update=1"]),
-        "argument --update: ignored explicit argument '1'"
+        usage(&["--source=s", "--target=t", "--cel=gf180mcuD=_main/c"]),
+        "unexpected option \"--cel\""
+    );
+    assert_eq!(
+        usage(&["--source=s", "--target=t", "--upd"]),
+        "unexpected option \"--upd\""
+    );
+    // Space-separated values and bare valued flags are refused.
+    assert_eq!(
+        usage(&["--source=s", "--target", "//p:t"]),
+        "--target requires --target=<value>"
+    );
+    assert_eq!(
+        usage(&["--source", "-1", "--target=t"]),
+        "--source requires --source=<value>"
     );
     assert_eq!(
         usage(&["--source=s", "--target"]),
-        "argument --target: expected one argument"
+        "--target requires --target=<value>"
+    );
+    assert_eq!(
+        usage(&["--source=s", "--target=t", "--update=1"]),
+        "--update does not take a value"
     );
     assert_eq!(
         usage(&["--source=s", "--target=t", "--changes=x"]),
-        "argument --changes: invalid choice: 'x' (choose from 'fingers+1', 'fingers*2', \
-         'width*3/2', 'width*2/3', 'length*2', 'multiplier*2')"
+        "unknown --changes \"x\": expected fingers+1, fingers*2, width*3/2, width*2/3, length*2, \
+         multiplier*2"
     );
-    assert_eq!(parsed(strings(&["-h"])), Err(Stop::Help));
-}
-
-#[test]
-fn the_command_line_is_argparses_past_dashes_and_in_prefixes_and_flags() {
-    // After the first `--`, each argument is a value, which no option took.
+    // `--`, unknown short flags, and `-h`/`--help` with attached values or
+    // chained short flags are refused.
     assert_eq!(
         usage(&["--source=s", "--target=t", "--", "--help"]),
-        "unrecognized arguments: -- --help"
+        "unexpected argument \"--\""
     );
     assert_eq!(
-        usage(&["--source=s", "--target=t", "--", "-h"]),
-        "unrecognized arguments: -- -h"
-    );
-    // No option takes the `--`, or a value past it, as its own.
-    assert_eq!(
-        usage(&["--target=t", "--source", "--", "s"]),
-        "argument --source: expected one argument"
-    );
-    assert_eq!(
-        usage(&["--target=t", "--source", "s", "--"]),
-        "unrecognized arguments: --"
-    );
-    // A prefix names options before a space makes it a value.
-    assert_eq!(
-        usage(&["--source=s", "--target=t", "--c=two words"]),
-        "ambiguous option: --c=two words could match --changes, --child-layout, --cells, \
-         --circuit"
-    );
-    assert_eq!(
-        usage(&["--source=s", "--target=t", "--x y"]),
-        "unrecognized arguments: --x y"
+        usage(&["--target=t", "--source=s", "--"]),
+        "unexpected argument \"--\""
     );
     assert_eq!(
         usage(&["--source=s", "--target=t", "-g"]),
-        "unrecognized arguments: -g"
+        "unexpected option \"-g\""
     );
-    // Help's one-dash flag with a tail, and its two strings in its errors.
-    assert_eq!(parsed(strings(&["-hx"])), Err(Stop::Help));
+    for bad_help in ["-h=x", "--help=x", "-hx", "-hh"] {
+        assert_eq!(
+            usage(&[bad_help]),
+            "-h/--help does not take a value",
+            "{bad_help}"
+        );
+    }
+    assert_eq!(parsed(strings(&["-h"])), Err(Stop::Help));
+    assert_eq!(parsed(strings(&["--help"])), Err(Stop::Help));
+    assert_eq!(parsed(strings(&["--source=s", "-h"])), Err(Stop::Help));
+    let formatted = format_usage_error("unexpected option \"--bogus\"\nextra");
     assert_eq!(
-        usage(&["-h=x"]),
-        "argument -h/--help: ignored explicit argument 'x'"
+        formatted,
+        format!("{USAGE}\nblock_golden: error: unexpected option \"--bogus\"\\nextra")
     );
-    assert_eq!(
-        usage(&["--help=x"]),
-        "argument -h/--help: ignored explicit argument 'x'"
-    );
-    // An empty value is a value.
-    let options = parsed(strings(&["--source=s", "--target=t", "--layout="])).unwrap();
-    assert_eq!(options.layout.as_deref(), Some(""));
 }
 
 #[test]
@@ -231,7 +239,10 @@ fn a_file_of_arguments_is_read_by_its_path_in_the_runfiles() {
     )
     .unwrap();
     let found = expanded(&strings(&["@args", "--update"]), &runfiles(&at)).unwrap();
-    assert_eq!(found, ["--source=s", "--target=t", "--dump=/d", "--update"]);
+    assert_eq!(
+        found,
+        strings(&["--source=s", "--target=t", "--dump=/d", "--update"])
+    );
     assert_eq!(
         expanded(&strings(&["@"]), &runfiles(&at)),
         Err(Stop::Usage(
@@ -241,6 +252,24 @@ fn a_file_of_arguments_is_read_by_its_path_in_the_runfiles() {
     assert_eq!(
         expanded(&strings(&["@none"]), &runfiles(&at)),
         Err(raised("FileNotFoundError", "none is not in the runfiles"))
+    );
+
+    // Argument files split only on `\r\n`, `\r`, and `\n` (not CPython's
+    // `str.splitlines` control/Unicode line breaks like `\x0c`), keeping an
+    // argument containing `\x0c` whole and dropping only a final empty line.
+    std::fs::write(
+        at.join("form_feed"),
+        "--source=a\x0cb\n--target=t\r--dump=/d\r\n",
+    )
+    .unwrap();
+    assert_eq!(
+        expanded(&strings(&["@form_feed"]), &runfiles(&at)).unwrap(),
+        strings(&["--source=a\x0cb", "--target=t", "--dump=/d"])
+    );
+    std::fs::write(at.join("empty"), "").unwrap();
+    assert_eq!(
+        expanded(&strings(&["@empty"]), &runfiles(&at)).unwrap(),
+        Vec::<OsString>::new()
     );
 }
 
@@ -645,7 +674,7 @@ fn the_drawing_halfs_entries_are_compared_with_the_golden_file() {
             "--target=//p:t",
             "--golden=golden.txtpb",
         ]);
-        args.push(format!("--entries={entries}"));
+        args.push(OsString::from(format!("--entries={entries}")));
         args.extend(strings(more));
         args
     };
@@ -689,6 +718,223 @@ fn the_drawing_halfs_entries_are_compared_with_the_golden_file() {
                  --circuit come with"
                     .into()
             ))
+        );
+    }
+}
+
+#[test]
+fn non_utf8_paths_work_and_non_utf8_data_flags_and_newline_args_are_distinct() {
+    use drawn_entries_rust_proto::ledare::DrawnEntry;
+
+    let os_with_prefix = |prefix: &[u8], suffix: &OsStr| -> OsString {
+        let mut bytes = prefix.to_vec();
+        bytes.extend_from_slice(suffix.as_bytes());
+        OsString::from_vec(bytes)
+    };
+
+    // Non-UTF-8 `--entries`, `--dump`, and `--written` filesystem paths work
+    // end-to-end without lossy decoding.
+    let at = directory("non_utf8_paths");
+    let workspace = at.join("workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let raw_entries = at.join(OsStr::from_bytes(b"entries_\xff.binpb"));
+    let raw_dump = at.join(OsStr::from_bytes(b"dump_\xff"));
+    let raw_written = at.join(OsStr::from_bytes(b"written_\xff.txt"));
+
+    let drawn = Entry {
+        name: "gf180mcuD".into(),
+        drawing: Some(Drawing {
+            description: "inv".into(),
+            ..Default::default()
+        }),
+        error: String::new(),
+    };
+    let message = DrawnEntries {
+        entries: vec![DrawnEntry {
+            name: drawn.name.clone(),
+            result: Some(drawn_entry::Result::Drawing(Box::new(
+                drawn.drawing.clone().unwrap(),
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    std::fs::write(&raw_entries, message.encode_to_vec()).unwrap();
+
+    let argv = vec![
+        OsString::from("--source=p/golden.txtpb"),
+        OsString::from("--target=//p:t"),
+        OsString::from("--update"),
+        os_with_prefix(b"--entries=", raw_entries.as_os_str()),
+        os_with_prefix(b"--dump=", raw_dump.as_os_str()),
+        os_with_prefix(b"--written=", raw_written.as_os_str()),
+    ];
+    let env =
+        |name: &str| (name == "BUILD_WORKSPACE_DIRECTORY").then(|| workspace.display().to_string());
+    let mut out = String::new();
+    assert_eq!(test(&argv, &env, &runfiles(&at), &mut out), Ok(0), "{out}");
+    assert!(workspace.join("p/golden.txtpb").exists());
+    assert!(raw_dump.join("gf180mcuD.txtpb").exists());
+    assert_eq!(
+        std::fs::read_to_string(&raw_written).unwrap(),
+        "p/golden.txtpb\n"
+    );
+
+    // A valid `@<rlocation>` whose resolved file lives in a non-UTF-8
+    // directory opens directly without `.display()` corruption.
+    let odd_dir = at.join(OsStr::from_bytes(b"dir_\xff"));
+    std::fs::create_dir_all(&odd_dir).unwrap();
+    let odd_argfile = odd_dir.join("args");
+    std::fs::write(&odd_argfile, "--source=s\n--target=t\n").unwrap();
+    let odd_runfile = |rlocation: &str| {
+        if rlocation == "odd_args" {
+            Ok(odd_argfile.clone())
+        } else {
+            Err(raised(
+                "FileNotFoundError",
+                format!("{rlocation} is not in the runfiles"),
+            ))
+        }
+    };
+    assert_eq!(
+        expanded(&strings(&["@odd_args"]), &odd_runfile).unwrap(),
+        strings(&["--source=s", "--target=t"])
+    );
+
+    // Non-UTF-8 `@<rlocation>` and non-UTF-8 argfile contents are refused,
+    // formatting invalid UTF-8 with lossy U+FFFD inside `{:?}`.
+    let bad_at = vec![OsString::from_vec(b"@bad_\xff".to_vec())];
+    match expanded(&bad_at, &runfiles(&at)) {
+        Err(Stop::Usage(words)) => {
+            assert_eq!(
+                words,
+                "argument file rlocation is not UTF-8: \"bad_\u{fffd}\""
+            );
+        }
+        other => panic!("expected Stop::Usage for non-UTF-8 @rlocation, got {other:?}"),
+    }
+    let bad_content = at.join("bad_utf8.args");
+    std::fs::write(&bad_content, b"--target=t\xff\n").unwrap();
+    match expanded(&strings(&["@bad_utf8.args"]), &runfiles(&at)) {
+        Err(Stop::Usage(words)) => assert!(words.contains("invalid utf-8"), "{words}"),
+        other => panic!("expected Stop::Usage for non-UTF-8 argfile content, got {other:?}"),
+    }
+    // Non-UTF-8 unexpected positional also formats with lossy U+FFFD inside `{:?}`.
+    let bad_pos = vec![
+        OsString::from("--source=s"),
+        OsString::from("--target=t"),
+        OsString::from_vec(b"pos_\xff".to_vec()),
+    ];
+    assert_eq!(
+        parsed(bad_pos),
+        Err(Stop::Usage("unexpected argument \"pos_\u{fffd}\"".into()))
+    );
+
+    // Every data flag validates UTF-8 on every occurrence, including when a
+    // later valid value follows, formatting invalid UTF-8 with lossy U+FFFD.
+    for (flag, valid) in [
+        ("--source", "s"),
+        ("--target", "//p:t"),
+        ("--golden", "g"),
+        ("--drawing", "gf180mcuD=_main/d"),
+        ("--cells", "gf180mcuD=_main/c"),
+        ("--circuit", "gf180mcuD=_main/k"),
+        ("--layout", "l"),
+        ("--parameters-file", "p"),
+        ("--changes", "fingers+1"),
+        ("--child-layout", "c"),
+    ] {
+        let mut raw = format!("{flag}=bad").into_bytes();
+        raw.push(0xff);
+        let expected = format!("{flag} value is not UTF-8: \"bad\u{fffd}\"");
+        let mut argv = strings(&["--source=s", "--target=t"]);
+        argv.push(OsString::from_vec(raw.clone()));
+        assert_eq!(
+            parsed(argv),
+            Err(Stop::Usage(expected.clone())),
+            "{flag} single"
+        );
+        // Repeated bad-first, valid-second must still be refused.
+        let mut masked = vec![
+            OsString::from_vec(raw),
+            OsString::from(format!("{flag}={valid}")),
+        ];
+        if flag != "--source" {
+            masked.push(OsString::from("--source=s"));
+        }
+        if flag != "--target" {
+            masked.push(OsString::from("--target=t"));
+        }
+        assert_eq!(
+            parsed(masked),
+            Err(Stop::Usage(expected)),
+            "{flag} bad-first"
+        );
+    }
+
+    // Literal newline vs literal `\n` in an unexpected argument format distinctly.
+    let err_nl = format_usage_error(&usage(&["--source=s", "--target=t", "bad\narg"]));
+    let err_bs = format_usage_error(&usage(&["--source=s", "--target=t", "bad\\narg"]));
+    assert_eq!(err_nl.lines().count(), 2, "{err_nl:?}");
+    assert_eq!(err_bs.lines().count(), 2, "{err_bs:?}");
+    assert_ne!(err_nl, err_bs);
+}
+
+#[test]
+fn process_exit_codes_and_streams_match_the_contract() {
+    use std::process::Command;
+
+    let binary = std::env::var_os("BLOCK_GOLDEN").expect("BLOCK_GOLDEN set by BUILD.bazel");
+    let run_proc = |args: &[OsString]| {
+        Command::new(&binary)
+            .args(args)
+            .output()
+            .expect("spawn block_golden")
+    };
+
+    // Refusals exit 2, write nothing to stdout, and write the two-line usage
+    // and error to stderr whole.
+    for (args, expected_error) in [
+        (
+            strings(&["--source=s", "--target=t", "--update=1"]),
+            "--update does not take a value",
+        ),
+        (strings(&["--bogus=1"]), "unexpected option \"--bogus\""),
+        (
+            vec![
+                OsString::from_vec(b"--source=bad\xff".to_vec()),
+                OsString::from("--target=t"),
+            ],
+            "--source value is not UTF-8: \"bad\u{fffd}\"",
+        ),
+    ] {
+        let output = run_proc(&args);
+        assert_eq!(output.status.code(), Some(2), "args={args:?}");
+        assert!(
+            output.stdout.is_empty(),
+            "args={args:?}, stdout={:?}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            format!("{USAGE}\nblock_golden: error: {expected_error}\n"),
+            "args={args:?}"
+        );
+    }
+
+    // `-h` and `--help` exit 0, write USAGE to stdout, and write nothing to stderr.
+    for help in ["-h", "--help"] {
+        let output = run_proc(&strings(&[help]));
+        assert_eq!(output.status.code(), Some(0), "help={help}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{USAGE}\n"),
+            "help={help}"
+        );
+        assert!(
+            output.stderr.is_empty(),
+            "help={help}, stderr={:?}",
+            String::from_utf8_lossy(&output.stderr)
         );
     }
 }
