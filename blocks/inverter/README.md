@@ -78,18 +78,18 @@ The supplies compose by rails and straps
 "Supplies compose by rails and straps"). Each tap's rail goes on to the cell's
 left and right edges, to meet the rail of a neighbour that abuts it there at the
 same height, and the cell's other shapes keep their margins from those edges
-(`Layout.abut("left", "right")`), so that a parent may abut it there; none does
-yet. The margins take 0.26 µm of the cell's width on sky130A and 1.26 µm on
-gf180mcuD, whose n-well keeps 0.7 µm from each edge, half its spacing. Each
-supply has a strap, an m3 column from the bottom edge to the top, which lands on
-its tap's rail: `vdd`'s on the left and `vss`'s on the right. The rails span the
-rows, the taps' ends standing at one place, and `vss`'s strap stands beyond
-their right end, on the rail's m1 taken on to it; `vdd`'s stands within their
-left end on gf180mcuD, where the picture drew it 0.185 µm within its rail's end,
-and beyond it on sky130A, its column written once for each PDK (`when`). The
-straps are the supplies' pins, not the rails: a parent's track joins every pin
-of a net at one height, and the rails of two inverters of different sizes, as
-the buffer's are, stand at different heights.
+(its diagram's `abut("left", "right")`), so that a parent may abut it there;
+none does yet. The margins take 0.26 µm of the cell's width on sky130A and 1.26
+µm on gf180mcuD, whose n-well keeps 0.7 µm from each edge, half its spacing.
+Each supply has a strap, an m3 column from the bottom edge to the top, which
+lands on its tap's rail: `vdd`'s on the left and `vss`'s on the right. The rails
+span the rows, the taps' ends standing at one place, and `vss`'s strap stands
+beyond their right end, on the rail's m1 taken on to it; `vdd`'s stands within
+their left end on gf180mcuD, where the picture drew it 0.185 µm within its
+rail's end, and beyond it on sky130A, its column written once for each PDK
+(`when`). The straps are the supplies' pins, not the rails: a parent's track
+joins every pin of a net at one height, and the rails of two inverters of
+different sizes, as the buffer's are, stand at different heights.
 
 Until pictures could land a strap there (proposals/done/routing_pictures.md, gap
 2), each strap was fed on m2 from its transistor's source, and on sky130A the

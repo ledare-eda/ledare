@@ -467,27 +467,27 @@ chip, a feature the descriptor cannot draw, or an unchecked case with why, and
 the PDK's facts that the coverage test reads, as the section of pdk_rules.md's
 inventory that lists its guidance ("Ledare's Python names no PDK, ...", above).
 A `has` check names a key of `CHECKS`, or one of the three checks that no block
-lists, `Layout.finish`, `lvs`, Ledare's LVS, which every layout passes, and
-`extraction`, whose fixtures hold the rule (verification.md, "Ledare's
-extraction is tested against a PDK's extraction rules, ..."); a check supplied
-by the package cites its ledger entry; later work names a step in
-`rules_steps.txtpb`. The per-PDK coverage test requires the proposal's guidance
-rows, each applicable flagged rule's row, every guideline ledger source with its
-purposes and their attribution, and every case of an applicable partial or
-uncovered entry. A claim about the guideline deck must cite a coded guideline
-entry. Applicability uses required GDS pairs and device classes, any-of groups,
-and named areaid/coreid markers; prose scope names alone do not prove
-applicability. An absent answer must name a missing required feature or every
-option of a missing any-of group. The test resolves references and rejects stale
-answers; a resolved `has` key is a reviewed claim, not proof of its
-implementation. The package owns completeness of IDs against the pinned manuals
-and their keyword sweep, so the index owns Ledare's different question: what its
-layouts can reach and what holds it. A figure chosen by Ledare is named as its
-own; lack of a PDK figure alone is no impossible answer. *Rejected:* folding
-these rows into the sign-off file (most are intent, technique or outcome, not
-hazards); a handwritten ID list in Ledare (a missed manual rule could stay
-missed); a shared completeness verdict in the DRC package (other users may draw
-other layers and classes).
+lists, `Layout.finish` (the drawing program's `finish` checks), `lvs`, Ledare's
+LVS, which every layout passes, and `extraction`, whose fixtures hold the rule
+(verification.md, "Ledare's extraction is tested against a PDK's extraction
+rules, ..."); a check supplied by the package cites its ledger entry; later work
+names a step in `rules_steps.txtpb`. The per-PDK coverage test requires the
+proposal's guidance rows, each applicable flagged rule's row, every guideline
+ledger source with its purposes and their attribution, and every case of an
+applicable partial or uncovered entry. A claim about the guideline deck must
+cite a coded guideline entry. Applicability uses required GDS pairs and device
+classes, any-of groups, and named areaid/coreid markers; prose scope names alone
+do not prove applicability. An absent answer must name a missing required
+feature or every option of a missing any-of group. The test resolves references
+and rejects stale answers; a resolved `has` key is a reviewed claim, not proof
+of its implementation. The package owns completeness of IDs against the pinned
+manuals and their keyword sweep, so the index owns Ledare's different question:
+what its layouts can reach and what holds it. A figure chosen by Ledare is named
+as its own; lack of a PDK figure alone is no impossible answer. *Rejected:*
+folding these rows into the sign-off file (most are intent, technique or
+outcome, not hazards); a handwritten ID list in Ledare (a missed manual rule
+could stay missed); a shared completeness verdict in the DRC package (other
+users may draw other layers and classes).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
 figures that Ledare's generic check reads, each with its source, or as unchecked
