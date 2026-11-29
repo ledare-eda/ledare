@@ -666,11 +666,22 @@ fn directory(name: &str) -> PathBuf {
 
 /// A run of the entries `made` against the golden file `old`.
 fn ran(args: &Args, made: &[Entry], old: Option<&str>, place: &Place) -> (i32, String) {
+    ran_sharded(args, made, old, place, &Shard::default())
+}
+
+/// A run of `shard`'s entries `made` against the golden file `old`.
+fn ran_sharded(
+    args: &Args,
+    made: &[Entry],
+    old: Option<&str>,
+    place: &Place,
+    shard: &Shard,
+) -> (i32, String) {
     let mut out = String::new();
     let status = run(
         args,
         &mut || Ok(made.to_vec()),
-        &Shard::default(),
+        shard,
         &mut || Ok(old.map(str::to_string)),
         place,
         &mut out,
@@ -881,8 +892,24 @@ fn a_text_and_an_error_are_pythons() {
     assert_eq!(raised("ValueError", "no").to_string(), "ValueError: no");
 }
 
+/// `drawing()` dumped, written out by hand rather than by the printer that
+/// it holds to, so that a printer that loses a part fails: each cell, the
+/// top's placement among them, each device, the box and the description.
+const DUMPED: &str = "cells {\n  name: \"child\"\n  geometry {\n    shapes {\n      layer: \"m1\" \
+                      net: \"a\" rect { x1: 100 y1: 50 }\n    }\n    shapes {\n      layer: \"m2\" \
+                      net: \"b\" rect { x0: 200 x1: 300 y1: 50 }\n    }\n    pins {\n      net: \
+                      \"a\" layer: \"m1\" rect { x1: 10 y1: 10 }\n    }\n  }\n}\ncells {\n  name: \
+                      \"elsewhere\"\n  external_gds {\n    gds: \"\\001\\002\\003\"\n    cell: \
+                      \"elsewhere\"\n    pins {\n      net: \"x\" layer: \"m1\" rect { x1: 10 y1: 10 \
+                      }\n    }\n    pins {\n      net: \"y\" layer: \"m1\" rect { x1: 10 y1: 10 }\n    \
+                      }\n  }\n}\ncells {\n  name: \"top\"\n  geometry {\n    shapes {\n      layer: \
+                      \"m1\" net: \"a\" rect { x0: -3660 x1: -3560 y1: 50 }\n    }\n    placements \
+                      {\n      name: \"X1\" cell: \"child\"\n    }\n  }\n}\ndevices {\n  device: \"M1\" \
+                      count: 2\n}\nbbox {\n  x0: -3660 x1: 3660 y1: 14480\n}\ndescription: \"rows\"\n";
+
 #[test]
 fn a_dumped_drawing_has_each_flat_message_on_a_line() {
+    assert_eq!(dumped(&drawing()), DUMPED);
     let mut child = drawing();
     child.cells.truncate(1);
     assert_eq!(
@@ -916,4 +943,560 @@ fn a_dumped_drawing_has_each_flat_message_on_a_line() {
         out,
         format!("Wrote the Drawings of 1 entry to {}\n", at.display())
     );
+}
+
+/// Whether `change` makes the pins', the shapes' and the other data's hashes
+/// of `base` differ, each of 64 hex digits, where it always makes the whole
+/// drawing's differ.
+fn parts_changed(base: &Drawing, change: &dyn Fn(&mut Drawing)) -> [bool; 3] {
+    let before = hashes(base);
+    let mut changed = base.clone();
+    change(&mut changed);
+    let after = hashes(&changed);
+    assert_ne!(after[3], before[3], "the whole drawing's hash");
+    for hash in &after[..3] {
+        assert_eq!(hash.len(), 64, "{hash}");
+    }
+    [0, 1, 2].map(|k| after[k] != before[k])
+}
+
+/// How `change` makes `base`'s entry differ, in golden.py's words.
+fn worded(base: &Drawing, change: &dyn Fn(&mut Drawing)) -> Vec<String> {
+    let mut changed = base.clone();
+    change(&mut changed);
+    differences(
+        &[golden(&drawn("x", base.clone()))],
+        &[golden(&drawn("x", changed))],
+    )
+}
+
+/// An edit of a part of a drawing.
+type Edit<T> = fn(&mut T);
+
+fn rect_of(rect: &mut buffa::MessageField<Rect, buffa::Inline<Rect>>) -> &mut Rect {
+    rect.as_option_mut().expect("a rectangle")
+}
+
+#[test]
+fn a_pins_each_field_in_a_child_or_its_parent_changes_the_pins_alone() {
+    let mut base = drawing();
+    geometry_of(&mut base, 2).pins.push(pin("t"));
+    for k in [0, 2] {
+        let edits: [Edit<Pin>; 6] = [
+            |p| p.net = "other".into(),
+            |p| p.layer = "m3".into(),
+            |p| rect_of(&mut p.rect).x0 += 5,
+            |p| rect_of(&mut p.rect).y0 += 5,
+            |p| rect_of(&mut p.rect).x1 += 5,
+            |p| rect_of(&mut p.rect).y1 += 5,
+        ];
+        for edit in edits {
+            assert_eq!(
+                parts_changed(&base, &|d| edit(&mut geometry_of(d, k).pins[0])),
+                [true, false, false],
+                "cell {k}"
+            );
+        }
+    }
+    assert_eq!(
+        worded(&base, &|d| rect_of(&mut geometry_of(d, 2).pins[0].rect)
+            .x1 += 5),
+        ["x: only pins differ"]
+    );
+}
+
+#[test]
+fn a_shapes_each_field_changes_the_shapes_alone() {
+    let base = drawing();
+    let edits: [Edit<Shape>; 6] = [
+        |s| s.layer = "m3".into(),
+        |s| s.net = "other".into(),
+        |s| rect_of(&mut s.rect).x0 += 5,
+        |s| rect_of(&mut s.rect).y0 += 5,
+        |s| rect_of(&mut s.rect).x1 += 5,
+        |s| rect_of(&mut s.rect).y1 += 5,
+    ];
+    for edit in edits {
+        assert_eq!(
+            parts_changed(&base, &|d| edit(&mut geometry_of(d, 0).shapes[0])),
+            [false, true, false]
+        );
+    }
+    assert_eq!(
+        worded(&base, &|d| rect_of(
+            &mut geometry_of(d, 0).shapes[0].rect
+        )
+        .y1 += 5),
+        ["x: only shapes/geometry differ"]
+    );
+}
+
+#[test]
+fn a_placements_each_transform_and_its_cell_change_the_pins_and_the_shapes() {
+    let base = drawing();
+    let edits: [(&str, Edit<Placement>); 5] = [
+        ("x", |p| p.x = 5),
+        ("y", |p| p.y = 5),
+        ("rotation", |p| p.rotation = 90),
+        ("mirror", |p| p.mirror = true),
+        ("cell", |p| p.cell = "another_child".into()),
+    ];
+    for (field, edit) in edits {
+        let change = |d: &mut Drawing| edit(&mut geometry_of(d, 2).placements[0]);
+        assert_eq!(
+            parts_changed(&base, &change),
+            [true, true, false],
+            "{field}"
+        );
+        assert_eq!(
+            worded(&base, &change),
+            ["x: pins and shapes/geometry differ"],
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn a_cell_drawn_elsewhere_is_its_shapes_and_its_declared_pins() {
+    let base = drawing();
+    assert_eq!(
+        parts_changed(&base, &|d| external_of(d, 1).gds = b"other GDS".to_vec()),
+        [false, true, false]
+    );
+    assert_eq!(
+        parts_changed(&base, &|d| external_of(d, 1).cell = "other_cell".into()),
+        [false, true, false]
+    );
+    assert_eq!(
+        parts_changed(&base, &|d| rect_of(&mut external_of(d, 1).pins[0].rect)
+            .x0 += 5),
+        [true, false, false]
+    );
+}
+
+#[test]
+fn the_devices_the_dummies_and_the_box_are_other_data() {
+    let base = drawing();
+    let counted = |d: &mut Drawing| d.devices[0].count += 1;
+    assert_eq!(parts_changed(&base, &counted), [false, false, true]);
+    assert_eq!(
+        worded(&base, &counted),
+        ["x: only other drawing data differ"]
+    );
+    let dummy = |d: &mut Drawing| {
+        let geometry = geometry_of(d, 0);
+        geometry.dummies.push(Default::default());
+        geometry.dummies[0].name = "dummy1".into();
+    };
+    assert_eq!(parts_changed(&base, &dummy), [false, false, true]);
+    assert_eq!(
+        parts_changed(&base, &|d| rect_of(&mut d.bbox).x0 -= 5),
+        [false, false, true]
+    );
+}
+
+#[test]
+fn the_description_is_hashed_apart_and_the_facts_count_each_cell_once() {
+    let base = drawing();
+    let mut reworded = base.clone();
+    reworded.description = "reworded".into();
+    assert_eq!(hashes(&base), hashes(&reworded));
+    let (a, b) = (
+        golden(&drawn("x", base.clone())),
+        golden(&drawn("x", reworded)),
+    );
+    assert_ne!(facts(&a).description_sha256, facts(&b).description_sha256);
+    // The child counted once, though placed three times.
+    let mut placed = base;
+    for name in ["X2", "X3"] {
+        geometry_of(&mut placed, 2).placements.push(Placement {
+            name: name.into(),
+            cell: "child".into(),
+            x: 500,
+            ..Default::default()
+        });
+    }
+    let d = facts(&golden(&drawn("x", placed))).clone();
+    assert_eq!((d.shapes, d.pins, d.cells), (Some(3), Some(3), Some(3)));
+}
+
+#[test]
+fn a_golden_file_without_the_parts_hashes_is_to_be_updated_not_redrawn() {
+    let new = golden(&drawn("x", drawing()));
+    let mut old = new.clone();
+    if let Some(golden::Result::Drawn(d)) = &mut old.result {
+        d.pins_sha256.clear();
+        d.shapes_sha256.clear();
+        d.other_sha256.clear();
+    }
+    assert_eq!(
+        differences(std::slice::from_ref(&old), std::slice::from_ref(&new)),
+        ["x: component hashes missing or added: update the golden file"]
+    );
+}
+
+#[test]
+fn the_tally_counts_the_changed_the_stopped_and_the_gone_apart() {
+    let old = [entry("a", 3, "x"), entry("b", 3, "x"), entry("c", 3, "x")];
+    assert_eq!(
+        differences(&old[..2], &[old[0].clone(), golden(&failing("c", "E: no"))]),
+        ["c: new, fails: E: no", "b: no longer drawn"]
+    );
+    // Not those that are no longer drawn, nor their order.
+    let reversed: Vec<Golden> = old.iter().rev().cloned().collect();
+    let other = [entry("a", 3, "y"), entry("d", 3, "x")];
+    assert_eq!(
+        (
+            changed(&old, &old[..2]),
+            changed(&old, &reversed),
+            changed(&old, &other)
+        ),
+        (0, 0, 2)
+    );
+    assert_eq!(tally(&old, &old), "0 of 3 entries new or changed");
+    assert_eq!(
+        tally(&old, &old[..2]),
+        "0 of 2 entries new or changed, 1 no longer drawn"
+    );
+    assert_eq!(
+        tally(&old, &other),
+        "2 of 2 entries new or changed, 2 no longer drawn"
+    );
+    // Only the drawings that started failing are named.
+    let failed = |name: &str, error: &str| golden(&failing(name, error));
+    let before = [
+        entry("a", 3, "x"),
+        failed("b", "E: old"),
+        entry("c", 3, "x"),
+        entry("removed", 3, "x"),
+        failed("fixed", "E: old"),
+    ];
+    let after = [
+        failed("a", "E: new"),
+        failed("b", "E: changed"),
+        failed("c", "E: new"),
+        failed("added", "E: new"),
+        entry("fixed", 3, "x"),
+    ];
+    assert_eq!(
+        tally(&before, &after),
+        "5 of 5 entries new or changed, 2 stopped drawing (a, c), 1 no longer drawn"
+    );
+}
+
+#[test]
+fn a_change_of_drawing_and_description_and_an_errors_lines_are_worded() {
+    let mut reworded = entry("a", 3, "y");
+    if let Some(golden::Result::Drawn(d)) = &mut reworded.result {
+        d.description_sha256 = "ee".into();
+    }
+    assert_eq!(
+        differences(&[entry("a", 3, "x")], &[reworded]),
+        ["a: the drawing differs, its facts don't; the description differs too"]
+    );
+    assert_eq!(
+        differences(
+            &[entry("a", 3, "x")],
+            &[golden(&failing("a", "E: no\nmore"))]
+        ),
+        ["a: drawn before (3 shapes, (-3.66, 0) to (3.66, 14.48) um), now fails: E: no\\nmore"]
+    );
+    // An error of `finish`, its cell's name alone on its first line: what
+    // is wrong shown on the line, as much of it as is shown.
+    let error = format!(
+        "LayoutError: ota_1:\n  x and y are shorted: m3 (0, 1)-(2, 3) touches m3 (2, 1)-(4, \
+         3)\n\nRows:\n{}",
+        "a plan\n".repeat(40)
+    );
+    let one_line = |text: &str| format!("{}...", &text.replace('\n', "\\n")[..157]);
+    let shown = one_line(&error);
+    let fails = golden(&failing("a", &error));
+    assert_eq!(
+        differences(&[], std::slice::from_ref(&fails)),
+        [format!("a: new, fails: {shown}")]
+    );
+    assert_eq!(
+        differences(&[entry("a", 3, "x")], std::slice::from_ref(&fails)),
+        [format!(
+            "a: drawn before (3 shapes, (-3.66, 0) to (3.66, 14.48) um), now fails: {shown}"
+        )]
+    );
+    let found = differences(std::slice::from_ref(&fails), &[entry("a", 3, "x")]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains(&format!("failed before ({shown})")),
+        "{found:?}"
+    );
+    let other = error.replace("x and y", "x and z");
+    assert_eq!(
+        differences(&[fails], &[golden(&failing("a", &other))]),
+        [format!(
+            "a: another error: {} (was: {shown})",
+            one_line(&other)
+        )]
+    );
+    // Alike past what is shown, after a line break.
+    let start = format!("E: no\n{}", "x".repeat(200));
+    assert_eq!(
+        differences(
+            &[golden(&failing("a", &format!("{start}\nsecond")))],
+            &[golden(&failing("a", &format!("{start}\nthird")))]
+        ),
+        [format!(
+            "a: another error, alike in its first 207 characters: ...{x}\\nthird (was: \
+             ...{x}\\nsecond)",
+            x = "x".repeat(39)
+        )]
+    );
+    // Long first lines that differ at once, each shortened.
+    let (old, new) = (
+        format!("E: {}", "x".repeat(300)),
+        format!("F: {}", "x".repeat(300)),
+    );
+    assert_eq!(
+        differences(
+            &[golden(&failing("a", &old))],
+            &[golden(&failing("a", &new))]
+        ),
+        [format!(
+            "a: another error: {}... (was: {}...)",
+            &new[..157],
+            &old[..157]
+        )]
+    );
+}
+
+#[test]
+fn a_golden_files_header_is_comments_alone() {
+    let written = text(&[golden(&failing("a", "no"))], "//p:t");
+    let (header, rest) = written.split_once("\n\n").unwrap();
+    assert!(header.lines().all(|line| line.starts_with('#')), "{header}");
+    assert!(rest.starts_with("entries {"));
+    let empty = text(&[], "//p:t");
+    assert!(!empty.contains("\n\n"));
+    assert_eq!(parse(&empty).unwrap(), Vec::<Golden>::new());
+}
+
+/// Three entries, as a size variants' test draws them: two drawn, one
+/// failing between them; their top's shape a grid step wider, `wider`.
+fn three(wider: bool) -> Vec<Entry> {
+    let mut drawn_once = drawing();
+    if wider {
+        rect_of(&mut geometry_of(&mut drawn_once, 2).shapes[0].rect).x1 += 5;
+    }
+    vec![
+        drawn("gf180mcuD", drawn_once.clone()),
+        failing("gf180mcuD M1 fingers+1", "ValueError: odd"),
+        drawn("sky130A", drawn_once),
+    ]
+}
+
+/// The golden file of `entries`.
+fn file_of(entries: &[Entry]) -> String {
+    text(&entries.iter().map(golden).collect::<Vec<_>>(), "//p:t")
+}
+
+#[test]
+fn a_shard_compares_its_own_entries_with_the_golden_files_alone() {
+    let before = three(false);
+    let content = file_of(&before);
+    let place = Place::default();
+    // Each shard passes, one of no entries too.
+    for index in 0..4_i64 {
+        let shard = Shard::new(4, index).unwrap();
+        let (status, out) = ran_sharded(
+            &args("p/t.txtpb"),
+            &shard.select(&before),
+            Some(&content),
+            &place,
+            &shard,
+        );
+        assert_eq!(status, 0, "{index}: {out}");
+    }
+    // A change of each kind, an entry's, a new one, one no longer drawn,
+    // another order and an entry twice, fails a shard.
+    let mut added = before.clone();
+    added.push(failing("new", "ValueError: new"));
+    let reversed: Vec<Entry> = before.iter().rev().cloned().collect();
+    let twice = vec![before[0].clone(), before[0].clone(), before[2].clone()];
+    for after in [three(true), added, before[..2].to_vec(), reversed, twice] {
+        let statuses: Vec<i32> = (0..2_i64)
+            .map(|index| {
+                let shard = Shard::new(2, index).unwrap();
+                let selected = shard.select(&after);
+                ran_sharded(
+                    &args("p/t.txtpb"),
+                    &selected,
+                    Some(&content),
+                    &place,
+                    &shard,
+                )
+                .0
+            })
+            .collect();
+        let names: Vec<&str> = after.iter().map(|e| e.name.as_str()).collect();
+        assert!(statuses.contains(&1), "{names:?}: {statuses:?}");
+    }
+    // A name twice in the golden file shows in the shard that has both.
+    let doubled = file_of(&[before[0].clone(), before[1].clone(), before[0].clone()]);
+    let (status, out) = ran_sharded(
+        &args("p/t.txtpb"),
+        &[before[0].clone(), before[2].clone()],
+        Some(&doubled),
+        &place,
+        &Shard::new(2, 0).unwrap(),
+    );
+    assert_eq!(status, 1);
+    assert!(
+        out.contains("gf180mcuD: more than once in the golden file\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_shards_partial_golden_file_is_named_as_the_shards() {
+    let outputs = directory("shard_outputs");
+    let place = Place {
+        outputs: Some(outputs.display().to_string()),
+        ..Default::default()
+    };
+    let shard = Shard::new(2, 0).unwrap();
+    let selected = shard.select(&three(true));
+    let mut sharded = args("blocks/x/x_layout_golden.txtpb");
+    sharded.target = "//blocks/x:x_layout_golden".into();
+    let (status, out) = ran_sharded(
+        &sharded,
+        &selected,
+        Some(&file_of(&three(false))),
+        &place,
+        &shard,
+    );
+    assert_eq!(status, 1);
+    let file = "x_layout_golden.shard_1_of_2.txtpb";
+    assert!(
+        out.contains("This shard's partial golden file, with every error in\n"),
+        "{out}"
+    );
+    assert!(out.contains(&format!(
+        "full, is bazel-testlogs/blocks/x/x_layout_golden/shard_1_of_2/test.outputs/{file}\n"
+    )));
+    // `bazel run` refuses a sharded test unless it runs unsharded.
+    let unsharded = "bazel run --test_sharding_strategy=disabled //blocks/x:x_layout_golden";
+    assert!(out.contains(&format!("  {unsharded} -- --dump=<directory>\n")));
+    assert!(out.contains(&format!("  {unsharded} -- --update\n")));
+    assert_eq!(
+        parse(&std::fs::read_to_string(outputs.join(file)).unwrap()).unwrap(),
+        selected.iter().map(golden).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_run_names_what_is_no_longer_drawn_another_order_and_a_file_it_cant_read() {
+    let before = three(false);
+    let content = file_of(&before);
+    let (status, out) = ran(
+        &args("p/t.txtpb"),
+        &before[..2],
+        Some(&content),
+        &Place::default(),
+    );
+    assert_eq!(status, 1);
+    assert!(
+        out.starts_with(
+            "p/t.txtpb differs from what was drawn (0 of 2 entries new or changed, 1 no longer \
+             drawn):\n  sky130A: no longer drawn\n"
+        ),
+        "{out}"
+    );
+    let reversed: Vec<Entry> = before.iter().rev().cloned().collect();
+    let (status, out) = ran(
+        &args("p/t.txtpb"),
+        &reversed,
+        Some(&content),
+        &Place::default(),
+    );
+    assert_eq!(status, 1);
+    assert!(
+        out.starts_with(
+            "p/t.txtpb differs from what was drawn (0 of 3 entries new or changed):\n  the \
+             entries are in another order\n"
+        ),
+        "{out}"
+    );
+    // A golden file that can't be read: the file the test would write is
+    // in its outputs all the same.
+    let outputs = directory("unreadable_outputs");
+    let place = Place {
+        outputs: Some(outputs.display().to_string()),
+        ..Default::default()
+    };
+    let conflicted = format!(
+        "<<<<<<< ours\n{content}=======\n{}>>>>>>> theirs\n",
+        file_of(&three(true))
+    );
+    let (status, out) = ran(&args("p/t.txtpb"), &before, Some(&conflicted), &place);
+    assert_eq!(status, 1);
+    assert!(
+        out.contains("\nIf a merge left conflicts in it, write it anew with\n"),
+        "{out}"
+    );
+    assert!(out.contains("  bazel run //p:t -- --update\n"));
+    assert_eq!(
+        std::fs::read_to_string(outputs.join("t.txtpb")).unwrap(),
+        content
+    );
+}
+
+#[test]
+fn a_dump_writes_the_drawn_entries_alone_and_never_two_to_a_file() {
+    let working = directory("working");
+    let place = Place {
+        working: Some(working.display().to_string()),
+        ..Default::default()
+    };
+    let mut dumping = args("p/t.txtpb");
+    dumping.dump = "drawings".into();
+    let (status, out) = ran(&dumping, &three(false), None, &place);
+    assert_eq!(status, 1);
+    assert!(
+        out.starts_with(&format!(
+            "Wrote the Drawings of 2 entries to {}\n",
+            working.join("drawings").display()
+        )),
+        "{out}"
+    );
+    let mut files: Vec<String> = std::fs::read_dir(working.join("drawings"))
+        .unwrap()
+        .map(|file| file.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["gf180mcuD.txtpb", "sky130A.txtpb"]);
+    assert_eq!(
+        std::fs::read_to_string(working.join("drawings/gf180mcuD.txtpb")).unwrap(),
+        DUMPED
+    );
+    // Two entries whose names give one file: refused, before anything is
+    // written.
+    let other = directory("working_twice");
+    let place = Place {
+        working: Some(other.display().to_string()),
+        ..Default::default()
+    };
+    let twice = vec![drawn("a b", drawing()), drawn("a_b", drawing())];
+    let refused = run(
+        &dumping,
+        &mut || Ok(twice.clone()),
+        &Shard::default(),
+        &mut || Ok(None),
+        &place,
+        &mut String::new(),
+    );
+    assert_eq!(
+        refused,
+        Err(raised(
+            "ValueError",
+            "'a b' and 'a_b' would both be a_b.txtpb"
+        ))
+    );
+    assert!(!other.join("drawings").exists());
 }

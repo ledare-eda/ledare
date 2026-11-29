@@ -13,10 +13,10 @@ load(":script_bzl_test.bzl", "script_bzl_test_suite")
 package(default_visibility = ["//ledare:users"])
 
 # What the fixtures render, which the golden tests' normalisation reads as a
-# script's diagnostics (ledare/layout/golden/golden_test.py).
+# script's diagnostics (ledare/layout/block_golden_test.py, `failed`).
 exports_files(
     ["fixtures_golden.txt"],
-    visibility = ["//ledare/layout/golden:__pkg__"],
+    visibility = ["//ledare/layout:__pkg__"],
 )
 
 # The declarations of a schematic script in one variant of its block, which

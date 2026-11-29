@@ -26,7 +26,6 @@ from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawnLayout
 from ledare.layout.errors import LayoutError
-from ledare.layout.golden import golden
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.matching import matching_program, matching_report_pb2
 from ledare.tests.chain_fixture import testing
@@ -54,11 +53,13 @@ class GenerateTest(unittest.TestCase):
         self, written: testing.Built, drawn: DrawnLayout, pdk: pdk_lib.Pdk
     ) -> golden_pb2.Drawing:
         """The Drawing `written`, which a layout action wrote with its cells
-        and circuit, asserting that they are `drawn`'s."""
+        and circuit, asserting that they are `drawn`'s: its Drawing, which
+        the drawing program wrote of it in this process, byte for byte."""
         drawing = golden_pb2.Drawing.FromString(written.drawing.read_bytes())
+        self.assertEqual(drawing, drawn.drawing)
         self.assertEqual(
-            drawing,
-            golden.cell_drawing(drawn.cell, drawn.drawn, drawn.describe()),
+            written.drawing.read_bytes(),
+            drawn.drawing.SerializeToString(deterministic=True),
         )
         self.assertEqual(_library(written.cells), drawn.cell.library(pdk.name))
         self.assertEqual(

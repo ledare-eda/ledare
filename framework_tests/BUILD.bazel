@@ -382,7 +382,6 @@ py_test(
     deps = [
         ":current_mirror_case",
         "//ledare/layout:block_golden",
-        "//ledare/layout/golden",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
     ],
@@ -3012,7 +3011,6 @@ _STICK_CHECK_SIZES = {
             ":stick_layouts",
             "//ledare/layout:block_golden",
             "//ledare/layout:fingers",
-            "//ledare/layout/golden",
             "//ledare/layout/routing:derived_gaps",
             "//ledare/layout/routing/lowering",
             "//ledare/pdk:%s_verification" % pdk,

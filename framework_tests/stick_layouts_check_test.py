@@ -46,8 +46,8 @@ writes its golden file, and checks neither the list nor DRC nor LVS;
    (stick_expansions_golden_test.py), or one test's with `bazel run
    //framework_tests:stick_<block>_check_test_<pdk> -- --update`.
 
-Its arguments are golden.py's (`--golden`, `--source`, `--target`,
-`--update`, `--dump`); `--stick_expand`, `--pdk-descriptors`, `--draw`,
+Its arguments are block_golden.py's `parser`'s (`--golden`, `--source`,
+`--target`, `--update`, `--dump`); `--stick_expand`, `--pdk-descriptors`, `--draw`,
 `--magic` and `--netgen`, the programs and what they read; `--diagram=` the block's
 diagram (`stick_layouts.Diagram`) and `--variant=` each variant
 (`stick_layouts.Variant`), by their rlocation paths, the block's and the
@@ -67,7 +67,6 @@ from python.runfiles import runfiles
 from framework_tests import stick_layouts
 from framework_tests.stick_layouts_failures import FAILURES
 from ledare.layout import block_golden, fingers
-from ledare.layout.golden import golden
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.results import Drawn
 
@@ -144,7 +143,7 @@ def stale(variants: Sequence[stick_layouts.Variant]) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = golden.parser()
+    parser = block_golden.parser()
     for flag in (
         "--stick_expand",
         "--pdk-descriptors",
@@ -165,7 +164,7 @@ def main(argv: Sequence[str]) -> int:
     ]
     outputs = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
     wrong: list[str] = [] if args.update else [stale(variants)]
-    entries: list[golden.Entry] = []
+    entries: list[block_golden.Entry] = []
     unrecognised: list[str] = []
     outcomes: list[stick_layouts.Outcome] = []
     for variant in variants:
@@ -181,7 +180,7 @@ def main(argv: Sequence[str]) -> int:
                     fingers.fingers(layout.cell, layout.schematic.package)
                 except fingers.FingerError as error:
                     unrecognised.append(f"{name}: {error}")
-            entries.append(golden.drawn(name, layout.drawing))
+            entries.append(block_golden.drawn(name, layout.drawing))
         if args.update:
             continue
         if outcome.stage is None:

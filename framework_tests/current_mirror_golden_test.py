@@ -15,18 +15,17 @@ from collections.abc import Iterator
 
 from framework_tests import current_mirror_case
 from ledare.layout import block_golden
-from ledare.layout.golden import golden
 from ledare.pdk import pdk as pdks
 
 
-def entries(files: current_mirror_case.Files) -> Iterator[golden.Entry]:
+def entries(files: current_mirror_case.Files) -> Iterator[block_golden.Entry]:
     for name in current_mirror_case.PROCESSES:
         p = current_mirror_case.params(name)
         case = current_mirror_case.build(files, pdks.load(name), p, layer="m3")
-        yield golden.drawn(f"{name} m3", case.drawing)
+        yield block_golden.drawn(f"{name} m3", case.drawing)
 
 
 if __name__ == "__main__":
     files, rest = current_mirror_case.Files.parse(sys.argv[1:])
-    args = golden.parser().parse_args(rest)
+    args = block_golden.parser().parse_args(rest)
     sys.exit(block_golden.handed_over(args, entries(files), []))
