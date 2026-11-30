@@ -2,12 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -251,94 +248,6 @@ rust_test(
     ],
 )
 
-# Step 7b's temporary parity scaffold, which 7h removes
-# (proposals/measurement_api.md, step 7): the crate called from Python, the
-# comparisons that hold it to the Python that it is to replace, and the test
-# that makes them on Ledare's own fixtures; framework_tests' test makes them
-# on real blocks. Manual: its gate runs the tests by name.
-pyo3_module(
-    name = "step7b_parity_extension",
-    testonly = True,
-    srcs = ["step7b_parity_extension.rs"],
-    module = "_step7b_parity",
-    tags = ["manual"],
-    visibility = ["//framework_tests/private:__pkg__"],
-    deps = [
-        ":measure_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout/model:tech_rust",
-        "//ledare/pdk:descriptor_answers_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff:pool_program_rust",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
-        "//ledare/spec/runner:data_spec_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-py_library(
-    name = "step7b_compare",
-    testonly = True,
-    srcs = ["step7b_compare.py"],
-    tags = ["manual"],
-    visibility = ["//framework_tests/private:__pkg__"],
-    deps = [
-        ":step7b_parity_extension",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/signoff:channels",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:rawfile",
-        "//ledare/sim:simulator",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec",
-        "//ledare/spec:conditions",
-        "//ledare/spec/measurements/framework:protocol",
-    ],
-)
-
-py_test(
-    name = "step7b_parity_test",
-    # The fixtures' testbenches on both PDKs and the loaded inverter's at
-    # its 50 conditions, each read of results at random: about 10 s alone
-    # (4x <= 60 s -> small; decisions/netlists_and_simulation.md).
-    size = "small",
-    srcs = ["step7b_parity_test.py"],
-    data = [
-        "//ledare/spec/measurements/library:operating_point_description",
-        "//ledare/tests/data_spec_test:loaded.bench",
-        "//ledare/tests/data_spec_test:loaded.spec",
-        "//ledare/tests/data_spec_test:loaded_descriptors",
-    ],
-    tags = ["manual"],
-    deps = [
-        ":step7b_compare",
-        ":step7b_parity_extension",
-        "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/signoff:channels",
-        "//ledare/signoff:testing",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:testing_py_pb2",
-        "//ledare/spec:data_spec",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The crate `symmetry_measure` (symmetry_measure.rs): the symmetry test's
 # calibration in Rust (proposals/measurement_api.md, step 7, 7d), a
 # measurement of its pool's stages (`signoff_prepared`'s) and the readings
@@ -452,86 +361,6 @@ rust_test(
         for variable, label in _SYMMETRY_PHYSICS_TEST_DATA.items()
     },
     deps = _SYMMETRY_MEASURE_TEST_DEPS,
-)
-
-# Step 7a's temporary parity scaffold, which 7h removes
-# (proposals/measurement_api.md, step 7): what 7a adds in Rust for
-# sign-off's measuring, called from Python, the old Python of a passive
-# unit's resting words as the oracle, and the test that holds them to the
-# Python that they replace or are to replace; and, for framework_tests'
-# test of every real block's calibration, the extension and the oracle.
-# Manual: its gate runs the tests by name.
-pyo3_module(
-    name = "step7a_parity_extension",
-    testonly = True,
-    srcs = ["step7a_parity_extension.rs"],
-    module = "_step7a_parity",
-    tags = ["manual"],
-    visibility = ["//framework_tests/private:__pkg__"],
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout/extraction",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff/symmetry:symmetry_readings_rust_proto",
-        "//ledare/signoff/symmetry:symmetry_rust",
-        "//ledare/sim/compile",
-        "//ledare/sim/compile:compile_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-# operating_point.py's `resting`, which estimates.py's replaced, kept as
-# the oracle of the parity tests alone.
-py_library(
-    name = "step7a_oracle",
-    testonly = True,
-    srcs = ["step7a_oracle.py"],
-    tags = ["manual"],
-    visibility = ["//framework_tests/private:__pkg__"],
-    deps = [
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-    ],
-)
-
-py_test(
-    name = "step7a_parity_test",
-    # Two inverters' requests lowered in Python, and a calibration's plan
-    # on each PDK through the symmetry check's program, a run a request.
-    size = "small",
-    srcs = ["step7a_parity_test.py"],
-    tags = ["manual"],
-    deps = [
-        ":step7a_oracle",
-        ":step7a_parity_extension",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:extracted_marks",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/signoff:channels",
-        "//ledare/signoff/symmetry:calibration",
-        "//ledare/signoff/symmetry:calibration_py_pb2",
-        "//ledare/signoff/symmetry:mirror",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/signoff/symmetry:read",
-        "//ledare/signoff/symmetry:symmetry_program",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec",
-        "//ledare/spec/measurements/framework:protocol",
-    ],
 )
 
 license_check(name = "license_query")

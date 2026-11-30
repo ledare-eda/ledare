@@ -5726,109 +5726,6 @@ _symmetry_readings = rule(
     }),
 )
 
-def _symmetry_parity_inputs_impl(ctx):
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    return [DefaultInfo(files = depset([
-        ctx.attr.simulations[SimulationsInfo].manifest,
-        layout.circuit,
-        extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo]),
-    ]))]
-
-# Step 7a's temporary parity scaffold, which 7h removes
-# (proposals/measurement_api.md, step 7): of the symmetry check's pool, its
-# terminal manifest, whose calibration's plan the Python planner wrote, the
-# layout's circuit and the extracted netlist, the files that
-# //framework_tests/private:step7a_calibration_parity_test reads to hold the
-# Rust planner's requests to the Python's on real blocks, as no other
-# package may use the pool, the layout or the extraction. It runs no action.
-_symmetry_parity_inputs = rule(
-    implementation = _symmetry_parity_inputs_impl,
-    attrs = {
-        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-    },
-)
-
-def _pool_files(info, layout, pdk, path, spec_file = None):
-    """The block's files that every planner and reader of its pools takes.
-
-    `signoff_block_files`' pairs as arguments, each File by `path`.
-
-    Args:
-      info: The block's LedareBlockInfo.
-      layout: The layout's LedareLayoutInfo.
-      pdk: The process.
-      path: The function that gives a File's path as the program finds it.
-      spec_file: The File of the block's spec that the programs take, its
-        spec of data's hooks (`info.spec_file`) where None, as its actions
-        take them.
-
-    Returns:
-      A struct of `args`, the arguments, and `files`, their Files.
-    """
-    return file_arguments(signoff_block_files(info, layout, pdk, spec_file), path)
-
-def _symmetry_comparison_inputs_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    pool = ctx.attr.simulations
-    found = pool[SimulationsInfo]
-    extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
-    block_files = _pool_files(info, layout, pdk, _path)
-    files = [ctx.file.descriptor, extracted] + block_files.files
-    files += ctx.files.estimates + ctx.files.stress
-    lines = [
-        "--block=" + str(ctx.attr.block.label),
-        "--pdk=" + pdk,
-        "--descriptor=" + ctx.file.descriptor.path,
-        "--extracted=" + extracted.path,
-    ] + block_files.args
-    lines += ["--estimate=" + file.path for file in ctx.files.estimates]
-    lines += estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch")
-    lines += ["--stress-coefficients=" + file.path for file in ctx.files.stress]
-
-    # The Python pool's merged stages and their requests, by their names,
-    # its results, and the readings that the Python's program wrote of it.
-    artifacts = pool[OutputGroupInfo].gate_artifacts.to_list()
-    files += artifacts + found.results + found.mismatch_results + ctx.files.readings
-    lines += ["python=" + file.path for file in artifacts]
-    lines += ["results=" + file.path for file in found.results]
-    lines += ["mismatch_results=" + file.path for file in found.mismatch_results]
-    lines += ["readings=" + file.path for file in ctx.files.readings]
-    listed = ctx.actions.declare_file(ctx.label.name + ".txt")
-    ctx.actions.write(listed, "".join([line + "\n" for line in lines]))
-    return [DefaultInfo(files = depset([listed] + files))]
-
-# Step 7d's temporary comparison scaffold, which 7h removes
-# (proposals/measurement_api.md, step 7): of the symmetry check's pool, what
-# its planner and its readings' writer in Rust are given, one argument a
-# line, each a file's path in the execution root, and the Python pool's
-# merged stages, their requests and its results, and its readings, each a
-# line `<kind>=<path>`, the file that
-# //framework_tests/private:signoff_symmetry_comparison reads to hold the
-# Rust programs to the Python's on every block, as no other package may
-# use the pool, the layout or the extraction. It writes that file alone.
-_symmetry_comparison_inputs = rule(
-    implementation = _symmetry_comparison_inputs_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The PDK's descriptor, `<pdk>_descriptor_binpb`.
-        "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        # Ledare's estimates of a mismatch on the process, each the part
-        # that programs read, in the order of their names.
-        "estimates": attr.label_list(allow_files = [".binpb"]),
-        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The block's `name_<pdk>_symmetry_readings`.
-        "readings": attr.label(mandatory = True),
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-        # The coefficients of the PDK's estimates of each finger's stress.
-        "stress": attr.label_list(allow_files = [".binpb"]),
-    },
-)
-
 def _pool_inputs_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
@@ -5841,7 +5738,7 @@ def _pool_inputs_impl(ctx):
     # The whole spec of data, as a sweep gives it to the programs, where
     # the pool's actions take its hooks' bundle.
     whole = info.spec_data.file if info.spec_data else None
-    block_files = _pool_files(info, layout, pdk, path, whole)
+    block_files = file_arguments(signoff_block_files(info, layout, pdk, whole), path)
     files = block_files.files + [ctx.file.pool_answers, extracted]
     listed = _arguments_file(
         ctx,
@@ -5884,38 +5781,6 @@ _pool_inputs = rule(
         # The block's answers file of the pool's programs,
         # `name_<pdk>_pool_answers`.
         "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    },
-)
-
-def _electromigration_parity_inputs_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    files = [layout.circuit, ctx.file.answers, info.parameters_files[pdk]]
-    if info.spec:
-        files += [info.spec_file, info.requirements_files[pdk]]
-    for pool in (ctx.attr.simulations, ctx.attr.channels):
-        found = pool[SimulationsInfo]
-        files += [found.manifest] + found.results + found.mismatch_results
-    return [DefaultInfo(files = depset(files))]
-
-# Step 7b's temporary parity scaffold, which 7h removes
-# (proposals/measurement_api.md, step 7): of the electromigration check's
-# pool and of the hot carrier check's, each terminal manifest and its
-# results, the layout's circuit, the pool's answers, and the block's
-# parameters and, of a spec of data, its hooks' file and its requirements,
-# the files that //framework_tests/private:step7b_transform_parity_test
-# reads to hold the crate `signoff_measure` to the Python on real blocks, as
-# no other package may use the pools or the block's files. It runs no
-# action.
-_electromigration_parity_inputs = rule(
-    implementation = _electromigration_parity_inputs_impl,
-    attrs = {
-        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        "channels": attr.label(mandatory = True, providers = [SimulationsInfo]),
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
 )
 
@@ -7130,27 +6995,6 @@ def _layout_checks(name, block, pdk):
         tags = ["manual"],
         visibility = ["//framework_tests/private:__pkg__"],
     )
-    _symmetry_parity_inputs(
-        name = symmetry + "_step7a_parity_inputs",
-        testonly = True,
-        layout = layout,
-        extraction = extraction,
-        simulations = ":" + pool,
-        tags = ["manual"],
-        visibility = ["//framework_tests/private:__pkg__"],
-    )
-    _symmetry_comparison_inputs(
-        name = symmetry + "_step7d_comparison_inputs",
-        testonly = True,
-        block = block,
-        extraction = extraction,
-        layout = layout,
-        readings = ":" + symmetry + "_readings",
-        simulations = ":" + pool,
-        tags = ["manual"],
-        visibility = ["//framework_tests/private:__pkg__"],
-        **calibrated
-    )
     _symmetry_report(
         name = symmetry + "_report",
         testonly = True,
@@ -7309,17 +7153,6 @@ def _layout_checks(name, block, pdk):
                 tags = ["manual"],
                 visibility = ["//framework_tests/private:__pkg__"],
             )
-            _electromigration_parity_inputs(
-                name = name + "_electromigration_step7b_parity_inputs",
-                testonly = True,
-                answers = ":%s_pool_answers" % name,
-                block = block,
-                channels = ":%s_hot_carriers_simulations" % name,
-                layout = layout,
-                simulations = ":" + pool,
-                tags = ["manual"],
-                visibility = ["//framework_tests/private:__pkg__"],
-            )
         if getattr(traits, "channels", False):
             # Its own pool of channels, which the pool's readings read
             # (`_pool_readings`).
@@ -7346,7 +7179,7 @@ def _layout_checks(name, block, pdk):
             ":" + readings,
             answers = chosen.answers,
             pool_answers = chosen.pool_answers,
-            descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk if rust else None,
+            descriptor = descriptor if rust else None,
             signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and traits.signoff else None,
         )
 
