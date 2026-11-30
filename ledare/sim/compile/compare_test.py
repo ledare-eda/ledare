@@ -109,6 +109,7 @@ def _minimal_testbench_fixture(
     places: tuple[compile_pb2.Place, ...] = (),
     external_spice: str | None = None,
     stress_scale: float | None = None,
+    with_schematic: bool = True,
 ) -> compile_pb2.Fixture:
     dut_ports = (
         [
@@ -162,13 +163,31 @@ def _minimal_testbench_fixture(
     fixture = compile_pb2.Fixture(
         testbench=circuit_pb2.Package(top="tb", modules=modules)
     )
-    if with_places or stress_scale is not None:
+    if (
+        with_places
+        or stress_scale is not None
+        or (external_spice is not None and with_schematic)
+    ):
         ann = fixture.annotated.add(module="dut")
         if with_places:
             ann.places.SetInParent()
             ann.places.places.extend(places)
         if stress_scale is not None:
             ann.stress_scale = stress_scale
+        if external_spice is not None and with_schematic:
+            ann.schematic.CopyFrom(
+                circuit_pb2.Package(
+                    top="dut",
+                    modules=[
+                        circuit_pb2.Module(
+                            name="dut",
+                            kind=circuit_pb2.Module.MANUFACTURABLE,
+                            ports=dut_ports,
+                            netlist=circuit_pb2.Netlist(nets=["a", "y"]),
+                        )
+                    ],
+                )
+            )
     return fixture
 
 
@@ -1702,6 +1721,402 @@ class CompareTest(unittest.TestCase):
             {"mc_declined": []},
             compare._MismatchStats(total_draws=0),
         )
+
+    def test_subcircuits_compares_pre_and_post_layout_fixtures_and_catches_diffs(
+        self,
+    ) -> None:
+        pdk = _minimal_pdk()
+        pdk.simulation.mosfet_form = pdk_pb2.Simulation.SUBCIRCUIT
+        pdk.simulation.length_unit_m = 1e-6
+        pdk.source_drain.CopyFrom(pdk_pb2.SourceDrain(end_nm=440, shared_nm=480))
+        schem_dut = circuit_pb2.Module(
+            name="inv",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y", "vss"],
+                devices=[
+                    circuit_pb2.Device(
+                        name="MN",
+                        mosfet=circuit_pb2.Mosfet(
+                            d="y",
+                            g="a",
+                            s="vss",
+                            b="vss",
+                            cell="nfet",
+                            finger_width_nm=420,
+                            length_nm=150,
+                            fingers=2,
+                            multiplier=1,
+                        ),
+                    )
+                ],
+            ),
+        )
+        # Pre-layout fixture: manufacturable schematic DUT inside testbench.
+        pre_fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        netlist=circuit_pb2.Netlist(
+                            instances=[circuit_pb2.Instance(name="DUT", module="inv")]
+                        ),
+                    ),
+                    schem_dut,
+                ],
+            )
+        )
+        # Post-layout fixture: external_spice DUT plus annotated.schematic.
+        spice = (
+            ".subckt dut a y vss\n"
+            "X0 y a vss vss nfet w=0.42 l=0.15 sa=0.3 sb=0.44\n"
+            ".ends\n"
+        )
+        post_fixture = _minimal_testbench_fixture(
+            external_spice=spice, stress_scale=1.0
+        )
+        post_fixture.annotated[0].schematic.CopyFrom(
+            circuit_pb2.Package(top="inv", modules=[schem_dut])
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"pre": pre_fixture, "post": post_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_pre", fixture="pre", condition=_minimal_condition()
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="c_post", fixture="post", condition=_minimal_condition()
+                    ),
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci, stages=1, type_name="gain"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.subcircuits.fixture_packages, 2)
+                self.assertEqual(stats.subcircuits.unique_packages, 1)
+                self.assertGreater(stats.subcircuits.total_bytes, 0)
+                subckt_reqs = [
+                    r.subcircuits
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "subcircuits"
+                ]
+                # Both fixtures contain the same schematic package (deduped to 1).
+                self.assertEqual(len(subckt_reqs), 1)
+                self.assertEqual(subckt_reqs[0].package.modules[0].name, "inv")
+
+        # Missing or under-counted fixture must fail coverage verification.
+        with self.assertRaisesRegex(
+            AssertionError,
+            "subcircuits coverage mismatch.*gain/post.*annotated:dut",
+        ):
+            compare._verify_subcircuits_coverage(
+                {
+                    ("gain", "pre"): {"schematic:inv"},
+                    ("gain", "post"): {"annotated:dut"},
+                },
+                {("gain", "pre"): {"schematic:inv"}},
+            )
+        with self.assertRaisesRegex(
+            AssertionError,
+            "subcircuits coverage mismatch.*gain/mixed.*schematic:sib",
+        ):
+            compare._verify_subcircuits_coverage(
+                {("gain", "mixed"): {"annotated:dut", "schematic:sib"}},
+                {("gain", "mixed"): {"annotated:dut"}},
+            )
+
+        # Reviewer experiment 1: removing `annotated.schematic` from a
+        # post-layout extracted fixture must FAIL naming fixture and instance.
+        stripped_post = _minimal_testbench_fixture(
+            external_spice=spice, stress_scale=1.0, with_schematic=False
+        )
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_stripped = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"post_stripped": stripped_post},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_post",
+                        fixture="post_stripped",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci_stripped, stages=1, type_name="gain"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"gain/post_stripped.*extracted DUT module 'dut'.*tb\.DUT.*missing annotated\.schematic",
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cell_devices,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("gain",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+        # Reviewer experiment 2: a mixed fixture with an extracted DUT AND a
+        # schematic sibling compares BOTH per module; a diff on the schematic
+        # sibling fails even when the extracted DUT's schematic matches.
+        sib_dut = circuit_pb2.Module()
+        sib_dut.CopyFrom(schem_dut)
+        sib_dut.name = "sib"
+        mixed_fixture = _minimal_testbench_fixture(
+            external_spice=spice, stress_scale=1.0
+        )
+        mixed_fixture.testbench.modules.append(sib_dut)
+        mixed_fixture.testbench.modules[0].netlist.instances.add(
+            name="SIB", module="sib"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_mixed = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"mixed": mixed_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_mixed",
+                        fixture="mixed",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci_mixed, stages=1, type_name="gain"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.subcircuits.fixture_packages, 2)
+                self.assertEqual(stats.subcircuits.unique_packages, 2)
+                sent_tops = sorted(
+                    r.subcircuits.package.top
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "subcircuits"
+                )
+                self.assertEqual(sent_tops, ["dut", "sib"])
+
+            class _MutatingSiblingWorker(_RecordingWorker):
+                def call(self, request: compare_pb2.Request) -> compare_pb2.Response:
+                    resp = super().call(request)
+                    if (
+                        request.WhichOneof("kind") == "subcircuits"
+                        and request.subcircuits.package.top == "sib"
+                    ):
+                        resp.subcircuits.text = resp.subcircuits.text[:-1] + " "
+                    return resp
+
+            with _MutatingSiblingWorker(_compare_main_path()) as mut_worker:
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"gain/mixed/schematic:sib: subcircuits SPICE bytes differ",
+                ):
+                    compare.compare_pool(
+                        mut_worker,
+                        cell_devices,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("gain",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+        # Reviewer experiment 3: a schematic parent instantiating an extracted
+        # child whose `annotated.schematic` keeps its original source name
+        # (`inv` vs `inv_extracted`). `_required_subcircuits` counts the parent
+        # as required, and step 4d-1 refuses the closure cleanly (naming
+        # fixture, parent, and extracted child) instead of substituting a
+        # mismatched name and raising `KeyError`.
+        ext_child = circuit_pb2.Module(
+            name="inv_extracted",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
+            external_spice=circuit_pb2.ExternalSpice(
+                spice=(
+                    ".subckt inv_extracted a y vss\n"
+                    "X0 y a vss vss nfet w=0.42 l=0.15 sa=0.3 sb=0.44\n"
+                    ".ends\n"
+                )
+            ),
+        )
+        parent_dut = circuit_pb2.Module(
+            name="parent_dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y", "vss"],
+                instances=[
+                    circuit_pb2.Instance(
+                        name="XINV",
+                        module="inv_extracted",
+                        connections=[
+                            circuit_pb2.Connection(port="a", net="a"),
+                            circuit_pb2.Connection(port="y", net="y"),
+                            circuit_pb2.Connection(port="vss", net="vss"),
+                        ],
+                    )
+                ],
+            ),
+        )
+        parent_with_ext_child = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="vss", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["a", "y", "vss"],
+                            instances=[
+                                circuit_pb2.Instance(
+                                    name="DUT",
+                                    module="parent_dut",
+                                    connections=[
+                                        circuit_pb2.Connection(port="a", net="a"),
+                                        circuit_pb2.Connection(port="y", net="y"),
+                                        circuit_pb2.Connection(port="vss", net="vss"),
+                                    ],
+                                )
+                            ],
+                        ),
+                    ),
+                    parent_dut,
+                    ext_child,
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="inv_extracted",
+                    stress_scale=1.0,
+                    schematic=circuit_pb2.Package(top="inv", modules=[schem_dut]),
+                )
+            ],
+        )
+        self.assertEqual(
+            compare._required_subcircuits(parent_with_ext_child),
+            {"schematic:parent_dut", "annotated:inv_extracted"},
+        )
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_parent_ext = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"parent_with_ext_child": parent_with_ext_child},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_pe",
+                        fixture="parent_with_ext_child",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci_parent_ext, stages=1, type_name="gain"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"gain/parent_with_ext_child: schematic DUT module 'parent_dut' "
+                    r"reaches extracted child module 'inv_extracted';.*4d-2",
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cell_devices,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("gain",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+        grandparent_dut = circuit_pb2.Module(
+            name="grandparent_dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y", "vss"],
+                instances=[circuit_pb2.Instance(name="XP", module="parent_dut")],
+            ),
+        )
+        with self.assertRaisesRegex(
+            AssertionError,
+            r"gain/nested: schematic DUT module 'grandparent_dut' reaches "
+            r"extracted child module 'inv_extracted' \(via 'parent_dut'\);.*4d-2",
+        ):
+            compare._schematic_closure(
+                "gain/nested",
+                grandparent_dut,
+                {
+                    "grandparent_dut": grandparent_dut,
+                    "parent_dut": parent_dut,
+                    "inv_extracted": ext_child,
+                },
+            )
+
+        # Injected 1-byte difference in Rust subcircuits output must fail.
+        pkg = circuit_pb2.Package(top="inv", modules=[schem_dut])
+        py_text = compare.spice_writer.subcircuits(pkg, pdk)
+        mutated = py_text[:-1] + " "
+        stub = _StubWorker(
+            compare_pb2.Response(
+                subcircuits=compare_pb2.SubcircuitsResponse(text=mutated)
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "subcircuits SPICE bytes differ"):
+            compare._compare_subcircuits(stub, "inv", pkg, pdk)
+
+        # Unexpected Rust error on a valid package must fail.
+        err_stub = _StubWorker(
+            compare_pb2.Response(
+                subcircuits=compare_pb2.SubcircuitsResponse(error="injected failure")
+            )
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "unexpected Rust subcircuits error"
+        ):
+            compare._compare_subcircuits(err_stub, "inv", pkg, pdk)
 
 
 if __name__ == "__main__":

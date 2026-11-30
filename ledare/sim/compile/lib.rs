@@ -3,12 +3,13 @@
 
 //! The deck compiler in Rust (`ledare/sim/compile`, proposals/measurement_api.md,
 //! Step 4): pure leaf helpers for process gradients, BSIM4 diffusion stress,
-//! read-back deck commands, and the shared probe walk, carrying no dependency on
-//! `//ledare/spec`.
+//! read-back deck commands, SPICE module writing, and the shared probe walk,
+//! carrying no dependency on `//ledare/spec`.
 
 pub mod gradient;
 pub mod mismatch;
 pub mod readback;
+pub mod spice_writer;
 pub mod stress;
 
 pub use sim_compile_probed as probed;
@@ -17,3 +18,5 @@ pub use sim_compile_probed as probed;
 mod leaves_tests;
 #[cfg(test)]
 mod mismatch_tests;
+#[cfg(test)]
+mod spice_writer_tests;

@@ -26,6 +26,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import arguments
+from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import gradient as gradient_lib
@@ -493,14 +494,23 @@ class _RecordingDealer(mismatch_lib.Dealer):
 
 
 @dataclass
+class _SubcircuitsStats:
+    """Aggregated `spice_writer.subcircuits` comparison counts across one pool."""
+
+    fixture_packages: int = 0
+    unique_packages: int = 0
+    total_bytes: int = 0
+
+
+@dataclass
 class _MismatchStats:
-    """Aggregated `Draw::value(seed)` comparison statistics across real Monte
-    Carlo calls in one pool."""
+    """Aggregated comparison statistics across real calls in one pool."""
 
     total_draws: int = 0
     differing_draws: int = 0
     max_abs_delta: float = 0.0
     max_rel_delta: float = 0.0
+    subcircuits: _SubcircuitsStats = field(default_factory=_SubcircuitsStats)
 
 
 @dataclass
@@ -697,6 +707,190 @@ def _compare_mismatch_eval(
         )
         compared += 1
     return compared
+
+
+def _module_instances(testbench: circuit_pb2.Package) -> dict[str, list[str]]:
+    """Maps each module name to the sorted `<parent>.<instance>` names that
+    instantiate it inside `testbench`."""
+    by_module: dict[str, list[str]] = {}
+    for parent in testbench.modules:
+        if parent.WhichOneof("body") != "netlist":
+            continue
+        for inst in parent.netlist.instances:
+            by_module.setdefault(inst.module, []).append(f"{parent.name}.{inst.name}")
+    return {mod: sorted(insts) for mod, insts in by_module.items()}
+
+
+def _required_subcircuits(fixture: compile_pb2.Fixture) -> set[str]:
+    """Derives required subcircuit labels purely from `fixture.testbench`'s own
+    manufacturable DUT modules, independent of `fixture.annotated` or package
+    selection.
+
+    - An `external_spice` DUT module requires `annotated:<name>`.
+    - A schematic DUT module requires `schematic:<name>`.
+    """
+    required: set[str] = set()
+    for module in fixture.testbench.modules:
+        if module.kind != circuit_pb2.Module.MANUFACTURABLE:
+            continue
+        if module.WhichOneof("body") == "external_spice":
+            required.add(f"annotated:{module.name}")
+        else:
+            required.add(f"schematic:{module.name}")
+    return required
+
+
+def _schematic_closure(
+    context: str,
+    root: circuit_pb2.Module,
+    modules_by_name: Mapping[str, circuit_pb2.Module],
+) -> circuit_pb2.Package:
+    """Builds a closed manufacturable schematic `Package` rooted at schematic
+    module `root`, keeping the exact module names each parent references.
+
+    Step 4d-1 ports schematic SPICE writing only: if a schematic closure
+    reaches any `external_spice` child module, refuse that package loudly
+    (naming fixture, parent, and child) rather than substituting a differently
+    named `annotated.schematic` or dropping it silently.
+    """
+    ordered: list[circuit_pb2.Module] = []
+    seen: set[str] = set()
+
+    def visit(mod: circuit_pb2.Module, via_parent: str | None) -> None:
+        if mod.name in seen:
+            return
+        seen.add(mod.name)
+        if mod.WhichOneof("body") == "external_spice":
+            via = (
+                f" (via {via_parent!r})"
+                if via_parent is not None and via_parent != root.name
+                else ""
+            )
+            raise AssertionError(
+                f"{context}: schematic DUT module {root.name!r} reaches "
+                f"extracted child module {mod.name!r}{via}; comparing a "
+                "schematic parent with an extracted child needs step 4d-2's "
+                "extracted SPICE writer path"
+            )
+        if mod.WhichOneof("body") == "netlist":
+            for inst in mod.netlist.instances:
+                child = modules_by_name.get(inst.module)
+                if child is not None:
+                    visit(child, mod.name)
+        ordered.append(mod)
+
+    visit(root, None)
+    return circuit_pb2.Package(top=root.name, modules=ordered)
+
+
+def _select_subcircuit_packages(
+    context: str,
+    fixture: compile_pb2.Fixture,
+) -> list[tuple[str, circuit_pb2.Package]]:
+    """Selects manufacturable schematic packages per DUT module in
+    `fixture.testbench`:
+
+    - Every `external_spice` DUT module requires a non-empty
+      `annotated.schematic`; a missing annotation raises `AssertionError`
+      naming the fixture, module, and testbench instance(s).
+    - Every schematic DUT module is selected on its own under the exact module
+      names it references (closed over its transitive dependencies), regardless
+      of whether other sibling modules in the fixture are `external_spice`. If
+      a schematic closure reaches an `external_spice` child, `_schematic_closure`
+      refuses it until step 4d-2 adds the extracted path.
+    """
+    annotated_schematics: dict[str, circuit_pb2.Package] = {
+        ann.module: ann.schematic
+        for ann in fixture.annotated
+        if ann.HasField("schematic") and ann.schematic.modules
+    }
+    instances_by_module = _module_instances(fixture.testbench)
+    modules_by_name = {m.name: m for m in fixture.testbench.modules}
+
+    packages: list[tuple[str, circuit_pb2.Package]] = []
+    for module in fixture.testbench.modules:
+        if module.kind != circuit_pb2.Module.MANUFACTURABLE:
+            continue
+        if module.WhichOneof("body") == "external_spice":
+            ann_pkg = annotated_schematics.get(module.name)
+            if ann_pkg is None:
+                insts = (
+                    ", ".join(instances_by_module.get(module.name, ()))
+                    or "<uninstantiated>"
+                )
+                raise AssertionError(
+                    f"{context}: extracted DUT module {module.name!r} "
+                    f"(instance(s): {insts}) is missing annotated.schematic"
+                )
+            packages.append((f"annotated:{module.name}", ann_pkg))
+        else:
+            packages.append(
+                (
+                    f"schematic:{module.name}",
+                    _schematic_closure(context, module, modules_by_name),
+                )
+            )
+    return packages
+
+
+def _compare_subcircuits(
+    worker: _Worker,
+    context: str,
+    package: circuit_pb2.Package,
+    pdk: pdk_pb2.Pdk,
+    *,
+    allow_error: bool = False,
+) -> int:
+    """Compares Python and Rust `spice_writer.subcircuits(package, pdk)` with
+    0 byte diffs. Returns the byte length of the compared SPICE text."""
+    req = compare_pb2.SubcircuitsRequest(package=package, pdk=pdk)
+    resp = worker.call(compare_pb2.Request(subcircuits=req)).subcircuits
+
+    try:
+        py_text = spice_writer.subcircuits(package, pdk)
+    except spice_writer.NetlistError as error:
+        if not allow_error:
+            raise AssertionError(
+                f"{context}: unexpected Python subcircuits error: {error}"
+            ) from None
+        if resp.error != str(error):
+            raise AssertionError(
+                f"{context}: subcircuits error mismatch: "
+                f"python={str(error)!r}, rust={resp.error!r}"
+            ) from None
+        return 0
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust subcircuits error: {resp.error}"
+        )
+    py_bytes = py_text.encode()
+    if not py_bytes:
+        raise AssertionError(f"{context}: empty subcircuits SPICE output")
+    rs_bytes = resp.text.encode()
+    if rs_bytes != py_bytes:
+        raise AssertionError(
+            f"{context}: subcircuits SPICE bytes differ "
+            f"(python {len(py_bytes)} bytes vs rust {len(rs_bytes)} bytes)"
+        )
+    return len(py_bytes)
+
+
+def _verify_subcircuits_coverage(
+    required_by_fixture: Mapping[tuple[str, str], set[str]],
+    compared_by_fixture: Mapping[tuple[str, str], set[str]],
+) -> None:
+    """Ensures every fixture implied by the pool's manifest had every required
+    DUT module (derived independently from `fixture.testbench`) compared
+    through Rust `subcircuits`."""
+    for key, required_labels in sorted(required_by_fixture.items()):
+        compared_labels = compared_by_fixture.get(key, set())
+        missing = sorted(required_labels - compared_labels)
+        if missing:
+            raise AssertionError(
+                f"subcircuits coverage mismatch for fixture {key[0]}/{key[1]}: "
+                f"missing required DUT subcircuit(s) {missing!r} "
+                f"(compared {sorted(compared_labels)!r})"
+            )
 
 
 def _probe_gradients() -> tuple[compile_pb2.Gradient, ...]:
@@ -1106,7 +1300,7 @@ def compare_pool(
     plans_by_stage: Mapping[tuple[int, str], Path],
     final_plans_by_type: Mapping[str, Path],
 ) -> _MismatchStats:
-    """Runs Step 4b/4c leaf comparisons on one spec check's pool artifacts."""
+    """Runs Step 4b/4c/4d-1 leaf comparisons on one spec check's pool artifacts."""
     ordered_types = _validate_expected(
         stages=stages,
         expected_types=expected_types,
@@ -1131,6 +1325,9 @@ def compare_pool(
     # Key stress deduplication on (module, sha256(spice), scale IEEE-754 bits)
     # so large extracted SPICE texts aren't retained and 0.0 / -0.0 stay distinct.
     seen_stress: set[tuple[str, bytes, bytes | None]] = set()
+    seen_subcircuits: set[bytes] = set()
+    required_subcircuits: dict[tuple[str, str], set[str]] = {}
+    compared_subcircuits: dict[tuple[str, str], set[str]] = {}
     compared_call_ids: set[str] = set()
     round_responses: dict[str, dict[int, tuple[str, int, bytes]]] = {}
     call_mc_seeds: dict[str, set[int]] = {}
@@ -1139,6 +1336,7 @@ def compare_pool(
     compared_mc_estimates: dict[str, list[str]] = {}
     compared_mc_added: dict[str, list[str]] = {}
     mismatch_stats = _MismatchStats()
+    subcircuits_stats = mismatch_stats.subcircuits
 
     for type_name in ordered_types:
         compile_inputs = protocol_pb2.CompileInputs.FromString(
@@ -1146,6 +1344,11 @@ def compare_pool(
         )
         pdk_proto: pdk_pb2.Pdk | None = (
             compile_inputs.pdk if compile_inputs.HasField("pdk") else None
+        )
+        pdk_digest = (
+            hashlib.sha256(pdk_proto.SerializeToString(deterministic=True)).digest()
+            if pdk_proto is not None
+            else b""
         )
         inputs = compile_lib._CompileInputs(compile_inputs)
 
@@ -1212,6 +1415,28 @@ def compare_pool(
                     scale,
                 )
 
+            if pdk_proto is not None:
+                mfg_packages = _select_subcircuit_packages(
+                    f"{type_name}/{fixture_name}", fixture
+                )
+                compared_labels: set[str] = set()
+                for label, pkg in mfg_packages:
+                    subcircuits_stats.fixture_packages += 1
+                    pkg_digest = hashlib.sha256(
+                        pdk_digest + pkg.SerializeToString(deterministic=True)
+                    ).digest()
+                    if pkg_digest not in seen_subcircuits:
+                        seen_subcircuits.add(pkg_digest)
+                        subcircuits_stats.unique_packages += 1
+                        subcircuits_stats.total_bytes += _compare_subcircuits(
+                            worker,
+                            f"{type_name}/{fixture_name}/{label}",
+                            pkg,
+                            pdk_proto,
+                        )
+                    compared_labels.add(label)
+                compared_subcircuits[(type_name, fixture_name)] = compared_labels
+
         # 2. Compare gradient leaves, collect every read-back (seed, negated)
         #    pair the compiler emits, and group real Monte Carlo mismatch calls.
         seen_gradients: set[tuple[str, bytes]] = set()
@@ -1223,6 +1448,9 @@ def compare_pool(
             cond = call.condition
             condition = inputs.condition(cond)
             built = inputs.fixture(call.fixture)
+            required_subcircuits[(type_name, call.fixture)] = _required_subcircuits(
+                compile_inputs.fixtures[call.fixture]
+            )
 
             sim = condition._simulator
             for seed in sim._seeds:
@@ -1348,7 +1576,8 @@ def compare_pool(
 
     # Verify the compared CompileInputs and plans account for every invocation
     # and simulated stage recorded in the pool's merged Preparation manifest,
-    # and that every Monte Carlo mismatch session and seed was compared.
+    # and that every Monte Carlo mismatch session/seed and every manifest-implied
+    # fixture's subcircuits were compared.
     _verify_against_manifest(invocations, compared_call_ids, round_responses, stages)
     _verify_mismatch_coverage(
         invocations,
@@ -1360,6 +1589,7 @@ def compare_pool(
         compared_mc_added,
         mismatch_stats,
     )
+    _verify_subcircuits_coverage(required_subcircuits, compared_subcircuits)
 
     # 4. Compare readback leaves on every collected (seed, negated) pair.
     for seed, negated in sorted(seen_readback):
@@ -1426,6 +1656,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"differing_draws={stats.differing_draws} "
         f"max_abs_delta={stats.max_abs_delta!r} "
         f"max_rel_delta={stats.max_rel_delta!r}"
+    )
+    print(
+        f"SUBCIRCUITS_SUMMARY: fixture_packages={stats.subcircuits.fixture_packages} "
+        f"unique_packages={stats.subcircuits.unique_packages} "
+        f"total_bytes={stats.subcircuits.total_bytes}"
     )
 
 
