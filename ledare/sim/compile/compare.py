@@ -22,6 +22,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from python.runfiles import runfiles
 
@@ -495,11 +496,36 @@ class _RecordingDealer(mismatch_lib.Dealer):
 
 @dataclass
 class _SubcircuitsStats:
-    """Aggregated `spice_writer.subcircuits` comparison counts across one pool."""
+    """Aggregated `spice_writer.subcircuits` comparison counts across one pool.
+
+    Byte-compared packages and expected-refusal packages are tracked separately
+    so a refusal never stands in for compared SPICE bytes."""
 
     fixture_packages: int = 0
     unique_packages: int = 0
     total_bytes: int = 0
+    refusal_packages: int = 0
+    unique_refusals: int = 0
+
+
+@dataclass
+class _ModuleLinesStats:
+    """Aggregated `spice_writer.module_lines` comparison counts across one pool."""
+
+    nominal_modules: int = 0
+    gradient_modules: int = 0
+    probe_modules: int = 0
+    unique_calls: int = 0
+    total_bytes: int = 0
+
+
+@dataclass(frozen=True)
+class _GradientRequirement:
+    """Independently derived required module inventory and per-module expected
+    finger placement counts for a gradient (real or synthetic probe) check."""
+
+    modules: frozenset[str]
+    finger_counts: Mapping[str, int]
 
 
 @dataclass
@@ -511,6 +537,7 @@ class _MismatchStats:
     max_abs_delta: float = 0.0
     max_rel_delta: float = 0.0
     subcircuits: _SubcircuitsStats = field(default_factory=_SubcircuitsStats)
+    module_lines: _ModuleLinesStats = field(default_factory=_ModuleLinesStats)
 
 
 @dataclass
@@ -721,83 +748,136 @@ def _module_instances(testbench: circuit_pb2.Package) -> dict[str, list[str]]:
     return {mod: sorted(insts) for mod, insts in by_module.items()}
 
 
-def _required_subcircuits(fixture: compile_pb2.Fixture) -> set[str]:
-    """Derives required subcircuit labels purely from `fixture.testbench`'s own
-    manufacturable DUT modules, independent of `fixture.annotated` or package
-    selection.
+def _expected_subcircuit_refusal(
+    package: circuit_pb2.Package,
+    pdk: pdk_pb2.Pdk,
+) -> str | None:
+    """Returns the exact expected `spice_writer.subcircuits` refusal message
+    when `package` is a single-module extracted DUT whose MOSFETs require a
+    stress scale on `pdk` (`Simulation.stress_subcircuits`), or `None` when
+    `subcircuits` must produce byte-identical SPICE output.
 
-    - An `external_spice` DUT module requires `annotated:<name>`.
-    - A schematic DUT module requires `schematic:<name>`.
+    Multi-module closures always return `None` so an early refusal from one
+    module can never mask or mark another module in the closure covered.
     """
-    required: set[str] = set()
+    if (
+        len(package.modules) != 1
+        or package.modules[0].WhichOneof("body") != "external_spice"
+        or not pdk.simulation.HasField("stress_subcircuits")
+    ):
+        return None
+    module = package.modules[0]
+    try:
+        spice = spice_writer.parsed(module.name, module.external_spice.spice, pdk)
+    except spice_writer.NetlistError:
+        return None
+    if spice.subckt != module.external_spice.subckt:
+        return None
+    class_cells = {
+        mosfet.cell.lower()
+        for dc in pdk.device_classes
+        for mosfet in (dc.nmos, dc.pmos)
+    }
+    if spice.subckt.lower() in class_cells:
+        return None
+    for card in spice.cards:
+        if card.name[0] == "X" and card.cell.lower() in class_cells:
+            return (
+                f"{module.name}: line {card.line}: {card.name} is an instance of a "
+                "MOSFET of the PDK's classes without a scale of Ledare's estimate "
+                "of the stress, which the PDK's subcircuits would take as 0, its "
+                "models without the estimate, whatever the block chose: give the "
+                "extracted block the block's choice (Block.stress_scale; "
+                "ledare/spec/dut/block.py, `with_stress`)"
+            )
+    return None
+
+
+def _required_subcircuits(
+    fixture: compile_pb2.Fixture,
+    pdk: pdk_pb2.Pdk | None = None,
+) -> tuple[set[str], set[str]]:
+    """Derives required subcircuit labels purely from `fixture.testbench`'s own
+    manufacturable DUT modules and `pdk`, independent of `fixture.annotated` or
+    package selection, returning `(required_bytes, required_refusals)`.
+
+    - An `external_spice` DUT module requires `annotated:<name>` as bytes, and
+      `external:<name>` as either an expected refusal (only when `pdk` has
+      `stress_subcircuits` and the module instantiates a MOSFET class cell) or
+      as bytes otherwise.
+    - A schematic DUT module ALWAYS requires `schematic:<name>` as bytes (never
+      satisfied by an early refusal from an extracted child).
+    """
+    required_bytes: set[str] = set()
+    required_refusals: set[str] = set()
     for module in fixture.testbench.modules:
         if module.kind != circuit_pb2.Module.MANUFACTURABLE:
             continue
         if module.WhichOneof("body") == "external_spice":
-            required.add(f"annotated:{module.name}")
+            required_bytes.add(f"annotated:{module.name}")
+            ext_pkg = circuit_pb2.Package(top=module.name, modules=[module])
+            if (
+                pdk is not None
+                and _expected_subcircuit_refusal(ext_pkg, pdk) is not None
+            ):
+                required_refusals.add(f"external:{module.name}")
+            else:
+                required_bytes.add(f"external:{module.name}")
         else:
-            required.add(f"schematic:{module.name}")
-    return required
+            required_bytes.add(f"schematic:{module.name}")
+    return required_bytes, required_refusals
 
 
-def _schematic_closure(
-    context: str,
+def _module_closure(
     root: circuit_pb2.Module,
     modules_by_name: Mapping[str, circuit_pb2.Module],
-) -> circuit_pb2.Package:
-    """Builds a closed manufacturable schematic `Package` rooted at schematic
-    module `root`, keeping the exact module names each parent references.
+) -> tuple[circuit_pb2.Package, bool]:
+    """Builds a closed manufacturable `Package` rooted at schematic module
+    `root`, keeping the exact module names each parent references (including
+    any extracted `external_spice` child module as the fixture holds it).
 
-    Step 4d-1 ports schematic SPICE writing only: if a schematic closure
-    reaches any `external_spice` child module, refuse that package loudly
-    (naming fixture, parent, and child) rather than substituting a differently
-    named `annotated.schematic` or dropping it silently.
+    Returns `(package, has_external_spice)`.
     """
     ordered: list[circuit_pb2.Module] = []
     seen: set[str] = set()
+    has_external = False
 
-    def visit(mod: circuit_pb2.Module, via_parent: str | None) -> None:
+    def visit(mod: circuit_pb2.Module) -> None:
+        nonlocal has_external
         if mod.name in seen:
             return
         seen.add(mod.name)
         if mod.WhichOneof("body") == "external_spice":
-            via = (
-                f" (via {via_parent!r})"
-                if via_parent is not None and via_parent != root.name
-                else ""
-            )
-            raise AssertionError(
-                f"{context}: schematic DUT module {root.name!r} reaches "
-                f"extracted child module {mod.name!r}{via}; comparing a "
-                "schematic parent with an extracted child needs step 4d-2's "
-                "extracted SPICE writer path"
-            )
+            has_external = True
+            ordered.append(mod)
+            return
         if mod.WhichOneof("body") == "netlist":
             for inst in mod.netlist.instances:
                 child = modules_by_name.get(inst.module)
                 if child is not None:
-                    visit(child, mod.name)
+                    visit(child)
         ordered.append(mod)
 
-    visit(root, None)
-    return circuit_pb2.Package(top=root.name, modules=ordered)
+    visit(root)
+    return circuit_pb2.Package(top=root.name, modules=ordered), has_external
 
 
 def _select_subcircuit_packages(
     context: str,
     fixture: compile_pb2.Fixture,
-) -> list[tuple[str, circuit_pb2.Package]]:
-    """Selects manufacturable schematic packages per DUT module in
-    `fixture.testbench`:
+) -> list[tuple[str, circuit_pb2.Package, bool]]:
+    """Selects manufacturable subcircuit packages per DUT module in
+    `fixture.testbench`, returning `(label, package, is_external)`:
 
     - Every `external_spice` DUT module requires a non-empty
-      `annotated.schematic`; a missing annotation raises `AssertionError`
-      naming the fixture, module, and testbench instance(s).
+      `annotated.schematic` (a missing annotation raises `AssertionError`
+      naming the fixture, module, and testbench instance(s)), and yields both
+      `annotated:<name>` (`is_external=False`) and `external:<name>`
+      (`is_external=True`).
     - Every schematic DUT module is selected on its own under the exact module
-      names it references (closed over its transitive dependencies), regardless
-      of whether other sibling modules in the fixture are `external_spice`. If
-      a schematic closure reaches an `external_spice` child, `_schematic_closure`
-      refuses it until step 4d-2 adds the extracted path.
+      names it references (closed over its transitive dependencies, including
+      any extracted `external_spice` child module as the fixture holds it),
+      regardless of whether sibling or child modules are `external_spice`.
     """
     annotated_schematics: dict[str, circuit_pb2.Package] = {
         ann.module: ann.schematic
@@ -807,7 +887,7 @@ def _select_subcircuit_packages(
     instances_by_module = _module_instances(fixture.testbench)
     modules_by_name = {m.name: m for m in fixture.testbench.modules}
 
-    packages: list[tuple[str, circuit_pb2.Package]] = []
+    packages: list[tuple[str, circuit_pb2.Package, bool]] = []
     for module in fixture.testbench.modules:
         if module.kind != circuit_pb2.Module.MANUFACTURABLE:
             continue
@@ -822,14 +902,17 @@ def _select_subcircuit_packages(
                     f"{context}: extracted DUT module {module.name!r} "
                     f"(instance(s): {insts}) is missing annotated.schematic"
                 )
-            packages.append((f"annotated:{module.name}", ann_pkg))
-        else:
+            packages.append((f"annotated:{module.name}", ann_pkg, False))
             packages.append(
                 (
-                    f"schematic:{module.name}",
-                    _schematic_closure(context, module, modules_by_name),
+                    f"external:{module.name}",
+                    circuit_pb2.Package(top=module.name, modules=[module]),
+                    True,
                 )
             )
+        else:
+            pkg, has_ext = _module_closure(module, modules_by_name)
+            packages.append((f"schematic:{module.name}", pkg, has_ext))
     return packages
 
 
@@ -839,26 +922,42 @@ def _compare_subcircuits(
     package: circuit_pb2.Package,
     pdk: pdk_pb2.Pdk,
     *,
-    allow_error: bool = False,
-) -> int:
-    """Compares Python and Rust `spice_writer.subcircuits(package, pdk)` with
-    0 byte diffs. Returns the byte length of the compared SPICE text."""
+    expected_refusal: str | None = None,
+) -> tuple[str, int]:
+    """Compares Python and Rust `spice_writer.subcircuits(package, pdk)`.
+
+    When `expected_refusal` is `None`, requires non-empty byte-identical SPICE
+    output and returns `("bytes", byte_len)`. When `expected_refusal` is given,
+    requires BOTH Python and Rust to refuse with that exact message and returns
+    `("refusal", 0)` so refusals are reported separately from byte parity and
+    can never stand in for compared bytes.
+    """
     req = compare_pb2.SubcircuitsRequest(package=package, pdk=pdk)
     resp = worker.call(compare_pb2.Request(subcircuits=req)).subcircuits
 
     try:
         py_text = spice_writer.subcircuits(package, pdk)
     except spice_writer.NetlistError as error:
-        if not allow_error:
+        if expected_refusal is None:
             raise AssertionError(
                 f"{context}: unexpected Python subcircuits error: {error}"
             ) from None
-        if resp.error != str(error):
+        if str(error) != expected_refusal:
             raise AssertionError(
-                f"{context}: subcircuits error mismatch: "
-                f"python={str(error)!r}, rust={resp.error!r}"
+                f"{context}: Python subcircuits refusal mismatch: "
+                f"expected={expected_refusal!r}, got={str(error)!r}"
             ) from None
-        return 0
+        if resp.error != expected_refusal:
+            raise AssertionError(
+                f"{context}: Rust subcircuits refusal mismatch: "
+                f"expected={expected_refusal!r}, got={resp.error!r}"
+            ) from None
+        return "refusal", 0
+    if expected_refusal is not None:
+        raise AssertionError(
+            f"{context}: expected subcircuits refusal {expected_refusal!r}, "
+            "but Python succeeded"
+        )
     if resp.error:
         raise AssertionError(
             f"{context}: unexpected Rust subcircuits error: {resp.error}"
@@ -872,25 +971,398 @@ def _compare_subcircuits(
             f"{context}: subcircuits SPICE bytes differ "
             f"(python {len(py_bytes)} bytes vs rust {len(rs_bytes)} bytes)"
         )
-    return len(py_bytes)
+    return "bytes", len(py_bytes)
 
 
 def _verify_subcircuits_coverage(
-    required_by_fixture: Mapping[tuple[str, str], set[str]],
-    compared_by_fixture: Mapping[tuple[str, str], set[str]],
+    required_bytes: Mapping[tuple[str, str], set[str]],
+    compared_bytes: Mapping[tuple[str, str], set[str]],
+    required_refusals: Mapping[tuple[str, str], set[str]] | None = None,
+    compared_refusals: Mapping[tuple[str, str], set[str]] | None = None,
 ) -> None:
     """Ensures every fixture implied by the pool's manifest had every required
-    DUT module (derived independently from `fixture.testbench`) compared
-    through Rust `subcircuits`."""
-    for key, required_labels in sorted(required_by_fixture.items()):
-        compared_labels = compared_by_fixture.get(key, set())
-        missing = sorted(required_labels - compared_labels)
+    byte-compared DUT subcircuit compared with bytes and every expected-refusal
+    DUT subcircuit matched with its exact refusal, kept strictly separate."""
+    for key, req_labels in sorted(required_bytes.items()):
+        got_labels = compared_bytes.get(key, set())
+        missing = sorted(req_labels - got_labels)
         if missing:
             raise AssertionError(
-                f"subcircuits coverage mismatch for fixture {key[0]}/{key[1]}: "
+                f"subcircuits byte coverage mismatch for fixture {key[0]}/{key[1]}: "
                 f"missing required DUT subcircuit(s) {missing!r} "
-                f"(compared {sorted(compared_labels)!r})"
+                f"(compared bytes: {sorted(got_labels)!r})"
             )
+    for key, req_labels in sorted((required_refusals or {}).items()):
+        got_labels = (compared_refusals or {}).get(key, set())
+        missing = sorted(req_labels - got_labels)
+        if missing:
+            raise AssertionError(
+                f"subcircuits refusal coverage mismatch for fixture "
+                f"{key[0]}/{key[1]}: missing expected refusal(s) {missing!r} "
+                f"(compared refusals: {sorted(got_labels)!r})"
+            )
+
+
+def _place_to_proto(place: gradient_lib.Place) -> compile_pb2.Place:
+    return compile_pb2.Place(
+        device=place.device,
+        polarity=place.polarity,
+        x=Quantity(value=place.x, unit="nm"),
+        y=Quantity(value=place.y, unit="nm"),
+        instance=place.instance,
+    )
+
+
+def _check_stressed_records(
+    context: str,
+    py_stressed: Sequence[spice_writer.Stressed],
+    rs_stressed: Sequence[compare_pb2.StressedRecord],
+) -> None:
+    """Asserts exact parity between Python and Rust `Stressed` records,
+    comparing scale values by IEEE-754 bit pattern so signed zeros and
+    non-finite values can never silently match."""
+    if len(rs_stressed) != len(py_stressed):
+        raise AssertionError(
+            f"{context}: Stressed count mismatch: "
+            f"python={len(py_stressed)}, rust={len(rs_stressed)}"
+        )
+    for py_rec, rs_rec in zip(py_stressed, rs_stressed, strict=True):
+        if (
+            rs_rec.module != py_rec.module
+            or rs_rec.instances != py_rec.instances
+            or rs_rec.scaled != py_rec.scaled
+        ):
+            raise AssertionError(
+                f"{context}: Stressed record mismatch: "
+                f"python={py_rec!r}, rust=({rs_rec.module!r}, {rs_rec.instances}, "
+                f"{rs_rec.scaled}, {list(rs_rec.scales)!r})"
+            )
+        py_scale_bits = sorted(_float_bits(s) for s in py_rec.scales)
+        rs_scale_bits = sorted(_float_bits(s) for s in rs_rec.scales)
+        if rs_scale_bits != py_scale_bits:
+            raise AssertionError(
+                f"{context}: Stressed scale bits mismatch: "
+                f"python={sorted(py_rec.scales)!r}, rust={list(rs_rec.scales)!r}"
+            )
+
+
+def _compare_module_lines(
+    worker: _Worker,
+    context: str,
+    module: circuit_pb2.Module,
+    pdk: pdk_pb2.Pdk | None,
+    ports: dict[str, list[str]],
+    subckts: dict[str, str],
+    top: bool,
+    *,
+    fingers: Sequence[gradient_lib.Place] | None = None,
+    gradient_proto: compile_pb2.Gradient | None = None,
+    path: str = "",
+    stress_scale: float | None = None,
+    allow_error: bool = False,
+) -> int:
+    """Compares Python and Rust `spice_writer.module_lines` on `module` with
+    0 byte diffs in SPICE lines, exact `Stressed` parity (IEEE-754 scale bits),
+    and exact `Mosfets` parity. Returns the byte length of the joined lines."""
+    req = compare_pb2.ModuleLinesRequest(
+        module=module,
+        top=top,
+        has_fingers=fingers is not None,
+        path=path,
+    )
+    if pdk is not None:
+        req.pdk.CopyFrom(pdk)
+    for mod_name, mod_ports in sorted(ports.items()):
+        req.ports.add(module=mod_name, ports=mod_ports)
+    for mod_name, subckt in sorted(subckts.items()):
+        req.subckts.add(module=mod_name, subckt=subckt)
+    if fingers is not None:
+        req.fingers.extend(_place_to_proto(p) for p in fingers)
+    if gradient_proto is not None:
+        req.gradient.CopyFrom(gradient_proto)
+    if stress_scale is not None:
+        req.stress_scale = stress_scale
+
+    resp = worker.call(compare_pb2.Request(module_lines=req)).module_lines
+
+    py_gradient = _py_gradient(gradient_proto) if gradient_proto is not None else None
+    py_stressed: list[spice_writer.Stressed] = []
+    py_counted: dict[str, spice_writer.Mosfets] = {}
+    try:
+        py_lines = spice_writer.module_lines(
+            module,
+            pdk,
+            ports,
+            subckts,
+            top,
+            fingers=fingers,
+            gradient=py_gradient,
+            path=path,
+            stress_scale=stress_scale,
+            stressed=py_stressed,
+            counted=py_counted,
+        )
+    except spice_writer.NetlistError as error:
+        if not allow_error:
+            raise AssertionError(
+                f"{context}: unexpected Python module_lines error: {error}"
+            ) from None
+        if resp.error != str(error):
+            raise AssertionError(
+                f"{context}: module_lines error mismatch: "
+                f"python={str(error)!r}, rust={resp.error!r}"
+            ) from None
+        return 0
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust module_lines error: {resp.error}"
+        )
+
+    rs_lines = list(resp.lines)
+    py_bytes = "\n".join(py_lines).encode()
+    rs_bytes = "\n".join(rs_lines).encode()
+    if rs_lines != py_lines or rs_bytes != py_bytes:
+        raise AssertionError(
+            f"{context}: module_lines SPICE bytes differ "
+            f"(python {len(py_lines)} lines / {len(py_bytes)} bytes vs "
+            f"rust {len(rs_lines)} lines / {len(rs_bytes)} bytes)"
+        )
+    _check_stressed_records(context, py_stressed, resp.stressed)
+
+    py_mosfets = py_counted.get(module.name)
+    if py_mosfets is None:
+        if resp.has_counted:
+            raise AssertionError(
+                f"{context}: unexpected Rust Mosfets count "
+                f"({resp.mosfet_instances}, {resp.mosfet_fingers})"
+            )
+    else:
+        if not resp.has_counted:
+            raise AssertionError(
+                f"{context}: missing Rust Mosfets count (python={py_mosfets!r})"
+            )
+        if (resp.mosfet_instances, resp.mosfet_fingers) != (
+            py_mosfets.instances,
+            py_mosfets.fingers,
+        ):
+            raise AssertionError(
+                f"{context}: Mosfets count mismatch: "
+                f"python=({py_mosfets.instances}, {py_mosfets.fingers}), "
+                f"rust=({resp.mosfet_instances}, {resp.mosfet_fingers})"
+            )
+    return len(py_bytes)
+
+
+def _module_lines_digest(
+    pdk_digest: bytes,
+    module: circuit_pb2.Module,
+    ports: Mapping[str, Sequence[str]],
+    subckts: Mapping[str, str],
+    top: bool,
+    *,
+    fingers: Sequence[gradient_lib.Place] | None,
+    grad_bytes: bytes,
+    stress_scale: float | None,
+) -> bytes:
+    """Content hash for deduplicating identical `module_lines` calls while
+    preserving signed-zero stress scale bits and `fingers=None` vs `[]`."""
+    h = hashlib.sha256()
+    h.update(pdk_digest)
+    h.update(b"\x01" if top else b"\x00")
+    h.update(module.SerializeToString(deterministic=True))
+    h.update(b"\0")
+    for mod_name, mod_ports in sorted(ports.items()):
+        h.update(mod_name.encode())
+        h.update(b":")
+        for p in mod_ports:
+            h.update(p.encode())
+            h.update(b",")
+        h.update(b";")
+    h.update(b"\0")
+    for mod_name, subckt in sorted(subckts.items()):
+        h.update(mod_name.encode())
+        h.update(b"=")
+        h.update(subckt.encode())
+        h.update(b";")
+    h.update(b"\0")
+    if stress_scale is not None:
+        h.update(b"S")
+        h.update(_float_bits(stress_scale))
+    else:
+        h.update(b"N")
+    h.update(b"\0")
+    h.update(grad_bytes)
+    h.update(b"\0")
+    if fingers is not None:
+        h.update(b"F")
+        for place in fingers:
+            h.update(_place_to_proto(place).SerializeToString(deterministic=True))
+            h.update(b"\0")
+    else:
+        h.update(b"N")
+    return h.digest()
+
+
+def _module_has_mosfets(
+    module: circuit_pb2.Module,
+    modules_by_name: Mapping[str, circuit_pb2.Module],
+) -> bool:
+    """Whether `module` or any schematic child it instantiates contains a
+    MOSFET device (derived purely from `fixture.testbench`, apart from
+    `netlister._placed`)."""
+    if module.WhichOneof("body") != "netlist":
+        return False
+    if any(d.HasField("mosfet") for d in module.netlist.devices):
+        return True
+    return any(
+        _module_has_mosfets(modules_by_name[inst.module], modules_by_name)
+        for inst in module.netlist.instances
+        if inst.module in modules_by_name
+    )
+
+
+def _required_gradient_inventory(
+    fixture: compile_pb2.Fixture,
+) -> _GradientRequirement:
+    """Derives the required gradient `module_lines` module set and per-module
+    expected finger placement counts purely from `fixture.testbench` and
+    `fixture.annotated`, before and apart from `netlister._placed` and the
+    comparison loop."""
+    modules_by_name = {m.name: m for m in fixture.testbench.modules}
+    annotated_places: dict[str, list[compile_pb2.Place]] = {
+        ann.module: list(ann.places.places)
+        for ann in fixture.annotated
+        if ann.HasField("places")
+    }
+    active_places: dict[str, list[compile_pb2.Place]] = {}
+    visited: set[str] = set()
+
+    def walk_active(mod_name: str) -> None:
+        if mod_name in visited or mod_name not in modules_by_name:
+            return
+        visited.add(mod_name)
+        if mod_name in annotated_places:
+            active_places[mod_name] = annotated_places[mod_name]
+            return
+        mod = modules_by_name[mod_name]
+        if mod.WhichOneof("body") == "netlist":
+            for inst in mod.netlist.instances:
+                walk_active(inst.module)
+
+    walk_active(fixture.testbench.top)
+
+    required_modules: set[str] = {m.name for m in fixture.testbench.modules}
+    expected_fingers: dict[str, int] = {}
+
+    for mod_name, places_list in active_places.items():
+        mod = modules_by_name[mod_name]
+        if mod.WhichOneof("body") != "netlist":
+            expected_fingers[mod_name] = len(places_list)
+            continue
+        counts_by_path: dict[str, int] = {}
+        for p in places_list:
+            path, _, _dev = p.device.rpartition("/")
+            counts_by_path[path] = counts_by_path.get(path, 0) + 1
+        expected_fingers[mod_name] = counts_by_path.get("", 0)
+
+        def walk_clones(curr: circuit_pb2.Module, path: str) -> None:
+            if curr.WhichOneof("body") != "netlist":
+                return
+            for inst in curr.netlist.instances:
+                block = modules_by_name.get(inst.module)
+                if block is None or not _module_has_mosfets(block, modules_by_name):
+                    continue
+                inner = f"{path}/{inst.name}" if path else inst.name
+                clone_name = f"{block.name}__{inner.replace('/', '_')}"
+                required_modules.add(clone_name)
+                expected_fingers[clone_name] = counts_by_path.get(inner, 0)
+                walk_clones(block, inner)
+
+        walk_clones(mod, "")
+
+    return _GradientRequirement(
+        modules=frozenset(required_modules),
+        finger_counts=expected_fingers,
+    )
+
+
+_GKey = TypeVar("_GKey", bound=tuple[str, str, object])
+
+
+def _verify_gradient_coverage_map(
+    kind: str,
+    required: Mapping[_GKey, _GradientRequirement],
+    compared: Mapping[_GKey, Mapping[str, int | None]],
+) -> None:
+    for gkey, req in sorted(
+        required.items(), key=lambda kv: (kv[0][0], kv[0][1], str(kv[0][2]))
+    ):
+        if not req.modules:
+            raise AssertionError(
+                f"module_lines {kind} coverage mismatch for fixture "
+                f"{gkey[0]}/{gkey[1]}: required module inventory is empty"
+            )
+        if not req.finger_counts:
+            raise AssertionError(
+                f"module_lines {kind} coverage mismatch for fixture "
+                f"{gkey[0]}/{gkey[1]}: fixture has zero active finger placements"
+            )
+        got = compared.get(gkey)
+        if got is None:
+            raise AssertionError(
+                f"module_lines {kind} coverage mismatch for fixture "
+                f"{gkey[0]}/{gkey[1]}: gradient call was never compared"
+            )
+        missing = sorted(req.modules - set(got))
+        if missing:
+            raise AssertionError(
+                f"module_lines {kind} coverage mismatch for fixture "
+                f"{gkey[0]}/{gkey[1]}: missing module(s) {missing!r} "
+                f"(compared {sorted(got)!r})"
+            )
+        for mod_name, expected_count in sorted(req.finger_counts.items()):
+            actual_count = got.get(mod_name)
+            if actual_count != expected_count:
+                raise AssertionError(
+                    f"module_lines {kind} finger-placement coverage mismatch for "
+                    f"fixture {gkey[0]}/{gkey[1]} module {mod_name!r}: expected "
+                    f"{expected_count} finger place(s), compared {actual_count!r}"
+                )
+
+
+def _verify_module_lines_coverage(
+    required_nominal: Mapping[tuple[str, str], set[str]],
+    compared_nominal: Mapping[tuple[str, str], set[str]],
+    required_gradient: Mapping[tuple[str, str, bytes], _GradientRequirement],
+    compared_gradient: Mapping[tuple[str, str, bytes], Mapping[str, int | None]],
+    required_probes: Mapping[tuple[str, str, int], _GradientRequirement] | None = None,
+    compared_probes: Mapping[tuple[str, str, int], Mapping[str, int | None]]
+    | None = None,
+) -> None:
+    """Ensures every manifest-implied fixture had every required nominal module
+    compared, every real gradient call had every independently-required module
+    and finger placement count compared, and every synthetic probe gradient on
+    a placed fixture without real gradient calls was compared with the same
+    independent inventory."""
+    for key, required_mods in sorted(required_nominal.items()):
+        if not required_mods:
+            raise AssertionError(
+                f"module_lines nominal coverage mismatch for fixture "
+                f"{key[0]}/{key[1]}: fixture has zero modules"
+            )
+        compared_mods = compared_nominal.get(key, set())
+        missing = sorted(required_mods - compared_mods)
+        if missing:
+            raise AssertionError(
+                f"module_lines nominal coverage mismatch for fixture "
+                f"{key[0]}/{key[1]}: missing module(s) {missing!r} "
+                f"(compared {sorted(compared_mods)!r})"
+            )
+    _verify_gradient_coverage_map("gradient", required_gradient, compared_gradient)
+    if required_probes is not None or compared_probes is not None:
+        _verify_gradient_coverage_map(
+            "probe", required_probes or {}, compared_probes or {}
+        )
 
 
 def _probe_gradients() -> tuple[compile_pb2.Gradient, ...]:
@@ -1300,7 +1772,7 @@ def compare_pool(
     plans_by_stage: Mapping[tuple[int, str], Path],
     final_plans_by_type: Mapping[str, Path],
 ) -> _MismatchStats:
-    """Runs Step 4b/4c/4d-1 leaf comparisons on one spec check's pool artifacts."""
+    """Runs Step 4b/4c/4d-1/4d-2 leaf comparisons on one spec check's pool artifacts."""
     ordered_types = _validate_expected(
         stages=stages,
         expected_types=expected_types,
@@ -1325,9 +1797,18 @@ def compare_pool(
     # Key stress deduplication on (module, sha256(spice), scale IEEE-754 bits)
     # so large extracted SPICE texts aren't retained and 0.0 / -0.0 stay distinct.
     seen_stress: set[tuple[str, bytes, bytes | None]] = set()
-    seen_subcircuits: set[bytes] = set()
-    required_subcircuits: dict[tuple[str, str], set[str]] = {}
-    compared_subcircuits: dict[tuple[str, str], set[str]] = {}
+    seen_subcircuits: dict[tuple[bytes, str | None], str] = {}
+    seen_module_lines: set[bytes] = set()
+    required_subcircuits_bytes: dict[tuple[str, str], set[str]] = {}
+    compared_subcircuits_bytes: dict[tuple[str, str], set[str]] = {}
+    required_subcircuits_refusals: dict[tuple[str, str], set[str]] = {}
+    compared_subcircuits_refusals: dict[tuple[str, str], set[str]] = {}
+    required_nominal_modules: dict[tuple[str, str], set[str]] = {}
+    compared_nominal_modules: dict[tuple[str, str], set[str]] = {}
+    required_gradient_modules: dict[tuple[str, str, bytes], _GradientRequirement] = {}
+    compared_gradient_modules: dict[tuple[str, str, bytes], dict[str, int | None]] = {}
+    required_probe_modules: dict[tuple[str, str, int], _GradientRequirement] = {}
+    compared_probe_modules: dict[tuple[str, str, int], dict[str, int | None]] = {}
     compared_call_ids: set[str] = set()
     round_responses: dict[str, dict[int, tuple[str, int, bytes]]] = {}
     call_mc_seeds: dict[str, set[int]] = {}
@@ -1337,6 +1818,7 @@ def compare_pool(
     compared_mc_added: dict[str, list[str]] = {}
     mismatch_stats = _MismatchStats()
     subcircuits_stats = mismatch_stats.subcircuits
+    module_lines_stats = mismatch_stats.module_lines
 
     for type_name in ordered_types:
         compile_inputs = protocol_pb2.CompileInputs.FromString(
@@ -1415,27 +1897,85 @@ def compare_pool(
                     scale,
                 )
 
+            # Compare nominal `module_lines` on every module of `fixture.testbench`.
+            tb_ports = {
+                m.name: [p.name for p in m.ports] for m in fixture.testbench.modules
+            }
+            tb_subckts = spice_writer.subckt_names(fixture.testbench)
+            compared_nom_names: set[str] = set()
+            for module in fixture.testbench.modules:
+                is_top = module.name == fixture.testbench.top
+                mod_scale = (
+                    scales.get(module.name)
+                    if module.WhichOneof("body") == "external_spice"
+                    else None
+                )
+                module_lines_stats.nominal_modules += 1
+                ml_digest = _module_lines_digest(
+                    pdk_digest,
+                    module,
+                    tb_ports,
+                    tb_subckts,
+                    is_top,
+                    fingers=None,
+                    grad_bytes=b"",
+                    stress_scale=mod_scale,
+                )
+                if ml_digest not in seen_module_lines:
+                    seen_module_lines.add(ml_digest)
+                    module_lines_stats.unique_calls += 1
+                    module_lines_stats.total_bytes += _compare_module_lines(
+                        worker,
+                        f"{type_name}/{fixture_name}/nominal/{module.name}",
+                        module,
+                        pdk_proto,
+                        tb_ports,
+                        tb_subckts,
+                        is_top,
+                        stress_scale=mod_scale,
+                    )
+                compared_nom_names.add(module.name)
+            compared_nominal_modules[(type_name, fixture_name)] = compared_nom_names
+
             if pdk_proto is not None:
                 mfg_packages = _select_subcircuit_packages(
                     f"{type_name}/{fixture_name}", fixture
                 )
-                compared_labels: set[str] = set()
-                for label, pkg in mfg_packages:
-                    subcircuits_stats.fixture_packages += 1
+                compared_byte_labels: set[str] = set()
+                compared_refusal_labels: set[str] = set()
+                for label, pkg, _has_ext in mfg_packages:
+                    expected_refusal = _expected_subcircuit_refusal(pkg, pdk_proto)
                     pkg_digest = hashlib.sha256(
                         pdk_digest + pkg.SerializeToString(deterministic=True)
                     ).digest()
-                    if pkg_digest not in seen_subcircuits:
-                        seen_subcircuits.add(pkg_digest)
-                        subcircuits_stats.unique_packages += 1
-                        subcircuits_stats.total_bytes += _compare_subcircuits(
+                    skey = (pkg_digest, expected_refusal)
+                    outcome = seen_subcircuits.get(skey)
+                    if outcome is None:
+                        outcome, byte_len = _compare_subcircuits(
                             worker,
                             f"{type_name}/{fixture_name}/{label}",
                             pkg,
                             pdk_proto,
+                            expected_refusal=expected_refusal,
                         )
-                    compared_labels.add(label)
-                compared_subcircuits[(type_name, fixture_name)] = compared_labels
+                        seen_subcircuits[skey] = outcome
+                        if outcome == "bytes":
+                            subcircuits_stats.unique_packages += 1
+                            subcircuits_stats.total_bytes += byte_len
+                        else:
+                            subcircuits_stats.unique_refusals += 1
+                    if outcome == "bytes":
+                        subcircuits_stats.fixture_packages += 1
+                        compared_byte_labels.add(label)
+                    else:
+                        subcircuits_stats.refusal_packages += 1
+                        compared_refusal_labels.add(label)
+                compared_subcircuits_bytes[(type_name, fixture_name)] = (
+                    compared_byte_labels
+                )
+                compared_subcircuits_refusals[(type_name, fixture_name)] = (
+                    compared_refusal_labels
+                )
 
         # 2. Compare gradient leaves, collect every read-back (seed, negated)
         #    pair the compiler emits, and group real Monte Carlo mismatch calls.
@@ -1448,9 +1988,15 @@ def compare_pool(
             cond = call.condition
             condition = inputs.condition(cond)
             built = inputs.fixture(call.fixture)
-            required_subcircuits[(type_name, call.fixture)] = _required_subcircuits(
-                compile_inputs.fixtures[call.fixture]
+            fixture_pb = compile_inputs.fixtures[call.fixture]
+            req_sub_bytes, req_sub_refusals = _required_subcircuits(
+                fixture_pb, pdk_proto
             )
+            required_subcircuits_bytes[(type_name, call.fixture)] = req_sub_bytes
+            required_subcircuits_refusals[(type_name, call.fixture)] = req_sub_refusals
+            required_nominal_modules[(type_name, call.fixture)] = {
+                m.name for m in fixture_pb.testbench.modules
+            }
 
             sim = condition._simulator
             for seed in sim._seeds:
@@ -1464,6 +2010,13 @@ def compare_pool(
 
             if cond.HasField("gradient"):
                 fixtures_with_real_gradient.add(call.fixture)
+                # Derive required modules and expected finger placements purely
+                # from the fixture's testbench and annotations BEFORE and APART
+                # from `netlister._placed`.
+                req_key = (type_name, call.fixture, grad_bytes)
+                required_gradient_modules[req_key] = _required_gradient_inventory(
+                    fixture_pb
+                )
                 # Walk the reconstructed fixture exactly as the deck compiler
                 # does (`simulator._places`), refusing any gradient call whose
                 # fixture lacks finger places.
@@ -1481,6 +2034,62 @@ def compare_pool(
                         cond.gradient,
                         places,
                     )
+                    # Also compare full `module_lines` on every placed module
+                    # under this real gradient and its stress scales.
+                    grad_places = dict(resolved)
+                    if built.testbench.name in grad_places:
+                        grad_places[built.testbench.package.top] = grad_places.pop(
+                            built.testbench.name
+                        )
+                    placed_pkg, mod_fingers = netlister._placed(
+                        built.testbench.package, grad_places
+                    )
+                    grad_ports = {
+                        m.name: [p.name for p in m.ports] for m in placed_pkg.modules
+                    }
+                    grad_subckts = spice_writer.subckt_names(placed_pkg)
+                    grad_scales = simulator._stress_scales(built.testbench) or {}
+                    compared_grad_fingers: dict[str, int | None] = {}
+                    for module in placed_pkg.modules:
+                        is_top = module.name == placed_pkg.top
+                        mod_scale = (
+                            grad_scales.get(module.name)
+                            if module.WhichOneof("body") == "external_spice"
+                            else None
+                        )
+                        fingers_for_mod = mod_fingers.get(module.name)
+                        module_lines_stats.gradient_modules += 1
+                        ml_digest = _module_lines_digest(
+                            pdk_digest,
+                            module,
+                            grad_ports,
+                            grad_subckts,
+                            is_top,
+                            fingers=fingers_for_mod,
+                            grad_bytes=grad_bytes,
+                            stress_scale=mod_scale,
+                        )
+                        if ml_digest not in seen_module_lines:
+                            seen_module_lines.add(ml_digest)
+                            module_lines_stats.unique_calls += 1
+                            module_lines_stats.total_bytes += _compare_module_lines(
+                                worker,
+                                f"{type_name}/{call.fixture}/grad/{module.name}",
+                                module,
+                                pdk_proto,
+                                grad_ports,
+                                grad_subckts,
+                                is_top,
+                                fingers=fingers_for_mod,
+                                gradient_proto=cond.gradient,
+                                stress_scale=mod_scale,
+                            )
+                        compared_grad_fingers[module.name] = (
+                            len(fingers_for_mod)
+                            if fingers_for_mod is not None
+                            else None
+                        )
+                    compared_gradient_modules[req_key] = compared_grad_fingers
 
             if sim.mismatch_models:
                 call_mc_seeds[call.id] = set(sim._seeds)
@@ -1553,23 +2162,85 @@ def compare_pool(
                     compared_mc_draws[(cid, seed)] = seed_draws
 
         # Also exercise representative gradients on real fixtures' `places` when
-        # a check's fixtures have places without gradient calls of their own.
-        for fixture_name, by_module in sorted(fixture_places_by_module.items()):
+        # a check's fixtures have places without gradient calls of their own,
+        # tracked against the same independent gradient inventory.
+        for fixture_name, fixture_pb in sorted(compile_inputs.fixtures.items()):
             if fixture_name in fixtures_with_real_gradient:
                 continue
+            probe_req = _required_gradient_inventory(fixture_pb)
+            if not any(count > 0 for count in probe_req.finger_counts.values()):
+                continue
+            probes = _probe_gradients()
+            for idx in range(len(probes)):
+                required_probe_modules[(type_name, fixture_name, idx)] = probe_req
+            by_module = fixture_places_by_module[fixture_name]
+            built_probe = inputs.fixture(fixture_name)
+            probe_resolved = simulator._places(built_probe.testbench)
             places = [
                 place
-                for module_name in sorted(by_module)
+                for module_name in sorted(probe_resolved)
                 for place in by_module[module_name]
             ]
-            if not places:
-                continue
-            for idx, probe in enumerate(_probe_gradients()):
+            if built_probe.testbench.name in probe_resolved:
+                probe_resolved[built_probe.testbench.package.top] = probe_resolved.pop(
+                    built_probe.testbench.name
+                )
+            placed_probe_pkg, probe_mod_fingers = netlister._placed(
+                built_probe.testbench.package, probe_resolved
+            )
+            probe_ports = {
+                m.name: [p.name for p in m.ports] for m in placed_probe_pkg.modules
+            }
+            probe_subckts = spice_writer.subckt_names(placed_probe_pkg)
+            probe_scales = simulator._stress_scales(built_probe.testbench) or {}
+            for idx, probe in enumerate(probes):
                 _compare_gradient(
                     worker,
                     f"{type_name}/{fixture_name}/probe_{idx}",
                     probe,
                     places,
+                )
+                probe_grad_bytes = probe.SerializeToString(deterministic=True)
+                compared_probe_fingers: dict[str, int | None] = {}
+                for module in placed_probe_pkg.modules:
+                    is_top = module.name == placed_probe_pkg.top
+                    mod_scale = (
+                        probe_scales.get(module.name)
+                        if module.WhichOneof("body") == "external_spice"
+                        else None
+                    )
+                    fingers_for_mod = probe_mod_fingers.get(module.name)
+                    module_lines_stats.probe_modules += 1
+                    ml_digest = _module_lines_digest(
+                        pdk_digest,
+                        module,
+                        probe_ports,
+                        probe_subckts,
+                        is_top,
+                        fingers=fingers_for_mod,
+                        grad_bytes=probe_grad_bytes,
+                        stress_scale=mod_scale,
+                    )
+                    if ml_digest not in seen_module_lines:
+                        seen_module_lines.add(ml_digest)
+                        module_lines_stats.unique_calls += 1
+                        module_lines_stats.total_bytes += _compare_module_lines(
+                            worker,
+                            f"{type_name}/{fixture_name}/probe_{idx}/{module.name}",
+                            module,
+                            pdk_proto,
+                            probe_ports,
+                            probe_subckts,
+                            is_top,
+                            fingers=fingers_for_mod,
+                            gradient_proto=probe,
+                            stress_scale=mod_scale,
+                        )
+                    compared_probe_fingers[module.name] = (
+                        len(fingers_for_mod) if fingers_for_mod is not None else None
+                    )
+                compared_probe_modules[(type_name, fixture_name, idx)] = (
+                    compared_probe_fingers
                 )
 
         del compile_inputs
@@ -1577,7 +2248,7 @@ def compare_pool(
     # Verify the compared CompileInputs and plans account for every invocation
     # and simulated stage recorded in the pool's merged Preparation manifest,
     # and that every Monte Carlo mismatch session/seed and every manifest-implied
-    # fixture's subcircuits were compared.
+    # fixture's subcircuits and module_lines were compared.
     _verify_against_manifest(invocations, compared_call_ids, round_responses, stages)
     _verify_mismatch_coverage(
         invocations,
@@ -1589,7 +2260,20 @@ def compare_pool(
         compared_mc_added,
         mismatch_stats,
     )
-    _verify_subcircuits_coverage(required_subcircuits, compared_subcircuits)
+    _verify_subcircuits_coverage(
+        required_subcircuits_bytes,
+        compared_subcircuits_bytes,
+        required_subcircuits_refusals,
+        compared_subcircuits_refusals,
+    )
+    _verify_module_lines_coverage(
+        required_nominal_modules,
+        compared_nominal_modules,
+        required_gradient_modules,
+        compared_gradient_modules,
+        required_probe_modules,
+        compared_probe_modules,
+    )
 
     # 4. Compare readback leaves on every collected (seed, negated) pair.
     for seed, negated in sorted(seen_readback):
@@ -1660,7 +2344,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     print(
         f"SUBCIRCUITS_SUMMARY: fixture_packages={stats.subcircuits.fixture_packages} "
         f"unique_packages={stats.subcircuits.unique_packages} "
-        f"total_bytes={stats.subcircuits.total_bytes}"
+        f"total_bytes={stats.subcircuits.total_bytes} "
+        f"refusal_packages={stats.subcircuits.refusal_packages} "
+        f"unique_refusals={stats.subcircuits.unique_refusals}"
+    )
+    print(
+        f"MODULE_LINES_SUMMARY: nominal_modules={stats.module_lines.nominal_modules} "
+        f"gradient_modules={stats.module_lines.gradient_modules} "
+        f"probe_modules={stats.module_lines.probe_modules} "
+        f"unique_calls={stats.module_lines.unique_calls} "
+        f"total_bytes={stats.module_lines.total_bytes}"
     )
 
 

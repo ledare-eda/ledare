@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -1754,6 +1755,9 @@ class CompareTest(unittest.TestCase):
             ),
         )
         # Pre-layout fixture: manufacturable schematic DUT inside testbench.
+        inv_conns = [
+            circuit_pb2.Connection(port=p, net="gnd") for p in ("a", "y", "vss")
+        ]
         pre_fixture = compile_pb2.Fixture(
             testbench=circuit_pb2.Package(
                 top="tb",
@@ -1761,8 +1765,16 @@ class CompareTest(unittest.TestCase):
                     circuit_pb2.Module(
                         name="tb",
                         kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
                         netlist=circuit_pb2.Netlist(
-                            instances=[circuit_pb2.Instance(name="DUT", module="inv")]
+                            nets=["gnd"],
+                            instances=[
+                                circuit_pb2.Instance(
+                                    name="DUT", module="inv", connections=inv_conns
+                                )
+                            ],
                         ),
                     ),
                     schem_dut,
@@ -1811,22 +1823,29 @@ class CompareTest(unittest.TestCase):
                     plans_by_stage=plans,
                     final_plans_by_type=finals,
                 )
+                # Byte-compared: schematic:inv + annotated:dut (deduped to 1).
+                # Refusal-compared (reported separately): external:dut (1).
                 self.assertEqual(stats.subcircuits.fixture_packages, 2)
                 self.assertEqual(stats.subcircuits.unique_packages, 1)
+                self.assertEqual(stats.subcircuits.refusal_packages, 1)
+                self.assertEqual(stats.subcircuits.unique_refusals, 1)
                 self.assertGreater(stats.subcircuits.total_bytes, 0)
                 subckt_reqs = [
                     r.subcircuits
                     for r in worker.requests
                     if r.WhichOneof("kind") == "subcircuits"
                 ]
-                # Both fixtures contain the same schematic package (deduped to 1).
-                self.assertEqual(len(subckt_reqs), 1)
-                self.assertEqual(subckt_reqs[0].package.modules[0].name, "inv")
+                self.assertEqual(len(subckt_reqs), 2)
+                self.assertEqual(
+                    sorted(r.package.modules[0].name for r in subckt_reqs),
+                    ["dut", "inv"],
+                )
 
-        # Missing or under-counted fixture must fail coverage verification.
+        # Missing byte-compared or refusal-compared fixture must fail coverage
+        # verification, and a refusal can never satisfy a byte requirement.
         with self.assertRaisesRegex(
             AssertionError,
-            "subcircuits coverage mismatch.*gain/post.*annotated:dut",
+            "subcircuits byte coverage mismatch.*gain/post.*annotated:dut",
         ):
             compare._verify_subcircuits_coverage(
                 {
@@ -1837,11 +1856,31 @@ class CompareTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(
             AssertionError,
-            "subcircuits coverage mismatch.*gain/mixed.*schematic:sib",
+            "subcircuits byte coverage mismatch.*gain/mixed.*schematic:sib",
         ):
             compare._verify_subcircuits_coverage(
                 {("gain", "mixed"): {"annotated:dut", "schematic:sib"}},
                 {("gain", "mixed"): {"annotated:dut"}},
+            )
+        with self.assertRaisesRegex(
+            AssertionError,
+            "subcircuits byte coverage mismatch.*gain/mixed.*schematic:parent_dut",
+        ):
+            compare._verify_subcircuits_coverage(
+                {("gain", "mixed"): {"schematic:parent_dut", "annotated:inv_ext"}},
+                {("gain", "mixed"): {"annotated:inv_ext"}},
+                {("gain", "mixed"): {"external:inv_ext"}},
+                {("gain", "mixed"): {"external:inv_ext", "schematic:parent_dut"}},
+            )
+        with self.assertRaisesRegex(
+            AssertionError,
+            "subcircuits refusal coverage mismatch.*gain/post.*external:dut",
+        ):
+            compare._verify_subcircuits_coverage(
+                {("gain", "post"): {"annotated:dut"}},
+                {("gain", "post"): {"annotated:dut"}},
+                {("gain", "post"): {"external:dut"}},
+                {("gain", "post"): set()},
             )
 
         # Reviewer experiment 1: removing `annotated.schematic` from a
@@ -1893,7 +1932,7 @@ class CompareTest(unittest.TestCase):
         )
         mixed_fixture.testbench.modules.append(sib_dut)
         mixed_fixture.testbench.modules[0].netlist.instances.add(
-            name="SIB", module="sib"
+            name="SIB", module="sib", connections=inv_conns
         )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -1923,14 +1962,17 @@ class CompareTest(unittest.TestCase):
                     plans_by_stage=plans,
                     final_plans_by_type=finals,
                 )
+                # Byte-compared: annotated:dut + schematic:sib; refusal: external:dut.
                 self.assertEqual(stats.subcircuits.fixture_packages, 2)
                 self.assertEqual(stats.subcircuits.unique_packages, 2)
+                self.assertEqual(stats.subcircuits.refusal_packages, 1)
+                self.assertEqual(stats.subcircuits.unique_refusals, 1)
                 sent_tops = sorted(
                     r.subcircuits.package.top
                     for r in worker.requests
                     if r.WhichOneof("kind") == "subcircuits"
                 )
-                self.assertEqual(sent_tops, ["dut", "sib"])
+                self.assertEqual(sent_tops, ["dut", "dut", "sib"])
 
             class _MutatingSiblingWorker(_RecordingWorker):
                 def call(self, request: compare_pb2.Request) -> compare_pb2.Response:
@@ -1961,20 +2003,24 @@ class CompareTest(unittest.TestCase):
 
         # Reviewer experiment 3: a schematic parent instantiating an extracted
         # child whose `annotated.schematic` keeps its original source name
-        # (`inv` vs `inv_extracted`). `_required_subcircuits` counts the parent
-        # as required, and step 4d-1 refuses the closure cleanly (naming
-        # fixture, parent, and extracted child) instead of substituting a
-        # mismatched name and raising `KeyError`.
+        # (`inv` vs `inv_extracted`). Step 4d-2 compares the parent's closure
+        # holding the extracted child as the fixture holds it byte for byte
+        # (plus `annotated:inv_extracted` and `external:inv_extracted`), and a
+        # 1-byte difference on the parent's closure fails.
+        pdk_no_stress = pdk_pb2.Pdk()
+        pdk_no_stress.CopyFrom(pdk)
+        pdk_no_stress.simulation.ClearField("stress_subcircuits")
         ext_child = circuit_pb2.Module(
             name="inv_extracted",
             kind=circuit_pb2.Module.MANUFACTURABLE,
             ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
             external_spice=circuit_pb2.ExternalSpice(
+                subckt="inv_extracted",
                 spice=(
                     ".subckt inv_extracted a y vss\n"
                     "X0 y a vss vss nfet w=0.42 l=0.15 sa=0.3 sb=0.44\n"
                     ".ends\n"
-                )
+                ),
             ),
         )
         parent_dut = circuit_pb2.Module(
@@ -2028,19 +2074,93 @@ class CompareTest(unittest.TestCase):
             annotated=[
                 compile_pb2.Annotated(
                     module="inv_extracted",
-                    stress_scale=1.0,
                     schematic=circuit_pb2.Package(top="inv", modules=[schem_dut]),
                 )
             ],
         )
         self.assertEqual(
-            compare._required_subcircuits(parent_with_ext_child),
-            {"schematic:parent_dut", "annotated:inv_extracted"},
+            compare._required_subcircuits(parent_with_ext_child, pdk_no_stress),
+            (
+                {
+                    "schematic:parent_dut",
+                    "annotated:inv_extracted",
+                    "external:inv_extracted",
+                },
+                set(),
+            ),
         )
+        self.assertEqual(
+            compare._required_subcircuits(parent_with_ext_child, pdk),
+            (
+                {"schematic:parent_dut", "annotated:inv_extracted"},
+                {"external:inv_extracted"},
+            ),
+        )
+        # On a PDK with `stress_subcircuits`, a mixed closure where an early
+        # refusal from the extracted child would hide an uncompared or broken
+        # schematic parent MUST fail instead of marking the closure covered.
+        broken_parent = circuit_pb2.Module()
+        broken_parent.CopyFrom(parent_dut)
+        broken_parent.netlist.nets.append("temper")
+        broken_closure = circuit_pb2.Package(
+            top="parent_dut", modules=[ext_child, broken_parent]
+        )
+        self.assertIsNone(compare._expected_subcircuit_refusal(broken_closure, pdk))
+        with _RecordingWorker(_compare_main_path()) as worker:
+            with self.assertRaisesRegex(
+                AssertionError,
+                r"gain/broken_closure/schematic:parent_dut: unexpected Python "
+                r"subcircuits error:.*without a scale",
+            ):
+                compare._compare_subcircuits(
+                    worker,
+                    "gain/broken_closure/schematic:parent_dut",
+                    broken_closure,
+                    pdk,
+                    expected_refusal=compare._expected_subcircuit_refusal(
+                        broken_closure, pdk
+                    ),
+                )
+        mixed_stress_fixture = compile_pb2.Fixture()
+        mixed_stress_fixture.CopyFrom(parent_with_ext_child)
+        mixed_stress_fixture.annotated[0].stress_scale = 1.0
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_mixed_stress = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"mixed_stress": mixed_stress_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_ms",
+                        fixture="mixed_stress",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci_mixed_stress, stages=1, type_name="gain"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"gain/mixed_stress/schematic:parent_dut: unexpected Python "
+                    r"subcircuits error:.*without a scale",
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cell_devices,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("gain",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             ci_parent_ext = protocol_pb2.CompileInputs(
-                pdk=pdk,
+                pdk=pdk_no_stress,
                 fixtures={"parent_with_ext_child": parent_with_ext_child},
                 calls=[
                     protocol_pb2.CompileCall(
@@ -2054,13 +2174,54 @@ class CompareTest(unittest.TestCase):
                 tmp, compile_inputs=ci_parent_ext, stages=1, type_name="gain"
             )
             with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.subcircuits.fixture_packages, 3)
+                self.assertEqual(stats.subcircuits.unique_packages, 3)
+                self.assertGreater(stats.subcircuits.total_bytes, 0)
+                sub_reqs = {
+                    r.subcircuits.package.top: [
+                        m.name for m in r.subcircuits.package.modules
+                    ]
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "subcircuits"
+                }
+                self.assertEqual(
+                    sub_reqs,
+                    {
+                        "parent_dut": ["inv_extracted", "parent_dut"],
+                        "inv": ["inv"],
+                        "inv_extracted": ["inv_extracted"],
+                    },
+                )
+
+            class _MutatingParentWorker(_RecordingWorker):
+                def call(self, request: compare_pb2.Request) -> compare_pb2.Response:
+                    resp = super().call(request)
+                    if (
+                        request.WhichOneof("kind") == "subcircuits"
+                        and request.subcircuits.package.top == "parent_dut"
+                    ):
+                        resp.subcircuits.text = resp.subcircuits.text[:-1] + " "
+                    return resp
+
+            with _MutatingParentWorker(_compare_main_path()) as mut_worker:
                 with self.assertRaisesRegex(
                     AssertionError,
-                    r"gain/parent_with_ext_child: schematic DUT module 'parent_dut' "
-                    r"reaches extracted child module 'inv_extracted';.*4d-2",
+                    r"gain/parent_with_ext_child/schematic:parent_dut: "
+                    r"subcircuits SPICE bytes differ",
                 ):
                     compare.compare_pool(
-                        worker,
+                        mut_worker,
                         cell_devices,
                         manifest_path=manifest,
                         stages=1,
@@ -2071,28 +2232,107 @@ class CompareTest(unittest.TestCase):
                         final_plans_by_type=finals,
                     )
 
+        # Transitive closure (`grandparent_dut -> parent_dut -> inv_extracted`)
+        # preserves exact referenced names and compares byte for byte.
         grandparent_dut = circuit_pb2.Module(
             name="grandparent_dut",
             kind=circuit_pb2.Module.MANUFACTURABLE,
             ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
             netlist=circuit_pb2.Netlist(
                 nets=["a", "y", "vss"],
-                instances=[circuit_pb2.Instance(name="XP", module="parent_dut")],
+                instances=[
+                    circuit_pb2.Instance(
+                        name="XP",
+                        module="parent_dut",
+                        connections=[
+                            circuit_pb2.Connection(port="a", net="a"),
+                            circuit_pb2.Connection(port="y", net="y"),
+                            circuit_pb2.Connection(port="vss", net="vss"),
+                        ],
+                    )
+                ],
             ),
         )
+        nested_pkg, nested_has_ext = compare._module_closure(
+            grandparent_dut,
+            {
+                "grandparent_dut": grandparent_dut,
+                "parent_dut": parent_dut,
+                "inv_extracted": ext_child,
+            },
+        )
+        self.assertTrue(nested_has_ext)
+        self.assertEqual(
+            [m.name for m in nested_pkg.modules],
+            ["inv_extracted", "parent_dut", "grandparent_dut"],
+        )
+        with _RecordingWorker(_compare_main_path()) as worker:
+            outcome, nbytes = compare._compare_subcircuits(
+                worker, "gain/nested", nested_pkg, pdk_no_stress
+            )
+            self.assertEqual(outcome, "bytes")
+            self.assertGreater(nbytes, 0)
+
+        # Expected-refusal enforcement: a different refusal (e.g. parse error)
+        # or mismatched Rust error or unexpected Python success must all fail.
+        ext_only_pkg = circuit_pb2.Package(top="inv_extracted", modules=[ext_child])
+        expected_err = compare._expected_subcircuit_refusal(ext_only_pkg, pdk)
+        self.assertIsNotNone(expected_err)
+        assert expected_err is not None
         with self.assertRaisesRegex(
-            AssertionError,
-            r"gain/nested: schematic DUT module 'grandparent_dut' reaches "
-            r"extracted child module 'inv_extracted' \(via 'parent_dut'\);.*4d-2",
+            AssertionError, "Rust subcircuits refusal mismatch"
         ):
-            compare._schematic_closure(
-                "gain/nested",
-                grandparent_dut,
-                {
-                    "grandparent_dut": grandparent_dut,
-                    "parent_dut": parent_dut,
-                    "inv_extracted": ext_child,
-                },
+            compare._compare_subcircuits(
+                _StubWorker(
+                    compare_pb2.Response(
+                        subcircuits=compare_pb2.SubcircuitsResponse(
+                            error="some other refusal"
+                        )
+                    )
+                ),
+                "inv_extracted",
+                ext_only_pkg,
+                pdk,
+                expected_refusal=expected_err,
+            )
+        with self.assertRaisesRegex(
+            AssertionError, "expected subcircuits refusal.*but Python succeeded"
+        ):
+            compare._compare_subcircuits(
+                _StubWorker(
+                    compare_pb2.Response(
+                        subcircuits=compare_pb2.SubcircuitsResponse(text="x")
+                    )
+                ),
+                "inv",
+                circuit_pb2.Package(top="inv", modules=[schem_dut]),
+                pdk,
+                expected_refusal=expected_err,
+            )
+        bad_syntax_ext = circuit_pb2.Module()
+        bad_syntax_ext.CopyFrom(ext_child)
+        bad_syntax_ext.external_spice.spice = (
+            ".subckt inv_extracted a y vss\n"
+            "X0 y a vss vss nfet w=0.42 l=0.15 $ bad\n"
+            ".ends\n"
+        )
+        bad_syntax_pkg = circuit_pb2.Package(
+            top="inv_extracted", modules=[bad_syntax_ext]
+        )
+        self.assertIsNone(compare._expected_subcircuit_refusal(bad_syntax_pkg, pdk))
+        with self.assertRaisesRegex(
+            AssertionError, "Python subcircuits refusal mismatch"
+        ):
+            compare._compare_subcircuits(
+                _StubWorker(
+                    compare_pb2.Response(
+                        subcircuits=compare_pb2.SubcircuitsResponse(error=expected_err)
+                    )
+                ),
+                "inv_extracted",
+                bad_syntax_pkg,
+                pdk,
+                expected_refusal=expected_err,
             )
 
         # Injected 1-byte difference in Rust subcircuits output must fail.
@@ -2117,6 +2357,499 @@ class CompareTest(unittest.TestCase):
             AssertionError, "unexpected Rust subcircuits error"
         ):
             compare._compare_subcircuits(err_stub, "inv", pkg, pdk)
+
+    def test_module_lines_compares_nominal_gradient_stress_and_catches_diffs(
+        self,
+    ) -> None:
+        pdk = _minimal_pdk()
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        grad = compile_pb2.Gradient(
+            polarity="nmos",
+            dx=1.0,
+            dy=0.0,
+            threshold=Quantity(value=10.0, unit="V/m"),
+        )
+        ext_place = compile_pb2.Place(
+            device="M1",
+            polarity="nmos",
+            x=Quantity(value=1000.0, unit="nm"),
+            y=Quantity(value=0.0, unit="nm"),
+            instance="X0",
+        )
+        ext_fixture = _minimal_testbench_fixture(
+            with_places=True,
+            places=(ext_place,),
+            external_spice=spice,
+            stress_scale=0.5,
+        )
+        # Also a schematic fixture with a real MOSFET + gradient places.
+        schem_dut = circuit_pb2.Module(
+            name="inv",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y", "vss"],
+                devices=[
+                    circuit_pb2.Device(
+                        name="MN",
+                        mosfet=circuit_pb2.Mosfet(
+                            d="y",
+                            g="a",
+                            s="vss",
+                            b="vss",
+                            cell="nfet",
+                            finger_width_nm=420,
+                            length_nm=150,
+                            fingers=1,
+                            multiplier=1,
+                        ),
+                    )
+                ],
+            ),
+        )
+        schem_fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd"],
+                            instances=[
+                                circuit_pb2.Instance(
+                                    name="DUT",
+                                    module="inv",
+                                    connections=[
+                                        circuit_pb2.Connection(port=p, net="gnd")
+                                        for p in ("a", "y", "vss")
+                                    ],
+                                )
+                            ],
+                        ),
+                    ),
+                    schem_dut,
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="inv",
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="MN",
+                                polarity="nmos",
+                                x=Quantity(value=-2000.0, unit="nm"),
+                                y=Quantity(value=0.0, unit="nm"),
+                            )
+                        ]
+                    ),
+                )
+            ],
+        )
+
+        # 1. Real worker compares nominal + gradient `module_lines` on both
+        #    extracted (with stress_scale=0.5) and schematic fixtures.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"ext": ext_fixture, "schem": schem_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_ext",
+                        fixture="ext",
+                        condition=_minimal_condition(gradient=grad),
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="c_schem",
+                        fixture="schem",
+                        condition=_minimal_condition(gradient=grad),
+                    ),
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci, stages=1, type_name="offset"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("offset",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.module_lines.nominal_modules, 4)
+                self.assertEqual(stats.module_lines.gradient_modules, 4)
+                self.assertGreater(stats.module_lines.unique_calls, 0)
+                self.assertGreater(stats.module_lines.total_bytes, 0)
+                ml_reqs = [
+                    r.module_lines
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "module_lines"
+                ]
+                self.assertTrue(
+                    any(
+                        r.module.name == "dut"
+                        and r.HasField("gradient")
+                        and r.HasField("stress_scale")
+                        for r in ml_reqs
+                    )
+                )
+                self.assertTrue(
+                    any(
+                        r.module.name == "inv" and r.HasField("gradient")
+                        for r in ml_reqs
+                    )
+                )
+
+        # 2. Direct `_compare_module_lines` catches injected line, Stressed
+        #    (count, signed-zero, and NaN scale bits), Mosfets, and error diffs.
+        ext_mod = ext_fixture.testbench.modules[1]
+        ports = {"dut": ["a", "y"]}
+        subckts = {"dut": "dut"}
+        py_stressed: list[compare.spice_writer.Stressed] = []
+        py_counted: dict[str, compare.spice_writer.Mosfets] = {}
+        py_lines = compare.spice_writer.module_lines(
+            ext_mod,
+            pdk,
+            ports,
+            subckts,
+            False,
+            stress_scale=0.0,
+            stressed=py_stressed,
+            counted=py_counted,
+        )
+        base_resp = compare_pb2.ModuleLinesResponse(
+            lines=py_lines,
+            stressed=[
+                compare_pb2.StressedRecord(
+                    module="dut", instances=1, scaled=1, scales=[0.0]
+                )
+            ],
+            has_counted=True,
+            mosfet_instances=1,
+            mosfet_fingers=1,
+        )
+
+        # 2a. 1-byte line diff fails.
+        bad_line = compare_pb2.ModuleLinesResponse()
+        bad_line.CopyFrom(base_resp)
+        bad_line.lines[1] = bad_line.lines[1] + " "
+        with self.assertRaisesRegex(AssertionError, "module_lines SPICE bytes differ"):
+            compare._compare_module_lines(
+                _StubWorker(compare_pb2.Response(module_lines=bad_line)),
+                "dut",
+                ext_mod,
+                pdk,
+                ports,
+                subckts,
+                False,
+                stress_scale=0.0,
+            )
+
+        # 2b. Stressed count diff fails.
+        bad_count = compare_pb2.ModuleLinesResponse()
+        bad_count.CopyFrom(base_resp)
+        bad_count.stressed[0].scaled = 0
+        with self.assertRaisesRegex(AssertionError, "Stressed record mismatch"):
+            compare._compare_module_lines(
+                _StubWorker(compare_pb2.Response(module_lines=bad_count)),
+                "dut",
+                ext_mod,
+                pdk,
+                ports,
+                subckts,
+                False,
+                stress_scale=0.0,
+            )
+
+        # 2c. Signed-zero (-0.0 vs 0.0) and non-finite (NaN vs 0.0) scale bits fail.
+        for bad_scale in (-0.0, float("nan"), float("inf")):
+            bad_bits = compare_pb2.ModuleLinesResponse()
+            bad_bits.CopyFrom(base_resp)
+            bad_bits.stressed[0].scales[:] = [bad_scale]
+            with self.subTest(bad_scale=bad_scale):
+                with self.assertRaisesRegex(
+                    AssertionError, "Stressed scale bits mismatch"
+                ):
+                    compare._compare_module_lines(
+                        _StubWorker(compare_pb2.Response(module_lines=bad_bits)),
+                        "dut",
+                        ext_mod,
+                        pdk,
+                        ports,
+                        subckts,
+                        False,
+                        stress_scale=0.0,
+                    )
+
+        # 2d. Mosfets count diff and missing count fail.
+        bad_mos = compare_pb2.ModuleLinesResponse()
+        bad_mos.CopyFrom(base_resp)
+        bad_mos.mosfet_fingers = 0
+        with self.assertRaisesRegex(AssertionError, "Mosfets count mismatch"):
+            compare._compare_module_lines(
+                _StubWorker(compare_pb2.Response(module_lines=bad_mos)),
+                "dut",
+                ext_mod,
+                pdk,
+                ports,
+                subckts,
+                False,
+                stress_scale=0.0,
+            )
+        no_mos = compare_pb2.ModuleLinesResponse()
+        no_mos.CopyFrom(base_resp)
+        no_mos.has_counted = False
+        with self.assertRaisesRegex(AssertionError, "missing Rust Mosfets count"):
+            compare._compare_module_lines(
+                _StubWorker(compare_pb2.Response(module_lines=no_mos)),
+                "dut",
+                ext_mod,
+                pdk,
+                ports,
+                subckts,
+                False,
+                stress_scale=0.0,
+            )
+
+        # 2e. Unexpected Rust error fails.
+        with self.assertRaisesRegex(
+            AssertionError, "unexpected Rust module_lines error"
+        ):
+            compare._compare_module_lines(
+                _StubWorker(
+                    compare_pb2.Response(
+                        module_lines=compare_pb2.ModuleLinesResponse(
+                            error="injected error"
+                        )
+                    )
+                ),
+                "dut",
+                ext_mod,
+                pdk,
+                ports,
+                subckts,
+                False,
+                stress_scale=0.0,
+            )
+
+        # 3. Reviewer experiment (4d-2 Finding 1): removing the extracted DUT
+        #    from `placed_pkg.modules` after placement (on BOTH a real gradient
+        #    call and a synthetic probe gradient fixture), or stripping its
+        #    finger places, MUST FAIL against the independently derived
+        #    gradient inventory.
+        real_placed = compare.netlister._placed
+
+        class _PostMapDroppingPackage:
+            """Reproduces the reviewer's mutation: returns all modules while
+            `grad_ports` and `grad_subckts` are built, then drops the extracted
+            DUT module from `.modules` for the comparison loop."""
+
+            def __init__(self, inner: circuit_pb2.Package) -> None:
+                self._inner = inner
+                self.top = inner.top
+                self._reads = 0
+
+            @property
+            def modules(self) -> list[circuit_pb2.Module]:
+                self._reads += 1
+                if self._reads <= 2:
+                    return list(self._inner.modules)
+                return [m for m in self._inner.modules if m.name != "dut"]
+
+        def _placed_dropping_dut(
+            package: circuit_pb2.Package,
+            places: Mapping[str, Sequence[compare.gradient_lib.Place]],
+        ) -> tuple[object, dict[str, list[compare.gradient_lib.Place]]]:
+            placed_pkg, mod_fingers = real_placed(package, places)
+            return _PostMapDroppingPackage(placed_pkg), mod_fingers
+
+        def _placed_dropping_fingers(
+            package: circuit_pb2.Package,
+            places: Mapping[str, Sequence[compare.gradient_lib.Place]],
+        ) -> tuple[circuit_pb2.Package, dict[str, list[compare.gradient_lib.Place]]]:
+            placed_pkg, mod_fingers = real_placed(package, places)
+            mod_fingers.pop("dut", None)
+            return placed_pkg, mod_fingers
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_grad = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"ext": ext_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_ext",
+                        fixture="ext",
+                        condition=_minimal_condition(gradient=grad),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci_grad, stages=1, type_name="offset"
+            )
+            with mock.patch.object(
+                compare.netlister, "_placed", side_effect=_placed_dropping_dut
+            ):
+                with _RecordingWorker(_compare_main_path()) as worker:
+                    with self.assertRaisesRegex(
+                        AssertionError,
+                        r"module_lines gradient coverage mismatch.*offset/ext.*missing module.*'dut'",
+                    ):
+                        compare.compare_pool(
+                            worker,
+                            cell_devices,
+                            manifest_path=manifest,
+                            stages=1,
+                            expected_types=("offset",),
+                            empty_pool=False,
+                            inputs_by_type=inputs,
+                            plans_by_stage=plans,
+                            final_plans_by_type=finals,
+                        )
+            with mock.patch.object(
+                compare.netlister, "_placed", side_effect=_placed_dropping_fingers
+            ):
+                with _RecordingWorker(_compare_main_path()) as worker:
+                    with self.assertRaisesRegex(
+                        AssertionError,
+                        r"module_lines gradient finger-placement coverage mismatch.*offset/ext.*'dut'.*expected 1.*compared None",
+                    ):
+                        compare.compare_pool(
+                            worker,
+                            cell_devices,
+                            manifest_path=manifest,
+                            stages=1,
+                            expected_types=("offset",),
+                            empty_pool=False,
+                            inputs_by_type=inputs,
+                            plans_by_stage=plans,
+                            final_plans_by_type=finals,
+                        )
+
+        # Synthetic probe gradient coverage: fixture has `places` but no real
+        # gradient call, so probes run and removing `dut` must fail too.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_probe = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"ext": ext_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_nom",
+                        fixture="ext",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci_probe, stages=1, type_name="offset"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("offset",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.module_lines.gradient_modules, 0)
+                self.assertEqual(stats.module_lines.probe_modules, 4)
+            with mock.patch.object(
+                compare.netlister, "_placed", side_effect=_placed_dropping_dut
+            ):
+                with _RecordingWorker(_compare_main_path()) as worker:
+                    with self.assertRaisesRegex(
+                        AssertionError,
+                        r"module_lines probe coverage mismatch.*offset/ext.*missing module.*'dut'",
+                    ):
+                        compare.compare_pool(
+                            worker,
+                            cell_devices,
+                            manifest_path=manifest,
+                            stages=1,
+                            expected_types=("offset",),
+                            empty_pool=False,
+                            inputs_by_type=inputs,
+                            plans_by_stage=plans,
+                            final_plans_by_type=finals,
+                        )
+
+        # 4. Direct `_verify_module_lines_coverage` checks for nominal,
+        #    gradient, and probe inventories.
+        grad_req = compare._GradientRequirement(
+            modules=frozenset({"tb", "dut"}), finger_counts={"dut": 1}
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "module_lines nominal coverage mismatch.*offset/ext.*dut"
+        ):
+            compare._verify_module_lines_coverage(
+                {("offset", "ext"): {"tb", "dut"}},
+                {("offset", "ext"): {"tb"}},
+                {},
+                {},
+            )
+        with self.assertRaisesRegex(
+            AssertionError, "module_lines gradient coverage mismatch.*offset/ext.*dut"
+        ):
+            compare._verify_module_lines_coverage(
+                {},
+                {},
+                {("offset", "ext", b"g"): grad_req},
+                {("offset", "ext", b"g"): {"tb": None}},
+            )
+        with self.assertRaisesRegex(
+            AssertionError, "module_lines nominal coverage mismatch.*zero modules"
+        ):
+            compare._verify_module_lines_coverage(
+                {("offset", "empty"): set()},
+                {("offset", "empty"): set()},
+                {},
+                {},
+            )
+        with self.assertRaisesRegex(
+            AssertionError,
+            "module_lines gradient coverage mismatch.*required module inventory is empty",
+        ):
+            compare._verify_module_lines_coverage(
+                {},
+                {},
+                {
+                    ("offset", "ext", b"g"): compare._GradientRequirement(
+                        modules=frozenset(), finger_counts={"dut": 1}
+                    )
+                },
+                {("offset", "ext", b"g"): {}},
+            )
+        with self.assertRaisesRegex(
+            AssertionError,
+            "module_lines probe coverage mismatch.*offset/ext.*never compared",
+        ):
+            compare._verify_module_lines_coverage(
+                {},
+                {},
+                {},
+                {},
+                {("offset", "ext", 0): grad_req},
+                {},
+            )
 
 
 if __name__ == "__main__":

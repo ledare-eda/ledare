@@ -1,28 +1,30 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Writes a circuit's schematic modules (`circuit.proto`) as SPICE: `Names`,
-//! exact half-to-even diffusion geometry, `SourceValue` formatting, exhaustive
+//! Writes a circuit's modules (`circuit.proto`) as SPICE: `Names`, exact
+//! half-to-even diffusion geometry, `SourceValue` formatting, exhaustive
 //! device-kind writing (`spice_name`, `device_line`, `mosfet_line`,
-//! `finger_lines`, `device_units`), and package-wide manufacturable
-//! [`subcircuits`] (port of `ledare/sim/spice_writer.py`, Step 4d-1).
-//!
-//! Extracted SPICE modules (`SpiceCache`, `check_subckt`, `check_nets`,
-//! `shift_external_spice`, and full `module_lines`) layer on top in Step 4d-2.
+//! `finger_lines`, `device_units`), bounded per-batch [`SpiceCache`] for
+//! extracted SPICE (`parsed`, `check_subckt`, `check_nets`,
+//! `shift_external_spice`), full [`module_lines`], and package-wide
+//! manufacturable [`subcircuits`] (port of `ledare/sim/spice_writer.py`,
+//! Steps 4d-1 and 4d-2).
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use circuit::devices::{self, Kind};
 use circuit_rust_proto::ledare::{
     self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, device,
-    module, source_value,
+    module, port, source_value,
 };
-use external_spice::Spice;
+use external_spice::{Spice, Vocabulary};
 use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeometry, simulation};
 use python_format::{float_repr, repr};
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
+use crate::stress::{self, Mosfets, Stressed};
 
 /// What a netlist of a Monte Carlo sample writes of its devices' random values,
 /// which the netlister deals (`spice_writer.py`'s `Sample`).
@@ -358,7 +360,7 @@ pub fn mosfet_line(
 /// MOSFET `device` written a finger at a time, shifted by `gradient`
 /// (`_finger_lines`).
 #[allow(clippy::too_many_arguments)]
-pub fn finger_lines(
+pub fn finger_lines<'s>(
     device: &Device,
     net: &HashMap<String, String>,
     pdk: &Pdk,
@@ -366,7 +368,7 @@ pub fn finger_lines(
     gradient: &Gradient,
     net_names: &mut Names,
     instance_names: &mut Names,
-    mut mismatch: Option<&mut dyn Sample>,
+    mut mismatch: Option<&mut (dyn Sample + 's)>,
     identity: &str,
 ) -> Result<Vec<String>, String> {
     let Some(device::Kind::Mosfet(m)) = &device.kind else {
@@ -720,22 +722,285 @@ pub fn check_nets<'a>(
     Ok(())
 }
 
-fn schematic_subckt_lines(
+/// Default capacity of [`SpiceCache`], matching `spice_writer.py`'s
+/// `_PARSED_SIZE = 16`.
+pub const DEFAULT_CACHE_CAPACITY: usize = 16;
+
+fn fnv1a_pair(module: &str, spice: &str) -> u64 {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in module
+        .as_bytes()
+        .iter()
+        .chain(std::iter::once(&0u8))
+        .chain(spice.as_bytes().iter())
+    {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+struct CacheEntry {
+    text_hash: u64,
+    module: String,
+    spice: String,
+    vocab: Vocabulary,
+    parsed: Arc<Spice>,
+}
+
+/// Bounded per-batch LRU cache of parsed [`external_spice::Spice`] modules,
+/// keyed on `(module, spice, vocabulary(pdk))`. Replaces Python's module-global
+/// `_PARSED` without global mutable state.
+pub struct SpiceCache {
+    capacity: usize,
+    entries: VecDeque<CacheEntry>,
+    hits: usize,
+    misses: usize,
+}
+
+impl Default for SpiceCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SpiceCache {
+    pub fn new() -> Self {
+        Self::with_capacity(DEFAULT_CACHE_CAPACITY)
+    }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            capacity,
+            entries: VecDeque::with_capacity(capacity),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn hits(&self) -> usize {
+        self.hits
+    }
+
+    pub fn misses(&self) -> usize {
+        self.misses
+    }
+
+    /// Parses `spice` for `module` under `pdk`'s vocabulary, returning a
+    /// cached [`Arc<Spice>`] on hit. Parse errors are never cached.
+    pub fn get_or_parse(
+        &mut self,
+        module: &str,
+        spice: &str,
+        pdk: Option<&Pdk>,
+    ) -> Result<Arc<Spice>, String> {
+        let vocab = external_spice::vocabulary(pdk)?;
+        let text_hash = fnv1a_pair(module, spice);
+        if let Some(pos) = self.entries.iter().position(|e| {
+            e.text_hash == text_hash && e.module == module && e.spice == spice && e.vocab == vocab
+        }) {
+            self.hits += 1;
+            let entry = self.entries.remove(pos).expect("position in bounds");
+            let found = Arc::clone(&entry.parsed);
+            self.entries.push_back(entry);
+            return Ok(found);
+        }
+        self.misses += 1;
+        let result = Arc::new(
+            external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?,
+        );
+        if self.capacity > 0 {
+            self.entries.push_back(CacheEntry {
+                text_hash,
+                module: module.to_string(),
+                spice: spice.to_string(),
+                vocab,
+                parsed: Arc::clone(&result),
+            });
+            while self.entries.len() > self.capacity {
+                self.entries.pop_front();
+            }
+        }
+        Ok(result)
+    }
+}
+
+/// Parses `spice` for `module` with `pdk`'s vocabulary, consulting `cache` if
+/// provided (`spice_writer.py`'s `parsed`).
+pub fn parsed(
+    module: &str,
+    spice: &str,
+    pdk: Option<&Pdk>,
+    cache: Option<&mut SpiceCache>,
+) -> Result<Arc<Spice>, String> {
+    if let Some(cache) = cache {
+        return cache.get_or_parse(module, spice, pdk);
+    }
+    let vocab = external_spice::vocabulary(pdk)?;
+    let parsed = external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?;
+    Ok(Arc::new(parsed))
+}
+
+/// Shifts each finger card of an extracted [`Spice`] module by `gradient`
+/// (`spice_writer.py`'s `_shift`).
+pub fn shift_external_spice(
+    module: &str,
+    spice: &Spice,
+    cards: &mut [Vec<String>],
+    after: &mut HashMap<usize, Vec<String>>,
+    fingers: &[Place],
+    gradient: &Gradient,
+) -> Result<(), String> {
+    let mut by_instance: HashMap<&str, &Place> =
+        fingers.iter().map(|p| (p.instance.as_str(), p)).collect();
+    let used = || {
+        std::iter::once(spice.subckt.as_str())
+            .chain(spice.pins.iter().map(String::as_str))
+            .chain(
+                spice
+                    .cards()
+                    .flat_map(|c| c.words.iter().map(String::as_str)),
+            )
+    };
+    let mut net_names = Names::new(used());
+    let mut instance_names = Names::new(used());
+    for (index, card) in spice.cards().enumerate() {
+        let Some(name) = card.name() else {
+            continue;
+        };
+        let Some(place) = by_instance.remove(name) else {
+            continue;
+        };
+        let nodes = card.nodes();
+        if !name.starts_with('X') || nodes.len() != 4 {
+            return Err(format!(
+                "{module}: line {}: {name} is no MOSFET's instance",
+                card.line,
+            ));
+        }
+        let shifted = shifted_with_names(
+            gradient,
+            place,
+            name,
+            [nodes[0], nodes[1], nodes[2], nodes[3]],
+            &mut net_names,
+            &mut instance_names,
+        );
+        let mut new_words = Vec::with_capacity(cards[index].len() + 1);
+        new_words.push(name.to_string());
+        new_words.extend(shifted.nodes);
+        if cards[index].len() > 5 {
+            new_words.extend_from_slice(&cards[index][5..]);
+        }
+        if shifted.scale != 1.0 {
+            new_words.push(format!("m={}", float_repr(shifted.scale)));
+        }
+        cards[index] = new_words;
+        after.insert(index, shifted.lines);
+    }
+    if !by_instance.is_empty() {
+        let mut missing: Vec<&str> = by_instance.keys().copied().collect();
+        missing.sort_unstable();
+        return Err(format!(
+            "{module} has no device {}, which have places",
+            missing.join(", "),
+        ));
+    }
+    Ok(())
+}
+
+/// Optional per-module context for [`module_lines`].
+#[derive(Default)]
+pub struct ModuleLinesContext<'a> {
+    pub fingers: Option<&'a [Place]>,
+    pub gradient: Option<&'a Gradient>,
+    pub mismatch: Option<&'a mut dyn Sample>,
+    pub path: &'a str,
+    pub stress_scale: Option<f64>,
+    pub stressed: Option<&'a mut Vec<Stressed>>,
+    pub counted: Option<&'a mut HashMap<String, Mosfets>>,
+    pub cache: Option<&'a mut SpiceCache>,
+}
+
+/// The SPICE lines of `module` (`spice_writer.py`'s `module_lines`).
+pub fn module_lines(
     module: &Module,
-    pdk: &Pdk,
+    pdk: Option<&Pdk>,
     ports: &HashMap<String, Vec<String>>,
     subckts: &HashMap<String, String>,
+    top: bool,
+    ctx: &mut ModuleLinesContext<'_>,
 ) -> Result<Vec<String>, String> {
+    let prefix = if ctx.path.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", ctx.path)
+    };
+    if let Some(module::Body::ExternalSpice(ext)) = &module.body {
+        if top {
+            return Err("the top module cannot be external SPICE".to_string());
+        }
+        let spice = parsed(&module.name, &ext.spice, pdk, ctx.cache.as_deref_mut())?;
+        check_subckt(&module.name, &spice.subckt)?;
+        if spice.subckt != ext.subckt {
+            return Err(format!(
+                "{}'s text defines {}, not its subcircuit, {}",
+                module.name, spice.subckt, ext.subckt,
+            ));
+        }
+        let mut cards: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
+        let mut after: HashMap<usize, Vec<String>> = HashMap::new();
+        stress::apply_stress(
+            &module.name,
+            &spice,
+            &mut cards,
+            pdk,
+            ctx.stress_scale,
+            ctx.stressed.as_deref_mut(),
+        )?;
+        if let Some(counted) = ctx.counted.as_deref_mut() {
+            counted.insert(module.name.clone(), stress::count_mosfets(&spice, pdk)?);
+        }
+        if let (Some(fingers), Some(gradient)) = (ctx.fingers, ctx.gradient) {
+            shift_external_spice(
+                &module.name,
+                &spice,
+                &mut cards,
+                &mut after,
+                fingers,
+                gradient,
+            )?;
+        }
+        if let Some(mismatch) = ctx.mismatch.as_deref_mut() {
+            mismatch.deal(&module.name, &spice, &mut cards, &prefix)?;
+        }
+        let raw = spice.lines(Some(&cards));
+        let (header, rest) = raw.split_first().expect("spice.lines has header");
+        let (ends, body) = rest.split_last().expect("spice.lines has .ends");
+        let mut out = Vec::with_capacity(raw.len() + after.values().map(Vec::len).sum::<usize>());
+        out.push(header.clone());
+        for (index, card_line) in body.iter().enumerate() {
+            out.push(card_line.clone());
+            if let Some(extra) = after.get(&index) {
+                out.extend(extra.iter().cloned());
+            }
+        }
+        out.push(ends.clone());
+        return Ok(out);
+    }
+
     let empty_netlist = Netlist::default();
     let netlist = match &module.body {
         Some(module::Body::Netlist(n)) => n,
-        Some(module::Body::ExternalSpice(_)) => {
-            return Err(format!(
-                "{}: external SPICE subcircuits require module_lines (Step 4d-2)",
-                module.name
-            ));
-        }
-        None => &empty_netlist,
+        _ => &empty_netlist,
     };
     check_case_insensitive(&module.name, netlist.nets.iter().map(String::as_str))?;
     check_case_insensitive(
@@ -746,14 +1011,20 @@ fn schematic_subckt_lines(
             .map(|i| i.name.as_str())
             .chain(netlist.devices.iter().map(|d| d.name.as_str())),
     )?;
-    let net: HashMap<String, String> = netlist
+    let mut net: HashMap<String, String> = netlist
         .nets
         .iter()
         .map(|n| (n.clone(), n.clone()))
         .collect();
+    let grounds: Vec<&str> = module
+        .ports
+        .iter()
+        .filter(|p| p.role.as_known() == Some(port::Role::GROUND))
+        .map(|p| p.name.as_str())
+        .collect();
     for name in &netlist.nets {
         let lower = name.to_lowercase();
-        if lower == "gnd" || lower == "0" {
+        if (lower == "gnd" || lower == "0") && !(top && grounds.contains(&name.as_str())) {
             return Err(format!(
                 "{}: SPICE treats a net named {} as global ground; rename it (e.g. vss)",
                 module.name,
@@ -761,14 +1032,29 @@ fn schematic_subckt_lines(
             ));
         }
     }
-    check_subckt(&module.name, &module.name)?;
-    let port_list = module
-        .ports
-        .iter()
-        .map(|p| p.name.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let mut lines = vec![format!(".subckt {} {port_list}", module.name)];
+    let mut lines = Vec::new();
+    if top {
+        if module.kind.as_known() != Some(module::Kind::TESTBENCH) {
+            return Err(format!("top module {} is not a testbench", module.name));
+        }
+        if grounds.len() != 1 {
+            return Err(format!(
+                "testbench {} must have one GROUND port",
+                module.name
+            ));
+        }
+        net.insert(grounds[0].to_string(), "0".to_string());
+        lines.push(format!("* testbench {}", module.name));
+    } else {
+        check_subckt(&module.name, &module.name)?;
+        let port_list = module
+            .ports
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        lines.push(format!(".subckt {} {port_list}", module.name));
+    }
     for instance in &netlist.instances {
         let connections: HashMap<&str, &str> = instance
             .connections
@@ -801,21 +1087,93 @@ fn schematic_subckt_lines(
             conn_nets.join(" ")
         ));
     }
+    let mut by_device: HashMap<&str, Vec<&Place>> = HashMap::new();
+    for place in ctx.fingers.unwrap_or(&[]) {
+        by_device
+            .entry(place.device.as_str())
+            .or_default()
+            .push(place);
+    }
+    let mut net_names = Names::new(net.values().map(String::as_str));
+    let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
+    for i in &netlist.instances {
+        used_instances.push(format!("X{}", i.name));
+    }
+    for d in &netlist.devices {
+        used_instances.push(spice_name(d, pdk)?);
+    }
+    let mut instance_names = Names::new(used_instances.iter().map(String::as_str));
+    let mut mosfets = 0usize;
     for device in &netlist.devices {
-        lines.push(device_line(device, &net, Some(pdk))?);
+        let identity = format!("{prefix}{}", device.name);
+        let is_mosfet = matches!(device.kind, Some(device::Kind::Mosfet(_)));
+        if let (Some(_), Some(gradient)) = (ctx.fingers, ctx.gradient)
+            && is_mosfet
+        {
+            let pdk = pdk.ok_or_else(|| format!("device {} needs a PDK", device.name))?;
+            let places = by_device.remove(device.name.as_str()).unwrap_or_default();
+            mosfets += places.len();
+            lines.extend(finger_lines(
+                device,
+                &net,
+                pdk,
+                &places,
+                gradient,
+                &mut net_names,
+                &mut instance_names,
+                ctx.mismatch.as_deref_mut(),
+                &identity,
+            )?);
+            continue;
+        }
+        if is_mosfet {
+            mosfets += 1;
+        }
+        let mut line = device_line(device, &net, pdk)?;
+        if let (Some(mismatch), Some((cell, count))) =
+            (ctx.mismatch.as_deref_mut(), device_units(device)?)
+        {
+            let indices: Vec<usize> = (0..count).collect();
+            line.push_str(&mismatch.params(&cell, &identity, &indices));
+        }
+        lines.push(line);
+    }
+    if !by_device.is_empty() {
+        let mut missing: Vec<&str> = by_device.keys().copied().collect();
+        missing.sort_unstable();
+        return Err(format!(
+            "{} has no MOSFET {}, which have places",
+            module.name,
+            missing.join(", "),
+        ));
     }
     check_nets(
         &module.name,
-        netlist.nets.iter().map(String::as_str),
+        netlist.nets.iter().map(|n| net[n].as_str()),
         &lines,
     )?;
-    lines.push(format!(".ends {}", module.name));
+    if let Some(counted) = ctx.counted.as_deref_mut() {
+        counted.insert(
+            module.name.clone(),
+            Mosfets {
+                instances: mosfets,
+                fingers: 0,
+            },
+        );
+    }
+    if !top {
+        lines.push(format!(".ends {}", module.name));
+    }
     Ok(lines)
 }
 
-/// The SPICE text of every manufacturable schematic module of `package` as a
-/// subcircuit (`spice_writer.py`'s `subcircuits`).
-pub fn subcircuits(package: &Package, pdk: &Pdk) -> Result<String, String> {
+/// The SPICE text of every module of a package as a subcircuit
+/// (`spice_writer.py`'s `subcircuits`).
+pub fn subcircuits(
+    package: &Package,
+    pdk: &Pdk,
+    mut cache: Option<&mut SpiceCache>,
+) -> Result<String, String> {
     let ideal: Vec<&str> = package
         .modules
         .iter()
@@ -838,7 +1196,18 @@ pub fn subcircuits(package: &Package, pdk: &Pdk) -> Result<String, String> {
     let subckts = subckt_names(package)?;
     let mut lines = Vec::new();
     for module in &package.modules {
-        lines.extend(schematic_subckt_lines(module, pdk, &ports, &subckts)?);
+        let mut ctx = ModuleLinesContext {
+            cache: cache.as_deref_mut(),
+            ..Default::default()
+        };
+        lines.extend(module_lines(
+            module,
+            Some(pdk),
+            &ports,
+            &subckts,
+            false,
+            &mut ctx,
+        )?);
         lines.push(String::new());
     }
     Ok(lines.join("\n"))

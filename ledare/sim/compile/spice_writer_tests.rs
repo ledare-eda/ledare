@@ -1,20 +1,22 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Unit tests for `ledare/sim/compile/spice_writer.rs` (Step 4d-1: schematic
-//! path — `Names`, exact `u128` round-half-to-even diffusion geometry,
-//! `SourceValue` waveforms and float spelling, exhaustive device kinds,
-//! `mosfet_line`, `finger_lines`, `device_units`, `subckt_names`, and
-//! `subcircuits`).
+//! Unit tests for `ledare/sim/compile/spice_writer.rs` (Steps 4d-1 and 4d-2:
+//! schematic and extracted SPICE writing — `Names`, exact `u128`
+//! round-half-to-even diffusion geometry, `SourceValue` waveforms and float
+//! spelling, exhaustive device kinds, `mosfet_line`, `finger_lines`,
+//! `device_units`, `SpiceCache`, `parsed`, `check_subckt`, `check_nets`,
+//! `shift_external_spice`, `module_lines`, `subckt_names`, and `subcircuits`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     self as circuit_pb, Connection, CurrentSource, Device, ExternalSpice, IdealCapacitor,
     IdealInductor, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
     PdkDiode, PdkResistor, PiecewiseLinear, Port, Pulse, Sine, SourceValue, Vccs, Vcvs,
-    VoltageSource, device, module, piecewise_linear, source_value,
+    VoltageSource, device, module, piecewise_linear, port, source_value,
 };
 use external_spice::Spice;
 use pdk_rust_proto::ledare::{Pdk, Simulation, SourceDrain, simulation};
@@ -22,10 +24,12 @@ use runfiles::Runfiles;
 
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::spice_writer::{
-    Names, Sample, area, check_nets, device_line, device_units, finger_lines, length, micrometers,
-    mosfet_line, round_half_to_even_i128, round_half_to_even_u128, source_drain, source_value,
-    spice_name, subcircuits, subckt_names,
+    ModuleLinesContext, Names, Sample, SpiceCache, area, check_nets, device_line, device_units,
+    finger_lines, length, micrometers, module_lines, mosfet_line, parsed, round_half_to_even_i128,
+    round_half_to_even_u128, shift_external_spice, source_drain, source_value, spice_name,
+    subcircuits, subckt_names,
 };
+use crate::stress::{Mosfets, Stressed};
 
 fn load_pdk(env_var: &str) -> Pdk {
     let r = Runfiles::create().expect("runfiles");
@@ -324,7 +328,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
     let gf = load_pdk("GF180MCUD_PDK");
 
     assert_eq!(
-        subcircuits(&inverter_pkg(1, 1, 150), &sky).unwrap(),
+        subcircuits(&inverter_pkg(1, 1, 150), &sky, None).unwrap(),
         ".subckt inverter a y vdd vss\n\
          XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ad=0.1113 pd=1.37 as=0.1113 ps=1.37 mult=1\n\
          XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=1 ad=0.3339 pd=3.05 as=0.3339 ps=3.05 mult=1\n\
@@ -362,7 +366,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
         (&gf, 3, 1, 300, "ad=0.4032p pd=3.6u as=0.4032p ps=3.6u"),
     ] {
         assert!(
-            subcircuits(&inverter_pkg(f, m, l), pdk)
+            subcircuits(&inverter_pkg(f, m, l), pdk, None)
                 .unwrap()
                 .contains(needle)
         );
@@ -371,7 +375,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
     gf_model.simulation.get_or_insert_default().mosfet_form =
         EnumValue::Known(simulation::MosfetForm::MODEL);
     assert!(
-        subcircuits(&inverter_pkg(1, 1, 150), &gf_model)
+        subcircuits(&inverter_pkg(1, 1, 150), &gf_model, None)
             .unwrap()
             .contains("MMN y a vss vss")
     );
@@ -777,7 +781,8 @@ fn names_finger_lines_and_subcircuits_refusals() {
                 }],
                 ..Default::default()
             },
-            &sky
+            &sky,
+            None,
         )
         .unwrap_err(),
         "tb cannot be manufactured"
@@ -787,7 +792,7 @@ fn names_finger_lines_and_subcircuits_refusals() {
         n.nets.push("gnd".into());
     }
     assert!(
-        subcircuits(&gnd_pkg, &sky)
+        subcircuits(&gnd_pkg, &sky, None)
             .unwrap_err()
             .contains("global ground")
     );
@@ -796,7 +801,7 @@ fn names_finger_lines_and_subcircuits_refusals() {
         n.nets.push("VDD".into());
     }
     assert!(
-        subcircuits(&case_pkg, &sky)
+        subcircuits(&case_pkg, &sky, None)
             .unwrap_err()
             .contains("differ only in case")
     );
@@ -829,7 +834,7 @@ fn names_finger_lines_and_subcircuits_refusals() {
         ..Default::default()
     });
     assert!(
-        subcircuits(&hier, &sky)
+        subcircuits(&hier, &sky, None)
             .unwrap()
             .contains(".subckt buf a y vdd vss\nXU1 a y vdd vss inverter\n.ends buf\n")
     );
@@ -846,7 +851,17 @@ fn names_finger_lines_and_subcircuits_refusals() {
         }],
         ..Default::default()
     };
-    assert!(subcircuits(&ext_pkg, &sky).is_err());
+    let mut cache = SpiceCache::new();
+    assert_eq!(
+        subcircuits(&ext_pkg, &sky, Some(&mut cache)).unwrap(),
+        ".subckt ext a\n.ends\n"
+    );
+    assert_eq!(cache.misses(), 1);
+    assert_eq!(
+        subcircuits(&ext_pkg, &sky, Some(&mut cache)).unwrap(),
+        ".subckt ext a\n.ends\n"
+    );
+    assert_eq!(cache.hits(), 1);
 }
 
 #[test]
@@ -878,7 +893,7 @@ fn check_nets_and_check_subckt_refusals_exact_words() {
         if let Some(module::Body::Netlist(n)) = &mut pkg.modules[0].body {
             n.nets.push(bad_net.into());
         }
-        assert_eq!(subcircuits(&pkg, &sky).unwrap_err(), expected);
+        assert_eq!(subcircuits(&pkg, &sky, None).unwrap_err(), expected);
     }
     // Dotted instance prefix refusal on a subcircuit instance `Xdut`.
     let lines = vec![
@@ -913,7 +928,7 @@ fn check_nets_and_check_subckt_refusals_exact_words() {
     for name in ["temper", "TEMPER", "gnd", "GND", "0"] {
         let mut pkg = inverter_pkg(1, 1, 150);
         pkg.modules[0].name = name.into();
-        let err = subcircuits(&pkg, &sky).unwrap_err();
+        let err = subcircuits(&pkg, &sky, None).unwrap_err();
         assert!(
             err.starts_with(&format!("{name}: its subcircuit is named '{name}', "))
                 && err.ends_with("; rename it"),
@@ -924,9 +939,639 @@ fn check_nets_and_check_subckt_refusals_exact_words() {
         let mut pkg = inverter_pkg(1, 1, 150);
         pkg.modules[0].name = ok_name.into();
         assert!(
-            subcircuits(&pkg, &sky)
+            subcircuits(&pkg, &sky, None)
                 .unwrap()
                 .contains(&format!(".subckt {ok_name} "))
         );
     }
+}
+
+struct FixedSample;
+
+impl Sample for FixedSample {
+    fn params(&mut self, _cell: &str, _device: &str, _indices: &[usize]) -> String {
+        String::new()
+    }
+
+    fn deal(
+        &mut self,
+        module: &str,
+        spice: &Spice,
+        cards: &mut [Vec<String>],
+        prefix: &str,
+    ) -> Result<(), String> {
+        for (card, words) in spice.cards().zip(cards.iter_mut()) {
+            if card.name() == Some("X0") {
+                words.push(format!("mm_dealt={prefix}{module}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn mk_place(device: &str, polarity: Polarity, x: f64, y: f64) -> Place {
+    Place {
+        device: device.into(),
+        polarity,
+        x,
+        y,
+        instance: String::new(),
+    }
+}
+
+fn ext_module(name: &str, subckt: &str, spice: &str) -> Module {
+    Module {
+        name: name.into(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vdd", "vss"].into_iter().map(port).collect(),
+        body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+            subckt: subckt.into(),
+            spice: spice.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn spice_cache_hits_misses_lru_eviction_and_never_caches_errors() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let sky = load_pdk("SKY130A_PDK");
+    let text =
+        ".subckt inverter a y vdd vss\nX0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7\n.ends inverter\n";
+
+    let mut cache = SpiceCache::with_capacity(2);
+    assert!(cache.is_empty());
+
+    let first = parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap();
+    assert_eq!((cache.hits(), cache.misses(), cache.len()), (0, 1, 1));
+    let second = parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap();
+    assert!(Arc::ptr_eq(&first, &second));
+    assert_eq!((cache.hits(), cache.misses(), cache.len()), (1, 1, 1));
+
+    // Different module name misses.
+    let other = parsed("other", text, Some(&gf), Some(&mut cache)).unwrap();
+    assert!(!Arc::ptr_eq(&first, &other));
+    assert_eq!((cache.hits(), cache.misses(), cache.len()), (1, 2, 2));
+
+    // Touch `inverter` so `other` becomes LRU, then insert a third module:
+    // `other` is evicted while `inverter` remains cached.
+    let touched = parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap();
+    assert!(Arc::ptr_eq(&first, &touched));
+    let sky_text = ".subckt inv_sky a y vdd vss\nX0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n.ends\n";
+    let _third = parsed("inv_sky", sky_text, Some(&sky), Some(&mut cache)).unwrap();
+    assert_eq!(cache.len(), 2);
+    assert!(Arc::ptr_eq(
+        &first,
+        &parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap()
+    ));
+    let misses_before = cache.misses();
+    let _reloaded = parsed("other", text, Some(&gf), Some(&mut cache)).unwrap();
+    assert_eq!(cache.misses(), misses_before + 1);
+
+    // Different PDK vocabulary misses and refuses GF180 cell under SKY130A;
+    // parse errors are never cached.
+    let mut err_cache = SpiceCache::new();
+    for _ in 0..2 {
+        assert!(
+            parsed(
+                "inverter",
+                &format!("{text}$ a dollar\n"),
+                Some(&gf),
+                Some(&mut err_cache)
+            )
+            .is_err()
+        );
+        assert!(parsed("inverter", text, Some(&sky), Some(&mut err_cache)).is_err());
+    }
+    assert!(err_cache.is_empty());
+    assert_eq!(err_cache.hits(), 0);
+    assert_eq!(err_cache.misses(), 4);
+}
+
+#[test]
+fn module_lines_golden_sky130_and_top_refusals() {
+    let sky = load_pdk("SKY130A_PDK");
+    let inv = inverter_pkg(1, 1, 150).modules.remove(0);
+    let tb = Module {
+        name: "inverter_tb".into(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![Port {
+            name: "gnd".into(),
+            role: EnumValue::Known(port::Role::GROUND),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["in", "out", "vdd", "gnd"]
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            instances: vec![Instance {
+                name: "dut".into(),
+                module: "inverter".into(),
+                connections: [("a", "in"), ("y", "out"), ("vdd", "vdd"), ("vss", "gnd")]
+                    .into_iter()
+                    .map(|(p, n)| Connection {
+                        port: p.into(),
+                        net: n.into(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            devices: vec![
+                Device {
+                    name: "VDD".into(),
+                    kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                        p: "vdd".into(),
+                        n: "gnd".into(),
+                        value: MessageField::some(SourceValue {
+                            dc: 1.8,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "VIN".into(),
+                    kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                        p: "in".into(),
+                        n: "gnd".into(),
+                        value: MessageField::some(SourceValue {
+                            dc: 0.0,
+                            ac_magnitude: 1.0,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "inverter_tb".into(),
+        modules: vec![inv.clone(), tb.clone()],
+        ..Default::default()
+    };
+    let ports: HashMap<String, Vec<String>> = pkg
+        .modules
+        .iter()
+        .map(|m| {
+            (
+                m.name.clone(),
+                m.ports.iter().map(|p| p.name.clone()).collect(),
+            )
+        })
+        .collect();
+    let subckts = subckt_names(&pkg).unwrap();
+
+    let mut counted = HashMap::new();
+    let mut ctx = ModuleLinesContext {
+        counted: Some(&mut counted),
+        ..Default::default()
+    };
+    let sub_lines = module_lines(&inv, Some(&sky), &ports, &subckts, false, &mut ctx).unwrap();
+    let top_lines = module_lines(&tb, Some(&sky), &ports, &subckts, true, &mut ctx).unwrap();
+    let full = format!("{}\n\n{}\n", sub_lines.join("\n"), top_lines.join("\n"));
+    assert_eq!(
+        full,
+        ".subckt inverter a y vdd vss\n\
+         XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ad=0.1113 pd=1.37 as=0.1113 ps=1.37 mult=1\n\
+         XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=1 ad=0.3339 pd=3.05 as=0.3339 ps=3.05 mult=1\n\
+         .ends inverter\n\n\
+         * testbench inverter_tb\n\
+         Xdut in out vdd 0 inverter\n\
+         VVDD vdd 0 DC 1.8\n\
+         VVIN in 0 DC 0.0 AC 1.0 0.0\n"
+    );
+    assert_eq!(
+        counted["inverter"],
+        Mosfets {
+            instances: 2,
+            fingers: 0
+        }
+    );
+    assert_eq!(
+        counted["inverter_tb"],
+        Mosfets {
+            instances: 0,
+            fingers: 0
+        }
+    );
+
+    // Top module refusals.
+    let mut empty_ctx = ModuleLinesContext::default();
+    assert_eq!(
+        module_lines(&inv, Some(&sky), &ports, &subckts, true, &mut empty_ctx).unwrap_err(),
+        "top module inverter is not a testbench"
+    );
+    let mut no_gnd = tb.clone();
+    no_gnd.ports.clear();
+    assert_eq!(
+        module_lines(&no_gnd, Some(&sky), &ports, &subckts, true, &mut empty_ctx).unwrap_err(),
+        "inverter_tb: SPICE treats a net named 'gnd' as global ground; rename it (e.g. vss)"
+    );
+    let no_gnd_clean = Module {
+        name: "tb_clean".into(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ..Default::default()
+    };
+    assert_eq!(
+        module_lines(
+            &no_gnd_clean,
+            Some(&sky),
+            &ports,
+            &subckts,
+            true,
+            &mut empty_ctx
+        )
+        .unwrap_err(),
+        "testbench tb_clean must have one GROUND port"
+    );
+    let ext = ext_module(
+        "inverter",
+        "inverter",
+        ".subckt inverter a y vdd vss\n.ends\n",
+    );
+    assert_eq!(
+        module_lines(&ext, Some(&sky), &ports, &subckts, true, &mut empty_ctx).unwrap_err(),
+        "the top module cannot be external SPICE"
+    );
+
+    // Schematic gradient with unknown MOSFET place is refused.
+    let grad = Gradient::new(Parameter::Threshold, Polarity::Nmos, 1.0, 0.0, 10.0).unwrap();
+    let bad_places = [
+        mk_place("MN", Polarity::Nmos, 0.0, 0.0),
+        mk_place("MP", Polarity::Pmos, 0.0, 0.0),
+        mk_place("M9", Polarity::Nmos, 0.0, 0.0),
+    ];
+    let mut gctx = ModuleLinesContext {
+        fingers: Some(&bad_places),
+        gradient: Some(&grad),
+        ..Default::default()
+    };
+    assert_eq!(
+        module_lines(&inv, Some(&sky), &ports, &subckts, false, &mut gctx).unwrap_err(),
+        "inverter has no MOSFET M9, which have places"
+    );
+}
+
+#[test]
+fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let sky = load_pdk("SKY130A_PDK");
+    let ports = HashMap::new();
+    let subckts = HashMap::new();
+
+    let finger = "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7";
+    let diode = "D1 vss y diode_nd2ps_03v3 pj=4u area=1p";
+    let run_gf = |body: &[&str], pins: &str, scale: Option<f64>| {
+        let mut lines = vec![format!(".subckt inverter {pins}")];
+        lines.extend(body.iter().map(|s| (*s).to_string()));
+        lines.push(".ends inverter".to_string());
+        let m = ext_module("inverter", "inverter", &(lines.join("\n") + "\n"));
+        let mut stressed = Vec::new();
+        let mut counted = HashMap::new();
+        let mut ctx = ModuleLinesContext {
+            stress_scale: scale,
+            stressed: Some(&mut stressed),
+            counted: Some(&mut counted),
+            ..Default::default()
+        };
+        module_lines(&m, Some(&gf), &ports, &subckts, false, &mut ctx)
+            .map(|out| (out, stressed, counted))
+    };
+
+    // Valid extracted GF180MCU with comments stripped, stress applied, diode preserved.
+    let (out, stressed, counted) = run_gf(
+        &[
+            "* ledare: device X0 at 0 0",
+            finger,
+            "*# alter @m.xdut.x0.m0[delvto] = 0",
+            diode,
+            "C0 y vss 1f ; **FLOATING",
+        ],
+        "a y vdd vss",
+        Some(0.5),
+    )
+    .unwrap();
+    let joined = out.join("\n");
+    assert!(joined.contains(&format!(
+        "{finger} ledare_stress=0.5\n{diode}\nC0 y vss 1f\n"
+    )));
+    assert!(!joined.contains("alter") && !joined.contains("ledare:") && !joined.contains(';'));
+    assert_eq!(
+        stressed,
+        vec![Stressed {
+            module: "inverter".into(),
+            instances: 1,
+            scaled: 1,
+            scales: vec![0.5],
+        }]
+    );
+    assert_eq!(
+        counted["inverter"],
+        Mosfets {
+            instances: 1,
+            fingers: 1
+        }
+    );
+
+    // Missing stress scale on GF180MCU is refused (and via `subcircuits` too).
+    let no_scale_err = run_gf(&[finger], "a y vdd vss", None).unwrap_err();
+    assert!(
+        no_scale_err.starts_with("inverter: line 2: X0 is an instance ")
+            && no_scale_err.contains("without a scale"),
+        "unexpected error: {no_scale_err}"
+    );
+    let gf_ext_pkg = Package {
+        modules: vec![ext_module(
+            "inverter",
+            "inverter",
+            &format!(".subckt inverter a y vdd vss\n{finger}\n.ends\n"),
+        )],
+        ..Default::default()
+    };
+    assert_eq!(
+        subcircuits(&gf_ext_pkg, &gf, None).unwrap_err(),
+        no_scale_err
+    );
+
+    // Mismatched subcircuit name and subcircuit defining a MOSFET class cell.
+    let wrong_name = ext_module(
+        "inverter",
+        "inverter",
+        &format!(".subckt other a y vdd vss\n{finger}\n.ends\n"),
+    );
+    assert_eq!(
+        module_lines(
+            &wrong_name,
+            Some(&gf),
+            &ports,
+            &subckts,
+            false,
+            &mut ModuleLinesContext {
+                stress_scale: Some(1.0),
+                ..Default::default()
+            }
+        )
+        .unwrap_err(),
+        "inverter's text defines other, not its subcircuit, inverter"
+    );
+    let cell_subckt = ext_module(
+        "inverter",
+        "nfet_03v3",
+        &format!(".subckt nfet_03v3 a y vdd vss\n{finger}\n.ends\n"),
+    );
+    assert!(
+        module_lines(
+            &cell_subckt,
+            Some(&gf),
+            &ports,
+            &subckts,
+            false,
+            &mut ModuleLinesContext {
+                stress_scale: Some(1.0),
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .contains("defines nfet_03v3")
+    );
+    // Stress scale on SKY130A (no `stress_subcircuits`) is refused.
+    let sky_ext = ext_module(
+        "inverter",
+        "inverter",
+        ".subckt inverter a y vdd vss\nX0 y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.15\n.ends\n",
+    );
+    assert!(
+        module_lines(
+            &sky_ext,
+            Some(&sky),
+            &ports,
+            &subckts,
+            false,
+            &mut ModuleLinesContext {
+                stress_scale: Some(1.0),
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .contains("take none")
+    );
+
+    // Every extracted-SPICE grammar refusal from `netlister_test.py` and
+    // `external_spice_ngspice_test.py`.
+    let too_many_digits = format!("C0 y vss {}f", "1".repeat(22));
+    let w_blanks = finger.replace(" w=", " w = ");
+    let dollar = format!("{finger} $ a comment");
+    let nul = format!("{finger}\0");
+    let double_stress = format!("{finger} ledare_stress=1 LEDARE_STRESS=0");
+    let own_stress = format!("{finger} ledare_stress=0.5");
+    let stress_on = format!("{finger} ledare_stress_on=0");
+    let stress_dvth0 = format!("{finger} ledare_stress_dvth0=0");
+    let stress_mulu0 = format!("{finger} ledare_stress_mulu0=1");
+    let nf_one = format!("{finger} nf=1");
+    let m_two = format!("{finger} m=2");
+    let par_two = format!("{finger} par=2");
+    let res_card = "X0 a y vss ppolyf_u_1k r_width=1u r_length=10u";
+    for (lines, needle) in [
+        (vec!["M0 y a vss vss nfet_03v3 w=1e-6"], "line 2"),
+        (
+            vec![
+                "X0 y a vss vss nfet_03v3 w=1e-6",
+                "+ l=2.8e-7 sa=3e-7 sb=4.4e-7",
+            ],
+            "line 3",
+        ),
+        (vec![".include 'more.spice'", finger], "line 2"),
+        (vec![".title *ng_script", finger], "line 2"),
+        (vec![w_blanks.as_str()], "line 2"),
+        (vec![dollar.as_str()], "line 2"),
+        (vec![nul.as_str()], "line 2"),
+        (vec![double_stress.as_str()], "line 2"),
+        (vec![own_stress.as_str()], "line 2"),
+        (vec![stress_on.as_str()], "netlister's own"),
+        (vec![stress_dvth0.as_str()], "netlister's own"),
+        (vec![stress_mulu0.as_str()], "netlister's own"),
+        (vec![nf_one.as_str()], "line 2"),
+        (vec![m_two.as_str()], "line 2"),
+        (vec![finger, "## alter @m.xdut.x0.m0[mulu0] = 1"], "line 3"),
+        (vec!["C0 y vss 1f m=1000"], "parameter"),
+        (vec!["R0 a y 1000 m=2"], "parameter"),
+        (vec!["R0 a y 1000 r=2000"], "parameter"),
+        (vec!["R0 a y 1000 scale=2"], "parameter"),
+        (vec!["X0 y a vss vss nfet w=1e-6"], "one of the PDK's cells"),
+        (vec![par_two.as_str()], "gives par"),
+        (vec!["X0 y vss ppolyf_u_1k r_w=1e-6"], "gives r_w"),
+        (vec!["D1 vss y diode area=1p"], "diodes' models"),
+        (vec!["D1 vss y diode_nd2ps_03v3 m=2"], "gives m"),
+        (vec![finger, "R0 x0.d y 1000"], "inside X0"),
+        (vec![finger, "R0 X0.d y 1000"], "inside X0"),
+        (vec![res_card, "R0 x0.11 y 1000"], "inside X0"),
+        (vec!["R0 a temper 1000"], "temperature"),
+        (vec!["R0 a TEMPER 1000"], "temperature"),
+        (vec!["C0 y vss 0e309"], "isn't a number"),
+        (vec!["C0 y vss 100e-310"], "isn't a number"),
+        (vec!["C0 y vss 1e-100f"], "isn't a number"),
+        (vec![too_many_digits.as_str()], "isn't a number"),
+        (vec!["C0 y vss 1.5E-3f"], "isn't a number"),
+        (vec!["C0 y vss 1u"], "suffix"),
+        (vec!["R0 a y 1k"], "isn't a number"),
+        (vec!["R0 a y 1f"], "suffix"),
+        (vec!["R0 a y 0.0001"], "resistance below"),
+    ] {
+        let err = run_gf(&lines, "a y vdd vss", Some(1.0)).unwrap_err();
+        assert!(
+            err.starts_with("inverter: ") && err.contains(needle),
+            "expected {needle:?} in {err:?} for {lines:?}"
+        );
+    }
+    assert!(
+        run_gf(&["R0 a y 1000"], "a y vdd temper", Some(1.0))
+            .unwrap_err()
+            .contains("temperature")
+    );
+    for reserved in ["temper", "TEMPER", "gnd", "GND"] {
+        let bad = ext_module(
+            "inverter",
+            reserved,
+            &format!(".subckt {reserved} a y vdd vss\nR0 a y 1000\n.ends\n"),
+        );
+        let err = module_lines(
+            &bad,
+            Some(&sky),
+            &ports,
+            &subckts,
+            false,
+            &mut ModuleLinesContext::default(),
+        )
+        .unwrap_err();
+        assert!(
+            err.starts_with(&format!("inverter: line 1 names the subcircuit {reserved}")),
+            "unexpected reserved subcircuit error for {reserved}: {err}"
+        );
+    }
+
+    // `shift_external_spice`: threshold + collision avoidance + current factor + Sample::deal.
+    let ext_shift = ext_module(
+        "inverter",
+        "inverter",
+        ".subckt inverter a y vdd vss\n\
+         X0 x0_gradient_gate a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
+         X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n\
+         R0 x0_gradient_gate y 1.0\n\
+         C0 X0_gradient_gate_1 vss 1f\n\
+         R1 vX0_gradient vss 1.8\n\
+         .ends inverter\n",
+    );
+    let places = [
+        Place {
+            device: "MN".into(),
+            polarity: Polarity::Nmos,
+            x: 1000.0,
+            y: 0.0,
+            instance: "X0".into(),
+        },
+        Place {
+            device: "MP".into(),
+            polarity: Polarity::Pmos,
+            x: -1e5,
+            y: 0.0,
+            instance: "X1".into(),
+        },
+    ];
+    let grad_vth = Gradient::new(Parameter::Threshold, Polarity::Nmos, 1.0, 0.0, 10.0).unwrap();
+    let mut sample = FixedSample;
+    let shifted_out = module_lines(
+        &ext_shift,
+        Some(&sky),
+        &ports,
+        &subckts,
+        false,
+        &mut ModuleLinesContext {
+            fingers: Some(&places),
+            gradient: Some(&grad_vth),
+            mismatch: Some(&mut sample),
+            path: "dut",
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .join("\n");
+    assert!(shifted_out.contains(
+        "X0 x0_gradient_gate X0_gradient_gate_2 vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 mm_dealt=dut/inverter\n\
+         VX0_gradient_1 a X0_gradient_gate_2 DC 1e-05\n"
+    ));
+    let grad_cf = Gradient::new(Parameter::CurrentFactor, Polarity::Pmos, 1.0, 0.0, 10.0).unwrap();
+    let cf_out = module_lines(
+        &ext_shift,
+        Some(&sky),
+        &ports,
+        &subckts,
+        false,
+        &mut ModuleLinesContext {
+            fingers: Some(&places),
+            gradient: Some(&grad_cf),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .join("\n");
+    assert!(
+        cf_out.contains("X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 m=1.001")
+    );
+
+    // `shift_external_spice` refusals: missing device and non-MOSFET card.
+    let parsed_ext = parsed(
+        "inverter",
+        ".subckt inverter a y vdd vss\nR0 a y 1000\n.ends\n",
+        Some(&sky),
+        None,
+    )
+    .unwrap();
+    let mut cards: Vec<Vec<String>> = parsed_ext.cards().map(|c| c.words.clone()).collect();
+    let mut after = HashMap::new();
+    let bad_dev = [Place {
+        device: "MN".into(),
+        polarity: Polarity::Nmos,
+        x: 0.0,
+        y: 0.0,
+        instance: "X7".into(),
+    }];
+    assert_eq!(
+        shift_external_spice(
+            "inverter",
+            &parsed_ext,
+            &mut cards,
+            &mut after,
+            &bad_dev,
+            &grad_vth
+        )
+        .unwrap_err(),
+        "inverter has no device X7, which have places"
+    );
+    let non_mos = [Place {
+        device: "R0".into(),
+        polarity: Polarity::Nmos,
+        x: 0.0,
+        y: 0.0,
+        instance: "R0".into(),
+    }];
+    assert_eq!(
+        shift_external_spice(
+            "inverter",
+            &parsed_ext,
+            &mut cards,
+            &mut after,
+            &non_mos,
+            &grad_vth
+        )
+        .unwrap_err(),
+        "inverter: line 2: R0 is no MOSFET's instance"
+    );
 }
