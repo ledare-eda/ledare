@@ -215,10 +215,12 @@ plans, as a sign-off check's pool is its program's.
 or by a name.** A spec says whether its block has DC states, its `dc_states`
 with one `typical`, or `no_dc_state = "why"`, and whether it switches, its
 `activities`, or `no_activity = "why"`; one that answers either neither way
-fails when checked, and the checks read the class of `Spec` that data_spec.py
-makes of it. A block opts out of a check by naming it, with a reason, in its
-exceptions file. A check finds a requirement that it reads, as a use's lifetime
-(`ledare.Lifetime`), by its type, never by a field's name.
+fails when checked. Sign-off's Rust planners and readers build its hooks from
+its hooks' bundle with the runner's crate `spec_fixtures`, and a check's Python
+reads the class of `Spec` that data_spec.py makes of it. A block opts out of a
+check by naming it, with a reason, in its exceptions file. A check finds a
+requirement that it reads, as a use's lifetime (`ledare.Lifetime`), by its type,
+never by a field's name.
 [Details](decisions/specs.md#hooks-dc-states-and-activities);
 [requirements](decisions/specs.md#requirements).
 

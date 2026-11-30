@@ -1287,26 +1287,35 @@ check_arguments_test(
     target_under_test = ":mismatched_gf180mcuD_matching_arguments",
 )
 
-# The electromigration test's pool, planned by the test's own program
-# from the block's spec and the layout's circuit, not its cells, as the
-# currents are the circuit's and the use's (it plans nothing, as the spec
-# declares no DC state and no activity); and its arguments, with its
-# extracted `electromigration` exceptions file.
+# The electromigration test's pool, planned by the test's own program, a
+# Rust program that builds no block, from the block's spec's hooks and the
+# layout's circuit, not its cells, as the currents are the circuit's and the
+# use's (it plans nothing, as the spec declares no DC state and no
+# activity), given the PDK's descriptor and the coefficients of its estimate
+# of each finger's stress, as it carries no PDK's files; and its arguments,
+# with its extracted `electromigration` exceptions file.
 spec_simulations_test(
     name = "mismatched_electromigration_simulations_test",
-    # The planner is a program of its own, which takes no command.
-    absent = ["plan"],
+    # The planner is a program of its own, which takes no command, nor the
+    # block's generator or its spec's class.
+    absent = [
+        "plan",
+        "--generator",
+        "--spec",
+    ],
     arguments = [
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--generator=ledare.tests.known_failure_test.mismatched:mismatched",
     ],
     files = {
+        "--answers": "ledare/pdk/gf180mcuD_pool_answers.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb",
+        "--spec-file": "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
+        "--stress-coefficients": "ledare/pdk/gf180mcuD_estimated_diffusion_stress_coefficients.binpb",
     },
-    spec_hooks = "ledare/tests/known_failure_test/mismatched_hooks_spec.binpb",
     stages = 2,
     target_under_test = ":mismatched_gf180mcuD_electromigration_simulations",
 )
@@ -1924,13 +1933,19 @@ layout_action_test(
     target_under_test = ":mismatched_parent_overcurrents_report",
 )
 
-# The parent's readings, whose action reads its children, by which the
+# The parent's readings, whose action, a Rust program that builds no block,
+# reads its children and its schematic's declarations, by which the
 # electromigration check's readings name the child that each instance
 # places, and gives each check its file.
 pool_actions_test(
     name = "mismatched_parent_readings_test",
+    absent = ["--generator="],
     containing = [
         "--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|",
+        "--declarations=",
+        "mismatched_parent_gf180mcuD_declarations.binpb",
+        "--descriptor=",
+        "--spec-file=",
         "--readings=electromigration=",
         "--readings=hot_carriers=",
         "--readings=voltages=",

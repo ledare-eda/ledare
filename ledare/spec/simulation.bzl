@@ -6,7 +6,8 @@
 A spec check's pool is planned by the runner (ledare/spec/runner), on the
 block under test that its `dut` program writes, under the check's name,
 `<check>_simulations`; a sign-off check's, by its own program
-(ledare/spec/preparation.py); each with one layout of directories, so that
+(ledare/signoff/measure/prepared.rs, or ledare/spec/preparation.py of the
+symmetry test's); each with one layout of directories, so that
 a request that two plan is one solver action (decisions/specs.md, "The
 runner's pool is the Python pool's rounds, ...").
 """
@@ -104,6 +105,102 @@ def spec_cells(label, info, pdk, layout):
         fail("%s: the layout is %s's on %s, not on %s" % (label, info.block, process, pdk))
     return drawn.cells
 
+def file_arguments(pairs, path = None):
+    """The arguments of `pairs`, and their Files.
+
+    Args:
+      pairs: (flag, File) pairs, in order.
+      path: The function that gives a File's path as the program finds it,
+        or None for its path in the execution root, as an action's.
+
+    Returns:
+      A struct of `args`, `<flag>=<path>` of each pair in order, and
+      `files`, their Files.
+    """
+    return struct(
+        args = [flag + "=" + (path(found) if path else found.path) for flag, found in pairs],
+        files = [found for _, found in pairs],
+    )
+
+def signoff_block_files(info, layout, pdk, spec_file = None):
+    """The block's files that every planner and reader of its sign-off pools takes.
+
+    Sign-off's programs build no block: they read the circuit that its layout
+    drew (`--circuit`), its parameters on the process (`--parameters-file`)
+    and, of a block with a spec, its spec (`--spec-file`), whose hooks they
+    build with the runner's crate `spec_fixtures`, and its use's
+    requirements (`--requirements-file`), each a file of the block's
+    LedareBlockInfo or its layout's LedareLayoutInfo, by which they bind the
+    pools that they plan and read (identity.proto's `PoolIdentity`).
+
+    Args:
+      info: The block's LedareBlockInfo.
+      layout: The layout's LedareLayoutInfo.
+      pdk: The process.
+      spec_file: The File of the spec that the programs take, the block's
+        spec of data's hooks' bundle (`info.spec_file`) where None, as the
+        pools' actions take it.
+
+    Returns:
+      A list of (flag, File) pairs, in that order.
+    """
+    found = [("--circuit", layout.circuit), ("--parameters-file", info.parameters_files[pdk])]
+    if info.spec:
+        found += [
+            ("--spec-file", spec_file or info.spec_file),
+            ("--requirements-file", info.requirements_files[pdk]),
+        ]
+    return found
+
+# The PDK's files that sign-off's Rust programs are given, as they carry no
+# PDK's files (`signoff_pdk_files`), which a rule that runs one has.
+SIGNOFF_PDK_ATTRS = {
+    # The PDK's descriptor, compiled, `//ledare/pdk:<pdk>_descriptor_binpb`.
+    "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+    # The coefficients of the PDK's estimates of each finger's stress,
+    # `//ledare/pdk:<pdk>_<estimate>_coefficients_binpb`, in their names'
+    # order, against which a program holds what each session read back of
+    # what ngspice simulated: none on a PDK without such an estimate.
+    "stress": attr.label_list(allow_files = [".binpb"]),
+}
+
+def signoff_pdk_files(ctx):
+    """The PDK's files that a sign-off program is given, of `SIGNOFF_PDK_ATTRS`.
+
+    Args:
+      ctx: The rule's context, with `SIGNOFF_PDK_ATTRS`.
+
+    Returns:
+      A list of (flag, File) pairs: its descriptor (`--descriptor`), then
+      each of its coefficients (`--stress-coefficients`).
+    """
+    return [("--descriptor", ctx.file.descriptor)] + [
+        ("--stress-coefficients", found)
+        for found in ctx.files.stress
+    ]
+
+def pool_reading_files(found, kind = "simulation", mismatch = True):
+    """What a reader of a sign-off pool is given of it, and the Files.
+
+    Args:
+      found: The pool's SimulationsInfo.
+      kind: The flags' kind, `simulation` of the pool that a reader reads
+        first, `channel` of the hot carrier check's pool of channels.
+      mismatch: Whether to give the results of the sessions with the models
+        that deal mismatch too, which a pool of channels has none of.
+
+    Returns:
+      A struct of `args` and `files` (`file_arguments`): its last stage's
+      merged plan (`--<kind>-manifest`), each stage's results
+      (`--<kind>-results`) and, with `mismatch`, its sessions' with the
+      models that deal mismatch (`--<kind>-mismatch-results`).
+    """
+    return file_arguments(
+        [("--%s-manifest" % kind, found.manifest)] +
+        [("--%s-results" % kind, result) for result in found.results] +
+        ([("--%s-mismatch-results" % kind, result) for result in found.mismatch_results] if mismatch else []),
+    )
+
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
 
@@ -185,7 +282,7 @@ def solved(ctx, requests, models, name):
     )
     return result
 
-def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, schedule, inputs = []):
+def _pool(ctx, *, runner, args, files, schedule, parameters_file = None, requirements_file = None, inputs = []):
     """Plans and simulates a pool's stages; returns the pool's providers.
 
     Args:
@@ -193,11 +290,12 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         `models`, `mismatch_models` and the private tools.
       runner: The planner's FilesToRunProvider.
       args: The planner's first arguments, which say what it plans.
-      parameters_file: The File of the parameters that it plans with.
-      requirements_file: The File of the requirements, or None for a block
-        without a spec.
       files: A list of (flag, File) pairs, further inputs of the planner,
         each passed as `<flag>=<path>`, in order.
+      parameters_file: The File of the parameters that it plans with, or
+        None where `files` gives it, as `signoff_block_files` does.
+      requirements_file: The File of the requirements, or None for a block
+        without a spec or where `files` gives it.
       schedule: A `simulation_schedule(...)` struct.
       inputs: Further Files that `args` name, as a spec of data's hooks'
         file, which `spec_arguments` gives.
@@ -224,9 +322,9 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         prefix = ctx.label.name + "/stage_%d_plan" % stage
         manifest = ctx.actions.declare_file(prefix + ".binpb")
         request_dir = ctx.actions.declare_directory(prefix + "_requests")
-        planning = list(args) + [
-            "--input-paths",
-            "--parameters-file=" + parameters_file.path,
+        planning = list(args) + ["--input-paths"] + (
+            ["--parameters-file=" + parameters_file.path] if parameters_file else []
+        ) + [
             "--simulation-plan-out=" + manifest.path,
             "--simulation-requests-out=" + request_dir.path,
             "--simulation-stages=" + str(schedule.stages),
@@ -234,7 +332,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             flag + "=" + file.path
             for flag, file in files
         ]
-        inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + named + results + mismatch_results
+        inputs = [found for found in (parameters_file, requirements_file) if found] + [file for _, file in files] + named + results + mismatch_results
         if previous:
             planning.append("--simulation-previous=" + previous.path)
             inputs.append(previous)
@@ -809,9 +907,9 @@ symmetry_simulations = rule(
 )
 
 # The electromigration check's stages: at a DC state, the operating point,
-# then each device held at its terminals' voltages (`max_stages` of
-# `_DcTerminals.terminals` in ledare/signoff/electromigration/simulation.py);
-# over an activity's period, its transient alone, in the first.
+# then each device held at its terminals' voltages; over an activity's
+# period, its transient alone, in the first (`Measure::max_stages` in
+# ledare/signoff/measure/layout_pool.rs).
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
 def _electromigration_simulations_impl(ctx):
@@ -821,9 +919,8 @@ def _layout_pool(ctx, schedule, answers_flag):
     """A pool that a check of a layout plans, from its circuit.
 
     Args:
-      ctx: The rule's context: `block`, `layout`, the PDK's answers file of
-        the pool's programs, `answers`, and the planner, `runner`, a program
-        of its own that plans the pool.
+      ctx: The rule's context, with `_LAYOUT_POOL_ATTRS` and the planner,
+        `_planner`, the check's Rust program, one for every block and PDK.
       schedule: A `simulation_schedule(...)` struct.
       answers_flag: The planner's flag of `answers`.
 
@@ -835,64 +932,68 @@ def _layout_pool(ctx, schedule, answers_flag):
     pdk = layout_process(ctx.label, info, layout)
 
     # A block without a spec declares no DC state or activity and has no
-    # requirements: its pool plans nothing. A spec of data's class is its
-    # hooks' file, an input of each planning action.
-    spec = spec_arguments(info)
+    # requirements: its pool plans nothing. A spec of data's hooks' file is
+    # an input of each planning action, whose hooks the planner builds with
+    # the runner's crate `spec_fixtures` (ledare/signoff/measure/hooks.rs).
     return _pool(
         ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        runner = ctx.attr._planner[DefaultInfo].files_to_run,
         args = [
             "--pdk=" + pdk,
             "--block=" + info.block,
-            "--generator=" + info.generator,
-        ] + spec.args,
-        parameters_file = info.parameters_files[pdk],
-        requirements_file = info.requirements_files[pdk] if info.spec else None,
-        # The PDK's electromigration limits filled from Ledare's estimates,
-        # as the block takes those that the planning reads, a column of
-        # the limits above the PDK's hottest, which changes which
-        # temperatures they cover (ledare/pdk/answers.bzl).
-        files = [("--circuit", layout.circuit), (answers_flag, ctx.file.answers)],
+        ],
+        # The PDK's files and the block's, and the PDK's electromigration
+        # limits filled from Ledare's estimates, as the block takes those
+        # that the planning reads, a column of the limits above the PDK's
+        # hottest, which changes which temperatures they cover
+        # (ledare/pdk/answers.bzl).
+        files = signoff_pdk_files(ctx) + signoff_block_files(info, layout, pdk) + [
+            (answers_flag, ctx.file.answers),
+        ],
         schedule = schedule,
-        inputs = spec.files,
     )
+
+# What both pools that a check of a layout plans have (`_layout_pool`).
+_LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **{
+    # The PDK's answers file of the pool's programs, as the block takes the
+    # estimates that the planning reads (`_planned_answers` in
+    # ledare/ledare.bzl).
+    "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+    # The block's `name` (`name_library` for an unfinished block, or for one
+    # without a spec), whose LedareBlockInfo says what to plan.
+    "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    # The block's `name_<pdk>_layout`.
+    "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+}))
 
 # The simulations of the electromigration test of `block`'s `layout`: the
 # devices' currents at each DC state and over each activity's period that
 # the block's spec declares, at the junction temperature and each supply
 # that its use states and every MOSFET corner with every passive corner, a
-# bench of each a condition, planned by `runner` on the layout's process
-# from the block's parameters and requirements there, which it reads from
-# the block's LedareBlockInfo, and from the layout's circuit, which it
-# reads from the layout's LedareLayoutInfo: the currents are the circuit's
-# and the use's, not the drawn cells', so a layout that draws the same
-# circuit otherwise simulates nothing again. It plans none where the check
-# simulates nothing (a block whose spec declares no DC state and no
+# bench of each a condition, planned by the check's planner on the layout's
+# process from the block's parameters and requirements there, which it
+# reads from the block's LedareBlockInfo, and from the layout's circuit,
+# which it reads from the layout's LedareLayoutInfo: the currents are the
+# circuit's and the use's, not the drawn cells', so a layout that draws the
+# same circuit otherwise simulates nothing again. It plans none where the
+# check simulates nothing (a block whose spec declares no DC state and no
 # activity) or fails before simulating (a PDK without limits, a use that
 # states no lifetime).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
-    attrs = dict(POOL_ATTRS, **{
-        # The PDK's answers file of the pool's programs, as the block takes
-        # the estimates that the planning reads (`_planned_answers` in
-        # ledare/ledare.bzl).
-        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        # The block's `name` (`name_library` for an unfinished
-        # block, or for one without a spec), whose LedareBlockInfo
-        # says what to plan.
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The planner: the electromigration test's planner,
-        # ledare/signoff/electromigration/plan.py, a program apart from its
-        # report's, as a binary that imports the block's code and its PDK,
-        # which the macro makes beside the test, as `symmetry_simulations`'s.
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    attrs = dict(_LAYOUT_POOL_ATTRS, **{
+        # The planner, a program apart from the report's
+        # (ledare/signoff/measure/em_plan.rs), which no block's code is in.
+        "_planner": attr.label(
+            default = "//ledare/signoff/electromigration:plan_rust",
+            executable = True,
+            cfg = "exec",
+        ),
     }),
 )
 
 # The hot carrier check's stage: over an activity's period, its transient
-# alone (`_ActivityChannels` in ledare/signoff/channels.py).
+# alone (`Measure::Channels` in ledare/signoff/measure/layout_pool.rs).
 _CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
 
 def _channel_simulations_impl(ctx):
@@ -902,21 +1003,17 @@ def _channel_simulations_impl(ctx):
 # MOSFET's channel current over each activity's period, at every condition
 # of the electromigration check's pool, a transient that saves every
 # device's currents too, so that no request of that pool changes, planned
-# by `runner` as `electromigration_simulations` plans its own.
+# by the check's planner as `electromigration_simulations` plans its own.
 channel_simulations = rule(
     implementation = _channel_simulations_impl,
-    attrs = dict(POOL_ATTRS, **{
-        # The PDK's answers file of the pool's programs, as
-        # `electromigration_simulations`'.
-        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        # The block's `name`, as `electromigration_simulations`'.
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The planner: the hot carrier test's planner,
-        # ledare/signoff/hot_carriers/hot_carriers_plan.py, a program apart
-        # from its report's, as a binary that imports the block's code and
-        # its PDK.
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    attrs = dict(_LAYOUT_POOL_ATTRS, **{
+        # The planner, a program apart from the report's
+        # (ledare/signoff/measure/channels_plan.rs), which no block's code
+        # is in.
+        "_planner": attr.label(
+            default = "//ledare/signoff/hot_carriers:plan_rust",
+            executable = True,
+            cfg = "exec",
+        ),
     }),
 )

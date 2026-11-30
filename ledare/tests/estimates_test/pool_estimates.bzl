@@ -9,6 +9,7 @@ which read those files, as analysis tests read their arguments."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare:spec_check_test.bzl", "spec_simulations_test")
 load("//ledare:users.bzl", "USERS")
 load("//ledare/spec:simulation.bzl", "channel_simulations", "electromigration_simulations")
 
@@ -54,8 +55,9 @@ pool_actions_test = analysistest.make(
 # PDK's files (`binary` in _POOL_CHECKS), its report
 # action's mnemonic, and the answers file that it reads that holds what the
 # block takes, the pool's programs' but of the electromigration check,
-# whose own holds it. The electromigration check's planner, a program of
-# its own, `electromigration_plan_tool`, plans the pool. Each report reads the answers that the block's own report reads
+# whose own holds it. The electromigration check's planner, a Rust program
+# of its own, one for every block, plans the pool, which its rule names.
+# Each report reads the answers that the block's own report reads
 # (`pool_check_answers`), so that it builds as the block's does.
 _CHECKS = {
     "diode_bias": ("//ledare/signoff/diode_bias:diode_bias_report", "LedareDiodeBiasReport", "pool"),
@@ -80,10 +82,25 @@ _READ_ELSEWHERE = [
     "--channel-",
     "--generator=",
     "--spec=",
+    "--spec-file=",
     "--parameters-file=",
     "--requirements-file=",
     "--child=",
+    "--declarations=",
 ]
+
+# What no planning or readings action takes: the generator, as their
+# programs build no block, nor the spec's class, as they read its hooks'
+# file (`--spec-file`).
+_NOT_GIVEN = [
+    "--generator",
+    "--spec",
+]
+
+# The estimate of a figure that only the electromigration check holds,
+# licon's, whose edit reruns no planning and no readings, as the pools'
+# programs read the pool's programs' answers, filled from the column alone.
+_CHECKS_OWN = ["estimated_licon_electromigration"]
 
 def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = {}, estimate_overrides = {}):
     """A block of this package that takes estimates, and its pool's tests.
@@ -98,14 +115,20 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     `name_pool_answers` and `name_electromigration_answers`, its pool's
     planning, `name_pool`, the hot carrier check's pool of channels,
     `name_channels`, the pools' readings, `name_readings`, and each check's
-    report, `name_<check>_report`, by `of`'s programs, then test that each
-    answers action has `arguments`, the names and values of what it takes,
-    that the planning, the readings and the reports read the block's own
-    file, that the readings read the pool of channels, that each report
-    reads its readings and is given neither a pool nor the block's code,
-    and that no action has an argument with any of
-    `absent`, its reasons: `name_<answers>_answers_test`, `name_pool_test`,
-    `name_readings_test` and `name_<check>_report_test`.
+    report, `name_<check>_report`, by the checks' programs, then test that
+    each answers action has `arguments`, the names and values of what it
+    takes; that each pool's planning is given exactly the block's own files,
+    the PDK's descriptor, `of`'s circuit, parameters, spec's hooks and
+    requirements, and the block's own answers of the pool's programs, never
+    the PDK's, and no generator or spec's class; that the planning and the
+    readings read no estimate of a figure that only the electromigration
+    check holds; that the readings read the same files and the pool of
+    channels; that each report reads its readings and is given neither a
+    pool nor the block's code; and that no action has an argument with any
+    of `absent`, its reasons: `name_<answers>_answers_test`,
+    `name_pool_test`, `name_pool_files_test`, `name_channels_test`,
+    `name_channels_files_test`, `name_readings_test` and
+    `name_<check>_report_test`.
 
     Args:
       name: The block, and the prefix of its pool's targets and tests.
@@ -141,28 +164,49 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         )
     layout = ":%s_%s_layout" % (of, pdk)
     tools = ":%s_%s_" % (of, pdk)
+    descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk
+    stress = rules_for_tests.stress_coefficient_files(pdk)
+    package = native.package_name()
+
+    # What the pools' Rust programs are given in place of the block's code
+    # and its PDK's files, each file once by its flag: the PDK's descriptor,
+    # the layout's circuit, the block's parameters, its spec's hooks' bundle
+    # and its use's requirements, all of `of`'s; and the block's own answers
+    # of the pool's programs, which hold what it takes, never the PDK's.
+    given = {
+        "--circuit": "%s/%s_%s_circuit.binpb" % (package, of, pdk),
+        "--descriptor": "ledare/pdk/%s.binpb" % pdk,
+        "--parameters-file": "%s/%s_%s_parameters.binpb" % (package, of, pdk),
+        "--requirements-file": "%s/%s_%s_requirements.binpb" % (package, of, pdk),
+        "--spec-file": "%s/%s_hooks_spec.binpb" % (package, of),
+    }
+    own_answers = "%s/%s_pool_answers.binpb" % (package, name)
     pool = name + "_pool"
     electromigration_simulations(
         name = pool,
         testonly = True,
         answers = ":%s_pool_answers" % name,
         block = ":" + name,
+        descriptor = descriptor,
         layout = layout,
-        runner = tools + "electromigration_plan_tool",
         models = "//ledare/pdk:%s_models" % pdk,
         mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
+        stress = stress,
         tags = ["manual"],
     )
     pool_actions_test(
         name = pool + "_test",
         absent = absent,
-        # The planning reads the pool's programs' answers, filled from the
-        # column alone, and no estimate of a figure that only the
-        # electromigration check holds, as licon's, whose edit then reruns
-        # no planning.
-        absent_inputs = ["estimated_licon_electromigration"],
-        containing = ["%s_pool_answers.binpb" % name],
+        absent_inputs = _CHECKS_OWN,
         mnemonic = "LedarePlan",
+        target_under_test = ":" + pool,
+    )
+    spec_simulations_test(
+        name = pool + "_files_test",
+        absent = _NOT_GIVEN,
+        arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
+        files = dict(given, **{"--answers": own_answers}),
+        stages = 2,
         target_under_test = ":" + pool,
     )
     channels = name + "_channels"
@@ -171,11 +215,27 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         testonly = True,
         answers = ":%s_pool_answers" % name,
         block = ":" + name,
+        descriptor = descriptor,
         layout = layout,
-        runner = tools + "hot_carriers_plan_tool",
         models = "//ledare/pdk:%s_models" % pdk,
         mismatch_models = "//ledare/pdk:%s_mismatch_models" % pdk,
+        stress = stress,
         tags = ["manual"],
+    )
+    pool_actions_test(
+        name = channels + "_test",
+        absent = absent,
+        absent_inputs = _CHECKS_OWN,
+        mnemonic = "LedarePlan",
+        target_under_test = ":" + channels,
+    )
+    spec_simulations_test(
+        name = channels + "_files_test",
+        absent = _NOT_GIVEN,
+        arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
+        files = dict(given, **{"--pool-answers": own_answers}),
+        stages = 1,
+        target_under_test = ":" + channels,
     )
     readings = name + "_readings"
     rules_for_tests.pool_readings(
@@ -183,21 +243,23 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         testonly = True,
         block = ":" + name,
         channels = ":" + channels,
+        descriptor = descriptor,
         layout = layout,
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
-        runner = tools + "electromigration_readings_tool",
         simulations = ":" + pool,
+        stress = stress,
         tags = ["manual"],
     )
     pool_actions_test(
         name = readings + "_test",
-        absent = absent,
+        absent = absent + [flag + "=" for flag in _NOT_GIVEN],
+        absent_inputs = _CHECKS_OWN,
+        # Each of the pools' files by its path, which no other flag's names.
         containing = [
-            "%s_pool_answers.binpb" % name,
             "--channel-manifest=",
             "--readings=hot_carriers=",
-        ],
+        ] + ["/" + path for path in given.values() + [own_answers]],
         mnemonic = "LedarePoolReadings",
         target_under_test = ":" + readings,
     )

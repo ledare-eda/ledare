@@ -532,10 +532,11 @@ rust_test(
     ],
 )
 
-# The planner of the check's pool, a program of its own apart from the
-# report's, which holds none of its measuring (proposals/done/layout_in_rust.md,
-# step 16b): what blocks' `<block>_<pdk>_electromigration_simulations`
-# run.
+# The planner of the check's pool in Python, a program of its own apart
+# from the report's, which holds none of its measuring
+# (proposals/done/layout_in_rust.md, step 16b), which blocks'
+# `<block>_<pdk>_electromigration_simulations` ran until `plan_rust`
+# replaced it; step 8 of proposals/measurement_api.md deletes it.
 py_library(
     name = "plan",
     srcs = ["plan.py"],
@@ -560,9 +561,8 @@ threads_main(
     program = ":plan",
 )
 
-# The planner of the pool in Rust, one for every block, which step 7f of
-# proposals/measurement_api.md gives `electromigration_simulations` in
-# place of each block's Python planner (plan_rust.rs).
+# The planner of the pool, Rust's, one for every block and PDK, which
+# `electromigration_simulations` runs (plan_rust.rs).
 rust_binary(
     name = "plan_rust",
     srcs = ["plan_rust.rs"],
@@ -947,9 +947,10 @@ py_test(
     ],
 )
 
-# The command line, from files as a target's arguments name them. Its
-# plan writes the inverter's requests, whose decks name gf180mcuD's models;
-# nothing is simulated.
+# The command line, from files as a target's arguments name them, the
+# pool's planner's and the readings' program's, Rust's, as their actions
+# run them. Its plan writes the inverter's requests, whose decks name
+# gf180mcuD's models; nothing is simulated.
 py_test(
     name = "electromigration_report_test",
     # Small: 1.2 s on a quiet machine.
@@ -958,7 +959,6 @@ py_test(
     deps = [
         ":electromigration",
         ":limits",
-        ":plan",
         ":testing",
         ":testing_py_pb2",
         "//ledare:exceptions_py_pb2",
@@ -969,14 +969,17 @@ py_test(
         "//ledare/pdk:answers_tool",
         "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
         "//ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//ledare/pdk:stress_estimates",
         "//ledare/quantity",
-        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:local_pool",
         "//ledare/signoff:programs",
         "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff/fixture_specs",
         "//ledare/signoff/reading_tests:processes",
         "//ledare/spec:preparation_py_pb2",
         "//third_party/python:protobuf",
@@ -1022,6 +1025,35 @@ no_target_test(
     expected = True,
     forbidden = [":network_rust"],
     programs = ["//ledare/signoff/poly_currents:poly_currents_report"],
+)
+
+# The programs that the pool's actions run, Rust's, its planner and the
+# readings', link none of the report's crates, its check's nor its
+# network's, so that an edit of the report reruns no plan or readings
+# (proposals/done/layout_in_rust.md, steps 16b and 16c); the report's
+# program links both, so that the test can tell.
+_REPORT_CRATES = [
+    ":check_rust",
+    ":network_rust",
+]
+
+no_target_test(
+    name = "pool_programs_crates_test",
+    size = "small",
+    forbidden = _REPORT_CRATES,
+    programs = [
+        ":plan_rust",
+        "//ledare/signoff:pool_readings_rust",
+    ],
+    why = "The electromigration check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
+)
+
+no_target_test(
+    name = "pool_programs_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = _REPORT_CRATES,
+    programs = [":electromigration_report"],
 )
 
 license_check(name = "license_query")

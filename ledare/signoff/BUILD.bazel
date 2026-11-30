@@ -1288,9 +1288,11 @@ py_library(
 )
 
 # The readings of each check that reads the pool, from the block's spec and
-# its pool, as the readings action writes them and a sweep and a test build
-# them in process (pool_readings.py), and the action's program, which
-# blocks' `<block>_<pdk>_pool_readings_tool` runs with the block's code.
+# its pool, in Python (pool_readings.py), as the readings action wrote them
+# until its program was Rust's (`pool_readings_rust`): the tests that hold
+# the Rust to the Python, and the fixtures' made-up readings (`of_spec`),
+# build them in process; step 8 of proposals/measurement_api.md deletes
+# what of it nothing else calls.
 py_library(
     name = "pool_readings",
     srcs = ["pool_readings.py"],
@@ -1326,9 +1328,8 @@ threads_main(
     program = ":pool_readings",
 )
 
-# The readings action's program in Rust, one for every block, which step 7f
-# of proposals/measurement_api.md gives `_pool_readings` in place of each
-# block's Python program (pool_readings_rust.rs).
+# The readings action's program, Rust's, one for every block and PDK, which
+# `_pool_readings` runs (pool_readings_rust.rs).
 rust_binary(
     name = "pool_readings_rust",
     srcs = ["pool_readings_rust.rs"],
@@ -1340,7 +1341,7 @@ rust_binary(
 # check's (channels.py), which the readings action alone runs, so that Bazel
 # keys each report on its readings and an edit of the benches that leaves
 # them the same reruns no report (proposals/done/layout_in_rust.md, step 16c);
-# and the readings action's program does carry them, so that the test can
+# and the Python readings' program does carry them, so that the test can
 # tell.
 _READING_REPORTS = [
     "//ledare/signoff/diode_bias:diode_bias_report",
@@ -1373,6 +1374,32 @@ no_dependency_test(
     expected = True,
     forbidden = _BENCHES,
     programs = [":pool_readings_run"],
+)
+
+# Nor do they link the crates of the pools' measurements in Rust, their
+# benches since the readings action's program is Rust's
+# (ledare/signoff/measure), which that program links, so that the test can
+# tell.
+_RUST_BENCHES = [
+    "//ledare/signoff/measure:layout_pools_rust",
+    "//ledare/signoff/measure:measure_rust",
+    "//ledare/signoff/measure:prepared_rust",
+]
+
+no_target_test(
+    name = "reports_read_no_rust_benches_test",
+    size = "small",
+    forbidden = _RUST_BENCHES,
+    programs = _READING_REPORTS,
+    why = "A report reads its readings, which the pool's readings action writes, and links none of the pools' measuring (proposals/done/layout_in_rust.md, step 16c)",
+)
+
+no_target_test(
+    name = "reports_read_no_rust_benches_found_test",
+    size = "small",
+    expected = True,
+    forbidden = _RUST_BENCHES,
+    programs = [":pool_readings_rust"],
 )
 
 # The readings: a block's round-tripped through their file, the empty
