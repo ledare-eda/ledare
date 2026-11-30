@@ -1356,15 +1356,18 @@ own dataclasses in `measurement_type.py` (`Op`, `Dc`, `Ac`, `Tran` or `Noise`,
 where `Op` has no `sources` parameter: a type drives sources through `drives`,
 and the simulator's own `Op(sources=...)` is refused), made again of its fields
 as plain floats, ints or strings, its probes plain strings and its drives'
-values; the framework's deck compiler (`framework/compile.py`) then compiles
-those plans from the runner's separate `CompileInputs` (holding the full
-fixtures, PDK and per-call conditions, which no type sees), so that a view kept
-from one call to another, a change undone before the plan returns, or a field
-whose value changes as it is read, as a float subclass's, moves no request, and
-an array or a subclass of str in a field is refused
-(ledare/spec/measurements/program_test.py, framework/compile_test.py). `extract`
-reads no condition, as a bench's reader reads none ("A bench holds its fixtures,
-..."): what it needs beside its results is a parameter, or a role's value in its
+values; the framework's Rust deck compiler
+(`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs` on
+`//ledare/sim/compile:compile`, with Python `framework/compile.py` kept for
+sweeps and standalone callers until step 4i) then compiles those plans from the
+runner's separate `CompileInputs` (holding the full fixtures, PDK and per-call
+conditions, which no type sees), so that a view kept from one call to another, a
+change undone before the plan returns, or a field whose value changes as it is
+read, as a float subclass's, moves no request, and an array or a subclass of str
+in a field is refused (ledare/spec/measurements/program_test.py,
+framework/compile_test.py, framework/compile_rust_test.py). `extract` reads no
+condition, as a bench's reader reads none ("A bench holds its fixtures, ..."):
+what it needs beside its results is a parameter, or a role's value in its
 fixture. *Rejected:* a base class with shared helpers (behaviour by inheritance,
 which the user's decision rules out); an `interface` attribute of roles, as the
 proposal first sketched it, `Interface(nets=...)` (the roles are fields of the
@@ -1883,60 +1886,64 @@ top-module nets, ground, voltage sources and resolved probes) that the requests'
 file holds once each, as a Monte Carlo population's samples measure on one; its
 response holds what the type planned as data (`Planned.plans`, each a
 `Simulation` of analyses, probes and drives) and of a search its state,
-compiling nothing. A separate program of the framework's, the deck compiler
-(`ledare/spec/measurements/framework/compile.py`,
-`//ledare/spec/measurements/framework:compile`), compiles each type's round's
-plans (`--plans`) against the runner's separate `CompileInputs` file
-(`--inputs`, holding the PDK's descriptor, full `Fixture`s and per-call
-`(id, fixture, condition)` entries — never passed to any type's program) into
-`PlannedSimulation`s (the `SessionRequest` that planning makes, its
-`PreparedSession`, and a netlist of SPICE text's `StressedSession`, passing
-`done` and `error` responses through unchanged), taking `--read-back` and the
-PDK's compiled `<pdk>_cell_devices.binpb` explicitly rather than reading them
-from process globals or runfiles (and carrying no `//ledare/pdk:cell_devices` in
-its runfiles, which `compile_cell_devices_test` holds), so that solver actions
-and merging run as they do and deck compilation is cached apart from each type
-and ready to port to Rust without touching any type
-(proposals/measurement_api.md, steps 1 and 3). An advance's or extraction's
-request holds the last stage's decoded results (`AnalysisResult` of `sweep`,
-`voltages`, `currents`, `probes`, `output_noise`, `input_noise` and required
-`ground`), which the runner decodes from each analysis's raw plot with
-`raw_plot` given the fixture's nets, ground, voltage sources and the stage's
-planned probes (`spec_decode::results::simulation_result`) after taking each
-analysis's bytes from the session's result by the seed and index that the
-planned session names, and `measurement_type.Result` converts each requested
-series to a read-only NumPy array lazily on read (requiring `ground` with no
-fallback); the program checks the result as a bench's reading is checked: a
-message of the type's result type whose quantities are of their fields'
-dimensions. What ngspice read back of Ledare's estimate of each finger's stress
-(`PreparedSession.read_back`) the runner holds to the estimate before it decodes
-and gives an advance or extraction its results, as `data_of` holds it today: a
-type's program reads neither a PDK's coefficients nor ngspice's raw plots. An
-error names files by their paths in the runfiles, as a report's does, and an
-OSError or a MemoryError fails the program, so that a response is the same
-wherever it runs and Bazel caches no fault of a machine. A search's advance
-names the stage that its results are of, from 1, and the program refuses one
-from past the type's `max_stages`, or one that plans a stage past it, naming the
-type, the request and the stages; the runner holds a search to its `max_stages`
-too, apart from the pools' capacity, as `plan_stage` holds a measurement to its
-own and to the stages that a pool allocates. The macro makes `name_program`, the
-program, of the type's module, which ends with `program.serve(TheType())`;
-`name_library`, which tests import; `name_py_pb2`; and the description and the
-purity test (below). The measurement API and test harness
-(`ledare/spec/measurements`), Ledare's library of types
-(`ledare/spec/measurements/library`), and the framework's deck compiler, decoder
-and in-process test helpers (`ledare/spec/measurements/framework`) live in three
-packages. Declaring a measurement type is public:
-`ledare/spec/measurements/measurement.bzl`, the API's targets in
-`//ledare/spec/measurements` (`:measurements`, `:analysis`, `:harness_library`,
-`:roles_proto`, `:roles_py_pb2`, `:figure_py_pb2`, `:protocol_py_pb2`,
-`:description_py_pb2`), `//ledare/lint:purity`, `//ledare/quantity`
-(`:quantity_proto`, `:quantity`) and `//ledare/circuit:circuit_py_pb2` are
-`//visibility:public` (leaving the standalone `:harness` binary and internal raw
-`proto_library` targets at `//ledare:users`), proven by
-`//framework_tests/public_api` declaring and running a type outside
-`//ledare:users`. Two tests hold the boundary at analysis time:
-`api_allowlist_test` (`allowed_dependencies_test` in
+compiling nothing. A separate Rust program of the framework's, the deck compiler
+(`ledare/spec/measurements/framework/compile_main.rs`,
+`//ledare/spec/measurements/framework:compile_rust`, built on
+`//ledare/sim/compile:compile`), compiles each type's round's plans (`--plans`)
+against the runner's separate `CompileInputs` file (`--inputs`, holding the
+PDK's descriptor, full `Fixture`s and per-call `(id, fixture, condition)`
+entries — never passed to any type's program) into `PlannedSimulation`s (the
+`SessionRequest` that planning makes, its `PreparedSession`, and a netlist of
+SPICE text's `StressedSession`, passing `done` and `error` responses through
+unchanged and isolating per-call compilation errors in `Response.error` as clean
+Rust messages), streaming each `Response` directly to `--responses`, taking
+`--read-back` and the PDK's compiled `<pdk>_cell_devices.binpb` explicitly
+rather than reading them from process globals or runfiles (and carrying neither
+`//ledare/pdk:cell_devices` nor `//tools/ngspice` in its runfiles, which
+`compile_rust_cell_devices_test` holds), so that solver actions and merging run
+as they do and deck compilation is cached apart from each type
+(proposals/measurement_api.md, steps 1, 3 and 4). Python
+`//ledare/spec/measurements/framework:compile` (`compile.py`, held by
+`compile_cell_devices_test`) remains for sweeps and standalone callers until
+step 4i. An advance's or extraction's request holds the last stage's decoded
+results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
+`output_noise`, `input_noise` and required `ground`), which the runner decodes
+from each analysis's raw plot with `raw_plot` given the fixture's nets, ground,
+voltage sources and the stage's planned probes
+(`spec_decode::results::simulation_result`) after taking each analysis's bytes
+from the session's result by the seed and index that the planned session names,
+and `measurement_type.Result` converts each requested series to a read-only
+NumPy array lazily on read (requiring `ground` with no fallback); the program
+checks the result as a bench's reading is checked: a message of the type's
+result type whose quantities are of their fields' dimensions. What ngspice read
+back of Ledare's estimate of each finger's stress (`PreparedSession.read_back`)
+the runner holds to the estimate before it decodes and gives an advance or
+extraction its results, as `data_of` holds it today: a type's program reads
+neither a PDK's coefficients nor ngspice's raw plots. An error names files by
+their paths in the runfiles, as a report's does, and an OSError or a MemoryError
+fails the program, so that a response is the same wherever it runs and Bazel
+caches no fault of a machine. A search's advance names the stage that its
+results are of, from 1, and the program refuses one from past the type's
+`max_stages`, or one that plans a stage past it, naming the type, the request
+and the stages; the runner holds a search to its `max_stages` too, apart from
+the pools' capacity, as `plan_stage` holds a measurement to its own and to the
+stages that a pool allocates. The macro makes `name_program`, the program, of
+the type's module, which ends with `program.serve(TheType())`; `name_library`,
+which tests import; `name_py_pb2`; and the description and the purity test
+(below). The measurement API and test harness (`ledare/spec/measurements`),
+Ledare's library of types (`ledare/spec/measurements/library`), and the
+framework's deck compiler, decoder and in-process test helpers
+(`ledare/spec/measurements/framework`) live in three packages. Declaring a
+measurement type is public: `ledare/spec/measurements/measurement.bzl`, the
+API's targets in `//ledare/spec/measurements` (`:measurements`, `:analysis`,
+`:harness_library`, `:roles_proto`, `:roles_py_pb2`, `:figure_py_pb2`,
+`:protocol_py_pb2`, `:description_py_pb2`), `//ledare/lint:purity`,
+`//ledare/quantity` (`:quantity_proto`, `:quantity`) and
+`//ledare/circuit:circuit_py_pb2` are `//visibility:public` (leaving the
+standalone `:harness` binary and internal raw `proto_library` targets at
+`//ledare:users`), proven by `//framework_tests/public_api` declaring and
+running a type outside `//ledare:users`. Two tests hold the boundary at analysis
+time: `api_allowlist_test` (`allowed_dependencies_test` in
 `ledare/dependency_test.bzl`, with its `expected = True` self-test
 `api_allowlist_found_test` asserting exact `expected_disallowed` reporting on
 two dedicated zero-dependency disallowed targets — `//ledare/lint:purity`
@@ -4869,25 +4876,45 @@ hash of the first round's calls and compilation inputs (`Requests` and
 covered even though types see only `Requests`), as a sign-off check's plan's is
 its catalog's, and a round whose type has no calls answers both the type's
 action (`answer --requests=...`) and its deck compilation (`answer --plans=...`,
-taking round 0's `CompileInputs` and the round's plans) without starting Python
-(`answer`), as the planning tool copies a complete round. The runner holds a
-search to its type's `max_stages`, from its description, where its advance plans
-a stage past them, apart from the pool's stages and the program's own guard. A
-solver action's key holds its pool's paths, so another pool's actions can't
-share it: the runner's pool is the Python pool's rule, `spec_simulations`, under
-its name, `<check>_simulations`, and with its directories (`stage_<n>_plan`,
-`requests_<n>`, `results_<n>`), so that its solver actions' keys were the
-Python's for the same requests, and the switch reran only the sessions whose
-requests changed, the loop's 15 of each OTA check. That holds only where
-everything else of each solver action is the same too: the package and the
-pool's name, the configuration, each stage's directories' and each request's
-paths, each request's bytes, the paths and contents of the copies of the models,
-the kernel's closure and the action's environment. *Rejected:* the runner's pool
-simulating every session under its own name (each of the OTA's twelve checks'
-sessions again, for no figure); the types called inside the runner's action
-(their calls cached apart from each other's and the runner's, as for planning);
-merging or copying a round in the runner (the merge's bytes are in every solver
-action's key, which one implementation keeps).
+invoking the Rust deck compiler
+`//ledare/spec/measurements/framework:compile_rust` on round 0's `CompileInputs`
+and the round's plans) without starting the compiler (`answer`), as the planning
+tool copies a complete round. Measured single-CPU figures on `sky130A` (`ota`,
+`strongarm`, `current_dac`, prelayout and postlayout) and
+`current_dac_gf180mcuD_postlayout` (proposals/measurement_api.md, Decided 3 and
+step 4h) cut `LedareMeasurementCompile` Bazel execution wall time from 1.33–1.98
+s to 0.07–0.28 s on `ota` and `strongarm` (6–9 non-empty actions), from 5.18 s
+to 1.12 s on `current_dac_sky130A`, from 9.27 s to 3.13 s on
+`current_dac_gf180mcuD_postlayout` (peak RSS 953.6 MiB -> 15.0 MiB), and from
+46.54 s to 21.02 s on `current_dac_sky130A_postlayout` (1.24 GiB output; peak
+RSS 6,588.6 MiB -> 42.4 MiB, 155x smaller), while `LedarePlan`
+(`spec_runner gather`) reads back all 1.24 GiB in 3.12 s (0.02–0.06 s on `ota`
+and `strongarm`). The figures are of one machine, single-CPU, each compiler on
+the same inputs. `current_dac_sky130A_postlayout`'s 3,088 `code_transfer`
+simulations take 19.05 s, against `gather`'s 3.12 s and `code_transition`'s 1.97
+s; that includes serializing and writing their 1.12 GiB response, which a
+`gather` that compiled in process might partly avoid, so it bounds the cost of
+recompiling them whenever another type's plan changes rather than isolating it.
+Even so, Decided 3's evidence points to keeping `LedareMeasurementCompile` as
+its own per-type action, which step 4j records, rather than folding it into
+`spec_runner gather`. The runner holds a search to its type's `max_stages`, from
+its description, where its advance plans a stage past them, apart from the
+pool's stages and the program's own guard. A solver action's key holds its
+pool's paths, so another pool's actions can't share it: the runner's pool is the
+Python pool's rule, `spec_simulations`, under its name, `<check>_simulations`,
+and with its directories (`stage_<n>_plan`, `requests_<n>`, `results_<n>`), so
+that its solver actions' keys were the Python's for the same requests, and the
+switch reran only the sessions whose requests changed, the loop's 15 of each OTA
+check. That holds only where everything else of each solver action is the same
+too: the package and the pool's name, the configuration, each stage's
+directories' and each request's paths, each request's bytes, the paths and
+contents of the copies of the models, the kernel's closure and the action's
+environment. *Rejected:* the runner's pool simulating every session under its
+own name (each of the OTA's twelve checks' sessions again, for no figure); the
+types called inside the runner's action (their calls cached apart from each
+other's and the runner's, as for planning); merging or copying a round in the
+runner (the merge's bytes are in every solver action's key, which one
+implementation keeps).
 
 **Every session's result reaches a search's advance or an extraction after what
 it read back of each finger's stress is held to the estimate, by the

@@ -51,7 +51,8 @@ answers its calls with the simulations that it plans as data (`Planned.plans`):
 as many independent simulations as its kind of measurement needs, or a search's
 stages, each planned from the stage before
 ([Adaptive measurements](#adaptive-measurements)). For each type and round, the
-framework's deck compiler (`//ledare/spec/measurements/framework:compile`,
+framework's Rust deck compiler
+(`//ledare/spec/measurements/framework:compile_rust`,
 `LedareMeasurementCompile`) compiles those plans (`--plans`) against round 0's
 `CompileInputs` (`--inputs`) into `PlannedSimulation`s, passing `done` and error
 responses through. The runner gathers each round's compiled simulations into the
@@ -454,7 +455,8 @@ block's code without its layout's (`<block>_schematic`) and its PDK's descriptor
 `raw_plot` (using the fixture and each simulated round's uncompiled plans via
 `--plans`) for searches' advances and for extractions, and extracts each call's
 figures, each type's program answers its calls in an action of its own
-(`LedareMeasurementCalls`), the framework's deck compiler compiles each type's
+(`LedareMeasurementCalls`), the framework's Rust deck compiler
+(`//ledare/spec/measurements/framework:compile_rust`) compiles each type's
 round's plans (`--plans`) against round 0's `CompileInputs` (`--inputs`) into
 solver requests in an action of its own (`LedareMeasurementCompile`, taking
 `--read-back=show` and the PDK's compiled `<pdk>_cell_devices.binpb`), and

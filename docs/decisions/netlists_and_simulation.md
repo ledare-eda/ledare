@@ -622,58 +622,63 @@ isn't listed, so that a new PDK can't fall back to the netlist's order
 unnoticed. A sample's netlist gives each unit, a MOSFET's finger or one of a
 resistor's or capacitor's multiplier, a standard normal value from a hash of k
 and its identity: its device's path of instances from the testbench, its index
-and the parameter (`DUT/X1/M1#3:vth0`, ledare/sim/mismatch.py), set by each seed
-of a session with `alterparam` before `mc_source`, each written times
-`ledare_sign`, which each seed sets to 1, which changes no double, and which the
-read-back of what ngspice simulated of the stress sets to -1, to read a sample's
-circuit with every dealt value negated in one line rather than one a value: on
-the folded cascode's samples, 7 kB of deck rather than 116 kB, with the samples'
-results the same to the bit. After layout a finger's index is its rank among its
-device's fingers by where it is, y then x, as a gradient's netlist writes them,
-and a resistor's or a capacitor's its rank in the netlist, as the netlist gives
-no place of them (`Block.units`, places.py); a unit carries its schematic
-device's cell. A device's units are alike and in parallel, so their order
-matters to their own values only, not to the device's to first order. A
-schematic device is one instance, whose value is its units' sum over the square
-root of their number, which moves it as its units move its fingers, to first
-order, so that the same sample before and after layout differs by what the
-layout does. A module placed at several paths is written once per path; a dummy,
-no unit, takes the models' nominal values. Monte Carlo samples simulate in
-solver actions of their own, which depend on the copy, so that the others don't.
-Their sessions' plans name the models (`PreparedSession.mismatch_models`), not
-their requests: the kernel reads requests, and only planning, merging and
-readers need the models. So a result is named by its request's digest and its
-models, and a request that sessions simulate with both is simulated with each.
-Values are written to 12 significant digits, so that a machine's last bit of
-libm doesn't change a request. Each PDK's conformance test checks that a sample
-doesn't depend on ngspice's seed for any class's cell, that the copy spreads
-NMOS and PMOS pairs, a resistor of each class and a capacitor as the PDK's
-models do (a capacitor whose mismatch it adds by its coefficient, a resistor
-whose mismatch Ledare estimates by the estimate's, and one whose mismatch it
-puts back by the PDK's own; the next two entries), and that a device of several
-fingers moves with its fingers written one at a time. *Rejected:* sorting the
-extracted netlist into a canonical order (a finger gained or lost moves every
-later device's draws); `alter` of each instance's `delvto` and `mulu0` with the
-switch off (SKY130's mismatch is in its model cards' vth0, toxe and voff, which
-no instance parameter reaches, and it names the PDKs' inner instances); a
-mismatch model of Ledare's from Pelgrom coefficients, at the gate and in `m`,
-for cells that the models vary (it would replace the PDKs' models, which sign
-off the spread; for one that they don't, see the next entry); copies of the
-models by hand (they drift from the pinned PDK, which the generated copy follows
-or fails on); one value for all of a device's fingers (each finger would vary as
-the whole device, not as its own area); the schematic's devices written a finger
-at a time in every sample, to share each finger's values exactly (the netlist
-would no longer be the schematic's, for a residual of 4 to 6 % of the spread,
-rms: the second order of SKY130's voff in each finger's own mismatch, and
-GF180MCU's models, which widen each instance by 0.1 µm, giving a device of
-several fingers a few percent more mismatch than its fingers apart); ranking a
-resistor's or capacitor's units by place (the extraction would need their
-points, and every extracted netlist would change); the copy for every request
-(every simulation would run again); a line of a Monte Carlo sample's deck that
-marks its models (what only planning reads, in what the solver reads, in a
-format that one function knows); a field of `SessionRequest` for them (a change
-to session.proto reruns every simulation: "A solver action runs the kernel
-alone, ...").
+and the parameter (`DUT/X1/M1#3:vth0`; BLAKE2b-64 uniform extraction, pure-Rust
+AS 241 inverse normal and Shewchuk exact sum in `ledare/sim/compile/mismatch.rs`
+for the Rust deck compiler, and `ledare/sim/mismatch.py` for standalone and
+sign-off callers until their own swap), set by each seed of a session with
+`alterparam` before `mc_source`, each written times `ledare_sign`, which each
+seed sets to 1, which changes no double, and which the read-back of what ngspice
+simulated of the stress sets to -1, to read a sample's circuit with every dealt
+value negated in one line rather than one a value: on the folded cascode's
+samples, 7 kB of deck rather than 116 kB, with the samples' results the same to
+the bit. After layout a finger's index is its rank among its device's fingers by
+where it is, y then x, as a gradient's netlist writes them, and a resistor's or
+a capacitor's its rank in the netlist, as the netlist gives no place of them
+(`Block.units`, places.py); a unit carries its schematic device's cell. A
+device's units are alike and in parallel, so their order matters to their own
+values only, not to the device's to first order. A schematic device is one
+instance, whose value is its units' sum over the square root of their number,
+which moves it as its units move its fingers, to first order, so that the same
+sample before and after layout differs by what the layout does. A module placed
+at several paths is written once per path; a dummy, no unit, takes the models'
+nominal values. Monte Carlo samples simulate in solver actions of their own,
+which depend on the copy, so that the others don't. Their sessions' plans name
+the models (`PreparedSession.mismatch_models`), not their requests: the kernel
+reads requests, and only planning, merging and readers need the models. So a
+result is named by its request's digest and its models, and a request that
+sessions simulate with both is simulated with each. Values are written to 12
+significant digits, so that a machine's last bit of libm doesn't change a
+request (and Rust's ~1e-16-accurate AS 241 inverse normal and Shewchuk exact sum
+matched Python across all 12,642 spec-pool Monte Carlo simulations byte-for-byte
+with zero changed requests when `LedareMeasurementCompile` switched to
+`:compile_rust`). Each PDK's conformance test checks that a sample doesn't
+depend on ngspice's seed for any class's cell, that the copy spreads NMOS and
+PMOS pairs, a resistor of each class and a capacitor as the PDK's models do (a
+capacitor whose mismatch it adds by its coefficient, a resistor whose mismatch
+Ledare estimates by the estimate's, and one whose mismatch it puts back by the
+PDK's own; the next two entries), and that a device of several fingers moves
+with its fingers written one at a time. *Rejected:* sorting the extracted
+netlist into a canonical order (a finger gained or lost moves every later
+device's draws); `alter` of each instance's `delvto` and `mulu0` with the switch
+off (SKY130's mismatch is in its model cards' vth0, toxe and voff, which no
+instance parameter reaches, and it names the PDKs' inner instances); a mismatch
+model of Ledare's from Pelgrom coefficients, at the gate and in `m`, for cells
+that the models vary (it would replace the PDKs' models, which sign off the
+spread; for one that they don't, see the next entry); copies of the models by
+hand (they drift from the pinned PDK, which the generated copy follows or fails
+on); one value for all of a device's fingers (each finger would vary as the
+whole device, not as its own area); the schematic's devices written a finger at
+a time in every sample, to share each finger's values exactly (the netlist would
+no longer be the schematic's, for a residual of 4 to 6 % of the spread, rms: the
+second order of SKY130's voff in each finger's own mismatch, and GF180MCU's
+models, which widen each instance by 0.1 µm, giving a device of several fingers
+a few percent more mismatch than its fingers apart); ranking a resistor's or
+capacitor's units by place (the extraction would need their points, and every
+extracted netlist would change); the copy for every request (every simulation
+would run again); a line of a Monte Carlo sample's deck that marks its models
+(what only planning reads, in what the solver reads, in a format that one
+function knows); a field of `SessionRequest` for them (a change to session.proto
+reruns every simulation: "A solver action runs the kernel alone, ...").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose coefficient
@@ -958,7 +963,8 @@ and a typed measurement call (ledare/spec/bench.py). Factories configure
 benches; preparation functions produce simulation requests, and readers consume
 completed, read-only waveform data; of a bench of data, each measurement type's
 program plans its instances' simulations as data and extracts their results, the
-framework's deck compiler (`//ledare/spec/measurements/framework:compile`,
+framework's Rust deck compiler
+(`//ledare/spec/measurements/framework:compile_rust`,
 `LedareMeasurementCompile`) compiles those plans into solver requests, and the
 runner gathers them into the pool's rounds (specs.md, "The runner's pool is the
 Python pool's rounds, ..."). Population declarations own Monte Carlo and
@@ -1326,49 +1332,50 @@ py_test of ledare/spec/reading.py, gets the reports' paths in the runfiles,
 `$(rlocationpaths)` of `<check>_report`, as their number, the shards', is chosen
 when BUILD files load. The runner, Rust, plans and reports (specs.md, "The
 runner"), each type's program answers its calls with its plans
-(`LedareMeasurementCalls`), and the pool's deck compiler action
-(`LedareMeasurementCompile`, per type and round) compiles those plans
-(`--plans`) against round 0's `CompileInputs` (`--inputs`, holding the PDK, full
-fixtures and per-call conditions) into solver requests from the PDK's compiled
-`cell_devices` (`<pdk>_cell_devices_binpb`) and `--read-back=show`; what only
-Python builds of the block, `<check>_block_under_test` (ledare/spec/dut), is a
-binary that depends on the block's code without its layout's (`name_schematic`;
-blocks.md, "A block's layout code is apart from its other code, ..."), its PDK's
-descriptor and Ledare's estimates on it, which the macro makes beside the check
-and the pool takes as its `dut`. It carries no scipy: the expectation core holds
-the quantiles that bound a Monte Carlo statistic, scipy's, compiled in
-(specs.md, "The quantiles that bound a statistic are scipy's, ..."), so that no
-action of a spec check loads scipy or holds it
-(`//ledare/spec:spec_scipy_imports_test` holds that the spec library and that
-program carry none, and each block's `name_planner_imports_test` that its spec
-checks' do). It carries neither the PDK's files nor Ledare's copies of its
-models, each over 850 files on sky130A: a request names the copy that it
-simulates with by the kernel's placeholder, which the simulator writes in its
-deck (`_Simulator.lowered`), and which the kernel, or `session_cache` in a
-process that simulates, puts the copy in the place of. So what is chosen when
-BUILD files load stays there (each check's name, its shards and tags, the PDK's
-models), the number of stages is known only at analysis time, and a check made
-in another package depends on the block's targets, never its sources, as a
-variant's do (blocks.md, "A variant is made from its block's target, ..."). The
-symmetry test's pool, `symmetry_simulations`, plans its calibration alike, with
-a planner and a schedule of its own (verification.md, "The symmetry and matching
-tests' simulations and arguments are rules ..."). *Rejected:* the planners in
-the provider (a cycle, testonly, and their PDKs in the closure of everything
-that depends on a block: blocks.md, "A block's name is a rule that forwards its
-code and returns LedareBlockInfo"); one such program per block there, as it
-needs only the PDK's descriptor (a cycle and testonly still, to save a binary
-beside a check that the macro makes per process anyway); the check's program
-with the PDK and Ledare's copies of its models, as the Python check's planner
-had them (both were in every planning and report action's runfiles, where
-planning looked the copy up only to replace its path by the placeholder);
-scipy's quantiles in the Python check's reports' program, imported in `sigma`
-and `mean`, as they were (scipy was in every report action's sandbox, and its
-import took about 0.5 s of each, where the core's table of them is a lookup; and
-a dependency for type checking alone, `pyi_deps`, put its sources in every
-planner's runfiles, as rules_python's binaries carry those of every dependency's
-PyInfo); the reports written by the pool, three targets per check rather than
-four (the sign-off checks' pools share `_pool` with the symmetry test's, which
-has no report).
+(`LedareMeasurementCalls`), and the pool's Rust deck compiler action
+(`LedareMeasurementCompile`,
+`//ledare/spec/measurements/framework:compile_rust`, per type and round)
+compiles those plans (`--plans`) against round 0's `CompileInputs` (`--inputs`,
+holding the PDK, full fixtures and per-call conditions) into solver requests
+from the PDK's compiled `cell_devices` (`<pdk>_cell_devices_binpb`) and
+`--read-back=show`; what only Python builds of the block,
+`<check>_block_under_test` (ledare/spec/dut), is a binary that depends on the
+block's code without its layout's (`name_schematic`; blocks.md, "A block's
+layout code is apart from its other code, ..."), its PDK's descriptor and
+Ledare's estimates on it, which the macro makes beside the check and the pool
+takes as its `dut`. It carries no scipy: the expectation core holds the
+quantiles that bound a Monte Carlo statistic, scipy's, compiled in (specs.md,
+"The quantiles that bound a statistic are scipy's, ..."), so that no action of a
+spec check loads scipy or holds it (`//ledare/spec:spec_scipy_imports_test`
+holds that the spec library and that program carry none, and each block's
+`name_planner_imports_test` that its spec checks' do). It carries neither the
+PDK's files nor Ledare's copies of its models, each over 850 files on sky130A: a
+request names the copy that it simulates with by the kernel's placeholder, which
+the simulator writes in its deck (`_Simulator.lowered`), and which the kernel,
+or `session_cache` in a process that simulates, puts the copy in the place of.
+So what is chosen when BUILD files load stays there (each check's name, its
+shards and tags, the PDK's models), the number of stages is known only at
+analysis time, and a check made in another package depends on the block's
+targets, never its sources, as a variant's do (blocks.md, "A variant is made
+from its block's target, ..."). The symmetry test's pool,
+`symmetry_simulations`, plans its calibration alike, with a planner and a
+schedule of its own (verification.md, "The symmetry and matching tests'
+simulations and arguments are rules ..."). *Rejected:* the planners in the
+provider (a cycle, testonly, and their PDKs in the closure of everything that
+depends on a block: blocks.md, "A block's name is a rule that forwards its code
+and returns LedareBlockInfo"); one such program per block there, as it needs
+only the PDK's descriptor (a cycle and testonly still, to save a binary beside a
+check that the macro makes per process anyway); the check's program with the PDK
+and Ledare's copies of its models, as the Python check's planner had them (both
+were in every planning and report action's runfiles, where planning looked the
+copy up only to replace its path by the placeholder); scipy's quantiles in the
+Python check's reports' program, imported in `sigma` and `mean`, as they were
+(scipy was in every report action's sandbox, and its import took about 0.5 s of
+each, where the core's table of them is a lookup; and a dependency for type
+checking alone, `pyi_deps`, put its sources in every planner's runfiles, as
+rules_python's binaries carry those of every dependency's PyInfo); the reports
+written by the pool, three targets per check rather than four (the sign-off
+checks' pools share `_pool` with the symmetry test's, which has no report).
 
 ## In-process worker budgets
 
