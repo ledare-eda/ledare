@@ -556,6 +556,15 @@ threads_main(
     program = ":plan",
 )
 
+# The planner of the pool in Rust, one for every block, which step 7f of
+# proposals/measurement_api.md gives `electromigration_simulations` in
+# place of each block's Python planner (plan_rust.rs).
+rust_binary(
+    name = "plan_rust",
+    srcs = ["plan_rust.rs"],
+    deps = ["//ledare/signoff/measure:layout_pools_rust"],
+)
+
 proto_library(
     name = "testing_proto",
     testonly = True,

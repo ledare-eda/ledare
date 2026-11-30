@@ -99,6 +99,155 @@ rust_test(
     deps = ["@rules_rust//rust/runfiles"],
 )
 
+# The crate `signoff_prepared` (prepared.rs): a sign-off pool's stages, the
+# one implementation that the planners and readings of the electromigration
+# check's pool, the hot carrier check's of channels and the symmetry
+# check's calibration share (proposals/measurement_api.md, step 7): the
+# stages' transitions and plans, a plan held to its pool, its sessions read
+# and held to their read-back of the stress, and a map's bytes in upb's
+# order (upb_maps.rs).
+rust_library(
+    name = "prepared_rust",
+    srcs = [
+        "prepared.rs",
+        "prepared_tests.rs",
+        "stage_testing.rs",
+        "testing.rs",
+        "upb_maps.rs",
+        "upb_maps_tests.rs",
+    ],
+    crate_name = "signoff_prepared",
+    crate_root = "prepared.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":measure_rust",
+        "//ledare:python_format_rust",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/sim/compile",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/spec/measurements/framework:prepared_session",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Of gf180mcuD's descriptor, a stage of a measurement given by hand, of the
+# current mirror fed in its testbench, its requests compiled.
+rust_test(
+    name = "prepared_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":prepared_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:raw_plot",
+        "@crates//:sha2",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# A DC state's state of the electromigration check's pool
+# (electromigration/simulation.proto), which its planner keeps and the
+# pool's readings read, its maps in their keys' order; em_plan.rs writes
+# it as protobuf's Python does.
+buffa_rust_library(
+    name = "dc_terminals_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/signoff/electromigration:simulation_proto",
+)
+
+# The crate `signoff_layout_pools` (layout_pools.rs): the electromigration
+# check's pool and the hot carrier check's of channels, their planners and
+# the readings of every check of the pool (proposals/measurement_api.md, step
+# 7c), which `//ledare/signoff/electromigration:plan_rust`,
+# `//ledare/signoff/hot_carriers:plan_rust` and
+# `//ledare/signoff:pool_readings_rust` run. A crate of its own beside
+# `signoff_measure`, so that the symmetry pool's step 7d adds there apart.
+rust_library(
+    name = "layout_pools_rust",
+    srcs = [
+        "channels_plan.rs",
+        "channels_plan_tests.rs",
+        "em_plan.rs",
+        "em_plan_tests.rs",
+        "layout_pool.rs",
+        "layout_pool_tests.rs",
+        "layout_pools.rs",
+        "pool_readings.rs",
+        "pool_readings_tests.rs",
+        "pools_testing.rs",
+        "stage_testing.rs",
+        "testing.rs",
+    ],
+    crate_name = "signoff_layout_pools",
+    crate_root = "layout_pools.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":dc_terminals_rust_proto",
+        ":measure_rust",
+        ":prepared_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "//ledare/sim:raw_plot",
+        "//ledare/sim/compile",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:data_spec_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:fixtures",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Of gf180mcuD's descriptor and its pool's answers, a pool of the current
+# mirror planned and read by hand, its requests compiled.
+rust_test(
+    name = "layout_pools_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":layout_pools_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_pool_answers",
+    ],
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_pool_answers)",
+    },
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "@crates//:sha2",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Step 7b's temporary parity scaffold, which 7h removes
 # (proposals/measurement_api.md, step 7): the crate called from Python, the
 # comparisons that hold it to the Python that it is to replace, and the test
@@ -119,6 +268,8 @@ pyo3_module(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:pool_program_rust",
         "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
         "//ledare/spec/runner:data_spec_rust_proto",
         "@crates//:buffa",
     ],

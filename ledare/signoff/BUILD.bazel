@@ -1232,6 +1232,15 @@ threads_main(
     program = ":pool_readings",
 )
 
+# The readings action's program in Rust, one for every block, which step 7f
+# of proposals/measurement_api.md gives `_pool_readings` in place of each
+# block's Python program (pool_readings_rust.rs).
+rust_binary(
+    name = "pool_readings_rust",
+    srcs = ["pool_readings_rust.rs"],
+    deps = ["//ledare/signoff/measure:layout_pools_rust"],
+)
+
 # The programs of the reports that read their readings carry none of the
 # pool's benches (electromigration/simulation.py) nor the hot carrier
 # check's (channels.py), which the readings action alone runs, so that Bazel
