@@ -583,11 +583,12 @@ py_proto_library(
 )
 
 # An inverter of Ledare's own for the tests of the checks that read the
-# electromigration check's pool: its layout, a spec that declares a DC state
-# and one that declares an activity, one that refuses both, and a use's
-# lifetime; its currents, and estimates of Ledare's own of gf180mcuD's
-# limits; in a library that judges nothing, so that a fixtures' generator,
-# an action's program, may draw them (inverters.py).
+# electromigration check's pool: its layout, its specs, of data
+# (ledare/signoff/fixture_specs), one that declares a DC state and one that
+# declares an activity, one that refuses both, and a use's lifetime; its
+# currents, and estimates of Ledare's own of gf180mcuD's limits; in a
+# library that judges nothing, so that a fixtures' generator, an action's
+# program, may draw them (inverters.py).
 py_library(
     name = "inverters",
     testonly = True,
@@ -608,10 +609,9 @@ py_library(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:placed_rows",
-        "//ledare/sim:simulator",
+        "//ledare/signoff/fixture_specs",
         "//ledare/spec",
     ],
 )
@@ -767,6 +767,7 @@ py_library(
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/fixture_specs",
         "//ledare/spec",
     ],
 )

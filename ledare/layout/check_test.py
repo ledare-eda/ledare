@@ -46,7 +46,7 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import NoParameters, NoRequirements
+from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic import parts
@@ -67,6 +67,7 @@ from ledare.signoff import (
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check
+from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.lvs import lvs_check, lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
@@ -80,9 +81,7 @@ from ledare.signoff.symmetry import (
 )
 from ledare.sim import spice_writer
 from ledare.spec import preparation
-from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.spec import Spec
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain import chain
 from ledare.tests.chain_fixture.stage import stage as chain_stage
@@ -197,26 +196,6 @@ def _mirror_bench(dut: Block, condition: Condition) -> Block:
     bench.add("VOUT", parts.vsource(condition.vdd / 2), p="iout", n="gnd")
     bench.add("DUT", dut, iin="iin", iout="iout", vss="gnd")
     return bench.build("bench", [ground("gnd")])
-
-
-class _MirrorSpec(
-    Spec[NoParameters, NoRequirements],
-    no_activity="a fixture of a mirror biased at DC",
-):
-    """A spec of `grouped_mirror` without tests, which declares the DC
-    state of `_mirror_bench`."""
-
-    @spec_lib.operating_point(typical=True)
-    def fed(self, condition: Condition) -> Block:
-        return _mirror_bench(self.dut, condition)
-
-
-class _MirrorSpecWithoutPoint(
-    Spec[NoParameters, NoRequirements],
-    no_operating_point="a fixture of a spec that declares no DC state",
-    no_activity="a fixture of a spec that declares no activity",
-):
-    """A spec of `grouped_mirror` that declares no DC state."""
 
 
 def _run_tool(command: list[str], step: str) -> None:
@@ -1420,7 +1399,7 @@ ext2spice -o small.spice small
                     self.pdk,
                     package,
                     generator=f"{__name__}:grouped_mirror",
-                    spec=f"{__name__}:{spec}",
+                    spec=fixture_specs.reference(spec),
                     parameters_file=str(params),
                     requirements_file=None,
                     spec_first=True,
@@ -1442,7 +1421,7 @@ ext2spice -o small.spice small
                             f"--extracted={extracted}",
                             f"--circuit={circuit}",
                             f"--generator={__name__}:grouped_mirror",
-                            f"--spec={__name__}:{spec}",
+                            f"--spec={fixture_specs.reference(spec)}",
                             f"--parameters-file={params}",
                             f"--simulation-manifest={manifest}",
                             *(
@@ -1471,8 +1450,8 @@ ext2spice -o small.spice small
             )
             self.assertFalse(written.drops_unchecked)
             declares = {
-                "_MirrorSpec": ("the DC state fed", ""),
-                "_MirrorSpecWithoutPoint": (
+                "mirror": ("the DC state fed", ""),
+                "mirror_unbiased": (
                     "",
                     "a fixture of a spec that declares no DC state",
                 ),
@@ -1491,7 +1470,7 @@ ext2spice -o small.spice small
             )
             return code, printed, report
 
-        code, printed, report = symmetry("_MirrorSpec")
+        code, printed, report = symmetry("mirror")
         self.assertEqual(code, 0, printed)
         ((drops,),) = [group.rules for group in report.groups]
         self.assertEqual((drops.compared, len(drops.shortfalls)), (2, 0), printed)
@@ -1515,7 +1494,7 @@ ext2spice -o small.spice small
             return f"--listed=drops|{path}"
 
         code, printed, _ = symmetry(
-            "_MirrorSpec", listed_drops("drops_item", items=[("M2/M1", "why")])
+            "mirror", listed_drops("drops_item", items=[("M2/M1", "why")])
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
@@ -1524,7 +1503,7 @@ ext2spice -o small.spice small
             printed,
         )
         code, printed, _ = symmetry(
-            "_MirrorSpec", listed_drops("drops_clocked", unchecked="clocked")
+            "mirror", listed_drops("drops_clocked", unchecked="clocked")
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
@@ -1534,7 +1513,7 @@ ext2spice -o small.spice small
         )
         # Without a DC state, the drops have nothing to read, which fails
         # unless the target's unchecked says so.
-        code, printed, _ = symmetry("_MirrorSpecWithoutPoint")
+        code, printed, _ = symmetry("mirror_unbiased")
         self.assertEqual(code, 1, printed)
         self.assertIn(
             "the block's spec declares no DC state (no_operating_point='a fixture "
@@ -1543,7 +1522,7 @@ ext2spice -o small.spice small
             printed,
         )
         code, printed, report = symmetry(
-            "_MirrorSpecWithoutPoint",
+            "mirror_unbiased",
             listed_drops("drops_escaped", unchecked="it's clocked, $0"),
         )
         self.assertEqual(code, 0, printed)
@@ -1558,7 +1537,7 @@ ext2spice -o small.spice small
                     circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
                 )
         with self.assertRaisesRegex(ValueError, "doesn't build the circuit"):
-            symmetry("_MirrorSpec", package=precise)
+            symmetry("mirror", package=precise)
 
     def test_net_labels_change_no_parasitics(self) -> None:
         """Magic builds a net's resistor network around its labels, so the
