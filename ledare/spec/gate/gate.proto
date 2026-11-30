@@ -8,6 +8,8 @@ syntax = "proto3";
 
 package ledare.spec.gate;
 
+import "ledare/spec/preparation.proto";
+
 // Bazel rule kind that produced a simulation pool (ledare/spec/simulation.bzl).
 enum PoolKind {
   POOL_KIND_UNSPECIFIED = 0;
@@ -20,6 +22,34 @@ enum PoolKind {
 message PoolListing {
   // Pools sorted by their Bazel target label.
   repeated Pool pools = 1;
+  // Bazel invocation UUID from BEP `started.uuid`, set on pairing listings
+  // apart from `execution_log` so a copied log record is refused.
+  string invocation_id = 2;
+  // Execution log captured directly from the pairing listing's own build.
+  optional ExecutionLog execution_log = 3;
+}
+
+// Bound execution-log record embedded in a pairing listing (`list --pairing`).
+message ExecutionLog {
+  // Bazel invocation UUID from the same BEP `started.uuid` as the listing.
+  string invocation_id = 1;
+  // Sorted pool labels queried and built by the invocation.
+  repeated string queried_pools = 2;
+  // Every `LedareSimulate` action logged by the build, preserving multiplicity
+  // (sorted by `(request_path, target_label, cache_hit)`).
+  repeated SimulateAction simulate_actions = 3;
+}
+
+// One `LedareSimulate` action recorded in Bazel's `--execution_log_json_file`.
+message SimulateAction {
+  // Normalized `--request` path relative to `bazel-out/<cfg>/bin/`, e.g.
+  // "blocks/ota/ota_sky130A_simulations/mismatch_requests_0/<digest>.binpb".
+  string request_path = 1;
+  // Normalized Bazel target label of the owning pool.
+  string target_label = 2;
+  // Whether Bazel satisfied this action from the disk/remote cache rather than
+  // executing the solver kernel.
+  bool cache_hit = 3;
 }
 
 message Pool {
@@ -43,6 +73,12 @@ message Stage {
   repeated RequestDigest requests = 4;
   // Files in mismatch_requests_<stage> named by the merged plan, sorted by name.
   repeated RequestDigest mismatch_requests = 5;
+  // Full decoded `stage_<stage>.binpb` (`Preparation` with `identity` cleared).
+  // Presence on every stage identifies a pairing listing (`list --pairing`).
+  optional ledare.spec.Preparation plan = 6;
+  // Authenticated records for every mismatch member digest active or introduced
+  // in this stage, sorted by `digest` (empty when the stage has none).
+  repeated MismatchMember mismatch_members = 7;
 }
 
 message RequestDigest {
@@ -50,4 +86,27 @@ message RequestDigest {
   string name = 1;
   // SHA-256 hex digest of the request file's bytes on disk.
   string sha256 = 2;
+}
+
+// Authenticated mismatch-model member request record for Decided 4 pairing.
+message MismatchMember {
+  // Member request digest (SHA-256 hex of the canonical member SessionRequest).
+  string digest = 1;
+  // True only when the authenticated member deck carries positive dealt-MC
+  // evidence: `.param ledare_sign=1` immediately followed by contiguous
+  // `.param ledare_mm_0..N-1=0` before `.control`, and one exact compiler
+  // seeded draw block (`setseed <seed>`, `alterparam ledare_sign=1`,
+  // contiguous `alterparam ledare_mm_0..N-1=<val>` with finite numeric values,
+  // `mc_source`, `save ...`) per positive `<seed>_0.raw` output.
+  bool dealt_mc_eligible = 2;
+  // Number of dealt `alterparam ledare_mm_<i>=<val>` values stripped (0 when
+  // not `dealt_mc_eligible`).
+  uint32 dealt_values_stripped = 3;
+  // SHA-256 hex of the canonical `SessionRequest` encoding after stripping
+  // dealt values (equal to `digest` when `dealt_values_stripped == 0`).
+  string normalized_request_sha256 = 4;
+  // Character-counted `PreparedSession.shared` adjusted for stripped chars.
+  uint32 normalized_shared = 5;
+  // Character-counted `PreparedSession.seams` adjusted for stripped chars.
+  repeated uint32 normalized_seams = 6;
 }

@@ -209,6 +209,9 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     previous = None
     results = []
     mismatch_results = []
+    stage_manifests = []
+    request_dirs = []
+    mismatch_request_dirs = []
 
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
@@ -253,6 +256,9 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             mnemonic = "LedarePlan",
         )
         merged, unique, dealt = merged_stage(ctx, stage, manifest, request_dir)
+        stage_manifests.append(merged)
+        request_dirs.append(unique)
+        mismatch_request_dirs.append(dealt)
         previous = merged
         if stage < schedule.stages:
             results.append(solved(ctx, unique, ctx.file.models, "results_%d" % stage))
@@ -261,6 +267,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             )
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
+        OutputGroupInfo(gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs)),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
     ]
 
@@ -511,6 +518,9 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     ]
     results = []
     mismatch_results = []
+    stage_manifests = []
+    request_dirs = []
+    mismatch_request_dirs = []
     stage_plans = []
     final_plans = []
     previous = None
@@ -603,6 +613,9 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             mnemonic = "LedarePlan",
         )
         merged, unique, dealt = merged_stage(ctx, stage, manifest, request_dir)
+        stage_manifests.append(merged)
+        request_dirs.append(unique)
+        mismatch_request_dirs.append(dealt)
         previous = merged
         if stage < stages:
             results.append(solved(ctx, unique, ctx.file.models, "results_%d" % stage))
@@ -658,6 +671,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     )
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
+        OutputGroupInfo(gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs)),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
         RunnerPoolInfo(
             block_under_test = block,
