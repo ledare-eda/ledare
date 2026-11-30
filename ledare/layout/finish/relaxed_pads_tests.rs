@@ -856,3 +856,219 @@ fn an_enclosure_finding_says_what_explains_it() {
     assert_eq!(found(&[outcome], &[]), [finding(OUTCOME, "a reason")]);
     assert_eq!(found(&[], &[]), [finding("", "")]);
 }
+
+// relaxed_rules_test.py's `GrownPlateTest`'s cases of the end pads, ported
+// (E-1a): pads at cuts beside a gf180mcuD MIM unit, 5 um square, its bottom
+// plate of net bot enclosing its top plate by 0.6 um, which must keep
+// MIMTM.1's 1.2 um from the plate as its decks grow it, by the crate's
+// `end_pads`, each cut's landing the case's own, as its `read` gave it.
+
+/// The case's landings, by their cut's rectangle: each a line and its pad
+/// (relaxed_rules_test.py's `pads`, which its `read` gave of a via4).
+struct Given(Vec<(Rect, Kept, Kept)>);
+
+impl Candidates<Infallible> for Given {
+    fn read(
+        &mut self,
+        _tech: &Tech,
+        _cut: usize,
+        at: &Scoped,
+        _shapes: &NetShapes,
+    ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+        if at.shape.layer != "via4" {
+            return Ok(vec![]);
+        }
+        Ok((self.0.iter())
+            .filter(|(cut, _, _)| *cut == at.shape.rect)
+            .map(|(_, line, pad)| (own(line.clone()), own(pad.clone())))
+            .collect())
+    }
+}
+
+/// The room of a box, the capacitor bases of `shapes` and the plates that
+/// their decks grow, as relaxed_rules.py's `capacitor_spacing` and
+/// `grown_plates` read them (the drawing program's `room_of`).
+fn plate_room(tech: &Tech, bbox: Rect, shapes: &[Kept]) -> Room {
+    let viewed: Vec<spacing::Shape> = (shapes.iter())
+        .map(|k| spacing::Shape {
+            layer: &k.layer,
+            rect: k.rect,
+            net: &k.net,
+        })
+        .collect();
+    let bases = Bases::new(
+        spacing::capacitor_spaces(tech, &viewed)
+            .into_iter()
+            .map(|(i, space)| ((shapes[i].layer.clone(), shapes[i].rect), space)),
+    );
+    let plates: Vec<relaxed_room::Plate> = spacing::deck_plates(tech, &viewed)
+        .into_iter()
+        .map(|p| relaxed_room::Plate {
+            layer: p.layer.to_string(),
+            space: p.space,
+            parts: p
+                .parts
+                .iter()
+                .map(|(_, part, reach)| (*part, *reach))
+                .collect(),
+        })
+        .collect();
+    let mut reaches: Vec<(String, Rect)> = Vec::new();
+    for plate in &plates {
+        let mut seen: Vec<Rect> = Vec::new();
+        for &(_, reach) in &plate.parts {
+            if !seen.contains(&reach) {
+                seen.push(reach);
+                reaches.push((
+                    plate.layer.clone(),
+                    r(
+                        reach.x0 - plate.space,
+                        reach.y0 - plate.space,
+                        reach.x1 + plate.space,
+                        reach.y1 + plate.space,
+                    ),
+                ));
+            }
+        }
+    }
+    let plate_metal = (shapes.iter())
+        .filter(|k| {
+            reaches
+                .iter()
+                .any(|(l, w)| k.layer == *l && k.rect.overlaps(w))
+        })
+        .cloned()
+        .collect();
+    let mut room = room(bbox);
+    room.capacitor_bases = bases;
+    room.deck_plates = plates;
+    room.plate_metal = plate_metal;
+    room
+}
+
+#[test]
+fn two_end_pads_keep_the_plates_space_together() {
+    // GrownPlateTest.test_two_end_pads_keep_the_plates_space_together: a
+    // leg of the plate's metal right of it, within the reach, and a line
+    // of the plate's net up and right of it, each with a via4 whose pad G13
+    // reads: the leg's spans it, 60 nm above and below, touching the plate,
+    // so that it grows the plate within the reach; the line's reaches 15 nm
+    // left of it. Each pad alone keeps 1.2 um; the two together stood 1.199
+    // um apart. Both go without, as two pads that want the same room do.
+    let gf = gf();
+    let leg = s("m4", 5600, 2400, 6060, 2680, "bot");
+    let wire = s("m4", 7274, 2740, 7554, 4000, "bot");
+    let on_leg = s("via4", 5700, 2410, 5960, 2670, "bot");
+    let on_wire = s("via4", 7284, 2750, 7544, 3010, "bot");
+    let shapes = vec![
+        s("capm", 0, 0, 5000, 5000, "top"),
+        s("m4", -600, -600, 5600, 5600, "bot"),
+        leg.clone(),
+        wire.clone(),
+        on_leg.clone(),
+        on_wire.clone(),
+    ];
+    let given = || {
+        Given(vec![
+            (
+                on_leg.rect,
+                leg.clone(),
+                s("m4", 5600, 2340, 6060, 2740, "bot"),
+            ),
+            (
+                on_wire.rect,
+                wire.clone(),
+                s("m4", 7259, 2740, 7554, 3020, "bot"),
+            ),
+        ])
+    };
+    let room = plate_room(&gf, r(-5000, -5000, 12000, 10000), &shapes);
+    let obstacles: Vec<Scoped> = shapes.iter().cloned().map(own).collect();
+    let images = HashMap::new();
+    for (cuts, drawn) in [
+        (vec![on_leg.clone()], vec![true]),
+        (vec![on_wire.clone()], vec![true]),
+        (vec![on_leg.clone(), on_wire.clone()], vec![false, false]),
+    ] {
+        let cuts: Vec<Scoped> = cuts.into_iter().map(own).collect();
+        let found = end_pads(
+            &gf,
+            &gf,
+            &room,
+            &cuts,
+            &obstacles,
+            &options(&images, &[]),
+            &mut given(),
+        )
+        .expect("an answer");
+        let padded: Vec<bool> = found.iter().map(|o| o.pad.is_some()).collect();
+        assert_eq!(padded, drawn, "{:?}", outcomes(&found));
+        if cuts.len() == 2 {
+            assert!(
+                found.iter().all(|o| o.why
+                    == "a neighbouring cut's pad wants the same room, and neither takes it"),
+                "{:?}",
+                outcomes(&found)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_mirrored_pair_of_pads_keeps_the_plates_space() {
+    // GrownPlateTest.test_a_mirrored_pair_of_pads_keeps_the_plates_space: a
+    // cell mirrored about y = 6.53 um, its net bot its own image: a leg of
+    // the plate's metal up from a unit's plate to a via4 at its end, whose
+    // pad, touching the plate, runs 50 nm past the leg's end, so that it
+    // grows the plate within the reach; and the leg's image, a line of bot
+    // that no plate holds, with its via's pad, the pad's image. Each pad
+    // alone keeps 1.2 um, 1.21 um; the two, one mirrored group that one
+    // reading judges together, stood 1.16 um apart. On the finished
+    // geometry both go without, saying the plate's space.
+    let gf = gf();
+    let leg = s("m4", 2360, 5600, 2640, 5900, "bot");
+    let image = s("m4", 2360, 7160, 2640, 7460, "bot");
+    let cut = s("via4", 2370, 5630, 2630, 5890, "bot");
+    let cut_image = s("via4", 2370, 7170, 2630, 7430, "bot");
+    let shapes = vec![
+        s("capm", 0, 0, 5000, 5000, "top"),
+        s("m4", -600, -600, 5600, 5600, "bot"),
+        leg.clone(),
+        image.clone(),
+        cut.clone(),
+        cut_image.clone(),
+    ];
+    let mut given = Given(vec![
+        (cut.rect, leg, s("m4", 2300, 5570, 2700, 5950, "bot")),
+        (
+            cut_image.rect,
+            image,
+            s("m4", 2300, 7110, 2700, 7490, "bot"),
+        ),
+    ]);
+    let room = plate_room(&gf, r(-8000, -2000, 13000, 15060), &shapes);
+    let obstacles: Vec<Scoped> = shapes.iter().cloned().map(own).collect();
+    let images: HashMap<String, String> = [("bot".to_string(), "bot".to_string())].into();
+    let cuts: Vec<Scoped> = [cut, cut_image].into_iter().map(own).collect();
+    let found = end_pads(
+        &gf,
+        &gf,
+        &room,
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut given,
+    )
+    .expect("an answer");
+    let got: Vec<(bool, &str)> = found
+        .iter()
+        .map(|o| (o.pad.is_some(), o.why.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (false, "the MIM plate's space"),
+            (false, "the MIM plate's space")
+        ]
+    );
+}

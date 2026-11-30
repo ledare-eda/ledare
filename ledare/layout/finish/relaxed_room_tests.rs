@@ -899,3 +899,253 @@ fn a_vast_shape_fills_no_square() {
     let (found, _) = index.inspected(&["m1"], &r(5000, 5000, 10, 10), 0);
     assert!(found.is_empty());
 }
+
+// relaxed_rules_test.py's `GrownPlateTest`'s cases of `_plate_breaks`,
+// ported (E-1a): the additions that a MIM capacitor's space between its
+// bottom plate, as its decks grow it, and the other metal of its layer owes
+// itself to, by the crate's `plate_breaks`, on a gf180mcuD unit 5 um
+// square, its bottom plate of net bot enclosing its top plate by 0.6 um.
+
+/// relaxed_rules.py's `grown_plates`: the bottom plates of `shapes` as
+/// their decks grow them (spacing.py's `deck_plates`, the crate
+/// `spacing`'s), and the shapes on a plate's layer within its space of
+/// one of its reaches, a room's `deck_plates` and `plate_metal`.
+fn grown_plates(tech: &Tech, shapes: &[Kept]) -> (Vec<Plate>, Vec<Kept>) {
+    let viewed: Vec<spacing::Shape> = (shapes.iter())
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        })
+        .collect();
+    let plates: Vec<Plate> = spacing::deck_plates(tech, &viewed)
+        .into_iter()
+        .map(|p| Plate {
+            layer: p.layer.to_string(),
+            space: p.space,
+            parts: p
+                .parts
+                .iter()
+                .map(|(_, part, reach)| (*part, *reach))
+                .collect(),
+        })
+        .collect();
+    let mut reaches: Vec<(String, Rect)> = Vec::new();
+    for plate in &plates {
+        for reach in plate.reaches() {
+            let grown = r(
+                reach.x0 - plate.space,
+                reach.y0 - plate.space,
+                reach.x1 + plate.space,
+                reach.y1 + plate.space,
+            );
+            reaches.push((plate.layer.clone(), grown));
+        }
+    }
+    let metal = (shapes.iter())
+        .filter(|s| {
+            reaches
+                .iter()
+                .any(|(l, w)| s.layer == *l && s.rect.overlaps(w))
+        })
+        .cloned()
+        .collect();
+    (plates, metal)
+}
+
+/// A room of the box that relaxed_rules_test.py's `BOX` is, and of the
+/// plates that `shapes` grow.
+fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
+    let (deck_plates, plate_metal) = grown_plates(tech, shapes);
+    Room {
+        bbox: r(-3000, -3000, 3000, 3000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates,
+        plate_metal,
+    }
+}
+
+/// The plate's top and bottom plates.
+fn unit() -> [Kept; 2] {
+    [
+        s("capm", 0, 0, 5000, 5000, "top"),
+        s("m4", -600, -600, 5600, 5600, "bot"),
+    ]
+}
+
+fn metal(k: &Kept) -> Metal<'_> {
+    Metal {
+        layer: &k.layer,
+        rect: k.rect,
+        net: &k.net,
+    }
+}
+
+/// The additions that `room` withholds of `added`, by their places.
+fn breaks(tech: &Tech, room: &Room, added: &[&Kept]) -> Vec<usize> {
+    let given: Vec<Metal<'_>> = added.iter().map(|k| metal(k)).collect();
+    plate_breaks(tech, room, &given).expect("an answer")
+}
+
+/// Every order of `0..n`.
+fn orders(n: usize) -> Vec<Vec<usize>> {
+    if n == 0 {
+        return vec![vec![]];
+    }
+    let mut found = Vec::new();
+    for rest in orders(n - 1) {
+        for at in 0..=rest.len() {
+            let mut order = rest.clone();
+            order.insert(at, n - 1);
+            found.push(order);
+        }
+    }
+    found
+}
+
+#[test]
+fn the_plate_grows_through_one_addition_into_another() {
+    // GrownPlateTest.test_the_plate_grows_through_one_addition_into_another:
+    // three additions beside a unit's plate, within the reach: x touches
+    // the plate, y touches x alone, and z, of another net, stands 1.18 um
+    // from y and 1.38 um from x. x and y keep the space together, and so do
+    // x and z; y without x is metal 0.2 um from the plate that nothing
+    // joins to it. The three together break it.
+    let gf = tech("GF180MCUD");
+    let room = room_of_plates(&gf, &unit());
+    let x = s("m4", 5600, 2400, 5800, 2680, "bot");
+    let y = s("m4", 5800, 2400, 6000, 2680, "bot");
+    let z = s("m4", 7180, 2400, 7460, 2680, "z");
+    assert_eq!(breaks(&gf, &room, &[&x, &y]), Vec::<usize>::new());
+    assert_eq!(breaks(&gf, &room, &[&x, &z]), Vec::<usize>::new());
+    assert_eq!(breaks(&gf, &room, &[&y]), [0]);
+    assert_eq!(breaks(&gf, &room, &[&x, &y, &z]), [0, 1, 2]);
+}
+
+#[test]
+fn a_region_owes_the_fewest_additions_on_any_path() {
+    // GrownPlateTest.test_a_region_owes_the_fewest_additions_on_any_path:
+    // r, within the reach, reaches the plate through a and then b, or
+    // through c alone, and another net's metal drawn before, z, stands
+    // 1.18 um from it: r owes c and itself, the fewest, which go without,
+    // whatever the order of the additions.
+    let gf = tech("GF180MCUD");
+    let z = s("m4", 7220, 2280, 7500, 2560, "z");
+    let [top, plate] = unit();
+    let room = room_of_plates(&gf, &[top, plate, z]);
+    let named = [
+        ("a", s("m4", 5600, 2000, 5800, 2280, "bot")),
+        ("b", s("m4", 5800, 2000, 6000, 2280, "bot")),
+        ("c", s("m4", 5600, 2280, 5800, 2560, "bot")),
+        ("r", s("m4", 5800, 2280, 6040, 2560, "bot")),
+    ];
+    for order in orders(named.len()) {
+        let added: Vec<&Kept> = order.iter().map(|&i| &named[i].1).collect();
+        let mut withheld: Vec<&str> = (breaks(&gf, &room, &added).into_iter())
+            .map(|i| named[order[i]].0)
+            .collect();
+        withheld.sort();
+        assert_eq!(withheld, ["c", "r"], "{order:?}");
+    }
+}
+
+#[test]
+fn coincident_additions_go_without_together() {
+    // GrownPlateTest.test_coincident_additions_go_without_together: two
+    // additions of one rectangle, x and its twin, each a bridge from the
+    // plate to y, drawn before, which z, drawn before too, stands 1.18 um
+    // from, and another addition w on the plate's other side: both bridges
+    // go without, and w keeps its room, whatever the order.
+    let gf = tech("GF180MCUD");
+    let [top, plate] = unit();
+    let y = s("m4", 5800, 2400, 6000, 2680, "bot");
+    let z = s("m4", 7180, 2400, 7460, 2680, "z");
+    let room = room_of_plates(&gf, &[top, plate, y, z]);
+    let named = [
+        ("x", s("m4", 5600, 2400, 5800, 2680, "bot")),
+        ("twin", s("m4", 5600, 2400, 5800, 2680, "bot")),
+        ("w", s("m4", -800, 2400, -600, 2680, "bot")),
+    ];
+    for order in orders(named.len()) {
+        let added: Vec<&Kept> = order.iter().map(|&i| &named[i].1).collect();
+        let mut withheld: Vec<&str> = (breaks(&gf, &room, &added).into_iter())
+            .map(|i| named[order[i]].0)
+            .collect();
+        withheld.sort();
+        assert_eq!(withheld, ["twin", "x"], "{order:?}");
+    }
+}
+
+#[test]
+fn what_is_withheld_owes_nothing_to_the_additions_order() {
+    // GrownPlateTest.test_what_is_withheld_owes_nothing_to_the_additions_order:
+    // the three additions of `test_the_plate_grows_through_one_addition_into_another`,
+    // in every order: all three are withheld each time.
+    let gf = tech("GF180MCUD");
+    let room = room_of_plates(&gf, &unit());
+    let given = [
+        s("m4", 5600, 2400, 5800, 2680, "bot"),
+        s("m4", 5800, 2400, 6000, 2680, "bot"),
+        s("m4", 7180, 2400, 7460, 2680, "z"),
+    ];
+    for order in orders(given.len()) {
+        let added: Vec<&Kept> = order.iter().map(|&i| &given[i]).collect();
+        assert_eq!(breaks(&gf, &room, &added), [0, 1, 2], "{order:?}");
+    }
+}
+
+#[test]
+fn an_addition_grows_the_plate_through_metal_drawn_before() {
+    // GrownPlateTest.test_an_addition_grows_the_plate_through_metal_drawn_before:
+    // y, drawn before, touches x alone, and z, drawn before too, as an
+    // earlier pass's strip would be, stands 1.18 um from y: adding x, which
+    // touches the plate, grows the plate through y, and z then stands
+    // within its space. Where y touches the plate itself, the same z stood
+    // within its space before G13, which is the deck's to find: an addition
+    // elsewhere is withheld for none of it.
+    let gf = tech("GF180MCUD");
+    let [top, plate] = unit();
+    let x = s("m4", 5600, 2400, 5800, 2680, "bot");
+    let y = s("m4", 5800, 2400, 6000, 2680, "bot");
+    let mut z = s("m4", 7180, 2400, 7460, 2680, "z");
+    z.relaxed_strip = true;
+    let room = room_of_plates(&gf, &[top.clone(), plate.clone(), y, z.clone()]);
+    assert_eq!(breaks(&gf, &room, &[&x]), [0]);
+    let touching = s("m4", 5600, 2400, 6000, 2680, "bot");
+    let elsewhere = s("m4", -800, 2400, -600, 2680, "bot");
+    let room = room_of_plates(&gf, &[top, plate, touching, z]);
+    assert_eq!(breaks(&gf, &room, &[&elsewhere]), Vec::<usize>::new());
+}
+
+#[test]
+fn a_plates_reaches_are_each_once_in_the_order_of_its_parts() {
+    // `Plate::reaches`, which relaxed_widths_tests.rs's and
+    // relaxed_pads_tests.rs's ports of GrownPlateTest copy, outside its
+    // crate, as the Python's `dict.fromkeys` gave them (!1737's review):
+    // a reach that two parts share comes once, where its first part has
+    // it, and distinct reaches each in their part's order.
+    let (a, b, c) = (
+        Rect::new(0, 0, 10, 10),
+        Rect::new(20, 0, 30, 10),
+        Rect::new(40, 0, 50, 10),
+    );
+    // Each part's own rectangle is distinct from every reach and from the
+    // other parts', so that reading the wrong one of the pair would fail.
+    let plate = |reaches: &[Rect]| Plate {
+        layer: "m5".into(),
+        space: 1,
+        parts: (reaches.iter().zip(0_i64..))
+            .map(|(&reach, i)| (Rect::new(100 * i, 100, 100 * i + 5, 105), reach))
+            .collect(),
+    };
+    assert_eq!(plate(&[b, a, b, c, a]).reaches(), [b, a, c]);
+    assert_eq!(plate(&[c, b, a]).reaches(), [c, b, a]);
+    assert_eq!(plate(&[]).reaches(), []);
+}
