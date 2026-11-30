@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import struct
 import tempfile
@@ -18,11 +19,18 @@ from unittest.mock import patch
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
 from ledare.sim.simulator import Op
-from ledare.spec import measurement_pb2, preparation_pb2, stages
+from ledare.spec import (
+    measurement_pb2,
+    preparation_pb2,
+    recorded_plans,
+    recorded_plans_pb2,
+    stages,
+)
 from ledare.spec import preparation as prep
 from ledare.spec.bench import (
     Bench,
@@ -1038,43 +1046,39 @@ class PreparationTest(unittest.TestCase):
                 catalog.bind(("bench", 0), plan, results)
 
 
-# The loop of a pool's stages in process (stages.py), planned by a
-# declaration's catalog through `plan_stage`, as a pool's planner plans each
-# stage of its own: the files under the pool's names, the merged sessions
-# simulated once each with their models, a later stage's request of an
-# earlier stage's session read from it, a failed session of several naming
-# its invocations, and the plan and the values that `local` gives of the
-# declaration.
+# The loop of a pool's stages in process (stages.py), each stage written as
+# the Python catalog planned it of a declaration, recorded before step 8 of
+# proposals/measurement_api.md deleted the catalog (testdata/stages.txtpb,
+# recorded_plans.py), as a pool's planner writes each stage of its own: the
+# files under the pool's names, the merged sessions simulated once each with
+# their models, a later stage's request of an earlier stage's session not
+# simulated again, and a failed session of several naming its invocations.
+# Each recorded pool, by its declaration in the catalog's day:
+#
+# - sharing: four ExampleBench values, at levels 1, 2 and 3 of the nominal
+#   condition, whose requests share their lines, and one at 90 °C;
+# - alone: one ExampleBench value;
+# - adaptive: three AdaptiveBench measurements at levels 1, 2 and 3, each
+#   done in its third stage, whose requests are the first stage's;
+# - same_deck: a SameDeckBench, its request simulated with the PDK's models
+#   and then with the copy that deals mismatch;
+# - two_levels: a TwoLevelsBench, of two requests, and an ExampleBench at
+#   level 3, whose requests share their lines;
+# - dealt: three DealtBench values that deal mismatch, at levels 1, 2 and 3,
+#   and one at level 1 that doesn't, whose request is the first's.
 
-
-def _planning(catalog: prep.Catalog, capacity: int) -> stages.Planning:
-    """`catalog`'s stages planned as a pool's planner plans them: each of
-    the merged plan of the stage before and its results, its plan written
-    as the planner writes it."""
-
-    def planning(stage: stages.Stage) -> None:
-        previous = (
-            preparation_pb2.Preparation.FromString(stage.previous.read_bytes())
-            if stage.previous is not None
-            else None
-        )
-        results = prep.Results(
-            stage.results,
-            stage.mismatch_results,
-            previous.combined if previous is not None else (),
-        )
-        plan = prep.plan_stage(catalog, previous, results, stage.requests, capacity)
-        if stage.last:
-            catalog.validate(plan, complete=True)
-        stage.plan.write_bytes(plan.SerializeToString(deterministic=True))
-
-    return planning
+_STAGES = own_path("ledare/spec/testdata/stages.txtpb")
 
 
 class StagesTest(unittest.TestCase):
+    recorded: recorded_plans_pb2.RecordedPools
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.recorded = recorded_plans.load(_STAGES)
+
     def setUp(self) -> None:
-        self.pdk = _a_sample_a_session(pdk_lib.load("gf180mcuD"))
-        self.condition = next(iter(nominal.resolve(self.pdk)))
+        self.pdk = pdk_lib.load("gf180mcuD")
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
@@ -1084,7 +1088,6 @@ class StagesTest(unittest.TestCase):
             "ledare.pdk.pdk.mismatch_root", return_value=Path("/mismatch_models")
         ).start()
         patch("ledare.spec.stages._ngspice", return_value=("ngspice", {})).start()
-        patch("ledare.spec.preparation._ngspice", return_value=("ngspice", {})).start()
         self.simulated: list[tuple[session_pb2.SessionRequest, Path]] = []
 
         def execute(
@@ -1095,27 +1098,18 @@ class StagesTest(unittest.TestCase):
 
         self.execute = patch("ledare.sim.kernel.execute", side_effect=execute).start()
 
-    def _run(self, catalog: prep.Catalog, name: str, capacity: int) -> stages.Pool:
+    def _run(self, pool: str, name: str, capacity: int) -> stages.Pool:
         directory = self.root / name
         directory.mkdir()
-        return stages.run(directory, capacity, _planning(catalog, capacity), self.pdk)
-
-    def _sharing(self) -> tuple[list[ExampleBench], prep.Catalog]:
-        """Benches whose requests differ only in their source's value, and
-        one at another temperature, as preparation_test's."""
-        benches = [ExampleBench(self.condition, level) for level in (1.0, 2.0, 3.0)]
-        benches.append(ExampleBench(replace(self.condition, temperature_c=90.0)))
-        return benches, prep.Catalog.for_bench(
-            *(use(bench, ExampleBench.value.call()) for bench in benches)
+        return stages.run(
+            directory, capacity, recorded_plans.planning(self.recorded, pool), self.pdk
         )
 
     def test_its_files_are_a_pools_and_its_sessions_simulate_once(self) -> None:
         """A one-stage pool's files under the pool's names, the requests that
-        share their lines simulated in one session and the other alone, and
-        each bench bound to its request's part of the session, as `local`
-        binds it, of the same plan."""
-        benches, catalog = self._sharing()
-        pool = self._run(catalog, "pool", 1)
+        share their lines simulated in one session and the other alone, each
+        once, with the PDK's models, its result under its session's name."""
+        pool = self._run("sharing", "pool", 1)
         directory = self.root / "pool"
         self.assertEqual(
             sorted(path.name for path in directory.iterdir()),
@@ -1147,76 +1141,99 @@ class StagesTest(unittest.TestCase):
         )
         self.assertEqual({str(root) for _, root in self.simulated}, {"/models"})
         planned = preparation_pb2.Preparation.FromString(pool.manifest.read_bytes())
+        self.assertEqual(
+            [invocation.id for invocation in planned.invocations],
+            ["bench/0", "bench/1", "bench/2", "bench/3"],
+        )
+        digests = [invocation.sessions[0].digest for invocation in planned.invocations]
         (session,) = planned.combined
+        # The three levels of the nominal condition share a session, and the
+        # one at 90 °C is alone.
+        self.assertEqual(sorted(session.members), sorted(digests[:3]))
         self.assertEqual(
             sorted(path.stem for path in pool.results[0].iterdir()),
-            sorted([session.digest, planned.invocations[3].sessions[0].digest]),
+            sorted([session.digest, digests[3]]),
         )
         self.assertEqual(list(pool.mismatch_results[0].iterdir()), [])
-        catalog.bind(
-            ("bench", 0),
-            planned,
-            prep.Results(pool.results, pool.mismatch_results, planned.combined),
-        )
-        found = [value_in(bench.value(), "V") for bench in benches]
-        members = list(session.members)
-        self.assertEqual(
-            found,
-            [
-                members.index(invocation.sessions[0].digest) + 1
-                if invocation.sessions[0].digest in members
-                else 9
-                for invocation in planned.invocations
-            ],
-        )
-        # `local`, of the same declaration, plans the same invocations and
-        # reads the same values.
-        self.simulated.clear()
-        local_benches, local_catalog = self._sharing()
-        plan, results = prep.local(local_catalog, self.root / "local")
-        self.assertEqual(list(plan.invocations), list(planned.invocations))
-        self.assertEqual(list(plan.combined), list(planned.combined))
-        local_catalog.bind(("bench", 0), plan, results)
-        self.assertEqual([value_in(b.value(), "V") for b in local_benches], found)
 
     def test_a_later_stage_reads_a_request_of_an_earlier_stages_session(
         self,
     ) -> None:
         """Over three stages, the requests that share their lines simulate
-        once, in the first stage's session, which each later stage reads, as
-        each plan carries the earlier stages' sessions."""
-        benches = []
-        for level in (1.0, 2.0, 3.0):
-            bench = AdaptiveBench(self.condition, finish=2)
-            bench.level = level
-            benches.append(bench)
-        catalog = prep.Catalog.for_bench(
-            *(use(bench, AdaptiveBench.adaptive.call()) for bench in benches)
-        )
-        pool = self._run(catalog, "adaptive", 3)
+        once, in the first stage's session, and the later stages, whose
+        requests are the first's, simulate nothing: each plan carries the
+        earlier stages' sessions, from which the later stages read."""
+        pool = self._run("adaptive", "adaptive", 3)
         self.assertEqual([_analyses(request) for request, _ in self.simulated], [3])
+        self.assertEqual(
+            [len(list(path.iterdir())) for path in pool.results], [1, 0, 0]
+        )
         planned = preparation_pb2.Preparation.FromString(pool.manifest.read_bytes())
         (session,) = planned.combined
-        catalog.bind(
-            ("bench", 0),
-            planned,
-            prep.Results(pool.results, pool.mismatch_results, planned.combined),
-        )
         self.assertEqual(
-            [value_in(bench.adaptive(), "V") for bench in benches],
             [
-                list(session.members).index(invocation.sessions[0].digest) + 1
+                (invocation.id, invocation.complete, invocation.stages)
                 for invocation in planned.invocations
             ],
+            [("bench/0", True, 3), ("bench/1", True, 3), ("bench/2", True, 3)],
+        )
+        self.assertEqual(
+            sorted(session.members),
+            sorted(invocation.sessions[0].digest for invocation in planned.invocations),
+        )
+        self.assertEqual(
+            [path.stem for path in pool.results[0].iterdir()], [session.digest]
+        )
+        # Each invocation read its own value of the session, its request's
+        # place among the session's members, from 1, as `_numbered` made the
+        # result up, which its state at its last stage holds: the value in
+        # its member's output of the result that the stages after the first
+        # were handed (`recorded_plans.check_handed`).
+        result = session_pb2.SessionResult.FromString(
+            (pool.results[0] / f"{session.digest}.binpb").read_bytes()
+        )
+        raw = {wave.name: wave.raw for wave in result.waveforms}
+        members = list(session.members)
+        for invocation in planned.invocations:
+            with self.subTest(invocation=invocation.id):
+                place = members.index(invocation.sessions[0].digest)
+                state = measurement_pb2.NamedValue.FromString(invocation.state.payload)
+                self.assertEqual(state.value, place + 1)
+                (read,) = struct.unpack("<d", raw[f"m{place}_0_0.raw"][-8:])
+                self.assertEqual(read, state.value)
+        self.assertEqual(
+            sorted(
+                measurement_pb2.NamedValue.FromString(i.state.payload).value
+                for i in planned.invocations
+            ),
+            [1.0, 2.0, 3.0],
+        )
+
+    def test_a_stage_handed_other_than_its_planners_is_refused(self) -> None:
+        """A loop that hands the stages after the first no merged plan and
+        no results, which the recording's planner was handed, fails at the
+        first of them, naming the pool, the stage and both plans."""
+        planning = recorded_plans.planning(self.recorded, "adaptive")
+
+        def unhanded(stage: stages.Stage) -> None:
+            planning(replace(stage, previous=None, results=(), mismatch_results=()))
+
+        directory = self.root / "unhanded"
+        directory.mkdir()
+        with self.assertRaises(ValueError) as raised:
+            stages.run(directory, 3, unhanded, self.pdk)
+        expected = self.recorded.pools["adaptive"].stages[1].previous_sha256
+        self.assertEqual(
+            str(raised.exception),
+            "stage 1 of adaptive is handed the merged plan (none), where its "
+            f"planner was handed {expected}",
         )
 
     def test_each_session_simulates_with_its_models(self) -> None:
         """A request simulated with the PDK's models in a stage, and with the
         copy that deals mismatch in the next: each once, with its models, its
         result in its stage's directory of them."""
-        bench = SameDeckBench(self.condition)
-        catalog = prep.Catalog.for_bench(use(bench, SameDeckBench.twice.call()))
-        pool = self._run(catalog, "twice", 2)
+        pool = self._run("same_deck", "twice", 2)
         self.assertEqual(
             [str(root) for _, root in self.simulated], ["/models", "/mismatch_models"]
         )
@@ -1240,9 +1257,8 @@ class StagesTest(unittest.TestCase):
             return _numbered(request)
 
         self.execute.side_effect = failing
-        _, catalog = self._sharing()
         with self.assertRaises(kernel.SimulationError) as raised:
-            self._run(catalog, "failing", 1)
+            self._run("sharing", "failing", 1)
         self.assertEqual(
             str(raised.exception),
             "a session of 3 requests failed, which fails each of them: "
@@ -1256,11 +1272,8 @@ class StagesTest(unittest.TestCase):
             raise kernel.SimulationError(words)
 
         self.execute.side_effect = alone
-        catalog = prep.Catalog.for_bench(
-            use(ExampleBench(self.condition), ExampleBench.value.call())
-        )
         with self.assertRaises(kernel.SimulationError) as raised:
-            self._run(catalog, "alone", 1)
+            self._run("alone", "alone", 1)
         self.assertEqual(str(raised.exception), words)
 
     def _failing_sessions_of_several(self, error: kernel.SimulationError) -> None:
@@ -1284,12 +1297,8 @@ class StagesTest(unittest.TestCase):
         requests."""
         words = "missing m1_0_0.raw"
         self._failing_sessions_of_several(kernel.SimulationError(words))
-        catalog = prep.Catalog.for_bench(
-            use(TwoLevelsBench(self.condition), TwoLevelsBench.both.call()),
-            use(ExampleBench(self.condition, 3.0), ExampleBench.value.call()),
-        )
         with self.assertRaises(kernel.SimulationError) as raised:
-            self._run(catalog, "twice", 1)
+            self._run("two_levels", "twice", 1)
         self.assertEqual(
             str(raised.exception),
             "a session of 3 requests failed, which fails each of them: "
@@ -1318,15 +1327,8 @@ class StagesTest(unittest.TestCase):
         simulated."""
         words = "missing m1_0_0.raw"
         self._failing_sessions_of_several(kernel.SimulationError(words))
-        benches = [
-            DealtBench(self.condition, level, dealt=True) for level in (1.0, 2.0, 3.0)
-        ]
-        benches.append(DealtBench(self.condition, 1.0, dealt=False))
-        catalog = prep.Catalog.for_bench(
-            *(use(bench, DealtBench.dealt_value.call()) for bench in benches)
-        )
         with self.assertRaises(kernel.SimulationError) as raised:
-            self._run(catalog, "models", 1)
+            self._run("dealt", "models", 1)
         self.assertEqual(
             str(raised.exception),
             "a session of 3 requests failed, which fails each of them: "
@@ -1359,28 +1361,129 @@ class StagesTest(unittest.TestCase):
         words = "ngspice ran past 3600 s"
         timeout = kernel.SimulationTimeout(words)
         self._failing_sessions_of_several(timeout)
-        _, catalog = self._sharing()
         with self.assertRaises(kernel.SimulationError) as raised:
-            self._run(catalog, "timeout", 1)
+            self._run("sharing", "timeout", 1)
         self.assertIs(raised.exception, timeout)
         self.assertEqual(str(raised.exception), words)
 
     def test_a_timeout_and_a_capacity_that_arent_positive_are_refused(self) -> None:
-        catalog = prep.Catalog.for_bench(
-            use(ExampleBench(self.condition), ExampleBench.value.call())
-        )
+        """Before anything is planned."""
+
+        def unplanned(stage: stages.Stage) -> None:
+            raise AssertionError("planned")
+
         for timeout in (0, -1):
             with self.assertRaises(ValueError) as raised:
-                stages.run(
-                    self.root, 1, _planning(catalog, 1), self.pdk, timeout=timeout
-                )
+                stages.run(self.root, 1, unplanned, self.pdk, timeout=timeout)
             self.assertEqual(
                 str(raised.exception), "simulation timeout must be a positive integer"
             )
         with self.assertRaises(ValueError) as raised:
-            stages.run(self.root, 0, _planning(catalog, 1), self.pdk)
+            stages.run(self.root, 0, unplanned, self.pdk)
         self.assertEqual(str(raised.exception), "invalid stage capacity")
         self.assertEqual(list(self.root.iterdir()), [])
+
+
+class RecordedPlansTest(unittest.TestCase):
+    """What the recording gives a stage, and what it refuses: a pool, a
+    stage or a request that it doesn't hold, each in its words."""
+
+    def setUp(self) -> None:
+        self.recorded = recorded_plans.load(_STAGES)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_a_stage_is_its_plan_and_its_requests_bytes(self) -> None:
+        stage = self.recorded.pools["sharing"].stages[0]
+        plan, requests = self.root / "plan.binpb", self.root / "requests"
+        requests.mkdir()
+        recorded_plans.write(self.recorded, "sharing", 0, plan, requests)
+        self.assertEqual(
+            plan.read_bytes(), stage.plan.SerializeToString(deterministic=True)
+        )
+        self.assertEqual(
+            sorted(path.stem for path in requests.iterdir()), sorted(stage.requests)
+        )
+        self.assertEqual(len(stage.requests), 4)
+        for path in requests.iterdir():
+            self.assertEqual(
+                kernel.digest(session_pb2.SessionRequest.FromString(path.read_bytes())),
+                path.stem,
+            )
+
+    def test_a_plan_edited_or_handed_otherwise_is_refused(self) -> None:
+        """A plan whose bytes aren't those that its planner wrote, as of a
+        state's payload edited, refused before anything is written; a stage
+        handed another merged plan, or other results, refused naming
+        both."""
+        plan, requests = self.root / "plan.binpb", self.root / "requests"
+        requests.mkdir()
+        stage = self.recorded.pools["adaptive"].stages[3]
+        recorded = stage.plan_sha256
+        stage.plan.invocations[0].state.payload = b"\x09" + bytes(8)
+        edited = hashlib.sha256(
+            stage.plan.SerializeToString(deterministic=True)
+        ).hexdigest()
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.write(self.recorded, "adaptive", 3, plan, requests)
+        self.assertEqual(
+            str(raised.exception),
+            f"stage 3 of adaptive's plan is {edited}, where its planner wrote "
+            f"{recorded}",
+        )
+        self.assertFalse(plan.exists())
+        # Of a stage that was handed a merged plan and one result.
+        merged, results = self.root / "merged.binpb", self.root / "results_0"
+        merged.write_bytes(b"merged")
+        results.mkdir()
+        (results / "a.binpb").write_bytes(b"a")
+        sha = {
+            data: hashlib.sha256(data).hexdigest() for data in (b"merged", b"a", b"b")
+        }
+        made_up = recorded_plans_pb2.RecordedPools()
+        made_up.pools["made_up"].stages.add(previous_sha256=sha[b"merged"]).results.add(
+            directory="results_0", name="a.binpb", sha256=sha[b"a"]
+        )
+        recorded_plans.check_handed(made_up, "made_up", 0, merged, [results])
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.check_handed(made_up, "made_up", 0, None, [results])
+        self.assertEqual(
+            str(raised.exception),
+            "stage 0 of made_up is handed the merged plan (none), where its "
+            f"planner was handed {sha[b'merged']}",
+        )
+        (results / "a.binpb").write_bytes(b"b")
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.check_handed(made_up, "made_up", 0, merged, [results])
+        self.assertEqual(
+            str(raised.exception),
+            f"stage 0 of made_up is handed the results [('results_0', 'a.binpb', "
+            f"'{sha[b'b']}')], where its planner was handed [('results_0', "
+            f"'a.binpb', '{sha[b'a']}')]",
+        )
+
+    def test_what_isnt_recorded_is_refused(self) -> None:
+        plan, requests = self.root / "plan.binpb", self.root / "requests"
+        requests.mkdir()
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.write(self.recorded, "other", 0, plan, requests)
+        self.assertEqual(str(raised.exception), "no pool other is recorded")
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.write(self.recorded, "alone", 1, plan, requests)
+        self.assertEqual(
+            str(raised.exception), "the recording holds no stage 1 of alone"
+        )
+        del self.recorded.requests[:]
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.write(self.recorded, "alone", 0, plan, requests)
+        (digest,) = self.recorded.pools["alone"].stages[0].requests
+        self.assertEqual(
+            str(raised.exception),
+            f"stage 0 of alone names requests that aren't recorded: {digest}",
+        )
+        self.assertFalse(plan.exists())
+        self.assertEqual(list(requests.iterdir()), [])
 
 
 if __name__ == "__main__":

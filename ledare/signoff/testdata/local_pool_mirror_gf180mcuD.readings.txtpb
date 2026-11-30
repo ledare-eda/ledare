@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/signoff/symmetry/symmetry_readings.proto
+# proto-message: ledare.SymmetryReadings
+# The symmetry readings of local_pool_test.py's mirror under the
+# spec mirror, as the Python wrote them (calibration.py's
+# `catalog`, preparation.py's `local` and symmetry/read.py),
+# recorded at 39f1a5b42 on x86_64 before step 8 of proposals/measurement_api.md
+# deleted them: don't edit it, record it again
+# (ledare/signoff/record_python.py).
+spec: true
+typical_state: "fed"
+netlist {
+  subckt: "mirrored"
+  pins: "iin"
+  pins: "iout"
+  pins: "vss"
+  widths: 3
+  body {
+    card {
+      words: "X0"
+      words: "iin"
+      words: "iin"
+      words: "vss.s0"
+      words: "vss"
+      words: "nfet_03v3"
+      line: 2
+    }
+  }
+  body {
+    card {
+      words: "X1"
+      words: "iout"
+      words: "iin"
+      words: "vss.s1"
+      words: "vss"
+      words: "nfet_03v3"
+      line: 3
+    }
+  }
+  body {
+    card {
+      words: "X2"
+      words: "iout"
+      words: "iin"
+      words: "vss.s2"
+      words: "vss"
+      words: "nfet_03v3"
+      line: 4
+    }
+  }
+  body { card { words: "R0" words: "vss" words: "vss.s0" words: "1" line: 5 } }
+  body { card { words: "R1" words: "vss" words: "vss.s1" words: "2" line: 6 } }
+  body { card { words: "R2" words: "vss" words: "vss.s2" words: "3" line: 7 } }
+  ends: ".ends"
+  tail: ""
+}
+calibrated: true
+has_operating_point: true
+currents {
+  device: "M1"
+  terminals: "b"
+  terminals: "d"
+  terminals: "g"
+  terminals: "s"
+  values: -9.39757665169965e-13
+  values: 1.0000000000000595e-05
+  values: -0.0
+  values: -9.999999060242938e-06
+}
+currents {
+  device: "M2"
+  terminals: "b"
+  terminals: "d"
+  terminals: "g"
+  terminals: "s"
+  values: -4.0997800095626716e-11
+  values: 2.0336683480863326e-05
+  values: -0.0
+  values: -2.0336642483063228e-05
+}
+voltages {
+  device: "M1"
+  terminals: "b"
+  terminals: "d"
+  terminals: "g"
+  terminals: "s"
+  values: 0.0
+  values: 0.9397546144241836
+  values: 0.9397546144241836
+  values: 0.0
+}
+voltages {
+  device: "M2"
+  terminals: "b"
+  terminals: "d"
+  terminals: "g"
+  terminals: "s"
+  values: 0.0
+  values: 1.65
+  values: 0.9397546144241836
+  values: 0.0
+}
+sigmas {
+  unit: "*\tnfet_03v32\004core8\001@\320\017H\350\007P\001X\001"
+  amperes: 1.0112227826954641e-05
+  sigma: 0.005074643327172399
+}

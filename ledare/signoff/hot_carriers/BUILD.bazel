@@ -526,8 +526,8 @@ py_library(
 )
 
 # The hot carrier check's readings: its channels through a file, a pool of
-# channels that can't be read, each malformation the check's alone, and
-# the pool bound once in process (channel_readings_test.py).
+# channels that couldn't be read, raised where the check reads its channels,
+# and the pools read once in process (channel_readings_test.py).
 py_test(
     name = "channel_readings_test",
     size = "small",
@@ -536,16 +536,12 @@ py_test(
         ":channel_readings",
         ":channel_readings_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD",
         "//ledare/signoff:channel_values",
-        "//ledare/signoff:channels",
         "//ledare/signoff:channels_py_pb2",
         "//ledare/signoff:fresh_processes",
         "//ledare/signoff:local_pool",
-        "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
-        "//ledare/signoff:pool_simulations",
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
@@ -554,10 +550,7 @@ py_test(
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
         "//ledare/sim:rawfile",
-        "//ledare/sim:session_py_pb2",
         "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],

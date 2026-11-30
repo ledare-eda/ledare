@@ -1208,17 +1208,18 @@ measurements fit the stages, which the first round checked. In the last round
 is complete and it writes no request. It is in the merge's crate, which decodes
 and encodes these messages with prost and is held to the bytes that Python
 writes ("Merging is a Rust program, ..."), so that one crate keeps them in step
-with preparation.proto; copy_test.py holds it to the bytes that `plan_stage`
-writes after a pool's merged plans, in the last round too, and to running the
-planner otherwise. A change to what `plan_stage` copies of a complete plan
-changes `copied` with it. *Rejected:* a thin Python entry that copies before it
-imports the block (the interpreter still starts, and the sandbox still links its
-runfiles); the previous plan's bytes copied as they are (they are the planner's
-only while merging sorts and dedups as the planner does, where decoding them
-holds the copy to what the planner writes); fewer rounds in Starlark (how many
-stages a measurement takes is known only as it plans); the planner as a tool
-found in the copy's runfiles (each kind of pool has its own planner, which its
-rule knows, not the tool).
+with preparation.proto; copy_test.py holds it to the bytes that the Python
+catalog's `plan_stage` wrote after a pool's merged plans, recorded before step 8
+of proposals/measurement_api.md deleted it (testdata/copy.txtpb), in the last
+round too, and to running the planner otherwise. A change to what a planner
+copies of a complete plan changes `copied` with it. *Rejected:* a thin Python
+entry that copies before it imports the block (the interpreter still starts, and
+the sandbox still links its runfiles); the previous plan's bytes copied as they
+are (they are the planner's only while merging sorts and dedups as the planner
+does, where decoding them holds the copy to what the planner writes); fewer
+rounds in Starlark (how many stages a measurement takes is known only as it
+plans); the planner as a tool found in the copy's runfiles (each kind of pool
+has its own planner, which its rule knows, not the tool).
 
 **Merging is a Rust program, the one implementation, which writes the bytes that
 the Python merging that it replaced wrote, but where requests with the models
@@ -1236,17 +1237,17 @@ pool's. What it writes is in every solver action's key, so a change of a byte
 reruns every simulation of every block: its encoding is prost's, which is
 protobuf's deterministic one for these messages (no maps; prost writes a
 message's fields in the order of their numbers, and packs repeated numbers, as
-proto3 does, which copy_test.py holds to Python's), a deck's shared length
-counts characters, as Python's `str` did, and merge_test.py pins the digests of
-what it writes for a stage that takes every branch that the Python had, which
-the Python wrote (and the pools of the voltage divider, the current DAC, the
-folded cascode and the OTA, before and after layout, merged again to the same
-bytes, when it replaced the Python), but the session of its requests with the
-models that deal mismatch, which the Python wrote alone; tests.rs pins a Monte
-Carlo session's deck, and copy_test.py the encoding of its plan's seams and
-sessions. A change that means to write other bytes updates those digests, and
-reruns the simulations. *Rejected:* the Python, made faster (imports trimmed or
-a zipapp still start the interpreter and link its standard library in every
+proto3 does, which copy_test.py holds to Python's, as recorded), a deck's shared
+length counts characters, as Python's `str` did, and merge_test.py pins the
+digests of what it writes for a stage that takes every branch that the Python
+had, which the Python wrote (and the pools of the voltage divider, the current
+DAC, the folded cascode and the OTA, before and after layout, merged again to
+the same bytes, when it replaced the Python), but the session of its requests
+with the models that deal mismatch, which the Python wrote alone; tests.rs pins
+a Monte Carlo session's deck, and copy_test.py the encoding of its plan's seams
+and sessions. A change that means to write other bytes updates those digests,
+and reruns the simulations. *Rejected:* the Python, made faster (imports trimmed
+or a zipapp still start the interpreter and link its standard library in every
 action's sandbox); a persistent worker (a protocol and a process to keep for a
 tool that, compiled, takes milliseconds); the Rust tool for the pool and the
 Python for `local` (two implementations of one byte format to keep in step,

@@ -958,6 +958,77 @@ fn the_channels_failure_is_the_hot_carrier_checks_alone() {
     }
 }
 
+/// An activity at a condition twice in the pool of channels, which its
+/// readings refuse where it comes (`channels`), is the hot carrier check's
+/// failure alone, a ChannelsError in its words, whose readings of the
+/// electromigration check's pool stay, every other check's file the same
+/// bytes (channel_readings_test.py's `test_a_channels_error`, of the
+/// readings' writer).
+#[test]
+fn an_activity_twice_is_the_hot_carrier_checks_alone() {
+    let owned = given(Some(1));
+    let given = &owned;
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let whole = readings_of(given, Some(&hooks), &Scratch::new("once"), true, "channels")
+        .expect("the readings");
+    let (condition,) =
+        match &conditions(given, Some(&hooks), || given.tech()).expect("the conditions")[..] {
+            [condition] => (condition.clone(),),
+            found => panic!("one condition: {found:?}"),
+        };
+    let scratch = Scratch::new("twice");
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let directory = scratch.0.join("results");
+    let channel_directory = scratch.0.join("channel_results");
+    let found = written(
+        given,
+        Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+        &tech,
+        &checks,
+        |entries| Pool {
+            planned: pool_of(&entries, "pool", &directory),
+            results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+            cells: &given.cells,
+            identity: "pool".to_string(),
+            entries,
+        },
+        |entries| -> ChannelPool<'_> {
+            let mut twice = entries.clone();
+            twice.extend(entries.iter().map(|entry| Entry {
+                id: format!("{}_again", entry.id),
+                ..entry.clone()
+            }));
+            let planned = pool_of(&twice, "channels", &channel_directory);
+            Some(Box::new(move || {
+                Ok(Pool {
+                    planned,
+                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    cells: &given.cells,
+                    identity: "channels".to_string(),
+                    entries: twice,
+                })
+            }))
+        },
+        &targets(&[("XB", "//t:b"), ("XA", "//t:a")]),
+    )
+    .expect("the readings");
+    let found: Vec<Vec<u8>> = found.iter().map(Written::encode).collect();
+    for k in [0, 1, 2, 4, 5, 6, 7, 8] {
+        assert_eq!(found[k], whole[k], "{}'s file", READERS[k].0);
+    }
+    let kept = HotCarriersReadings::decode_from_slice(&whole[3]).expect("the hot carriers'");
+    assert_eq!(
+        HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'"),
+        HotCarriersReadings {
+            pool: kept.pool,
+            failure_type: "ChannelsError".to_string(),
+            failure: format!("cycling at {} is simulated twice", condition.described),
+            ..Default::default()
+        }
+    );
+}
+
 /// The program's files of the mirror's pools on gf180mcuD, at the first
 /// condition of its use, of the hooks `hooks()`: the pool's files, each
 /// pool's last plan and its results (`pool_of`), its declarations'
@@ -1210,6 +1281,15 @@ fn the_programs_files_and_what_fails_them() {
         "DecodeError",
         "Error parsing message with type 'ledare.sim.SessionResult'",
     );
+    // A result that parses, of a plot that doesn't: the plot's reader's
+    // words (rawfile.py's, which the readings record by its class).
+    let malformed = Program::new("malformed_channel_plot");
+    write_result(
+        &malformed.at("channel_results"),
+        "s0",
+        &[("0_0.raw", b"malformed plot".to_vec())],
+    );
+    hot_failed(&malformed, "RawFileError", "unterminated header");
     let mut ungiven = Program::new("no_channels");
     ungiven
         .argv
@@ -1233,6 +1313,34 @@ fn the_programs_files_and_what_fails_them() {
         &unidentified,
         "ValueError",
         "prepared measurements belong to another circuit or population",
+    );
+
+    // A DC state's result that doesn't parse: each reading check's failure,
+    // the hot carrier check's pool's part's among them, which then reads no
+    // channels, so that a pool of channels that would fail too changes no
+    // file.
+    let dc_failed = Program::new("dc_failed");
+    std::fs::write(dc_failed.at("results/s0.binpb"), b"\xff\xff").expect("a result");
+    let dc_files = dc_failed.written();
+    let both = Program::new("dc_and_channels_failed");
+    std::fs::write(both.at("results/s0.binpb"), b"\xff\xff").expect("a result");
+    std::fs::write(both.at("channels.binpb"), b"\xff").expect("a manifest");
+    assert_eq!(both.written(), dc_files);
+    let carried = HotCarriersReadings::decode_from_slice(&dc_files[3]).expect("the hot carriers'");
+    let part = carried.pool.as_option().cloned().expect("its pool's part");
+    assert_eq!(
+        (
+            carried.failure_type.as_str(),
+            part.failure_type.as_str(),
+            part.failure.as_str(),
+            carried.channels.len(),
+        ),
+        (
+            "",
+            "DecodeError",
+            "Error parsing message with type 'ledare.sim.SessionResult'",
+            0
+        )
     );
 
     // The pool's own manifest of another pool: each reading check's

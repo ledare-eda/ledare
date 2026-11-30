@@ -1,22 +1,23 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests channel_readings.py and the hot carrier check's readings as the
-pool's readings action writes them (signoff/pool_readings.py): its channels
-through a file, every double and its order kept; none where its DC states'
-reading raised; a pool of channels that can't be read, its manifest or a
-result that doesn't parse, as each malformation fails the hot carrier
-check's reading of its channels of its class and in its words, and leaves
-every other check's readings the same bytes; anything else failing the
-readings action; and both pools read once for every check, by the Rust
-programs that a sweep runs in process (local_pool.py)."""
+"""Tests channel_readings.py and the hot carrier check's readings: its
+channels through a file, every double and its order kept, beside its DC
+states alone, as a test or a fixture builds them (signoff/pool_readings.py);
+its DC states' reading's error raised where the check reads them; a pool
+of channels that couldn't be read, its manifest or a result that doesn't
+parse, or that the channels' bench can't read, as the readings record it,
+raised where the check reads its channels, of its class and in its words;
+and both pools read once for every check, by the Rust programs that a
+sweep runs in process (local_pool.py). What the readings' program writes
+of the pools, a malformation of the channels' the hot carrier check's
+alone among them, is its own tests'
+(ledare/signoff/measure/pool_readings_tests.rs)."""
 
 from __future__ import annotations
 
 import struct
-import tempfile
 import unittest
-from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -25,29 +26,18 @@ import numpy as np
 from google.protobuf.message import DecodeError
 
 from ledare.layout.tech import Tech
-from ledare.pdk import answers_files
-from ledare.signoff import (
-    channels,
-    fresh_processes,
-    local_pool,
-    pool,
-    pool_readings,
-    pool_simulations,
-    programs,
-)
+from ledare.signoff import fresh_processes, local_pool, pool_readings, programs
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import conditions_of
 from ledare.signoff.electromigration.testing import GF180, LogicSpec, inverter_spec
-from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings, channels_part
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.sim import session_pb2
 from ledare.sim.rawfile import RawFileError
-from ledare.spec import preparation, preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
@@ -65,8 +55,9 @@ def _bits(value: float) -> bytes:
 class EncodingTest(unittest.TestCase):
     def test_channels_and_the_states_alone(self) -> None:
         """The DC states' currents and voltages without the activities'
-        periods, and the channels, every double and its order kept through a
-        file; none of the channels where reading the DC states raised."""
+        periods, as the hot carrier check reads them, and the channels,
+        every double and its order kept through a file; the DC states'
+        error raised where the check reads them."""
         at = At("midway", "tt")
         swing = At("cycling", "tt")
         times = np.array(_AWKWARD[:2])
@@ -79,16 +70,17 @@ class EncodingTest(unittest.TestCase):
             },
         )
         waves = Waveforms(times, {"MN": {"d": times}})
-        reads = pool_readings.READERS["hot_carriers"]
-        part = pool_readings._part(
-            reads,
+        part = PoolReadings(read=True)
+        pool_readings._kept(
+            part,
+            pool_readings.READERS["hot_carriers"],
             lambda: {at: {"MN": {"d": _AWKWARD[0]}}, swing: waves},
             lambda: VoltageReadings(
                 {at: {"MN": {"d": _AWKWARD[1]}}},
                 {swing: VoltageWaveforms(times, {"MN": {"d": times}})},
             ),
         )
-        whole = pool_readings._channels_part(part, lambda: {swing: period})
+        whole = HotCarriersReadings(pool=part, channels=channels_part({swing: period}))
         read = ChannelReadings(
             HotCarriersReadings.FromString(whole.SerializeToString())
         )
@@ -108,17 +100,7 @@ class EncodingTest(unittest.TestCase):
             [_bits(v) for v in found.volts["MP"]["s"]],
             [_bits(v) for v in _AWKWARD[2:4]],
         )
-
-        def twice() -> Any:
-            raise ElectromigrationError("twice")
-
-        def unread() -> dict[At, Channels]:
-            raise AssertionError("read the channels")
-
-        failed = pool_readings._channels_part(
-            pool_readings._part(reads, twice, twice), unread
-        )
-        self.assertEqual((failed.pool.error, list(failed.channels)), ("twice", []))
+        failed = HotCarriersReadings(pool=PoolReadings(read=True, error="twice"))
         with self.assertRaisesRegex(ElectromigrationError, "^twice$"):
             ChannelReadings(failed).currents()
 
@@ -130,200 +112,35 @@ def _logic() -> tuple[Spec[Any, Any], list[Condition]]:
     return spec, conditions_of(spec, TECH, TARGET)
 
 
-def _broken(
-    spec: Spec[Any, Any], conditions: list[Condition], flavor: str, directory: Path
-) -> pool.Simulations:
-    """The pool of channels that its plan names, each result of which is
-    `flavor`: a result that doesn't parse ("proto") or whose waveforms
-    don't ("raw")."""
-    catalog = channels.catalog(spec, conditions)
-    planned = preparation_pb2.Preparation(identity=catalog.identity)
-    for entry in catalog.entries:
-        invocation = planned.invocations.add(id=entry.id, complete=True)
-        session = invocation.sessions.add(digest=flavor)
-        session.commands.append("tran")
-        session.plot_prefixes.append("transient")
-    if flavor == "proto":
-        (directory / f"{flavor}.binpb").write_bytes(b"\xff")
-    else:
-        result = session_pb2.SessionResult(request_digest=flavor)
-        result.waveforms.add(name="0_0.raw", raw=b"malformed plot")
-        (directory / f"{flavor}.binpb").write_bytes(result.SerializeToString())
-    return pool.Simulations(planned, preparation.Results([directory]))
+class FailureTest(unittest.TestCase):
+    """A pool of channels that couldn't be read, as the readings record it,
+    of its class and in its words (channel_readings.py's `FAILURES`): the
+    hot carrier check reads its DC states, and reading its channels raises
+    that failure as it was raised."""
 
-
-def _manifest(directory: Path) -> Callable[[], pool.Simulations]:
-    """What loads a pool of channels whose manifest doesn't parse, as the
-    readings action loads it (`_channel_simulations`)."""
-    manifest = directory / "manifest.binpb"
-    manifest.write_bytes(b"\xff")
-
-    def loaded() -> pool.Simulations:
-        planned = preparation_pb2.Preparation.FromString(manifest.read_bytes())
-        return pool.Simulations(planned, preparation.Results([], [], planned.combined))
-
-    return loaded
-
-
-class MalformedChannelsTest(unittest.TestCase):
-    """A pool of channels that can't be read: the hot carrier check's
-    readings record it, of its class and in its words, which reading its
-    channels raises; every other check's readings are the same bytes; the
-    DC states, of a pool that reads nothing here, as the check reads
-    them."""
-
-    def _written(
-        self, spec: Spec[Any, Any], channel_pool: Callable[[], pool.Simulations] | None
-    ) -> Mapping[str, PoolReadings | HotCarriersReadings]:
-        empty = pool.Simulations(preparation_pb2.Preparation(), preparation.Results())
-        with (
-            mock.patch.object(pool_simulations, "bound", return_value=[]),
-            mock.patch.object(pool_readings, "prepared", return_value={}),
-            mock.patch.object(
-                pool_readings, "voltages", return_value=VoltageReadings({}, {})
-            ),
+    def test_each_failure(self) -> None:
+        for failure in (
+            DecodeError("Error parsing message with type 'ledare.spec.Preparation'"),
+            # rawfile.py's words of b"malformed plot", which the readings'
+            # program records (pool_readings_tests.rs).
+            RawFileError("unterminated header"),
+            ChannelsError("cycling is simulated twice"),
         ):
-            return pool_readings.written(
-                spec,
-                TARGET,
-                GF180,
-                TECH,
-                list(pool_readings.READERS),
-                empty,
-                channel_simulations=channel_pool,
-            )
-
-    def test_each_malformation(self) -> None:
-        spec, conditions = _logic()
-        baseline = self._written(spec, None)
-        directory = Path(tempfile.mkdtemp())
-        malformed: dict[str, tuple[Callable[[], pool.Simulations], type[Exception]]] = {
-            "manifest": (_manifest(directory), DecodeError),
-            "proto": (
-                lambda: _broken(spec, conditions, "proto", directory),
-                DecodeError,
-            ),
-            "raw": (lambda: _broken(spec, conditions, "raw", directory), RawFileError),
-        }
-        for flavor, (loaded, failure) in malformed.items():
-            with self.subTest(flavor=flavor):
-                # What the check's own reading of them raised.
-                with self.assertRaises(failure) as raised:
-                    own = loaded()
-                    channels.bound(own.planned, own.results, spec, conditions)
-                found = self._written(spec, loaded)
-                for check, message in baseline.items():
-                    if check == "hot_carriers":
-                        continue
-                    self.assertEqual(
-                        found[check].SerializeToString(deterministic=True),
-                        message.SerializeToString(deterministic=True),
-                        check,
-                    )
-                whole = found["hot_carriers"]
-                assert isinstance(whole, HotCarriersReadings)
-                self.assertEqual(whole.failure_type, failure.__name__)
+            with self.subTest(failure=type(failure).__name__):
+                whole = HotCarriersReadings(
+                    pool=PoolReadings(spec=True, read=True),
+                    failure_type=type(failure).__name__,
+                    failure=str(failure),
+                )
                 read = ChannelReadings(
                     HotCarriersReadings.FromString(whole.SerializeToString())
                 )
-                read.currents()
-                read.voltages()
-                with self.assertRaises(failure) as again:
+                self.assertEqual(read.currents(), {})
+                self.assertEqual(read.voltages(), VoltageReadings({}, {}))
+                with self.assertRaises(type(failure)) as raised:
                     read.channels()
-                self.assertIs(type(again.exception), type(raised.exception))
-                self.assertEqual(str(again.exception), str(raised.exception))
-
-    def test_a_channels_error(self) -> None:
-        """What the channels' bench can't read, as an activity simulated
-        twice, is the check's alone."""
-        spec, _ = _logic()
-        with mock.patch.object(
-            channels, "bound", side_effect=ChannelsError("cycling is simulated twice")
-        ):
-            found = self._written(
-                spec,
-                lambda: pool.Simulations(
-                    preparation_pb2.Preparation(), preparation.Results()
-                ),
-            )
-        whole = found["hot_carriers"]
-        assert isinstance(whole, HotCarriersReadings)
-        self.assertEqual(
-            (whole.failure_type, whole.failure),
-            ("ChannelsError", "cycling is simulated twice"),
-        )
-        with self.assertRaisesRegex(ChannelsError, "^cycling is simulated twice$"):
-            ChannelReadings(whole).channels()
-
-    def test_anything_else_fails_the_readings_action(self) -> None:
-        spec, _ = _logic()
-        with (
-            mock.patch.object(channels, "bound", side_effect=RuntimeError("a bug")),
-            self.assertRaisesRegex(RuntimeError, "^a bug$"),
-        ):
-            self._written(
-                spec,
-                lambda: pool.Simulations(
-                    preparation_pb2.Preparation(), preparation.Results()
-                ),
-            )
-
-
-class CommandLineTest(unittest.TestCase):
-    def test_a_malformed_manifest_is_the_hot_carrier_checks_alone(self) -> None:
-        """The readings action's command line, given a pool of channels whose
-        manifest doesn't parse, loads it only where the hot carrier check
-        reads its channels: the voltage check's readings are the bytes that
-        a good manifest gives, and the hot carrier check's record the
-        DecodeError."""
-        spec, _ = _logic()
-        directory = Path(tempfile.mkdtemp())
-        circuit = directory / "circuit.binpb"
-        circuit.write_bytes(spec.dut.package.SerializeToString())
-        good = directory / "good.binpb"
-        good.write_bytes(preparation_pb2.Preparation().SerializeToString())
-        bad = directory / "bad.binpb"
-        bad.write_bytes(b"\xff")
-        empty = pool.Simulations(preparation_pb2.Preparation(), preparation.Results())
-
-        def run(manifest: Path, name: str) -> tuple[bytes, HotCarriersReadings]:
-            held = directory / f"{name}_voltages.binpb"
-            hot = directory / f"{name}_hot_carriers.binpb"
-            with (
-                mock.patch.object(
-                    pool_readings.block_spec, "from_arguments", return_value=spec
-                ),
-                mock.patch.object(pool, "simulations_of", return_value=empty),
-                mock.patch.object(pool_simulations, "bound", return_value=[]),
-                mock.patch.object(pool_readings, "prepared", return_value={}),
-                mock.patch.object(
-                    pool_readings, "voltages", return_value=VoltageReadings({}, {})
-                ),
-                mock.patch.object(channels, "bound", return_value={}),
-            ):
-                code = pool_readings.main(
-                    [
-                        "--block=" + TARGET,
-                        "--pdk=gf180mcuD",
-                        f"--circuit={circuit}",
-                        "--generator=unused:unused",
-                        f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                        "--simulation-manifest=unused",
-                        f"--channel-manifest={manifest}",
-                        f"--readings=voltages={held}",
-                        f"--readings=hot_carriers={hot}",
-                    ]
-                )
-            self.assertEqual(code, 0)
-            return held.read_bytes(), HotCarriersReadings.FromString(hot.read_bytes())
-
-        held, hot = run(good, "good")
-        self.assertEqual((hot.failure_type, hot.failure), ("", ""))
-        broken_held, broken_hot = run(bad, "bad")
-        self.assertEqual(broken_held, held)
-        self.assertEqual(broken_hot.failure_type, "DecodeError")
-        with self.assertRaises(DecodeError):
-            ChannelReadings(broken_hot).channels()
+                self.assertIs(type(raised.exception), type(failure))
+                self.assertEqual(str(raised.exception), str(failure))
 
 
 class InProcessTest(unittest.TestCase):
@@ -361,8 +178,8 @@ class InProcessTest(unittest.TestCase):
 
 
 # A child process's code: an activity's channels read of a channel result's
-# map, as signoff/channels.py reads them, through the readings' encoding;
-# it prints the readings' digest.
+# map, as a test or a fixture gives them in process, through the readings'
+# encoding; it prints the readings' digest.
 _CHANNELS_IN_A_PROCESS = """
 import hashlib
 import numpy as np

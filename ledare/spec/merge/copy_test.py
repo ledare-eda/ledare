@@ -3,48 +3,33 @@
 
 """That a planning round's tool (preparation_plan) writes, where every
 invocation of the previous stage's plan is complete, the bytes that the
-planner writes for it (`preparation.plan_stage`, whose plan the planners
-write with Python's deterministic encoding), in the last round too, and an
-empty directory of requests, without running the planner; and that it runs
-the planner in its place, with its arguments and environment, in every
-other round. The pool's plans are made as a pool makes them: each stage's
-planned by `plan_stage` and merged by the merge tool, with results of
-their sessions."""
+planner writes for it, in the last round too, and an empty directory of
+requests, without running the planner; and that it runs the planner in its
+place, with its arguments and environment, in every other round. The
+pool's plans are made as a pool makes them: each stage's as its planner
+wrote it, then merged by the merge tool, with results of their sessions.
+The planner is the Python catalog's (preparation.py's `plan_stage`), whose
+plans the planners write with Python's deterministic encoding, of the
+declaration that the recording names, its stages recorded before step 8 of
+proposals/measurement_api.md deleted it (testdata/copy.txtpb,
+ledare/spec/recorded_plans.py)."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 import subprocess
 import tempfile
 import unittest
-from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
-from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
-from ledare.schematic import parts
-from ledare.schematic.schematic import GROUND, Netlist, ground
 from ledare.sim import kernel, session_pb2
-from ledare.sim.simulator import Op
-from ledare.spec import measurement_pb2, preparation_pb2
 from ledare.spec import preparation as prep
-from ledare.spec.bench import (
-    Bench,
-    Done,
-    MeasurementData,
-    Simulation,
-    Step,
-    dimension,
-    measurement,
-    use,
-)
-from ledare.spec.conditions import Condition, nominal
+from ledare.spec import preparation_pb2, recorded_plans
 
 _TOOL = own_path("ledare/spec/merge/preparation_plan")
 _STAGES = 2
@@ -71,38 +56,18 @@ def _tool() -> str:
     return path
 
 
-class _Source(Bench):
-    """A source at `level`, whose requests at levels of one condition share
-    a session."""
-
-    def __init__(self, condition: Condition, level: float) -> None:
-        self.condition = condition
-        self.level = level
-
-    def _request(self) -> Simulation:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("VALUE", parts.vsource(self.level), p="value", n=GROUND)
-        return Simulation(
-            netlist.build("test", [ground(GROUND)]), self.condition, (Op(),)
-        )
-
-    @measurement(prepare=_request, result=dimension("V"))
-    def value(self, data: MeasurementData) -> Quantity:
-        return Quantity(value=data.sessions[0][0].scalar_v("value"), unit="V")
-
-    def _start(self) -> Step:
-        return Step((self._request(),), measurement_pb2.NamedValue(value=0))
-
-    def _advance(self, data: MeasurementData) -> Done:
-        return Done(state=measurement_pb2.NamedValue(value=1))
-
-    # Done in the second stage, so that the first stage's plan has an
-    # invocation that isn't complete, and the second's none.
-    @measurement(
-        prepare=_start, advance=_advance, max_stages=_STAGES, result=dimension("V")
-    )
-    def adaptive(self, data: MeasurementData) -> Quantity:
-        return Quantity(value=data.state_as(measurement_pb2.NamedValue).value, unit="V")
+# The recording's pool: the stages that the catalog planned of the
+# declaration of a source at each of twelve levels (0.25 a step) of
+# gf180mcuD's nominal condition, the first nine measured once
+# ("bench/0" to "bench/8") and the last three in two stages, done in the
+# second ("bench/9" to "bench/11"); and of three Monte Carlo samples of one
+# chunk at two levels, sample 1 and 2 at 0.5 and sample 1 at 0.75
+# ("bench/12" to "bench/14"), whose requests share a session with the
+# models that deal mismatch, seed by seed, and its read-back, gf180mcuD's:
+# the copy writes Python's bytes of their seams and of such a session.
+_RECORDED = own_path("ledare/spec/merge/testdata/copy.txtpb")
+_POOL = "sources"
+_INVOCATIONS = 15
 
 
 def _simulated(sessions: Path, results: Path) -> None:
@@ -127,73 +92,47 @@ class CopyTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.addCleanup(patch.stopall)
-        patch(
-            "ledare.sim.simulator.pdk_lib.models_root", return_value=Path("/models")
-        ).start()
-        patch(
-            "ledare.sim.simulator.pdk_lib.mismatch_root",
-            return_value=Path("/mismatch_models"),
-        ).start()
         self.planner = self.root / "planner"
         self.planner.write_text(_PLANNER)
         self.planner.chmod(self.planner.stat().st_mode | stat.S_IXUSR)
-        condition = next(iter(nominal.resolve(pdk_lib.load("gf180mcuD"))))
-        # Twelve, whose ids ("bench/10" before "bench/2") are in another
-        # order than the catalog's; three whose requests share a session.
-        benches = [_Source(condition, 0.25 * level) for level in range(12)]
-        # And three Monte Carlo samples of one chunk at two levels, whose
-        # requests share a session with the models that deal mismatch, seed
-        # by seed, and its read-back, gf180mcuD's: the copy writes Python's
-        # bytes of their seams and of such a session.
-        sampled = [
-            _Source(replace(condition, sample=sample, mismatch=True), level)
-            for sample, level in ((1, 0.5), (2, 0.5), (1, 0.75))
-        ]
-        self.catalog = prep.Catalog.for_bench(
-            *(use(bench, _Source.value.call()) for bench in benches[:9]),
-            *(use(bench, _Source.adaptive.call()) for bench in benches[9:]),
-            *(use(bench, _Source.value.call()) for bench in sampled),
-        )
-        # The merged plan of each stage, and the results that it names.
+        self.recorded = recorded_plans.load(_RECORDED)
+        # The merged plan of each stage, and the results that it names: those
+        # of the PDK's models, which the planner is given, and of the copy
+        # that deals mismatch, which it was handed too.
         self.merged: list[Path] = []
-        self.results = prep.Results()
-        previous = None
+        self.results: list[Path] = []
+        self.mismatch_results: list[Path] = []
         for stage in range(_STAGES):
-            plan = self._python(previous, stage)
+            self._handed(stage)
             manifest = self.root / f"stage_{stage}_plan.binpb"
-            manifest.write_bytes(plan.SerializeToString(deterministic=True))
+            planned = self.root / f"planned_{stage}"
+            planned.mkdir()
+            recorded_plans.write(self.recorded, _POOL, stage, manifest, planned)
             sessions = {
                 False: self.root / f"requests_{stage}",
                 True: self.root / f"mismatch_requests_{stage}",
             }
-            previous = prep.merge(
-                manifest,
-                self.root / f"planned_{stage}",
-                sessions[False],
-                sessions[True],
-            )
+            merged = prep.merge(manifest, planned, sessions[False], sessions[True])
             self.merged.append(self.root / f"stage_{stage}.binpb")
-            self.merged[-1].write_bytes(previous.SerializeToString(deterministic=True))
+            self.merged[-1].write_bytes(merged.SerializeToString(deterministic=True))
             results = {
                 dealt: self.root / f"{'mismatch_' * dealt}results_{stage}"
                 for dealt in (False, True)
             }
             for dealt, directory in results.items():
                 _simulated(sessions[dealt], directory)
-            self.results.directories += (results[False],)
-            self.results.mismatch_directories += (results[True],)
-            self.results.combine(previous.combined)
+            self.results.append(results[False])
+            self.mismatch_results.append(results[True])
 
-    def _python(
-        self, previous: preparation_pb2.Preparation | None, stage: int
-    ) -> preparation_pb2.Preparation:
-        return prep.plan_stage(
-            self.catalog,
-            previous,
-            self.results,
-            self.root / f"planned_{stage}",
-            _STAGES,
+    def _handed(self, stage: int) -> None:
+        """Refuses stage `stage` handed other than the catalog's planner was:
+        the merged plan of the stage before, and the results so far."""
+        recorded_plans.check_handed(
+            self.recorded,
+            _POOL,
+            stage,
+            self.merged[stage - 1] if stage else None,
+            [*self.results, *self.mismatch_results],
         )
 
     def _round(self, stage: int, final: bool) -> tuple[list[str], Path]:
@@ -207,7 +146,7 @@ class CopyTest(unittest.TestCase):
             f"--simulation-requests-out={requests}",
             f"--simulation-stages={_STAGES}",
             *([f"--simulation-previous={self.merged[stage - 1]}"] if stage else []),
-            *(f"--simulation-results={path}" for path in self.results.directories),
+            *(f"--simulation-results={path}" for path in self.results),
             *(["--simulation-final"] if final else []),
         ], requests
 
@@ -220,18 +159,22 @@ class CopyTest(unittest.TestCase):
         )
 
     def test_a_round_whose_work_is_done_writes_the_planners_bytes(self) -> None:
-        plan = self._python(
-            preparation_pb2.Preparation.FromString(self.merged[-1].read_bytes()),
-            _STAGES,
-        )
-        # What the last round's planner requires before it writes its plan.
+        # Planned of the merged plan of the stage before and the results, as
+        # the copy is given them.
+        self._handed(_STAGES)
+        last = self.recorded.pools[_POOL].stages[_STAGES]
+        # The bytes that the planner wrote, held to their recorded SHA-256.
+        expected = recorded_plans.plan_bytes(self.recorded, _POOL, _STAGES)
+        plan = preparation_pb2.Preparation.FromString(expected)
+        # What the last round's planner requires before it writes its plan,
+        # and the requests that it wrote: none.
         self.assertTrue(all(invocation.complete for invocation in plan.invocations))
-        self.assertEqual(list((self.root / f"planned_{_STAGES}").iterdir()), [])
-        expected = plan.SerializeToString(deterministic=True)
-        self.assertNotEqual(
-            [invocation.id for invocation in plan.invocations],
-            [entry.id for entry in self.catalog.entries],
-        )
+        self.assertEqual(list(last.requests), [])
+        # By their ids, "bench/10" before "bench/2", another order than the
+        # declaration's.
+        ids = [invocation.id for invocation in plan.invocations]
+        self.assertEqual(ids, sorted(f"bench/{k}" for k in range(_INVOCATIONS)))
+        self.assertNotEqual(ids, [f"bench/{k}" for k in range(_INVOCATIONS)])
         self.assertTrue(plan.combined)
         self.assertTrue(
             any(s.mismatch_models and s.shared_outputs for s in plan.combined)
@@ -250,6 +193,23 @@ class CopyTest(unittest.TestCase):
                 self.assertFalse((self.root / "planned").exists())
                 written.unlink()
                 requests.rmdir()
+
+    def test_a_last_plan_that_isnt_its_planners_is_refused(self) -> None:
+        """The last round's plan, recorded with a SHA-256 that its bytes
+        don't have, as of a plan edited by hand, is refused, naming the pool
+        and the stage, before any round compares it."""
+        last = self.recorded.pools[_POOL].stages[_STAGES]
+        sha = hashlib.sha256(last.plan.SerializeToString(deterministic=True))
+        written = last.plan_sha256
+        self.assertEqual(sha.hexdigest(), written)
+        last.plan_sha256 = "0" * 64
+        with self.assertRaises(ValueError) as raised:
+            recorded_plans.plan_bytes(self.recorded, _POOL, _STAGES)
+        self.assertEqual(
+            str(raised.exception),
+            f"stage {_STAGES} of {_POOL}'s plan is {written}, where its planner "
+            f"wrote {'0' * 64}",
+        )
 
     def test_other_rounds_run_the_planner_with_their_arguments(self) -> None:
         # The first round, and one whose previous plan has an invocation

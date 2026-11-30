@@ -1,0 +1,1072 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/spec/recorded_plans.proto
+# proto-message: ledare.spec.RecordedPools
+# The stages that the Python catalog planned (preparation.py's
+# `plan_stage`) of copy_test.py's sources, of results that the
+# test made up, the last its round whose work is done, recorded at 39f1a5b42 on
+# x86_64 before step 8 of proposals/measurement_api.md deleted the catalog:
+# don't edit it, record it again (ledare/signoff/record_python.py).
+pools {
+  key: "sources"
+  value {
+    stages {
+      plan {
+        identity: "fb3cadfb1faaf24f6147f109906288f2106ca34ce80272ba6bdcbf47d86e02cf"
+        invocations {
+          id: "bench/0"
+          complete: true
+          sessions {
+            digest: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/1"
+          complete: true
+          sessions {
+            digest: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/10"
+          state { type_name: "ledare.NamedValue" }
+          sessions {
+            digest: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/11"
+          state { type_name: "ledare.NamedValue" }
+          sessions {
+            digest: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/12"
+          complete: true
+          sessions {
+            digest: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+            seed: 1
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1411
+            seams: 1705
+            seams: 2423
+            seams: 2717
+            seams: 3435
+            seams: 3729
+            seams: 4447
+            seams: 4741
+            seams: 5459
+            seams: 5753
+            seams: 6471
+            seams: 6765
+            seams: 7483
+            seams: 7777
+            seams: 8495
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/13"
+          complete: true
+          sessions {
+            digest: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+            seed: 2
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1411
+            seams: 1705
+            seams: 2423
+            seams: 2717
+            seams: 3435
+            seams: 3729
+            seams: 4447
+            seams: 4741
+            seams: 5459
+            seams: 5753
+            seams: 6471
+            seams: 6765
+            seams: 7483
+            seams: 7777
+            seams: 8495
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/14"
+          complete: true
+          sessions {
+            digest: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+            seed: 1
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1412
+            seams: 1706
+            seams: 2425
+            seams: 2719
+            seams: 3438
+            seams: 3732
+            seams: 4451
+            seams: 4745
+            seams: 5464
+            seams: 5758
+            seams: 6477
+            seams: 6771
+            seams: 7490
+            seams: 7784
+            seams: 8503
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/2"
+          complete: true
+          sessions {
+            digest: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/3"
+          complete: true
+          sessions {
+            digest: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/4"
+          complete: true
+          sessions {
+            digest: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/5"
+          complete: true
+          sessions {
+            digest: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/6"
+          complete: true
+          sessions {
+            digest: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/7"
+          complete: true
+          sessions {
+            digest: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/8"
+          complete: true
+          sessions {
+            digest: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/9"
+          state { type_name: "ledare.NamedValue" }
+          sessions {
+            digest: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+      }
+      requests: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+      requests: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+      requests: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+      requests: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+      requests: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+      requests: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+      requests: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+      requests: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+      requests: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+      requests: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+      requests: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+      requests: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+      requests: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+      requests: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+      plan_sha256: "725d5cf7bc89ea5cd880a013c0215d8745452ce04d80d1225c9de7d8d7a89f0b"
+    }
+    stages {
+      plan {
+        identity: "fb3cadfb1faaf24f6147f109906288f2106ca34ce80272ba6bdcbf47d86e02cf"
+        invocations {
+          id: "bench/0"
+          complete: true
+          sessions {
+            digest: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/1"
+          complete: true
+          sessions {
+            digest: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/10"
+          state {
+            type_name: "ledare.NamedValue"
+            payload: "\021\000\000\000\000\000\000\360?"
+          }
+          complete: true
+          sessions {
+            digest: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/11"
+          state {
+            type_name: "ledare.NamedValue"
+            payload: "\021\000\000\000\000\000\000\360?"
+          }
+          complete: true
+          sessions {
+            digest: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/12"
+          complete: true
+          sessions {
+            digest: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+            seed: 1
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1411
+            seams: 1705
+            seams: 2423
+            seams: 2717
+            seams: 3435
+            seams: 3729
+            seams: 4447
+            seams: 4741
+            seams: 5459
+            seams: 5753
+            seams: 6471
+            seams: 6765
+            seams: 7483
+            seams: 7777
+            seams: 8495
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/13"
+          complete: true
+          sessions {
+            digest: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+            seed: 2
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1411
+            seams: 1705
+            seams: 2423
+            seams: 2717
+            seams: 3435
+            seams: 3729
+            seams: 4447
+            seams: 4741
+            seams: 5459
+            seams: 5753
+            seams: 6471
+            seams: 6765
+            seams: 7483
+            seams: 7777
+            seams: 8495
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/14"
+          complete: true
+          sessions {
+            digest: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+            seed: 1
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1412
+            seams: 1706
+            seams: 2425
+            seams: 2719
+            seams: 3438
+            seams: 3732
+            seams: 4451
+            seams: 4745
+            seams: 5464
+            seams: 5758
+            seams: 6477
+            seams: 6771
+            seams: 7490
+            seams: 7784
+            seams: 8503
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/2"
+          complete: true
+          sessions {
+            digest: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/3"
+          complete: true
+          sessions {
+            digest: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/4"
+          complete: true
+          sessions {
+            digest: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/5"
+          complete: true
+          sessions {
+            digest: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/6"
+          complete: true
+          sessions {
+            digest: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/7"
+          complete: true
+          sessions {
+            digest: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/8"
+          complete: true
+          sessions {
+            digest: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/9"
+          state {
+            type_name: "ledare.NamedValue"
+            payload: "\021\000\000\000\000\000\000\360?"
+          }
+          complete: true
+          sessions {
+            digest: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        seen_requests: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+        seen_requests: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+        seen_requests: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+        seen_requests: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+        seen_requests: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+        seen_requests: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+        seen_requests: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+        seen_requests: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+        seen_requests: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+        seen_requests: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+        seen_requests: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+        seen_requests: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+        seen_mismatch_requests: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+        seen_mismatch_requests: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+        combined {
+          digest: "5be6ad79d5e147accceaae402cd6a310f8872300471350faaef908e38700e657"
+          members: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+          members: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+          members: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+          members: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+          members: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+          members: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+          members: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+          members: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+          members: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+          members: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+          members: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+          members: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+        }
+        combined {
+          digest: "aef35a9983be1dc8e7ad7d5d5f449a4338e2c4ed8e3747ae5f521c8ca2b20a1b"
+          members: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+          members: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+          mismatch_models: true
+          shared_outputs: "stress_1.show"
+          shared_outputs: "stress_1n.show"
+          shared_outputs: "stress_2.show"
+          shared_outputs: "stress_2n.show"
+          shared_outputs: "stress_3.show"
+          shared_outputs: "stress_3n.show"
+          shared_outputs: "stress_4.show"
+          shared_outputs: "stress_4n.show"
+          shared_outputs: "stress_5.show"
+          shared_outputs: "stress_5n.show"
+          shared_outputs: "stress_6.show"
+          shared_outputs: "stress_6n.show"
+          shared_outputs: "stress_7.show"
+          shared_outputs: "stress_7n.show"
+          shared_outputs: "stress_8.show"
+          shared_outputs: "stress_8n.show"
+        }
+      }
+      plan_sha256: "960af2b30a8edd161bbc50979a83a807640d41a3cc7f6e90b803dfab64a16dad"
+      previous_sha256: "b4e430af09f0ff36d162c483a93cd870692a82e4fa544d99ca0f09efaf2e1ea1"
+      results {
+        directory: "mismatch_results_0"
+        name: "aef35a9983be1dc8e7ad7d5d5f449a4338e2c4ed8e3747ae5f521c8ca2b20a1b.binpb"
+        sha256: "2ce9e9b22def0f9a7e7727cefcd64d8ad73b2991a31003bcdca8bbfbd4533112"
+      }
+      results {
+        directory: "results_0"
+        name: "5be6ad79d5e147accceaae402cd6a310f8872300471350faaef908e38700e657.binpb"
+        sha256: "169230ed0f864c47a09314e4c0e9a4fbd00e3e40eb3f00dac13e8776ff252542"
+      }
+    }
+    stages {
+      plan {
+        identity: "fb3cadfb1faaf24f6147f109906288f2106ca34ce80272ba6bdcbf47d86e02cf"
+        invocations {
+          id: "bench/0"
+          complete: true
+          sessions {
+            digest: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/1"
+          complete: true
+          sessions {
+            digest: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/10"
+          state {
+            type_name: "ledare.NamedValue"
+            payload: "\021\000\000\000\000\000\000\360?"
+          }
+          complete: true
+          sessions {
+            digest: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/11"
+          state {
+            type_name: "ledare.NamedValue"
+            payload: "\021\000\000\000\000\000\000\360?"
+          }
+          complete: true
+          sessions {
+            digest: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/12"
+          complete: true
+          sessions {
+            digest: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+            seed: 1
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1411
+            seams: 1705
+            seams: 2423
+            seams: 2717
+            seams: 3435
+            seams: 3729
+            seams: 4447
+            seams: 4741
+            seams: 5459
+            seams: 5753
+            seams: 6471
+            seams: 6765
+            seams: 7483
+            seams: 7777
+            seams: 8495
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/13"
+          complete: true
+          sessions {
+            digest: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+            seed: 2
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1411
+            seams: 1705
+            seams: 2423
+            seams: 2717
+            seams: 3435
+            seams: 3729
+            seams: 4447
+            seams: 4741
+            seams: 5459
+            seams: 5753
+            seams: 6471
+            seams: 6765
+            seams: 7483
+            seams: 7777
+            seams: 8495
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/14"
+          complete: true
+          sessions {
+            digest: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+            seed: 1
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            mismatch_models: true
+            shared: 693
+            read_back: "show"
+            seams: 1412
+            seams: 1706
+            seams: 2425
+            seams: 2719
+            seams: 3438
+            seams: 3732
+            seams: 4451
+            seams: 4745
+            seams: 5464
+            seams: 5758
+            seams: 6477
+            seams: 6771
+            seams: 7490
+            seams: 7784
+            seams: 8503
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/2"
+          complete: true
+          sessions {
+            digest: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/3"
+          complete: true
+          sessions {
+            digest: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/4"
+          complete: true
+          sessions {
+            digest: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/5"
+          complete: true
+          sessions {
+            digest: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/6"
+          complete: true
+          sessions {
+            digest: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/7"
+          complete: true
+          sessions {
+            digest: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/8"
+          complete: true
+          sessions {
+            digest: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        invocations {
+          id: "bench/9"
+          state {
+            type_name: "ledare.NamedValue"
+            payload: "\021\000\000\000\000\000\000\360?"
+          }
+          complete: true
+          sessions {
+            digest: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+            commands: "option reltol=1e-6\nop"
+            plot_prefixes: "operating point"
+            shared: 601
+            read_back: "show"
+          }
+          stages: 1
+        }
+        seen_requests: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+        seen_requests: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+        seen_requests: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+        seen_requests: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+        seen_requests: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+        seen_requests: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+        seen_requests: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+        seen_requests: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+        seen_requests: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+        seen_requests: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+        seen_requests: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+        seen_requests: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+        seen_mismatch_requests: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+        seen_mismatch_requests: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+        combined {
+          digest: "5be6ad79d5e147accceaae402cd6a310f8872300471350faaef908e38700e657"
+          members: "00c1122d9d54a61268dc932f1680a246101c2e1ecbe6392ac23410f67d89d0e8"
+          members: "1e42a0a356657c126d58ee5e5b6f0b8ba0a715e7fc831665f92a38f39c6c9f61"
+          members: "23bfc90770b767a0ca5e6332db30a2173989953a9e3a9c4b1cd87745f09f6c70"
+          members: "246d97356847b0a36c8306c7d4d11e7d113d268917b9e3316e6b39f4be4a5032"
+          members: "47d1c5cbac721a238dca0545baf4a303399d4904499c3c7a03a045cb8dea8236"
+          members: "501b3c98a3849bfc194a786237a1d0dc78dfb58535e91d986f322ffb8f401ec8"
+          members: "66cb147d6821b58bbe372b38c6d54b6f10ac288901f6cee66692f0c82e264541"
+          members: "b63932f312f766b12361c7daf21ffd6dfc29dc0da7a5630ada7aa2492b0ebb66"
+          members: "cfb62346a6bd69fa3503e75e8033a91b420e2538a9a9fbf75a8f22f92df4ff8d"
+          members: "e01fcb8185abeeca5372398c9784f033b0776ea813c38a105ffcc3c09818d9e1"
+          members: "ec73b72dfd5ff48ac571f59147e5c8f2f1434e2b474fd5e3d1116c2dedcf2998"
+          members: "fa8afe9e24d0f41227377c6a0d1485b9cdd267ce893631c1123b9560af6e29e8"
+        }
+        combined {
+          digest: "aef35a9983be1dc8e7ad7d5d5f449a4338e2c4ed8e3747ae5f521c8ca2b20a1b"
+          members: "34c82754a862c6c15cfe348f01c1c2940a090447b6e06414ea876f35f3fb42f3"
+          members: "569ddc3040da1cefe70c15f32e7eb90577a673175be54d2bfebdf722100254c2"
+          mismatch_models: true
+          shared_outputs: "stress_1.show"
+          shared_outputs: "stress_1n.show"
+          shared_outputs: "stress_2.show"
+          shared_outputs: "stress_2n.show"
+          shared_outputs: "stress_3.show"
+          shared_outputs: "stress_3n.show"
+          shared_outputs: "stress_4.show"
+          shared_outputs: "stress_4n.show"
+          shared_outputs: "stress_5.show"
+          shared_outputs: "stress_5n.show"
+          shared_outputs: "stress_6.show"
+          shared_outputs: "stress_6n.show"
+          shared_outputs: "stress_7.show"
+          shared_outputs: "stress_7n.show"
+          shared_outputs: "stress_8.show"
+          shared_outputs: "stress_8n.show"
+        }
+      }
+      plan_sha256: "960af2b30a8edd161bbc50979a83a807640d41a3cc7f6e90b803dfab64a16dad"
+      previous_sha256: "960af2b30a8edd161bbc50979a83a807640d41a3cc7f6e90b803dfab64a16dad"
+      results {
+        directory: "mismatch_results_0"
+        name: "aef35a9983be1dc8e7ad7d5d5f449a4338e2c4ed8e3747ae5f521c8ca2b20a1b.binpb"
+        sha256: "2ce9e9b22def0f9a7e7727cefcd64d8ad73b2991a31003bcdca8bbfbd4533112"
+      }
+      results {
+        directory: "results_0"
+        name: "5be6ad79d5e147accceaae402cd6a310f8872300471350faaef908e38700e657.binpb"
+        sha256: "169230ed0f864c47a09314e4c0e9a4fbd00e3e40eb3f00dac13e8776ff252542"
+      }
+    }
+  }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 2.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.25\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.0\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 2.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.param sw_stat_mismatch=1\n.temp 27.0\n.param ledare_sign=1\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsetseed 1\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/1_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/1_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show\nsetseed 2\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/2_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/2_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show\nsetseed 3\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/3_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/3_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/3_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3n.show\nsetseed 4\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/4_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/4_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/4_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_4.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_4n.show\nsetseed 5\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/5_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/5_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/5_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_5.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_5n.show\nsetseed 6\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/6_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/6_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/6_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_6.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_6n.show\nsetseed 7\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/7_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/7_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/7_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_7.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_7n.show\nsetseed 8\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/8_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/8_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/8_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_8.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_8n.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "1_0.raw" plot_prefix: "operating point" }
+  outputs { name: "2_0.raw" plot_prefix: "operating point" }
+  outputs { name: "3_0.raw" plot_prefix: "operating point" }
+  outputs { name: "4_0.raw" plot_prefix: "operating point" }
+  outputs { name: "5_0.raw" plot_prefix: "operating point" }
+  outputs { name: "6_0.raw" plot_prefix: "operating point" }
+  outputs { name: "7_0.raw" plot_prefix: "operating point" }
+  outputs { name: "8_0.raw" plot_prefix: "operating point" }
+  outputs { name: "1_op.raw" plot_prefix: "operating point" }
+  outputs { name: "1_devices.show" text: true }
+  outputs { name: "2_op.raw" plot_prefix: "operating point" }
+  outputs { name: "2_devices.show" text: true }
+  outputs { name: "3_op.raw" plot_prefix: "operating point" }
+  outputs { name: "3_devices.show" text: true }
+  outputs { name: "4_op.raw" plot_prefix: "operating point" }
+  outputs { name: "4_devices.show" text: true }
+  outputs { name: "5_op.raw" plot_prefix: "operating point" }
+  outputs { name: "5_devices.show" text: true }
+  outputs { name: "6_op.raw" plot_prefix: "operating point" }
+  outputs { name: "6_devices.show" text: true }
+  outputs { name: "7_op.raw" plot_prefix: "operating point" }
+  outputs { name: "7_devices.show" text: true }
+  outputs { name: "8_op.raw" plot_prefix: "operating point" }
+  outputs { name: "8_devices.show" text: true }
+  outputs { name: "stress_1.show" text: true }
+  outputs { name: "stress_1n.show" text: true }
+  outputs { name: "stress_2.show" text: true }
+  outputs { name: "stress_2n.show" text: true }
+  outputs { name: "stress_3.show" text: true }
+  outputs { name: "stress_3n.show" text: true }
+  outputs { name: "stress_4.show" text: true }
+  outputs { name: "stress_4n.show" text: true }
+  outputs { name: "stress_5.show" text: true }
+  outputs { name: "stress_5n.show" text: true }
+  outputs { name: "stress_6.show" text: true }
+  outputs { name: "stress_6n.show" text: true }
+  outputs { name: "stress_7.show" text: true }
+  outputs { name: "stress_7n.show" text: true }
+  outputs { name: "stress_8.show" text: true }
+  outputs { name: "stress_8n.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 2.0\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 1.0\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.param sw_stat_mismatch=1\n.temp 27.0\n.param ledare_sign=1\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsetseed 1\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/1_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/1_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show\nsetseed 2\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/2_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/2_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show\nsetseed 3\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/3_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/3_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/3_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3n.show\nsetseed 4\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/4_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/4_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/4_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_4.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_4n.show\nsetseed 5\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/5_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/5_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/5_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_5.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_5n.show\nsetseed 6\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/6_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/6_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/6_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_6.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_6n.show\nsetseed 7\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/7_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/7_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/7_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_7.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_7n.show\nsetseed 8\nalterparam ledare_sign=1\nmc_source\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/8_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/8_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/8_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_8.show\nalterparam ledare_sign=-1\nmc_source\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_8n.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "1_0.raw" plot_prefix: "operating point" }
+  outputs { name: "2_0.raw" plot_prefix: "operating point" }
+  outputs { name: "3_0.raw" plot_prefix: "operating point" }
+  outputs { name: "4_0.raw" plot_prefix: "operating point" }
+  outputs { name: "5_0.raw" plot_prefix: "operating point" }
+  outputs { name: "6_0.raw" plot_prefix: "operating point" }
+  outputs { name: "7_0.raw" plot_prefix: "operating point" }
+  outputs { name: "8_0.raw" plot_prefix: "operating point" }
+  outputs { name: "1_op.raw" plot_prefix: "operating point" }
+  outputs { name: "1_devices.show" text: true }
+  outputs { name: "2_op.raw" plot_prefix: "operating point" }
+  outputs { name: "2_devices.show" text: true }
+  outputs { name: "3_op.raw" plot_prefix: "operating point" }
+  outputs { name: "3_devices.show" text: true }
+  outputs { name: "4_op.raw" plot_prefix: "operating point" }
+  outputs { name: "4_devices.show" text: true }
+  outputs { name: "5_op.raw" plot_prefix: "operating point" }
+  outputs { name: "5_devices.show" text: true }
+  outputs { name: "6_op.raw" plot_prefix: "operating point" }
+  outputs { name: "6_devices.show" text: true }
+  outputs { name: "7_op.raw" plot_prefix: "operating point" }
+  outputs { name: "7_devices.show" text: true }
+  outputs { name: "8_op.raw" plot_prefix: "operating point" }
+  outputs { name: "8_devices.show" text: true }
+  outputs { name: "stress_1.show" text: true }
+  outputs { name: "stress_1n.show" text: true }
+  outputs { name: "stress_2.show" text: true }
+  outputs { name: "stress_2n.show" text: true }
+  outputs { name: "stress_3.show" text: true }
+  outputs { name: "stress_3n.show" text: true }
+  outputs { name: "stress_4.show" text: true }
+  outputs { name: "stress_4n.show" text: true }
+  outputs { name: "stress_5.show" text: true }
+  outputs { name: "stress_5n.show" text: true }
+  outputs { name: "stress_6.show" text: true }
+  outputs { name: "stress_6n.show" text: true }
+  outputs { name: "stress_7.show" text: true }
+  outputs { name: "stress_7n.show" text: true }
+  outputs { name: "stress_8.show" text: true }
+  outputs { name: "stress_8n.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 0.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 1.75\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 1.5\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 2.25\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}
+requests {
+  deck: "* ledare testbench test_034665a03c6b\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n* testbench test_034665a03c6b\nVVALUE value 0 DC 0.0\n\n.control\nset filetype=binary\nsave v(value) i(VVALUE)\nalter VVALUE dc = 1.25\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+  spiceinit: "set ngbehavior=hsa"
+  outputs { name: "0_0.raw" plot_prefix: "operating point" }
+  outputs { name: "0_op.raw" plot_prefix: "operating point" }
+  outputs { name: "0_devices.show" text: true }
+  outputs { name: "stress_0.show" text: true }
+}

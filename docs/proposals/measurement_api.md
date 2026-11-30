@@ -1169,6 +1169,18 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    migrate their remaining test callers, such as `local_pool_test.py`'s Python
    oracles (`calibration.catalog`, `preparation.local`, `read.main`).
 
+   Step 8 is four MRs, its sign-off and ledare/spec half beside the ledare/sim
+   half's own. **8a** moves the remaining test callers off the Python that the
+   rest deletes, recording first what the Python wrote
+   (ledare/signoff/record_python.py, a recipe that records again from a commit
+   that has it): local_pool_test.py's readings whole and by their digests, its
+   symmetry readings, and the stages that the Python catalog planned for
+   preparation_test.py's StagesTest, merge/copy_test.py and the mirror's
+   calibration of 35 samples (ledare/spec/recorded_plans.proto), which they
+   replay, each stage held to what its planner was handed. **8b** deletes
+   sign-off's replaced Python, **8c** bench.py and preparation.py's catalog,
+   planning, reading and `local`, and **8d** `--input-paths`.
+
    This proposal moves to `proposals/done`.
 
 Each step that changes a guide changes it in the same MR:

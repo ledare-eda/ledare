@@ -2841,15 +2841,17 @@ holds the sample, which the readings' reduction reads it from. Each requested
 sample retains its seed, device mismatch, dimensions and position in the
 complete reduction; unused final seeds are simulated but never included. Fixed
 chunks let shorter later populations reuse cached prefixes (local_pool_test.py's
-`test_a_smaller_population_simulates_a_prefix_of_the_sessions`). The PDK's
-ordinary session size still governs other benches, whose analyses may be much
-longer, and a spec's calls, which leave `session_seeds` unset (specs.md, "A
-condition crosses as every field of `Condition` ..."). *Rejected:* increasing it
-for every simulation (wastes long analyses on unused final seeds); chunks chosen
-by population length (changes request keys and prevents prefix reuse);
-independent policies for planning and simulation (can split a session across
-actions or reject valid samples); a subclass of the condition whose session size
-the simulator read, as the Python calibration had (`_session_size`; the deck
+`test_a_smaller_population_simulates_a_prefix_of_the_sessions`, of the Python's
+plans of 35 samples, recorded, and symmetry_plan_tests.rs's
+`fewer_samples_reuse_the_larger_populations_sessions`). The PDK's ordinary
+session size still governs other benches, whose analyses may be much longer, and
+a spec's calls, which leave `session_seeds` unset (specs.md, "A condition
+crosses as every field of `Condition` ..."). *Rejected:* increasing it for every
+simulation (wastes long analyses on unused final seeds); chunks chosen by
+population length (changes request keys and prevents prefix reuse); independent
+policies for planning and simulation (can split a session across actions or
+reject valid samples); a subclass of the condition whose session size the
+simulator read, as the Python calibration had (`_session_size`; the deck
 compilation reads a condition's fields, which cross as data); reducing fewer
 samples (weakens calibration).
 
