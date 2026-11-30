@@ -344,6 +344,10 @@ fn the_unions_area_is_read_in_n_log_n() {
 
 #[test]
 fn covered_reads_no_further_than_its_answer() {
+    // Also core_extension_test.py's
+    // `test_covered_reads_no_further_than_its_answer`, cited after F-1b's
+    // review, its values last: its refusal of an object for a rectangle was
+    // the binding's reading.
     let rect = r(0, 0, 100, 100);
     let read = [
         Ok(r(0, 0, 60, 100)),
@@ -355,6 +359,11 @@ fn covered_reads_no_further_than_its_answer() {
     assert_eq!(covered(&rect, short), Err("before the answer"));
     let none: [Result<Rect, Infallible>; 0] = [];
     assert_eq!(covered(&rect, none), Ok(false));
+    let python = r(0, 0, 10, 10);
+    let covering = [Ok(r(0, 0, 10, 10)), Err("read past the answer")];
+    assert_eq!(covered(&python, covering), Ok(true));
+    let half = [Ok(r(0, 0, 5, 10)), Err("read past the answer")];
+    assert_eq!(covered(&python, half), Err("read past the answer"));
 }
 
 #[test]
@@ -418,6 +427,10 @@ fn a_gap_is_joined_where_filled_and_a_corner_by_the_bounding_rectangle() {
 
 #[test]
 fn joined_reads_nothing_where_the_rectangles_touch() {
+    // Also core_extension_test.py's
+    // `test_joined_reads_nothing_where_the_rectangles_touch`, on its values,
+    // cited after F-1b's review: its refusal of an object for a rectangle
+    // was the binding's reading.
     let (a, b) = (r(0, 0, 10, 10), r(10, 0, 20, 10));
     assert_eq!(joined(&a, &b, [Err("read")]), Ok(true));
     let apart = r(30, 0, 40, 10);
@@ -722,4 +735,89 @@ fn the_extent_across_past_64_bits_is_pythons_int() {
     let found = r(0, tall.0, 1, tall.1).facing_strip(&r(3, tall.0, 4, tall.1), 10);
     let (gap, _, across) = found.expect("they face");
     assert_eq!((gap, across), (2, (1i128 << 64) - 1));
+}
+
+// geometry_test.py's cases of `union_area`, `covered`, `Region.lying` and
+// `joined`, ported (F-1b), before F-2 deletes their Python.
+
+fn ok(rects: &[Rect]) -> impl Iterator<Item = Result<Rect, std::convert::Infallible>> + '_ {
+    rects.iter().copied().map(Ok)
+}
+
+#[test]
+fn the_union_area_counts_each_point_once_as_the_python_did() {
+    // geometry_test.py's RectTest.test_union_area_counts_each_point_once.
+    let (a, b) = (r(0, 0, 10, 10), r(5, 5, 15, 15));
+    assert_eq!(union_area(&[]), Some(0));
+    assert_eq!(union_area(&[a]), Some(100));
+    assert_eq!(union_area(&[a, a]), Some(100));
+    assert_eq!(union_area(&[a, b]), Some(175));
+    assert_eq!(union_area(&[a, r(2, 2, 3, 3)]), Some(100));
+    assert_eq!(union_area(&[a, r(10, 0, 20, 10)]), Some(200));
+    // A cross: two bars over each other, and a third under both.
+    let bars = [r(0, 4, 10, 6), r(4, 0, 6, 10), r(3, 3, 7, 7)];
+    assert_eq!(union_area(&bars), Some(20 + 20 - 4 + 16 - 12));
+}
+
+#[test]
+fn covered_by_fractured_or_coalesced_rects() {
+    // geometry_test.py's ConductorTest.test_covered_by_fractured_or_coalesced_rects.
+    let rect = r(0, 0, 100, 100);
+    let covers = |rects: &[Rect]| covered(&rect, ok(rects)).unwrap_or_else(|never| match never {});
+    assert!(covers(&[r(-10, -10, 110, 110)]));
+    assert!(covers(&[r(0, 0, 60, 100), r(50, 0, 100, 100)]));
+    assert!(!covers(&[r(0, 0, 60, 100), r(70, 0, 100, 100)]));
+    assert!(!covers(&[]));
+}
+
+#[test]
+fn the_part_of_a_region_that_holds_a_rectangle() {
+    // geometry_test.py's ConductorTest.test_the_part_of_a_region_that_holds_a_rectangle.
+    let wells = Region::new(vec![
+        r(0, 0, 50, 100),
+        r(50, 0, 100, 100),
+        r(200, 0, 300, 100),
+    ]);
+    assert_eq!(wells.lying(&r(40, 10, 60, 20)), (Within::In, Some(0)));
+    assert_eq!(wells.lying(&r(60, 10, 70, 20)), (Within::In, Some(0)));
+    assert_eq!(wells.lying(&r(210, 10, 220, 20)), (Within::In, Some(2)));
+    assert_eq!(wells.lying(&r(90, 10, 210, 20)), (Within::Across, None));
+    assert_eq!(wells.lying(&r(120, 10, 130, 20)), (Within::Out, None));
+}
+
+#[test]
+fn a_filled_facing_gap_is_a_join_but_an_unfilled_notch_is_not() {
+    // geometry_test.py's
+    // ConductorTest.test_filled_facing_gap_is_a_join_but_unfilled_notch_is_not.
+    let joins = |a: &Rect, b: &Rect, rects: &[Rect]| {
+        joined(a, b, ok(rects)).unwrap_or_else(|never| match never {})
+    };
+    let arm = r(0, 0, 1000, 200);
+    let strap = r(1100, 100, 1300, 2000);
+    let rail = r(0, 0, 1500, 200);
+    assert!(joins(&arm, &strap, &[arm, strap, rail]));
+    assert!(joins(&strap, &arm, &[arm, strap, rail]));
+    assert!(!joins(&arm, &strap, &[arm, strap]));
+    // The same relation rotated through 90 degrees.
+    let vertical = r(0, 0, 200, 1000);
+    let horizontal = r(100, 1100, 2000, 1300);
+    let bridge = r(0, 0, 200, 1500);
+    assert!(joins(
+        &vertical,
+        &horizontal,
+        &[vertical, horizontal, bridge]
+    ));
+    assert!(!joins(&vertical, &horizontal, &[vertical, horizontal]));
+}
+
+#[test]
+fn the_union_area_of_lengths_of_64_bits_is_past_64_bits() {
+    // core_extension_test.py's
+    // `test_rectangles_cross_by_their_attributes`' area, after review
+    // (F-1b): a square 2^62 on a side is 2^124, exact. Its `covered` of two
+    // rectangles is `covered_by_fractured_or_coalesced_rects`' second case;
+    // its refusals of a side past 64 bits and of a tuple for a rectangle
+    // were the bindings' reading of Python values.
+    let side = 1 << 62;
+    assert_eq!(union_area(&[r(0, 0, side, side)]), Some(1i128 << 124));
 }

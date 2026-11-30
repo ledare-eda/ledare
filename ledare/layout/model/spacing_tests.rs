@@ -697,3 +697,198 @@ fn a_toys_layers_without_a_rule_keep_no_space_and_a_layer_it_lacks_is_refused() 
         Err(Error::Rules("toy has no layer 'm2'".to_string()))
     );
 }
+
+#[test]
+fn a_toys_obstacles_and_its_clearance_from_a_layer_it_lacks() {
+    // core_extension_test.py's
+    // `test_the_spacing_reads_the_rules_and_raises_the_callers_error`, after
+    // review (F-1b), of the crate's `obstacles_of`, `plate_obstacles` and
+    // `clearance`, which the bindings that F-2 deletes called: on the same
+    // toy, an m1 shape of net a is one obstacle, at m1's space, 0, as the
+    // toy gives none, and no plate's projection; and the clearance of an m2
+    // shape from it is refused in the rules' words.
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{Layer, LayoutRules};
+    let toy = Tech::new(Pdk {
+        name: "toy".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![Layer {
+                name: "m1".into(),
+                min_width_nm: 100,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .expect("the toy's rules");
+    let shapes = [Shape {
+        layer: "m1",
+        rect: Rect::new(0, 0, 100, 100),
+        net: "a",
+    }];
+    assert_eq!(
+        obstacles_of(&toy, &shapes, LeastRows::default()),
+        Ok(vec![Obstacle {
+            of: 0,
+            layer: "m1",
+            rect: Rect::new(0, 0, 100, 100),
+            space: 0,
+            joins: true,
+            plate: false,
+        }])
+    );
+    assert_eq!(plate_obstacles(&toy, &shapes), []);
+    let m2 = [Shape {
+        layer: "m2",
+        rect: Rect::new(0, 0, 1, 1),
+        net: "",
+    }];
+    assert_eq!(
+        clearance(&toy, &shapes, &m2, LeastRows::default()),
+        Err(Error::Rules("toy has no layer 'm2'".to_string()))
+    );
+}
+
+#[test]
+fn a_space_is_kept_by_the_squares_exactly() {
+    // spacing_test.py's ClearsTest.test_a_space_is_kept_by_the_squares_exactly,
+    // ported (F-1b): at 67 mm the distance's float rounds to a space that
+    // the shapes are short of by less than a nanometre; the squares, which
+    // another language computes alike, tell them apart (decisions/rows.md,
+    // "The placement computes as another language can, ...").
+    let space: i64 = 67_117_699;
+    let obstacle = Obstacle {
+        of: 0,
+        layer: "m1",
+        rect: Rect::new(0, 0, 1, 1),
+        space,
+        joins: false,
+        plate: false,
+    };
+    let short = Rect::new(67_117_699, 11_587, 67_117_700, 11_588);
+    assert_eq!(obstacle.rect.distance(&short), Some(space as f64));
+    assert_eq!(
+        obstacle.rect.squared_distance(&short),
+        Some((space as u128) * (space as u128) - 1)
+    );
+    assert!(!obstacle.clears(&short, 0));
+    assert!(obstacle.clears(&Rect::new(space + 1, 0, space + 2, 1), 0));
+    assert!(!obstacle.clears(&Rect::new(space, 0, space + 1, 1), 0));
+}
+
+/// mirrored_test.py's `_rects`: every rectangle with corners among
+/// `coordinates`.
+fn every_rect(coordinates: &[i64]) -> Vec<Rect> {
+    let spans: Vec<(i64, i64)> = (0..coordinates.len())
+        .flat_map(|i| (i + 1..coordinates.len()).map(move |j| (coordinates[i], coordinates[j])))
+        .collect();
+    (spans.iter())
+        .flat_map(|&(x0, x1)| spans.iter().map(move |&(y0, y1)| Rect::new(x0, y0, x1, y1)))
+        .collect()
+}
+
+/// The Python's `Obstacle.clears`, from its definition, as an oracle
+/// apart from the crate's rectangles: a projection clears a rectangle
+/// that doesn't overlap it or that contains it; another obstacle one at
+/// least the greater of the spaces away, by the squares of their
+/// distances, exact.
+fn clears_as_python(obstacle: &Rect, space: i64, plate: bool, rect: &Rect, least: i64) -> bool {
+    if plate {
+        let overlaps = rect.x0 < obstacle.x1
+            && obstacle.x0 < rect.x1
+            && rect.y0 < obstacle.y1
+            && obstacle.y0 < rect.y1;
+        let contains = rect.x0 <= obstacle.x0
+            && obstacle.x1 <= rect.x1
+            && rect.y0 <= obstacle.y0
+            && obstacle.y1 <= rect.y1;
+        return !overlaps || contains;
+    }
+    let least = i128::from(least.max(space)).abs();
+    let gap = |a0: i64, a1: i64, b0: i64, b1: i64| {
+        (i128::from(b0) - i128::from(a1))
+            .max(i128::from(a0) - i128::from(b1))
+            .max(0)
+    };
+    let dx = gap(rect.x0, rect.x1, obstacle.x0, obstacle.x1);
+    let dy = gap(rect.y0, rect.y1, obstacle.y0, obstacle.y1);
+    if dx >= least || dy >= least {
+        // Either gap's square alone is past the space's.
+        return true;
+    }
+    // Both under the space, at most 2^63: their squares' sum fits.
+    let (dx, dy, least) = (dx as u128, dy as u128, least as u128);
+    dx * dx + dy * dy >= least * least
+}
+
+#[test]
+fn an_obstacle_clears_as_the_pythons_did_on_every_mirrored_case() {
+    // mirrored_test.py's cases of `spacing::Obstacle::clears`, which held
+    // it to spacing.py's `Obstacle.clears` until F-2 deletes that, ported
+    // (F-1b) with the Python's definition as the oracle: every rectangle in
+    // 0..3 against every other, at spaces 0 to 2, as a projection or not,
+    // asked at 0 to 2; and every rectangle with edges at the ends of 64
+    // bits and of a float's 53 against every other, at spaces 0, 2^31 and
+    // the most of 64 bits, asked at that space; 5,062,176 cases.
+    let mut cases = 0usize;
+    let small = every_rect(&[0, 1, 2, 3]);
+    for rect in &small {
+        for other in &small {
+            for space in 0..3 {
+                for plate in [false, true] {
+                    let obstacle = Obstacle {
+                        of: 0,
+                        layer: "m1",
+                        rect: *rect,
+                        space,
+                        joins: !plate,
+                        plate,
+                    };
+                    for least in 0..3 {
+                        assert_eq!(
+                            obstacle.clears(other, least),
+                            clears_as_python(rect, space, plate, other, least),
+                            "{rect:?} {other:?} {space} {plate} {least}"
+                        );
+                        cases += 1;
+                    }
+                }
+            }
+        }
+    }
+    let (low, high) = (i64::MIN, i64::MAX);
+    let large = every_rect(&[
+        low,
+        low + 1,
+        -(1 << 53) - 1,
+        -1,
+        0,
+        1,
+        (1 << 53) + 1,
+        high - 1,
+        high,
+    ]);
+    for rect in &large {
+        for other in &large {
+            for space in [0, 1 << 31, high] {
+                let obstacle = Obstacle {
+                    of: 0,
+                    layer: "m1",
+                    rect: *rect,
+                    space,
+                    joins: true,
+                    plate: false,
+                };
+                assert_eq!(
+                    obstacle.clears(other, space),
+                    clears_as_python(rect, space, false, other, space),
+                    "{rect:?} {other:?} {space}"
+                );
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 5_062_176);
+}

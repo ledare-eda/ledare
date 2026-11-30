@@ -96,6 +96,8 @@ fn kept(given: Vec<Vec<u8>>) -> usize {
 
 #[test]
 fn a_child_given_twice_is_kept_once_and_found_by_its_module() {
+    // child_cells_test.py's ChildCellsTest.test_a_row_of_cells_finds_a_cell_by_its_module,
+    // its finding by the module (F-1b).
     let children = Children::new([
         child("inv", 1, "sky130A", "//b:inv's layout"),
         child("inv", 1, "sky130A", "//b:inv's layout"),
@@ -113,7 +115,40 @@ fn a_child_given_twice_is_kept_once_and_found_by_its_module() {
 }
 
 #[test]
+fn the_child_found_by_its_module_holds_the_library_given() {
+    // child_cells_test.py's ChildCellsTest.test_a_row_of_cells_finds_a_cell_by_its_module's
+    // `found.library == given.library`, after review (F-1b): the whole
+    // library found, in the Python's three ways of giving the module's
+    // cells, beside another module's: once from what drew them, once from
+    // another source alone (as given by their module alone), and from both,
+    // equal copies, of which the first is found.
+    let expected =
+        Library::decode_from_slice(&library("stage_x2", 2, "gf180mcuD")).expect("a library");
+    for sources in [
+        &["//test:stage's layout"][..],
+        &["//test:stage's cells"],
+        &["//test:stage's layout", "//test:stage's cells"],
+    ] {
+        let mut given = vec![child("stage", 1, "gf180mcuD", "//test:stage's layout")];
+        given.extend((sources.iter()).map(|&source| child("stage_x2", 2, "gf180mcuD", source)));
+        let children = Children::new(given);
+        assert_eq!(children.len(), 1 + sources.len(), "{sources:?}");
+        let found = (children.of_module("X2", "stage_x2", "gf180mcuD")).expect("found");
+        assert_eq!(children.child(found).source(), sources[0]);
+        assert_eq!(
+            children.child(found).library(),
+            Some(&expected),
+            "{sources:?}"
+        );
+        assert_ne!(children.child(found).library(), children.child(0).library());
+    }
+}
+
+#[test]
 fn a_module_of_no_cells_two_different_or_of_another_pdk_is_refused_in_the_pythons_words() {
+    // child_cells_test.py's ChildCellsTest.test_what_finding_a_cell_by_its_module_refuses,
+    // and the refusal of ChildCellsTest.test_a_declared_child_that_draws_a_placed_module_again
+    // (F-1b).
     let children = Children::new([
         child("inv", 1, "sky130A", "//b:inv's layout"),
         child("inv", 2, "sky130A", "//c:inv's layout"),

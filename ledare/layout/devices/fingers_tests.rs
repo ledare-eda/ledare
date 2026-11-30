@@ -418,7 +418,10 @@ fn a_region_beside_a_channel_across_all_of_64_bits() {
 #[test]
 fn equal_channels_are_each_their_own_shape() {
     // Two channels of one rectangle, each of its own shape: each by its
-    // index, in the shapes' order.
+    // index, in the shapes' order (fingers_test.py's
+    // ShapesTest.test_channels_are_the_shapes_own_rectangles, its nets
+    // named as `mosfets` names them; the Python's `is` of each rectangle
+    // is the index that the binding gave it back by).
     let channel = rect(1, 0, 2, 2);
     let shapes = [
         shape("poly", rect(1, -1, 2, 3), "ga"),
@@ -432,6 +435,40 @@ fn equal_channels_are_each_their_own_shape() {
     assert_eq!(
         channels(&shapes, &mosfets()),
         [("MA".to_string(), channel), ("MA".to_string(), channel)]
+    );
+}
+
+#[test]
+fn equal_channels_of_one_mosfet_of_no_size_are_each_their_own_shape() {
+    // fingers_test.py's ShapesTest.test_channels_are_the_shapes_own_rectangles
+    // on its own input, after review (F-1b): one MOSFET, M, on d, g, s and
+    // b, its width and length unset; its two equal channels each by its
+    // index, in the shapes' order.
+    let channel = rect(1, 0, 2, 2);
+    let shapes = [
+        shape("poly", rect(1, -1, 2, 3), "g"),
+        shape("diff", rect(0, 0, 1, 2), "s"),
+        shape("diff", channel, ""),
+        shape("diff", channel, ""),
+        shape("diff", rect(2, 0, 3, 2), "d"),
+    ];
+    let mosfets = [(
+        "M".to_string(),
+        Mosfet {
+            d: "d".to_string(),
+            g: "g".to_string(),
+            s: "s".to_string(),
+            b: "b".to_string(),
+            ..Default::default()
+        },
+    )];
+    assert_eq!(
+        channels_at(&shapes, &mosfets),
+        [("M".to_string(), 2), ("M".to_string(), 3)]
+    );
+    assert_eq!(
+        channels(&shapes, &mosfets),
+        [("M".to_string(), channel), ("M".to_string(), channel)]
     );
 }
 
@@ -2966,4 +3003,45 @@ fn edge_only_poly_candidates_are_rejected_without_scanning() {
         &parity_walk,
         &parity_modules,
     );
+}
+
+#[test]
+fn overlapping_wells_have_the_outline_of_their_union() {
+    // fingers_test.py's EdgesTest.test_overlapping, ported (F-1b): both
+    // lists sorted, as the Python sorted them.
+    let edge = |x0, y0, x1, y1| Edge { x0, y0, x1, y1 };
+    let mut found = edges(&[rect(0, 0, 10, 10), rect(5, 5, 15, 15)]);
+    found.sort_by_key(|e| (e.x0, e.y0, e.x1, e.y1));
+    let mut expected = vec![
+        edge(0, 0, 0, 10),
+        edge(5, 10, 5, 15),
+        edge(10, 0, 10, 5),
+        edge(15, 5, 15, 15),
+        edge(0, 0, 10, 0),
+        edge(5, 15, 15, 15),
+        edge(0, 10, 5, 10),
+        edge(10, 5, 15, 5),
+    ];
+    expected.sort_by_key(|e| (e.x0, e.y0, e.x1, e.y1));
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn abutting_wells_are_one_without_an_edge_between_them() {
+    // fingers_test.py's EdgesTest.test_abutting, ported (F-1b): wells side
+    // by side are one, without an edge between them; and none have no
+    // edges (BoundaryTest.test_they_take_exactly_the_types_that_they_state's
+    // `edges(())`, whose refusals of Python types were the binding's).
+    let edge = |x0, y0, x1, y1| Edge { x0, y0, x1, y1 };
+    let mut found = edges(&[rect(0, 0, 10, 10), rect(10, 0, 20, 10)]);
+    found.sort_by_key(|e| (e.x0, e.y0, e.x1, e.y1));
+    let mut expected = vec![
+        edge(0, 0, 0, 10),
+        edge(20, 0, 20, 10),
+        edge(0, 0, 20, 0),
+        edge(0, 10, 20, 10),
+    ];
+    expected.sort_by_key(|e| (e.x0, e.y0, e.x1, e.y1));
+    assert_eq!(found, expected);
+    assert_eq!(edges(&[]), []);
 }
