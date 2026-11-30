@@ -13,9 +13,8 @@ package ledare.measurements;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
-import "ledare/quantity/quantity.proto";
+import "ledare/sim/compile/compile.proto";
 import "ledare/sim/session.proto";
-import "ledare/spec/measurement.proto";
 import "ledare/spec/measurements/figure.proto";
 import "ledare/spec/preparation.proto";
 
@@ -42,7 +41,7 @@ message CompileInputs {
   // The fixtures on which the calls' instances measure, by the names that
   // the calls give them, each once, as the samples of a Monte Carlo
   // population or the cases of the gradients measure on one.
-  map<string, Fixture> fixtures = 2;
+  map<string, ledare.sim.Fixture> fixtures = 2;
   // Each call's fixture name and condition, in the first round's order.
   repeated CompileCall calls = 3;
 }
@@ -52,7 +51,7 @@ message CompileInputs {
 message CompileCall {
   string id = 1;
   string fixture = 2;
-  Condition condition = 3;
+  ledare.sim.Condition condition = 3;
 }
 
 message Request {
@@ -144,75 +143,7 @@ message Planned {
   // The simulations that the type planned, as data, written by the
   // type's program and read by the deck compiler. Unset in the deck
   // compiler's response.
-  repeated Simulation plans = 3;
-}
-
-// What a type plans of its instance's fixture, at its call's condition.
-message Simulation {
-  // In their order; at least one.
-  repeated Analysis analyses = 1;
-  // Paths inside instances to save, as a `ledare.Probe` names one.
-  repeated string probes = 2;
-  // Sources of the fixture that this simulation drives otherwise, each
-  // source once.
-  repeated Drive drives = 3;
-}
-
-message Analysis {
-  oneof kind {
-    Op op = 1;
-    Dc dc = 2;
-    Ac ac = 3;
-    Tran tran = 4;
-    Noise noise = 5;
-  }
-}
-
-// An operating point. Has no sources: a simulation drives sources by
-// `Simulation.drives`.
-message Op {}
-
-message Dc {
-  string source = 1;
-  ledare.Quantity start = 2 [(ledare.dimension) = "V"];
-  ledare.Quantity stop = 3 [(ledare.dimension) = "V"];
-  ledare.Quantity step = 4 [(ledare.dimension) = "V"];
-}
-
-message Ac {
-  ledare.Quantity start = 1 [(ledare.dimension) = "Hz"];
-  ledare.Quantity stop = 2 [(ledare.dimension) = "Hz"];
-  uint32 points_per_decade = 3;
-}
-
-message Tran {
-  enum Method {
-    METHOD_UNSPECIFIED = 0;
-    TRAPEZOIDAL = 1;
-    GEAR = 2;
-  }
-  ledare.Quantity step = 1 [(ledare.dimension) = "s"];
-  ledare.Quantity stop = 2 [(ledare.dimension) = "s"];
-  // Unset for none.
-  ledare.Quantity max_step = 3 [(ledare.dimension) = "s"];
-  Method method = 4;
-}
-
-message Noise {
-  // A net of the fixture's own, not ground.
-  string output = 1;
-  // A voltage source of the fixture's own.
-  string source = 2;
-  ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
-  ledare.Quantity stop = 4 [(ledare.dimension) = "Hz"];
-  uint32 points_per_decade = 5;
-}
-
-// A source of the fixture that one simulation drives otherwise.
-message Drive {
-  string source = 1;
-  // Its whole value: DC, AC and waveform.
-  ledare.SourceValue value = 2;
+  repeated ledare.sim.Simulation plans = 3;
 }
 
 // A simulation as today's planning makes it (`plan_stage` in
@@ -326,121 +257,4 @@ message Probe {
   repeated string inside = 2;
   // The net's name inside the innermost instance, e.g. "mid" or "R1.b".
   string net = 3;
-}
-
-// A fixture as built: the testbench that a fixture's drawing and values
-// make, the DUT placed in it, and what the netlister reads of the blocks
-// in it beside their circuits. The runner builds it however it builds it;
-// a type sees the testbench.
-message Fixture {
-  // The testbench's circuit, its top module a TESTBENCH whose elements are
-  // the fixture's and whose instances place the DUT, with every module
-  // that they place.
-  ledare.Package testbench = 1;
-  // What the blocks of each module in it carry beside their circuit
-  // (`ledare.schematic.schematic.Block`), by module, of the modules whose
-  // blocks carry any; every block of a module carries the same, as a
-  // netlist has one subcircuit of a module.
-  repeated Annotated annotated = 2;
-}
-
-message Annotated {
-  string module = 1;
-  // The places of its MOSFETs' fingers (`Block.places`), which a
-  // simulation under a gradient shifts them by; unset where it has none.
-  Places places = 2;
-  // Of an extracted block, which unit of which schematic device each of
-  // its devices of a cell that varies is (`Block.units`), which a Monte
-  // Carlo sample deals mismatch by; unset where it has none.
-  Units units = 3;
-  // Of an extracted block, the scale of Ledare's estimate of each finger's
-  // stress (`Block.stress_scale`); unset where it has none.
-  optional double stress_scale = 4;
-  // Of an extracted block, its source schematic's circuit
-  // (`Block.schematic`), whose nets every deck's capture of the operating
-  // point keeps by the nodes that the extraction names them by
-  // (ledare/sim/simulator.py); unset where it has none.
-  ledare.Package schematic = 5;
-}
-
-message Places {
-  repeated Place places = 1;
-}
-
-// As `ledare.sim.gradient.Place`.
-message Place {
-  string device = 1;
-  // "nmos" or "pmos".
-  string polarity = 2;
-  // The centre of its channel, from the centre of its block's cell.
-  ledare.Quantity x = 3 [(ledare.dimension) = "m"];
-  ledare.Quantity y = 4 [(ledare.dimension) = "m"];
-  string instance = 5;
-}
-
-message Units {
-  repeated Unit units = 1;
-}
-
-// As `ledare.sim.mismatch.Unit`.
-message Unit {
-  string instance = 1;
-  string device = 2;
-  int32 index = 3;
-  string cell = 4;
-}
-
-// A condition, as `ledare.spec.conditions.Condition` holds it, on the PDK
-// of its `CompileInputs`, so that the deck compiler compiles simulations at
-// it and the spec view names it: every field of it, never sent to a type's
-// program.
-message Condition {
-  // The MOSFETs' corner, and the resistors' and capacitors'.
-  string corner = 1;
-  string passive_corner = 2;
-  ledare.Quantity temperature = 3 [(ledare.dimension) = "degC"];
-  // The supply, as a fraction of the nominal supply of the device class
-  // `supply_class`.
-  ledare.Quantity supply_scale = 4 [(ledare.dimension) = "1"];
-  string supply_class = 5;
-  // For a Monte Carlo sample, its number, from 1, and what varies.
-  uint32 sample = 6;
-  bool mismatch = 7;
-  bool process = 8;
-  // The block's own dimensions, each in the unit that its sweep states,
-  // sorted by name.
-  repeated ledare.NamedQuantity swept = 9;
-  // A gradient across the block under test; unset where there is none.
-  Gradient gradient = 10;
-  // Ledare's estimates of a mismatch that the PDK's models don't draw,
-  // which a sample that deals mismatch deals too (`Condition.estimated`).
-  repeated Estimate estimated = 11;
-}
-
-// As `ledare.sim.gradient.Gradient`: the parameter is the size's field.
-message Gradient {
-  // "nmos" or "pmos".
-  string polarity = 1;
-  // Its direction, a unit vector's components.
-  double dx = 2;
-  double dy = 3;
-  oneof size {
-    // Of the threshold: |Vth| raised by this, per metre along the
-    // direction.
-    ledare.Quantity threshold = 4 [(ledare.dimension) = "V/m"];
-    // Of the current factor: lowered by this fraction, per metre.
-    ledare.Quantity current_factor = 5 [(ledare.dimension) = "1/m"];
-  }
-}
-
-// As `ledare.sim.mismatch.Estimated`.
-message Estimate {
-  string name = 1;
-  string cell = 2;
-  string parameter = 3;
-  string parallel = 4;
-  // The coefficient that the samples deal, the netlist's own number, in
-  // its unit of length, which the PDK's descriptor sets, as the netlister
-  // writes it; unset where the block declines the estimate.
-  optional double scale = 5;
 }

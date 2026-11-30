@@ -8,21 +8,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use circuit_rust_proto::ledare::{Module, Package, device, module, port};
+use circuit_rust_proto::ledare::{Package, device, module, port};
 use external_spice::Vocabulary;
 use pdk_rust_proto::ledare::Pdk;
+pub use sim_compile_probed::{Probed, probed};
+use sim_compile_probed::{probed_with, spice_nodes};
 
+use crate::compile;
 use crate::protocol::{self, response::Outcome};
-
-/// The net that a probe's path names inside an instance of a testbench
-/// (`probed`): the instances that hold it, outermost first, its name inside
-/// the innermost, and the vector name that ngspice saves for it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Probed {
-    pub inside: Vec<String>,
-    pub net: String,
-    pub vector: String,
-}
 
 /// One resolved probe in a simulation's [`Lookup`]: its original probe path
 /// (`"DUT.X1.mid"`) and the ngspice vector name (`"v(xDUT.XX1.mid)"`).
@@ -53,151 +46,6 @@ struct BaseLookup {
     nets: Vec<String>,
     ground: String,
     sources: Vec<String>,
-}
-
-/// Parses `module`'s external SPICE text under `vocabulary` and returns its
-/// subcircuit pins and every card's nodes (`_spice_nodes` in
-/// `ledare/sim/simulator.py`).
-fn spice_nodes(
-    module: &str,
-    spice: &str,
-    vocabulary: &Vocabulary,
-) -> Result<HashSet<String>, String> {
-    let parsed = external_spice::parse(module, spice, vocabulary, false)
-        .map_err(|error| error.to_string())?;
-    let mut nodes: HashSet<String> = parsed.pins.into_iter().collect();
-    for item in &parsed.body {
-        if let external_spice::Item::Card(card) = item {
-            for node in card.nodes() {
-                nodes.insert(node.to_string());
-            }
-        }
-    }
-    Ok(nodes)
-}
-
-/// Walks `package` to resolve `probe`, calling `nodes_of(module_name, spice)`
-/// to obtain the node set of any external SPICE module encountered.
-///
-/// Matches `ledare.sim.simulator.probed` step for step: a module's net of the
-/// name comes before an instance of the name, a port inside an instance is
-/// refused, and in an external SPICE module (such as an extracted layout) a
-/// nested path tries `rest[k..]` prefixed by `X<p>` for `p` in `rest[..k]` in
-/// order `k = 0..rest.len()`.
-fn probed_with<F>(package: &Package, probe: &str, mut nodes_of: F) -> Result<Probed, String>
-where
-    F: FnMut(&str, &str) -> Result<HashSet<String>, String>,
-{
-    let modules: HashMap<&str, &Module> = package
-        .modules
-        .iter()
-        .map(|module| (module.name.as_str(), module))
-        .collect();
-    let mut module = *modules
-        .get(package.top.as_str())
-        .ok_or_else(|| format!("the testbench has no top module {:?}", package.top))?;
-    let parts: Vec<&str> = probe.split('.').collect();
-    let mut path: Vec<String> = Vec::new();
-    for (index, part) in parts.iter().enumerate() {
-        let rest = &parts[index..];
-        let joined = rest.join(".");
-        if !path.is_empty() && module.ports.iter().any(|p| p.name == joined) {
-            // ngspice names a port's node as the module's parent does.
-            return Err(format!(
-                "probe {}: {} is a port of {}; probe the net that it is connected to",
-                python_format::repr(probe),
-                python_format::repr(&joined),
-                module.name
-            ));
-        }
-        match &module.body {
-            Some(module::Body::ExternalSpice(external)) => {
-                let nodes = nodes_of(&module.name, &external.spice)?;
-                for k in 0..rest.len() {
-                    let net = rest[k..].join(".");
-                    let mut node_parts: Vec<String> =
-                        rest[..k].iter().map(|p| format!("X{p}")).collect();
-                    node_parts.push(net.clone());
-                    let node = node_parts.join(".");
-                    if nodes.contains(&node) {
-                        let mut vector_parts = path;
-                        vector_parts.push(node);
-                        return Ok(Probed {
-                            inside: parts[..index + k]
-                                .iter()
-                                .map(|s| (*s).to_string())
-                                .collect(),
-                            net,
-                            vector: format!("v({})", vector_parts.join(".")),
-                        });
-                    }
-                }
-                return Err(format!(
-                    "probe {}: {} has no net {}",
-                    python_format::repr(probe),
-                    module.name,
-                    python_format::repr(&joined)
-                ));
-            }
-            Some(module::Body::Netlist(netlist)) => {
-                if netlist.nets.iter().any(|net| net == &joined) {
-                    if path.is_empty() {
-                        return Err(format!(
-                            "probe {} is not inside an instance; the testbench's own nets are always saved",
-                            python_format::repr(probe)
-                        ));
-                    }
-                    let mut vector_parts = path;
-                    vector_parts.push(joined.clone());
-                    return Ok(Probed {
-                        inside: parts[..index].iter().map(|s| (*s).to_string()).collect(),
-                        net: joined,
-                        vector: format!("v({})", vector_parts.join(".")),
-                    });
-                }
-                let Some(instance) = netlist.instances.iter().find(|i| i.name == *part) else {
-                    return Err(format!(
-                        "probe {}: {} has no instance {} or net {}",
-                        python_format::repr(probe),
-                        module.name,
-                        python_format::repr(part),
-                        python_format::repr(&joined)
-                    ));
-                };
-                path.push(format!("x{part}"));
-                module = *modules.get(instance.module.as_str()).ok_or_else(|| {
-                    format!(
-                        "probe {}: the testbench has no module {:?}",
-                        python_format::repr(probe),
-                        instance.module
-                    )
-                })?;
-            }
-            None => {
-                return Err(format!(
-                    "probe {}: {} has no instance {} or net {}",
-                    python_format::repr(probe),
-                    module.name,
-                    python_format::repr(part),
-                    python_format::repr(&joined)
-                ));
-            }
-        }
-    }
-    Err(format!(
-        "probe {} is an instance, not a net",
-        python_format::repr(probe)
-    ))
-}
-
-/// The net inside an instance of `package` that `probe` names by its path of
-/// instances, on `pdk` (for parsing external SPICE modules). Held to
-/// `ledare.sim.simulator.probed`.
-pub fn probed(package: &Package, probe: &str, pdk: Option<&Pdk>) -> Result<Probed, String> {
-    let vocabulary = external_spice::vocabulary(pdk)?;
-    probed_with(package, probe, |module, spice| {
-        spice_nodes(module, spice, &vocabulary)
-    })
 }
 
 /// Extracts `package`'s top module's single GROUND port name and netlist body.
@@ -231,7 +79,7 @@ fn top_netlist(
 /// Extracts the fixture's testbench view without probes: all top-module nets,
 /// its single GROUND port name, and its voltage sources with their terminals
 /// and values.
-pub fn base_fixture_view(fixture: &protocol::Fixture) -> Result<protocol::FixtureView, String> {
+pub fn base_fixture_view(fixture: &compile::Fixture) -> Result<protocol::FixtureView, String> {
     let package = fixture
         .testbench
         .as_option()
@@ -288,7 +136,7 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
 /// Builds a [`protocol::FixtureView`] for `fixture` on `pdk` with every probe
 /// in `probes` resolved (deduplicated and sorted by `path`).
 pub fn fixture_view(
-    fixture: &protocol::Fixture,
+    fixture: &compile::Fixture,
     pdk: Option<&Pdk>,
     probes: &[String],
 ) -> Result<protocol::FixtureView, String> {
@@ -363,7 +211,7 @@ impl Lookup {
     /// Builds a [`Lookup`] for one simulation on `fixture` and `pdk` with
     /// `probes`.
     pub fn for_fixture(
-        fixture: &protocol::Fixture,
+        fixture: &compile::Fixture,
         pdk: Option<&Pdk>,
         probes: &[String],
     ) -> Result<Lookup, String> {
@@ -435,7 +283,7 @@ impl LookupCache {
         &mut self,
         type_name: &str,
         fixture_name: &str,
-        fixture: &protocol::Fixture,
+        fixture: &compile::Fixture,
         pdk: Option<&Pdk>,
         probe: &str,
     ) -> Result<ResolvedProbe, String> {
@@ -490,7 +338,7 @@ impl LookupCache {
         &mut self,
         type_name: &str,
         fixture_name: &str,
-        fixture: &protocol::Fixture,
+        fixture: &compile::Fixture,
         pdk: Option<&Pdk>,
         probes: &[String],
     ) -> Result<Lookup, String> {

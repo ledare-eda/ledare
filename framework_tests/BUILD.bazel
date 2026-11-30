@@ -3821,6 +3821,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
         "//ledare/sim:simulator",
+        "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:decode",

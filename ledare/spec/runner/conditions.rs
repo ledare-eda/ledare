@@ -22,7 +22,7 @@ use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Axis, ConditionOverride, axis};
 use spec_format::{Expanded, Factor};
 
-use crate::protocol;
+use crate::compile;
 
 /// The device class whose nominal supply a condition's supply is a scale of,
 /// and whose figures cap it (conditions.py's `SUPPLY_CLASS`).
@@ -500,10 +500,23 @@ impl Condition {
         }
     }
 
+    /// Its axes of the block's own as a call records them (`compile::Swept`),
+    /// each a quantity in its sweep's unit, by name.
+    fn compile_swept(&self) -> Vec<compile::Swept> {
+        self.values
+            .iter()
+            .map(|(name, value, unit)| compile::Swept {
+                name: name.clone(),
+                quantity: buffa::MessageField::some(quantity(*value, unit)),
+                ..Default::default()
+            })
+            .collect()
+    }
+
     /// The condition as a type's call holds it (`condition_proto`), with
     /// `estimated`.
-    pub fn proto(&self, estimated: &[protocol::Estimate]) -> protocol::Condition {
-        let mut found = protocol::Condition {
+    pub fn proto(&self, estimated: &[compile::Estimate]) -> compile::Condition {
+        let mut found = compile::Condition {
             corner: self.corner.clone(),
             passive_corner: self.passive_corner.clone(),
             temperature: buffa::MessageField::some(quantity(self.temperature_c, "degC")),
@@ -512,17 +525,17 @@ impl Condition {
             sample: self.sample,
             mismatch: self.mismatch,
             process: self.process,
-            swept: self.swept(),
+            swept: self.compile_swept(),
             estimated: estimated.to_vec(),
             ..Default::default()
         };
         if let Some(gradient) = &self.gradient {
             let size = if gradient.parameter == "threshold" {
-                protocol::gradient::Size::Threshold(Box::new(quantity(gradient.size, "V/m")))
+                compile::gradient::Size::Threshold(Box::new(quantity(gradient.size, "V/m")))
             } else {
-                protocol::gradient::Size::CurrentFactor(Box::new(quantity(gradient.size, "1/m")))
+                compile::gradient::Size::CurrentFactor(Box::new(quantity(gradient.size, "1/m")))
             };
-            found.gradient = buffa::MessageField::some(protocol::Gradient {
+            found.gradient = buffa::MessageField::some(compile::Gradient {
                 polarity: gradient.polarity.to_string(),
                 dx: gradient.dx,
                 dy: gradient.dy,

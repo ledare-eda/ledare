@@ -382,11 +382,12 @@ its own argument:
    that Decided 4 excepts, which are compared as [the solver gate](#the-steps)
    says. What the port must reproduce is in [step 4](#the-steps).
 
-**What it reads of the condition.** Every field of protocol.proto's `Condition`,
-as today: the corners, the temperature, the supply's scale and class, a Monte
-Carlo sample and what varies, the swept dimensions, a gradient and Ledare's
-estimates. The deck compiler turns them into the simulator's settings, as
-`Condition._simulator` does.
+**What it reads of the condition.** Every field of the `Condition` message,
+protocol.proto's until step 4a moved it to ledare/sim/compile/compile.proto
+(Decided 6), as today: the corners, the temperature, the supply's scale and
+class, a Monte Carlo sample and what varies, the swept dimensions, a gradient
+and Ledare's estimates. The deck compiler turns them into the simulator's
+settings, as `Condition._simulator` does.
 
 ### The results message
 
@@ -762,13 +763,14 @@ Python: that Python would be written and then thrown away.
   deck runs every seed of its session, and the session's size is the PDK's
   (`Simulation.monte_carlo_session`, 8 on both PDKs) unless the condition says
   otherwise: the calibration's `_CalibrationCondition`
-  (symmetry/operating_point.py) makes it at least 32 where the PDK batches.
-  protocol.proto's `Condition` has no field for it, so a calibration compiled
-  through today's message would write decks of 8 seeds: other decks, other
-  outputs' names and other digests. So the deck compiler's condition gains the
-  seeds of the sample's session, `session_seeds`, resolved by whoever plans,
-  unset for a spec's calls, which keep the PDK's size and so their bytes. A list
-  is chosen over a policy's name so that the deck compiler knows no check.
+  (symmetry/operating_point.py) makes it at least 32 where the PDK batches. The
+  `Condition` message (protocol.proto's, compile.proto's since step 4a) has no
+  field for it, so a calibration compiled through today's message would write
+  decks of 8 seeds: other decks, other outputs' names and other digests. So the
+  deck compiler's condition gains the seeds of the sample's session,
+  `session_seeds`, resolved by whoever plans, unset for a spec's calls, which
+  keep the PDK's size and so their bytes. A list is chosen over a policy's name
+  so that the deck compiler knows no check.
 - **The channels' option is the plan's,** `device_currents`, which the deck
   compiler writes as `.options savecurrents_bsim4`, and the results gain those
   currents by device. The deck's bytes must be those that `channel_deck` writes.

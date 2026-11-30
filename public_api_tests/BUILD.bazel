@@ -52,6 +52,7 @@ py_test(
         ":dc_offset_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
+        "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:description_py_pb2",
         "//ledare/spec/measurements:figure_py_pb2",

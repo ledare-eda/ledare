@@ -22,7 +22,7 @@ mod _hooks {
     use pyo3::types::PyBytes;
     use spec_fixtures::hooks::Hooks as Builder;
     use spec_fixtures::load::{Block, Loaded, Text, loaded};
-    use spec_fixtures::{BlockUnderTest, protocol};
+    use spec_fixtures::{BlockUnderTest, compile};
     use spec_format::{FileDescriptorSet, MeasurementType, read_spec};
 
     /// An activity's period as Python takes it: its testbench's bytes, its
@@ -146,7 +146,7 @@ mod _hooks {
                 .map_err(refused)?;
             let block = BlockUnderTest {
                 pdk: MessageField::some(decoded::<Pdk>(pdk, "the PDK's descriptor")?),
-                dut: MessageField::some(protocol::Fixture {
+                dut: MessageField::some(compile::Fixture {
                     testbench: MessageField::some(decoded::<Package>(dut, "the block's circuit")?),
                     ..Default::default()
                 }),
@@ -180,8 +180,8 @@ mod _hooks {
         }
 
         /// The testbench of the DC state `name` at `condition`,
-        /// `ledare.measurements.Condition`'s bytes, as protocol.py's
-        /// `condition_proto` gives it: `ledare.measurements.Fixture`'s
+        /// `ledare.sim.Condition`'s bytes, as protocol.py's
+        /// `condition_proto` gives it: `ledare.sim.Fixture`'s
         /// bytes, of the testbench's package, without what its block
         /// carries beside its circuit, which its Python gives it.
         fn testbench<'py>(
@@ -190,7 +190,7 @@ mod _hooks {
             name: &str,
             condition: &[u8],
         ) -> PyResult<Bound<'py, PyBytes>> {
-            let condition = decoded::<protocol::Condition>(condition, "the condition")?;
+            let condition = decoded::<compile::Condition>(condition, "the condition")?;
             let built = Builder {
                 loaded: &self.loaded,
             }
@@ -209,7 +209,7 @@ mod _hooks {
             name: &str,
             condition: &[u8],
         ) -> PyResult<Period<'py>> {
-            let condition = decoded::<protocol::Condition>(condition, "the condition")?;
+            let condition = decoded::<compile::Condition>(condition, "the condition")?;
             let period = Builder {
                 loaded: &self.loaded,
             }

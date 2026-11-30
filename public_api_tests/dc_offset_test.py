@@ -10,6 +10,7 @@ import unittest
 
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.sim.compile import compile_pb2
 from ledare.spec.measurements import (
     description_pb2,
     figure_pb2,
@@ -76,11 +77,31 @@ class PublicApiMeasurementTest(unittest.TestCase):
         (planned,) = planned_responses.responses
         self.assertEqual(planned.WhichOneof("outcome"), "planned")
         (sim,) = planned.planned.plans
+        self.assertIsInstance(sim, compile_pb2.Simulation)
         (analysis,) = sim.analyses
+        self.assertIsInstance(analysis, compile_pb2.Analysis)
         self.assertEqual(analysis.WhichOneof("kind"), "op")
         (driven,) = sim.drives
+        self.assertIsInstance(driven, compile_pb2.Drive)
         self.assertEqual(driven.source, "VIN")
         self.assertAlmostEqual(driven.value.dc, 0.8)
+
+        # Public `compile_py_pb2` also lets external tests construct plan
+        # messages directly (e.g. `Tran.Method`).
+        tran_plan = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-6, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ]
+        )
+        self.assertEqual(
+            tran_plan.analyses[0].tran.method, compile_pb2.Tran.TRAPEZOIDAL
+        )
 
         extracted_responses = harness.run(
             executable,

@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use buffa::{Message, MessageField};
 use preparation_rust_proto::ledare::spec::{CombinedSession, PreparedSession};
-use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 
 use crate::lookup::Lookup;
 use crate::protocol;

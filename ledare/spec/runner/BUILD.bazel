@@ -19,12 +19,6 @@ package(default_visibility = ["//ledare:users"])
 # (decisions/pdks_and_tools.md, "Ledare's Rust reads and writes protobuf
 # with buffa, ...").
 buffa_rust_library(
-    name = "session_rust_proto",
-    ordered_maps = True,
-    proto = "//ledare/sim:session_proto",
-)
-
-buffa_rust_library(
     name = "preparation_rust_proto",
     ordered_maps = True,
     proto = "//ledare/spec:preparation_proto",
@@ -45,11 +39,10 @@ buffa_rust_library(
     deps = [
         ":figure_rust_proto",
         ":preparation_rust_proto",
-        ":session_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/quantity:quantity_rust_proto",
-        "//ledare/spec:measurement_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
     ],
 )
 
@@ -59,10 +52,10 @@ buffa_rust_library(
     ordered_maps = True,
     proto = "//ledare/spec/dut:dut_proto",
     deps = [
-        ":protocol_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
         "//ledare/spec:spec_report_rust_proto",
     ],
 )
@@ -91,6 +84,7 @@ rust_library(
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
         "//ledare/spec:expectations_rust",
         "//ledare/spec:measurement_rust_proto",
         "//ledare/spec/format",
@@ -101,11 +95,11 @@ rust_library(
 )
 
 # The crate `spec_decode`: the fixture/probe lookup (`lookup.rs`, walking
-# circuits and extracted SPICE text as `probed` does) and the raw-plot decoder
-# (`results.rs`, reading ngspice's raw plots with `raw_plot` into decoded
-# `protocol::SimulationResult` messages). Apart from `spec_runner` so that
-# standalone Python callers (the decode extension for `data_run`, `measured.py`,
-# and tests) link only the decoder.
+# circuits and extracted SPICE text via `sim_compile_probed`) and the raw-plot
+# decoder (`results.rs`, reading ngspice's raw plots with `raw_plot` into
+# decoded `protocol::SimulationResult` messages). Apart from `spec_runner` so
+# that standalone Python callers (the decode extension for `data_run`,
+# `measured.py`, and tests) link only the decoder.
 rust_library(
     name = "decode",
     srcs = [
@@ -119,12 +113,14 @@ rust_library(
     deps = [
         ":preparation_rust_proto",
         ":protocol_rust_proto",
-        ":session_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/sim:raw_plot",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:probed",
+        "//ledare/sim/compile:session_buffa_proto",
         "@crates//:buffa",
     ],
 )
@@ -164,13 +160,14 @@ rust_library(
         ":fixtures",
         ":preparation_rust_proto",
         ":protocol_rust_proto",
-        ":session_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
         "//ledare/spec:expectations_rust",
         "//ledare/spec:holds_rust_proto",
         "//ledare/spec:measurement_rust_proto",

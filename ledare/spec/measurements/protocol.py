@@ -25,6 +25,7 @@ from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
 from ledare.quantity.quantity import Quantity
+from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.measurement_type import (
@@ -232,13 +233,13 @@ def taken(simulation: object) -> Simulation:
     )
 
 
-def _analysis_proto(analysis: Analysis) -> protocol_pb2.Analysis:
+def _analysis_proto(analysis: Analysis) -> compile_pb2.Analysis:
     """`analysis` (already validated by `_rebuilt`) as a plan message."""
     if type(analysis) is Op and isinstance(analysis, Op):
-        return protocol_pb2.Analysis(op=protocol_pb2.Op())
+        return compile_pb2.Analysis(op=compile_pb2.Op())
     if type(analysis) is Dc and isinstance(analysis, Dc):
-        return protocol_pb2.Analysis(
-            dc=protocol_pb2.Dc(
+        return compile_pb2.Analysis(
+            dc=compile_pb2.Dc(
                 source=analysis.source,
                 start=Quantity(value=analysis.start, unit="V"),
                 stop=Quantity(value=analysis.stop, unit="V"),
@@ -246,29 +247,29 @@ def _analysis_proto(analysis: Analysis) -> protocol_pb2.Analysis:
             )
         )
     if type(analysis) is Ac and isinstance(analysis, Ac):
-        return protocol_pb2.Analysis(
-            ac=protocol_pb2.Ac(
+        return compile_pb2.Analysis(
+            ac=compile_pb2.Ac(
                 start=Quantity(value=analysis.start_hz, unit="Hz"),
                 stop=Quantity(value=analysis.stop_hz, unit="Hz"),
                 points_per_decade=analysis.points_per_decade,
             )
         )
     if type(analysis) is Tran and isinstance(analysis, Tran):
-        tran = protocol_pb2.Tran(
+        tran = compile_pb2.Tran(
             step=Quantity(value=analysis.step_s, unit="s"),
             stop=Quantity(value=analysis.stop_s, unit="s"),
             method=(
-                protocol_pb2.Tran.TRAPEZOIDAL
+                compile_pb2.Tran.TRAPEZOIDAL
                 if analysis.method == "trapezoidal"
-                else protocol_pb2.Tran.GEAR
+                else compile_pb2.Tran.GEAR
             ),
         )
         if analysis.max_step_s is not None:
             tran.max_step.CopyFrom(Quantity(value=analysis.max_step_s, unit="s"))
-        return protocol_pb2.Analysis(tran=tran)
+        return compile_pb2.Analysis(tran=tran)
     if type(analysis) is Noise and isinstance(analysis, Noise):
-        return protocol_pb2.Analysis(
-            noise=protocol_pb2.Noise(
+        return compile_pb2.Analysis(
+            noise=compile_pb2.Noise(
                 output=analysis.output,
                 source=analysis.source,
                 start=Quantity(value=analysis.start_hz, unit="Hz"),
@@ -282,18 +283,18 @@ def _analysis_proto(analysis: Analysis) -> protocol_pb2.Analysis:
     )
 
 
-def simulation_proto(simulation: object) -> protocol_pb2.Simulation:
+def simulation_proto(simulation: object) -> compile_pb2.Simulation:
     """`simulation`, taken as `taken` takes it, as a plan message
-    (`protocol.proto`'s `Simulation`), ready to cross the process boundary
+    (`compile.proto`'s `Simulation`), ready to cross the process boundary
     to the deck compiler."""
     checked = taken(simulation)
     if not checked.analyses:
         raise ProtocolError("a simulation needs at least one analysis")
-    return protocol_pb2.Simulation(
+    return compile_pb2.Simulation(
         analyses=[_analysis_proto(analysis) for analysis in checked.analyses],
         probes=checked.probes,
         drives=[
-            protocol_pb2.Drive(source=found.source, value=found.value)
+            compile_pb2.Drive(source=found.source, value=found.value)
             for found in checked.drives
         ],
     )

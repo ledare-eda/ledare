@@ -425,7 +425,7 @@ fn omitted_saved_curves_do_not_exhaust_budget_unless_saved_curves_requested() {
     use buffa::{Message, MessageField};
     use figure_rust_proto::ledare::measurements::{Axis, Curve, FieldPlace, Figure, Panel, Side};
     use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
-    use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+    use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
     use spec_fixtures::protocol::{Response, Responses, response::Outcome};
     use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
     use std::path::PathBuf;

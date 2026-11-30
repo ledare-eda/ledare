@@ -16,6 +16,7 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
 from ledare.sim import session_pb2
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import Probed
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -49,7 +50,7 @@ def packed_bound_probes(packed: protocol_pb2.Packed) -> list[str]:
 def simulation_result(
     session: preparation_pb2.PreparedSession,
     result: session_pb2.SessionResult,
-    fixture: protocol_pb2.Fixture,
+    fixture: compile_pb2.Fixture,
     pdk: pdk_pb2.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.SimulationResult:
@@ -90,7 +91,7 @@ def probed(
 
 
 def fixture_view(
-    fixture: protocol_pb2.Fixture,
+    fixture: compile_pb2.Fixture,
     pdk: pdk_pb2.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.FixtureView:

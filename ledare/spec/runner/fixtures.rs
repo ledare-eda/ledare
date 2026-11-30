@@ -28,6 +28,9 @@ pub mod load;
 pub mod scope;
 pub mod testbench;
 
+/// The deck compiler's input messages (fixtures, conditions and plans).
+pub use compile_rust_proto::ledare::sim as compile;
+
 /// The messages of the protocol that a type's program speaks.
 pub use protocol_rust_proto::ledare::measurements as protocol;
 

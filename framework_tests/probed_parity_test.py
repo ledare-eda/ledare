@@ -35,6 +35,7 @@ from blocks.strongarm.measurements import decision_threshold_pb2
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Block
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import Probed, SimulationError
 from ledare.sim.simulator import probed as py_probed
 from ledare.spec.measurements import protocol_pb2
@@ -172,7 +173,7 @@ def _internal_paths(
 
 
 def _candidate_paths(
-    fixture_msg: protocol_pb2.Fixture,
+    fixture_msg: compile_pb2.Fixture,
 ) -> tuple[list[str], list[tuple[str, str]]]:
     """Probe paths to test on `fixture_msg`:
     - `internal`: every internal net of every instance (including
@@ -214,7 +215,7 @@ def _wrapped_extracted_fixture(
     schematic_pkg: circuit_pb2.Package,
     *,
     via_schematic_wrapper: bool,
-) -> protocol_pb2.Fixture:
+) -> compile_pb2.Fixture:
     """Wraps a real extracted block's SPICE subcircuit and schematic in a
     testbench `Fixture`, either directly (`DUT`) or below a schematic child
     (`XWRAP.DUT`)."""
@@ -281,10 +282,10 @@ def _wrapped_extracted_fixture(
             ),
         )
         modules = [dut_module, top]
-    return protocol_pb2.Fixture(
+    return compile_pb2.Fixture(
         testbench=circuit_pb2.Package(top=top.name, modules=modules),
         annotated=[
-            protocol_pb2.Annotated(
+            compile_pb2.Annotated(
                 module=dut_module.name,
                 schematic=schematic_pkg,
             )

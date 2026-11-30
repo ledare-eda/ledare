@@ -12,10 +12,10 @@ use buffa::MessageField;
 use buffa_descriptor::reflect::Value as Field;
 use spec_format::read_bench;
 
+use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo};
 use crate::hooks::{Hooks, Period, condition_of};
 use crate::load::{Block, Loaded, Text, loaded};
-use crate::protocol;
 use crate::scope::Scope;
 use crate::testbench::built;
 use crate::tests::{
@@ -106,7 +106,7 @@ pub(crate) fn loading(bench: &str, spec: &str) -> Result<Loaded, Vec<String>> {
 
 /// The testbench of the bench's fixture `index` at `at`, its own
 /// parameter `level`, where it has one, at `level`.
-fn fixture(index: usize, at: &Condition, level: Option<f64>) -> protocol::Fixture {
+fn fixture(index: usize, at: &Condition, level: Option<f64>) -> compile::Fixture {
     let pool = pool();
     let messages = crate::tests::messages(&pool);
     let bench = read_bench(BENCH).expect("the bench reads");
@@ -233,7 +233,7 @@ fn a_condition_crosses_back_as_it_crossed() {
         condition_of(&unplaced, &pdk),
         Err("the condition's gradient is of \"both\" fingers, neither nmos nor pmos".to_string())
     );
-    let untempered = protocol::Condition {
+    let untempered = compile::Condition {
         temperature: MessageField::none(),
         ..Condition::default().proto(&[])
     };

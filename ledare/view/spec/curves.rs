@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
-use session_rust_proto::ledare::sim::SessionResult;
+use session_buffa_proto::ledare::sim::SessionResult;
 use spec_runner::results::{member_result, raw_analyses};
 
 use crate::proto;

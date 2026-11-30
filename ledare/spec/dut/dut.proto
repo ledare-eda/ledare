@@ -23,7 +23,7 @@ package ledare.dut;
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
 import "ledare/quantity/quantity.proto";
-import "ledare/spec/measurements/protocol.proto";
+import "ledare/sim/compile/compile.proto";
 import "ledare/spec/spec_report.proto";
 
 message BlockUnderTest {
@@ -33,9 +33,9 @@ message BlockUnderTest {
   // The block under test as a fixture of it alone: its package, of its
   // schematic or of the netlist extracted from its layout, and what its
   // blocks carry beside their circuits, by module (`fixture_proto` of
-  // ledare/spec/measurements/protocol.py), which every testbench that
-  // places it carries.
-  ledare.measurements.Fixture dut = 2;
+  // ledare/spec/measurements/framework/protocol.py), which every testbench
+  // that places it carries.
+  ledare.sim.Fixture dut = 2;
   // The block's parameters on the PDK and its use's requirements there,
   // each a binary message of the block's own types, which the runner
   // decodes by their descriptors.
@@ -44,7 +44,7 @@ message BlockUnderTest {
   // Ledare's estimates of a mismatch that the PDK's models don't draw, as a
   // Monte Carlo sample's netlist deals them, of the block's choices, which
   // every condition of the check carries (`Condition.estimated`).
-  repeated ledare.measurements.Estimate estimated = 5;
+  repeated ledare.sim.Estimate estimated = 5;
   // The coefficients of each MOSFET cell that Ledare's estimates of a
   // finger's stress shift, sorted by cell, against which the runner holds
   // what ngspice read back of each instance (ledare/sim/readback.py), as a

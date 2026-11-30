@@ -25,7 +25,7 @@ use schematic_geometry::scene_proto::Scene;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_fixtures::scope::{Scope, evaluated};
-use spec_fixtures::{BlockUnderTest, protocol};
+use spec_fixtures::{BlockUnderTest, compile};
 use spec_format::model::{
     self as format, Axis, ConditionOverride, Expression, FixtureUse, Formula, argument, axis,
     element, expectation, formula, measure, source,
@@ -244,7 +244,7 @@ pub fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     let modules = module_cards(&inputs.circuit, &inputs.pdk);
     let block = BlockUnderTest {
         pdk: MessageField::some(inputs.pdk.clone()),
-        dut: MessageField::some(protocol::Fixture {
+        dut: MessageField::some(compile::Fixture {
             testbench: MessageField::some(inputs.circuit.clone()),
             ..Default::default()
         }),

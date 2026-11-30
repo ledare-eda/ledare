@@ -61,10 +61,10 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.schematic.schematic import Block
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import Tran
 from ledare.spec import _hooks, data_spec_pb2
 from ledare.spec.conditions import Condition
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.protocol import condition_proto
 from ledare.spec.spec import Activity, Spec, activity, operating_point
 
@@ -176,7 +176,7 @@ def _message(full_name: str, descriptors: bytes) -> type[Message]:
 
 
 def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
-    """The testbench that `fixture`, `ledare.measurements.Fixture`'s bytes,
+    """The testbench that `fixture`, `ledare.sim.Fixture`'s bytes,
     holds, with `spec`'s block under test placed at each instance of its
     module, and at each copy in a driver's chain, a module whose every
     instance places one gate (ledare/spec/runner, `testbench`'s `driver`),
@@ -187,7 +187,7 @@ def _placed(spec: Spec[Any, Any], fixture: bytes) -> Block:
     one circuit, the first of them by its instance's name. Raises ValueError
     for an instance of another module, which a fixture of data can't
     place."""
-    package = protocol_pb2.Fixture.FromString(fixture).testbench
+    package = compile_pb2.Fixture.FromString(fixture).testbench
     modules = {module.name: module for module in package.modules}
     # The gates by their modules: the block's, and each child's, the first
     # by its name where two share one.

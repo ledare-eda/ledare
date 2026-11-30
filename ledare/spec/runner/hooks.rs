@@ -19,9 +19,9 @@ use quantity::evaluator::Value;
 use spec_format::Values;
 use spec_format::model::{Bench, Fixture, FixtureUse};
 
+use crate::compile;
 use crate::conditions::{Condition, Gradient, nominal_supply};
 use crate::load::Loaded;
-use crate::protocol;
 use crate::scope::{Scope, evaluated, value_in};
 use crate::testbench::built;
 
@@ -55,7 +55,7 @@ pub fn fixture_of<'b>(
 /// The condition that `found` crosses as (protocol.py's `condition_proto`),
 /// on `pdk`, and its supply, in V, the nominal supply of its class times its
 /// scale, as conditions.py's `vdd` computes it.
-pub fn condition_of(found: &protocol::Condition, pdk: &Pdk) -> Result<(Condition, f64), String> {
+pub fn condition_of(found: &compile::Condition, pdk: &Pdk) -> Result<(Condition, f64), String> {
     let quantity =
         |given: Option<&quantity_rust_proto::ledare::Quantity>, unit: &str, what: &str| {
             let given = given.ok_or_else(|| format!("the condition states no {what}"))?;
@@ -67,10 +67,10 @@ pub fn condition_of(found: &protocol::Condition, pdk: &Pdk) -> Result<(Condition
         None => None,
         Some(gradient) => {
             let (parameter, size) = match &gradient.size {
-                Some(protocol::gradient::Size::Threshold(size)) => {
+                Some(compile::gradient::Size::Threshold(size)) => {
                     ("threshold", quantity(Some(size), "V/m", "gradient's size")?)
                 }
-                Some(protocol::gradient::Size::CurrentFactor(size)) => (
+                Some(compile::gradient::Size::CurrentFactor(size)) => (
                     "current_factor",
                     quantity(Some(size), "1/m", "gradient's size")?,
                 ),
@@ -130,7 +130,7 @@ pub fn condition_of(found: &protocol::Condition, pdk: &Pdk) -> Result<(Condition
 /// transient ends with, in seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Period {
-    pub testbench: protocol::Fixture,
+    pub testbench: compile::Fixture,
     pub stop_s: f64,
     pub step_s: f64,
     pub max_step_s: Option<f64>,
@@ -159,7 +159,7 @@ impl Hooks<'_> {
         used: &FixtureUse,
         condition: &Condition,
         vdd: f64,
-    ) -> Result<protocol::Fixture, String> {
+    ) -> Result<compile::Fixture, String> {
         let loaded = self.loaded;
         let none = BTreeMap::new();
         // The hook's fixture's parameters are the spec's expressions, and
@@ -194,8 +194,8 @@ impl Hooks<'_> {
     pub fn dc_state(
         &self,
         name: &str,
-        condition: &protocol::Condition,
-    ) -> Result<protocol::Fixture, String> {
+        condition: &compile::Condition,
+    ) -> Result<compile::Fixture, String> {
         let (condition, vdd) = condition_of(condition, self.pdk()?)?;
         let state = self
             .loaded
@@ -210,7 +210,7 @@ impl Hooks<'_> {
     /// The period of the activity `name` at `condition`: its testbench, and
     /// its times, each its expression evaluated in the bench's scope there,
     /// in seconds.
-    pub fn activity(&self, name: &str, condition: &protocol::Condition) -> Result<Period, String> {
+    pub fn activity(&self, name: &str, condition: &compile::Condition) -> Result<Period, String> {
         let (condition, vdd) = condition_of(condition, self.pdk()?)?;
         let loaded = self.loaded;
         let activity = loaded

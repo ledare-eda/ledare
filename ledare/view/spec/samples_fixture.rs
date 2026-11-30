@@ -759,7 +759,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
     // `Check.block_under_test` below).
     let block = spec_fixtures::BlockUnderTest {
         pdk: MessageField::some(pdk.clone()),
-        dut: MessageField::some(spec_fixtures::protocol::Fixture {
+        dut: MessageField::some(spec_fixtures::compile::Fixture {
             testbench: MessageField::some(package.clone()),
             ..Default::default()
         }),

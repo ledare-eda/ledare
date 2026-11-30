@@ -30,6 +30,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
+from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition, nominal
@@ -312,7 +313,7 @@ class OnFixtureOfTest(unittest.TestCase):
     `inside`/`net` from the source fixture's view."""
 
     @staticmethod
-    def _fixture(name: str, modules: list[circuit_pb2.Module]) -> protocol_pb2.Fixture:
+    def _fixture(name: str, modules: list[circuit_pb2.Module]) -> compile_pb2.Fixture:
         top = circuit_pb2.Module(
             name=name,
             kind=circuit_pb2.Module.TESTBENCH,
@@ -324,7 +325,7 @@ class OnFixtureOfTest(unittest.TestCase):
                 ],
             ),
         )
-        return protocol_pb2.Fixture(
+        return compile_pb2.Fixture(
             testbench=circuit_pb2.Package(top=name, modules=[top, *modules])
         )
 

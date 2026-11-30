@@ -21,6 +21,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import session_pb2
+from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.sim.simulator import (
@@ -143,7 +144,7 @@ class ConditionTest(unittest.TestCase):
         for condition in conditions:
             with self.subTest(condition=condition.describe()):
                 message = condition_proto(condition)
-                again = protocol_pb2.Condition.FromString(
+                again = compile_pb2.Condition.FromString(
                     message.SerializeToString(deterministic=True)
                 )
                 found = condition_of(again, pdk)
@@ -268,7 +269,7 @@ class FixtureTest(unittest.TestCase):
 
     def test_a_fixture_has_its_testbench(self) -> None:
         with self.assertRaisesRegex(ProtocolError, "without its testbench"):
-            fixture_of(protocol_pb2.Fixture())
+            fixture_of(compile_pb2.Fixture())
 
 
 class PackedTest(unittest.TestCase):
@@ -298,7 +299,7 @@ def _raw_plot(
 
 
 class SimulationResultTest(unittest.TestCase):
-    def _bench(self, ground_name: str = "gnd") -> protocol_pb2.Fixture:
+    def _bench(self, ground_name: str = "gnd") -> compile_pb2.Fixture:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("DD", parts.vsource(1.8), p="vdd", n=ground_name)
         return fixture_proto(netlist.build("bench", [ground(ground_name)]))
@@ -515,7 +516,7 @@ class SimulationPlanTest(unittest.TestCase):
             ),
         )
         encoded = simulation_proto(original).SerializeToString(deterministic=True)
-        decoded = simulation_of(protocol_pb2.Simulation.FromString(encoded))
+        decoded = simulation_of(compile_pb2.Simulation.FromString(encoded))
         self.assertEqual(decoded, original)
 
     def test_simulator_analyses_and_invalid_plans_are_refused(self) -> None:
@@ -526,15 +527,15 @@ class SimulationPlanTest(unittest.TestCase):
         with self.assertRaisesRegex(ProtocolError, "outside uint32"):
             simulation_proto(Simulation((Ac(1.0, 1e3, -1),)))
         with self.assertRaisesRegex(ProtocolError, "at least one analysis"):
-            simulation_of(protocol_pb2.Simulation())
+            simulation_of(compile_pb2.Simulation())
         with self.assertRaisesRegex(ProtocolError, "an analysis with no kind"):
-            simulation_of(protocol_pb2.Simulation(analyses=[protocol_pb2.Analysis()]))
+            simulation_of(compile_pb2.Simulation(analyses=[compile_pb2.Analysis()]))
         with self.assertRaisesRegex(ProtocolError, "unspecified or unknown"):
             simulation_of(
-                protocol_pb2.Simulation(
+                compile_pb2.Simulation(
                     analyses=[
-                        protocol_pb2.Analysis(
-                            tran=protocol_pb2.Tran(
+                        compile_pb2.Analysis(
+                            tran=compile_pb2.Tran(
                                 step=Quantity(value=1e-9, unit="s"),
                                 stop=Quantity(value=1e-6, unit="s"),
                             )
@@ -544,8 +545,8 @@ class SimulationPlanTest(unittest.TestCase):
             )
         with self.assertRaisesRegex(ProtocolError, "is unset"):
             simulation_of(
-                protocol_pb2.Simulation(
-                    analyses=[protocol_pb2.Analysis(dc=protocol_pb2.Dc(source="VIN"))]
+                compile_pb2.Simulation(
+                    analyses=[compile_pb2.Analysis(dc=compile_pb2.Dc(source="VIN"))]
                 )
             )
 
