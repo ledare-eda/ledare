@@ -1,0 +1,251 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Streaming binary-protobuf worker invoked by `compare.py` for
+//! `<name>_compile_comparison` targets (proposals/measurement_api.md, Step 4b).
+//!
+//! Reads length-prefixed `ledare.sim.compile_compare.Request` messages (u32
+//! little-endian length followed by protobuf bytes) from stdin and writes
+//! matching length-prefixed `Response` messages to stdout until EOF or a zero
+//! length frame.
+
+use std::collections::HashSet;
+use std::io::{self, Read, Write};
+
+use buffa::Message;
+use compare_rust_proto::ledare::sim::compile_compare::{
+    CardWords, GradientShiftRequest, GradientShiftResponse, GradientShifted, ReadbackRequest,
+    ReadbackResponse, ReadbackWritten, Request, Response, StressModuleRequest,
+    StressModuleResponse, StressedRecord, request, response,
+};
+use sim_compile::gradient::{self, Gradient, Place};
+use sim_compile::readback;
+use sim_compile::stress;
+
+fn handle_gradient(req: &GradientShiftRequest) -> GradientShiftResponse {
+    let grad = match Gradient::from_proto(&req.gradient) {
+        Ok(g) => g,
+        Err(err) => {
+            return GradientShiftResponse {
+                error: err,
+                ..Default::default()
+            };
+        }
+    };
+    let mut results = Vec::with_capacity(req.fingers.len());
+    for finger in &req.fingers {
+        let place = match Place::from_proto(&finger.place) {
+            Ok(p) => p,
+            Err(err) => {
+                return GradientShiftResponse {
+                    error: err,
+                    ..Default::default()
+                };
+            }
+        };
+        if finger.nodes.len() != 4 {
+            return GradientShiftResponse {
+                error: format!("expected 4 nodes, got {}", finger.nodes.len()),
+                ..Default::default()
+            };
+        }
+        let nodes = [
+            finger.nodes[0].as_str(),
+            finger.nodes[1].as_str(),
+            finger.nodes[2].as_str(),
+            finger.nodes[3].as_str(),
+        ];
+        let shift = grad.shift(&place);
+        let shifted = gradient::shifted(
+            &grad,
+            &place,
+            &finger.instance,
+            nodes,
+            finger.gate.as_deref(),
+            finger.source.as_deref(),
+        );
+        results.push(GradientShifted {
+            shift,
+            nodes: shifted.nodes.into_iter().collect(),
+            scale: shifted.scale,
+            lines: shifted.lines,
+            ..Default::default()
+        });
+    }
+    GradientShiftResponse {
+        describe: grad.describe(),
+        results,
+        ..Default::default()
+    }
+}
+
+fn handle_stress(req: &StressModuleRequest) -> StressModuleResponse {
+    let pdk = req.pdk.as_option();
+    let vocab = match external_spice::vocabulary(pdk) {
+        Ok(v) => v,
+        Err(err) => {
+            return StressModuleResponse {
+                parse_error: err,
+                ..Default::default()
+            };
+        }
+    };
+    let spice = match external_spice::parse(&req.module, &req.spice, &vocab, false) {
+        Ok(s) => s,
+        Err(err) => {
+            return StressModuleResponse {
+                parse_error: err.to_string(),
+                ..Default::default()
+            };
+        }
+    };
+
+    let mut resp = StressModuleResponse::default();
+
+    match stress::count_mosfets(&spice, pdk) {
+        Ok(counted) => {
+            resp.mosfet_instances = counted.instances as u64;
+            resp.mosfet_fingers = counted.fingers as u64;
+        }
+        Err(err) => {
+            resp.count_error = err;
+        }
+    }
+
+    let mut cards: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
+    let mut written = Vec::new();
+    match stress::apply_stress(
+        &req.module,
+        &spice,
+        &mut cards,
+        pdk,
+        req.scale,
+        Some(&mut written),
+    ) {
+        Ok(()) => {
+            resp.cards = cards
+                .into_iter()
+                .map(|words| CardWords {
+                    words,
+                    ..Default::default()
+                })
+                .collect();
+            resp.stressed = written
+                .into_iter()
+                .map(|record| StressedRecord {
+                    module: record.module,
+                    instances: record.instances as u64,
+                    scaled: record.scaled as u64,
+                    scales: record.scales,
+                    ..Default::default()
+                })
+                .collect();
+        }
+        Err(err) => {
+            resp.stress_error = err;
+        }
+    }
+
+    let finger_cells: HashSet<String> = req.finger_cells.iter().cloned().collect();
+    match stress::fingers(&spice, &finger_cells) {
+        Ok(count) => {
+            resp.checked_fingers = count as u64;
+        }
+        Err(err) => {
+            resp.fingers_error = err;
+        }
+    }
+
+    resp
+}
+
+fn handle_readback(req: &ReadbackRequest) -> ReadbackResponse {
+    let source = match readback::named(&req.source) {
+        Ok(s) => s,
+        Err(err) => {
+            return ReadbackResponse {
+                error: err,
+                ..Default::default()
+            };
+        }
+    };
+    let tags = readback::tags(req.seed, req.negated);
+    let written = tags
+        .iter()
+        .map(|tag| {
+            let w = source.written(tag, &req.directory);
+            ReadbackWritten {
+                tag: tag.clone(),
+                commands: w.commands,
+                outputs: w.outputs,
+                ..Default::default()
+            }
+        })
+        .collect();
+    ReadbackResponse {
+        tags,
+        written,
+        ..Default::default()
+    }
+}
+
+fn run() -> Result<(), String> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut reader = io::BufReader::new(stdin.lock());
+    let mut writer = io::BufWriter::new(stdout.lock());
+
+    loop {
+        let mut len_buf = [0u8; 4];
+        match reader.read_exact(&mut len_buf) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => break,
+            Err(err) => return Err(format!("read frame length: {err}")),
+        }
+        let len = u32::from_le_bytes(len_buf) as usize;
+        if len == 0 {
+            break;
+        }
+        let mut payload = vec![0u8; len];
+        reader
+            .read_exact(&mut payload)
+            .map_err(|err| format!("read frame payload ({len} bytes): {err}"))?;
+        let req = Request::decode_from_slice(&payload)
+            .map_err(|err| format!("decode compare request: {err}"))?;
+        let resp = match req.kind {
+            Some(request::Kind::GradientShift(r)) => Response {
+                kind: Some(response::Kind::GradientShift(Box::new(handle_gradient(&r)))),
+                ..Default::default()
+            },
+            Some(request::Kind::StressModule(r)) => Response {
+                kind: Some(response::Kind::StressModule(Box::new(handle_stress(&r)))),
+                ..Default::default()
+            },
+            Some(request::Kind::Readback(r)) => Response {
+                kind: Some(response::Kind::Readback(Box::new(handle_readback(&r)))),
+                ..Default::default()
+            },
+            None => return Err("compare request has no kind".to_string()),
+        };
+        let encoded = resp.encode_to_vec();
+        let out_len = u32::try_from(encoded.len())
+            .map_err(|_| format!("response too large: {} bytes", encoded.len()))?;
+        writer
+            .write_all(&out_len.to_le_bytes())
+            .map_err(|err| format!("write response length: {err}"))?;
+        writer
+            .write_all(&encoded)
+            .map_err(|err| format!("write response payload: {err}"))?;
+        writer
+            .flush()
+            .map_err(|err| format!("flush response: {err}"))?;
+    }
+    Ok(())
+}
+
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("compare_main: {err}");
+        std::process::exit(1);
+    }
+}

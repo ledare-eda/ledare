@@ -1,0 +1,16 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The deck compiler in Rust (`ledare/sim/compile`, proposals/measurement_api.md,
+//! Step 4): pure leaf helpers for process gradients, BSIM4 diffusion stress,
+//! read-back deck commands, and the shared probe walk, carrying no dependency on
+//! `//ledare/spec`.
+
+pub mod gradient;
+pub mod readback;
+pub mod stress;
+
+pub use sim_compile_probed as probed;
+
+#[cfg(test)]
+mod leaves_tests;

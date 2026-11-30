@@ -3376,6 +3376,29 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         cell_devices = "//ledare/pdk:" + pdk + "_cell_devices_binpb",
         tags = ["manual"],
     )
+    comparison_args = name + "_compile_comparison_arguments"
+    _compile_comparison_arguments(
+        name = comparison_args,
+        testonly = True,
+        pool = ":" + pool,
+        cell_devices = "//ledare/pdk:" + pdk + "_cell_devices_binpb",
+        tags = ["manual"],
+    )
+    py_test(
+        name = name + "_compile_comparison",
+        size = "small",
+        main_module = "ledare.sim.compile.compare",
+        args = [
+            "@$(rlocationpath :" + comparison_args + ")",
+            "--compare-rust=$(rlocationpath //ledare/sim/compile:compare_main)",
+        ],
+        data = [
+            ":" + comparison_args,
+            "//ledare/sim/compile:compare_main",
+        ],
+        deps = ["//ledare/sim/compile:compare_lib"],
+        tags = ["manual", "compile_comparison"],
+    )
     report = name + "_report"
     spec_report(
         name = report,
@@ -3428,6 +3451,88 @@ _spec_arguments = rule(
         "postlayout": attr.bool(),
         # The check's `<name>_report`.
         "reports": attr.label(mandatory = True),
+    },
+)
+
+def _compile_comparison_arguments_impl(ctx):
+    pool = ctx.attr.pool[RunnerPoolInfo]
+    manifest = ctx.attr.pool[SimulationsInfo].manifest
+    cell_devices = ctx.file.cell_devices
+    types = sorted(pool.first_inputs)
+    stages = len(pool.plans)
+    if stages < 1:
+        fail("%s: pool has %d stages, expected at least 1" % (ctx.label, stages))
+    if sorted(pool.first) != types:
+        fail(
+            "%s: pool.first types %r differ from pool.first_inputs types %r" %
+            (ctx.label, sorted(pool.first), types),
+        )
+
+    args = [
+        "--cell-devices=" + _rlocationpath(ctx, cell_devices),
+        "--manifest=" + _rlocationpath(ctx, manifest),
+        "--stages=%d" % stages,
+    ]
+    files = [cell_devices, manifest]
+    if not types:
+        args.append("--empty-pool")
+    else:
+        for type_name in types:
+            args.append("--expected-type=" + type_name)
+    for type_name in types:
+        file = pool.first_inputs[type_name]
+        args.append("--inputs=%s=%s" % (type_name, _rlocationpath(ctx, file)))
+        files.append(file)
+    for stage, stage_files in enumerate(pool.plans):
+        seen = {}
+        for file in stage_files:
+            if not file.basename.endswith("_plans.binpb"):
+                fail("%s: unexpected plan file name %r" % (ctx.label, file.basename))
+            type_name = file.basename.removesuffix("_plans.binpb")
+            if type_name in seen:
+                fail("%s: duplicate stage %d plan for %r" % (ctx.label, stage, type_name))
+            seen[type_name] = file
+        if sorted(seen) != types:
+            fail(
+                "%s: stage %d plan types %r differ from expected %r" %
+                (ctx.label, stage, sorted(seen), types),
+            )
+        for type_name in types:
+            file = seen[type_name]
+            args.append("--plans=%d=%s=%s" % (stage, type_name, _rlocationpath(ctx, file)))
+            files.append(file)
+    seen_final = {}
+    for file in pool.final_plans:
+        if not file.basename.endswith("_plans.binpb"):
+            fail("%s: unexpected final plan file name %r" % (ctx.label, file.basename))
+        type_name = file.basename.removesuffix("_plans.binpb")
+        if type_name in seen_final:
+            fail("%s: duplicate final plan for %r" % (ctx.label, type_name))
+        seen_final[type_name] = file
+    if sorted(seen_final) != types:
+        fail(
+            "%s: final plan types %r differ from expected %r" %
+            (ctx.label, sorted(seen_final), types),
+        )
+    for type_name in types:
+        file = seen_final[type_name]
+        args.append("--final-plans=%s=%s" % (type_name, _rlocationpath(ctx, file)))
+        files.append(file)
+    out = _arguments_file(ctx, args)
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + files),
+    )]
+
+# Arguments file for `<name>_compile_comparison` (proposals/measurement_api.md,
+# Step 4b): binds a spec pool's `SimulationsInfo.manifest`,
+# `RunnerPoolInfo.{first_inputs, plans, final_plans}`, and the PDK's compiled
+# cell-devices file in runfiles without changing any pool action.
+_compile_comparison_arguments = rule(
+    implementation = _compile_comparison_arguments_impl,
+    attrs = {
+        "cell_devices": attr.label(allow_single_file = [".binpb"], mandatory = True),
+        "pool": attr.label(mandatory = True, providers = [RunnerPoolInfo, SimulationsInfo]),
     },
 )
 

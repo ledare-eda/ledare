@@ -1,0 +1,107 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Test-only wire format between `compare.py` and `compare_main.rs` for
+// `<name>_compile_comparison` targets (proposals/measurement_api.md, Step 4).
+// Imports only `ledare/pdk`, `ledare/sim/compile`, and `ledare/sim` so
+// `ledare/sim/compile` carries no dependency on `//ledare/spec`.
+
+syntax = "proto3";
+
+package ledare.sim.compile_compare;
+
+import "ledare/pdk/pdk.proto";
+import "ledare/sim/compile/compile.proto";
+import "ledare/sim/session.proto";
+
+message Request {
+  oneof kind {
+    GradientShiftRequest gradient_shift = 1;
+    StressModuleRequest stress_module = 2;
+    ReadbackRequest readback = 3;
+  }
+}
+
+message Response {
+  oneof kind {
+    GradientShiftResponse gradient_shift = 1;
+    StressModuleResponse stress_module = 2;
+    ReadbackResponse readback = 3;
+  }
+}
+
+message GradientShiftRequest {
+  ledare.sim.Gradient gradient = 1;
+  repeated GradientFinger fingers = 2;
+}
+
+message GradientFinger {
+  ledare.sim.Place place = 1;
+  string instance = 2;
+  repeated string nodes = 3;
+  optional string gate = 4;
+  optional string source = 5;
+}
+
+message GradientShiftResponse {
+  string error = 1;
+  string describe = 2;
+  repeated GradientShifted results = 3;
+}
+
+message GradientShifted {
+  double shift = 1;
+  repeated string nodes = 2;
+  double scale = 3;
+  repeated string lines = 4;
+}
+
+message StressModuleRequest {
+  string module = 1;
+  string spice = 2;
+  ledare.Pdk pdk = 3;
+  optional double scale = 4;
+  repeated string finger_cells = 5;
+}
+
+message CardWords {
+  repeated string words = 1;
+}
+
+message StressedRecord {
+  string module = 1;
+  uint64 instances = 2;
+  uint64 scaled = 3;
+  repeated double scales = 4;
+}
+
+message StressModuleResponse {
+  string parse_error = 1;
+  uint64 mosfet_instances = 2;
+  uint64 mosfet_fingers = 3;
+  string count_error = 4;
+  repeated CardWords cards = 5;
+  repeated StressedRecord stressed = 6;
+  string stress_error = 7;
+  uint64 checked_fingers = 8;
+  string fingers_error = 9;
+}
+
+message ReadbackRequest {
+  string source = 1;
+  uint32 seed = 2;
+  bool negated = 3;
+  string directory = 4;
+}
+
+message ReadbackWritten {
+  string tag = 1;
+  repeated string commands = 2;
+  repeated ledare.sim.Output outputs = 3;
+}
+
+message ReadbackResponse {
+  string error = 1;
+  repeated string tags = 2;
+  repeated ReadbackWritten written = 3;
+}
