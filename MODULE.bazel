@@ -53,7 +53,7 @@ bazel_dep(name = "rules_multirun", version = "0.9.0", dev_dependency = True)
 # Source-only views across BUILD package boundaries: the textprotos, standalone
 # sweeps and golden files included, and the protos, those that no target builds
 # included. Directory watches discover new files too.
-source_files = use_repo_rule("//third_party/lint:source_files.bzl", "source_files")
+source_files = use_repo_rule("//tools/lint:source_files.bzl", "source_files")
 
 source_files(
     name = "textproto_sources",
@@ -704,7 +704,7 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 # The Linux release is statically linked with musl.
 http_archive(
     name = "hawkeye_linux_x86_64",
-    build_file = "//third_party/lint:hawkeye.BUILD.bazel",
+    build_file = "//tools/lint:hawkeye.BUILD.bazel",
     dev_dependency = True,
     sha256 = "b353991dc911bcd83ec57b2fc786d2440bef16b926961442db461b43e212c18d",
     strip_prefix = "hawkeye-x86_64-unknown-linux-musl",
@@ -713,7 +713,7 @@ http_archive(
 
 http_archive(
     name = "hawkeye_macos_aarch64",
-    build_file = "//third_party/lint:hawkeye.BUILD.bazel",
+    build_file = "//tools/lint:hawkeye.BUILD.bazel",
     dev_dependency = True,
     sha256 = "24fb4412ef7f176d4c8ece75f15365076d1d051e39770e7a79dffd03ea5049ae",
     strip_prefix = "hawkeye-aarch64-apple-darwin",
@@ -722,7 +722,7 @@ http_archive(
 
 http_archive(
     name = "hawkeye_macos_x86_64",
-    build_file = "//third_party/lint:hawkeye.BUILD.bazel",
+    build_file = "//tools/lint:hawkeye.BUILD.bazel",
     dev_dependency = True,
     sha256 = "841e3bbc5e02856c7cb1a8d0bc1688bbfdaf6ba41f6bbb19fc6ee6d7a10e9547",
     strip_prefix = "hawkeye-x86_64-apple-darwin",

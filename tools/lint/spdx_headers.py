@@ -12,7 +12,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from third_party.lint.spdx_runfiles import CONFIG_RUNFILES, HAWKEYE_RUNFILE
+from tools.lint.spdx_runfiles import CONFIG_RUNFILES, HAWKEYE_RUNFILE
 
 
 def main(argv: Sequence[str]) -> int:

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from third_party.lint import markdown_links
+from tools.lint import markdown_links
 
 
 class MarkdownLinksTest(unittest.TestCase):

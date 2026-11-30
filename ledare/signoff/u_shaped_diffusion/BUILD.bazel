@@ -84,7 +84,7 @@ check_fixtures(
         "rows_u_up": _BOTH,
     },
     generator = ":u_shaped_diffusion_fixtures",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The rows by each PDK's answer: gf180mcuD's SH.6, which the report
     # checks, and sky130A's unchecked; and one U and two on one net, which
     # the sign-off test's decline judges.

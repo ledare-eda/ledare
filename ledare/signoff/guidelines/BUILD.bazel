@@ -124,7 +124,7 @@ check_fixtures(
     check = "guidelines",
     drawn = {case: ["gf180mcuD"] for case in _END_PADS},
     generator = ":end_pads_fixtures",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # No hazard's: the reports' records of end pads alone, which the DMF.5
     # marker's reader reads.
     hazards = [],

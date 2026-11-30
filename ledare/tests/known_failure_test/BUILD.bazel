@@ -53,7 +53,7 @@ py_proto_library(
 ledare_block(
     name = "unfinished",
     exceptions = "unfinished_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "unfinished.stk",
     # The shapes that its diagram doesn't draw, which break DRC's width
     # rule and the tap distance (unfinished_edit.py).
@@ -292,7 +292,7 @@ _MISMATCHED_PARAMETERS = pdk_parameters_files(
 ledare_block(
     name = "mismatched",
     exceptions = "mismatched_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched.stk",
     parameters_files = _MISMATCHED_PARAMETERS,
     parameters_type = "ledare.tests.MinLengthParameters",
@@ -399,7 +399,7 @@ ledare_block(
     name = "mismatched_parent",
     children = {"mismatched": ":mismatched"},
     exceptions = "mismatched_parent_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched_parent.stk",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
@@ -426,7 +426,7 @@ ledare_block(
 layout_golden_test(
     name = "mismatched_parent_drawn_golden",
     block = ":mismatched_parent",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     processes = ["gf180mcuD"],
 )
 
@@ -2110,7 +2110,7 @@ check_arguments_test(
         "--cells=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_cells.binpb",
         "--circuit=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_circuit.binpb",
         "--golden=_main/ledare/tests/known_failure_test/unfinished_layout_golden.txtpb",
-        "--spdx-header=_main/third_party/lint/gpl_3_golden_spdx.header",
+        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
     ],
     files = [
         "--cells",
@@ -2405,7 +2405,7 @@ ledare_variant(
     name = "mismatched_parent_kept",
     block = ":mismatched_parent",
     exceptions = ":mismatched_parent_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     parameters = {"gf180mcuD": {}},
 )
 
@@ -3085,7 +3085,7 @@ fails_to_build_test(
 ledare_block(
     name = "unfinished_file",
     exceptions = "unfinished_file_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "unfinished.stk",
     layout_edit = ":unfinished_edit",
     parameters = {
@@ -3130,7 +3130,7 @@ ledare_variant(
     name = "unfinished_file_variant",
     block = ":unfinished_file",
     exceptions = ":unfinished_file_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     parameters = {
         "gf180mcuD": {
             "antenna": {"um": 300},

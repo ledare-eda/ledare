@@ -2858,7 +2858,7 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   ([The docs](#the-docs)): the entries that still hold move out of "Routing
   pictures" under titles that name no picture, every citation of an old title
   follows, and every link into pictures.md is pointed at the guide that holds
-  its subject now. *Acceptance:* `//third_party/lint:markdown_links` passes;
+  its subject now. *Acceptance:* `//tools/lint:markdown_links` passes;
   `git grep` finds no old title, and no `pictures.md` outside the package,
   AGENTS.md's row, routing_pictures.md and `proposals/done/`.
 

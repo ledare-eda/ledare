@@ -48,7 +48,7 @@ py_proto_library(
 ledare_block(
     name = "sized",
     exceptions = "sized_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
@@ -79,7 +79,7 @@ ledare_variant(
     name = "sized_long",
     block = ":sized",
     exceptions = "sized_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulations = simulation_schedule(stages = 2),
     visibility = ["//ledare/tests/variant_test:__subpackages__"],

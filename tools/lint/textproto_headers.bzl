@@ -28,7 +28,7 @@ textproto_headers = rule(
     attrs = {
         "srcs": attr.label_list(allow_files = [".txtpb"]),
         "_checker": attr.label(
-            default = "//third_party/lint:textproto_headers_tool",
+            default = "//tools/lint:textproto_headers_tool",
             executable = True,
             cfg = "exec",
         ),

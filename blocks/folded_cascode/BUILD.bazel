@@ -66,7 +66,7 @@ ledare_block(
     name = "folded_cascode",
     srcs = [],
     exceptions = "folded_cascode_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "folded_cascode.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",

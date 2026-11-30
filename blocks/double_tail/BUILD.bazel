@@ -133,7 +133,7 @@ ledare_block(
     name = "double_tail",
     srcs = [],
     exceptions = "double_tail_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk",
     layout_golden = "golden/double_tail_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -281,7 +281,7 @@ _KEPT = "the procedural layouts' example of routes that depend on the parameters
 ledare_block(
     name = "double_tail_procedural",
     exceptions = "double_tail_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk.star",
     layout_golden = "golden/double_tail_procedural_layout_golden.txtpb",
     parameters = {

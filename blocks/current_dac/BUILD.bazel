@@ -351,7 +351,7 @@ ledare_block(
     name = "current_dac",
     srcs = [],
     exceptions = "current_dac_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "current_dac.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.current_dac.CurrentDacParameters",

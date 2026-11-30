@@ -42,12 +42,12 @@ license_lint = aspect(
     required_providers = [LicenseLintRootInfo],
     attrs = {
         "_build_checker": attr.label(
-            default = "//third_party/lint:license_build_files",
+            default = "//tools/lint:license_build_files",
             executable = True,
             cfg = "exec",
         ),
         "_checker": attr.label(
-            default = "//third_party/lint:license_lint_tool",
+            default = "//tools/lint:license_lint_tool",
             executable = True,
             cfg = "exec",
         ),

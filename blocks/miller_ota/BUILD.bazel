@@ -62,7 +62,7 @@ ledare_block(
     name = "miller_ota",
     srcs = [],
     exceptions = "miller_ota_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "miller_ota.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",

@@ -1188,8 +1188,8 @@ enclosures itself. `name_<pdk>_layout_script` shows the host's outputs, as
     cell and the lowering's program are the same bytes, and `//...` passes. 9b:
     "authored routing" becomes "procedural layout" where it names this kind, and
     the files that it names ([The rename](#the-rename)). Done when
-    `//third_party/lint:markdown_links` and `//...` pass, and no doc names
-    `Design` or `docs/routing.md`.
+    `//tools/lint:markdown_links` and `//...` pass, and no doc names `Design` or
+    `docs/routing.md`.
 
 10. **The decisions and guides left:** concepts.md's "Layout", decisions.md's
     entries, writing_a_block.md's "Layout generator", layout.md, and each entry

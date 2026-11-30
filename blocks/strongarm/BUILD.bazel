@@ -127,7 +127,7 @@ ledare_block(
     name = "strongarm",
     srcs = [],
     exceptions = "strongarm_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "strongarm.stk",
     layout_golden = "golden/strongarm_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -189,7 +189,7 @@ ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
     exceptions = "strongarm_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
     parameters = {
         pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_ENCLOSURES.get(pdk, {})

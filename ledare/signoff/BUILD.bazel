@@ -2095,7 +2095,7 @@ check_fixtures(
     check = "conformance",
     drawn = {case: PDKS for case in _CONFORMANCE_CASES},
     generator = ":conformance_fixtures",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     hazards = _CONFORMANCE_HAZARDS,
     # The resistor currents' fixture, beyond the figures of each PDK's answer
     # to them, and the guideline's, beyond the current that the PDK prefers,

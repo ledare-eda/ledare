@@ -33,7 +33,7 @@ markdown_links = rule(
         "paths": attr.string_list(mandatory = True),
         "srcs": attr.label_list(allow_files = [".md"]),
         "_checker": attr.label(
-            default = "//third_party/lint:markdown_links_tool",
+            default = "//tools/lint:markdown_links_tool",
             executable = True,
             cfg = "exec",
         ),

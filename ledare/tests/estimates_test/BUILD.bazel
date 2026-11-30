@@ -321,7 +321,7 @@ ledare_block(
         "why": "a test of an override of a check's figure, stricter than the estimate",
     }}},
     exceptions = "transistor_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "transistor.stk",
     parameters = {"sky130A": {
         "l": {"um": 0.15},

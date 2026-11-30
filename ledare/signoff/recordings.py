@@ -63,7 +63,7 @@ def read(package: str, case: str, pdk: str, kind: type[M]) -> M:
 
 def written(readings: message_lib.Message) -> str:
     """`readings` as their recording's text: its head, the proto's file and
-    message first, as every textproto's (//third_party/lint:textproto_headers),
+    message first, as every textproto's (//tools/lint:textproto_headers),
     then the message, each double the shortest that reads back to it, as
     the recorder writes it before the repository's formatter lays it out
     (record_readings.py)."""

@@ -51,7 +51,7 @@ ledare_block(
         "dac": "//blocks/cdac",
     },
     exceptions = "dac_comparator_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "dac_comparator.stk",
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
