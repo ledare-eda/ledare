@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! DRC's report adapted for Ledare (proposals/done/layout_in_rust.md, step 15i):
-//! the DRC package's report of a run of its decks (drc/report.proto), with
+//! the DRC package's report of a run of its decks (third_party/drc/report.proto), with
 //! the layout's cells, made Ledare's `DrcReport`, as drc_check.py's `adapt`
 //! made it, with no Python. Mandatory rules and guideline outputs stay
 //! apart; each deck keeps its kind, its options and the rules that it

@@ -15,8 +15,8 @@
 # that changes no answer, as a comment's, its compile alone
 # (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
 # its readers load"). Each is answered by a deck in the package's
-# configuration, `drc/gf180mcuD/decks.txtpb`, and the rules of it that
-# report the hazard, by the figures that Ledare's check reads, with their
+# configuration, `third_party/drc/gf180mcuD/decks.txtpb`, and the rules of it
+# that report the hazard, by the figures that Ledare's check reads, with their
 # source and each with a comment naming its rule, or as unchecked, with the
 # reason. A hazard whose check isn't built yet is
 # unchecked, naming the step of proposals/done/signoff.md that builds it.
@@ -31,7 +31,7 @@
 # ANT.12 (Via1 to Via4), credited for thin gates (ANT.16_i_) and for
 # thick ones (ANT.16_ii_); and ANT.14 and ANT.15, a MIM top plate's, on
 # Metal4, Metal5, Via3 and Via4 with MIM option B (ANT.16_iii_). As the
-# DRC package's patches fix it (drc/README.md), the deck credits the
+# DRC package's patches fix it (third_party/drc/README.md), the deck credits the
 # diffusion on the net and not an n-well's area, as the manual does, and
 # keeps the MIM's plates apart, so that on five metals the plate's Metal4
 # and Via3 categories report nothing.

@@ -4,7 +4,7 @@
 //! Every PDK's whole catalogue held to the crate `catalogue`'s judging
 //! (catalogue.rs), each PDK's descriptor's answers with its sign-off file's,
 //! as the build compiles them and signoff.py's `load` merges them, against
-//! the decks that the DRC package runs on it (drc/<pdk>/decks.txtpb):
+//! the decks that the DRC package runs on it (third_party/drc/<pdk>/decks.txtpb):
 //!
 //! - every hazard answered (`unanswered`): by a deck that the package runs
 //!   and its rules, by figures with their source, or as unchecked with a

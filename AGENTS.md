@@ -38,11 +38,12 @@ read:
 
 ## Before changing the DRC package
 
-Read [drc/README.md](drc/README.md), what the package runs and how, and
-[drc/docs/decisions.md](drc/docs/decisions.md), the decisions that every change
-to its decks, runners, reports or configuration must respect. How Ledare uses
-the package is Ledare's change: see the table's row for DRC, LVS, extraction or
-matching checks.
+Read [third_party/drc/README.md](third_party/drc/README.md), what the package
+runs and how, and
+[third_party/drc/docs/decisions.md](third_party/drc/docs/decisions.md), the
+decisions that every change to its decks, runners, reports or configuration must
+respect. How Ledare uses the package is Ledare's change: see the table's row for
+DRC, LVS, extraction or matching checks.
 
 ## Recording decisions
 

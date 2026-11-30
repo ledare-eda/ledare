@@ -805,7 +805,7 @@ fn a_cell_keeps_wide_metal_s_space_from_the_other_s_on_its_layer_at_the_seam() {
     assert_eq!(facing_gap(&found, "m3"), 400);
     // gf180mcuD: a 12 um MetalTop plate with a 1 um stub facing the other
     // cell's narrow pad, on either side. MT.2b holds the plate wide at its
-    // stub (0.600 um, drc/gf180mcuD/sections/metal.drc), which `spacing`
+    // stub (0.600 um, third_party/drc/gf180mcuD/sections/metal.drc), which `spacing`
     // sizes as narrow metal of its own width; so does the plate's own
     // object, of the stub's too.
     let gf = tech("gf180mcuD");
@@ -881,7 +881,7 @@ fn a_poly_contact_keeps_its_space_from_the_other_cell_s_p_implant() {
     // other cell's p+ implant reaching the seam and its tap set back
     // 400 nm, past poly.6's reach: the contact to tap rule holds, and
     // licon.9 asks 110 nm from the poly contact to the implant itself
-    // (drc/sky130A/sections/contacts.drc), which `spacing` doesn't hold.
+    // (third_party/drc/sky130A/sections/contacts.drc), which `spacing` doesn't hold.
     let sky = tech("sky130A");
     let contact = drawing(
         "sky130A",
@@ -951,7 +951,7 @@ fn resistor_markers_stand_20_um_apart_on_gf180mcu() {
 #[test]
 fn a_p_implant_keeps_0_43_um_from_the_other_cell_s_n_well() {
     // gf180mcuD's PP.5d II: a P+ implant within 0.43 um of an n-well must
-    // extend 0.16 um past its COMP (drc/gf180mcuD/sections/implants.drc).
+    // extend 0.16 um past its COMP (third_party/drc/gf180mcuD/sections/implants.drc).
     // A P+ tap whose implant extends 155 nm past it passes alone; beside
     // another cell's n-well 0.43 um from the tap, as DF.16 asks, its edge
     // would stand 275 nm from the well, and need 0.16 um. The implant keeps
@@ -2582,7 +2582,7 @@ fn an_inset_pair_of_which_either_asks_more_than_its_layers_space_keeps_the_seams
     let both: &[port::Edge] = &[LEFT, RIGHT];
     // gf180mcuD's m5 keeps 460 nm at the least (MT.2a), and 600 from metal
     // wider than 10 um both ways (MT.2b), which holds a narrow stub of a
-    // wide plate wide (drc/gf180mcuD/sections/metal.drc).
+    // wide plate wide (third_party/drc/gf180mcuD/sections/metal.drc).
     let pdk = "gf180mcuD";
     let gf = tech(pdk);
     let m5 = gf.layer("m5").expect("m5");
@@ -3485,7 +3485,7 @@ fn a_pin_on_a_mim_bottom_plate_refuses_a_via3_on_gf180mcu() {
     // island of m4 of its own, 2 um right of it; and one on the bottom
     // plate, 0.1 um right of the top plate. The decks refuse via3 on the
     // bottom plate's metal, Metal4 that interacts with FuseTop, outside
-    // FuseTop (MIMTM.10, as drc/gf180mcuD/sections/metal.drc codes it), so
+    // FuseTop (MIMTM.10, as third_party/drc/gf180mcuD/sections/metal.drc codes it), so
     // the pins of the plate's metal refuse via3, however far from the top
     // plate, and the island none. The pin 0.1 um from the top plate refuses
     // via4 too, which the seam's table holds 0.4 um from it (the

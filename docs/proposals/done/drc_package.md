@@ -24,10 +24,10 @@ visibility and running Ledare's DRC through the package's decks, recorded the
 package's decisions and gave guidelines a sign-off apart from rules.
 
 D8, the decks' bugs reported upstream, is deferred by the user's decision below.
-What it would report is recorded in `drc/upstream_bugs.txtpb`, none sent
-upstream, for when D8 is taken up: 144 findings, 122 that the package's work
-found in the DRC decks and the manuals ([The decks' bugs](#the-decks-bugs) gives
-the reading's), and 22 that later work found in the PDKs' LVS decks, PCell
+What it would report is recorded in `third_party/drc/upstream_bugs.txtpb`, none
+sent upstream, for when D8 is taken up: 144 findings, 122 that the package's
+work found in the DRC decks and the manuals ([The decks' bugs](#the-decks-bugs)
+gives the reading's), and 22 that later work found in the PDKs' LVS decks, PCell
 generation, Magic's GDS import and extraction, the models, the manuals'
 extraction figures and the fill scripts. Of the 144, 58 are reproduced, 66
 confirmed by source, 18 interpretations and 2 of medium confidence; 24 name a
@@ -41,15 +41,15 @@ The user's completion criterion (2026-11-04) is:
 
 We read this as the condition for moving the proposal to `proposals/done/`:
 every rule left out must answer why it cannot be done or does not make sense. It
-holds. Each PDK's ledger, `drc/<pdk>/rules.txtpb`, reads every rule of the PDK's
-pinned documents, none left unread: its `sources_test` holds each published row,
-source file and normative line to an entry or to why it states no rule, its
-`not_yet_read.txtpb` lists none, and its `coverage.md` counts none. Each entry
-says how much the configured decks check of it, names each case that they don't
-check with its reason, and says why if it doesn't apply, as its `rules_test`
-holds. Ledare's index, `ledare/pdk/<pdk>_rules.txtpb`, answers each such case of
-a rule that applies to what Ledare draws, by a check of Ledare's or, with why,
-as the chip's, absent, unchecked or asking nothing of a block, and
+holds. Each PDK's ledger, `third_party/drc/<pdk>/rules.txtpb`, reads every rule
+of the PDK's pinned documents, none left unread: its `sources_test` holds each
+published row, source file and normative line to an entry or to why it states no
+rule, its `not_yet_read.txtpb` lists none, and its `coverage.md` counts none.
+Each entry says how much the configured decks check of it, names each case that
+they don't check with its reason, and says why if it doesn't apply, as its
+`rules_test` holds. Ledare's index, `ledare/pdk/<pdk>_rules.txtpb`, answers each
+such case of a rule that applies to what Ledare draws, by a check of Ledare's
+or, with why, as the chip's, absent, unchecked or asking nothing of a block, and
 `<pdk>_rules_test` fails on a case that it doesn't answer. No answer waits: no
 case is `not_yet`, and every step of `rules_steps.txtpb` is built.
 [pdk_rules.md](pdk_rules.md)'s status gives the index's answers that say why no
@@ -226,11 +226,11 @@ What it proposes:
   which licon.2c and npc.5 need anyway (0.35 and 0.46 at least); and, by
   decision 10's reading, other nets' conductors kept off a MiM's edge. Each a
   merge request of Ledare's that measures its cost first.
-- **A DRC package apart from Ledare**, at `drc/`, beside `ledare`, that depends
-  on no circuit or framework package and names no user of it, Ledare included:
-  it owns each PDK's ledger of rules, complete, every rule of every document of
-  the PDK's that states one, with how much its decks check of it and, for what
-  they don't, why, and a document of it per PDK, the rules grouped by both; runs
+- **A DRC package apart from Ledare**, at `third_party/drc/`, that depends on no
+  circuit or framework package and names no user of it, Ledare included: it owns
+  each PDK's ledger of rules, complete, every rule of every document of the
+  PDK's that states one, with how much its decks check of it and, for what they
+  don't, why, and a document of it per PDK, the rules grouped by both; runs
   every geometric deck, the PDK's and one of its own per PDK, which codes what
   the PDK's decks miss; and tests each rule that it relies on with a fixture
   that breaks it and one that meets it. Ledare's DRC calls it, and its report is
@@ -695,20 +695,20 @@ they miss, and a fixture of it shows each.
 
 ### What it is
 
-**A package at `drc/`, beside `ledare` and `blocks`, that depends on no circuit
-or framework package**: the pinned PDKs (`@sky130`, `@gf180mcu`), KLayout and
-Magic from `tools/`, and gdstk for its tests, as the user decided its place
-([Decisions](#decisions), 1). `ledare` depends on it, and it depends on none of
-`ledare`, `blocks` or `framework_tests`.
+**A package at `third_party/drc/` that depends on no circuit or framework
+package**: the pinned PDKs (`@sky130`, `@gf180mcu`), KLayout and Magic from
+`third_party/`, and gdstk for its tests. `ledare` depends on it, and it depends
+on none of `ledare`, `blocks` or `framework_tests`.
 
 **Nothing in it names Ledare**, as the user asked: its code, its BUILD files,
 its ledgers, its documents and its comments name the PDKs, the tools and kinds
 of check (LVS, a simulation), never a user of the package, so that it reads the
-same to anyone who runs it. A test of its own, `//drc:independence_test`, fails
-on any of its files that contains "ledare" in any case (the test builds the
-word, so as not to contain it). Its files reach the test through a filegroup in
-each of its BUILD files, so a BUILD file without one escapes it. Its targets are
-public, so that its BUILD files name no user.
+same to anyone who runs it. A test of its own,
+`//third_party/drc:independence_test`, fails on any of its files that contains
+"ledare" in any case (the test builds the word, so as not to contain it). Its
+files reach the test through a filegroup in each of its BUILD files, so a BUILD
+file without one escapes it. Its targets are public, so that its BUILD files
+name no user.
 
 **Visibility keeps the dependencies one way**, as the user agreed: "I think it's
 ok to restrict Ledare's visibility, it's good to enforce the dependency
@@ -716,36 +716,36 @@ directions". `ledare`'s packages, public today, take a package group,
 `//ledare:users`, as their default visibility, and its .bzl files the same list
 as their load visibility, as `blocks` does with `//blocks:users` (users.bzl):
 `ledare` itself, `blocks`, `framework_tests`, `tools/format` (which names a
-target of the pictures' formatting) and `scratch`. `drc` isn't among them, so a
-dependency of the package's on Ledare fails to build. `blocks` and
+target of the pictures' formatting) and `scratch`. `third_party/drc` isn't among
+them, so a dependency of the package's on Ledare fails to build. `blocks` and
 `framework_tests` keep it out already: the blocks' targets are visible to their
 users alone, and the framework's tests to none. Its docs and its decisions are
-its own, in `drc/README.md` and `drc/docs/`, each with its reason in its own
-terms, even where Ledare's needs prompted it, as they did the ledger's place
-outside DRC's action below: Ledare's entries may cite the package's, and the
-package's cite none of Ledare's.
+its own, in `third_party/drc/README.md` and `third_party/drc/docs/`, each with
+its reason in its own terms, even where Ledare's needs prompted it, as they did
+the ledger's place outside DRC's action below: Ledare's entries may cite the
+package's, and the package's cite none of Ledare's.
 
 What it does, for a GDS with one top cell and a PDK's name:
 
 - runs every configured geometric deck: the pinned PDK's KLayout deck and the
   package's own on sky130A, including Table Ig antennas
   ([Its decks](#its-decks));
-- writes its report, a binary proto of `drc/report.proto`: each deck that ran
-  with its switches, every rule that each checked, violated or not, and each
-  violation with its places, by the name that its deck's output gives it, the
-  PDK's rule ID in the package's own deck;
+- writes its report, a binary proto of `third_party/drc/report.proto`: each deck
+  that ran with its switches, every rule that each checked, violated or not, and
+  each violation with its places, by the name that its deck's output gives it,
+  the PDK's rule ID in the package's own deck;
 - reads the GDS and nothing else of its user's: a rule that depends on a net's
   voltage or a device's class is its user's to hold
   ([Beyond geometry](#beyond-geometry)).
 
-A program, `//drc:check`, and a library that Ledare's DRC action calls. DRC's
-runners move into it from `ledare/layout/eda.py` (`drc`, `klayout_drc`,
-`antenna`, `pdk_drc`), with their tests, and the decks' settings, now
-`Verification`'s `magic_drc`, `klayout_drc` and `magic_antenna` in Ledare's
+A program, `//third_party/drc:check`, and a library that Ledare's DRC action
+calls. DRC's runners move into it from `ledare/layout/eda.py` (`drc`,
+`klayout_drc`, `antenna`, `pdk_drc`), with their tests, and the decks' settings,
+now `Verification`'s `magic_drc`, `klayout_drc` and `magic_antenna` in Ledare's
 descriptor, move into the package's configuration of each PDK,
-`drc/<pdk>/decks.txtpb`, which names the PDK's magicrc that it runs Magic with.
-`Verification`'s `magicrc` and `netgen_setup` stay Ledare's, for extraction and
-LVS, which Magic and netgen do from the same `tools/`.
+`third_party/drc/<pdk>/decks.txtpb`, which names the PDK's magicrc that it runs
+Magic with. `Verification`'s `magicrc` and `netgen_setup` stay Ledare's, for
+extraction and LVS, which Magic and netgen do from the same `tools/`.
 
 **The ledger is no input of the package's check.** A violation is named by its
 deck's output, and a reader that wants the ledger's entry looks the name up, so
@@ -760,20 +760,21 @@ descriptor's `Verification` is DRC's today.
 ### Its ledger
 
 **Every rule that a PDK publishes, each with how much the package's decks check
-of it and, for what they don't, why**, `drc/<pdk>/rules.txtpb`, a message of
-`drc/rules.proto`, complete, as the user asked ([Decisions](#decisions), 11).
-Its sources are every document of the PDK's that states a rule, pinned as
-pdk_rules.md pins them: on SKY130, google/skywater-pdk's docs/rules/ (the
-periphery rules, errors.csv, the criteria page and its tables, device-details/,
-rcx.rst, hv.rst and antenna.rst) and docs/known_issues.rst; on GF180MCU, the
-design manual's tables and its drm\_\*.rst. A rule of a table is an entry by its
-ID; one in prose, as a device detail's range or a criterion, by its source and
-its place, as pdk_rules.md's index names them ("5.3 item 5"), with its words.
-This proposal's reading is its first content, and D2 reads the rest
-([Decisions](#decisions), 4). It says what the package checks of any GDS of the
-PDK, so it names no user of the package and no check of a user's: a user that
-holds a rule itself says so in its own files, by the rule's ID, as Ledare does
-([How Ledare uses it](#how-ledare-uses-it)). An entry gives:
+of it and, for what they don't, why**, `third_party/drc/<pdk>/rules.txtpb`, a
+message of `third_party/drc/rules.proto`, complete, as the user asked
+([Decisions](#decisions), 11). Its sources are every document of the PDK's that
+states a rule, pinned as pdk_rules.md pins them: on SKY130,
+google/skywater-pdk's docs/rules/ (the periphery rules, errors.csv, the criteria
+page and its tables, device-details/, rcx.rst, hv.rst and antenna.rst) and
+docs/known_issues.rst; on GF180MCU, the design manual's tables and its
+drm\_\*.rst. A rule of a table is an entry by its ID; one in prose, as a device
+detail's range or a criterion, by its source and its place, as pdk_rules.md's
+index names them ("5.3 item 5"), with its words. This proposal's reading is its
+first content, and D2 reads the rest ([Decisions](#decisions), 4). It says what
+the package checks of any GDS of the PDK, so it names no user of the package and
+no check of a user's: a user that holds a rule itself says so in its own files,
+by the rule's ID, as Ledare does ([How Ledare uses it](#how-ledare-uses-it)). An
+entry gives:
 
 - **its coverage**, by every deck that the package runs, together:
   - `full`: they check every case that the rule's words cover, at its figure or
@@ -815,7 +816,7 @@ holds a rule itself says so in its own files, by the rule's ID, as Ledare does
   layer brings in, and a user can tell which rules a layer or a device that it
   doesn't draw leaves out.
 
-The ledger's test, `//drc/<pdk>:rules_test`, fails:
+The ledger's test, `//third_party/drc/<pdk>:rules_test`, fails:
 
 1. on a rule that no entry answers: an ID of the manual's tables, a name of
    SkyWater's errors.csv, a line that a sweep of the sources matches
@@ -845,15 +846,16 @@ the reading's, until a fixture confirms it (step D5).
 
 ### Its coverage document
 
-**`drc/<pdk>/coverage.md`, written from the ledger by `//drc:coverage`, with a
-test that the checked-in file is what it writes**, so that the document can't
-drift from the ledger: an edit of either alone fails. It opens with the counts;
-then the rules, grouped by coverage and, within `partial` and `none`, by reason,
-each with its words, where its decks check it and what they miss, whether its
-fixtures confirm that or it is the reading's word, a rule whose cases have
-different reasons under each; and, until D2 has read every rule, those not yet
-read, by the section that holds them. It is the package's answer to "what does
-this check, and what not, and why", for anyone who runs it.
+**`third_party/drc/<pdk>/coverage.md`, written from the ledger by
+`//third_party/drc:coverage`, with a test that the checked-in file is what it
+writes**, so that the document can't drift from the ledger: an edit of either
+alone fails. It opens with the counts; then the rules, grouped by coverage and,
+within `partial` and `none`, by reason, each with its words, where its decks
+check it and what they miss, whether its fixtures confirm that or it is the
+reading's word, a rule whose cases have different reasons under each; and, until
+D2 has read every rule, those not yet read, by the section that holds them. It
+is the package's answer to "what does this check, and what not, and why", for
+anyone who runs it.
 
 What sky130A's would say of the periphery rules' 601 entries, by this reading,
 before the package's own deck codes a rule and before D2 reads the rest:
@@ -892,11 +894,12 @@ IDs and case names. Ledare's are pdk_rules.md's index and its test
 
 ### Its decks
 
-**A KLayout deck of the package's own per PDK, `drc/<pdk>/own.drc`**, in the
-language that the PDKs' KLayout decks use, for what the PDK's decks miss, and in
-time for what only Magic's DRC checks ([Decisions](#decisions), 2, 6). Each rule
-names the PDK's rule, its words and its figure beside its code, and outputs
-under the PDK's rule ID with a description that says whose code it is:
+**A KLayout deck of the package's own per PDK,
+`third_party/drc/<pdk>/own.drc`**, in the language that the PDKs' KLayout decks
+use, for what the PDK's decks miss, and in time for what only Magic's DRC checks
+([Decisions](#decisions), 2, 6). Each rule names the PDK's rule, its words and
+its figure beside its code, and outputs under the PDK's rule ID with a
+description that says whose code it is:
 
 ```
 # licon.9, "Spacing, no overlap, between poly_licon and psdm", 0.110 um
@@ -1280,10 +1283,11 @@ unchecked; D11 follows D3 and D4.
     placement reach (licon.9, licon.2c, npc.5, poly.9, capm.10, capm.6, m1.3a,
     m2.3a, m3.3c, m4.5a, n/psd.7, n/psd.8, rpm.6), each with its two fixtures;
     the other two, capm.12 and poly.X.1, waited for a figure: poly.X.1 came in
-    D3 (!359), by the pinned models' bins (drc/sky130A/sections/fet_bins.drc),
-    and capm.12 in D9 (!393), at 900 um2. With it, a bound in Ledare's capacitor
-    class on a MiM's aspect ratio, 20, which the drawing reads, so that a search
-    can't reach what the deck would fail.
+    D3 (!359), by the pinned models' bins
+    (third_party/drc/sky130A/sections/fet_bins.drc), and capm.12 in D9 (!393),
+    at 900 um2. With it, a bound in Ledare's capacitor class on a MiM's aspect
+    ratio, 20, which the drawing reads, so that a search can't reach what the
+    deck would fail.
 
 02. **D2, the ledger complete, its documents, and Ledare's coverage shown
     complete** (built: !352, !354 and !357, with the pinned sources and the
@@ -1460,8 +1464,8 @@ unchecked; D11 follows D3 and D4.
     already named.
 
     The ledger edit reruns every layout's DRC action, as it is an input of the
-    check (drc/docs/decisions.md, "The ledger classifies each reported output as
-    a rule or guideline.").
+    check (third_party/drc/docs/decisions.md, "The ledger classifies each
+    reported output as a rule or guideline.").
 
 The user, on 2026-11-03, gave D7's guideline direction:
 
@@ -1504,19 +1508,19 @@ Each keeps its proposed options and the facts that bore on it. On 2026-11-02 the
 user decided 2, 3, 5 and 6: "The recommendations for decisions 2, 3, 5, 6 look
 good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
 
-01. **A package apart from Ledare, and where.** Its place is decided: the user,
-    on 2026-11-02, "Please use drc/"; and that nothing in it names Ledare, the
-    user the same day: "I would prefer if this was done so that drc/ does not
-    name Ledare"; and that visibility enforces it: "I think it's ok to restrict
-    Ledare's visibility, it's good to enforce the dependency directions".
-    *Recommended:* `drc/`, depending on no circuit or framework package, named
-    by what it does, with its own README and docs, naming no user of it, as its
-    independence test holds; `ledare` depends on it, and its visibility keeps
-    the package from depending on it. It can become a project of its own later,
-    its boundary already drawn. *Alternatives:* a name of its own, as Ledare
-    has, if it is to be published apart (the name decides nothing else); a
-    repository of its own from the start (versions and releases to keep before
-    the package has proven itself); inside `ledare` (the boundary only by
+01. **A package apart from Ledare, and where.** Its original place was decided
+    by the user on 2026-11-02, "Please use drc/"; and that nothing in it names
+    Ledare, the user the same day: "I would prefer if this was done so that drc/
+    does not name Ledare"; and that visibility enforces it: "I think it's ok to
+    restrict Ledare's visibility, it's good to enforce the dependency
+    directions". *Recommended:* `drc/`, depending on no circuit or framework
+    package, named by what it does, with its own README and docs, naming no user
+    of it, as its independence test holds; `ledare` depends on it, and its
+    visibility keeps the package from depending on it. It can become a project
+    of its own later, its boundary already drawn. *Alternatives:* a name of its
+    own, as Ledare has, if it is to be published apart (the name decides nothing
+    else); a repository of its own from the start (versions and releases to keep
+    before the package has proven itself); inside `ledare` (the boundary only by
     convention, and the decks' code beside Ledare's checks, as this proposal's
     first draft had it).
 02. **Its own deck's language.** *Recommended:* KLayout's DRC language, which
@@ -1656,13 +1660,14 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     user of the open PDKs keeps the gaps). The user decided on 2026-11-02: "I
     think it's worth having a specific file that notes any bugs found in the
     process so that issues can be reported upstream and not be forgotten, but
-    don't patch existing decks." That file is `drc/upstream_bugs.txtpb`. Nothing
-    has been sent upstream. The user deferred D8 on 2026-11-04: "Also, let's
-    defer D8 for now." The package's decisions since allow a patch that fixes a
-    reproduced bug in an LVS deck's comparison (!433), or in a DRC deck's check
-    whose right answer the PDK's own sources establish (!454), the finding
-    recording it as its workaround (drc/docs/decisions.md, "The package adds no
-    patch and runs decks and tools as pinned, but for a patch ...").
+    don't patch existing decks." That file is
+    `third_party/drc/upstream_bugs.txtpb`. Nothing has been sent upstream. The
+    user deferred D8 on 2026-11-04: "Also, let's defer D8 for now." The
+    package's decisions since allow a patch that fixes a reproduced bug in an
+    LVS deck's comparison (!433), or in a DRC deck's check whose right answer
+    the PDK's own sources establish (!454), the finding recording it as its
+    workaround (third_party/drc/docs/decisions.md, "The package adds no patch
+    and runs decks and tools as pinned, but for a patch ...").
 10. **sky130A's MiM rules, which SkyWater publishes as N/A.** The periphery
     rules' capm section is written for capm on met2, every figure N/A, and
     errors.csv has no capm.\* check; the decks hold sky130A's MiM on met3 at

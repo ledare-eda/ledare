@@ -148,13 +148,13 @@ class MarkdownFormatTest(unittest.TestCase):
             "generated.md linguist-generated=true\n"
             "gitlab.md gitlab-generated\n"
             "included.md -rules-lint-ignored\n"
-            "drc/*/coverage.md rules-lint-ignored\n"
+            "third_party/drc/*/coverage.md rules-lint-ignored\n"
             "docs/proposals/done/pdk_rules.md rules-lint-ignored\n"
         )
         names = ["ignored.md", "generated.md", "gitlab.md", "included.md"]
         for name in names:
             (self.root / name).write_text(source)
-        coverage = self.root / "drc/example/coverage.md"
+        coverage = self.root / "third_party/drc/example/coverage.md"
         coverage.parent.mkdir(parents=True)
         coverage.write_text(source)
         inventory = self.root / "docs/proposals/done/pdk_rules.md"

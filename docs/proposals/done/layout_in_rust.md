@@ -1672,22 +1672,23 @@ Each MR's hand-in bar, for its review's findings:
     - **15i. The DRC report's adapter,** drc_check.py's reading of the DRC
       package's structured report (its `Report`) with the cells, a program of an
       action of its own, split from the run of the package's decks, which stays
-      the package's ([drc/README.md](../../../drc/README.md)). The run's native
-      KLayout database, which the package names `klayout_drc.lyrdb` and Ledare
-      publishes as `drc.lyrdb` for the test and the table, stays its output.
-      Gate: every block's adapted report the same bytes; each database checked
-      at its own interface, Ledare's `drc.lyrdb` (drc_check.py's) and the
-      package's `klayout_drc.lyrdb` (its runner's test), and their findings
+      the package's
+      ([third_party/drc/README.md](../../../third_party/drc/README.md)). The
+      run's native KLayout database, which the package names `klayout_drc.lyrdb`
+      and Ledare publishes as `drc.lyrdb` for the test and the table, stays its
+      output. Gate: every block's adapted report the same bytes; each database
+      checked at its own interface, Ledare's `drc.lyrdb` (drc_check.py's) and
+      the package's `klayout_drc.lyrdb` (its runner's test), and their findings
       compared on a fixture with violations; and every DRC test's verdict the
       same. The split reruns every block's DRC once, after which an edit of the
       adapter reruns the adapter alone; in a train that reruns DRC anyway.
-      15i-0, the package's part, done: `//drc:check`'s `--top` and its rule's
-      `top` optional, the GDS's one top cell checked where none is named. 15i,
-      the adapter, done: DRC of a layout is two actions, `//drc:check` with no
-      top and `drc_adapt`, a Rust program (signoff/drc/adapter.rs), which writes
-      the DrcReport as `adapt` did and publishes the run's databases in Ledare's
-      names; drc_check.py's `adapt` runs it as a process for a sweep and the
-      tests, its Python deleted.
+      15i-0, the package's part, done: `//third_party/drc:check`'s `--top` and
+      its rule's `top` optional, the GDS's one top cell checked where none is
+      named. 15i, the adapter, done: DRC of a layout is two actions,
+      `//third_party/drc:check` with no top and `drc_adapt`, a Rust program
+      (signoff/drc/adapter.rs), which writes the DrcReport as `adapt` did and
+      publishes the run's databases in Ledare's names; drc_check.py's `adapt`
+      runs it as a process for a sweep and the tests, its Python deleted.
     - **15j. The tests move:** each check's tests of plain data become Rust
       tests in its crate; those that draw, the conformance suite among them,
       fixtures of data, the cells' messages that the tests' Python writes and
@@ -2375,14 +2376,15 @@ Each MR's hand-in bar, for its review's findings:
     plate_reach_check_test.py, 17j's case laid and requested again and applied
     to a layout of no rows of the drawing's (`bare`), its units' cell placed as
     a child's and the cell finished by `checked`, each cell written as a GDS by
-    the layout's writer or the drawing's and checked by `//drc:check`
-    (draw/lowering_cases/plate_reach_check.rs and drc_cases.rs), its requests
-    recorded by a recorder of their own (`plate_reach_check_requests_record`);
-    plate_reach_case.py is deleted. 17j4, done: notch_check_test.py, 17j2's
-    specimen finished by the drawing's finish, whose GDS and circuit as drawn
-    are the files that it writes (`Placed::checked`), checked by `//drc:check`,
-    by the reference netlist's program, `//ledare/sim:reference_netlist`, which
-    the test depends on and runs with the flags and descriptor of the layouts'
+    the layout's writer or the drawing's and checked by
+    `//third_party/drc:check` (draw/lowering_cases/plate_reach_check.rs and
+    drc_cases.rs), its requests recorded by a recorder of their own
+    (`plate_reach_check_requests_record`); plate_reach_case.py is deleted. 17j4,
+    done: notch_check_test.py, 17j2's specimen finished by the drawing's finish,
+    whose GDS and circuit as drawn are the files that it writes
+    (`Placed::checked`), checked by `//third_party/drc:check`, by the reference
+    netlist's program, `//ledare/sim:reference_netlist`, which the test depends
+    on and runs with the flags and descriptor of the layouts'
     `_reference_netlist` action, so that one writer writes every SPICE netlist,
     and by LVS's `lvs_program report` with the flags of the layouts'
     `layout_lvs` action (draw/lowering_cases/notch_check_tests.rs), its requests
@@ -4162,8 +4164,9 @@ Of sign-off's code, what reads the pool stays with ledare/spec and ledare/sim
 until their proposal (Decided 16): the benches of the electromigration check,
 the hot carriers' channels and the symmetry calibration, their planners (step
 16b) and the readings' action (step 16c). So do the answers filled with
-estimates, ledare/pdk's (Decided 17), and the DRC package, `drc/`, which runs
-the decks through KLayout's Python module and is a package of its own.
+estimates, ledare/pdk's (Decided 17), and the DRC package, `third_party/drc/`,
+which runs the decks through KLayout's Python module and is a package of its
+own.
 
 The Rust drawing reads from those packages only data: the circuit's package, the
 PDK's descriptor and the parameters, as files. It needs in Rust what the Python

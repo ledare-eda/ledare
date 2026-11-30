@@ -412,9 +412,9 @@ estimates {
     contact_coverage {
       source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
       guideline: true
-      # The ledger's attributions of DMF.4 and DFM.10 (drc/gf180mcuD/
-      # rules.txtpb): both the package's reading of manufacturing yield, and
-      # DFM.10's own "matching".
+      # The ledger's attributions of DMF.4 and DFM.10
+      # (third_party/drc/gf180mcuD/rules.txtpb): both the package's reading of
+      # manufacturing yield, and DFM.10's own "matching".
       purposes {
         purpose: manufacturing_yield
         source: package_reading

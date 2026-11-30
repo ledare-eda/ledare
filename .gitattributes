@@ -7,7 +7,7 @@
 ledare/layout/extraction/testdata/python_cases.txtpb rules-lint-ignored
 
 # DRC coverage documents are generated and checked against their generator.
-drc/*/coverage.md rules-lint-ignored
+third_party/drc/*/coverage.md rules-lint-ignored
 
 # The PDK rule indices cite this completed inventory by exact source line.
 docs/proposals/done/pdk_rules.md rules-lint-ignored

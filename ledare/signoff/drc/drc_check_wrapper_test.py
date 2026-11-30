@@ -17,10 +17,10 @@ import sys
 import unittest
 from unittest import mock
 
-from drc import report_pb2, rules_pb2
 from ledare.layout import cell_pb2
 from ledare.signoff import programs
 from ledare.signoff.drc import drc_check
+from third_party.drc import report_pb2, rules_pb2
 
 
 def _varint(value: int) -> bytes:

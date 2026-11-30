@@ -258,11 +258,11 @@ pin to select a primitive revision (also moves open_pdks and other upstream
 inputs).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
-on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads drc's
-deck configuration and, of the PDK's files, KLayout's decks and Magic's setup,
-which the DRC package names (`//drc:resources`), while extraction and LVS read
-Ledare's descriptor and Magic's and netgen's setup, which
-`//ledare/pdk:<pdk>_verification` holds (`<variant>_magic` and
+on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
+package's deck configuration and, of the PDK's files, KLayout's decks and
+Magic's setup, which the DRC package names (`//third_party/drc:resources`),
+while extraction and LVS read Ledare's descriptor and Magic's and netgen's
+setup, which `//ledare/pdk:<pdk>_verification` holds (`<variant>_magic` and
 `<variant>_netgen` in third_party/pdk/ciel.bzl), with the parasitic extraction's
 patched copy of the tech file (`<variant>_magic_extraction`; verification.md,
 "The parasitic extraction reads a copy of a PDK's Magic tech file, ..."); none
@@ -305,23 +305,24 @@ they misread what the PDK publishes, each patch a finding with a test that fails
 without it, until upstream takes it.** A block's own fill runs the PDK's
 generator, and its marks must keep a stock fill off the block, and leave LVS and
 extraction as they were. Each patch in third_party/pdk that serves it is a
-finding of drc/upstream_bugs.txtpb, status `not_reported` until reported, with
-the patch as its `workaround` and a test of the patched file that fails on the
-pinned one; it is minimal, applies after the patches before it, and goes when
-upstream fixes the file. So GF180MCU's `fill_all.rb` takes its thread count as a
-number and leaves no unplaced fill cell as a top cell, `fill_metal.rb` keeps its
-fill out of `Metal1_BLK` to `Metal5_BLK`, and `fill_comp.rb` and `fill_poly2.rb`
-out of `COMP_BLK` and `Poly2_BLK`; GF180MCU's Magic reads `Metal*_BLK` onto its
-fill-block plane, and SkyWater's reads its waffle drops so, rather than as
-obstructions that overwrote the devices, contacts and vias under them or moved
-the extracted capacitances. Where a file is the DRC package's too, its recorded
-hash is of the patched file (drc/docs/decisions.md). *Rejected:* a wrapper of
-Ledare's around each script (it would fix Ledare's runs alone, and an
-integrator's stock fill would still fill over a block); running the PDK's own
-driver (SkyWater's `generate_fill.py` fails on a path with a dot, needs its file
-named after the top cell, and clips its tiles at the cell's size rather than its
-coordinates; Ledare runs the style itself); stripping the marks before every
-tool of Ledare's (an integrator's stock LVS of a delivered block fails).
+finding of third_party/drc/upstream_bugs.txtpb, status `not_reported` until
+reported, with the patch as its `workaround` and a test of the patched file that
+fails on the pinned one; it is minimal, applies after the patches before it, and
+goes when upstream fixes the file. So GF180MCU's `fill_all.rb` takes its thread
+count as a number and leaves no unplaced fill cell as a top cell,
+`fill_metal.rb` keeps its fill out of `Metal1_BLK` to `Metal5_BLK`, and
+`fill_comp.rb` and `fill_poly2.rb` out of `COMP_BLK` and `Poly2_BLK`; GF180MCU's
+Magic reads `Metal*_BLK` onto its fill-block plane, and SkyWater's reads its
+waffle drops so, rather than as obstructions that overwrote the devices,
+contacts and vias under them or moved the extracted capacitances. Where a file
+is the DRC package's too, its recorded hash is of the patched file
+(third_party/drc/docs/decisions.md). *Rejected:* a wrapper of Ledare's around
+each script (it would fix Ledare's runs alone, and an integrator's stock fill
+would still fill over a block); running the PDK's own driver (SkyWater's
+`generate_fill.py` fails on a path with a dot, needs its file named after the
+top cell, and clips its tiles at the cell's size rather than its coordinates;
+Ledare runs the style itself); stripping the marks before every tool of Ledare's
+(an integrator's stock LVS of a delivered block fails).
 
 **A PDK's descriptor and sign-off file are compiled to binary protos, which
 programs load, so that an edit that changes no answer, as a comment's, reruns

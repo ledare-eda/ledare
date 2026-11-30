@@ -13,7 +13,7 @@ package ledare;
 
 import "ledare/layout/cell.proto";
 import "ledare/pdk/pdk.proto";
-import "drc/report.proto";
+import "third_party/drc/report.proto";
 
 message DrcReport {
   // The layout's top cell, which is named after the block's schematic module.

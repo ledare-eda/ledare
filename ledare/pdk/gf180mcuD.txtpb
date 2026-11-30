@@ -919,7 +919,7 @@ layout {
   }
   # The top metal: MT.1, MT.2a, MT.2b, MT.4. MT.2b holds a wide plate's
   # merged metal wide whole, a short stub of it too, as the DRC package's
-  # own deck codes it (drc/gf180mcuD/sections/metal.drc:8 to 17), where
+  # own deck does (third_party/drc/gf180mcuD/sections/metal.drc:8 to 17), where
   # M1.2b to M4.2b space the opened wide region alone (the PDK's
   # rule_decks/metal.rb:60).
   layers {
@@ -1229,7 +1229,7 @@ layout {
   # (51_Dummy_COMP_136.csv, records 22 and 26). The DRC deck checks within
   # DCF.1a's 20 um, the smallest gap where the generator adds fill, with
   # gaps of DCF.2a's 3 um, the space between the fill's squares
-  # (drc/gf180mcuD/sections/dummy_rows.drc).
+  # (third_party/drc/gf180mcuD/sections/dummy_rows.drc).
   intervening_rows {
     markers { layer: "res_mk" rule: "DCF.8b" }
     markers { layer: "ndmy" rule: "DCF.11b" }

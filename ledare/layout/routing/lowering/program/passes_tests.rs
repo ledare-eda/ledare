@@ -11594,7 +11594,7 @@ mod cell_spaces {
         // from q right to r, which ends 0.4 um past the plate; a cell's
         // narrow m3, of another net, 1 um long, beyond the stub's end, held
         // by its row's bound at m3's drawn space from narrow metal, 0.3 um,
-        // as drc/sky130A/fixtures.py's `huge` draws the case. m3.3c holds a
+        // as third_party/drc/sky130A/fixtures.py's `huge` draws the case. m3.3c holds a
         // stub's metal within 0.4 um of HugeM to 0.4 um from other metal
         // (`Layer.wide_stubs: HALO`), which no order keeps, as the stub's
         // footprint is one rectangle that the halo cuts: the proof measures

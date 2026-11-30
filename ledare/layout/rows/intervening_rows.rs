@@ -11,7 +11,7 @@
 //! `finish` runs the check.
 //!
 //! `unprotected` holds a finished cell to the rule as the DRC package's own
-//! deck reads it (drc/gf180mcuD/sections/dummy_rows.drc), flat, whoever drew
+//! deck reads it (third_party/drc/gf180mcuD/sections/dummy_rows.drc), flat, whoever drew
 //! the marker, the channel or the row, so that `Layout.finish` refuses what
 //! the deck would find, naming the tap row that answers it, before the DRC
 //! test does:

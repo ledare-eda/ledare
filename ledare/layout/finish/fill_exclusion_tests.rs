@@ -552,7 +552,7 @@ const WHY: &str = r#"exclude_fill("C1", why='its parasitics would change')"#;
 
 #[test]
 fn a_notch_within_one_piece_under_the_space_is_found_and_at_it_isnt() {
-    // The deck fixture's U (drc/gf180mcuD/deck_fixtures.py, "notch"): three
+    // The deck fixture's U (third_party/drc/gf180mcuD/deck_fixtures.py, "notch"): three
     // rectangles merged into one, its mouth 19.995 um, under DE.4's 20, which
     // the deck refuses; at 20 um, none.
     let um = 1000;

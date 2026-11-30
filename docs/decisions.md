@@ -27,9 +27,9 @@ and "Recording decisions" there what goes where.
 **Ledare's reusable framework logic and tools live in `ledare`; `blocks`
 contains example block implementations and their project configuration.** The
 library must work with blocks in other projects. The DRC package lives in
-`drc/`, beside Ledare, and depends on no circuit or framework package, nor names
-any of its users, Ledare included. Ledare's visibility is its users' package
-group, which enforces that direction. [Details](decisions/blocks.md#all-blocks).
+`third_party/drc/` and depends on no circuit or framework package, nor names any
+of its users, Ledare included. Ledare's visibility is its users' package group,
+which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
 **Python for block code, but a schematic or a layout in code is a Starlark
 script, and a drawn schematic, a bench and a spec are data.** Measurement types

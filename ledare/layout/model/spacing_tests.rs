@@ -409,7 +409,7 @@ fn a_stub_of_huge_metal_keeps_the_wide_space_within_its_halo() {
     // sky130A's m3, m3.3c: a stub of HugeM, at least 3 um wide both ways,
     // within 0.4 um of it keeps 0.4 um from other metal (`wide_stubs:
     // HALO`), as the DRC package's own deck holds it and its fixture draws
-    // it (drc/sky130A/fixtures.py's `huge`, own_test.py's `huge_cases`): a
+    // it (third_party/drc/sky130A/fixtures.py's `huge`, own_test.py's `huge_cases`): a
     // 4 um plate, a 1 um wide stub reaching 0.4 um past it, and an island
     // across a gap from the stub's end.
     let tech = sky130(|_| {});
@@ -548,7 +548,7 @@ fn a_stubs_edges_are_held_within_the_halo_not_a_face_where_it_ends() {
 fn other_metal_is_measured_outside_the_pdks_halo_as_the_deck_does() {
     // sky130A's deck measures a stub's held edges from other metal's edges
     // outside the PDK's own halo, its strict opening's grown by 0.4 um
-    // (drc/sky130A/sections/huge_metal.drc:23 to 27), which the wide
+    // (third_party/drc/sky130A/sections/huge_metal.drc:23 to 27), which the wide
     // region's own rule spaces: a 4 um m3 plate ending at (0, 0), drawn as
     // two 2 x 4 um halves, a stub from (0, -0.5) to (0.45, 0), and an island
     // from (0.095, 0.39) to (0.395, 1.39), whose bottom edge is within the

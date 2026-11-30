@@ -479,18 +479,18 @@ row of dummy COMP (or substrate tie) between" RES_MK or NDMY "and the transistor
 channel active if" the marker is larger than 80 um both ways; the package reads
 it within DCF.1a's 20 um, where the foundry's fill would draw no row, and lets
 the row's pieces stand DCF.2a's 3 um apart
-(drc/gf180mcuD/sections/dummy_rows.drc). The descriptor gives the markers, their
-rules and the figures (`LayoutRules.intervening_rows`; sky130A, whose rules ask
-for no such row, none), and the crate `intervening_rows`' `unprotected` reads
-them from the finished cell, flat, as the deck does: whoever drew the marker (a
-capacitor's bottom plate, a stated fill-excluded area, a resistor's body, a
-child), the channel (a row's, a dummy's, whose channel the deck reads as any
-other's) or the tie (a tap row, a resistor row's tap, a butted tap, and a guard
-ring of substrate taps, G6's `ring`, whose tap between them is one). A tie
-inside the marker isn't between them, so a stated area's tap rows must stand
-outside it. The reading is the deck's where a simpler one differs: shapes merged
-as KLayout merges them, those that touch at a corner alone joined, which
-Ledare's connectivity doesn't join; a channel selected by the deck's
+(third_party/drc/gf180mcuD/sections/dummy_rows.drc). The descriptor gives the
+markers, their rules and the figures (`LayoutRules.intervening_rows`; sky130A,
+whose rules ask for no such row, none), and the crate `intervening_rows`'
+`unprotected` reads them from the finished cell, flat, as the deck does: whoever
+drew the marker (a capacitor's bottom plate, a stated fill-excluded area, a
+resistor's body, a child), the channel (a row's, a dummy's, whose channel the
+deck reads as any other's) or the tie (a tap row, a resistor row's tap, a butted
+tap, and a guard ring of substrate taps, G6's `ring`, whose tap between them is
+one). A tie inside the marker isn't between them, so a stated area's tap rows
+must stand outside it. The reading is the deck's where a simpler one differs:
+shapes merged as KLayout merges them, those that touch at a corner alone joined,
+which Ledare's connectivity doesn't join; a channel selected by the deck's
 `separation`, parallel edges facing each other, by their Euclidean distance, so
 that a diffusion wholly inside the marker, as a child's under a stated exclusion
 over it, needs none; and the corridor's corners sorted as `RBA::Box` sorts them,

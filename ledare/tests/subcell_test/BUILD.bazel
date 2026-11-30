@@ -530,12 +530,12 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
     ],
     deps = [
-        "//drc:report_py_pb2",
-        "//drc:rules_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_check",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:rules_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

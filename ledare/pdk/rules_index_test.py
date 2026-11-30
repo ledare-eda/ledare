@@ -14,9 +14,9 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from drc import rules_pb2 as drc
 from ledare.pdk import pdk_pb2, rules_index
 from ledare.pdk import rules_pb2 as ledare
+from third_party.drc import rules_pb2 as drc
 
 
 def _runfile(name: str) -> Path:

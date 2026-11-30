@@ -12,7 +12,7 @@ and an open source toolchain.
 | `docs/` | Ledare's guides, decisions and proposals; start with [concepts.md](docs/concepts.md) |
 | `ledare/` | The Ledare library |
 | `blocks/` | Circuit blocks |
-| `drc/` | Independent geometric DRC runner, decks and rule ledgers |
+| `third_party/drc/` | Independent geometric DRC runner, decks and rule ledgers |
 | `framework_tests/` | Tests of Ledare on real blocks and through its public API |
 | `third_party/ngspice/` | ngspice, built from source |
 | `third_party/magic/`, `tools/tcl/` | Magic, and the Tcl it runs in, built from source |

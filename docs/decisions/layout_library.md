@@ -1424,22 +1424,22 @@ but the wide region's own: on sky130A's m1 to m4 those within the space of the
 wide region, its halo, as the deck clips the attached features' edges (m1.3a,
 m2.3a, m3.3c, m4.5a, "features attached to or extending from huge_metN for a
 distance of up to" 0.28 or 0.4 um, the DRC package's
-drc/sky130A/sections/huge_metal.drc, the halo grown square, as the deck sizes an
-orthogonal core), so that a stub's tip past the halo keeps the layer's space
-alone, measured from other metal's edges outside the PDK's own halo, its strict
-opening's, as the deck measures them (huge_metal.drc:23 to 27: metal exactly
-3.000 um wide, which the strict opening drops, has none); on gf180mcuD's
-MetalTop all of them (MT.2b, as the package's own deck codes it,
-drc/gf180mcuD/sections/metal.drc). spacing_tests.rs holds the cases to what DRC
-found of each: a plate drawn whole, in two and in five pieces, a stub's tip past
-the halo, a side held within it, and an island at the halo's corner, clean with
-its bottom edge inside the PDK's halo and found 10 nm past it.
-`spacing::wide_pieces` is the reading that the lowering's proof shares: what the
-routing's lowering draws keeps it on gf180mcuD's m5 and refuses it on sky130A
-(routing.md, "An order keeps a shape's wide-metal space ..."), so the check
-names a stub that other metal makes, of a cell or of direct drawing. The wide
-metal's space otherwise, of a wide shape itself and where the decks space the
-opened wide region alone (gf180mcuD's M1.2b to M4.2b, where a stub keeps the
+third_party/drc/sky130A/sections/huge_metal.drc, the halo grown square, as the
+deck sizes an orthogonal core), so that a stub's tip past the halo keeps the
+layer's space alone, measured from other metal's edges outside the PDK's own
+halo, its strict opening's, as the deck measures them (huge_metal.drc:23 to 27:
+metal exactly 3.000 um wide, which the strict opening drops, has none); on
+gf180mcuD's MetalTop all of them (MT.2b, as the package's own deck codes it,
+third_party/drc/gf180mcuD/sections/metal.drc). spacing_tests.rs holds the cases
+to what DRC found of each: a plate drawn whole, in two and in five pieces, a
+stub's tip past the halo, a side held within it, and an island at the halo's
+corner, clean with its bottom edge inside the PDK's halo and found 10 nm past
+it. `spacing::wide_pieces` is the reading that the lowering's proof shares: what
+the routing's lowering draws keeps it on gf180mcuD's m5 and refuses it on
+sky130A (routing.md, "An order keeps a shape's wide-metal space ..."), so the
+check names a stub that other metal makes, of a cell or of direct drawing. The
+wide metal's space otherwise, of a wide shape itself and where the decks space
+the opened wide region alone (gf180mcuD's M1.2b to M4.2b, where a stub keeps the
 layer's space), stays DRC's. *Rejected:* only LVS; KLayout's LayoutToNetlist (it
 reports clusters of shapes rather than which nets meet, and needs a KLayout
 layout); a well keeping a net that its drawing gave it where no tap ties it (the

@@ -26,9 +26,6 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from drc import check as drc_program
-from drc import report_pb2, rules_pb2
-from drc.resources import configuration
 from ledare import block_spec, exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
@@ -89,6 +86,9 @@ from ledare.spec.spec import Spec
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain import chain
 from ledare.tests.chain_fixture.stage import stage as chain_stage
+from third_party.drc import check as drc_program
+from third_party.drc import report_pb2, rules_pb2
+from third_party.drc.resources import configuration
 
 PDK = ""
 MAGIC = ""
@@ -591,7 +591,7 @@ class CheckTest(unittest.TestCase):
 
     def _drc_run(self, gds: Path, name: str) -> tuple[int, Path, Path]:
         """The package's run of its decks on `gds`, as DRC's build action
-        runs it (`//drc:check`): its status, its report and its native
+        runs it (`//third_party/drc:check`): its status, its report and its native
         databases."""
         run = self.directory / f"{name}_run.binpb"
         run_files = self.directory / f"{name}_run_files"

@@ -895,13 +895,13 @@ rust_library(
     srcs = ["drc_cases.rs"],
     crate_root = "drc_cases.rs",
     deps = [
-        "//drc:report_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/drc:adapter_rust",
         "//ledare/signoff/drc:drc_report_rust_proto",
+        "//third_party/drc:report_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
@@ -955,9 +955,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "capacitor_units_tests.rs",
-    data = _DATA + _PROGRAM_DATA + ["//drc:check"],
+    data = _DATA + _PROGRAM_DATA + ["//third_party/drc:check"],
     env = _ENV | _PROGRAM_ENV | {
-        "DRC_CHECK": "$(rlocationpath //drc:check)",
+        "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
     },
     deps = [
         ":capacitor_units_cases",
@@ -1008,9 +1008,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "plate_reach_check_tests.rs",
-    data = _DATA + _PROGRAM_DATA + ["//drc:check"],
+    data = _DATA + _PROGRAM_DATA + ["//third_party/drc:check"],
     env = _ENV | _PROGRAM_ENV | {
-        "DRC_CHECK": "$(rlocationpath //drc:check)",
+        "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
     },
     deps = [
         ":drc_cases",
@@ -1038,14 +1038,14 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "notch_check_tests.rs",
     data = _DATA + _PROGRAM_DATA + [
-        "//drc:check",
         "//ledare/signoff/lvs:lvs_program",
         "//ledare/sim:reference_netlist",
+        "//third_party/drc:check",
         "//third_party/magic",
         "//tools/netgen",
     ],
     env = _ENV | _PROGRAM_ENV | {
-        "DRC_CHECK": "$(rlocationpath //drc:check)",
+        "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
         "LVS_PROGRAM": "$(rlocationpath //ledare/signoff/lvs:lvs_program)",
         "MAGIC": "$(rlocationpath //third_party/magic)",
         "NETGEN": "$(rlocationpath //tools/netgen)",

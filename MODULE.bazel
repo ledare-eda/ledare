@@ -880,7 +880,7 @@ http_archive(
 # PDKs, from ciel releases; see //third_party/pdk
 # ---------------------------------------------------------------------------
 
-source_archive = use_repo_rule("//drc:sources.bzl", "source_archive")
+source_archive = use_repo_rule("//third_party/drc:sources.bzl", "source_archive")
 
 source_archive(
     name = "skywater_rules",

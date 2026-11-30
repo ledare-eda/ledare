@@ -14,9 +14,9 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from drc import rules_pb2 as drc
 from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.quantity import quantity
+from third_party.drc import rules_pb2 as drc
 
 
 def _read(name: str) -> str:
@@ -153,7 +153,7 @@ class GuidelineBasisTest(unittest.TestCase):
         for pdk, references in citations.items():
             answers, descriptor = _answers(pdk)
             ledger = text_format.Parse(
-                _read(f"drc/{pdk}/rules.txtpb"), drc.RuleLedger()
+                _read(f"third_party/drc/{pdk}/rules.txtpb"), drc.RuleLedger()
             )
             for check, ids in references.items():
                 flagged = (
@@ -187,7 +187,7 @@ class GuidelineBasisTest(unittest.TestCase):
         for pdk in ("gf180mcuD", "sky130A"):
             answers, _ = _answers(pdk)
             ledger = text_format.Parse(
-                _read(f"drc/{pdk}/rules.txtpb"), drc.RuleLedger()
+                _read(f"third_party/drc/{pdk}/rules.txtpb"), drc.RuleLedger()
             )
             entries = {rule.key: rule for rule in ledger.rules}
             for guideline in answers.spec_held_guidelines:
@@ -219,7 +219,7 @@ class GuidelineBasisTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 answers, descriptor = _answers(pdk)
                 ledger = text_format.Parse(
-                    _read(f"drc/{pdk}/rules.txtpb"), drc.RuleLedger()
+                    _read(f"third_party/drc/{pdk}/rules.txtpb"), drc.RuleLedger()
                 )
                 reported = {
                     output.guideline
