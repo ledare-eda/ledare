@@ -5759,6 +5759,38 @@ _symmetry_parity_inputs = rule(
     },
 )
 
+def _pool_files(info, layout, pdk, path, spec_file = None):
+    """The block's files that every planner and reader of its pools takes.
+
+    The layout's circuit, its parameters and, of a block with a spec, its
+    spec of data's hooks and its use's requirements.
+
+    Args:
+      info: The block's LedareBlockInfo.
+      layout: The layout's LedareLayoutInfo.
+      pdk: The process.
+      path: The function that gives a File's path as the program finds it.
+      spec_file: The File of the block's spec that the programs take, its
+        spec of data's hooks (`info.spec_file`) where None, as its actions
+        take them.
+
+    Returns:
+      A struct of `args`, the arguments, and `files`, their Files.
+    """
+    files = [layout.circuit, info.parameters_files[pdk]]
+    args = [
+        "--circuit=" + path(layout.circuit),
+        "--parameters-file=" + path(info.parameters_files[pdk]),
+    ]
+    if info.spec:
+        spec = spec_file or info.spec_file
+        files += [spec, info.requirements_files[pdk]]
+        args += [
+            "--spec-file=" + path(spec),
+            "--requirements-file=" + path(info.requirements_files[pdk]),
+        ]
+    return struct(args = args, files = files)
+
 def _symmetry_comparison_inputs_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
@@ -5766,22 +5798,15 @@ def _symmetry_comparison_inputs_impl(ctx):
     pool = ctx.attr.simulations
     found = pool[SimulationsInfo]
     extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
-    files = [ctx.file.descriptor, extracted, layout.circuit, info.parameters_files[pdk]]
+    block_files = _pool_files(info, layout, pdk, _path)
+    files = [ctx.file.descriptor, extracted] + block_files.files
     files += ctx.files.estimates + ctx.files.stress
     lines = [
         "--block=" + str(ctx.attr.block.label),
         "--pdk=" + pdk,
         "--descriptor=" + ctx.file.descriptor.path,
         "--extracted=" + extracted.path,
-        "--circuit=" + layout.circuit.path,
-        "--parameters-file=" + info.parameters_files[pdk].path,
-    ]
-    if info.spec:
-        files += [info.spec_file, info.requirements_files[pdk]]
-        lines += [
-            "--spec-file=" + info.spec_file.path,
-            "--requirements-file=" + info.requirements_files[pdk].path,
-        ]
+    ] + block_files.args
     lines += ["--estimate=" + file.path for file in ctx.files.estimates]
     lines += estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch")
     lines += ["--stress-coefficients=" + file.path for file in ctx.files.stress]
@@ -5823,6 +5848,64 @@ _symmetry_comparison_inputs = rule(
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
         # The coefficients of the PDK's estimates of each finger's stress.
         "stress": attr.label_list(allow_files = [".binpb"]),
+    },
+)
+
+def _pool_inputs_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
+
+    def path(file):
+        return _rlocationpath(ctx, file)
+
+    # The whole spec of data, as a sweep gives it to the programs, where
+    # the pool's actions take its hooks' bundle.
+    whole = info.spec_data.file if info.spec_data else None
+    block_files = _pool_files(info, layout, pdk, path, whole)
+    files = block_files.files + [ctx.file.pool_answers, extracted]
+    listed = _arguments_file(
+        ctx,
+        ["--block=" + info.block, "--pdk=" + pdk] + block_files.args + [
+            "--pool-answers=" + path(ctx.file.pool_answers),
+            "--extracted=" + path(extracted),
+        ] + estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch"),
+    )
+    return [DefaultInfo(
+        files = depset([listed]),
+        runfiles = ctx.runfiles(files = [listed] + files),
+    )]
+
+# What a block's sign-off pools are given that a program which runs them in
+# process (ledare/signoff/local_pool.py) doesn't find itself, for
+# //framework_tests/private's tests that pin those programs to what the
+# blocks' pools read (proposals/measurement_api.md, step 7e): an arguments
+# file, `<name>.args`, one a line, each a file by its path in the runfiles,
+# of the block's target and its process, the layout's circuit, its
+# parameters, of a block with a spec its whole spec of data (`DataSpec`), as
+# a sweep gives it to the programs, where the pool's actions take its hooks'
+# bundle, and its use's requirements, the pool's answers of the PDK's
+# limits as the block takes them, the extracted netlist, and what the block
+# takes of the PDK's estimates of a mismatch, which its calibration's units
+# deal; and, in its runfiles, those files. The PDK's descriptor, its
+# estimates of a mismatch and the coefficients of its stress are the PDK's,
+# which the program loads by its name; a parent's children, which its
+# electromigration check's readings name, it doesn't give. Its one action
+# writes the arguments file; it runs no program and no pool: what the pools
+# simulated, which the tests hold their own to, they record apart, and
+# their readings' actions' files are the tests' through
+# `name_<pdk>_electromigration_readings_baseline` and
+# `name_<pdk>_symmetry_readings_baseline`.
+_pool_inputs = rule(
+    implementation = _pool_inputs_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's answers file of the pool's programs,
+        # `name_<pdk>_pool_answers`.
+        "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
 )
 
@@ -7062,6 +7145,17 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         tags = ["manual"],
         visibility = private,
     )
+
+    # The readings as their action writes them, for the framework's tests
+    # that hold them to the recorded bytes of the Python's
+    # (framework_tests/private/python_baselines.py).
+    native.alias(
+        name = symmetry + "_readings_baseline",
+        testonly = True,
+        actual = ":" + symmetry + "_readings",
+        tags = ["manual"],
+        visibility = ["//framework_tests/private:__pkg__"],
+    )
     _symmetry_parity_inputs(
         name = symmetry + "_step7a_parity_inputs",
         testonly = True,
@@ -7235,6 +7329,31 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 simulations = ":" + pool,
                 tags = ["manual"],
                 visibility = private,
+            )
+
+            # The pool's readings as its actions write them, for the
+            # framework's tests that hold them to the recorded bytes of the
+            # Python's (framework_tests/private/python_baselines.py), apart
+            # from `_pool_inputs`, which builds none of them.
+            native.alias(
+                name = readings + "_baseline",
+                testonly = True,
+                actual = ":" + readings,
+                tags = ["manual"],
+                visibility = ["//framework_tests/private:__pkg__"],
+            )
+
+            # What the pools are given, for the framework's tests that pin
+            # the programs that run them in process (`_pool_inputs`).
+            _pool_inputs(
+                name = name + "_pool_inputs",
+                testonly = True,
+                block = block,
+                extraction = extraction,
+                layout = layout,
+                pool_answers = ":%s_pool_answers" % name,
+                tags = ["manual"],
+                visibility = ["//framework_tests/private:__pkg__"],
             )
             _electromigration_parity_inputs(
                 name = name + "_electromigration_step7b_parity_inputs",

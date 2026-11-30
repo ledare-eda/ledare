@@ -689,7 +689,7 @@ class Pool:
         except Exception:
             self.failure = traceback.format_exc()
             raise
-        self.found = made.files
+        self.found = made.files()
         self.channels_failure = made.channels_failure
 
     def read(self, check: str) -> Readings:

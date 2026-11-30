@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -8,6 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests")
+load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
@@ -4158,5 +4161,159 @@ py_test(
     srcs = ["signoff_em_gate_test.py"],
     deps = [":signoff_em_gate"],
 )
+
+# Real blocks' sign-off pools, each readings file held to the bytes that the
+# Python programs wrote of the same pools, recorded once while the build ran
+# them (python_baselines.txtpb, proposals/measurement_api.md, step 7e), so
+# that steps 7f to 8 are gated by what the Python wrote: run in process by
+# the Rust programs that their actions run (ledare/signoff/local_pool.py),
+# each pool's inputs its block's `name_<pdk>_pool_inputs`; and as their Bazel
+# actions write them, their readings targets' files, through their aliases
+# `name_<pdk>_electromigration_readings_baseline` and
+# `name_<pdk>_symmetry_readings_baseline`. The tests alone see both.
+proto_library(
+    name = "python_baselines_proto",
+    srcs = ["python_baselines.proto"],
+)
+
+py_proto_library(
+    name = "python_baselines_py_pb2",
+    deps = [":python_baselines_proto"],
+)
+
+py_library(
+    name = "python_baselines",
+    testonly = True,
+    srcs = ["python_baselines.py"],
+    deps = [
+        ":python_baselines_py_pb2",
+        "//ledare:arguments",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:descriptor_answers_py_pb2",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/signoff:local_pool",
+        "//ledare/spec:data_spec_py_pb2",
+        "//ledare/sweep:pool_checks_listed",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each process's estimates of a mismatch, by their libraries.
+_MISMATCH_ESTIMATES = {
+    "gf180mcuD": ["//ledare/pdk:gf180mcuD_estimated_resistor_mismatch"],
+    "sky130A": [],
+}
+
+# The pools that the tests run, each block on each process that it has, by
+# each test's size and the memory that it reserves, in MB.
+#
+# The sizes are as each took with 4 workers, the eight at once at --jobs=14
+# (7e-3's measurement): ota 1.6 s and 11.3 s, the voltage divider 1.1 s and
+# 22.6 s, the CDAC 0.7 s and 3.1 s, and the double tail 16.8 s and, on
+# sky130A, 68.8 s, past a small test's 60 s.
+#
+# The memory is each test's peak resident memory, of its whole process
+# tree: the test, the Rust programs and the kernel's ngspice sessions, 4 at
+# once. That is the larger of two runs, sampled every 20 ms and every 10 ms
+# (7e-3's review fixes): ota 171 and 1,207 MB, the voltage divider 134 and
+# 1,047 MB, the CDAC 126 and 985 MB, and the double tail 318 and 317 MB.
+# Each test reserves a quarter more, rounded up to 50 MB, where a size alone
+# reserves 20 MB for a small test and 100 MB for a medium one. On sky130A
+# the sessions take most of it. The double tail's readings, nine files of
+# 92 MB on gf180mcuD, are hashed from disk as they are read, not held.
+_PYTHON_BASELINES = {
+    ("ota", "gf180mcuD"): ("small", 250),
+    ("ota", "sky130A"): ("small", 1550),
+    ("voltage_divider", "gf180mcuD"): ("small", 200),
+    ("voltage_divider", "sky130A"): ("small", 1350),
+    ("cdac", "gf180mcuD"): ("small", 200),
+    ("cdac", "sky130A"): ("small", 1250),
+    ("double_tail", "gf180mcuD"): ("small", 400),
+    ("double_tail", "sky130A"): ("medium", 400),
+}
+
+# The recording holds every pool here and every file of each, and the
+# comparison names what differs, of copies changed, and the readings
+# targets' files by what they are of. Small: no simulation.
+py_test(
+    name = "python_baselines_unit_test",
+    size = "small",
+    srcs = ["python_baselines_unit_test.py"],
+    args = ["$(rlocationpath python_baselines.txtpb)"] + [
+        "//blocks/%s:%s|%s" % (block, block, pdk)
+        for block, pdk in _PYTHON_BASELINES
+    ],
+    data = ["python_baselines.txtpb"],
+    deps = [
+        ":python_baselines",
+        ":python_baselines_py_pb2",
+        "//ledare/signoff:local_pool",
+    ],
+)
+
+# Each pool's readings as its Bazel actions write them, the Python's until
+# steps 7f and 7g and the Rust's after, every file held to the recording,
+# through the readings targets' aliases, which the input export doesn't
+# build. Small: it hashes the targets' files, streamed from disk, in
+# seconds; the pools that build them are the actions', which the build
+# caches.
+[
+    py_test(
+        name = "python_baselines_%s_%s_actions_test" % (block, pdk),
+        size = "small",
+        srcs = ["python_baselines_actions_test.py"],
+        args = [
+            "//blocks/%s:%s" % (block, block),
+            pdk,
+            "$(rlocationpath python_baselines.txtpb)",
+            "$(rlocationpaths //blocks/%s:%s_%s_electromigration_readings_baseline)" % (block, block, pdk),
+            "$(rlocationpaths //blocks/%s:%s_%s_symmetry_readings_baseline)" % (block, block, pdk),
+        ],
+        data = [
+            "python_baselines.txtpb",
+            "//blocks/%s:%s_%s_electromigration_readings_baseline" % (block, block, pdk),
+            "//blocks/%s:%s_%s_symmetry_readings_baseline" % (block, block, pdk),
+        ],
+        main = "python_baselines_actions_test.py",
+        deps = [":python_baselines"],
+    )
+    for block, pdk in _PYTHON_BASELINES
+]
+
+[
+    parallel_py_test(
+        name = "python_baselines_%s_%s_test" % (block, pdk),
+        size = size,
+        srcs = ["python_baselines_test.py"],
+        args = [
+            "//blocks/%s:%s" % (block, block),
+            pdk,
+            "$(rlocationpath //blocks/%s:%s_%s_pool_inputs)" % (block, block, pdk),
+            "$(rlocationpath python_baselines.txtpb)",
+        ],
+        data = [
+            "python_baselines.txtpb",
+            "//blocks/%s:%s_%s_pool_inputs" % (block, block, pdk),
+        ],
+        main = "python_baselines_test.py",
+        # Different memory tags conflict on the shared main's optional .pyc
+        # output, so only the first pool's test declares its PyCompile
+        # action; every launcher executes the retained source.
+        precompile = "inherit" if (block, pdk) == ("ota", "gf180mcuD") else "disabled",
+        tags = ["resources:memory:%d" % memory],
+        workers = 4,
+        deps = [
+            ":python_baselines",
+            # The process's models, and its estimates of a mismatch, which
+            # the symmetry check's calibration deals (listing.bzl's
+            # `estimates_of(pdk, "mismatch")`, which this package can't
+            # load; a library missing here fails the test's loading of it).
+            "//ledare/pdk:" + pdk,
+        ] + _MISMATCH_ESTIMATES[pdk],
+    )
+    for (block, pdk), (size, memory) in _PYTHON_BASELINES.items()
+]
 
 license_check(name = "license_query")

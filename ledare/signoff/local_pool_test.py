@@ -239,6 +239,103 @@ class ReadingsTest(unittest.TestCase):
         )
 
 
+class WroteTest(unittest.TestCase):
+    """What a reader wrote, as the driver gives it (`local_pool.wrote`):
+    every file of its directory by its name less `.binpb`, a file beyond
+    those asked of it among them; but two files of one name, and a file
+    asked of it that it didn't write, each refused in its words, there and
+    through the pools' readings, whose reader exits as one that succeeded,
+    so that no caller reads a part of what it asked for."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_every_file_is_given_by_its_name(self) -> None:
+        for name in ("electromigration.binpb", "voltages.binpb", "extra.binpb"):
+            (self.root / name).write_bytes(b"")
+        self.assertEqual(
+            local_pool.wrote("reader", self.root, ["electromigration", "voltages"]),
+            {
+                "electromigration": self.root / "electromigration.binpb",
+                "extra": self.root / "extra.binpb",
+                "voltages": self.root / "voltages.binpb",
+            },
+        )
+
+    def test_two_files_of_one_name_are_refused_naming_both(self) -> None:
+        (self.root / "voltages").write_bytes(b"a")
+        (self.root / "voltages.binpb").write_bytes(b"b")
+        with self.assertRaises(ValueError) as raised:
+            local_pool.wrote("reader", self.root, ["voltages"])
+        self.assertEqual(
+            str(raised.exception),
+            f"reader wrote voltages and voltages.binpb in {self.root}, two files "
+            "of voltages",
+        )
+
+    def test_a_file_asked_and_not_written_is_refused_naming_it(self) -> None:
+        (self.root / "electromigration.binpb").write_bytes(b"")
+        with self.assertRaises(FileNotFoundError) as raised:
+            local_pool.wrote(
+                "reader", self.root, ["electromigration", "voltages", "diode_bias"]
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"reader wrote no voltages.binpb, diode_bias.binpb in {self.root}, "
+            "which it was asked to write",
+        )
+
+    def _omitting(self, omitted: str) -> None:
+        """The readers run as ones that exit as they succeed, each writing
+        every file of its `--readings` but `omitted`'s; the pools, planned
+        and simulated, of nothing."""
+
+        def ran(program: str, arguments: list[str]) -> None:
+            for argument in arguments:
+                if not argument.startswith("--readings="):
+                    continue
+                given = argument.removeprefix("--readings=")
+                check, equals, path = given.partition("=")
+                if not equals:
+                    check, path = Path(given).stem, given
+                if check != omitted:
+                    Path(path).write_bytes(b"")
+
+        manifest = stages.Pool(self.root / "manifest.binpb", (), ())
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(local_pool, "_pool", return_value=manifest).start()
+        mock.patch.object(local_pool.programs, "ran", side_effect=ran).start()
+
+    def test_a_reader_that_omits_a_check_fails_the_readings(self) -> None:
+        block = local_pool.Block.of(inverter_spec(cls=LogicSpec, scales=(1.0,)), TARGET)
+        self._omitting("voltages")
+        with self.assertRaises(FileNotFoundError) as raised:
+            local_pool.readings(
+                block,
+                ["electromigration", "voltages"],
+                self.root,
+                answers=local_pool.pool_answers(GF180),
+            )
+        self.assertEqual(
+            str(raised.exception),
+            f"{local_pool.READINGS} wrote no voltages.binpb in "
+            f"{self.root / 'readings'}, which it was asked to write",
+        )
+
+    def test_a_reader_that_omits_its_readings_fails_the_symmetry(self) -> None:
+        block = local_pool.Block.of(inverter_spec(cls=LogicSpec, scales=(1.0,)), TARGET)
+        self._omitting(local_pool.SYMMETRY)
+        with self.assertRaises(FileNotFoundError) as raised:
+            local_pool.symmetry(block, "", self.root, estimated=())
+        self.assertEqual(
+            str(raised.exception),
+            f"{local_pool.SYMMETRY_READINGS} wrote no symmetry.binpb in "
+            f"{self.root / 'symmetry_readings'}, which it was asked to write",
+        )
+
+
 class SymmetryTest(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()

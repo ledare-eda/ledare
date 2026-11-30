@@ -1,0 +1,524 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: framework_tests/private/python_baselines.proto
+# proto-message: framework_tests.PythonBaselines
+
+# The readings that the Python programs of these blocks' pools wrote, recorded
+# once while the Bazel build still ran them (before steps 7f and 7g of
+# proposals/measurement_api.md); don't edit them: python_baselines_test holds
+# the Rust programs to them.
+
+source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with !1776 and !1777), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
+pools {
+  block: "//blocks/ota:ota"
+  pdk: "gf180mcuD"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "3b47919083b779581e5e91e653ec635ec5c4751ad18fdd43a82657c65de1b800"
+    size: 33814
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "1798bfe78099b99adb830bf53151e838da6a67c41eee79fdc25025bc83320353"
+    size: 33381
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "3b47919083b779581e5e91e653ec635ec5c4751ad18fdd43a82657c65de1b800"
+    size: 33814
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "664381e417b06e05123caa88eaf7a5d86ca16892ff901432c9086be7e5cda297"
+    size: 61048
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "ce778d8107fe7ae2047e6153ee61eb7941ad5c441808fe9b7ecb33ba2fe17a2a"
+    size: 33204
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "ce778d8107fe7ae2047e6153ee61eb7941ad5c441808fe9b7ecb33ba2fe17a2a"
+    size: 33204
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "24ad9170be92d5ce958a917a089129f19b820008a9fd33736f7004737049c943"
+    size: 33814
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "24ad9170be92d5ce958a917a089129f19b820008a9fd33736f7004737049c943"
+    size: 33814
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/ota:ota_gf180mcuD_symmetry_readings"
+    sha256: "fec5edb4d96cb6d7c15483a2baae92e43d71d67b6f4c8f5928030630ea78cdf0"
+    size: 15339
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
+    sha256: "3b47919083b779581e5e91e653ec635ec5c4751ad18fdd43a82657c65de1b800"
+    size: 33814
+  }
+}
+pools {
+  block: "//blocks/ota:ota"
+  pdk: "sky130A"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "c3c4a8f18a2c91dd4c1e3e7adc41a42aaec6441fef28aad662072cb65cec932d"
+    size: 33798
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "1467440786fb4dd1a8a5dcdfe6b2eec699569d7b47f31aa02db77b29ea287c26"
+    size: 33281
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "c3c4a8f18a2c91dd4c1e3e7adc41a42aaec6441fef28aad662072cb65cec932d"
+    size: 33798
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "f70e2e1923179aa923f095f1e1d2155fb52bd5b656f711cf3fc567689131b751"
+    size: 60982
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "75c1d23224f076ecdc3903efadee16d48414ccb6191132dd88526c836901ba24"
+    size: 33104
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "75c1d23224f076ecdc3903efadee16d48414ccb6191132dd88526c836901ba24"
+    size: 33104
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "ab6d27d7f11e63f7d218ede456c99d4d54a46090b06d46cc449e580ae99f30cb"
+    size: 33798
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "ab6d27d7f11e63f7d218ede456c99d4d54a46090b06d46cc449e580ae99f30cb"
+    size: 33798
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/ota:ota_sky130A_symmetry_readings"
+    sha256: "f423fa8de8bdb16938c70e9688ec4a47fdc9704f63a48b881f259f889853e5fe"
+    size: 56957
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/ota:ota_sky130A_electromigration_readings"
+    sha256: "c3c4a8f18a2c91dd4c1e3e7adc41a42aaec6441fef28aad662072cb65cec932d"
+    size: 33798
+  }
+}
+pools {
+  block: "//blocks/voltage_divider:voltage_divider"
+  pdk: "gf180mcuD"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "3e89172c6a16148425f1b3b8f922d88165d43c6fdf394bd424b816bcd4315695"
+    size: 20402
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
+    size: 20076
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "3e89172c6a16148425f1b3b8f922d88165d43c6fdf394bd424b816bcd4315695"
+    size: 20402
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "fb3954ccafffe92ad40a1246fe98d3d346d134a4c53adee22f819ee5e4b63ff9"
+    size: 34511
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
+    size: 20076
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
+    size: 20076
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "e58e19f2d093ba538d8ec90cedc756e376f15fffbc8cc8dec23a0613332653c5"
+    size: 20402
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "e58e19f2d093ba538d8ec90cedc756e376f15fffbc8cc8dec23a0613332653c5"
+    size: 20402
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_symmetry_readings"
+    sha256: "ac5a40fa40ee95f86d1f28a79c31de79c3daa0ad38e9f1ab20e4ca97c8703b42"
+    size: 1616
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
+    sha256: "3e89172c6a16148425f1b3b8f922d88165d43c6fdf394bd424b816bcd4315695"
+    size: 20402
+  }
+}
+pools {
+  block: "//blocks/voltage_divider:voltage_divider"
+  pdk: "sky130A"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "be60774c498875b00bd1d588d045fc3ac8c94497cbf7ddb2c5893264e180aed6"
+    size: 20362
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "620d64a9a4f6f5767773317f6a4b8b1d29d88dac176f2b49ddc7ea651e1a0e83"
+    size: 19976
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "be60774c498875b00bd1d588d045fc3ac8c94497cbf7ddb2c5893264e180aed6"
+    size: 20362
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "f8274a3b726241a66770db71e4ad35322d16e3b059193373ae20cdbee5756cec"
+    size: 34421
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "620d64a9a4f6f5767773317f6a4b8b1d29d88dac176f2b49ddc7ea651e1a0e83"
+    size: 19976
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "620d64a9a4f6f5767773317f6a4b8b1d29d88dac176f2b49ddc7ea651e1a0e83"
+    size: 19976
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "bb37637b9ee3afa3d0842080efe29c6f420227917193638e352a671271fd4dae"
+    size: 20362
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "bb37637b9ee3afa3d0842080efe29c6f420227917193638e352a671271fd4dae"
+    size: 20362
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_symmetry_readings"
+    sha256: "2bf91db302748d104b2480d06bde8b280e7bb84c63aa41fc159ebd98a648b6d4"
+    size: 1825
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
+    sha256: "be60774c498875b00bd1d588d045fc3ac8c94497cbf7ddb2c5893264e180aed6"
+    size: 20362
+  }
+}
+pools {
+  block: "//blocks/cdac:cdac"
+  pdk: "gf180mcuD"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
+    size: 570
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
+    size: 83
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
+    size: 570
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "0fb57fcce390292303f3f6901bf99249a7a233feab046a821b9bc131dbd82a01"
+    size: 573
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
+    size: 83
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
+    size: 83
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
+    size: 570
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
+    size: 570
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/cdac:cdac_gf180mcuD_symmetry_readings"
+    sha256: "968aac93980f575c6c2c81820a25196d024ae7d6ff6c41a0dd49b5d4c3148f7c"
+    size: 12747
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
+    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
+    size: 570
+  }
+}
+pools {
+  block: "//blocks/cdac:cdac"
+  pdk: "sky130A"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "376f2ee4bfff66d96d4440d4124db9aa28af281aaa9bfcfa4fc4b21ce61e6451"
+    size: 648
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
+    size: 83
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "376f2ee4bfff66d96d4440d4124db9aa28af281aaa9bfcfa4fc4b21ce61e6451"
+    size: 648
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "1fbfeac32c2285e877506b9dfea0aa99e62f6974b5fe7b57b6f311631a0aa5fa"
+    size: 651
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
+    size: 83
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
+    size: 83
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "376f2ee4bfff66d96d4440d4124db9aa28af281aaa9bfcfa4fc4b21ce61e6451"
+    size: 648
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "376f2ee4bfff66d96d4440d4124db9aa28af281aaa9bfcfa4fc4b21ce61e6451"
+    size: 648
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/cdac:cdac_sky130A_symmetry_readings"
+    sha256: "0e3ff9e1ca6a104da57cf11d1c441e61eb04b3d93cf9f5ee7b3626590419af12"
+    size: 12598
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/cdac:cdac_sky130A_electromigration_readings"
+    sha256: "376f2ee4bfff66d96d4440d4124db9aa28af281aaa9bfcfa4fc4b21ce61e6451"
+    size: 648
+  }
+}
+pools {
+  block: "//blocks/double_tail:double_tail"
+  pdk: "gf180mcuD"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "d475e4100463775aebb75df4cd3d0df9108cd14c1e90c6226e23fdcba72263c3"
+    size: 92346488
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "c131607a36f63f8d55b44417f7da2a86f064de0c6306a7c27b52bb0567e4903c"
+    size: 92344982
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "d475e4100463775aebb75df4cd3d0df9108cd14c1e90c6226e23fdcba72263c3"
+    size: 92346488
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "97b5ccb14f5baae265619a5893890661169292004cfa5c2322a754a99908f50e"
+    size: 69666491
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "b67aad30675c3afa05fc98be964274bff092c9791250afbc651388d74430ec38"
+    size: 6142
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "b67aad30675c3afa05fc98be964274bff092c9791250afbc651388d74430ec38"
+    size: 6142
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "eadab94bc27c66a2fc0ef318bb06437274bd7c7770dea996739ec5665a12aa25"
+    size: 92346488
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "eadab94bc27c66a2fc0ef318bb06437274bd7c7770dea996739ec5665a12aa25"
+    size: 92346488
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_symmetry_readings"
+    sha256: "86f2796fb1a5b588dd603768d11d651b61868b089264c27cd8e049470b77e8f1"
+    size: 18716
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
+    sha256: "d475e4100463775aebb75df4cd3d0df9108cd14c1e90c6226e23fdcba72263c3"
+    size: 92346488
+  }
+}
+pools {
+  block: "//blocks/double_tail:double_tail"
+  pdk: "sky130A"
+  readings {
+    of: "diode_bias"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "f882b9fdcdb45c55472bed0954b617404942f9288ec965b7d7b3c4e70e233e4a"
+    size: 92346348
+  }
+  readings {
+    of: "electromigration"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "7968dd42891534c2b82255614911f2c9e97f1d2495c3f57c57ae168ce619ea91"
+    size: 92344632
+  }
+  readings {
+    of: "high_voltage_wells"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "f882b9fdcdb45c55472bed0954b617404942f9288ec965b7d7b3c4e70e233e4a"
+    size: 92346348
+  }
+  readings {
+    of: "hot_carriers"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "8bd749ac4eb0b38e5cbc7a1e047ad0a66a0f989d0aa79b67f01078150cb8b75c"
+    size: 69666351
+  }
+  readings {
+    of: "narrow_poly"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "58e4de829bf677685bf64f5a093b1c201f6fd7704ca25ed829ac75b3e554b74c"
+    size: 6092
+  }
+  readings {
+    of: "poly_currents"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "58e4de829bf677685bf64f5a093b1c201f6fd7704ca25ed829ac75b3e554b74c"
+    size: 6092
+  }
+  readings {
+    of: "preferred_resistor_currents"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "7737bb81862b5980b45d1b24b91b8d972bdc7cd317d1e53e0fa887231c35d85c"
+    size: 92346348
+  }
+  readings {
+    of: "resistor_currents"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "7737bb81862b5980b45d1b24b91b8d972bdc7cd317d1e53e0fa887231c35d85c"
+    size: 92346348
+  }
+  readings {
+    of: "symmetry"
+    target: "//blocks/double_tail:double_tail_sky130A_symmetry_readings"
+    sha256: "38c2f07a72c02393edf143135a439a1db864899002fe2e8226bc1919b45c7ad9"
+    size: 36210
+  }
+  readings {
+    of: "voltages"
+    target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
+    sha256: "f882b9fdcdb45c55472bed0954b617404942f9288ec965b7d7b3c4e70e233e4a"
+    size: 92346348
+  }
+}

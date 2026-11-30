@@ -252,7 +252,9 @@ pool_checks_listing(
 py_library(
     name = "pool_checks_listed",
     srcs = [":pool_checks_listing"],
-    visibility = ["//visibility:private"],
+    # And the framework's tests of real blocks' pools, which require every
+    # check's readings of them by it (python_baselines.py).
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # A block's sweep's arguments, as ledare_block writes them, of Ledare's own
