@@ -488,12 +488,13 @@ amplifier_swing --requests=<file> --responses=<file>
   runner with top-module nets, ground, voltage sources and resolved probes), and
   its response the simulations planned as data (`Planned.plans`), compiling
   nothing, and of a search its state. The framework's deck compiler
-  (`ledare/spec/measurements/framework/compile.py`,
-  `//ledare/spec/measurements/framework:compile`) compiles those plans
-  (`--plans`) against the runner's separate `CompileInputs` file (`--inputs`,
-  holding the PDK, full `Fixture`s and per-call conditions, never given to any
-  type's program) into the solver requests and sessions that planning records
-  (`Planned.simulations`, each a `PlannedSimulation`).
+  (`//ledare/spec/measurements/framework:compile_rust`, compile_main.rs, over
+  the crate ledare/sim/compile; the Python `compile.py` it replaced in the build
+  remains for sweeps, standalone callers and the comparison tests) compiles
+  those plans (`--plans`) against the runner's separate `CompileInputs` file
+  (`--inputs`, holding the PDK, full `Fixture`s and per-call conditions, never
+  given to any type's program) into the solver requests and sessions that
+  planning records (`Planned.simulations`, each a `PlannedSimulation`).
 - An **advance** gives a search's state, its last stage's decoded results (each
   `AnalysisResult` holding its sweep, voltages, currents, probes, noise spectra
   and required `ground` by fixture names, read lazily into read-only NumPy

@@ -4,8 +4,11 @@
 """The framework's deck compiler: compiles measurement types' plans into solver
 requests (`PlannedSimulation`).
 
-Called as a program by a spec pool's `LedareMeasurementCompile` action
-(ledare/spec/simulation.bzl):
+A spec pool's `LedareMeasurementCompile` action (ledare/spec/simulation.bzl)
+runs the Rust `:compile_rust` in its place since step 4h of
+proposals/measurement_api.md, to the byte; this program, with the same
+arguments, remains for the `<name>_compile_comparison` tests that hold the two
+equal:
 
     compile --inputs=<path> --plans=<path> --responses=<path> \
             --read-back=show --cell-devices=<path> [--subset]
