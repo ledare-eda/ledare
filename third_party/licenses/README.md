@@ -124,3 +124,10 @@ a test generates from the interpreter, and translate none of its code:
   Geometric Predicates," *Discrete & Computational Geometry* 18(3), 1997, pp.
   305–363, with exact IEEE-754 round-to-nearest-even extraction; none of
   CPython's `math_fsum` translated.
+- ledare/signoff/measure/extract.rs, `interpolated`, `sign` and
+  `python_complex`: NumPy's `interp` at a period's start, written anew from the
+  definition of linear interpolation in point-slope form, its cases at a sample,
+  at repeated times and at infinite or NaN samples from what `interp` is
+  observed to give; NumPy's `sign`, from its definition; and a complex sample as
+  rawfile.py's `re + 1j * im` builds it, by the textbook complex product; none
+  of NumPy's source translated.

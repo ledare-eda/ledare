@@ -5759,6 +5759,38 @@ _symmetry_parity_inputs = rule(
     },
 )
 
+def _electromigration_parity_inputs_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    files = [layout.circuit, ctx.file.answers, info.parameters_files[pdk]]
+    if info.spec:
+        files += [info.spec_file, info.requirements_files[pdk]]
+    for pool in (ctx.attr.simulations, ctx.attr.channels):
+        found = pool[SimulationsInfo]
+        files += [found.manifest] + found.results + found.mismatch_results
+    return [DefaultInfo(files = depset(files))]
+
+# Step 7b's temporary parity scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): of the electromigration check's
+# pool and of the hot carrier check's, each terminal manifest and its
+# results, the layout's circuit, the pool's answers, and the block's
+# parameters and, of a spec of data, its hooks' file and its requirements,
+# the files that //framework_tests/private:step7b_transform_parity_test
+# reads to hold the crate `signoff_measure` to the Python on real blocks, as
+# no other package may use the pools or the block's files. It runs no
+# action.
+_electromigration_parity_inputs = rule(
+    implementation = _electromigration_parity_inputs_impl,
+    attrs = {
+        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "channels": attr.label(mandatory = True, providers = [SimulationsInfo]),
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+    },
+)
+
 def _symmetry_report_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
@@ -7116,6 +7148,17 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 simulations = ":" + pool,
                 tags = ["manual"],
                 visibility = private,
+            )
+            _electromigration_parity_inputs(
+                name = name + "_electromigration_step7b_parity_inputs",
+                testonly = True,
+                answers = ":%s_pool_answers" % name,
+                block = block,
+                channels = ":%s_hot_carriers_simulations" % name,
+                layout = layout,
+                simulations = ":" + pool,
+                tags = ["manual"],
+                visibility = ["//framework_tests/private:__pkg__"],
             )
         if getattr(traits, "channels", False):
             # Its own pool of channels, which the pool's readings read
