@@ -207,7 +207,7 @@ rust_test(
     crate = ":placed_rust",
 )
 
-# A pin's landing window on real metal (window.rs, native_ports.py's
+# A pin's landing window on real metal (window.rs, the old native_ports.py's
 # `vertical_window`), on gf180mcuD: what native metal of the strap's net
 # and layer covers, and its refusal where none does (window_test.rs).
 rust_test(

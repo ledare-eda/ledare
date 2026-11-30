@@ -668,7 +668,7 @@ message LayoutRules {
   repeated DiodeLayout diodes = 13;
   // The percent by which G13 lengthens a gate's end cap, its poly past
   // the diffusion at a finger's free end, from the least
-  // (Tech.relaxed_end_cap), where the finished cell has room: Ledare's
+  // (`Tech::relaxed_end_cap`), where the finished cell has room: Ledare's
   // reading of a figure that the PDK recommends, as its relaxed line
   // width's. Unset where the PDK recommends none, and then G13 draws none.
   optional int32 relaxed_end_cap_percent = 14;
@@ -676,7 +676,7 @@ message LayoutRules {
   // sign-off names it: "Ledare's reading of <this>". Given with it.
   string relaxed_end_cap_source = 15;
   // The percent by which G13 relaxes a metal's least enclosure of a cut,
-  // on its sides and at its ends (Tech.relaxed_enclosure), where the
+  // on its sides and at its ends (`Tech::relaxed_enclosure`), where the
   // finished cell has room, as `relaxed_end_cap_percent`.
   optional int32 relaxed_enclosure_percent = 16;
   string relaxed_enclosure_source = 17;

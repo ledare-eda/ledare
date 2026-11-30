@@ -478,7 +478,6 @@ pyo3_module(
         "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/model:cornered_rust",
-        "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/model:spacing_rust",

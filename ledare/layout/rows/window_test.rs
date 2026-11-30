@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A pin's landing window on real metal (the crate `placed`'s
-//! `window::vertical_window`, native_ports.py's `vertical_window`), on
+//! `window::vertical_window`, which rows/native.rs calls), on
 //! gf180mcuD: a nominal strap that reaches past the native metal of its net
 //! binds only the part that the metal covers, the metal itself its support;
 //! and no metal, or metal of another net or another layer, covers no
