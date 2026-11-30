@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use spec_runner::protocol;
+use spec_runner::{compile, protocol};
 
 use super::*;
 
@@ -196,11 +196,11 @@ fn before_layout_a_device_or_net_inside_an_instance_is_kept_by_its_path() {
 
 #[test]
 fn after_layout_a_device_inside_an_instance_is_kept_by_its_places_path() {
-    let fixture = protocol::Fixture {
-        annotated: vec![protocol::Annotated {
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
             module: "buffer_extracted".into(),
-            places: buffa::MessageField::some(protocol::Places {
-                places: vec![protocol::Place {
+            places: buffa::MessageField::some(compile::Places {
+                places: vec![compile::Place {
                     device: "X1.MN".into(),
                     instance: "X7".into(),
                     ..Default::default()
@@ -223,17 +223,17 @@ fn after_layout_a_device_inside_an_instance_is_kept_by_its_places_path() {
 
 #[test]
 fn after_layout_a_card_is_the_device_that_its_places_or_units_name() {
-    let fixture = protocol::Fixture {
-        annotated: vec![protocol::Annotated {
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
             module: "ota_extracted".into(),
-            places: buffa::MessageField::some(protocol::Places {
+            places: buffa::MessageField::some(compile::Places {
                 places: vec![
-                    protocol::Place {
+                    compile::Place {
                         device: "M6".into(),
                         instance: "X7".into(),
                         ..Default::default()
                     },
-                    protocol::Place {
+                    compile::Place {
                         device: "M6".into(),
                         instance: "X0".into(),
                         ..Default::default()
@@ -241,8 +241,8 @@ fn after_layout_a_card_is_the_device_that_its_places_or_units_name() {
                 ],
                 ..Default::default()
             }),
-            units: buffa::MessageField::some(protocol::Units {
-                units: vec![protocol::Unit {
+            units: buffa::MessageField::some(compile::Units {
+                units: vec![compile::Unit {
                     instance: "X12".into(),
                     device: "RZ".into(),
                     ..Default::default()
@@ -311,12 +311,12 @@ fn a_devices_fingers_sum_their_currents_and_show_the_least_margin() {
         ("0_op.raw", raw("Operating Point", &[("v(out)", 0.9)])),
         ("0_devices.show", listing.into_bytes()),
     ]);
-    let fixture = protocol::Fixture {
-        annotated: vec![protocol::Annotated {
-            places: buffa::MessageField::some(protocol::Places {
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
+            places: buffa::MessageField::some(compile::Places {
                 places: ["X0", "X7"]
                     .iter()
-                    .map(|card| protocol::Place {
+                    .map(|card| compile::Place {
                         device: "M6".into(),
                         instance: card.to_string(),
                         ..Default::default()
@@ -352,12 +352,12 @@ fn a_resistors_current_is_its_one_cards_and_unknown_of_several() {
     let before = snapshot(&files, 0, "xdut", &sky130(&["R1"])).unwrap();
     assert_eq!(before.devices[0].id, 1e-6);
     assert!(!before.devices[0].no_current && !before.devices[0].mosfet);
-    let fixture = protocol::Fixture {
-        annotated: vec![protocol::Annotated {
-            units: buffa::MessageField::some(protocol::Units {
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
+            units: buffa::MessageField::some(compile::Units {
                 units: ["XR1", "XR2"]
                     .iter()
-                    .map(|card| protocol::Unit {
+                    .map(|card| compile::Unit {
                         instance: card.to_string(),
                         device: "R1".into(),
                         ..Default::default()
@@ -710,7 +710,7 @@ fn the_summary_prefers_a_measures_solved_snapshot_and_names_its_call() {
 
 /// The first round's compile inputs of `calls`, each by its id at its
 /// condition, as the runner's plan writes them (plan.rs, `call`).
-fn first_round(calls: Vec<(&str, protocol::Condition)>) -> protocol::CompileInputs {
+fn first_round(calls: Vec<(&str, compile::Condition)>) -> protocol::CompileInputs {
     protocol::CompileInputs {
         calls: calls
             .into_iter()
@@ -734,8 +734,8 @@ fn quantity(value: f64, unit: &str) -> quantity_rust_proto::ledare::Quantity {
 
 /// A condition as a call's request records it (the runner's
 /// `Condition::proto`).
-fn recorded(corner: &str, passive: &str, temperature: f64, supply: f64) -> protocol::Condition {
-    protocol::Condition {
+fn recorded(corner: &str, passive: &str, temperature: f64, supply: f64) -> compile::Condition {
+    compile::Condition {
         corner: corner.into(),
         passive_corner: passive.into(),
         temperature: buffa::MessageField::some(quantity(temperature, "degC")),
@@ -752,12 +752,11 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
     // condition that it ran at; the typical passive corner goes unsaid, as
     // in a condition's name. A call that no request records has none.
     let mut own = recorded("ss", "ff", 125.0, 1.1);
-    own.swept
-        .push(measurement_rust_proto::ledare::NamedQuantity {
-            name: "iin".into(),
-            quantity: buffa::MessageField::some(quantity(5e-6, "A")),
-            ..Default::default()
-        });
+    own.swept.push(compile::Swept {
+        name: "iin".into(),
+        quantity: buffa::MessageField::some(quantity(5e-6, "A")),
+        ..Default::default()
+    });
     let pool = Pool {
         plan: buffa::Message::encode_to_vec(&Preparation::default()),
         results: Vec::new(),
@@ -869,7 +868,7 @@ fn halves_modules() -> BTreeMap<String, ModuleCards> {
 #[test]
 fn after_layout_a_net_inside_an_instance_is_kept_by_its_path_as_the_capture_names_it() {
     let join =
-        Join::extracted(&protocol::Fixture::default()).with_modules("halves", halves_modules());
+        Join::extracted(&compile::Fixture::default()).with_modules("halves", halves_modules());
     let dut = "xdut";
     // The capture's node of X1's own net, the extraction's `XX1.mid`, by
     // the instance's path; a piece of wire between nets, never.

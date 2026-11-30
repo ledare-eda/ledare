@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# The deck compiler's package (`ledare/sim/compile`, proposals/measurement_api.md,
+# Step 4): owns the compiler's input messages (`compile.proto`), buffa bindings
+# for `session.proto` (apart from `//ledare/sim:session_rust_proto`, which stays
+# prost for `//ledare/sim/solver:kernel`), and the shared probe walk (`probed`).
+package(default_visibility = ["//ledare:users"])
+
+proto_library(
+    name = "compile_proto",
+    srcs = ["compile.proto"],
+    deps = [
+        "//ledare/circuit:circuit_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+# Public so external packages declaring measurement types (e.g.
+# `public_api_tests`) can inspect or construct `Simulation`/`Tran.Method`
+# messages without widening `//ledare:users`. Allowed by rule kind under
+# `//ledare/spec/measurements:api_allowlist_test`.
+py_proto_library(
+    name = "compile_py_pb2",
+    visibility = ["//visibility:public"],
+    deps = [":compile_proto"],
+)
+
+buffa_rust_library(
+    name = "compile_rust_proto",
+    ordered_maps = True,
+    proto = ":compile_proto",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+    ],
+)
+
+# Buffa crate for `//ledare/sim:session_proto`, shared by the deck compiler,
+# runner, decoder and spec view, leaving `//ledare/sim:session_rust_proto`
+# (prost) untouched for the solver kernel and merge tool.
+buffa_rust_library(
+    name = "session_buffa_proto",
+    ordered_maps = True,
+    proto = "//ledare/sim:session_proto",
+)
+
+# Pure probe walk shared by the deck compiler and `spec_decode::lookup`.
+rust_library(
+    name = "probed",
+    srcs = ["probed.rs"],
+    crate_name = "sim_compile_probed",
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)

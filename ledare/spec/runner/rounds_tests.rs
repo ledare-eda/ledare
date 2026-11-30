@@ -17,10 +17,11 @@ use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedSession, StressedSession, WorkflowState,
 };
-use session_rust_proto::ledare::sim::{Output, SessionRequest, SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::{Output, SessionRequest, SessionResult, Waveform};
 use sha2::{Digest, Sha256};
 use spec_format::{FileDescriptorSet, MeasurementType};
 
+use crate::compile;
 use crate::lookup::{StagePlans, fixture_view};
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::results::{Results, Unread, member_result};
@@ -52,8 +53,8 @@ fn pdk() -> Pdk {
 
 /// A minimal valid testbench fixture with net `vdd`, ground `gnd` and voltage
 /// source `VDD`.
-fn bench_fixture() -> protocol::Fixture {
-    protocol::Fixture {
+fn bench_fixture() -> compile::Fixture {
+    compile::Fixture {
         testbench: MessageField::some(Package {
             top: "bench".to_string(),
             modules: vec![Module {
@@ -110,7 +111,7 @@ fn first() -> First {
             protocol::CompileCall {
                 id: id.to_string(),
                 fixture: fixture_name,
-                condition: MessageField::some(protocol::Condition {
+                condition: MessageField::some(compile::Condition {
                     corner: corner.to_string(),
                     ..Default::default()
                 }),

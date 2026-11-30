@@ -25,9 +25,10 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
 from ledare.sim import kernel, readback, simulator
+from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.mismatch import Estimated, Unit, Units
-from ledare.spec import measurement_pb2, preparation_pb2
+from ledare.spec import preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.measurement_type import (
@@ -52,10 +53,10 @@ class BuiltFixture:
     pdk: pdk_pb2.Pdk | None = None
 
 
-def condition_proto(condition: Condition) -> protocol_pb2.Condition:
+def condition_proto(condition: Condition) -> compile_pb2.Condition:
     """`condition` as a `CompileCall` holds it: every field of it but its PDK,
     which `CompileInputs` holds once (`CompileInputs.pdk`)."""
-    message = protocol_pb2.Condition(
+    message = compile_pb2.Condition(
         corner=condition.corner,
         passive_corner=condition.passive_corner,
         temperature=Quantity(value=condition.temperature_c, unit="degC"),
@@ -65,9 +66,7 @@ def condition_proto(condition: Condition) -> protocol_pb2.Condition:
         mismatch=condition.mismatch,
         process=condition.process,
         swept=[
-            measurement_pb2.NamedQuantity(
-                name=name, quantity=Quantity(value=value, unit=unit)
-            )
+            compile_pb2.Swept(name=name, quantity=Quantity(value=value, unit=unit))
             for name, value, unit in condition.values
         ],
     )
@@ -97,7 +96,7 @@ def condition_proto(condition: Condition) -> protocol_pb2.Condition:
     return message
 
 
-def condition_of(message: protocol_pb2.Condition, pdk: Pdk) -> Condition:
+def condition_of(message: compile_pb2.Condition, pdk: Pdk) -> Condition:
     """The condition that `message` holds, on `pdk`: the one that
     `condition_proto` was given, so that its simulator lowers a simulation
     as that one's does."""
@@ -160,12 +159,12 @@ def _blocks(block: Block) -> list[Block]:
     return found
 
 
-def _annotated(block: Block) -> protocol_pb2.Annotated:
+def _annotated(block: Block) -> compile_pb2.Annotated:
     """What `block` carries beside its circuit, by its module: its places
     and units found, which may draw its layout, its scale of the stress,
     and of an extracted block its schematic's circuit, whose nets every
     deck's capture of the operating point keeps."""
-    annotated = protocol_pb2.Annotated(module=block.name)
+    annotated = compile_pb2.Annotated(module=block.name)
     if block.places is not None:
         annotated.places.SetInParent()
         for place in block.places():
@@ -192,13 +191,13 @@ def _annotated(block: Block) -> protocol_pb2.Annotated:
     return annotated
 
 
-def fixture_proto(testbench: Block) -> protocol_pb2.Fixture:
+def fixture_proto(testbench: Block) -> compile_pb2.Fixture:
     """`testbench` as a request holds it: its circuit, and what its blocks
     carry beside it, by module, which finds their places and units, as a
     simulation under a gradient or a sample does; raises ProtocolError
     where two blocks of one module carry different ones, which one
     subcircuit of the module couldn't."""
-    found: dict[str, protocol_pb2.Annotated] = {}
+    found: dict[str, compile_pb2.Annotated] = {}
     for block in _blocks(testbench):
         annotated = _annotated(block)
         if found.setdefault(block.name, annotated) != annotated:
@@ -206,7 +205,7 @@ def fixture_proto(testbench: Block) -> protocol_pb2.Fixture:
                 f"{testbench.name} has blocks of module {block.name} that carry "
                 "different places, units, scales of the stress or schematics"
             )
-    fixture = protocol_pb2.Fixture(testbench=testbench.package)
+    fixture = compile_pb2.Fixture(testbench=testbench.package)
     fixture.annotated.extend(
         found[name]
         for name in sorted(found)
@@ -241,7 +240,7 @@ def _package(package: circuit_pb2.Package, top: str) -> circuit_pb2.Package:
 
 
 def fixture_of(
-    message: protocol_pb2.Fixture, pdk: pdk_pb2.Pdk | None = None
+    message: compile_pb2.Fixture, pdk: pdk_pb2.Pdk | None = None
 ) -> BuiltFixture:
     """The fixture that `message` holds, on `pdk`: its testbench as a
     block, every block placed in it carrying what its module's annotation
@@ -299,7 +298,7 @@ def _schematic(package: circuit_pb2.Package) -> Block:
     return Block(copy)
 
 
-def _places(annotated: protocol_pb2.Annotated) -> Places | None:
+def _places(annotated: compile_pb2.Annotated) -> Places | None:
     if not annotated.HasField("places"):
         return None
     places = tuple(
@@ -325,7 +324,7 @@ def _polarity(polarity: str) -> Polarity:
     raise ProtocolError(f"a polarity of {polarity!r}, neither nmos nor pmos")
 
 
-def _units(annotated: protocol_pb2.Annotated) -> Units | None:
+def _units(annotated: compile_pb2.Annotated) -> Units | None:
     if not annotated.HasField("units"):
         return None
     units = tuple(
@@ -397,7 +396,7 @@ def _required_quantity(message: Message, field: str, unit: str, what: str) -> fl
     return value_in(getattr(message, field), unit)
 
 
-def _analysis_of(message: protocol_pb2.Analysis) -> Analysis:
+def _analysis_of(message: compile_pb2.Analysis) -> Analysis:
     """The API `Analysis` that `message` holds; raises ProtocolError for an
     unset kind, an unset required quantity or an unknown transient
     integration method."""
@@ -421,9 +420,9 @@ def _analysis_of(message: protocol_pb2.Analysis) -> Analysis:
             )
         case "tran":
             tran = message.tran
-            if tran.method == protocol_pb2.Tran.TRAPEZOIDAL:
+            if tran.method == compile_pb2.Tran.TRAPEZOIDAL:
                 method = "trapezoidal"
-            elif tran.method == protocol_pb2.Tran.GEAR:
+            elif tran.method == compile_pb2.Tran.GEAR:
                 method = "gear"
             else:
                 raise ProtocolError(
@@ -451,7 +450,7 @@ def _analysis_of(message: protocol_pb2.Analysis) -> Analysis:
             raise ProtocolError("an analysis with no kind")
 
 
-def simulation_of(message: protocol_pb2.Simulation) -> Simulation:
+def simulation_of(message: compile_pb2.Simulation) -> Simulation:
     """The API `Simulation` that `message` holds, for the deck compiler."""
     if not message.analyses:
         raise ProtocolError("a simulation needs at least one analysis")

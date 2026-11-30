@@ -23,6 +23,7 @@ use spec_format::model::{Bench, Fixture, Instance, Spec, Test, argument, measure
 use spec_format::{Binds, FieldType, Formulas, MeasurementType, Values, field_type};
 
 use crate::BlockUnderTest;
+use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
 use crate::hooks::fixture_of;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
@@ -489,7 +490,7 @@ fn bound(
 }
 
 /// The block under test, as a fixture of it alone.
-fn dut<'c>(check: &'c Check) -> Result<&'c protocol::Fixture, String> {
+fn dut<'c>(check: &'c Check) -> Result<&'c compile::Fixture, String> {
     check
         .block
         .dut

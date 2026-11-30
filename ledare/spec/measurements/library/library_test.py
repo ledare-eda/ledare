@@ -58,6 +58,7 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import kernel
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import analysis, protocol_pb2
@@ -325,7 +326,7 @@ def _simulated(
     kind: str, instances: Mapping[str, Message], testbench: Block
 ) -> tuple[
     Path,
-    protocol_pb2.Fixture,
+    compile_pb2.Fixture,
     protocol_pb2.FixtureView,
     dict[str, protocol_pb2.Response],
     dict[str, list[protocol_pb2.SimulationResult]],

@@ -12,8 +12,9 @@ use circuit_rust_proto::ledare::{
     Package, Port, SourceValue, VoltageSource, device, module, port,
 };
 use preparation_rust_proto::ledare::spec::PreparedSession;
-use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 
+use crate::compile;
 use crate::lookup::{
     Lookup, LookupCache, Probed, StagePlans, base_fixture_view, fixture_view, insert_view_probe,
     probed,
@@ -143,8 +144,8 @@ fn bench_with_dut(ground_name: &str, dut_top: &str, mut dut_modules: Vec<Module>
     }
 }
 
-fn fixture_of(package: Package) -> protocol::Fixture {
-    protocol::Fixture {
+fn fixture_of(package: Package) -> compile::Fixture {
+    compile::Fixture {
         testbench: MessageField::some(package),
         ..Default::default()
     }
@@ -580,7 +581,7 @@ fn stage_plans_tracks_probes_per_stage_and_skips_done() {
         responses: vec![protocol::Response {
             id: "t/0/s/0".to_string(),
             outcome: Some(Outcome::Planned(Box::new(protocol::Planned {
-                plans: vec![protocol::Simulation {
+                plans: vec![compile::Simulation {
                     probes: vec!["DUT.mid".to_string()],
                     ..Default::default()
                 }],

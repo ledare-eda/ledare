@@ -10,7 +10,7 @@ use buffa::Message;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedInvocation, PreparedSession,
 };
-use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 
 use crate::curves::{Call, Pool, kept, read, summed};
 use crate::proto::series::Values;

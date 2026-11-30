@@ -26,6 +26,7 @@ use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
 use sha2::{Digest, Sha256};
 use spec_format::MeasurementType;
 
+use crate::compile;
 use crate::lookup::{LookupCache, StagePlans};
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback::{self, Coefficients};
@@ -160,7 +161,7 @@ impl First {
 
     /// Call `id`'s type name, fixture name, fixture message and PDK, from its
     /// first round's compile inputs.
-    fn fixture(&self, id: &str) -> Result<(&str, &str, &protocol::Fixture, Option<&Pdk>), String> {
+    fn fixture(&self, id: &str) -> Result<(&str, &str, &compile::Fixture, Option<&Pdk>), String> {
         let (name, request) = self.call(id)?;
         let inputs = &self.compile_inputs[name];
         let fixture = inputs

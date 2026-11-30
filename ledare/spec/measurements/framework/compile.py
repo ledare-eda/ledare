@@ -44,6 +44,7 @@ from pathlib import Path
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.sim import readback, simulator
+from ledare.sim.compile import compile_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.protocol import (
@@ -81,7 +82,7 @@ class _CompileInputs:
             self._built[name] = fixture_of(self._fixtures[name], self._descriptor)
         return self._built[name]
 
-    def condition(self, message: protocol_pb2.Condition) -> Condition:
+    def condition(self, message: compile_pb2.Condition) -> Condition:
         if self._pdk is None:
             raise ProtocolError("compile inputs name no PDK")
         return condition_of(message, self._pdk)

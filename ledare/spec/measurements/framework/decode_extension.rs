@@ -17,9 +17,9 @@ mod _decode {
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
-    use session_rust_proto::ledare::sim::SessionResult;
+    use session_buffa_proto::ledare::sim::SessionResult;
+    use spec_decode::compile;
     use spec_decode::lookup::{Lookup, fixture_view as rust_fixture_view, probed as rust_probed};
-    use spec_decode::protocol;
     use spec_decode::results::simulation_result as rust_simulation_result;
 
     fn refused(why: impl Into<String>) -> PyErr {
@@ -45,7 +45,7 @@ mod _decode {
     ) -> PyResult<Bound<'py, PyBytes>> {
         let session = decode_msg::<PreparedSession>(session, "PreparedSession")?;
         let result = decode_msg::<SessionResult>(result, "SessionResult")?;
-        let fixture = decode_msg::<protocol::Fixture>(fixture, "Fixture")?;
+        let fixture = decode_msg::<compile::Fixture>(fixture, "Fixture")?;
         let pdk = pdk
             .map(|bytes| decode_msg::<Pdk>(bytes, "Pdk"))
             .transpose()?;
@@ -81,7 +81,7 @@ mod _decode {
         pdk: Option<&[u8]>,
         probes: Vec<String>,
     ) -> PyResult<Bound<'py, PyBytes>> {
-        let fixture = decode_msg::<protocol::Fixture>(fixture, "Fixture")?;
+        let fixture = decode_msg::<compile::Fixture>(fixture, "Fixture")?;
         let pdk = pdk
             .map(|bytes| decode_msg::<Pdk>(bytes, "Pdk"))
             .transpose()?;

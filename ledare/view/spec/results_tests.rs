@@ -1643,7 +1643,7 @@ mod reading {
         let circuit = crate::testing::circuit();
         let block = spec_fixtures::BlockUnderTest {
             pdk: MessageField::some(pdk.clone()),
-            dut: MessageField::some(protocol::Fixture {
+            dut: MessageField::some(spec_fixtures::compile::Fixture {
                 testbench: MessageField::some(circuit.clone()),
                 ..Default::default()
             }),

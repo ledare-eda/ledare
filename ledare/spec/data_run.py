@@ -39,6 +39,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.quantity.quantity import value_in
 from ledare.sim import session_cache, session_pb2
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import _ngspice
 from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
 from ledare.spec.conditions import nominal
@@ -452,7 +453,7 @@ def call(
 
 
 def _at(
-    condition: protocol_pb2.Condition,
+    condition: compile_pb2.Condition,
     corner: str,
     passive_corner: str,
     temperature_c: float,

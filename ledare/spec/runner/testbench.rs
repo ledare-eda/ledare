@@ -30,7 +30,7 @@ use sha2::{Digest, Sha256};
 use spec_format::ElementKind;
 use spec_format::model::{Expression, Fixture, element, source};
 
-use crate::protocol;
+use crate::compile;
 use crate::scope::{Scope, evaluated, value_in};
 
 /// The testbench's ground port, and the net that a fixture's ground is.
@@ -57,9 +57,9 @@ const DRIVER: &str = "logic_driver";
 pub fn built(
     fixture: &Fixture,
     scope: &Scope,
-    dut: &protocol::Fixture,
+    dut: &compile::Fixture,
     file: &str,
-) -> Result<protocol::Fixture, String> {
+) -> Result<compile::Fixture, String> {
     let name = &fixture.name;
     let package = dut
         .testbench
@@ -337,7 +337,7 @@ pub fn built(
             found.join("\n  ")
         ));
     }
-    Ok(protocol::Fixture {
+    Ok(compile::Fixture {
         testbench: MessageField::some(whole),
         annotated: dut.annotated.clone(),
         ..Default::default()

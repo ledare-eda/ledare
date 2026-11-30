@@ -21,6 +21,7 @@ from ledare import units
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp
 from ledare.sim import kernel
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
@@ -112,7 +113,7 @@ def planned(
 
 def _simulated(
     planned: protocol_pb2.Planned,
-    fixture: protocol_pb2.Fixture,
+    fixture: compile_pb2.Fixture,
     pdk: pdk_lib.Pdk,
 ) -> list[protocol_pb2.SimulationResult]:
     """The decoded results of `planned`'s simulations, the solver's, in their

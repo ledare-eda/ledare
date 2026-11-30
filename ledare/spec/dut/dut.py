@@ -69,6 +69,7 @@ from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
+from ledare.sim.compile import compile_pb2
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut_pb2
 from ledare.spec.dut.block import (
@@ -84,7 +85,6 @@ from ledare.spec.dut.block import (
     with_places,
     with_stress,
 )
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.protocol import fixture_proto
 
 # A descriptor set, a protoc's FileDescriptorSet. (descriptor_pb2 has no
@@ -336,7 +336,7 @@ def block_under_test(
     for dealt in estimates_lib.dealt(
         pdk, estimated, *mismatch_choices(estimated, declined, overrides)
     ):
-        estimate = protocol_pb2.Estimate(
+        estimate = compile_pb2.Estimate(
             name=dealt.name,
             cell=dealt.cell,
             parameter=dealt.parameter,

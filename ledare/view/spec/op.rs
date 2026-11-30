@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use op_point::{Captured, Device, NoiseTotals};
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
-use spec_runner::protocol;
+use spec_runner::compile;
 use spec_runner::results::outputs;
 
 use crate::curves::{Call, Pool, Reader};
@@ -90,7 +90,7 @@ impl Join {
     /// After layout, of the block under test's fixture: each card that its
     /// places (of MOSFETs) and its units (of the devices of cells that vary)
     /// give a schematic device of, in every module that it annotates.
-    pub fn extracted(dut: &protocol::Fixture) -> Join {
+    pub fn extracted(dut: &compile::Fixture) -> Join {
         let mut cards = BTreeMap::new();
         for annotated in &dut.annotated {
             if let Some(places) = annotated.places.as_option() {
@@ -422,7 +422,7 @@ pub enum Devices<'a> {
     /// module's name and each module's cards, by which the nets inside its
     /// instances are named.
     Extracted {
-        dut: &'a protocol::Fixture,
+        dut: &'a compile::Fixture,
         modules: (String, BTreeMap<String, ModuleCards>),
     },
 }
@@ -560,7 +560,7 @@ pub fn read(
 
 /// A condition as a call's request records it, named as a test's condition
 /// is (`summary::short_condition`): the typical passive corner unsaid.
-fn recorded_name(condition: &protocol::Condition) -> String {
+fn recorded_name(condition: &compile::Condition) -> String {
     let passive = &condition.passive_corner;
     crate::summary::short_condition(&proto::Condition {
         corner: condition.corner.clone(),

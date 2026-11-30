@@ -1998,10 +1998,10 @@ its drives, each a source of the testbench's own module, by its element's name
 or by the `ledare.Source` role that binds it, and its whole value, DC, AC and
 waveform, as circuit.proto's `SourceValue` holds an element's
 (`measurement_type.py`, `Drive`); the drives cross the protocol in the plan
-message (`protocol.proto`, `Simulation.drives`), and the deck compiler applies
-them to a copy of the fixture, its top module named by its content as
-`Netlist.build` names a testbench's, before compiling that through the
-simulator.** A search's stages measure one fixture driven otherwise in each:
+message (ledare/sim/compile/compile.proto, `Simulation.drives`), and the deck
+compiler applies them to a copy of the fixture, its top module named by its
+content as `Netlist.build` names a testbench's, before compiling that through
+the simulator.** A search's stages measure one fixture driven otherwise in each:
 every stage of the StrongARM's decision threshold and regeneration offset, and
 of the double tail's regeneration offset, is its bench's one clocked fixture
 with its inputs' sources, VINP and VINN, at the stage's differences, a cycle

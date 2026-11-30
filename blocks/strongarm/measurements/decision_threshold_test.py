@@ -32,6 +32,7 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import _ngspice
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import Condition, nominal
@@ -160,7 +161,7 @@ def _call_program(
 
 def _simulate(
     planned: protocol_pb2.Planned,
-    fixture: protocol_pb2.Fixture,
+    fixture: compile_pb2.Fixture,
 ) -> list[protocol_pb2.SimulationResult]:
     ngspice, environment = _ngspice()
     return [

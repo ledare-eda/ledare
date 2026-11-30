@@ -31,7 +31,7 @@ use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, StressedModule, StressedSession,
 };
 use quantity_rust_proto::ledare::Quantity;
-use session_rust_proto::ledare::sim::{SessionResult, Waveform};
+use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 

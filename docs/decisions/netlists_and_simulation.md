@@ -538,60 +538,60 @@ waveform starts elsewhere, and after a DC sweep at the swept source's own value;
 its own `op`, as `show` after a DC sweep gives its last point. The nets are the
 schematic's at every level, but each module's ports, and of an extracted block
 its schematic's (`Block.schematic`, which a measurement type's fixture carries
-too, a copy of the request's, `Annotated.schematic` in protocol.proto) by the
-nodes that the extraction keeps their names on (verification.md, "Net names"),
-never the pieces of wire between them. The listing names device kinds, `m`, `d`,
-`b`, `v`, `i`, `e`, `g` and `l`, none of which an extraction makes, and never
-`r` or `c`, which would list every piece of its wiring, so it needs no names; a
-PDK resistor's current is its body's, a behavioural source on both PDKs. The
-noise totals need names, as ngspice saves by exact name only (its `show` and
-`save` match no pattern): the netlister names each device line that it writes
-(`netlister.circuit`, `devices`), and of each instance of a PDK's subcircuit the
-devices that ngspice builds of its cell, which a file of the PDK's own lists
-(pdks_and_tools.md, "The devices that ngspice builds of each subcircuit cell are
-a file of their own per PDK, ..."); a module of SPICE text's R and C cards, its
-extraction's parasitics, are by its grammar the only cards that it leaves out,
-so the rule rests on no name's form. Only a deck of a `Noise` analysis names
-them. Its `save` lines hold 40 names each, as one of 1,000 names made ngspice
-save every vector of a noise analysis, and no name longer than 500 characters,
-as ngspice aborts on saving one of 515 or more, its frontend's buffers being 512
-(`BSIZE_SP`): a net or a device of a longer name is left out of the capture, and
-the analyses run as without it. Each Monte Carlo seed captures its own, each
-device's threshold the sample's; in a session of several requests, each request
-its own, as their sources' values, and so their operating points, differ. On a
-PDK whose subcircuits take Ledare's estimate of each finger's stress, the
-capture comes before the seed's read-back of it, which reads what it left as it
-was, as it alters no instance ("Ledare's estimate of a PDK's diffusion's stress
-is written into ..."). ledare/sim/capture_test.py holds every analysis's plot
-and every read-back to the deck without the capture, to the byte, on both PDKs,
-of the sessions that it simulates: operating points with AC analyses and an
-`Op(sources=...)`, a DC sweep, transients of sources at and off their DC values,
-a noise analysis and Monte Carlo samples that deal mismatch; and the merge
-request that made the change found the OTA's spec reports and extracted figures,
-before and after layout on both PDKs, the same to the byte as before it, the
-configurations that it built. The experiment that preceded it measured 0.5 to 4
-ms and 2 to 11 kB a simulation (the OTA's and the StrongARM's on sky130A), and
-the 1,014 parasitic resistors of the OTA's extraction at 0.36 % of its noise
-power, which would have cost 50 kB and 85 ms a noise analysis; in the OTA's
-pools a capture is some 3 kB before layout and 11 to 13 kB after it. A change to
-the capture changes every deck and reruns every simulation of every block (about
-28 CPU-hours), so its set is generous: a MOSFET's id, vgs, vds, vbs, vth, vdsat,
-gm, gds, gmbs, cgg, cgs and cgd, a diode's id, vd, gd and cd. *Rejected:* saving
-the inner nets at every point of every analysis (the StrongARM's variant would
-roughly double from its 1.8 GB); views that run their own simulations (slow to
-open, and not what the checks simulated); saved `@device[param]` vectors (every
-device named, and one vector for each quantity of each); a capture at every
-point of a sweep or a transient (the cost of the inner nets again); the
-transient's true initial state (a deck would have to solve each source at its
-waveform's start, a second definition per kind of analysis); `show` and `save`
-of every device, the parasitics read out after (the cost above, for a figure
-that no designer reads); one capture shared by the requests of a session (they
-differ in their sources, and the merge tool would have to tell them apart); the
-capture at an `Op`'s tolerance after every analysis (tighter than a transient's
-or an AC analysis's own operating point, so more likely to fail where it
-converged); outputs that the kernel lets be missing (a change of session.proto
-and the kernel, where the deck alone can say what failed); a long `save` line
-(above).
+too, a copy of the request's, `Annotated.schematic` in
+ledare/sim/compile/compile.proto) by the nodes that the extraction keeps their
+names on (verification.md, "Net names"), never the pieces of wire between them.
+The listing names device kinds, `m`, `d`, `b`, `v`, `i`, `e`, `g` and `l`, none
+of which an extraction makes, and never `r` or `c`, which would list every piece
+of its wiring, so it needs no names; a PDK resistor's current is its body's, a
+behavioural source on both PDKs. The noise totals need names, as ngspice saves
+by exact name only (its `show` and `save` match no pattern): the netlister names
+each device line that it writes (`netlister.circuit`, `devices`), and of each
+instance of a PDK's subcircuit the devices that ngspice builds of its cell,
+which a file of the PDK's own lists (pdks_and_tools.md, "The devices that
+ngspice builds of each subcircuit cell are a file of their own per PDK, ..."); a
+module of SPICE text's R and C cards, its extraction's parasitics, are by its
+grammar the only cards that it leaves out, so the rule rests on no name's form.
+Only a deck of a `Noise` analysis names them. Its `save` lines hold 40 names
+each, as one of 1,000 names made ngspice save every vector of a noise analysis,
+and no name longer than 500 characters, as ngspice aborts on saving one of 515
+or more, its frontend's buffers being 512 (`BSIZE_SP`): a net or a device of a
+longer name is left out of the capture, and the analyses run as without it. Each
+Monte Carlo seed captures its own, each device's threshold the sample's; in a
+session of several requests, each request its own, as their sources' values, and
+so their operating points, differ. On a PDK whose subcircuits take Ledare's
+estimate of each finger's stress, the capture comes before the seed's read-back
+of it, which reads what it left as it was, as it alters no instance ("Ledare's
+estimate of a PDK's diffusion's stress is written into ...").
+ledare/sim/capture_test.py holds every analysis's plot and every read-back to
+the deck without the capture, to the byte, on both PDKs, of the sessions that it
+simulates: operating points with AC analyses and an `Op(sources=...)`, a DC
+sweep, transients of sources at and off their DC values, a noise analysis and
+Monte Carlo samples that deal mismatch; and the merge request that made the
+change found the OTA's spec reports and extracted figures, before and after
+layout on both PDKs, the same to the byte as before it, the configurations that
+it built. The experiment that preceded it measured 0.5 to 4 ms and 2 to 11 kB a
+simulation (the OTA's and the StrongARM's on sky130A), and the 1,014 parasitic
+resistors of the OTA's extraction at 0.36 % of its noise power, which would have
+cost 50 kB and 85 ms a noise analysis; in the OTA's pools a capture is some 3 kB
+before layout and 11 to 13 kB after it. A change to the capture changes every
+deck and reruns every simulation of every block (about 28 CPU-hours), so its set
+is generous: a MOSFET's id, vgs, vds, vbs, vth, vdsat, gm, gds, gmbs, cgg, cgs
+and cgd, a diode's id, vd, gd and cd. *Rejected:* saving the inner nets at every
+point of every analysis (the StrongARM's variant would roughly double from its
+1.8 GB); views that run their own simulations (slow to open, and not what the
+checks simulated); saved `@device[param]` vectors (every device named, and one
+vector for each quantity of each); a capture at every point of a sweep or a
+transient (the cost of the inner nets again); the transient's true initial state
+(a deck would have to solve each source at its waveform's start, a second
+definition per kind of analysis); `show` and `save` of every device, the
+parasitics read out after (the cost above, for a figure that no designer reads);
+one capture shared by the requests of a session (they differ in their sources,
+and the merge tool would have to tell them apart); the capture at an `Op`'s
+tolerance after every analysis (tighter than a transient's or an AC analysis's
+own operating point, so more likely to fail where it converged); outputs that
+the kernel lets be missing (a change of session.proto and the kernel, where the
+deck alone can say what failed); a long `save` line (above).
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
 ngspice seeds its random numbers from its process ID at startup (in the Wallace
@@ -923,8 +923,8 @@ a node of its flat netlist. A probe of a net that doesn't exist is an error, not
 a missing vector later, and so is a probe of a port inside an instance
 (`DUT.y`): ngspice has no node of that name, as the port's node is the parent's
 net. For decoding measurement results and building each fixture's view
-(`FixtureView`) in Rust, `spec_decode::lookup::probed`
-(ledare/spec/runner/lookup.rs) implements the same walk (`probed_parity_test`
+(`FixtureView`) in Rust, `probed` (ledare/sim/compile/probed.rs, which
+`spec_decode::lookup` re-exports) implements the same walk (`probed_parity_test`
 holds both `probed` and `FixtureView` to Python on real schematic and
 post-layout fixtures); `spec_runner plan` resolves each call's bound
 `ledare.Probe` roles through it and refuses invalid probes in `probed`'s words

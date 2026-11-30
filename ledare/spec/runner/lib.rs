@@ -71,8 +71,9 @@ mod rounds_tests;
 #[cfg(test)]
 mod tests;
 
-/// The messages of the protocol that a type's program speaks.
-pub use spec_fixtures::protocol;
+/// The deck compiler's input messages and the protocol that a type's program
+/// speaks.
+pub use spec_fixtures::{compile, protocol};
 
 /// What a Python program of the framework's writes of a spec check's block.
 pub use spec_fixtures::{BlockUnderTest, Coupling};

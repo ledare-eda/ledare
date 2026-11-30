@@ -34,6 +34,7 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import readback
+from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.spec.conditions import Condition, nominal
@@ -733,7 +734,7 @@ class IsolationAndErrorsTest(unittest.TestCase):
                     id="id",
                     planned=protocol_pb2.Planned(
                         plans=[
-                            protocol_pb2.Simulation(analyses=[protocol_pb2.Analysis()])
+                            compile_pb2.Simulation(analyses=[compile_pb2.Analysis()])
                         ]
                     ),
                 ),
@@ -746,10 +747,10 @@ class IsolationAndErrorsTest(unittest.TestCase):
                     id="id",
                     planned=protocol_pb2.Planned(
                         plans=[
-                            protocol_pb2.Simulation(
+                            compile_pb2.Simulation(
                                 analyses=[
-                                    protocol_pb2.Analysis(
-                                        tran=protocol_pb2.Tran(
+                                    compile_pb2.Analysis(
+                                        tran=compile_pb2.Tran(
                                             step=Quantity(value=1e-9, unit="s"),
                                             stop=Quantity(value=1e-6, unit="s"),
                                         )

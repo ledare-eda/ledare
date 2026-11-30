@@ -38,6 +38,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
+from ledare.sim.compile import compile_pb2
 from ledare.spec import data_run, data_spec_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.dut import dut as dut_lib
@@ -149,7 +150,7 @@ def call(
 
 
 def _at(
-    message: protocol_pb2.Condition,
+    message: compile_pb2.Condition,
     condition: Condition,
     swept: dict[str, float],
 ) -> bool:

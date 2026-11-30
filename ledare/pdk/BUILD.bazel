@@ -147,6 +147,12 @@ py_proto_library(
     deps = [":cell_devices_proto"],
 )
 
+buffa_rust_library(
+    name = "cell_devices_rust_proto",
+    ordered_maps = True,
+    proto = ":cell_devices_proto",
+)
+
 [
     binary_proto(
         name = pdk + "_cell_devices_binpb",

@@ -26,9 +26,9 @@ use spec_format::{
 };
 
 use crate::BlockUnderTest;
+use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
 use crate::plan::{Check, PlannedType, plan, simulated};
-use crate::protocol;
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
 
@@ -208,7 +208,7 @@ fn a_drivers_gate_is_the_block_or_a_child_that_it_places() {
 }
 
 /// The block under test: a module of ports inp, out, vdd and vss.
-pub(crate) fn dut() -> protocol::Fixture {
+pub(crate) fn dut() -> compile::Fixture {
     let ports = ["inp", "out", "vdd", "vss"].map(|name| Port {
         name: name.to_string(),
         ..Default::default()
@@ -233,13 +233,13 @@ pub(crate) fn dut() -> protocol::Fixture {
         }))),
         ..Default::default()
     };
-    protocol::Fixture {
+    compile::Fixture {
         testbench: MessageField::some(Package {
             top: amp.name.clone(),
             modules: vec![amp],
             ..Default::default()
         }),
-        annotated: vec![protocol::Annotated {
+        annotated: vec![compile::Annotated {
             module: "amp_0123456789ab".to_string(),
             stress_scale: Some(1.0),
             ..Default::default()
@@ -432,7 +432,7 @@ pub(crate) fn block() -> BlockUnderTest {
     BlockUnderTest {
         pdk: MessageField::some(pdk()),
         dut: MessageField::some(dut()),
-        estimated: vec![protocol::Estimate {
+        estimated: vec![compile::Estimate {
             name: "resistor".to_string(),
             cell: "res".to_string(),
             parameter: "m".to_string(),
@@ -670,19 +670,17 @@ fn a_condition_crosses_with_every_field() {
     );
     assert_eq!(
         gradient.size,
-        Some(protocol::gradient::Size::Threshold(Box::new(q(
-            10.0, "V/m"
-        ))))
+        Some(compile::gradient::Size::Threshold(Box::new(q(10.0, "V/m"))))
     );
 }
 
 /// The follower's testbench at `at`.
-fn follower(at: &Condition) -> protocol::Fixture {
+fn follower(at: &Condition) -> compile::Fixture {
     follower_with_load("capacitor(r().load)", at).expect("the testbench")
 }
 
 /// The follower's testbench at `at`, its load CL the element `load`.
-fn follower_with_load(load: &str, at: &Condition) -> Result<protocol::Fixture, String> {
+fn follower_with_load(load: &str, at: &Condition) -> Result<compile::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
     let given = r#""CL": capacitor(r().load, at = (28, 14))"#;
@@ -819,7 +817,7 @@ fn a_sources_pulse_is_built_as_parts_py_makes_one() {
 /// The follower's testbench at nominal, its input VIN a source of 0 V
 /// whose transient is the pulse whose keywords `times` writes after its
 /// levels, its delay first.
-fn pulsed(times: &str) -> Result<protocol::Fixture, String> {
+fn pulsed(times: &str) -> Result<compile::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
     let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),"#;
@@ -914,7 +912,7 @@ fn a_pulse_whose_times_ngspice_would_replace_is_refused() {
 
 /// The follower's testbench at nominal, its input VIN a source of 0 V
 /// whose transient is the piecewise linear waveform of `points`.
-fn stepped(points: &str) -> Result<protocol::Fixture, String> {
+fn stepped(points: &str) -> Result<compile::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
     let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),"#;
@@ -1041,7 +1039,7 @@ fn a_testbench_is_named_by_its_content() {
     // Another corner is another condition, but not another testbench.
     assert_eq!(follower(&at), follower(&condition("ss", 0.9)));
     let (one, other) = (follower(&at), follower(&condition("tt", 1.0)));
-    let name = |fixture: &protocol::Fixture| fixture.testbench.as_option().map(|p| p.top.clone());
+    let name = |fixture: &compile::Fixture| fixture.testbench.as_option().map(|p| p.top.clone());
     assert_ne!(name(&one), name(&other));
     // The name is the hash of the content without the name.
     let package = one.testbench.as_option().expect("a package");
@@ -1678,7 +1676,12 @@ fn an_axis_is_read_at_each_condition_and_crosses_and_records_with_it() {
         quantity: MessageField::some(q(900.0, "mV")),
         ..Default::default()
     }];
-    assert_eq!(at.proto(&[]).swept, swept);
+    let compile_swept = vec![compile::Swept {
+        name: "level".to_string(),
+        quantity: MessageField::some(q(900.0, "mV")),
+        ..Default::default()
+    }];
+    assert_eq!(at.proto(&[]).swept, compile_swept);
     assert_eq!(at.recorded(1.8).swept, swept);
     assert_eq!(condition("tt", 1.0).recorded(1.8).swept, Vec::new());
 }
