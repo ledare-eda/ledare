@@ -375,7 +375,7 @@ rust_test(
 )
 
 # G13's reading of the PDK's end-pad guideline at a cut, the crate
-# `end_pads`: one definition, which relaxed_rules.py calls through `_core` and
+# `end_pads`: one definition, which G13's end pads read and
 # the routing lowering's rooms of the end pads call (decisions/
 # routing.md, "The lowering keeps the room of the end pad ...").
 rust_library(
@@ -396,7 +396,7 @@ rust_library(
 )
 
 # The reading's spans, components and candidates on gf180mcuD's via1, which
-# relaxed_rules_test.py tests through Python too.
+# the old relaxed_rules_test.py tested through Python too.
 rust_test(
     name = "end_pads_rust_test",
     size = "small",

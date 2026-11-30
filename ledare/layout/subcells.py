@@ -29,7 +29,7 @@ record of a drawing takes it, never by where it stands or how it is named:
   an end, a cut's on a metal along a direction: the placer's, where its
   finishing judged the end again where its metal lands on the subcell's
   cut, which no statement of the placer's covers there
-  (`relaxed_rules.covers`, by the cut's `Shape.scope`);
+  (the crate `relaxed_pads`'s `covers`, by the cut's `Shape.scope`);
 - its statements of matched enclosures, the block's parameters', which name
   devices of the block's whole circuit, once in the placer's cell;
 - its statements of the same metal over part of a matched group, and those

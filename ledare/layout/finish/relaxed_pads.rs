@@ -1,17 +1,17 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! G13's end pads at cuts: the rounds that draw them (relaxed_rules.py's
+//! G13's end pads at cuts: the rounds that draw them (the old relaxed_rules.py's
 //! `end_pads`, with `_contested_pads`, `_match_fills`, `_symmetric` and
 //! `_signature`), their finishing on the finished geometry
 //! (`_withdrawn_notches`, `_tied_pads`, `_still_ends`), the mirror groups
 //! that they share with the end caps (`mirror_groups`), and G13's check of
 //! the finished cell's relaxed enclosures (`enclosure_findings`).
-//! relaxed_rules.py calls these through ledare.layout._core
+//! The old relaxed_rules.py called these through ledare.layout._core
 //! (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
 //! finished cell draws G13's wider metal lines ...").
 //!
-//! Each answer is relaxed_rules.py's on the same shapes, its words and its
+//! Each answer is the old relaxed_rules.py's on the same shapes, its words and its
 //! order. A shape is the room's `Kept`, which compares as Python's `Shape`
 //! does, its source and scope aside; a cut and a line carry their scope
 //! (`Scoped`), which a statement reads. The landings at a cut come from the
@@ -114,7 +114,7 @@ fn member_holds(nets: &HashSet<String>, net: &str) -> bool {
     nets.contains(net)
 }
 
-/// One end's outcome (relaxed_rules.py's `EndPad`): the cut, by its place
+/// One end's outcome (the old relaxed_rules.py's `EndPad`): the cut, by its place
 /// among those given, its line, its pad or None, why none, and the fill
 /// drawn with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,7 +148,7 @@ impl<E> From<tech::Error> for Stop<E> {
 }
 
 /// The reading of the landings at a cut, the end pads' or the relaxed
-/// enclosures' (relaxed_rules.py's `candidates`): each line and its pad,
+/// enclosures' (the old relaxed_rules.py's `candidates`): each line and its pad,
 /// each with its drawing and source, at the cut, the given one by its
 /// place, among the shapes of its net, each with its own.
 pub trait Candidates<E> {
@@ -412,7 +412,7 @@ impl Nets {
 }
 
 /// The crate `relaxed_fill`'s reading of the landings at a cut, as data
-/// (relaxed_rules.py's `Landings`): `reading`'s, where a drawing in `drawn`
+/// (the old relaxed_rules.py's `Landings`): `reading`'s, where a drawing in `drawn`
 /// draws a landing as `directed` says (`relaxed_fill::landings`), among the
 /// shapes of the cut's net on the conductors where it reads them, which it
 /// takes by their index, and none where it reads no conductor at the cut.
@@ -496,7 +496,7 @@ fn vertical(line: &Kept) -> bool {
 }
 
 /// Whether `statement` covers the end of `line` at `cut`
-/// (relaxed_rules.py's `covers`): by the line's net and layer, and, where
+/// (the old relaxed_rules.py's `covers`): by the line's net and layer, and, where
 /// it names vias (`NoEndPads.at`), by the via that drew the cut, which
 /// `cut_vias` gives by the cut's layer and rectangle; never at a cut that
 /// another drawing drew, nor for a line that the cell doesn't draw, by the
@@ -542,7 +542,7 @@ fn stated(
 pub type Mirror = (Axis, i64);
 
 /// The mirror axes about which pads and caps take their mirror images
-/// (relaxed_rules.py's `_stated_axes`): none where the nets have none.
+/// (the old relaxed_rules.py's `_stated_axes`): none where the nets have none.
 pub fn stated_axes(bbox: &Rect, images: &HashMap<String, String>) -> Vec<Mirror> {
     if images.is_empty() {
         Vec::new()
@@ -551,7 +551,7 @@ pub fn stated_axes(bbox: &Rect, images: &HashMap<String, String>) -> Vec<Mirror>
     }
 }
 
-/// Candidates, by number, that mirroring joins (relaxed_rules.py's
+/// Candidates, by number, that mirroring joins (the old relaxed_rules.py's
 /// `_MirrorGroup`): the mirrors that map one onto another, in order, and
 /// whether every member's image under each of them is a member.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -579,7 +579,7 @@ fn root(parent: &mut [usize], number: usize) -> usize {
 }
 
 /// The candidates, by number, in the groups that mirroring joins
-/// (relaxed_rules.py's `_mirror_groups`): each with every other whose key
+/// (the old relaxed_rules.py's `_mirror_groups`): each with every other whose key
 /// is one of its images under a mirror (`images`, each with its mirror),
 /// and with theirs, each group in order, in the order of its first member.
 pub fn mirror_groups<K: std::hash::Hash + Eq>(
@@ -641,7 +641,7 @@ pub fn mirror_groups<K: std::hash::Hash + Eq>(
 }
 
 /// Whether `fills` are their own mirror image about each of the axes
-/// (relaxed_rules.py's `_symmetric`).
+/// (the old relaxed_rules.py's `_symmetric`).
 fn symmetric(fills: &[Kept], axes: &[Mirror]) -> Result<bool, Failure> {
     let rects: HashSet<(&str, Rect)> = fills.iter().map(|f| (f.layer.as_str(), f.rect)).collect();
     for (axis, center) in axes {
@@ -655,7 +655,7 @@ fn symmetric(fills: &[Kept], axes: &[Mirror]) -> Result<bool, Failure> {
 }
 
 /// A pad's fill as it stands about the pad, the same for every pad filled
-/// alike, whether moved or mirrored (relaxed_rules.py's `_signature`).
+/// alike, whether moved or mirrored (the old relaxed_rules.py's `_signature`).
 type Signature = (String, i128, i128, Vec<Vec<(i128, i128)>>);
 
 fn signature(pad: &Kept, fills: &[Kept]) -> Signature {
@@ -692,7 +692,7 @@ fn signature(pad: &Kept, fills: &[Kept]) -> Signature {
 }
 
 /// One pad, or a group of mirrored pads, with room among what is drawn so
-/// far (relaxed_rules.py's `_Proposal`): each member's cut, by its place,
+/// far (the old relaxed_rules.py's `_Proposal`): each member's cut, by its place,
 /// the cut, its line, its pad and why it isn't drawn ("" or `COVERED`), the
 /// fill that closes its notches, the mirrors that map the group, the
 /// cluster that its fill joins it to, and its members that go without by a
@@ -721,7 +721,7 @@ impl Proposal {
     }
 }
 
-/// An index of `shapes` alone, as relaxed_rules.py's `_Near(shapes)`.
+/// An index of `shapes` alone, as the old relaxed_rules.py's `_Near(shapes)`.
 fn index_of<'k>(shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
     let mut near = Near::new();
     for shape in shapes {
@@ -730,7 +730,7 @@ fn index_of<'k>(shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
     near
 }
 
-/// The conductors' pieces of `shapes`, as relaxed_rules.py's `_Joined`.
+/// The conductors' pieces of `shapes`, as the old relaxed_rules.py's `_Joined`.
 fn joined_of<'k>(tech: &Tech, shapes: impl IntoIterator<Item = &'k Kept>) -> Joined {
     let mut joined = Joined::default();
     for shape in shapes {
@@ -816,7 +816,7 @@ impl Judge<'_> {
 }
 
 /// The proposals, by number, that go without, each with why, and the fill
-/// of each of the rest, which this sets (relaxed_rules.py's
+/// of each of the rest, which this sets (the old relaxed_rules.py's
 /// `_contested_pads`).
 fn contested_pads(
     judge: &Judge<'_>,
@@ -977,7 +977,7 @@ fn contested_pads(
 
 /// Withholds, in `contested`, the filled proposals on a matched group's
 /// nets, and where `bare` the unfilled ones too, unless every member with
-/// nets of its own takes them alike (relaxed_rules.py's `_match_fills`).
+/// nets of its own takes them alike (the old relaxed_rules.py's `_match_fills`).
 fn match_fills(
     proposals: &[Proposal],
     contested: &mut BTreeMap<usize, String>,
@@ -1089,7 +1089,7 @@ type LandingKey = (String, String, String, Rect, Rect);
 
 /// The end pads that `cuts` take among `obstacles`, in `_in_order`'s
 /// order, at the landings that `candidates` reads, with the fill that
-/// closes their notches, and why those not drawn aren't (relaxed_rules.py's
+/// closes their notches, and why those not drawn aren't (the old relaxed_rules.py's
 /// `end_pads`): the latest outcome of each cut's end on a conductor, along
 /// or across x, in a canonical order. `tech` reads the cuts' landings, the
 /// pads' pieces and the notch sites, and the room its own rules.
@@ -1399,7 +1399,7 @@ pub fn end_pads<E>(
 /// `outcomes` without each that left its end without a pad, but for one
 /// already covered, whose end the finished drawing no longer reads at its
 /// cut, on its conductor along or across x, by `candidates`
-/// (relaxed_rules.py's `_still_ends`).
+/// (the old relaxed_rules.py's `_still_ends`).
 fn still_ends<E>(
     tech: &Tech,
     outcomes: &[EndPad],
@@ -1446,7 +1446,7 @@ fn still_ends<E>(
 /// that `Layout.finish` refuses, with the pads tied to it, again until none
 /// does; then, where no notch is left, those that stand within a MIM
 /// capacitor's space of its bottom plate as its decks grow it, or grow it
-/// within the space of other metal (relaxed_rules.py's
+/// within the space of other metal (the old relaxed_rules.py's
 /// `_withdrawn_notches`).
 #[allow(clippy::too_many_arguments)]
 fn withdrawn_notches<E>(
@@ -1554,7 +1554,7 @@ fn withdrawn_notches<E>(
 /// The outcomes, by number, whose pads go with those of `seeds`: the
 /// closure of `seeds` under a pad's mirror image about each of `axes`, its
 /// net's image's cut there, and the pads on its line's layer of each net
-/// of a matched group of its net's (relaxed_rules.py's `_tied_pads`).
+/// of a matched group of its net's (the old relaxed_rules.py's `_tied_pads`).
 fn tied_pads(
     outcomes: &[EndPad],
     cuts: &[Scoped],
@@ -1660,7 +1660,7 @@ impl<E> From<Stop<E>> for Unread<E> {
 }
 
 /// G13's check of the finished cell's relaxed enclosures, apart from the
-/// pass (relaxed_rules.py's `enclosure_findings`): each of `cuts`' landings,
+/// pass (the old relaxed_rules.py's `enclosure_findings`): each of `cuts`' landings,
 /// as `candidates` reads them among `finished`, in `_in_order`'s order,
 /// whose enclosure falls short of the relaxed figure, with room for the pad
 /// that relaxes it alone, with what explains it: a statement, or why the

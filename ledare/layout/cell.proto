@@ -89,7 +89,7 @@ message Geometry {
   repeated RelaxationStatement no_end_pads = 8;
   // G13's check's findings in the cell: its least-width metal lines that
   // the finished cell leaves below the relaxed figure although it has room
-  // for the whole of it (relaxed_rules.room_findings).
+  // for the whole of it (`relaxed_widths::room_findings`).
   repeated G13Line g13_lines = 9;
   // The end-pad pass's latest outcome at each cut's end that it read.
   repeated EndPadOutcome end_pad_outcomes = 10;

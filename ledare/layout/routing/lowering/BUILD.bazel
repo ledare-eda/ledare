@@ -308,18 +308,6 @@ py_test(
     ],
 )
 
-# G13's reading of `no_end_pads` at the routing's vias (`relaxed_rules.covers`).
-py_test(
-    name = "end_rooms_test",
-    size = "small",
-    srcs = ["end_rooms_test.py"],
-    deps = [
-        "//ledare/layout:cells",
-        "//ledare/layout:relaxed_rules",
-        "//ledare/layout:statements",
-    ],
-)
-
 # Groups of via2 cuts placed by hand that gf180mcuD's decks read as an
 # array or don't (cluster_cases.py): the lowering's reading of them (the
 # test-only Rust adapter, array_conformance.rs), and DRC of them on

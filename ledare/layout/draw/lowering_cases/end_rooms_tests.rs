@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the program made of end_rooms_test.py's requests, each drawing
+//! What the program made of the old end_rooms_test.py's requests, each drawing
 //! applied as `apply_lowering` applied it: those of pins alone, no rows
 //! (lowering_cases' `end_rooms`), applied to a layout of no rows of the
 //! bend's block, their shapes drawn before the routing first; and those on
@@ -243,7 +243,7 @@ fn metal(line: &Line) -> Metal<'_> {
 }
 
 /// The pads that G13 proposes at the cut `cut` among `lines`, by G13's own
-/// reading (relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
+/// reading (the old relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
 /// `relaxed_fill`'s `end_pad_candidates`): each its layer and rectangle.
 fn proposed(tech: &Tech, cut: &Line, lines: &[Line]) -> Vec<(String, Rect)> {
     let metals: Vec<Metal<'_>> = lines.iter().map(metal).collect();

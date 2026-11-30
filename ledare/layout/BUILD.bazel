@@ -72,33 +72,6 @@ py_test(
     deps = [":choices"],
 )
 
-py_library(
-    name = "relaxed_rules",
-    srcs = ["relaxed_rules.py"],
-    deps = [
-        ":cells",
-        ":core_extension",
-        ":techniques",
-        "//ledare/layout/rows:placement",
-    ],
-)
-
-# G13's widths, outcomes, check and end pads, with their same-net fill,
-# on gf180mcuD's rules.
-py_test(
-    name = "relaxed_rules_test",
-    size = "small",
-    srcs = ["relaxed_rules_test.py"],
-    deps = [
-        ":cells",
-        ":relaxed_rules",
-        ":techniques",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
 # End pads whose notches G13's same-net fill closes (notch_fill_case.py),
 # finished through `finish_placed`, and DRC of `finish_placed`'s GDS on
 # gf180mcuD, the PDK whose descriptor names end pads.
@@ -170,7 +143,6 @@ py_library(
         deps = [
             ":cells",
             ":plate_end_pad_case",
-            ":relaxed_rules",
             "//ledare/pdk",
             "//ledare/pdk:gf180mcuD_verification",
             "//ledare/signoff/drc:drc_check",
@@ -501,12 +473,6 @@ pyo3_module(
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/devices:turned_rust",
         "//ledare/layout/finish:connectivity_rust",
-        "//ledare/layout/finish:joined_rust",
-        "//ledare/layout/finish:relaxed_caps_rust",
-        "//ledare/layout/finish:relaxed_fill_rust",
-        "//ledare/layout/finish:relaxed_pads_rust",
-        "//ledare/layout/finish:relaxed_room_rust",
-        "//ledare/layout/finish:relaxed_widths_rust",
         "//ledare/layout/finish:techniques_rust",
         "//ledare/layout/model:cell_flat_rust",
         "//ledare/layout/model:cell_gds_rust",
@@ -550,7 +516,7 @@ py_library(
     deps = [
         ":cells",
         ":core_extension",
-        ":relaxed_rules",
+        ":statements",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
         "//ledare/layout/rows:placed",

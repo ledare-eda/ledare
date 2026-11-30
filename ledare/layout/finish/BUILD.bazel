@@ -251,12 +251,13 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
-# relaxed_rules.py's room, which G13's passes add metal in: what stops an
+# The old relaxed_rules.py's room, which G13's passes add metal in: what stops an
 # addition, with its words (`blocker`), the shapes near it (`Near`), and a
 # MIM capacitor's bottom plate as its decks grow it, whose space every
-# addition of its layer keeps (`near_plate`, `plate_breaks`); the passes
-# call it through `_core` (decisions/layout_library.md, "A finished cell
-# draws G13's wider metal lines ...").
+# addition of its layer keeps (`near_plate`, `plate_breaks`); the drawing
+# program's passes call it (draw/finishing_relaxed.rs;
+# decisions/layout_library.md, "A finished cell draws G13's wider metal
+# lines ...").
 rust_library(
     name = "relaxed_room_rust",
     srcs = [
@@ -277,7 +278,7 @@ rust_library(
 )
 
 # The room's answers on sky130A's and gf180mcuD's rules, each the old
-# Python's on the same shapes; relaxed_rules_test.py tests the passes that
+# Python's on the same shapes; the old relaxed_rules_test.py tested the passes that
 # read it.
 rust_test(
     name = "relaxed_room_rust_test",
@@ -301,10 +302,10 @@ rust_test(
     ],
 )
 
-# relaxed_rules.py's width pass, G13's wider lines and why each line not
+# The old relaxed_rules.py's width pass, G13's wider lines and why each line not
 # widened by the whole figure isn't, and G13's check of the finished cell
-# apart from it (`room_findings`), in the room (`relaxed_room`); the passes
-# call it through `_core`.
+# apart from it (`room_findings`), in the room (`relaxed_room`); the drawing
+# program's passes call it (draw/finishing_relaxed.rs).
 rust_library(
     name = "relaxed_widths_rust",
     srcs = [
@@ -325,7 +326,7 @@ rust_library(
 )
 
 # The width pass's answers on gf180mcuD's and sky130A's rules, each the old
-# Python's on the same cells; relaxed_rules_test.py tests the pass through
+# Python's on the same cells; the old relaxed_rules_test.py tested the pass through
 # `_core`.
 rust_test(
     name = "relaxed_widths_rust_test",
@@ -350,11 +351,12 @@ rust_test(
     ],
 )
 
-# relaxed_rules.py's pads at cuts, but for their rounds: the landings that
+# The old relaxed_rules.py's pads at cuts, but for their rounds: the landings that
 # the end-pad guideline and the relaxed enclosures read, where another
 # drawing draws one, what stops a pad, and the same-net fill that closes the
-# notches that a pad leaves, in the room (`relaxed_room`); the passes call it
-# through `_core`.
+# notches that a pad leaves, in the room (`relaxed_room`); the drawing
+# program's passes call it (draw/finishing_relaxed.rs), and the sign-off's
+# records its `draws_end` and `COVERED` (signoff/records/records.rs).
 rust_library(
     name = "relaxed_fill_rust",
     srcs = [
@@ -376,7 +378,7 @@ rust_library(
 )
 
 # The fill's and the pads' readings on gf180mcuD's rules, each the old
-# Python's on the same shapes; relaxed_rules_test.py tests the passes that
+# Python's on the same shapes; the old relaxed_rules_test.py tested the passes that
 # read them through `_core`.
 rust_test(
     name = "relaxed_fill_rust_test",
@@ -495,9 +497,9 @@ rust_test(
 )
 
 # G13's end pads' rounds, their finishing on the finished geometry and the
-# relaxed enclosures' check (relaxed_rules.py's `end_pads` and
+# relaxed enclosures' check (the old relaxed_rules.py's `end_pads` and
 # `enclosure_findings`), on the pads' readings (`relaxed_fill`) and the room
-# (`relaxed_room`); relaxed_rules.py calls them through `_core`.
+# (`relaxed_room`); the old relaxed_rules.py called them through `_core`.
 rust_library(
     name = "relaxed_pads_rust",
     srcs = [
@@ -523,7 +525,7 @@ rust_library(
 )
 
 # The rounds' outcomes and the enclosures' findings on gf180mcuD's rules,
-# each the old Python's on the same shapes; relaxed_rules_test.py tests them
+# each the old Python's on the same shapes; the old relaxed_rules_test.py tested them
 # through `_core`.
 rust_test(
     name = "relaxed_pads_rust_test",
@@ -547,10 +549,10 @@ rust_test(
     ],
 )
 
-# G13's end caps and the finished cell's spaces (relaxed_rules.py's
+# G13's end caps and the finished cell's spaces (the old relaxed_rules.py's
 # `end_caps`, `end_cap_findings` and `space_findings`), on the rounds' mirror
 # groups (`relaxed_pads`), the pads' readings (`relaxed_fill`) and the room
-# (`relaxed_room`); relaxed_rules.py calls them through `_core`.
+# (`relaxed_room`); the old relaxed_rules.py called them through `_core`.
 rust_library(
     name = "relaxed_caps_rust",
     srcs = [
@@ -574,7 +576,7 @@ rust_library(
 )
 
 # The end caps' outcomes and the findings on gf180mcuD's rules, each the old
-# Python's on the same shapes; relaxed_rules_test.py tests them through
+# Python's on the same shapes; the old relaxed_rules_test.py tested them through
 # `_core`.
 rust_test(
     name = "relaxed_caps_rust_test",
@@ -599,8 +601,8 @@ rust_test(
 )
 
 # The pieces that a layer's shapes of one net make, touching, as shapes are
-# added: relaxed_rules.py's `_Joined` and `_pieces`, in Rust, the crate
-# `joined`, which relaxed_rules.py calls through ledare.layout._core.
+# added: the old relaxed_rules.py's `_Joined` and `_pieces`, in Rust, the crate
+# `joined`, which the old relaxed_rules.py called through ledare.layout._core.
 rust_library(
     name = "joined_rust",
     srcs = [

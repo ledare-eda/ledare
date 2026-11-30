@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The width pass's answers on gf180mcuD's rules, each the old
-//! relaxed_rules.py's on the same lines before its port; relaxed_rules_test.py
-//! tests the pass through `_core`. The partners' cases are relaxed_rules_test.py's
+//! relaxed_rules.py's on the same lines before its port; the old relaxed_rules_test.py
+//! tests the pass through `_core`. The partners' cases are the old relaxed_rules_test.py's
 //! PartnerTest, whose helpers are the crate's alone now.
 
 use std::collections::BTreeMap;
@@ -46,7 +46,7 @@ fn drawn(layer: &str, x0: i64, y0: i64, x1: i64, y1: i64, net: &str) -> Drawn {
 }
 
 /// A line of m3 at the least width, 280 nm, from `x0`, 4 um long
-/// (relaxed_rules_test.py's `_line`).
+/// (the old relaxed_rules_test.py's `_line`).
 fn line(net: &str, x0: i64) -> Drawn {
     drawn("m3", x0, -2000, x0 + 280, 2000, net)
 }
@@ -150,7 +150,7 @@ fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 }
 
 /// The room of a cell that the scenes draw: its box, and the MIM plates'
-/// fields as relaxed_rules.py's `capacitor_spacing` and `grown_plates` read
+/// fields as the old relaxed_rules.py's `capacitor_spacing` and `grown_plates` read
 /// them, none where the scene has no capacitor.
 fn room(bbox: Rect) -> Room {
     Room {
@@ -258,7 +258,7 @@ fn the_pass_widens_each_scene_as_the_old_python_did() {
     };
     let o = |line: usize, why: &str| (line, why.to_string());
     // A mirrored pair splits the free width, each its own mirror image
-    // (relaxed_rules_test.py's WideningTest.test_mirrored_lines_split_the_free_width).
+    // (the old relaxed_rules_test.py's WideningTest.test_mirrored_lines_split_the_free_width).
     let mut pair = Scene::of(vec![line("a", -1000), line("b", 720), ndmy()], BOX);
     pair.images = images(&[("a", "b"), ("b", "a")]);
     // A mirrored net without its image stays, which the check explains.
@@ -574,14 +574,14 @@ fn the_units_setup_probes_each_line_a_fixed_number_of_times() {
     assert_eq!(probes, 5 * n);
 }
 
-// relaxed_rules_test.py's `WideningTest`, ported (E-1a): each case's lines,
+// The old relaxed_rules_test.py's `WideningTest`, ported (E-1a): each case's lines,
 // on m3 as its `_widen` drew them with the cell's ndmy over its box, in the
 // drawing program's canonical order (draw/finishing_relaxed.rs's
-// `in_order`, as relaxed_rules.py's `_in_order` sorted them), so that the
+// `in_order`, as the old relaxed_rules.py's `_in_order` sorted them), so that the
 // cases that permuted the lines' drawing give the pass one input, as they
 // gave it the Python's.
 
-/// relaxed_rules_test.py's `_widen`: the cell of `lines`, each a net and
+/// The old relaxed_rules_test.py's `_widen`: the cell of `lines`, each a net and
 /// its m3, within `bbox`, in the canonical order, the scene as `edit`
 /// leaves it, and what the pass found.
 fn widen_of(
@@ -619,7 +619,7 @@ fn in_order(shapes: &mut [Drawn]) {
     });
 }
 
-/// relaxed_rules_test.py's `_strips`: each strip that the pass adds, by its
+/// The old relaxed_rules_test.py's `_strips`: each strip that the pass adds, by its
 /// line's net, sorted.
 fn strips_of(lines: &[Drawn], found: &Widths) -> Vec<(String, Rect)> {
     let mut strips: Vec<(String, Rect)> = (found.widened.iter())
@@ -633,7 +633,7 @@ fn strips_of(lines: &[Drawn], found: &Widths) -> Vec<(String, Rect)> {
     strips
 }
 
-/// relaxed_rules_test.py's `_reasons`: why each line left isn't widened, by
+/// The old relaxed_rules_test.py's `_reasons`: why each line left isn't widened, by
 /// its net.
 fn reasons_of(lines: &[Drawn], found: &Widths) -> BTreeMap<String, String> {
     (found.outcomes.iter())
@@ -641,7 +641,7 @@ fn reasons_of(lines: &[Drawn], found: &Widths) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// relaxed_rules_test.py's `_reflected`: `rect` mirrored about x = 0.
+/// The old relaxed_rules_test.py's `_reflected`: `rect` mirrored about x = 0.
 fn reflected(rect: Rect) -> Rect {
     r(-rect.x1, rect.y0, -rect.x0, rect.y1)
 }
@@ -1006,7 +1006,7 @@ fn sky130a_has_no_width_figure() {
     // WideningTest.test_sky130a_has_no_width_figure: sky130A's rules give
     // no relaxed width, by which the drawing program's finishing runs no
     // width pass (draw/finishing_relaxed.rs, where the descriptor gives no
-    // `relaxed_line_width_percent`), as relaxed_rules.py's `widen_lines`
+    // `relaxed_line_width_percent`), as the old relaxed_rules.py's `widen_lines`
     // returned at once; the pass itself takes the figure as given.
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var("SKY130A").expect("the descriptor's rlocation path");
@@ -1021,9 +1021,9 @@ fn sky130a_has_no_width_figure() {
     }
 }
 
-// relaxed_rules_test.py's `RoomTest`, ported (E-1a): what keeps G13's whole
+// The old relaxed_rules_test.py's `RoomTest`, ported (E-1a): what keeps G13's whole
 // figure from a line, a's m3, 0 to 280 nm, by the crate's
-// `full_width_room`, as relaxed_rules.py's called it.
+// `full_width_room`, as the old relaxed_rules.py's called it.
 
 /// RoomTest's line: a's m3 from x = 0 to 280 nm, 3 um long.
 fn room_line() -> Shape {
@@ -1047,7 +1047,7 @@ fn shape(layer: &str, rect: Rect, net: &str) -> Shape {
     drawn(layer, rect.x0, rect.y0, rect.x1, rect.y1, net).shape
 }
 
-/// relaxed_rules.py's `capacitor_spacing`, as the drawing program reads
+/// The old relaxed_rules.py's `capacitor_spacing`, as the drawing program reads
 /// it (`room_of`): each bottom plate under a top plate of `shapes`, with
 /// its capacitor's space.
 fn capacitor_bases(tech: &Tech, shapes: &[Shape]) -> Bases {
@@ -1267,7 +1267,7 @@ fn corners_are_measured_from_corner_to_corner() {
     assert!(has_room(&room_line(), &other, &room(BOX)));
 }
 
-// relaxed_rules_test.py's `GrownPlateTest`'s cases of the width pass,
+// The old relaxed_rules_test.py's `GrownPlateTest`'s cases of the width pass,
 // ported (E-1a): G13 widens lines beside a gf180mcuD MIM unit, 5 um
 // square, its bottom plate of net bot enclosing its top plate by 0.6 um,
 // and what it adds keeps MIMTM.1's 1.2 um between the plate as the decks
@@ -1277,7 +1277,7 @@ fn corners_are_measured_from_corner_to_corner() {
 /// GrownPlateTest's reach of the decks' plate past the top plate.
 const REACH: i64 = 1060;
 
-/// relaxed_rules.py's `grown_plates`, as the drawing program reads them
+/// The old relaxed_rules.py's `grown_plates`, as the drawing program reads them
 /// (`room_of`): the decks' plates of `shapes`, and the shapes on a plate's
 /// layer within its space of one of its reaches.
 fn grown_plates(tech: &Tech, shapes: &[Shape]) -> (Vec<relaxed_room::Plate>, Vec<Kept>) {
@@ -1346,7 +1346,7 @@ fn widened_beside_plate(extra: &[(Rect, &str)]) -> Vec<Shape> {
     m4
 }
 
-/// relaxed_rules_test.py's `_apart_um`: how far apart two rectangles stand,
+/// The old relaxed_rules_test.py's `_apart_um`: how far apart two rectangles stand,
 /// corner to corner, as DRC measures a space, in nm; 0 where they touch.
 fn apart(a: Rect, b: Rect) -> f64 {
     let dx = 0.max(b.x0 - a.x1).max(a.x0 - b.x1) as f64;
@@ -1427,7 +1427,7 @@ fn one_rounds_strips_keep_the_space_of_the_plate_they_grow() {
     }
 }
 
-// relaxed_rules_test.py's `OutcomeTest`, ported (E-1a): why the pass leaves
+// The old relaxed_rules_test.py's `OutcomeTest`, ported (E-1a): why the pass leaves
 // each line below the whole figure, and G13's check of the finished cell
 // (`room_findings`), apart from the pass's pairing.
 
@@ -1473,7 +1473,7 @@ fn outcomes_of(shapes: &[Drawn], found: &Widths) -> Vec<(Drawn, String)> {
         .collect()
 }
 
-/// relaxed_rules.py's `least_width_lines` of the finished cell, as the
+/// The old relaxed_rules.py's `least_width_lines` of the finished cell, as the
 /// Python read `cell.shapes` once the pass had drawn: `shapes`, then each
 /// strip of `found`, a relaxed strip of the cell's own, so that the
 /// selector reads the strips too.
@@ -1509,7 +1509,7 @@ fn line_shape(layer: &str, rect: Rect, net: &str) -> Shape {
     }
 }
 
-/// G13's check of the finished cell `cell`, in relaxed_rules_test.py's
+/// G13's check of the finished cell `cell`, in the old relaxed_rules_test.py's
 /// `Room(GF, BOX)`: each finding's line's net and scope, what explains it,
 /// and its target and drawn widths.
 fn findings_of(

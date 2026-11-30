@@ -3,8 +3,8 @@
 
 //! The fill's and the pads' readings on gf180mcuD's rules, each the old
 //! relaxed_rules.py's on the same shapes before its port (and main's
-//! layout.py `_drawn_landings`'s for `landings`); relaxed_rules_test.py
-//! tests them through `_core` and `end_pads`.
+//! layout.py `_drawn_landings`'s for `landings`), with the old
+//! relaxed_rules_test.py's cases of them, which tested them through `_core`.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
@@ -68,7 +68,7 @@ fn near(shapes: &[Kept]) -> Near {
     near
 }
 
-/// The pieces of `shapes`' conductors, as relaxed_rules.py's `_Joined`
+/// The pieces of `shapes`' conductors, as the old relaxed_rules.py's `_Joined`
 /// adds them.
 fn joined(tech: &Tech, shapes: &[Kept]) -> Joined {
     let mut joined = Joined::default();
@@ -551,8 +551,9 @@ fn the_notch_checks_look_each_shape_up_once_among_any_plates() {
 
 #[test]
 fn a_fills_plate_reason_comes_after_its_gate() {
-    // relaxed_rules_test.py's GrownPlateTest.test_a_fills_plate_reason_comes_after_its_gate,
-    // ported (E-1a): a notch fill of the plate's net between a pad and more
+    // The old relaxed_rules_test.py's
+    // GrownPlateTest.test_a_fills_plate_reason_comes_after_its_gate, ported
+    // (E-1a): a notch fill of the plate's net between a pad and more
     // of its net below a gf180mcuD MIM unit's plate, within the space of
     // the plate as its decks grow it, and over a transistor's gate: it goes
     // without for the gate, which the G13 decision orders before the
@@ -646,7 +647,7 @@ fn a_fill_that_would_stand_too_near_diffusion_isnt_drawn() {
     // joins below, under poly's 240: the gap is a notch, which a fill would
     // close; but diffusion 100 nm above the fill, nearer than the 110 nm at
     // which the layout draws poly from it, keeps the fill out, and the
-    // words say so (relaxed_rules_test.py's `WordsTest` held `FILL_COMP`'s
+    // words say so (the old relaxed_rules_test.py's `WordsTest` held `FILL_COMP`'s
     // text; !1740's review).
     let poly = |x0, y0, x1, y1| s("poly", x0, y0, x1, y1, "a");
     let shapes = [
@@ -666,4 +667,83 @@ fn a_fill_that_would_stand_too_near_diffusion_isnt_drawn() {
         (fills, why.as_str()),
         (vec![], ", whose fill would stand too near diffusion")
     );
+}
+
+fn sky() -> Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("SKY130A").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let pdk = Pdk::decode_from_slice(&std::fs::read(file).expect("the descriptor's bytes"))
+        .expect("the descriptor decodes");
+    Tech::new(pdk).expect("it has layout rules")
+}
+
+/// The old relaxed_rules_test.py's `LandingReadsTest`'s array: a MIM
+/// capacitor's cuts, 100 by 100, between its plates, the m5 plate enclosing
+/// the corner cut by m5's least end enclosure of capm_via, 60 nm, on the
+/// left and below; the corner cut first.
+fn capacitor_array() -> Vec<Kept> {
+    let (pitch, far) = (760, 100 * 760);
+    let mut shapes: Vec<Kept> = (0..far)
+        .step_by(pitch as usize)
+        .flat_map(|x| {
+            (0..far)
+                .step_by(pitch as usize)
+                .map(move |y| s("capm_via", x, y, x + 260, y + 260, "top"))
+        })
+        .collect();
+    shapes.push(s("capm", -1000, -1000, far, far, "top"));
+    shapes.push(s("m5", -60, -60, far, far, "top"));
+    shapes
+}
+
+#[test]
+fn a_capacitors_corner_cut_takes_an_enclosures_pad_and_no_end_pad() {
+    // The answers of the old relaxed_rules_test.py's
+    // `LandingReadsTest.test_the_end_pads_at_a_capacitors_cut_read_no_shape`
+    // and `test_the_enclosures_at_a_capacitors_cut_read_each_shape_once`,
+    // whose counts of the shapes read were the bindings', which went with
+    // them (E-3; relaxed_pads_tests.rs's
+    // `a_capacitors_cuts_read_its_plates_alone` holds the crates' reads):
+    // gf180mcuD's end-pad guideline names no conductor at capm_via, so the
+    // end pads' reading at the corner cut finds none; the enclosures'
+    // reads the cut's net on its conductors, the plates, and the m5 plate
+    // encloses the cut by m5's least end enclosure, short of the relaxed
+    // figure, so that it takes a pad, as the old Python drew.
+    let gf = gf();
+    assert!(gf.end_pad_layers("capm_via").expect("an answer").is_empty());
+    let shapes = capacitor_array();
+    assert_eq!(shapes.len(), 10_002);
+    let metal: Vec<Metal<'_>> = shapes.iter().map(Kept::metal).collect();
+    let cut = shapes[0].metal();
+    assert_eq!(end_pad_candidates(&gf, cut, &metal).expect("an answer"), []);
+    assert_eq!(
+        enclosure_candidates(&gf, cut, &metal).expect("an answer"),
+        [(
+            "m5".to_string(),
+            r(-60, -60, 76000, 76000),
+            r(-90, -85, 350, 355)
+        )]
+    );
+}
+
+#[test]
+fn sky130a_reads_no_relaxed_enclosure() {
+    // The answer of the old relaxed_rules_test.py's
+    // `LandingReadsTest.test_no_relaxed_enclosure_reads_no_shape`, whose
+    // count of the shapes read was the bindings' (E-3): sky130A gives no
+    // relaxed enclosure, so its enclosures' reading at a via1 cut finds
+    // none, though m1 lands on the cut.
+    let sky = sky();
+    assert!(
+        sky.relaxed_enclosure("m1", "via1")
+            .expect("an answer")
+            .is_none()
+    );
+    let cut = s("via1", -75, -75, 75, 75, "a");
+    let line = s("m1", -200, -1000, 200, 1000, "a");
+    let found = enclosure_candidates(&sky, cut.metal(), &[line.metal(), cut.metal()]);
+    assert_eq!(found.expect("an answer"), []);
 }

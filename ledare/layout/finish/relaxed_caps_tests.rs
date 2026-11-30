@@ -3,8 +3,8 @@
 
 //! The end caps' outcomes and the findings on gf180mcuD's rules, each the
 //! old relaxed_rules.py's on the same shapes before its port, as
-//! relaxed_rules_test.py's `EndCapTest` and `SpaceTest` hold them;
-//! relaxed_rules_test.py tests them through `_core`.
+//! the old relaxed_rules_test.py's `EndCapTest` and `SpaceTest` hold them;
+//! The old relaxed_rules_test.py tested them through `_core`.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
@@ -59,7 +59,7 @@ fn room(least_spaces: Vec<Relaxation>) -> Room {
     }
 }
 
-/// relaxed_rules_test.py's `_gate`: a gate of `net` at x across a channel
+/// The old relaxed_rules_test.py's `_gate`: a gate of `net` at x across a channel
 /// from y = 0 to 1000, its poly the least end cap, 220 nm, past it at each
 /// end, and a head of its net on its top end, which leaves its bottom end
 /// free.
@@ -74,7 +74,7 @@ fn gate(net: &str, x: i64) -> Vec<Kept> {
     ]
 }
 
-/// The caps of `shapes`' gates, relaxed_rules_test.py's `_caps`: each its
+/// The caps of `shapes`' gates, the old relaxed_rules_test.py's `_caps`: each its
 /// gate's net, its end, its strip and why.
 fn caps(
     shapes: &[Kept],
@@ -564,13 +564,13 @@ fn a_candidate_holds_each_group_once() {
     assert_eq!(GROUPS_HELD.with(std::cell::Cell::get), 1000);
 }
 
-// relaxed_rules_test.py's `EndCapTest`, ported (E-1b): G13's longer end
+// The old relaxed_rules_test.py's `EndCapTest`, ported (E-1b): G13's longer end
 // caps, as DMF.6 asks: a gate's free end at the least end cap past the
 // diffusion lengthened by the relaxed figure, where room allows, mirrored
 // and matched gates alike, a decline honoured, and the check of the
 // finished cell.
 
-/// relaxed_rules_test.py's `_gate` without its head (`head=False`), which
+/// The old relaxed_rules_test.py's `_gate` without its head (`head=False`), which
 /// leaves both its ends free.
 fn headless_gate(net: &str, x: i64) -> Vec<Kept> {
     let mut shapes = gate(net, x);
@@ -578,7 +578,7 @@ fn headless_gate(net: &str, x: i64) -> Vec<Kept> {
     shapes
 }
 
-/// relaxed_rules_test.py's `_mirrored`: `shapes` mirrored about the box's
+/// The old relaxed_rules_test.py's `_mirrored`: `shapes` mirrored about the box's
 /// vertical centre line, x = 0.
 fn mirrored(shapes: &[Kept]) -> Vec<Kept> {
     (shapes.iter())
@@ -589,7 +589,7 @@ fn mirrored(shapes: &[Kept]) -> Vec<Kept> {
         .collect()
 }
 
-/// relaxed_rules_test.py's `_flipped`: `shapes` mirrored about y = 0, then
+/// The old relaxed_rules_test.py's `_flipped`: `shapes` mirrored about y = 0, then
 /// moved up by `dy`.
 fn flipped(shapes: &[Kept], dy: i64) -> Vec<Kept> {
     (shapes.iter())
@@ -600,7 +600,7 @@ fn flipped(shapes: &[Kept], dy: i64) -> Vec<Kept> {
         .collect()
 }
 
-/// relaxed_rules_test.py's `_moved`: `shapes` moved up by `dy`.
+/// The old relaxed_rules_test.py's `_moved`: `shapes` moved up by `dy`.
 fn moved(shapes: &[Kept], dy: i64) -> Vec<Kept> {
     (shapes.iter())
         .map(|k| Kept {
@@ -610,7 +610,7 @@ fn moved(shapes: &[Kept], dy: i64) -> Vec<Kept> {
         .collect()
 }
 
-/// relaxed_rules_test.py's `_long_gate`: a gate of `net` at the origin, its
+/// The old relaxed_rules_test.py's `_long_gate`: a gate of `net` at the origin, its
 /// channel `length` along x and `width` along y, from y = 0, its poly the
 /// least end cap past it at each end, with a head on its top end: a long
 /// channel's poly, as wide as its length, is wider than tall.
@@ -626,7 +626,7 @@ fn long_gate(net: &str, length: i64, width: i64) -> Vec<Kept> {
     ]
 }
 
-/// relaxed_rules_test.py's `_ITSELF`: a net that is its own mirror image,
+/// The old relaxed_rules_test.py's `_ITSELF`: a net that is its own mirror image,
 /// as a block that states its symmetry gives the finishing it
 /// (`Layout._relax`), which pairs no pads or caps as mirror images where it
 /// states none.
@@ -643,7 +643,7 @@ fn least_end_caps(nets: &[&str], why: &str) -> Relaxation {
     }
 }
 
-/// The caps of `gates` among `obstacles` in `room`, as relaxed_rules.py's
+/// The caps of `gates` among `obstacles` in `room`, as the old relaxed_rules.py's
 /// `end_caps` gave them.
 fn caps_in(
     room: &Room,
@@ -660,7 +660,7 @@ fn caps_in(
     end_caps(&gf, &gf, room, gates, obstacles, &images, matched, stated).expect("an answer")
 }
 
-/// relaxed_rules_test.py's `_caps`'s gates: `shapes`' poly taller than the
+/// The old relaxed_rules_test.py's `_caps`'s gates: `shapes`' poly taller than the
 /// channel.
 fn gates_of(shapes: &[Kept]) -> Vec<Kept> {
     (shapes.iter())
@@ -669,7 +669,7 @@ fn gates_of(shapes: &[Kept]) -> Vec<Kept> {
         .collect()
 }
 
-/// G13's check of the finished cell `finished` (relaxed_rules.py's
+/// G13's check of the finished cell `finished` (the old relaxed_rules.py's
 /// `end_cap_findings`, which took it in `_in_order`'s order), with each of
 /// `caps`, of `gates`, an outcome: each finding's gate, what explains it and
 /// why.
@@ -956,7 +956,7 @@ fn a_decline_and_the_check_of_the_finished_cell() {
 fn a_mirrored_nets_gate_without_its_image_is_capped_alike_or_not_at_all() {
     // A gate of p, whose net's mirror image is q, with no gate of q: its
     // cap goes without, as no gate of q is capped alike, and the words say
-    // so (relaxed_rules_test.py's `WordsTest` held `NO_IMAGE_CAP`'s text;
+    // so (the old relaxed_rules_test.py's `WordsTest` held `NO_IMAGE_CAP`'s text;
     // !1740's review).
     assert_eq!(
         caps(&gate("p", 0), &[("p", "q"), ("q", "p")], &[]),
@@ -973,7 +973,7 @@ fn a_mirrored_nets_gate_without_its_image_is_capped_alike_or_not_at_all() {
 fn a_cap_that_would_leave_a_notch_in_its_nets_poly_goes_without() {
     // More of a's poly 155 nm below where the cap would end, apart from it,
     // under poly's 240: the cap would leave a notch in a's poly, so it goes
-    // without, and the words say so (relaxed_rules_test.py's `WordsTest`
+    // without, and the words say so (the old relaxed_rules_test.py's `WordsTest`
     // held `CAP_NOTCH`'s text; !1740's review).
     let near = s("poly", -140, -500, 140, -400, "a");
     let found = caps(&with(&gate("a", 0), &[near]), &[], &[]);
@@ -983,7 +983,7 @@ fn a_cap_that_would_leave_a_notch_in_its_nets_poly_goes_without() {
 
 #[test]
 fn the_fills_and_the_caps_words_are_spelled_out() {
-    // Six words that relaxed_rules_test.py's `WordsTest` alone held to
+    // Six words that the old relaxed_rules_test.py's `WordsTest` alone held to
     // their text, each against it, so that none is left unchecked once the
     // Python goes (!1740's review). The scenes above and in
     // relaxed_fill_tests.rs reach four of them through their passes too;
@@ -1012,5 +1012,231 @@ fn the_fills_and_the_caps_words_are_spelled_out() {
         (CAP_NOTCH, "a notch in its net's poly"),
     ] {
         assert_eq!(constant, text);
+    }
+}
+
+#[test]
+fn every_word_of_the_relaxed_passes_is_the_old_pythons() {
+    // The old relaxed_rules_test.py's `WordsTest.test_each_crates_words_are_the_modules`,
+    // which held the 48 words that the crates `relaxed_room`,
+    // `relaxed_widths`, `relaxed_fill`, `relaxed_pads` and `relaxed_caps`
+    // give to the old relaxed_rules.py's constants of the same names while both
+    // languages held them, through `_core.relaxed_words`; each, by its
+    // name, now against the text that the old relaxed_rules.py's constant held
+    // when it went (E-3), so that a change to a word fails here apart from
+    // the passes' tests.
+    let words = [
+        (
+            "PLATE_SPACE",
+            relaxed_room::PLATE_SPACE,
+            "the MIM plate's space",
+        ),
+        ("STATED", relaxed_widths::STATED, "least_widths"),
+        (
+            "UNIT_STATED",
+            relaxed_widths::UNIT_STATED,
+            "least_widths keeps a line of its mirror pair or matched group",
+        ),
+        (
+            "NO_IMAGE",
+            relaxed_widths::NO_IMAGE,
+            "its net's mirror image has no drawn line to widen alike",
+        ),
+        (
+            "NO_PARTNER",
+            relaxed_widths::NO_PARTNER,
+            "its matched net has no drawn partner line to widen alike",
+        ),
+        (
+            "IMAGE_BLOCKED",
+            relaxed_widths::IMAGE_BLOCKED,
+            "its mirror image has no room for the same addition",
+        ),
+        (
+            "GROUP_BLOCKED",
+            relaxed_widths::GROUP_BLOCKED,
+            "its matched group has no room for the same addition",
+        ),
+        (
+            "GROUP_SPLIT",
+            relaxed_widths::GROUP_SPLIT,
+            "no room to split, as its matched group widens alike",
+        ),
+        (
+            "AMBIGUOUS",
+            relaxed_widths::AMBIGUOUS,
+            "it stands on the cell's mirror axis with room on one side or the other but not both, which has no mirror-symmetric choice",
+        ),
+        (
+            "CONTESTED",
+            relaxed_widths::CONTESTED,
+            "a facing line wants the same room, and neither takes it",
+        ),
+        (
+            "STEP",
+            relaxed_widths::STEP,
+            "only a smaller grid step had room beside a line at the least space",
+        ),
+        (
+            "PARTIAL",
+            relaxed_widths::PARTIAL,
+            "only a stretch between wider metal had room",
+        ),
+        ("COVERED", relaxed_fill::COVERED, "already covered"),
+        (
+            "POLY_TO_COMP",
+            relaxed_fill::POLY_TO_COMP,
+            "poly-to-diffusion spacing",
+        ),
+        (
+            "CORNER_NOTCH",
+            relaxed_fill::CORNER_NOTCH,
+            ", at a corner, which no fill of the gap closes",
+        ),
+        (
+            "NARROW_NOTCH",
+            relaxed_fill::NARROW_NOTCH,
+            ", over a run narrower than a line, too short to fill",
+        ),
+        (
+            "FILL_NOTCH",
+            relaxed_fill::FILL_NOTCH,
+            ", whose fill would leave notches of its own",
+        ),
+        (
+            "FILL_NECK",
+            relaxed_fill::FILL_NECK,
+            ", whose fill would make a narrow corner",
+        ),
+        (
+            "FILL_ROOM",
+            relaxed_fill::FILL_ROOM,
+            ", whose fill has no room beside other nets",
+        ),
+        (
+            "FILL_COMP",
+            relaxed_fill::FILL_COMP,
+            ", whose fill would stand too near diffusion",
+        ),
+        (
+            "FILL_PLATE",
+            relaxed_fill::FILL_PLATE,
+            ", beside a capacitor's bottom plate, which a fill would join",
+        ),
+        (
+            "FILL_PLATE_SPACE",
+            relaxed_fill::FILL_PLATE_SPACE,
+            ", whose fill would stand within the MIM plate's space",
+        ),
+        (
+            "FILL_GATE",
+            relaxed_fill::FILL_GATE,
+            ", whose fill would stand over a transistor's gate",
+        ),
+        (
+            "FILL_APART",
+            relaxed_fill::FILL_APART,
+            ", beside more of its net that its layer doesn't join it to, which a fill would join there",
+        ),
+        (
+            "ON_PIN",
+            relaxed_pads::ON_PIN,
+            "its net's pin, the metal that a parent lands on",
+        ),
+        (
+            "IMAGE_PAD_BLOCKED",
+            relaxed_pads::IMAGE_PAD_BLOCKED,
+            "its mirror image's pad has no room",
+        ),
+        (
+            "CONTESTED_PAD",
+            relaxed_pads::CONTESTED_PAD,
+            "a neighbouring cut's pad wants the same room, and neither takes it",
+        ),
+        (
+            "NO_IMAGE_PAD",
+            relaxed_pads::NO_IMAGE_PAD,
+            "its net's mirror image has no cut padded alike",
+        ),
+        (
+            "AMBIGUOUS_IMAGE",
+            relaxed_pads::AMBIGUOUS_IMAGE,
+            "its mirror images aren't closed under the cell's mirrors",
+        ),
+        (
+            "IMAGE_STATED",
+            relaxed_pads::IMAGE_STATED,
+            "its mirror image keeps no pad by a statement",
+        ),
+        (
+            "PARTNER_FILL_STATED",
+            relaxed_pads::PARTNER_FILL_STATED,
+            "the pad that its fill joins keeps no fill by a statement",
+        ),
+        ("NOTCH", relaxed_pads::NOTCH, "same-net notch spacing"),
+        (
+            "WITH_PAD",
+            relaxed_pads::WITH_PAD,
+            " with a neighbouring pad",
+        ),
+        (
+            "UNCOVERED_NOTCH",
+            relaxed_pads::UNCOVERED_NOTCH,
+            "same-net notch spacing, where a pad that a later reading withdrew covered the gap when this one or a pad tied to it was judged",
+        ),
+        ("STATED_FILL", relaxed_pads::STATED_FILL, "no_notch_fill"),
+        (
+            "IMAGE_FILL",
+            relaxed_pads::IMAGE_FILL,
+            "its mirror image's pad isn't filled alike",
+        ),
+        (
+            "MATCHED_FILL",
+            relaxed_pads::MATCHED_FILL,
+            "its matched group's pads aren't filled alike",
+        ),
+        (
+            "MATCHED_PAD",
+            relaxed_pads::MATCHED_PAD,
+            "its matched group's pads aren't drawn alike",
+        ),
+        (
+            "STATED_ENCLOSURES",
+            relaxed_pads::STATED_ENCLOSURES,
+            "least_enclosures",
+        ),
+        ("OUTCOME", relaxed_pads::OUTCOME, "outcome"),
+        (
+            "IMAGE_CAP_BLOCKED",
+            IMAGE_CAP_BLOCKED,
+            "its mirror image's end cap has no room",
+        ),
+        (
+            "NO_IMAGE_CAP",
+            NO_IMAGE_CAP,
+            "its net's mirror image has no gate end capped alike",
+        ),
+        (
+            "CONTESTED_CAP",
+            CONTESTED_CAP,
+            "a neighbouring end cap wants the same room, and neither takes it",
+        ),
+        (
+            "MATCHED_CAP",
+            MATCHED_CAP,
+            "its matched group's end caps aren't lengthened alike",
+        ),
+        ("CAP_NOTCH", CAP_NOTCH, "a notch in its net's poly"),
+        (
+            "OTHER_IMPLANT",
+            OTHER_IMPLANT,
+            "the other implant, which may not touch a gate's poly near it",
+        ),
+        ("STATED_CAPS", STATED_CAPS, "least_end_caps"),
+        ("STATED_SPACES", STATED_SPACES, "least_spaces"),
+    ];
+    assert_eq!(words.len(), 48);
+    for (name, word, text) in words {
+        assert_eq!(word, text, "{name}");
     }
 }

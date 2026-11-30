@@ -27,7 +27,7 @@ use signoff_fixtures::{cells, flat, geometry, report, signoff};
 const PACKAGE: &str = "ledare/signoff/matched_cuts";
 const HAZARD: &str = "matched_cuts";
 
-/// What relaxed_rules.py's `MATCHED_PAD` says of a G13 line: a matched
+/// What the old relaxed_rules.py's `MATCHED_PAD` says of a G13 line: a matched
 /// device's via whose pads its group doesn't draw alike.
 const MATCHED_PAD: &str = "its matched group's pads aren't drawn alike";
 

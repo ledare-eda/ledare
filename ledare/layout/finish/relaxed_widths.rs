@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! G13's width pass (relaxed_rules.py's `widen_lines`): metal added beside
+//! G13's width pass (the old relaxed_rules.py's `widen_lines`): metal added beside
 //! a cell's least-width lines by the PDK's relaxed figure, where the
 //! finished cell has room (the crate `relaxed_room`), each mirrored pair or
 //! matched group alike or not at all, decided in rounds so that neither the
 //! order of drawing nor a mirror of the cell changes what is added; why it
 //! leaves each line that it doesn't widen by the whole figure; and G13's
 //! check of the finished cell, apart from the pass (`room_findings`).
-//! relaxed_rules.py calls these through ledare.layout._core
+//! The old relaxed_rules.py called these through ledare.layout._core
 //! (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
 //! finished cell draws G13's wider metal lines ...").
 //!
-//! Each answer is relaxed_rules.py's on the same shapes, its words and its
+//! Each answer is the old relaxed_rules.py's on the same shapes, its words and its
 //! order. A shape is the crate `joined`'s `Shape`, which compares and
 //! hashes as Python's `Shape` does, its source aside, and orders as
 //! `_shape_key` does (`Shape::key_order`, a copy that mirrored_test.py holds
@@ -75,7 +75,7 @@ pub enum Axis {
 }
 
 /// The axis along which `rect`, `width` wide one way, runs the other, if
-/// it does (relaxed_rules.py's `_axis`): "x" for a vertical line, as the
+/// it does (the old relaxed_rules.py's `_axis`): "x" for a vertical line, as the
 /// Python names it, whose width is along x.
 fn axis(rect: &Rect, width: i64) -> Option<Axis> {
     let (w, h) = rect.spans();
@@ -116,7 +116,7 @@ pub fn mirror_axes(bbox: &Rect) -> [(Axis, i64); 3] {
 
 /// The least-width lines among `shapes`, by their places there, in the
 /// order of `_shape_key`, of two that tie the first given
-/// (relaxed_rules.py's `least_width_lines`): the metal lines at exactly
+/// (the old relaxed_rules.py's `least_width_lines`): the metal lines at exactly
 /// their layer's least width, longer than wide, none of G13's own strips.
 pub fn least_width_lines(tech: &Tech, shapes: &[Shape]) -> Result<Vec<usize>, Failure> {
     let metals = &tech.pdk().layout.metals;
@@ -144,7 +144,7 @@ fn floor_div(a: i128, b: i128) -> i128 {
 }
 
 /// Symmetric splitting first, then a free edge on either side
-/// (relaxed_rules.py's `_options`): the ways to add `amount` beside `line`.
+/// (the old relaxed_rules.py's `_options`): the ways to add `amount` beside `line`.
 fn options(tech: &Tech, line: &Shape, bbox: &Rect, amount: i64) -> Result<Vec<Vec<Rect>>, Failure> {
     let Some(along) = axis(&line.rect, tech.width(&line.layer)?) else {
         return Ok(Vec::new());
@@ -258,7 +258,7 @@ impl<'a> Pool<'a> {
 }
 
 /// A geometric mirror image of `line` among `pool`, on its net's mirror
-/// image, about one of the cell's mirror axes (relaxed_rules.py's
+/// image, about one of the cell's mirror axes (the old relaxed_rules.py's
 /// `_pair`), with the axis and its centre. The pool's lines are distinct,
 /// drawn lines, so the one that the Python's scan found first, of the
 /// image's layer, net and rectangle, is the one of that shape.
@@ -292,7 +292,7 @@ fn pair(
 }
 
 /// Whether two least-width lines of different nets run beside each other,
-/// as matched members' private routes do (relaxed_rules.py's `_related`):
+/// as matched members' private routes do (the old relaxed_rules.py's `_related`):
 /// along one axis, at most three spaces apart, beside each other for 1 um
 /// or more, and each at least three quarters of the other's length.
 fn related(tech: &Tech, a: &Shape, b: &Shape) -> Result<bool, Failure> {
@@ -337,7 +337,7 @@ fn related(tech: &Tech, a: &Shape, b: &Shape) -> Result<bool, Failure> {
 
 /// The one nearest matched line beside `line` (`related`), with the axis
 /// between them and its centre; None where none is, or two are as near
-/// (relaxed_rules.py's `_parallel_partner`).
+/// (the old relaxed_rules.py's `_parallel_partner`).
 fn parallel_partner(
     tech: &Tech,
     lines: &[Drawn],
@@ -376,7 +376,7 @@ fn parallel_partner(
 
 /// `line` with every line that its matched nets' routes reach, beside it
 /// (`related`) or as its mirror image, and theirs in turn, in the order of
-/// `_shape_key`, whatever order `pool` is in (relaxed_rules.py's
+/// `_shape_key`, whatever order `pool` is in (the old relaxed_rules.py's
 /// `_matched_group`).
 fn matched_group(
     tech: &Tech,
@@ -410,7 +410,7 @@ fn matched_group(
 }
 
 /// The same added widths on the other member's reflected edges
-/// (relaxed_rules.py's `_paired_strips`).
+/// (the old relaxed_rules.py's `_paired_strips`).
 fn paired_strips(
     line: &Rect,
     other: &Rect,
@@ -444,7 +444,7 @@ fn paired_strips(
 }
 
 /// Whether `line` stands at least pitch beside a parallel run of its
-/// layer among `originals` (relaxed_rules.py's `_pitch_neighbor`): one of
+/// layer among `originals` (the old relaxed_rules.py's `_pitch_neighbor`): one of
 /// the first five metals, at exactly the layer's space beside it, for 1 um
 /// or more.
 fn pitch_neighbor(tech: &Tech, line: &Shape, originals: &[Drawn]) -> Result<bool, Failure> {
@@ -483,7 +483,7 @@ fn pitch_neighbor(tech: &Tech, line: &Shape, originals: &[Drawn]) -> Result<bool
 
 /// Uncovered stretches of `strip`, 1 um or longer, between metal of
 /// `line`'s net and layer among `own` already as wide as `strip`
-/// (relaxed_rules.py's `_supported_gaps`): ending an addition at existing
+/// (the old relaxed_rules.py's `_supported_gaps`): ending an addition at existing
 /// wide metal or at the line's end introduces no new width step.
 fn supported_gaps(line: &Shape, s: &Rect, own: &[&Kept]) -> Result<Vec<Rect>, Failure> {
     let vertical = line.rect.spans().1 > line.rect.spans().0;
@@ -550,7 +550,7 @@ fn supported_gaps(line: &Shape, s: &Rect, own: &[&Kept]) -> Result<Vec<Rect>, Fa
 }
 
 /// One supported stretch of `line`, the longest, where the whole line
-/// can't widen; none where two are as long (relaxed_rules.py's
+/// can't widen; none where two are as long (the old relaxed_rules.py's
 /// `_partial_widening`).
 fn partial_widening(
     tech: &Tech,
@@ -614,7 +614,7 @@ fn partial_widening(
     })
 }
 
-/// Lines that widen alike or not at all (relaxed_rules.py's `_Unit`): one
+/// Lines that widen alike or not at all (the old relaxed_rules.py's `_Unit`): one
 /// line; a line and its mirror image about `axis` at `center`, or its
 /// matched partner beside it (`parallel`); or a matched group of three or
 /// more (`group`), each member split alike. Lines by their places in the
@@ -627,7 +627,7 @@ struct Unit {
     group: bool,
 }
 
-/// One way to widen a unit (relaxed_rules.py's `_Attempt`): its addition,
+/// One way to widen a unit (the old relaxed_rules.py's `_Attempt`): its addition,
 /// the space that it keeps, and, by member, its strips; or, for a line on
 /// the cell's mirror axis, its two sides alone (`either`), of which it
 /// takes one only if the other has no room; or a stretch of it
@@ -642,7 +642,7 @@ struct Attempt {
     partial: bool,
 }
 
-/// A unit's proposed attempt in a round (relaxed_rules.py's `_Choice`):
+/// A unit's proposed attempt in a round (the old relaxed_rules.py's `_Choice`):
 /// the unit, by its place, the attempt's index among the unit's, and the
 /// strips by member that it adds.
 #[derive(Clone, Debug)]
@@ -672,7 +672,7 @@ fn down_to_zero(delta: i64, grid: i64) -> Result<Vec<i64>, Failure> {
     Ok(found)
 }
 
-/// A unit's ways to widen, the most preferred first (relaxed_rules.py's
+/// A unit's ways to widen, the most preferred first (the old relaxed_rules.py's
 /// `_attempts`): the whole figure, then, where every member stands beside a
 /// line at the least space, each smaller grid step; each a split, then one
 /// side or the other (a group splits alone); then, for a line alone without
@@ -821,7 +821,7 @@ fn index_of(
 type Tried = (Option<Vec<Vec<Rect>>>, String);
 
 /// The strips by member that `attempt` adds where `near` leaves room, or
-/// None and why not (relaxed_rules.py's `_try`).
+/// None and why not (the old relaxed_rules.py's `_try`).
 fn attempt_room(
     tech: &Tech,
     room: &Room,
@@ -890,7 +890,7 @@ fn attempt_room(
 }
 
 /// Whether two units' additions, each with room alone, stand too near each
-/// other (relaxed_rules.py's `_conflict`).
+/// other (the old relaxed_rules.py's `_conflict`).
 fn conflict(
     tech: &Tech,
     room: &Room,
@@ -923,7 +923,7 @@ fn conflict(
 }
 
 /// The units, by their places, whose proposed additions stand too near
-/// another's (relaxed_rules.py's `_contested`).
+/// another's (the old relaxed_rules.py's `_contested`).
 fn contested(
     tech: &Tech,
     room: &Room,
@@ -986,7 +986,7 @@ type Alone = Vec<(usize, &'static str)>;
 
 /// The candidates as units, in a canonical order, and the lines of a
 /// guarded net left alone for want of a mirror image or a partner, each
-/// with why (relaxed_rules.py's `_units`). Of lines that are equal, as
+/// with why (the old relaxed_rules.py's `_units`). Of lines that are equal, as
 /// Python's set holds one of them, the first stands for them all.
 #[allow(clippy::too_many_arguments)]
 fn units(
@@ -1060,7 +1060,7 @@ fn units(
 }
 
 /// Why `line`, of a unit that no attempt widened, stays at the least width
-/// (relaxed_rules.py's `_failed`): two units that wanted the same room, an
+/// (the old relaxed_rules.py's `_failed`): two units that wanted the same room, an
 /// ambiguous side on the mirror axis, the rest of its unit's want of room
 /// where it had room itself in some attempt (`roomy`), else what first
 /// stopped it.
@@ -1093,7 +1093,7 @@ fn failed(unit: &Unit, flags: &HashSet<&'static str>, blocker: &str, roomy: bool
     }
 }
 
-/// A line widened (relaxed_rules.py's `Widening`): the line, by its place
+/// A line widened (the old relaxed_rules.py's `Widening`): the line, by its place
 /// among the cell's shapes as given, the strips added beside it, the
 /// increase across its narrow axis, and whether only a stretch had room.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1116,7 +1116,7 @@ pub struct Widths {
 /// Relaxed metal beside the least-width lines of `originals`, a cell's own
 /// shapes in `_in_order`'s order, where they and any required mirror fit
 /// among `obstacles`, the cell's shapes and its children's, in that order
-/// too, in `room` (relaxed_rules.py's `widen_lines`, but for its adding the
+/// too, in `room` (the old relaxed_rules.py's `widen_lines`, but for its adding the
 /// strips to the cell, which its caller does). `images` maps a schematic's
 /// paired nets; a line of a paired or matched net (`matched`) is left at
 /// its least width unless its drawn mirror, or every line of its matched
@@ -1372,7 +1372,7 @@ pub fn widen_lines(
 
 /// Whether `line` has room for the whole relaxed figure among `near`,
 /// split or on either side alone, whatever pairing or matching would ask
-/// of it (relaxed_rules.py's `full_width_room`). The line's rules are
+/// of it (the old relaxed_rules.py's `full_width_room`). The line's rules are
 /// `tech`'s and the room's `room_tech`'s, as the Python read its `tech` and
 /// its room's.
 pub fn full_width_room(
@@ -1405,7 +1405,7 @@ pub fn full_width_room(
     Ok(false)
 }
 
-/// A finding of G13's check (relaxed_rules.py's `G13Line` of a line): the
+/// A finding of G13's check (the old relaxed_rules.py's `G13Line` of a line): the
 /// line, by its place among the lines given, the figure, the width drawn,
 /// and what explains it: a statement's reason, the pass's outcome, or
 /// nothing.
@@ -1428,7 +1428,7 @@ pub enum Explained {
     Unexplained,
 }
 
-/// G13's check (relaxed_rules.py's `room_findings`), the lines' rules
+/// G13's check (the old relaxed_rules.py's `room_findings`), the lines' rules
 /// `tech`'s and the room's `room_tech`'s: each of `lines`, a
 /// cell's least-width lines as it drew them, that the finished cell, in
 /// `near` (its shapes and its children's), leaves below the whole relaxed

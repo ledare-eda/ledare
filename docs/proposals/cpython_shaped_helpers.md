@@ -91,18 +91,18 @@ the same way.
 
 ### The mirrored value types' check
 
-- **Who uses it:** `_core`'s `mirrored!` lists 30 Rust copies of Python methods,
+- **Who uses it:** `_core`'s `mirrored!` lists 29 Rust copies of Python methods,
   and `_placement`'s lists 11. Among them are `spacing.Obstacle.clears`,
-  `relaxed_rules._shape_key`, `mos.Group.regions` and rows' `AtLeast(nm)`.
-  mirrored_test.py holds each copy to the Python method, exhaustively over the
-  coordinates' orders, and at 64 bits' ends and random values. It also reads
-  every Rust source that the two extensions build from, and fails the build on a
-  marked type's unlisted method (decisions/layout_library.md, "A value type's
-  data may be in both languages, ...").
+  `mos.Group.regions` and rows' `AtLeast(nm)`. mirrored_test.py holds each copy
+  to the Python method, exhaustively over the coordinates' orders, and at 64
+  bits' ends and random values. It also reads every Rust source that the two
+  extensions build from, and fails the build on a marked type's unlisted method
+  (decisions/layout_library.md, "A value type's data may be in both languages,
+  ...").
 - **What crosses:** the Python value types whose methods have copies (spacing's,
   the devices', the rows' records, the statements').
 - **For it to go:** each registry goes after its own last mirrored method goes.
-  `_core`'s goes as the Python methods that its 30 copies mirror go, with their
+  `_core`'s goes as the Python methods that its 29 copies mirror go, with their
   callers; `_placement`'s as the devices', the native rows' and the
   declarations' Python methods that its 11 mirror go (`Row.extent`,
   `Drawing.bbox`, `NativeContact.obstacle`, `Resistors.names`, ...), which
@@ -277,10 +277,10 @@ earlier change of the value types' contract. That's the cell model's port, which
 is the sign-off's, the spec's and the sweep's Python reading cells as messages,
 a proposal of its own, as layout_in_rust's "What stays Python" says. The
 registries end apart from it, each with its own last mirrored method (step 5):
-their copies mirror methods of spacing, the relaxed rules, the devices, the rows
-and the statements' records, none of the cell model's, so each ends as those
-methods' callers move to Rust or go. This proposal does what it can before the
-port, and names what waits on it.
+their copies mirror methods of spacing, the devices, the rows and the
+statements' records (the relaxed rules' went with relaxed_rules.py), none of the
+cell model's, so each ends as those methods' callers move to Rust or go. This
+proposal does what it can before the port, and names what waits on it.
 
 ## Open questions
 

@@ -323,7 +323,7 @@ the same; the small helpers that the passes share with the crate stay Python
 with them, until the last moves. Then the width pass (the crate
 `relaxed_widths`: `widen_lines`, `full_width_room`, `room_findings`), whose
 lines are the crate `joined`'s `Shape`, which compares, hashes and orders as
-Python's `Shape` and `_shape_key` do, the copy that mirrored_test.py holds, so
+Python's `Shape` and `_shape_key` did, the copy that mirrored_test.py held, so
 that the pass adds no copy of either; its candidates are drawn lines alone, so
 no two tie in that order, and a line comes back by its place among those given,
 which the module maps to its own, the strips added to the cell by the module.
@@ -342,33 +342,34 @@ module's two readings, as data, and call any other reading back, as a test
 passes its own. Then the end caps and the finished cell's spaces (the crate
 `relaxed_caps`), on the rounds' mirror groups, whose spaces' check reads a
 placed shape by its place and the object that it is, which Python's `id` named;
-with that, the relaxed rules are Rust, and relaxed_rules.py's Python keeps its
+with that, the relaxed rules are Rust, and relaxed_rules.py's Python kept its
 API, its records and words, the canonical order of what is drawn (`_shape_key`,
-`_in_order`) and the wrappers. Then `Layout`'s own state, in `draw/` (the crate
-`draw_state`, `_core.DrawState`), which `Layout` held until step 17 deleted it
-and the binding, first the statements stated, in their order, each once, as
-layout.py's list and its `in` kept them. Each was the object that Python stated,
-which reading it back gave, as the state's check read statements by identity
-too, filed under a key of its values where each was an exact str, int or bool or
-a tuple of them. A statement was compared, by `is` then `==`, with the stated
-that Python's `in` compared, short of those of another key, which no `==` could
-find equal; a keyed one's search ended at the first of its key. No Python code
-ran under the state's lock, and a transaction's copy copied the statements
-deeply, as `deepcopy` copied the list. A statement that Rust made was made anew
-of the crate `statements`' `Written`, an object of its class whose fields were
-set without running its code. `Layout._stated` read them, and its assignment, a
-list kept whole, set them. With them, what the layout states of itself (the
-edges at which it abuts, where its pins stand, the fingers drawn of each device)
-and what its routing lowerings brought (their count, why they kept vias at one
-cut, the vias and the orders found, the cuts that the named vias drew, the wires
-to the edges and those that meet, the reserved pads), each read back as a value
-of its own, and the layout's identity, a number of its state's, its copy's its
-own, which `apply` compared by value. The drawing program holds the statements,
-what the layout states of itself and what its lowering brought as data of its
-own, with no identity of Python's ("The drawing program draws into the cells
-file's message, ..."). Then, as the model holds: `Layout`'s spacing (the
-clearances), which called the core through the extension until step 17, as
-spacing.py still does. The routing's lowering moved otherwise, once
+`_in_order`) and the wrappers, until deletion E-3 removed it, its test and its
+bindings, once its tests' cases were the crates'. Then `Layout`'s own state, in
+`draw/` (the crate `draw_state`, `_core.DrawState`), which `Layout` held until
+step 17 deleted it and the binding, first the statements stated, in their order,
+each once, as layout.py's list and its `in` kept them. Each was the object that
+Python stated, which reading it back gave, as the state's check read statements
+by identity too, filed under a key of its values where each was an exact str,
+int or bool or a tuple of them. A statement was compared, by `is` then `==`,
+with the stated that Python's `in` compared, short of those of another key,
+which no `==` could find equal; a keyed one's search ended at the first of its
+key. No Python code ran under the state's lock, and a transaction's copy copied
+the statements deeply, as `deepcopy` copied the list. A statement that Rust made
+was made anew of the crate `statements`' `Written`, an object of its class whose
+fields were set without running its code. `Layout._stated` read them, and its
+assignment, a list kept whole, set them. With them, what the layout states of
+itself (the edges at which it abuts, where its pins stand, the fingers drawn of
+each device) and what its routing lowerings brought (their count, why they kept
+vias at one cut, the vias and the orders found, the cuts that the named vias
+drew, the wires to the edges and those that meet, the reserved pads), each read
+back as a value of its own, and the layout's identity, a number of its state's,
+its copy's its own, which `apply` compared by value. The drawing program holds
+the statements, what the layout states of itself and what its lowering brought
+as data of its own, with no identity of Python's ("The drawing program draws
+into the cells file's message, ..."). Then, as the model holds: `Layout`'s
+spacing (the clearances), which called the core through the extension until step
+17, as spacing.py still does. The routing's lowering moved otherwise, once
 proposals/done/lowering.md's step 11 had made it a pure function of a request
 message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
 request and writes its result, which is the way that Ledare lowers; its Rust was
@@ -628,16 +629,15 @@ the rows' records, the statements, `Cornered`, `Facing`) have Rust structs of
 the same data, which the extension reads Python's values into, each marked where
 it is defined by a doc line among its attributes that names the Python type
 ("Mirrored: `ledare.layout.spacing.Obstacle`."); so do the crates' own structs
-of the data of the extension's `Shape` and `Pin` (the joined pieces', the
-spacing's, the devices' and the statements'), as a function of Python's on them
-may have a copy there. A method of theirs that the Rust needs, or a function on
-them as relaxed_rules.py's `_shape_key`, is a method of the marked struct, in
-the file that defines it, never a free function or arithmetic written inline on
-its fields, and is listed in the `mirrored!` of the extension that links its
-crate (the macro is the crate `mirrored`'s): core_extension.rs's, or
-placement_extension.rs's for the rows' crate, which `_core` doesn't link, as the
-lowering may import `_core` but not the placement. It is listed by its path, its
-crate's and module's, and its trait's for a trait's
+of the data of the extension's `Shape` and `Pin` (the spacing's, the devices'
+and the statements'), as a function of Python's on them may have a copy there. A
+method of theirs that the Rust needs, or a function on them, is a method of the
+marked struct, in the file that defines it, never a free function or arithmetic
+written inline on its fields, and is listed in the `mirrored!` of the extension
+that links its crate (the macro is the crate `mirrored`'s): core_extension.rs's,
+or placement_extension.rs's for the rows' crate, which `_core` doesn't link, as
+the lowering may import `_core` but not the placement. It is listed by its path,
+its crate's and module's, and its trait's for a trait's
 (`devices::mos::Group::region`, `cornered::Cornered::Ord::cmp`,
 `rows::declarations::Taps::on`, whose defaults are `Taps`'), with the Python
 that it copies. mirrored_test.py calls each listed copy through its extension's
@@ -734,9 +734,9 @@ emptied, `->` an arrow in generics, and the build fails on:
   `mirrored!` names, so that it fails rather than hide behind another of its
   name;
 - an impl for a marked type's name, or a reference to one, in a file other than
-  the one that marks it, though another type of that name be meant (the
-  devices', the spacing's and the joined pieces' `Shape`s), which is why the
-  extension's own types are named for Python in its Rust (`PyShape`, `PyPin`);
+  the one that marks it, though another type of that name be meant (the devices'
+  and the spacing's `Shape`s), which is why the extension's own types are named
+  for Python in its Rust (`PyShape`, `PyPin`);
 - a `macro_rules!` that writes an impl for a marked type's name.
 
 Review must catch what a scan of the sources can't:
@@ -1103,73 +1103,72 @@ pdks_and_tools.md, "A MIM capacitor whose decks read its bottom plate grown
 decks grow it and every other Metal4, whatever its net. The guarantee is one
 verification of each pass's finished geometry, the widening's strips and each
 reading of the pads with their fills, against all the metal drawn before it
-(`relaxed_rules._plate_breaks`): within each reach, each top plate grown by the
-reach (`spacing.deck_plates`, the Rust's `deck_plates`, which the lowering's
-proof reads too), the plate is the metal that touches it there, transitively,
-drawn before or added, so that an addition grows it through another or through
-metal drawn before; the rest of each shape is other metal, which keeps the space
-from the plate. Each region of the plate owes the fewest additions on any path
-from the plate to it, so that what metal drawn before reaches owes nothing to
-G13, and two sets as small are told apart by their additions' layers and
-rectangles, never by the order in which the pass holds them, so that the same
-geometry withholds the same additions whatever their order (`_grow`, a least
-fixed point); two additions of one layer and rectangle, one metal that
-withholding either leaves standing, go without together. Every addition that a
-pair that doesn't keep the space owes itself to, the piece's and those that grew
-the region, goes without, with its unit or the pads tied to it, as a mirror pair
-and a matched group go alike, as two pads that want the same room both do, and
-the pass reads again until none breaks it, as withholding an addition that
-bridged metal to the plate can leave that metal beside it, and a region that two
-additions reach owes one of them: a pad that grows the plate through a line
-drawn before, which an earlier pass's strip stands 1.18 µm from, goes without,
-though the pair's two shapes were drawn before it. A pair that owes no addition
-is the geometry's before G13, which the deck finds whatever G13 draws, and no
-metal drawn before is ever withheld. Metal that touches the plate is of its
-metal there, and a piece whose gap to the plate is all metal is of one piece
-with it, as the deck reads edges that face each other across no metal: a run
-from a long leg's foot meets the plate that the leg hangs from through the leg,
-and a strip on one side of a leg meets the strip on its other side through it
-(`_gap_filled`). A piece that faces the plate across open space keeps the space
-from it: a long leg widened toward another 1.21 µm off would stand 1.18 µm from
-the other's run, a via's pad wider than its stub faces the leg above beside the
-stub, and a mirrored pair of pads, the one growing the plate past a leg's end,
-stood 1.16 µm apart, which one reading judged together. The same reading judges
-each addition as it is proposed, a filter that leaves the verification little to
-withhold (`near_plate`): against the plate as grown by what earlier rounds
-added, by the other proposal's strips in a round's conflict check, and by the
-other pad or fill of two that a reading keeps (`CONTESTED_PAD`), with the metal
-drawn near the plate (`Room.plate_metal`), so that the conflict check, which
-reads its proposals alone, reads it too. That check comes after every other, a
-fill's too, so that what else stops an addition keeps its words. A pad, fill or
-strip so withheld says why ("the MIM plate's space"), so that DMF.5's or G13's
-finding stands, explained, rather than a DRC error: the end pads that G13 read
-at a via of two cuts side by side 1.275 µm below a leg's foot, each read again
-with the other's pad, stood 1.14 µm from the decks' plate, of the plate's own
-net (MIMTM.1 ×4 on !1124's turned units, plate_end_pad_test). *Rejected:* moving
-existing routes to make room (changes ports and matching), widening a child from
-its parent's room (makes its cell context dependent), a fixed extra grid step as
-the full G13 figure (does not read the PDK's 10 %), pads on all cuts (adds metal
-outside DMF.5's end-landing case), the lines too paired only about a stated
-symmetry (the current DAC's lines below the figure went from 12 to 20, each
-current mirror's from 1 to 3), deciding lines one at a time in the order drawn
-(another order, or a mirror of the cell, widens differently), naming the first
-shape that stops an addition in the order drawn (a line between two nets' metal
-named either by the order in which they were drawn, so that a refactor changed
-the golden hash with no shape moved) or in the canonical order (a mirror of the
-cell names the other), judging pads one cut at a time (the first of two that
-want the same room takes it, by the order of the cuts; on the gf180mcuD blocks
-most such pairs were one net's, which the same-net fill now draws together), and
-measuring spaces along x or y alone (blocks room at diagonal corners that DRC
-passes), and keeping a waived group of the layout's own off G13's metal
-(stricter than its lowering and than a placed block's waived group, so a block's
-waived pair kept G13 from widening its own line beside the pair over their
-gates: the folded cascode's sinks, whose columns of x and out now widen over
-them, 8.67 to 9.05 % of each one's gate area), holding only the drawn bottom
-plate from other nets' metal (a pad of the plate's own net below a short leg
-stands past it and within the decks' plate's space), and trusting the lowering's
-room for an end pad to hold the plate's space (G13 alone knows the pads that it
-draws; a room that misses one, or that nothing holds from the plate, would draw
-a DRC error).
+(`relaxed_room::plate_breaks`): within each reach, each top plate grown by the
+reach (`spacing::deck_plates`, which the lowering's proof reads too), the plate
+is the metal that touches it there, transitively, drawn before or added, so that
+an addition grows it through another or through metal drawn before; the rest of
+each shape is other metal, which keeps the space from the plate. Each region of
+the plate owes the fewest additions on any path from the plate to it, so that
+what metal drawn before reaches owes nothing to G13, and two sets as small are
+told apart by their additions' layers and rectangles, never by the order in
+which the pass holds them, so that the same geometry withholds the same
+additions whatever their order (`_grow`, a least fixed point); two additions of
+one layer and rectangle, one metal that withholding either leaves standing, go
+without together. Every addition that a pair that doesn't keep the space owes
+itself to, the piece's and those that grew the region, goes without, with its
+unit or the pads tied to it, as a mirror pair and a matched group go alike, as
+two pads that want the same room both do, and the pass reads again until none
+breaks it, as withholding an addition that bridged metal to the plate can leave
+that metal beside it, and a region that two additions reach owes one of them: a
+pad that grows the plate through a line drawn before, which an earlier pass's
+strip stands 1.18 µm from, goes without, though the pair's two shapes were drawn
+before it. A pair that owes no addition is the geometry's before G13, which the
+deck finds whatever G13 draws, and no metal drawn before is ever withheld. Metal
+that touches the plate is of its metal there, and a piece whose gap to the plate
+is all metal is of one piece with it, as the deck reads edges that face each
+other across no metal: a run from a long leg's foot meets the plate that the leg
+hangs from through the leg, and a strip on one side of a leg meets the strip on
+its other side through it (`_gap_filled`). A piece that faces the plate across
+open space keeps the space from it: a long leg widened toward another 1.21 µm
+off would stand 1.18 µm from the other's run, a via's pad wider than its stub
+faces the leg above beside the stub, and a mirrored pair of pads, the one
+growing the plate past a leg's end, stood 1.16 µm apart, which one reading
+judged together. The same reading judges each addition as it is proposed, a
+filter that leaves the verification little to withhold (`near_plate`): against
+the plate as grown by what earlier rounds added, by the other proposal's strips
+in a round's conflict check, and by the other pad or fill of two that a reading
+keeps (`CONTESTED_PAD`), with the metal drawn near the plate
+(`Room.plate_metal`), so that the conflict check, which reads its proposals
+alone, reads it too. That check comes after every other, a fill's too, so that
+what else stops an addition keeps its words. A pad, fill or strip so withheld
+says why ("the MIM plate's space"), so that DMF.5's or G13's finding stands,
+explained, rather than a DRC error: the end pads that G13 read at a via of two
+cuts side by side 1.275 µm below a leg's foot, each read again with the other's
+pad, stood 1.14 µm from the decks' plate, of the plate's own net (MIMTM.1 ×4 on
+!1124's turned units, plate_end_pad_test). *Rejected:* moving existing routes to
+make room (changes ports and matching), widening a child from its parent's room
+(makes its cell context dependent), a fixed extra grid step as the full G13
+figure (does not read the PDK's 10 %), pads on all cuts (adds metal outside
+DMF.5's end-landing case), the lines too paired only about a stated symmetry
+(the current DAC's lines below the figure went from 12 to 20, each current
+mirror's from 1 to 3), deciding lines one at a time in the order drawn (another
+order, or a mirror of the cell, widens differently), naming the first shape that
+stops an addition in the order drawn (a line between two nets' metal named
+either by the order in which they were drawn, so that a refactor changed the
+golden hash with no shape moved) or in the canonical order (a mirror of the cell
+names the other), judging pads one cut at a time (the first of two that want the
+same room takes it, by the order of the cuts; on the gf180mcuD blocks most such
+pairs were one net's, which the same-net fill now draws together), and measuring
+spaces along x or y alone (blocks room at diagonal corners that DRC passes), and
+keeping a waived group of the layout's own off G13's metal (stricter than its
+lowering and than a placed block's waived group, so a block's waived pair kept
+G13 from widening its own line beside the pair over their gates: the folded
+cascode's sinks, whose columns of x and out now widen over them, 8.67 to 9.05 %
+of each one's gate area), holding only the drawn bottom plate from other nets'
+metal (a pad of the plate's own net below a short leg stands past it and within
+the decks' plate's space), and trusting the lowering's room for an end pad to
+hold the plate's space (G13 alone knows the pads that it draws; a room that
+misses one, or that nothing holds from the plate, would draw a DRC error).
 
 **G13 fills with a net's metal the notch that an end pad would leave beside more
 of the net, where the fill keeps the rules, and draws the pad with it.**
@@ -1178,7 +1177,7 @@ checks (Mn.2a, MT.2a, PL.3a) measure one net's shapes as two nets', so a pad
 nearer than the space to more of its net, where the net's metal doesn't cover
 the room between them, is a violation. !407 left such pads out: on f310fc47,
 1,016 cut ends of the gf180mcuD blocks' cells, and 244 more whose pads wanted
-the same room as another's. The pass (`relaxed_rules._notch_fill`) now fills the
+the same room as another's. The pass (`relaxed_fill::notch_fill`) now fills the
 room between the two shapes over the run along which they face each other, as
 the lowering fills two routed shapes' gap (routing.md, "The lowering fills the
 gap between two shapes of one net ..."), nearest notches first, and once more
@@ -2103,7 +2102,7 @@ alone: the cell's covers the cell's shapes of the scope "", a subcell's its own,
 so that a via's name means nothing across scopes and no name is made up. The
 cell's finishing, which pads a subcell's cut where its metal lands on it, covers
 none of the subcell's cuts by its statements, in its end pads, its fills and its
-findings alike (`relaxed_rules.covers`), by the scope that each shape of a
+findings alike (`relaxed_pads::covers`), by the scope that each shape of a
 subcell carries through it as its flatten will mark it, explains at a block's
 cut only the landing that its own metal draws (routing.md, "G13 finishes metal
 ..."), and says apart, member by member, a subcell's pad that its mirror image

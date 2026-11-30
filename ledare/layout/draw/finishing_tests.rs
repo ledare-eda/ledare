@@ -1411,7 +1411,7 @@ fn a_cell_placed_past_64_bits_is_pythons_overflow_error() {
 
 #[test]
 fn an_end_caps_strip_past_64_bits_is_pythons_overflow_error() {
-    // relaxed_rules_test.py's `EndCapTest.test_a_cap_past_64_bits_names_its_edge`'s
+    // The old relaxed_rules_test.py's `EndCapTest.test_a_cap_past_64_bits_names_its_edge`'s
     // words, which relaxed_caps_tests.rs's port leaves to the caller that
     // formats the failure: the room's failure of an edge past 64 bits is
     // OverflowError, of its class apart, naming its edge.

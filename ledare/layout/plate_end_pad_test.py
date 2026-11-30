@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import plate_end_pad_case, relaxed_rules
+from ledare.layout import plate_end_pad_case
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
@@ -48,7 +48,7 @@ class PlateEndPadTest(unittest.TestCase):
         self.assertEqual(len(at), 2, case.cell.end_pad_outcomes)
         for outcome in at:
             self.assertFalse(outcome.drawn, outcome)
-            self.assertEqual(outcome.blocker, relaxed_rules.PLATE_SPACE, outcome)
+            self.assertEqual(outcome.blocker, "the MIM plate's space", outcome)
         # Every shape of the plate's layer below the foot, what Ledare drew
         # and what G13 added, keeps the capacitor's space from the decks'
         # plate but the stub, which continues the leg.

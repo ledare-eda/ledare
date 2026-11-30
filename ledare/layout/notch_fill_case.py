@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A specimen of the notches that G13's end pads would leave beside more
-of their net (`relaxed_rules.end_pads`): two vias of one net at the
+of their net (the crate `relaxed_pads`'s `end_pads`): two vias of one net at the
 ends of two narrow m1 lines whose pads would stand nearer each other than
 m1's space, though the lines don't, and a third line of the net, ending
 where they do, that the second's pad would stand as near, the three
@@ -82,7 +82,7 @@ def build(pdk: Pdk) -> Case:
         cuts.append(Rect.centered(x, 0, cut.size_nm, cut.size_nm))
     # The third line ends where the others do, as metal of the net beyond
     # a cut, within the deck's reach of it, would make the cut no line's
-    # end (`relaxed_rules.end_pad_candidates_at_cut`).
+    # end (the crate `relaxed_fill`'s `end_pad_candidates`).
     block_src = cell_pb2.Shape.BLOCK
     for x in xs:
         _add_shape(

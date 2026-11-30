@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The pieces that a layer's shapes of one net make, touching, as shapes
-//! are added: `_Joined` and `_pieces` of relaxed_rules.py, which call them
-//! through ledare.layout._core (proposals/done/rows_in_rust.md, step 6's
-//! follow-up).
+//! are added: the old relaxed_rules.py's `_Joined` and `_pieces`, which called
+//! them through ledare.layout._core (proposals/done/rows_in_rust.md, step 6's
+//! follow-up); G13's passes in the drawing program call them now.
 //!
 //! A shape is one by Python's equality of a `Shape`: its layer, rectangle,
 //! net and whether it is a relaxed strip, not its source. Which shape
 //! stands for a piece is Python's: where an added shape joins pieces, it
 //! stands for them all, and where drawn shapes join pieces (`Pieces`), the
-//! least by relaxed_rules.py's `_shape_key` stands for them, the first of
+//! least by the old relaxed_rules.py's `_shape_key` stands for them, the first of
 //! two that the key ties.
 
 use std::cmp::Ordering;
@@ -19,8 +19,6 @@ use std::collections::HashMap;
 use geometry::Rect;
 
 /// A shape as Python's `Shape` compares: its source aside.
-///
-/// Mirrored: `ledare.layout.cell.Shape`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Shape {
     pub layer: String,
@@ -30,10 +28,11 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// relaxed_rules.py's `_shape_key`, a canonical order of shapes:
+    /// The old relaxed_rules.py's `_shape_key`, a canonical order of shapes:
     /// layer, rectangle, net. Python's strs compare by code point, as
-    /// Rust's compare by their UTF-8 bytes. A copy, which mirrored_test.py
-    /// holds to Python's, of which `key_order` is the body.
+    /// Rust's compare by their UTF-8 bytes; joined_tests.rs holds it to the
+    /// cases on which mirrored_test.py held it to Python's while both were.
+    /// `key_order` is its body.
     pub fn key_order(&self, other: &Shape) -> Ordering {
         key_order(
             (&self.layer, &self.rect, &self.net),
@@ -56,7 +55,7 @@ pub fn key_order(a: (&str, &Rect, &str), b: (&str, &Rect, &str)) -> Ordering {
 /// that an added one may touch, in nm. Not a rule that a copy of Python's
 /// could drift from: a candidate search only has to find every touching
 /// shape of the layer, and each is then joined, so that no answer depends
-/// on which search, nor on its order (relaxed_rules.py's `_Near` bins
+/// on which search, nor on its order (the old relaxed_rules.py's `_Near` bins
 /// alike, for searches of its own).
 const BIN: i64 = 2000;
 

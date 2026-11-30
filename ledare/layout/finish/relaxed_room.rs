@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The room that G13's finishing adds metal in (relaxed_rules.py's `Room`):
+//! The room that G13's finishing adds metal in (the old relaxed_rules.py's `Room`):
 //! what stops an addition beside a line or a cut (`blocker`), with its
 //! words, the shapes near it by a grid of squares (`Near`), how far one can
 //! stop it (`reach`), the space that the layout draws two nets apart at
 //! (`drawn_space`), and a MIM capacitor's bottom plate as its decks grow it,
 //! which every addition of its layer keeps its space from (`near_plate`,
-//! `plate_breaks`). relaxed_rules.py calls these through
-//! ledare.layout._core for its passes, which are Python still
-//! (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
+//! `plate_breaks`), which the drawing program's G13 passes read; the old
+//! relaxed_rules.py called these through ledare.layout._core while its
+//! passes were Python (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
 //! finished cell draws G13's wider metal lines ...").
 //!
-//! Each answer is relaxed_rules.py's on the same data, its words and its
+//! Each answer is the old relaxed_rules.py's on the same data, its words and its
 //! order: of several stops, the first by net, then layer, then the check
 //! that it fails, as Python's `min` of those tuples gives it. Lengths are
 //! Python's ints where they pass 64 bits: squares and spans are exact, and
@@ -91,15 +91,15 @@ impl Kept {
 }
 
 /// A gate that G13's added metal keeps off, but for the metal of `nets`
-/// (relaxed_rules.py's `KeepOff`).
+/// (the old relaxed_rules.py's `KeepOff`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeepOff {
     pub rect: Rect,
     pub nets: Vec<String>,
 }
 
-/// A MIM capacitor's bottom plate as its decks grow it (spacing.py's
-/// `DeckPlate`): its layer, the capacitor's space, and its parts, each a
+/// A MIM capacitor's bottom plate as its decks grow it (the crate
+/// `spacing`'s `DeckPlate`): its layer, the capacitor's space, and its parts, each a
 /// rectangle of the plate's metal within a reach, with that reach.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plate {
@@ -123,7 +123,7 @@ impl Plate {
 }
 
 /// What G13's added metal keeps clear of besides the shapes near it
-/// (relaxed_rules.py's `Room`): the cell's box, the layout's own option of
+/// (the old relaxed_rules.py's `Room`): the cell's box, the layout's own option of
 /// the rows' figures kept at the least (`least`, the rules' `least_rows` as
 /// they stood when the room was made, which a later change doesn't reach),
 /// its pins, the sides where it abuts its neighbours with the shapes that
@@ -162,7 +162,7 @@ pub fn base_lookups() -> usize {
 }
 
 /// The spaces that capacitors' bottom plates keep, by their layer and
-/// rectangle (relaxed_rules.py's `capacitor_bases`, a dict), indexed by
+/// rectangle (the old relaxed_rules.py's `capacitor_bases`, a dict), indexed by
 /// layer, then rectangle, so that a check finds a shape's by one lookup,
 /// with no copy of its layer, however many plates the cell holds; and the
 /// largest of them.
@@ -234,7 +234,7 @@ pub fn squares_meet(a: &Rect, b: &Rect) -> bool {
 
 /// Shapes by layer and by the squares of a grid that they overlap, so that
 /// a query reads only the shapes near a rectangle, in the order in which
-/// they were added (relaxed_rules.py's `_Near`).
+/// they were added (the old relaxed_rules.py's `_Near`).
 #[derive(Clone, Debug, Default)]
 pub struct Near {
     shapes: Vec<Kept>,
@@ -456,7 +456,7 @@ impl Near {
 }
 
 /// How far apart `a` and `b` stand along x and along y, 0 along an axis
-/// where they overlap or touch (relaxed_rules.py's `_offsets`).
+/// where they overlap or touch (the old relaxed_rules.py's `_offsets`).
 pub fn offsets(a: &Rect, b: &Rect) -> (u128, u128) {
     let gap = |low: i64, high: i64| -> u128 {
         let found = i128::from(high) - i128::from(low);
@@ -501,7 +501,7 @@ pub fn nearer(dx: u128, dy: u128, distance: i128) -> bool {
 
 /// Whether `a` and `b` stand nearer than `distance`, measured from edge to
 /// edge and from corner to corner (Euclidean), as DRC measures a space
-/// (relaxed_rules.py's `_closer`).
+/// (the old relaxed_rules.py's `_closer`).
 pub fn closer(a: &Rect, b: &Rect, distance: impl Into<i128>) -> bool {
     let (dx, dy) = offsets(a, b);
     nearer(dx, dy, distance.into())
@@ -553,7 +553,7 @@ pub fn rect(x0: i128, y0: i128, x1: i128, y1: i128) -> Result<Rect, Failure> {
     Ok(Rect::checked(edge(x0)?, edge(y0)?, edge(x1)?, edge(y1)?)?)
 }
 
-/// The strip `nm` wide outside `r`'s `side` (relaxed_rules.py's `_strip`),
+/// The strip `nm` wide outside `r`'s `side` (the old relaxed_rules.py's `_strip`),
 /// of a width that may pass 64 bits, as an extreme grid's split may.
 pub fn strip(r: &Rect, side: Side, nm: impl Into<i128>) -> Result<Rect, Failure> {
     let (x0, y0, x1, y1) = (
@@ -583,7 +583,7 @@ pub fn argument(value: i128) -> Result<i64, Failure> {
 }
 
 /// How far from an addition on `layer` a shape can stop it
-/// (relaxed_rules.py's `_reach`), of a `clearance` that may pass 64 bits,
+/// (the old relaxed_rules.py's `_reach`), of a `clearance` that may pass 64 bits,
 /// as a space and an addition's sum may, Python's ints holding it whole.
 pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i128) -> Result<i128, Failure> {
     let space = tech.space(layer, None)?;
@@ -607,7 +607,7 @@ pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i128) -> Result<i
 /// The space at which the layout draws nets `a`'s and `b`'s metal apart on
 /// `layer`: the rules' relaxed space between two nets, but the least where
 /// a `least_spaces` statement covers the pair, on a PDK without the figure,
-/// or for one net (relaxed_rules.py's `drawn_space`).
+/// or for one net (the old relaxed_rules.py's `drawn_space`).
 pub fn drawn_space(
     tech: &Tech,
     room: &Room,
@@ -629,7 +629,7 @@ pub fn drawn_space(
     }
 }
 
-/// The cuts that land on `layer` or stand on it (relaxed_rules.py's
+/// The cuts that land on `layer` or stand on it (the old relaxed_rules.py's
 /// `_cut_layers`), in the rules' order.
 fn cut_layers<'t>(tech: &'t Tech, layer: &str) -> Vec<&'t str> {
     tech.pdk()
@@ -694,7 +694,7 @@ fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>) -> Result<bool, Failure> 
     Ok(false)
 }
 
-/// What stops `strips` beside `line`, "" if nothing does (relaxed_rules.py's
+/// What stops `strips` beside `line`, "" if nothing does (the old relaxed_rules.py's
 /// `_blocker`): a gate that the metal keeps off; the room's bounds; a pin
 /// of another net, the first by net; a shape near it, the first by net,
 /// then layer, then the check that it fails (`stops`); else, where the
@@ -789,7 +789,7 @@ pub fn blocker(
 
 /// Whether `other` stops `strips` beside `line` (`blocker`), with the
 /// number of the check that it fails, of those that a shape of its net and
-/// layer may fail, and its reason; None if it doesn't (relaxed_rules.py's
+/// layer may fail, and its reason; None if it doesn't (the old relaxed_rules.py's
 /// `_stops`).
 #[allow(clippy::too_many_arguments)]
 fn stops(
@@ -891,7 +891,7 @@ fn outside(rect: &Rect, reach: &Rect) -> Vec<Rect> {
 /// Whether the gap between `piece`, metal out of a bottom plate as its
 /// decks grow it, and `region`, a region of the plate, which stand apart,
 /// is all metal (`metal`), so that the two are of one piece of it
-/// (relaxed_rules.py's `_gap_filled`): the gap spans the two's distance
+/// (the old relaxed_rules.py's `_gap_filled`): the gap spans the two's distance
 /// along each axis where they stand apart and their common span along it
 /// where they don't, a grid step either side of a line where they only
 /// meet on one.
@@ -918,11 +918,11 @@ fn gap_filled(piece: &Rect, region: &Rect, metal: &[Rect], grid: i64) -> Result<
 }
 
 /// A region of a bottom plate as its decks grow it, with the additions
-/// that it owes its place in the plate to (relaxed_rules.py's `_Region`).
+/// that it owes its place in the plate to (the old relaxed_rules.py's `_Region`).
 type Region = (Rect, BTreeSet<usize>);
 
 /// The plate within `reach` as `pool` grows it from `parts`, the parts of
-/// a bottom plate there (relaxed_rules.py's `_grow`): each item is metal of
+/// a bottom plate there (the old relaxed_rules.py's `_grow`): each item is metal of
 /// the plate's layer and the addition that it is, None for metal drawn
 /// before, and `place` gives an addition's layer and rectangle. Each item
 /// within the reach that touches the plate, transitively, is a region of
@@ -1022,7 +1022,7 @@ fn grow<'p>(
 /// The additions that each pair of a piece of other metal and a region of
 /// the plate within `reach` (`grow`) that breaks the capacitor's `space`
 /// owes itself to, given to `visit` in Python's order until it returns
-/// true (relaxed_rules.py's `_plate_pairs`): the piece's addition, the rest
+/// true (the old relaxed_rules.py's `_plate_pairs`): the piece's addition, the rest
 /// of an item out of the plate, the whole item where none of it is plate,
 /// and what the region owes. A pair that owes nothing is the geometry's
 /// before G13; a piece that touches the region, or whose gap to it is all
@@ -1064,7 +1064,7 @@ fn plate_pairs(
 /// Whether `rects`, metal that G13 would add on `layer`, would stand nearer
 /// a MIM capacitor's bottom plate as its decks grow it than the capacitor's
 /// space, or would grow the plate nearer metal already drawn (`near`),
-/// whatever its net (relaxed_rules.py's `_near_plate`): within each reach,
+/// whatever its net (the old relaxed_rules.py's `_near_plate`): within each reach,
 /// the plate is its parts and the metal within the reach that touches
 /// them, transitively, of `rects` and of `near` and of the metal drawn
 /// before (`Room::plate_metal`).
@@ -1127,7 +1127,7 @@ pub fn near_plate(
 /// MIM capacitor's space between its bottom plate as its decks grow it and
 /// the other metal of its layer, read on the geometry that G13 leaves, the
 /// metal drawn before (`Room::plate_metal`) and every addition alike
-/// (relaxed_rules.py's `_plate_breaks`), in ascending order: every addition
+/// (the old relaxed_rules.py's `_plate_breaks`), in ascending order: every addition
 /// that such a pair owes itself to, the piece's and those that grew the
 /// region, with every addition of the same layer and rectangle as one of
 /// them, as those are one metal.
