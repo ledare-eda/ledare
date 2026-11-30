@@ -698,3 +698,28 @@ fn the_unit_images_are_where_the_transform_turns_the_unit_vectors() {
     };
     assert_eq!(unturned.unit_images(), Err(Unturned(45)));
 }
+
+#[test]
+fn a_facing_gap_and_its_strip() {
+    // connectivity_test.py's FacingGapTest.test_a_facing_gap_and_its_strip,
+    // ported (F-1a): the gap, the strip between the facing edges within
+    // their common extent, and that extent, which connectivity.py's
+    // `facing_gap` made its `Facing` of; none past the space.
+    assert_eq!(
+        r(0, 0, 10, 10).facing_strip(&r(13, 5, 20, 20), 5),
+        Some((3, r(10, 5, 13, 10), 5))
+    );
+    assert_eq!(r(0, 0, 10, 10).facing_strip(&r(13, 5, 20, 20), 3), None);
+}
+
+#[test]
+fn the_extent_across_past_64_bits_is_pythons_int() {
+    // connectivity_test.py's
+    // FacingGapTest.test_the_extent_across_past_64_bits_is_pythons_int,
+    // ported (F-1a): the extent across two rectangles as tall as 64 bits
+    // hold is 2^64 - 1, exact.
+    let tall = (i64::MIN, i64::MAX);
+    let found = r(0, tall.0, 1, tall.1).facing_strip(&r(3, tall.0, 4, tall.1), 10);
+    let (gap, _, across) = found.expect("they face");
+    assert_eq!((gap, across), (2, (1i128 << 64) - 1));
+}

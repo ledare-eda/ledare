@@ -1196,3 +1196,44 @@ fn connectivity_refuses_open_net() {
         String::from_utf8_lossy(&mixed.stderr)
     );
 }
+
+#[test]
+fn refuses_a_shape_grown_past_64_bits_in_the_pythons_words() {
+    // connectivity_test.py's
+    // ExactTypesTest.test_the_facing_gaps_take_shapes_and_refuse_as_the_python_did,
+    // its refusal of a shape that its layer's space grows past 64 bits, in
+    // the words that the live caller gives it (!1745's review;
+    // connectivity_tests.rs's `the_facing_gaps_refuse_as_the_python_did`
+    // holds the refusal's value): the rowless wire's m1, moved onto the 5
+    // nm grid to end 107 nm short of the most that 64 bits hold, which
+    // sky130A's m1 space, 140 nm, grows past.
+    let (dir, placed_path, circuit_path, pdk) = rowless_wire_inputs("grown");
+    let mut placed = Placed::decode_from_slice(&std::fs::read(&placed_path).expect("read placed"))
+        .expect("decode placed");
+    let far = Rect {
+        x0: 9_223_372_036_854_774_700,
+        y0: 0,
+        x1: 9_223_372_036_854_775_700,
+        y1: 500,
+        ..Default::default()
+    };
+    let cell = placed.cell.get_or_insert_default();
+    cell.shapes[0].rect = MessageField::some(far.clone());
+    cell.pins[0].rect = MessageField::some(far);
+    std::fs::write(&placed_path, placed.encode_to_vec()).expect("write placed");
+    let out = Command::new(runfile("FINISH_PLACED"))
+        .args([
+            format!("--placed={}", placed_path.display()),
+            format!("--circuit-in={}", circuit_path.display()),
+            format!("--pdk-descriptor={}", pdk.display()),
+            format!("--cells={}", dir.join("grown.cells.binpb").display()),
+        ])
+        .output()
+        .expect("run finish_placed");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_ne!(out.status.code(), Some(0), "{stderr}");
+    assert!(
+        stderr.contains("a coordinate past the 64 bits that a Rect or a Transform holds"),
+        "{stderr}"
+    );
+}
