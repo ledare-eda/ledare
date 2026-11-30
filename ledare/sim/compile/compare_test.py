@@ -19,10 +19,12 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import cell_devices_pb2, pdk_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.sim import mismatch as mismatch_lib
+from ledare.sim import readback as readback_lib
 from ledare.sim import simulator
 from ledare.sim.compile import compare, compare_pb2, compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework import protocol as protocol_lib
 from ledare.spec.measurements.protocol import ProtocolError
 
 _COMPARE_MAIN_RLOC = "_main/ledare/sim/compile/compare_main"
@@ -65,6 +67,12 @@ def _minimal_pdk(*, mc_session: int = 8) -> pdk_pb2.Pdk:
         simulation=pdk_pb2.Simulation(
             mosfet_form=pdk_pb2.Simulation.SUBCIRCUIT,
             length_unit_m=1e-6,
+            corners=[
+                pdk_pb2.Corner(
+                    name="tt",
+                    passive_corners=[pdk_pb2.PassiveCorner(name="tt")],
+                )
+            ],
             monte_carlo_session=mc_session,
             mosfet_parameters=["w", "l", "sa", "sb"],
             mismatch_cells=[
@@ -240,6 +248,9 @@ class CompareTest(unittest.TestCase):
         session_estimates: Mapping[str, Sequence[str]] | None = None,
         session_added: Mapping[str, Sequence[str]] | None = None,
         session_mosfets: Mapping[str, int] | None = None,
+        cell_devices: cell_devices_pb2.CellDevices | None = None,
+        plans_by_call_stage: Mapping[tuple[str, int], Sequence[compile_pb2.Simulation]]
+        | None = None,
     ) -> tuple[
         Path,
         Path,
@@ -247,10 +258,13 @@ class CompareTest(unittest.TestCase):
         dict[tuple[int, str], Path],
         dict[str, Path],
     ]:
+        tmp.mkdir(parents=True, exist_ok=True)
         cell_devices_path = tmp / "cell_devices.binpb"
         cell_devices_path.write_bytes(
-            cell_devices_pb2.CellDevices().SerializeToString()
+            (cell_devices or cell_devices_pb2.CellDevices()).SerializeToString()
         )
+        loaded_cd = simulator.load_cell_devices(cell_devices_path)
+        read_back_source = readback_lib.named("show")
         inputs_path = tmp / f"{type_name}_inputs.binpb"
         inputs_path.write_bytes(compile_inputs.SerializeToString())
 
@@ -258,46 +272,99 @@ class CompareTest(unittest.TestCase):
             type_name="test.SearchState", payload=b"\x08\x01"
         )
         inv_stages = search_stages if search_stages is not None else 1
-        has_nominal = any(
-            not (c.condition.mismatch and c.condition.sample > 0)
-            for c in compile_inputs.calls
-        )
-        has_mc = any(
-            c.condition.mismatch and c.condition.sample > 0
-            for c in compile_inputs.calls
-        )
-        manifest = preparation_pb2.Preparation(
-            identity=_TEST_IDENTITY,
-            seen_requests=["d" * 64] if has_nominal else [],
-            seen_mismatch_requests=["e" * 64] if has_mc else [],
-            invocations=[
+        built_inputs = compare.compile_lib._CompileInputs(compile_inputs)
+        invocations: list[preparation_pb2.PreparedInvocation] = []
+        seen_nominal: list[str] = []
+        seen_mc: list[str] = []
+        call_stage_plans: dict[tuple[str, int], list[compile_pb2.Simulation]] = {}
+        for call in compile_inputs.calls:
+            is_mc = bool(call.condition.mismatch and call.condition.sample > 0)
+            fallback_digest = "e" * 64 if is_mc else "d" * 64
+            last_sessions: list[preparation_pb2.PreparedSession] = []
+            stressed_sessions: list[preparation_pb2.StressedSession] = []
+            for stage in range(inv_stages):
+                stage_plans = (
+                    list(plans_by_call_stage[(call.id, stage)])
+                    if plans_by_call_stage is not None
+                    and (call.id, stage) in plans_by_call_stage
+                    else [_dummy_simulation()]
+                )
+                call_stage_plans[(call.id, stage)] = stage_plans
+                try:
+                    cond = built_inputs.condition(call.condition)
+                    built = built_inputs.fixture(call.fixture)
+                    for plan in stage_plans:
+                        planned_sim = protocol_lib.planned(
+                            built,
+                            cond,
+                            protocol_lib.simulation_of(plan),
+                            read_back=read_back_source,
+                            cell_devices=loaded_cd,
+                        )
+                        sess = preparation_pb2.PreparedSession()
+                        sess.CopyFrom(planned_sim.session)
+                        if (
+                            session_estimates is not None
+                            and call.id in session_estimates
+                        ):
+                            sess.estimates[:] = list(session_estimates[call.id])
+                        if session_added is not None and call.id in session_added:
+                            sess.added[:] = list(session_added[call.id])
+                        if session_mosfets is not None and call.id in session_mosfets:
+                            sess.mosfets = session_mosfets[call.id]
+                        if sess.mismatch_models:
+                            if sess.digest not in seen_mc:
+                                seen_mc.append(sess.digest)
+                        else:
+                            if sess.digest not in seen_nominal:
+                                seen_nominal.append(sess.digest)
+                        if stage == inv_stages - 1:
+                            last_sessions.append(sess)
+                        if planned_sim.HasField("stressed"):
+                            st = preparation_pb2.StressedSession()
+                            st.CopyFrom(planned_sim.stressed)
+                            stressed_sessions.append(st)
+                except Exception:
+                    if stage == inv_stages - 1:
+                        mos = (
+                            session_mosfets[call.id]
+                            if session_mosfets is not None
+                            and call.id in session_mosfets
+                            else 0
+                        )
+                        if is_mc:
+                            if fallback_digest not in seen_mc:
+                                seen_mc.append(fallback_digest)
+                        else:
+                            if fallback_digest not in seen_nominal:
+                                seen_nominal.append(fallback_digest)
+                        last_sessions.append(
+                            preparation_pb2.PreparedSession(
+                                digest=fallback_digest,
+                                seed=call.condition.sample,
+                                mismatch_models=is_mc,
+                                estimates=list(
+                                    (session_estimates or {}).get(call.id, ())
+                                ),
+                                added=list((session_added or {}).get(call.id, ())),
+                                mosfets=mos,
+                            )
+                        )
+            invocations.append(
                 preparation_pb2.PreparedInvocation(
                     id=call.id,
                     complete=True,
                     stages=inv_stages,
-                    sessions=[
-                        preparation_pb2.PreparedSession(
-                            digest=(
-                                "e" * 64
-                                if (
-                                    call.condition.mismatch
-                                    and call.condition.sample > 0
-                                )
-                                else "d" * 64
-                            ),
-                            seed=call.condition.sample,
-                            mismatch_models=bool(
-                                call.condition.mismatch and call.condition.sample > 0
-                            ),
-                            estimates=list((session_estimates or {}).get(call.id, ())),
-                            added=list((session_added or {}).get(call.id, ())),
-                            mosfets=(session_mosfets or {}).get(call.id, 0),
-                        )
-                    ],
+                    sessions=last_sessions,
+                    stressed=stressed_sessions,
                     **({"state": search_state} if search_stages is not None else {}),
                 )
-                for call in compile_inputs.calls
-            ],
+            )
+        manifest = preparation_pb2.Preparation(
+            identity=_TEST_IDENTITY,
+            seen_requests=seen_nominal,
+            seen_mismatch_requests=seen_mc,
+            invocations=invocations,
         )
         manifest_path = tmp / "manifest.binpb"
         manifest_path.write_bytes(manifest.SerializeToString())
@@ -310,7 +377,7 @@ class CompareTest(unittest.TestCase):
                     protocol_pb2.Response(
                         id=call.id,
                         planned=protocol_pb2.Planned(
-                            plans=[_dummy_simulation()],
+                            plans=call_stage_plans[(call.id, stage)],
                             **(
                                 {"state": search_state}
                                 if search_stages is not None
@@ -2670,20 +2737,39 @@ class CompareTest(unittest.TestCase):
                     return list(self._inner.modules)
                 return [m for m in self._inner.modules if m.name != "dut"]
 
-        def _placed_dropping_dut(
-            package: circuit_pb2.Package,
-            places: Mapping[str, Sequence[compare.gradient_lib.Place]],
-        ) -> tuple[object, dict[str, list[compare.gradient_lib.Place]]]:
-            placed_pkg, mod_fingers = real_placed(package, places)
-            return _PostMapDroppingPackage(placed_pkg), mod_fingers
+        def _make_placed_dropping_dut() -> object:
+            calls = 0
 
-        def _placed_dropping_fingers(
-            package: circuit_pb2.Package,
-            places: Mapping[str, Sequence[compare.gradient_lib.Place]],
-        ) -> tuple[circuit_pb2.Package, dict[str, list[compare.gradient_lib.Place]]]:
-            placed_pkg, mod_fingers = real_placed(package, places)
-            mod_fingers.pop("dut", None)
-            return placed_pkg, mod_fingers
+            def _wrapped(
+                package: circuit_pb2.Package,
+                places: Mapping[str, Sequence[compare.gradient_lib.Place]],
+            ) -> tuple[object, dict[str, list[compare.gradient_lib.Place]]]:
+                nonlocal calls
+                calls += 1
+                placed_pkg, mod_fingers = real_placed(package, places)
+                if calls == 1:
+                    return _PostMapDroppingPackage(placed_pkg), mod_fingers
+                return placed_pkg, mod_fingers
+
+            return _wrapped
+
+        def _make_placed_dropping_fingers() -> object:
+            calls = 0
+
+            def _wrapped(
+                package: circuit_pb2.Package,
+                places: Mapping[str, Sequence[compare.gradient_lib.Place]],
+            ) -> tuple[
+                circuit_pb2.Package, dict[str, list[compare.gradient_lib.Place]]
+            ]:
+                nonlocal calls
+                calls += 1
+                placed_pkg, mod_fingers = real_placed(package, places)
+                if calls == 1:
+                    mod_fingers.pop("dut", None)
+                return placed_pkg, mod_fingers
+
+            return _wrapped
 
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -2702,7 +2788,7 @@ class CompareTest(unittest.TestCase):
                 tmp, compile_inputs=ci_grad, stages=1, type_name="offset"
             )
             with mock.patch.object(
-                compare.netlister, "_placed", side_effect=_placed_dropping_dut
+                compare.netlister, "_placed", side_effect=_make_placed_dropping_dut()
             ):
                 with _RecordingWorker(_compare_main_path()) as worker:
                     with self.assertRaisesRegex(
@@ -2721,7 +2807,9 @@ class CompareTest(unittest.TestCase):
                             final_plans_by_type=finals,
                         )
             with mock.patch.object(
-                compare.netlister, "_placed", side_effect=_placed_dropping_fingers
+                compare.netlister,
+                "_placed",
+                side_effect=_make_placed_dropping_fingers(),
             ):
                 with _RecordingWorker(_compare_main_path()) as worker:
                     with self.assertRaisesRegex(
@@ -2773,7 +2861,7 @@ class CompareTest(unittest.TestCase):
                 self.assertEqual(stats.module_lines.gradient_modules, 0)
                 self.assertEqual(stats.module_lines.probe_modules, 4)
             with mock.patch.object(
-                compare.netlister, "_placed", side_effect=_placed_dropping_dut
+                compare.netlister, "_placed", side_effect=_make_placed_dropping_dut()
             ):
                 with _RecordingWorker(_compare_main_path()) as worker:
                     with self.assertRaisesRegex(
@@ -2850,6 +2938,1021 @@ class CompareTest(unittest.TestCase):
                 {("offset", "ext", 0): grad_req},
                 {},
             )
+
+    def test_circuit_compares_all_outputs_and_catches_every_diff(self) -> None:
+        pdk = _minimal_pdk(mc_session=2)
+        cell_devs_proto = cell_devices_pb2.CellDevices(
+            cells=[
+                cell_devices_pb2.SubcircuitDevices(cell="nfet", devices=["m0"]),
+                cell_devices_pb2.SubcircuitDevices(cell="cap_mim", devices=["c0"]),
+                cell_devices_pb2.SubcircuitDevices(cell="res_cell", devices=["r0"]),
+            ]
+        )
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            "R0 a y 1000\n"
+            ".ends\n"
+        )
+        ext_place = compile_pb2.Place(
+            device="M1",
+            polarity="nmos",
+            x=Quantity(value=1000.0, unit="nm"),
+            y=Quantity(value=0.0, unit="nm"),
+            instance="X0",
+        )
+        ext_fixture = _minimal_testbench_fixture(
+            with_places=True,
+            places=(ext_place,),
+            external_spice=spice,
+            stress_scale=0.5,
+        )
+        ext_fixture.annotated[0].units.SetInParent()
+        ext_fixture.annotated[0].units.units.add(
+            instance="X0", device="M1", index=0, cell="nfet"
+        )
+        # Schematic fixture with added cap_mim + estimated res_cell (placed, no
+        # real gradient call -> exercises probe circuit comparison too).
+        schem_dut = circuit_pb2.Module(
+            name="dut_s",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y"],
+                devices=[
+                    circuit_pb2.Device(
+                        name="MN",
+                        mosfet=circuit_pb2.Mosfet(
+                            d="y",
+                            g="a",
+                            s="y",
+                            b="y",
+                            cell="nfet",
+                            finger_width_nm=420,
+                            length_nm=150,
+                            fingers=1,
+                            multiplier=1,
+                        ),
+                    ),
+                    circuit_pb2.Device(
+                        name="C1",
+                        pdk_capacitor=circuit_pb2.PdkCapacitor(
+                            a="a",
+                            b="y",
+                            cell="cap_mim",
+                            width_nm=5000,
+                            length_nm=5000,
+                            multiplier=2,
+                        ),
+                    ),
+                    circuit_pb2.Device(
+                        name="R1",
+                        pdk_resistor=circuit_pb2.PdkResistor(
+                            a="a",
+                            b="y",
+                            body="y",
+                            cell="res_cell",
+                            width_nm=1000,
+                            length_nm=5000,
+                            multiplier=2,
+                        ),
+                    ),
+                ],
+            ),
+        )
+        schem_fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd"],
+                            instances=[
+                                circuit_pb2.Instance(
+                                    name="DUT",
+                                    module="dut_s",
+                                    connections=[
+                                        circuit_pb2.Connection(port="a", net="gnd"),
+                                        circuit_pb2.Connection(port="y", net="gnd"),
+                                    ],
+                                )
+                            ],
+                        ),
+                    ),
+                    schem_dut,
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="dut_s",
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="MN",
+                                polarity="nmos",
+                                x=Quantity(value=500.0, unit="nm"),
+                                y=Quantity(value=0.0, unit="nm"),
+                            )
+                        ]
+                    ),
+                )
+            ],
+        )
+        grad = compile_pb2.Gradient(
+            polarity="nmos",
+            dx=1.0,
+            dy=0.0,
+            threshold=Quantity(value=10.0, unit="V/m"),
+        )
+        mc_cond = _minimal_condition(sample=1, mismatch=True)
+        mc_cond.estimated.add(
+            name="est_r",
+            cell="res_cell",
+            parameter="r",
+            parallel="par",
+            scale=3.47e-8,
+        )
+
+        # 1. End-to-end `compare_pool` exercises nominal, gradient, MC +
+        #    estimates/added, stress_scales, flattened devices, and probes.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"ext": ext_fixture, "schem": schem_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="c_nom", fixture="ext", condition=_minimal_condition()
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="c_grad",
+                        fixture="ext",
+                        condition=_minimal_condition(gradient=grad),
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="c_mc_ext",
+                        fixture="ext",
+                        condition=_minimal_condition(sample=1, mismatch=True),
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="c_mc_schem", fixture="schem", condition=mc_cond
+                    ),
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci,
+                stages=1,
+                type_name="gain",
+                session_estimates={"c_mc_schem": ["est_r"]},
+                session_added={"c_mc_schem": ["cap_mim"]},
+                cell_devices=cell_devs_proto,
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.circuit.planned_simulations, 4)
+                self.assertEqual(stats.circuit.mc_calls, 2)
+                self.assertEqual(stats.circuit.gradient_calls, 1)
+                self.assertEqual(stats.circuit.probe_calls, 2)
+                self.assertGreater(stats.circuit.total_bytes, 0)
+                self.assertGreater(stats.circuit.total_devices, 0)
+                circ_reqs = [
+                    r.circuit
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "circuit"
+                ]
+                self.assertEqual(len(circ_reqs), 6)
+
+        # 2. Direct `_compare_circuit` catches an injected difference on EVERY
+        #    compared output: SPICE text, Dealer (draws, estimates, added),
+        #    Stressed (count, scaled, signed-zero/NaN/inf scale bits), Mosfets
+        #    (instances, fingers, missing), flattened devices, and Rust error.
+        cd_map = {"nfet": ("m0",), "cap_mim": ("c0",), "res_cell": ("r0",)}
+        est_protos = tuple(mc_cond.estimated)
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_circuit(
+                worker,
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+            schem_req = worker.requests[-1]
+            schem_base = worker.call(schem_req).circuit
+
+            compare._compare_circuit(
+                worker,
+                "ext_stress",
+                ext_fixture.testbench,
+                pdk,
+                stress_scales={"dut": 0.0},
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+            ext_req = worker.requests[-1]
+            ext_base = worker.call(ext_req).circuit
+
+        # 2a. 1-byte SPICE text diff & empty text.
+        bad_text = compare_pb2.CircuitResponse()
+        bad_text.CopyFrom(schem_base)
+        bad_text.text = bad_text.text[:-1] + " "
+        with self.assertRaisesRegex(AssertionError, "circuit SPICE bytes differ"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_text)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+
+        # 2b. Dealer.draws count, parameter, and units diffs.
+        bad_draw_cnt = compare_pb2.CircuitResponse()
+        bad_draw_cnt.CopyFrom(schem_base)
+        bad_draw_cnt.draws.pop()
+        with self.assertRaisesRegex(AssertionError, "Dealer.draws count mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_draw_cnt)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+        bad_draw_param = compare_pb2.CircuitResponse()
+        bad_draw_param.CopyFrom(schem_base)
+        bad_draw_param.draws[0].parameter = "ledare_mm_999"
+        with self.assertRaisesRegex(AssertionError, r"Dealer\.draws\[0\] mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_draw_param)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+        bad_draw_units = compare_pb2.CircuitResponse()
+        bad_draw_units.CopyFrom(schem_base)
+        bad_draw_units.draws[0].units[0] = "wrong/unit#0:vth0"
+        with self.assertRaisesRegex(AssertionError, r"Dealer\.draws\[0\] mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_draw_units)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+
+        # 2c. Dealer.estimates and Dealer.added diffs.
+        bad_est = compare_pb2.CircuitResponse()
+        bad_est.CopyFrom(schem_base)
+        bad_est.dealer_estimates.append("bogus_est")
+        with self.assertRaisesRegex(AssertionError, "Dealer.estimates mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_est)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+        bad_add = compare_pb2.CircuitResponse()
+        bad_add.CopyFrom(schem_base)
+        del bad_add.dealer_added[:]
+        with self.assertRaisesRegex(AssertionError, "Dealer.added mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_add)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+
+        # 2d. Stressed count, scaled, and signed-zero / NaN / inf scale bits.
+        bad_st = compare_pb2.CircuitResponse()
+        bad_st.CopyFrom(ext_base)
+        bad_st.stressed[0].scaled = 0
+        with self.assertRaisesRegex(AssertionError, "Stressed record mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_st)),
+                "ext_stress",
+                ext_fixture.testbench,
+                pdk,
+                stress_scales={"dut": 0.0},
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+        for bad_scale in (-0.0, float("nan"), float("inf")):
+            bad_bits = compare_pb2.CircuitResponse()
+            bad_bits.CopyFrom(ext_base)
+            bad_bits.stressed[0].scales[:] = [bad_scale]
+            with self.subTest(bad_scale=bad_scale):
+                with self.assertRaisesRegex(
+                    AssertionError, "Stressed scale bits mismatch"
+                ):
+                    compare._compare_circuit(
+                        _StubWorker(compare_pb2.Response(circuit=bad_bits)),
+                        "ext_stress",
+                        ext_fixture.testbench,
+                        pdk,
+                        stress_scales={"dut": 0.0},
+                        with_devices=True,
+                        cell_devices=cd_map,
+                    )
+
+        # 2e. Mosfets mismatch and missing `has_counted`.
+        bad_mos = compare_pb2.CircuitResponse()
+        bad_mos.CopyFrom(ext_base)
+        bad_mos.mosfet_fingers = 0
+        with self.assertRaisesRegex(AssertionError, "circuit Mosfets mismatch"):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_mos)),
+                "ext_stress",
+                ext_fixture.testbench,
+                pdk,
+                stress_scales={"dut": 0.0},
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+        no_mos = compare_pb2.CircuitResponse()
+        no_mos.CopyFrom(ext_base)
+        no_mos.has_counted = False
+        with self.assertRaisesRegex(
+            AssertionError, "circuit Mosfets presence mismatch"
+        ):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=no_mos)),
+                "ext_stress",
+                ext_fixture.testbench,
+                pdk,
+                stress_scales={"dut": 0.0},
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+
+        # 2f. Flattened noise `devices` diff.
+        bad_devs = compare_pb2.CircuitResponse()
+        bad_devs.CopyFrom(schem_base)
+        bad_devs.devices.pop()
+        with self.assertRaisesRegex(
+            AssertionError, "circuit flattened devices mismatch"
+        ):
+            compare._compare_circuit(
+                _StubWorker(compare_pb2.Response(circuit=bad_devs)),
+                "schem_mc",
+                schem_fixture.testbench,
+                pdk,
+                with_dealer=True,
+                estimated_protos=est_protos,
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+
+        # 2g. Unexpected Rust error fails.
+        with self.assertRaisesRegex(AssertionError, "unexpected Rust circuit error"):
+            compare._compare_circuit(
+                _StubWorker(
+                    compare_pb2.Response(
+                        circuit=compare_pb2.CircuitResponse(error="injected boom")
+                    )
+                ),
+                "ext_stress",
+                ext_fixture.testbench,
+                pdk,
+                stress_scales={"dut": 0.0},
+                with_devices=True,
+                cell_devices=cd_map,
+            )
+
+        # 3. Independent `_verify_circuit_coverage` catches missing/extra
+        #    planned simulations, manifest PreparedSession / Mosfets /
+        #    StressedSession count, identity, and scale-bit mismatches, and
+        #    dropped probe gradient circuits.
+        ok_stressed = preparation_pb2.StressedSession(
+            digest="d" * 64,
+            mosfets=1,
+            fingers=1,
+            modules=[
+                preparation_pb2.StressedModule(
+                    module="dut", instances=1, scaled=1, scales=[0.0]
+                )
+            ],
+        )
+        ok_record = compare._PlannedCircuitRecord(
+            digest="d" * 64,
+            mismatch_models=False,
+            read_back="",
+            mosfets=compare.spice_writer.Mosfets(1, 1),
+            dealer_estimates=(),
+            dealer_added=(),
+            stressed=ok_stressed,
+        )
+        ok_inv = preparation_pb2.PreparedInvocation(
+            id="c1",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="d" * 64, seed=0, mosfets=1, fingers=1
+                )
+            ],
+            stressed=[ok_stressed],
+        )
+        req_keys = {("c1", 0, 0)}
+        compare._verify_circuit_coverage(
+            {"c1": ok_inv}, req_keys, {("c1", 0, 0): ok_record}, set(), set()
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "circuit coverage mismatch: missing 1 planned"
+        ):
+            compare._verify_circuit_coverage({"c1": ok_inv}, req_keys, {}, set(), set())
+        with self.assertRaisesRegex(
+            AssertionError, "circuit Mosfets mismatch against manifest"
+        ):
+            bad_mos_inv = preparation_pb2.PreparedInvocation()
+            bad_mos_inv.CopyFrom(ok_inv)
+            bad_mos_inv.sessions[0].mosfets = 2
+            compare._verify_circuit_coverage(
+                {"c1": bad_mos_inv}, req_keys, {("c1", 0, 0): ok_record}, set(), set()
+            )
+        with self.assertRaisesRegex(
+            AssertionError, "circuit StressedSession\\[0\\] module mismatch"
+        ):
+            bad_st_inv = preparation_pb2.PreparedInvocation()
+            bad_st_inv.CopyFrom(ok_inv)
+            bad_st_inv.stressed[0].modules[0].scales[:] = [-0.0]
+            compare._verify_circuit_coverage(
+                {"c1": bad_st_inv}, req_keys, {("c1", 0, 0): ok_record}, set(), set()
+            )
+        with self.assertRaisesRegex(AssertionError, "circuit probe coverage mismatch"):
+            compare._verify_circuit_coverage(
+                {"c1": ok_inv},
+                req_keys,
+                {("c1", 0, 0): ok_record},
+                {("gain", "ext", 0)},
+                set(),
+            )
+        # A nominal session (no mismatch models) whose manifest records
+        # estimates or added cells that its compared circuit doesn't deal.
+        for field, pattern in (
+            ("estimates", "circuit Dealer.estimates mismatch against manifest"),
+            ("added", "circuit Dealer.added mismatch against manifest"),
+        ):
+            with self.subTest(field=field):
+                bogus_inv = preparation_pb2.PreparedInvocation()
+                bogus_inv.CopyFrom(ok_inv)
+                getattr(bogus_inv.sessions[0], field).append("bogus")
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    compare._verify_circuit_coverage(
+                        {"c1": bogus_inv},
+                        req_keys,
+                        {("c1", 0, 0): ok_record},
+                        set(),
+                        set(),
+                    )
+
+    def test_circuit_compares_driven_and_source_zeroed_plans_and_noise_devices(
+        self,
+    ) -> None:
+        """Verifies P1: `compare_pool` compares per planned simulation on the
+        exact `netlister.circuit` inputs prepared by Python's `protocol.planned`:
+        source-zeroed `_structure` packages for shareable Op/Ac plans, driven
+        packages for plans with `drives` across all stages, and `with_devices`
+        enabled only for Noise analyses."""
+        pdk = _minimal_pdk(mc_session=2)
+        pdk.simulation.ClearField("stress_subcircuits")
+        pdk.resistor_classes[0].noise.thermal = True
+
+        dut_mod = circuit_pb2.Module(
+            name="dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y"],
+                devices=[
+                    circuit_pb2.Device(
+                        name="M1",
+                        mosfet=circuit_pb2.Mosfet(
+                            polarity=circuit_pb2.NMOS,
+                            device_class="core",
+                            cell="nfet",
+                            d="y",
+                            g="a",
+                            s="y",
+                            b="y",
+                            finger_width_nm=1000,
+                            length_nm=280,
+                            fingers=1,
+                            multiplier=1,
+                        ),
+                    )
+                ],
+            ),
+        )
+        tb_mod = circuit_pb2.Module(
+            name="tb_orig00000000",
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)],
+            netlist=circuit_pb2.Netlist(
+                nets=["gnd", "in", "out"],
+                devices=[
+                    circuit_pb2.Device(
+                        name="VIN",
+                        voltage_source=circuit_pb2.VoltageSource(
+                            p="in",
+                            n="gnd",
+                            value=circuit_pb2.SourceValue(dc=0.75, ac_magnitude=1.0),
+                        ),
+                    )
+                ],
+                instances=[
+                    circuit_pb2.Instance(
+                        name="DUT",
+                        module="dut",
+                        connections=[
+                            circuit_pb2.Connection(port="a", net="in"),
+                            circuit_pb2.Connection(port="y", net="out"),
+                        ],
+                    )
+                ],
+            ),
+        )
+        fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb_orig00000000", modules=[dut_mod, tb_mod]
+            )
+        )
+        cd = cell_devices_pb2.CellDevices(
+            cells=[
+                cell_devices_pb2.SubcircuitDevices(cell="nfet", devices=["m.xnfet.m0"])
+            ]
+        )
+
+        # Compute exact expected top names produced by Python's deck compiler:
+        # 1) source-zeroed `_structure` package for an Op plan;
+        # 2) driven package for stage 1's Tran plan (DC=0.60 V).
+        built_ref = protocol_lib.fixture_of(fixture, pdk)
+        zeroed_top = simulator._structure(built_ref.testbench).top
+        self.assertNotEqual(zeroed_top, fixture.testbench.top)
+
+        op_plan = compile_pb2.Simulation(
+            analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
+        )
+        noise_plan = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    noise=compile_pb2.Noise(
+                        output="out",
+                        source="VIN",
+                        start=Quantity(value=10.0, unit="Hz"),
+                        stop=Quantity(value=1e6, unit="Hz"),
+                        points_per_decade=10,
+                    )
+                )
+            ]
+        )
+        tran_drive0 = compile_pb2.Drive(
+            source="VIN", value=circuit_pb2.SourceValue(dc=0.25)
+        )
+        tran_drive1 = compile_pb2.Drive(
+            source="VIN", value=circuit_pb2.SourceValue(dc=0.60)
+        )
+        tran_plan0 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-8, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ],
+            drives=[tran_drive0],
+        )
+        tran_plan1 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-8, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ],
+            drives=[tran_drive1],
+        )
+        driven1_top = protocol_lib.driven(
+            built_ref, protocol_lib.simulation_of(tran_plan1).drives
+        ).testbench.package.top
+        self.assertNotEqual(driven1_top, fixture.testbench.top)
+        self.assertNotEqual(driven1_top, zeroed_top)
+
+        class _MutatingWorker(_RecordingWorker):
+            def __init__(
+                self,
+                binary: Path,
+                *,
+                mutate_top: str | None = None,
+                drop_noise_device: bool = False,
+                inject_non_noise_device: bool = False,
+            ) -> None:
+                super().__init__(binary)
+                self._mutate_top = mutate_top
+                self._drop_noise_device = drop_noise_device
+                self._inject_non_noise_device = inject_non_noise_device
+
+            def call(self, request: compare_pb2.Request) -> compare_pb2.Response:
+                resp = super().call(request)
+                if request.WhichOneof("kind") == "circuit":
+                    top = request.circuit.package.top
+                    if self._mutate_top is not None and top == self._mutate_top:
+                        resp.circuit.text = resp.circuit.text[:-1] + " "
+                    if self._drop_noise_device and request.circuit.with_devices:
+                        resp.circuit.devices.pop()
+                    if (
+                        self._inject_non_noise_device
+                        and not request.circuit.with_devices
+                    ):
+                        resp.circuit.devices.append("spurious_dev")
+                return resp
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            # A. Op + Noise pool: verifies source-zeroed Op package & Noise devices.
+            ci_op_noise = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"main": fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="op_call", fixture="main", condition=_minimal_condition()
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="noise_call",
+                        fixture="main",
+                        condition=_minimal_condition(),
+                    ),
+                ],
+            )
+            cd_path, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp / "op_noise",
+                compile_inputs=ci_op_noise,
+                stages=1,
+                type_name="dc_noise",
+                cell_devices=cd,
+                plans_by_call_stage={
+                    ("op_call", 0): [op_plan],
+                    ("noise_call", 0): [noise_plan],
+                },
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cd_path,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("dc_noise",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.circuit.planned_simulations, 2)
+                self.assertEqual(stats.circuit.shared_calls, 1)
+                self.assertEqual(stats.circuit.noise_calls, 1)
+                circuit_reqs = [
+                    r.circuit
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "circuit"
+                ]
+                op_reqs = [r for r in circuit_reqs if r.package.top == zeroed_top]
+                noise_reqs = [r for r in circuit_reqs if r.with_devices]
+                self.assertEqual(len(op_reqs), 1)
+                self.assertFalse(op_reqs[0].with_devices)
+                self.assertEqual(len(op_reqs[0].cell_devices), 0)
+                self.assertEqual(len(noise_reqs), 1)
+                self.assertEqual(noise_reqs[0].package.top, fixture.testbench.top)
+                self.assertEqual(len(noise_reqs[0].cell_devices), 1)
+
+            # Reviewer's P1 proof #1: 1-byte injection firing ONLY on the
+            # source-zeroed Op package MUST fail.
+            with _MutatingWorker(_compare_main_path(), mutate_top=zeroed_top) as w:
+                with self.assertRaisesRegex(
+                    AssertionError, "circuit SPICE bytes differ"
+                ):
+                    compare.compare_pool(
+                        w,
+                        cd_path,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("dc_noise",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+            # Dropping a device on the Noise plan fails.
+            with _MutatingWorker(_compare_main_path(), drop_noise_device=True) as w:
+                with self.assertRaisesRegex(
+                    AssertionError, "circuit flattened devices mismatch"
+                ):
+                    compare.compare_pool(
+                        w,
+                        cd_path,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("dc_noise",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+            # Injecting a device on a non-Noise (Op) plan fails.
+            with _MutatingWorker(
+                _compare_main_path(), inject_non_noise_device=True
+            ) as w:
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    "unexpected Rust flattened devices without with_devices",
+                ):
+                    compare.compare_pool(
+                        w,
+                        cd_path,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("dc_noise",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+            # B. 2-stage driven transient search pool (StrongARM shape):
+            #    verifies every stage's driven package is compared.
+            ci_driven = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"main": fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="search_0",
+                        fixture="main",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cd_path2, manifest2, inputs2, plans2, finals2 = self._write_pool_files(
+                tmp / "driven",
+                compile_inputs=ci_driven,
+                stages=2,
+                search_stages=2,
+                type_name="offset",
+                cell_devices=cd,
+                plans_by_call_stage={
+                    ("search_0", 0): [tran_plan0],
+                    ("search_0", 1): [tran_plan1],
+                },
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats2 = compare.compare_pool(
+                    worker,
+                    cd_path2,
+                    manifest_path=manifest2,
+                    stages=2,
+                    expected_types=("offset",),
+                    empty_pool=False,
+                    inputs_by_type=inputs2,
+                    plans_by_stage=plans2,
+                    final_plans_by_type=finals2,
+                )
+                self.assertEqual(stats2.circuit.planned_simulations, 2)
+                self.assertEqual(stats2.circuit.driven_calls, 2)
+                self.assertEqual(stats2.circuit.noise_calls, 0)
+
+            # Reviewer's P1 proof #2: 1-byte injection firing ONLY on stage 1's
+            # driven transient package MUST fail.
+            with _MutatingWorker(_compare_main_path(), mutate_top=driven1_top) as w:
+                with self.assertRaisesRegex(
+                    AssertionError, "circuit SPICE bytes differ"
+                ):
+                    compare.compare_pool(
+                        w,
+                        cd_path2,
+                        manifest_path=manifest2,
+                        stages=2,
+                        expected_types=("offset",),
+                        empty_pool=False,
+                        inputs_by_type=inputs2,
+                        plans_by_stage=plans2,
+                        final_plans_by_type=finals2,
+                    )
+
+    def test_circuit_coverage_catches_missing_or_reordered_stressed_session_record(
+        self,
+    ) -> None:
+        """Verifies P2: removing one of two `StressedSession` records (as in the
+        reviewer's GF180MCU StrongARM post-layout counterexample) or duplicating
+        / swapping records in the pool manifest MUST fail."""
+        pdk = _minimal_pdk(mc_session=2)
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        ext_fixture = _minimal_testbench_fixture(external_spice=spice, stress_scale=1.0)
+        # Add VIN so stage 0 and stage 1 drive distinct DC values -> distinct digests.
+        tb_mod = next(
+            m
+            for m in ext_fixture.testbench.modules
+            if m.name == ext_fixture.testbench.top
+        )
+        tb_mod.netlist.nets.extend(["gnd", "in"])
+        tb_mod.netlist.devices.add(
+            name="VIN",
+            voltage_source=circuit_pb2.VoltageSource(
+                p="in", n="gnd", value=circuit_pb2.SourceValue(dc=0.5)
+            ),
+        )
+        tran0 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-8, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ],
+            drives=[
+                compile_pb2.Drive(source="VIN", value=circuit_pb2.SourceValue(dc=0.2))
+            ],
+        )
+        tran1 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-8, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ],
+            drives=[
+                compile_pb2.Drive(source="VIN", value=circuit_pb2.SourceValue(dc=0.8))
+            ],
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci = protocol_pb2.CompileInputs(
+                pdk=pdk,
+                fixtures={"ext": ext_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="gradient/0/cases/0",
+                        fixture="ext",
+                        condition=_minimal_condition(),
+                    )
+                ],
+            )
+            cd_path, manifest_path, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci,
+                stages=2,
+                search_stages=2,
+                type_name="offset",
+                plans_by_call_stage={
+                    ("gradient/0/cases/0", 0): [tran0],
+                    ("gradient/0/cases/0", 1): [tran1],
+                },
+            )
+            orig_manifest = preparation_pb2.Preparation.FromString(
+                manifest_path.read_bytes()
+            )
+            self.assertEqual(len(orig_manifest.invocations[0].stressed), 2)
+            self.assertNotEqual(
+                orig_manifest.invocations[0].stressed[0].digest,
+                orig_manifest.invocations[0].stressed[1].digest,
+            )
+
+            # Baseline passes with both StressedSession records present.
+            with _RecordingWorker(_compare_main_path()) as worker:
+                compare.compare_pool(
+                    worker,
+                    cd_path,
+                    manifest_path=manifest_path,
+                    stages=2,
+                    expected_types=("offset",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+
+            # Reviewer's P2 proof: remove the first of two StressedSession records.
+            dropped_manifest = preparation_pb2.Preparation()
+            dropped_manifest.CopyFrom(orig_manifest)
+            del dropped_manifest.invocations[0].stressed[0]
+            dropped_path = tmp / "manifest_dropped.binpb"
+            dropped_path.write_bytes(dropped_manifest.SerializeToString())
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError, "circuit StressedSession count mismatch"
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cd_path,
+                        manifest_path=dropped_path,
+                        stages=2,
+                        expected_types=("offset",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+            # Duplicate second record in place of first -> same count, wrong identity.
+            dup_manifest = preparation_pb2.Preparation()
+            dup_manifest.CopyFrom(orig_manifest)
+            dup_manifest.invocations[0].stressed[0].CopyFrom(
+                orig_manifest.invocations[0].stressed[1]
+            )
+            dup_path = tmp / "manifest_dup.binpb"
+            dup_path.write_bytes(dup_manifest.SerializeToString())
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError, "circuit StressedSession\\[0\\] identity mismatch"
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cd_path,
+                        manifest_path=dup_path,
+                        stages=2,
+                        expected_types=("offset",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+            # Swapping the two StressedSession records fails identity check.
+            swapped_manifest = preparation_pb2.Preparation()
+            swapped_manifest.CopyFrom(orig_manifest)
+            swapped_manifest.invocations[0].stressed[0].CopyFrom(
+                orig_manifest.invocations[0].stressed[1]
+            )
+            swapped_manifest.invocations[0].stressed[1].CopyFrom(
+                orig_manifest.invocations[0].stressed[0]
+            )
+            swapped_path = tmp / "manifest_swapped.binpb"
+            swapped_path.write_bytes(swapped_manifest.SerializeToString())
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError, "circuit StressedSession\\[0\\] identity mismatch"
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cd_path,
+                        manifest_path=swapped_path,
+                        stages=2,
+                        expected_types=("offset",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
 
 
 if __name__ == "__main__":

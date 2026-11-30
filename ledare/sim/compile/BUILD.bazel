@@ -77,6 +77,8 @@ rust_library(
         "lib.rs",
         "mismatch.rs",
         "mismatch_tests.rs",
+        "netlister.rs",
+        "netlister_tests.rs",
         "readback.rs",
         "spice_writer.rs",
         "spice_writer_tests.rs",
@@ -92,6 +94,7 @@ rust_library(
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
+        "//ledare/pdk:cell_devices_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
@@ -108,11 +111,15 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":compile",
     data = [
+        "//ledare/pdk:gf180mcuD_cell_devices_binpb",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_cell_devices_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
     env = {
+        "GF180MCUD_CELL_DEVICES": "$(rlocationpath //ledare/pdk:gf180mcuD_cell_devices_binpb)",
         "GF180MCUD_PDK": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A_CELL_DEVICES": "$(rlocationpath //ledare/pdk:sky130A_cell_devices_binpb)",
         "SKY130A_PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = ["@rules_rust//rust/runfiles"],
@@ -193,6 +200,7 @@ py_library(
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:protocol",
         "@rules_python//python/runfiles",
     ],
 )
@@ -215,6 +223,7 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:protocol",
         "@rules_python//python/runfiles",
     ],
 )

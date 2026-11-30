@@ -14,15 +14,17 @@ use std::io::{self, Read, Write};
 
 use buffa::Message;
 use compare_rust_proto::ledare::sim::compile_compare::{
-    CardWords, GradientShiftRequest, GradientShiftResponse, GradientShifted, MismatchDealerRequest,
-    MismatchDealerResponse, MismatchDealt, MismatchEvalRequest, MismatchEvalResponse,
-    ModuleLinesRequest, ModuleLinesResponse, ReadbackRequest, ReadbackResponse, ReadbackWritten,
-    Request, Response, StressModuleRequest, StressModuleResponse, StressedRecord,
-    SubcircuitsRequest, SubcircuitsResponse, request, response,
+    CardWords, CircuitDraw, CircuitRequest, CircuitResponse, GradientShiftRequest,
+    GradientShiftResponse, GradientShifted, MismatchDealerRequest, MismatchDealerResponse,
+    MismatchDealt, MismatchEvalRequest, MismatchEvalResponse, ModuleLinesRequest,
+    ModuleLinesResponse, ReadbackRequest, ReadbackResponse, ReadbackWritten, Request, Response,
+    StressModuleRequest, StressModuleResponse, StressedRecord, SubcircuitsRequest,
+    SubcircuitsResponse, request, response,
 };
 use compile_rust_proto::ledare::sim as compile;
 use sim_compile::gradient::{self, Gradient, Place};
 use sim_compile::mismatch::{self, Dealer, Draw, Estimated, Unit};
+use sim_compile::netlister::{self, CircuitContext};
 use sim_compile::readback;
 use sim_compile::spice_writer::{self, ModuleLinesContext, SpiceCache};
 use sim_compile::stress;
@@ -398,6 +400,144 @@ fn handle_module_lines(req: &ModuleLinesRequest, cache: &mut SpiceCache) -> Modu
     }
 }
 
+fn handle_circuit(req: &CircuitRequest, cache: &mut SpiceCache) -> CircuitResponse {
+    let gradient_val = match req.gradient.as_option() {
+        Some(g) => match Gradient::from_proto(g) {
+            Ok(parsed) => Some(parsed),
+            Err(error) => {
+                return CircuitResponse {
+                    error,
+                    ..Default::default()
+                };
+            }
+        },
+        None => None,
+    };
+    let mut places: Vec<(String, Vec<Place>)> = Vec::with_capacity(req.places.len());
+    for entry in &req.places {
+        let mut list = Vec::with_capacity(entry.places.len());
+        for p in &entry.places {
+            match Place::from_proto(p) {
+                Ok(parsed) => list.push(parsed),
+                Err(error) => {
+                    return CircuitResponse {
+                        error,
+                        ..Default::default()
+                    };
+                }
+            }
+        }
+        places.push((entry.module.clone(), list));
+    }
+    let units: HashMap<String, Vec<Unit>> = req
+        .units
+        .iter()
+        .map(|entry| {
+            (
+                entry.module.clone(),
+                entry.units.iter().map(Unit::from_proto).collect(),
+            )
+        })
+        .collect();
+    let estimated: Vec<Estimated> = req.estimated.iter().map(Estimated::from_proto).collect();
+    let stress_scales: HashMap<String, f64> = req
+        .stress_scales
+        .iter()
+        .map(|entry| (entry.module.clone(), entry.scale))
+        .collect();
+    let cell_devices: HashMap<String, Vec<String>> = req
+        .cell_devices
+        .iter()
+        .map(|entry| (entry.cell.to_lowercase(), entry.devices.clone()))
+        .collect();
+
+    let mut dealer = if req.with_dealer {
+        Some(Dealer::default())
+    } else {
+        None
+    };
+    let mut stressed = Vec::new();
+    let mut counted = Vec::new();
+    let mut devices = if req.with_devices {
+        Some(Vec::new())
+    } else {
+        None
+    };
+
+    let mut ctx = CircuitContext {
+        gradient: gradient_val.as_ref(),
+        places: if req.places.is_empty() {
+            None
+        } else {
+            Some(&places)
+        },
+        dealer: dealer.as_mut(),
+        units: if req.units.is_empty() {
+            None
+        } else {
+            Some(&units)
+        },
+        estimated: &estimated,
+        stress_scales: if req.stress_scales.is_empty() {
+            None
+        } else {
+            Some(&stress_scales)
+        },
+        stressed: Some(&mut stressed),
+        counted: Some(&mut counted),
+        devices: devices.as_mut(),
+        cell_devices: if req.cell_devices.is_empty() {
+            None
+        } else {
+            Some(&cell_devices)
+        },
+        cache: Some(cache),
+    };
+
+    match netlister::circuit(&req.package, req.pdk.as_option(), &mut ctx) {
+        Ok(text) => {
+            let mut resp = CircuitResponse {
+                text,
+                stressed: stressed
+                    .into_iter()
+                    .map(|record| StressedRecord {
+                        module: record.module,
+                        instances: record.instances as u64,
+                        scaled: record.scaled as u64,
+                        scales: record.scales,
+                        ..Default::default()
+                    })
+                    .collect(),
+                devices: devices.unwrap_or_default(),
+                ..Default::default()
+            };
+            if let Some(d) = dealer {
+                resp.draws = d
+                    .draws
+                    .into_iter()
+                    .map(|draw| CircuitDraw {
+                        parameter: draw.parameter,
+                        units: draw.units,
+                        ..Default::default()
+                    })
+                    .collect();
+                resp.dealer_estimates = d.estimates.into_iter().collect();
+                resp.dealer_added = d.added.into_iter().collect();
+            }
+            if let Some(m) = counted.first() {
+                resp.has_counted = true;
+                resp.mosfet_instances = m.instances as u64;
+                resp.mosfet_fingers = m.fingers as u64;
+            }
+            resp
+        }
+        Err(error) => CircuitResponse {
+            error,
+            ..Default::default()
+        },
+    }
+}
+
 fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -456,6 +596,13 @@ fn run() -> Result<(), String> {
             },
             Some(request::Kind::ModuleLines(r)) => Response {
                 kind: Some(response::Kind::ModuleLines(Box::new(handle_module_lines(
+                    &r,
+                    &mut spice_cache,
+                )))),
+                ..Default::default()
+            },
+            Some(request::Kind::Circuit(r)) => Response {
+                kind: Some(response::Kind::Circuit(Box::new(handle_circuit(
                     &r,
                     &mut spice_cache,
                 )))),
