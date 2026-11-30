@@ -123,6 +123,7 @@ ledare_block(
     name = "strongarm",
     srcs = [],
     exceptions = "strongarm_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "strongarm.stk",
     layout_golden = "golden/strongarm_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -184,6 +185,7 @@ ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
     exceptions = "strongarm_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
     parameters = {
         pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_ENCLOSURES.get(pdk, {})
@@ -435,7 +437,7 @@ py_test(
 filegroup(
     name = "strongarm_diagram",
     srcs = ["strongarm.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The cells that the block's and the four tracks' layout actions drew from
@@ -444,7 +446,7 @@ filegroup(
 # crossings' cells alike in width and in their pins but the outputs'; and a
 # crossing that the diagram doesn't draw refused by its front end, drawn in
 # the test's process. The
-# tests of Ledare on the diagram are //framework_tests:strongarm_stick_test.
+# tests of Ledare on the diagram are //framework_tests/private:strongarm_stick_test.
 py_test(
     name = "strongarm_layout_test",
     size = "small",

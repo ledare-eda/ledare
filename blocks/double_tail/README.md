@@ -672,14 +672,14 @@ stub on the axis over their shared via until a strap could take a pin.
 
 The crossing's free ends, `outp`'s on `high` and `outn`'s on `low`, and the
 inputs' on their tracks, stay listed as ends that no statement places
-(`framework_tests/stick/double_tail_unpaired.txt`). The crossings cases place
-theirs by a `mirror_x` of each end line's own that leaves the steps unpaired,
-each end at the other net's step's mirror place; here each step stands on the
-other output's side, N carrying outn left of the axis and P outp right of it, so
-that place lies within the other output's own `m4` run on the same line, and the
-lowering refuses it (decisions/blocks.md, "The double tail's layout is its stick
-diagram, ..."). The inputs' ends face only each other's, on tracks with no
-column to give them a place.
+(`framework_tests/private/stick/double_tail_unpaired.txt`). The crossings cases
+place theirs by a `mirror_x` of each end line's own that leaves the steps
+unpaired, each end at the other net's step's mirror place; here each step stands
+on the other output's side, N carrying outn left of the axis and P outp right of
+it, so that place lies within the other output's own `m4` run on the same line,
+and the lowering refuses it (decisions/blocks.md, "The double tail's layout is
+its stick diagram, ..."). The inputs' ends face only each other's, on tracks
+with no column to give them a place.
 
 ### The procedural layout
 
@@ -729,18 +729,18 @@ beside the outer strap, the via drawn at the rail's end
 (proposals/done/routing_pictures.md, gap 17), for which the rail left no room
 where the PMOS latch's or its tail's fingers double; with the dummy switches the
 pictures drew those too. Of the 42 size variants of each that Ledare's tests pin
-(`//framework_tests`, each size field with one more finger, twice the fingers,
-each half as wide, or twice the length, on both PDKs), the pictures drew 21 and
-the procedural layout draws 22, ten and twelve fewer than before the input
-pair's keep-off refused a clock column over its gates (MP.10); the stick diagram
-draws the same 22 ("The stick diagram"). Neither the pictures nor the procedural
-layout drew eight: an odd number of a tail's fingers can't be split between its
-two places, and with the dummy switches neither drew the precharge switches in
-two fingers, as M3 then has `fn` at both ends, so that its gates and M4's no
-longer meet on the axis, where `clk` lands. The pictures didn't draw the NMOS
-latch's one more finger on gf180mcuD, where M11's `clkb` gate, which K rises
-from, and `outn`'s gate access then stand at one x, which the picture drew side
-by side. The pictures drew the feedback at every size where the authored
+(`//framework_tests/private`, each size field with one more finger, twice the
+fingers, each half as wide, or twice the length, on both PDKs), the pictures
+drew 21 and the procedural layout draws 22, ten and twelve fewer than before the
+input pair's keep-off refused a clock column over its gates (MP.10); the stick
+diagram draws the same 22 ("The stick diagram"). Neither the pictures nor the
+procedural layout drew eight: an odd number of a tail's fingers can't be split
+between its two places, and with the dummy switches neither drew the precharge
+switches in two fingers, as M3 then has `fn` at both ends, so that its gates and
+M4's no longer meet on the axis, where `clk` lands. The pictures didn't draw the
+NMOS latch's one more finger on gf180mcuD, where M11's `clkb` gate, which K
+rises from, and `outn`'s gate access then stand at one x, which the picture drew
+side by side. The pictures drew the feedback at every size where the authored
 construction takes its branches to the axis side, as their spine could stand
 over a gate's access, the pads of the vias that one run joins overlapping, and
 they drew the ground joints wherever the authored construction does, as straps
@@ -769,9 +769,9 @@ the block's two fingers its outputs' capacitances to ground then differed by
 0.95 of the tolerance (the [qualification](qualification/README.md)). As the
 construction's value is in the routes above, Ledare's tests run DRC and LVS on
 the size variants that take their other sides, and check that each takes them
-(`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`), each
-drawn through `ScriptLayout` and its branches read from the host's graph. With
-the dummy switches, MD11's `tail2` contacts end the PMOS row, and the rail
+(`//framework_tests/private:double_tail_procedural_variants_check_test_<pdk>`),
+each drawn through `ScriptLayout` and its branches read from the host's graph.
+With the dummy switches, MD11's `tail2` contacts end the PMOS row, and the rail
 always has room for `vdd_top`'s landing, so the variants that take the `m1`
 extension clear them: on gf180mcuD the PMOS latch's doubled fingers without the
 dummy switches (the extension and the axis-side branches) and with them (the

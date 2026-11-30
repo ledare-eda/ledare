@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Frames of rows side by side, as a diagram's frames: the pair over its
 ground rail on the left, the loads and the tail between the supplies on
 the right, with a gap stated in it; the frames at least 500 nm apart and

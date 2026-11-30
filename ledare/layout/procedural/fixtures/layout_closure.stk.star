@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A program that another function makes and returns, which the host refuses
 at the binding: the program is the module's own `def layout():`."""
 

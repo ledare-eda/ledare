@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A small routing on each PDK: the tail's ground contacts collected on
 m2, a column up from the collector's spine and the tail's gate's access,
 the ground's strap to its rail, each exported or ordered."""

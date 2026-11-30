@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A gap between two rails, each row beside its own taps, that would move
 the rows past the placement's reach, 2^53 nm: refused at `place_rows`,
 where the rows' coordinates would pass 64 bits in a later sum."""

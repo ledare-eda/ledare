@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A `no_end_pads` of a via, then one of its net on the same metal, which
 covers the via's lines too: the later is refused, as a diagram's is."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A device that a subcell and the block's own layout both draw, and the
 block's capacitor that none draws.
 """

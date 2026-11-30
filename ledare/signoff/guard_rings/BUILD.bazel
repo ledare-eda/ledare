@@ -111,6 +111,7 @@ check_fixtures(
         wide_top = _GF180,
     ),
     generator = ":guard_rings_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # Every fixture's report by the tests' rules, but the deep chain's and
     # those past 64 bits, which the program refuses; and `gap`'s by each
     # PDK's own answer, gf180mcuD's the rules, sky130A's unchecked, which

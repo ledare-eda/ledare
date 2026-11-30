@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each row's word with what it takes alone, every keyword left at its
 default: the loads, the pair and the tail between a rail of each supply,
 placed with no gaps."""

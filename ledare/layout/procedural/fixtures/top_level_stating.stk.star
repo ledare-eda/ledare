@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A word that declares, called at the top level through a helper of the
 script's, which the host refuses at its call, naming `layout()`, though
 the program would place the row."""

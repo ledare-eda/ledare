@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Unrelated conductors allowed over devices that are no matched group
 that asks for none."""
 

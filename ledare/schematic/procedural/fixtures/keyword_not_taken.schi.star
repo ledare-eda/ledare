@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A keyword that the word doesn't take."""
 
 ports([inp("a"), out("b")])

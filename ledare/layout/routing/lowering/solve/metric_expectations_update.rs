@@ -26,6 +26,9 @@ use sha2::{Digest, Sha256};
 const PACKAGE: &str = "ledare/layout/routing/lowering";
 
 const HEADER: &str = "\
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/layout/routing/lowering/metric_expectations.proto
 # proto-message: ledare.routing.MetricExpectations
 #

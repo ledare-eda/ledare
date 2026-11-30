@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row and a gap that no `place_rows` takes, each at its word, in the
 order of the text."""
 

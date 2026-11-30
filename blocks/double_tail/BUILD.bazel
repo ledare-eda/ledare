@@ -129,6 +129,7 @@ ledare_block(
     name = "double_tail",
     srcs = [],
     exceptions = "double_tail_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk",
     layout_golden = "golden/double_tail_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -148,7 +149,7 @@ ledare_block(
 filegroup(
     name = "double_tail_diagram",
     srcs = ["double_tail.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The arguments of a test or tool that draws the diagram in its process,
@@ -176,7 +177,7 @@ _DIAGRAM_DATA = [
 # port on both PDKs, and its diagram drawn in the test's process: without
 # the dummy switches, at the single cuts that it states then, and the
 # dummy switches at ratios of their own (double_tail_layout_test.py). The
-# tests of Ledare on the diagram are //framework_tests:double_tail_stick_test.
+# tests of Ledare on the diagram are //framework_tests/private:double_tail_stick_test.
 # Medium: it took 22.4 s in a run of 4,224 tests at 16 jobs, other builds
 # alongside (2026-11-22).
 py_test(
@@ -271,11 +272,12 @@ _KEPT = "the procedural layouts' example of routes that depend on the parameters
 # spec's Monte Carlo and gradients (`unsimulated`), which marks it
 # unfinished. DRC and LVS of the size variants that take its routes' other
 # sides, and a golden of them, are Ledare's tests:
-# //framework_tests:double_tail_procedural_variants_check_test_<pdk> and
+# //framework_tests/private:double_tail_procedural_variants_check_test_<pdk> and
 # :double_tail_procedural_size_variants_golden.
 ledare_block(
     name = "double_tail_procedural",
     exceptions = "double_tail_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk.star",
     layout_golden = "golden/double_tail_procedural_layout_golden.txtpb",
     parameters = {
@@ -309,7 +311,7 @@ ledare_block(
 filegroup(
     name = "double_tail_procedural_script",
     srcs = ["double_tail.stk.star"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The arguments of a test or tool that draws the procedural layout in its
@@ -350,7 +352,7 @@ _LAYOUT_SCRIPT_DATA = [
 # run in the test's process writes what its actions wrote, byte for byte;
 # and the procedural layout draws mirror images but for its crossing, its
 # graph the host's: that it draws the same whatever its objects are called
-# is //framework_tests:double_tail_procedural_test's. Medium: it lowers the
+# is //framework_tests/private:double_tail_procedural_test's. Medium: it lowers the
 # script three times on each PDK in its process, through `ScriptLayout`,
 # as the authored construction's test lowered it, which took 15 to 30 s at
 # a low load and timed out at small's 60 s in a `bazel test //...` that

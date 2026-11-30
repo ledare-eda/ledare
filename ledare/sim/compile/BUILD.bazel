@@ -26,7 +26,7 @@ proto_library(
 )
 
 # Public so external packages declaring measurement types (e.g.
-# `public_api_tests`) can inspect or construct `Simulation`/`Tran.Method`
+# `//framework_tests/public_api`) can inspect or construct `Simulation`/`Tran.Method`
 # messages without widening `//ledare:users`. Allowed by rule kind under
 # `//ledare/spec/measurements:api_allowlist_test`.
 py_proto_library(

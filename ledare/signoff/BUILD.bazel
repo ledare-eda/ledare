@@ -376,7 +376,7 @@ no_target_test(
 # macros make them (`_check_test` in ledare/ledare.bzl), with what they
 # carry beside the library, as a binary's runfiles carry its dependencies'
 # sources, which a library's don't show, and
-# //framework_tests:reading_tests_imports_test holds a real block's
+# //framework_tests/private:reading_tests_imports_test holds a real block's
 # tests. The test reads what they would carry when the build is analysed,
 # and builds none of them. Nor do they carry the sign-off report action's
 # program's extension, through which its checks' crates measure
@@ -2082,6 +2082,7 @@ check_fixtures(
     check = "conformance",
     drawn = {case: PDKS for case in _CONFORMANCE_CASES},
     generator = ":conformance_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     hazards = _CONFORMANCE_HAZARDS,
     # The resistor currents' fixture, beyond the figures of each PDK's answer
     # to them, and the guideline's, beyond the current that the PDK prefers,

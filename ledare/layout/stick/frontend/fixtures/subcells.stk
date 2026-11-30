@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A pair and its load, the load drawn apart as a subcell."""
 
 doubled = p().doubled

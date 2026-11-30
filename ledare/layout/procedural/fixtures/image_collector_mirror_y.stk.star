@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image under mirror_y of a collector with a side for each contact,
 the loads' vdd sources attached to the pair's tail sources: each
 access's copy leaves on the other side."""

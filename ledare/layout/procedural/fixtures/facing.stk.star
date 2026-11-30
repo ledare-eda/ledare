@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two rows' facing contacts on one via, as Stick's expansion lands two
 facing gate straps on one: of each output, the loads' contact escaping
 down to a via and the pair's escaping up to the same via, its lane shared

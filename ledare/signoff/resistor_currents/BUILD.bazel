@@ -328,6 +328,7 @@ check_fixtures(
     name = "fixtures",
     check = "resistor_currents",
     generator = ":resistor_currents_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     messages = {hazard: "ledare.ResistorCurrentsReport" for hazard in _REPORTED},
     pool_reports = {
         hazard: ["%s_gf180mcuD" % case for case in cases]

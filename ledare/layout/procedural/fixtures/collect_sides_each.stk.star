@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A collector with a side for each of its contacts, the loads' vdd
 sources: each access leaves its contact on its own side, in the
 contacts' order."""

@@ -626,7 +626,13 @@ class HandedOverTest(unittest.TestCase):
             block_golden.Entry("sky130A x fingers*2", error="ValueError: x"),
         ]
         args = block_golden.parser().parse_args(
-            ["--golden=g", "--source=p/g.txtpb", "--target=//p:t", "--update"]
+            [
+                "--golden=g",
+                "--source=p/g.txtpb",
+                "--target=//p:t",
+                "--spdx-header=repo/p/license.header",
+                "--update",
+            ]
         )
         handed: list[tuple[list[str], drawn_entries_pb2.DrawnEntries]] = []
 
@@ -655,6 +661,7 @@ class HandedOverTest(unittest.TestCase):
                 "--golden=g",
                 "--source=p/g.txtpb",
                 "--target=//p:t",
+                "--spdx-header=repo/p/license.header",
                 "--update",
                 "--written=",
                 "--dump=",

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call that gives a parameter its default's value, placed beside one
 that leaves it to its default: the two bind the same values, so they are
 one call, placed twice, refused at the second.

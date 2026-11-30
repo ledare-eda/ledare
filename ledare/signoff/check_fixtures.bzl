@@ -19,13 +19,14 @@ _DRAWN = ("cells", "circuit", "descriptor")
 # The files of a pool check's fixture that its programs read.
 _POOLED = ("circuit", "descriptor", "readings", "signoff_file")
 
-def _golden_test(name, package, golden, args, files):
+def _golden_test(name, package, golden, golden_spdx, args, files):
     """A golden test of a check's reports (report_goldens.py).
 
     Args:
       name: the test's name.
       package: the package that declares it.
       golden: the golden file, of the package, that it holds them to.
+      golden_spdx: the optional label of its SPDX notice.
       args: its arguments beside the golden file, its source and its label.
       files: the reports, which it reads.
     """
@@ -39,8 +40,8 @@ def _golden_test(name, package, golden, args, files):
             "--golden=$(rlocationpath %s)" % golden,
             "--source=%s/%s" % (package, golden),
             "--target=" + target,
-        ] + args,
-        data = [golden] + files,
+        ] + (["--spdx-header=$(rlocationpath %s)" % golden_spdx] if golden_spdx else []) + args,
+        data = [golden] + ([golden_spdx] if golden_spdx else []) + files,
         tags = ["layout_golden"],
         deps = ["//ledare/signoff:report_goldens"],
     )
@@ -62,7 +63,8 @@ def check_fixtures(
         pooled = {},
         pooled_cells = {},
         pool_reports = {},
-        messages = {}):
+        messages = {},
+        golden_spdx = None):
     """A check's fixtures, with their generator's test and their reports'.
 
     The fixtures of the check `check`, its package's name, which the
@@ -121,6 +123,8 @@ def check_fixtures(
         given to the generator too, which refuses one that isn't its
         program's (fixture_files.py's `Program.report`), so that two
         hazards' types swapped fail the build.
+      golden_spdx: Optional label of a `golden_spdx_header` target whose
+        notice is written into each report golden.
     """
     package = native.package_name()
     outs = ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in drawn.items() for pdk in pdks for part in _DRAWN]
@@ -167,6 +171,7 @@ def check_fixtures(
             name = check + "_pool_reports_golden_test",
             package = package,
             golden = "testdata/%s_pool_reports_golden.txtpb" % check,
+            golden_spdx = golden_spdx,
             args = ["--message=%s=%s" % (hazard, messages[hazard]) for hazard in pool_reports] + [
                 "--report=%s=$(rlocationpath %s)" % (report, file)
                 for report, file in zip(names, pool_files)
@@ -182,6 +187,7 @@ def check_fixtures(
         name = check + "_reports_golden_test",
         package = package,
         golden = "testdata/%s_reports_golden.txtpb" % check,
+        golden_spdx = golden_spdx,
         args = ["--hazard=" + hazard for hazard in ([check] if hazards == None else hazards)] + [
             "--record=" + record
             for record in records

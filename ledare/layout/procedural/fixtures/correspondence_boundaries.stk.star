@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A correspondence of two boundaries at one edge under a mirror across x."""
 
 def layout():

@@ -296,6 +296,7 @@ check_fixtures(
     name = "fixtures",
     check = "diode_bias",
     generator = ":diode_bias_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     messages = {
         "diode_bias": "ledare.DiodeBiasReport",
         "voltages": "ledare.VoltagesReport",

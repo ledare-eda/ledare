@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A net left open that another pin is on, and one that is a port."""
 
 ports([inp("a"), out("b"), ground("vss")])

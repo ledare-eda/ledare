@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each keyword that may be left out given None, written or computed, as
 if left out, its default holding, as a stick diagram reads it: the
 outputs are those of `defaults.stk.star` and the bias divider's and the

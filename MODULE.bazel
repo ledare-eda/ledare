@@ -457,7 +457,7 @@ use_repo(resvg_crate, "resvg_crates")
 # own, as resvg is, so that its crates' features change nothing that the
 # solver kernel, the lowering or Stick link.
 # Pinned exactly: an upgrade is an MR of its own, which the round trip of
-# every block's GDS (//framework_tests:gds_round_trip_test) holds.
+# every block's GDS (//framework_tests/private:gds_round_trip_test) holds.
 gds_crate = use_extension(
     "@rules_rust//crate_universe:extensions.bzl",
     "crate",

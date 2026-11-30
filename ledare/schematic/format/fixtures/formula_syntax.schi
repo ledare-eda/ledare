@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 a = p().width / 2
 b = max(p().width, 2)
 c = f"{p().width}"

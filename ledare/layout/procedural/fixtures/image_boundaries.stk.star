@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Images of segments that end at the cell's edges: an m3 lift from the
 outn drain, a segment up from it to the top edge and one down to the
 bottom edge, and their images under each kind, each free on the axes that

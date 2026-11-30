@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parameters keep the least enclosures of a device that is no matched
 one, which the layout's check refuses before the script runs, naming
 their field."""

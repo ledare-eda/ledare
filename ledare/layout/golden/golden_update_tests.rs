@@ -473,6 +473,9 @@ fn formats_those_written_before_an_update_that_fails() {
     assert!(said_failed(&out, TESTS[1]), "{out}");
 }
 
+// On macOS, stat through /dev/fd and fstat report different device and inode
+// pairs for the inherited descriptors in Bazel's test sandbox.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn its_commands_print_where_it_prints_but_the_query_that_it_reads() {
     use std::os::fd::AsFd;
@@ -481,8 +484,7 @@ fn its_commands_print_where_it_prints_but_the_query_that_it_reads() {
     let streams = stand.directory.join("streams");
     stand.set("STREAMS", streams.display().to_string());
     assert_eq!(stand.run(&[]).0, 0);
-    // Each of the test's own streams, by its device and inode, as stat
-    // gives them on Linux and on macOS alike.
+    // Each of the test's own streams, by its device and inode.
     let same = |fd: std::os::fd::BorrowedFd<'_>| {
         let file = std::fs::File::from(fd.try_clone_to_owned().unwrap());
         let metadata = file.metadata().unwrap();
@@ -977,6 +979,8 @@ fn the_program_holds_its_words_off_a_terminal_until_its_commands_have_printed() 
     assert!(formatter < refusal, "{out}");
 }
 
+// The macOS test filesystem rejects non-UTF-8 filenames.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn the_program_runs_the_bazel_that_bazel_names_by_its_bytes() {
     let stand = Stand::new("bytes");

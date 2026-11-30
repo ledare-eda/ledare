@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parameters' single cuts of a net without its image's, refused before
 the script runs, naming their field."""
 

@@ -11,7 +11,7 @@ the chains that its diagram refuses. Each is drawn in the test's process as a to
 the block (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), in a fraction
 of a second. What its layout actions draw is pinned by the block's layout
 golden; the tests of Ledare on its diagram are
-//framework_tests:voltage_divider_stick_test.
+//framework_tests/private:voltage_divider_stick_test.
 
     voltage_divider_layout_test --diagram=<rlocation> --parent=<rlocation>
         --cells=<target>|<pdk>|<rlocation> ...

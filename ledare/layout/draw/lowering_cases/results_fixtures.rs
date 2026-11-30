@@ -167,7 +167,8 @@ fn text(fixture: &Fixture) -> String {
         .map(|line| format!("# {}\n", line.trim_start()))
         .collect();
     let text = format!(
-        "# proto-file: {PROTO}\n# proto-message: {}\n#\n{made}#\n# Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the\n# Rust lowering's results; run it again where the lowering's results move.\n\n{}",
+        "# SPDX-FileCopyrightText: Lumiary AB\n# SPDX-License-Identifier: GPL-3.0-only\n\n\
+         # proto-file: {PROTO}\n# proto-message: {}\n#\n{made}#\n# Written by //ledare/layout/draw/lowering_cases:results_fixtures, of the\n# Rust lowering's results; run it again where the lowering's results move.\n\n{}",
         fixture.message,
         String::from_utf8(decoded).expect("protoc's text")
     );

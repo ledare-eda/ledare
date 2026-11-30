@@ -40,7 +40,11 @@ from ledare.layout.geometry import Rect
 
 PATH = "ledare/layout/testdata/cornered.txtpb"
 
-HEADER = """# proto-file: ledare/layout/cornered.proto
+HEADER = """\
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/cornered.proto
 # proto-message: ledare.CorneredCases
 #
 # KLayout's answers, which the crate `cornered` is held to but on the cases

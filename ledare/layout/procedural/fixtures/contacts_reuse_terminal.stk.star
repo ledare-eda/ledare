@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A terminal that the script makes of a contact's name, at the contact,
 its native area "auto": `contacts` takes it for the contact's, as
 `Design.bundle` takes one, and the graph holds it once, at its word."""

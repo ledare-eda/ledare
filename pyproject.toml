@@ -12,4 +12,4 @@ select = ["ANN", "E4", "E7", "E9", "F", "I", "NPY002"]
 ignore = ["ANN401", "E741"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["blocks", "drc", "framework_tests", "ledare", "public_api_tests", "tools"]
+known-first-party = ["blocks", "drc", "framework_tests", "ledare", "tools"]

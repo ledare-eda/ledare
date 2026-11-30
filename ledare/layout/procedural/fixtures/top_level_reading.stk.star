@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The reading words at the top level, whose values the program draws by:
 the PDK's name, a rule, the schematic's pair of outp and the parameters,
 `p()` and `value_in`. `fail` shows them."""

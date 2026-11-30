@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that draws the pair, M1 and M2, and states their same metal,
 its own rows' devices, which its run takes; and the block's own layout,
 which states it too after its rows, as the block's own layout may name a

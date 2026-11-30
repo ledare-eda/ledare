@@ -19,7 +19,7 @@ the tests of the lowering's invariants read either set alike; a case is
 drawn by the drawing program, as the build's actions draw.
 
 A test gets the diagrams, their descriptor set, Stick's programs and the
-drawing program by its arguments, as //framework_tests:derived_gaps_test
+drawing program by its arguments, as //framework_tests/private:derived_gaps_test
 gets a block's diagram, each file by its rlocation path (`ARGUMENTS`,
 `configured`): its BUILD gives them as the package's `_STICK_ARGS` and
 `_STICK_DATA` do, the drawing program a test-only data dependency, which

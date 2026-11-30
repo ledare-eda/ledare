@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The holds beside the orders, as Stick's expansion writes them of a
 diagram: a column held within the rows that it crosses by its points, a
 strap's landing flush with its rail's right end on m1, the column ordered

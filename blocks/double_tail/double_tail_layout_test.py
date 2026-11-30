@@ -118,7 +118,7 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # MD11 a quarter of M11, MD3 and MD4 half of M3 and M4. Of the
         # schematic: drawn, this MD11's clk column crosses M1's gates by
         # more than MP.10's 1 %, as some size variants' do
-        # (//framework_tests:double_tail_size_variants_golden).
+        # (//framework_tests/private:double_tail_size_variants_golden).
         pdk = pdks.load("sky130A")
         p = params("sky130A")
         p.dummy_switches.tail2.denominator = 4

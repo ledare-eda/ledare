@@ -54,6 +54,7 @@ ledare_block(
     name = "inverter",
     srcs = [],
     exceptions = "inverter_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "inverter.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.inverter.InverterParameters",
@@ -144,7 +145,7 @@ filegroup(
     srcs = ["inverter.stk"],
     visibility = [
         "//blocks/buffer:__pkg__",
-        "//framework_tests:__pkg__",
+        "//framework_tests/private:__pkg__",
     ],
 )
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every routing word with what it takes alone, every keyword left at its
 default: a terminal of the ground's rail, the tail's ground contacts and
 its gate, junctions, a boundary, a via, a landing, the tail's bound,

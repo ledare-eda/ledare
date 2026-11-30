@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Intents that name no net of the module, of each kind that names nets."""
 
 ports([inp("a"), out("b"), ground("vss")])

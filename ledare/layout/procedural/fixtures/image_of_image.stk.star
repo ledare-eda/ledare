@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image of an image's copy: a stub between two junctions mirrored
 across x, and the stub with its copy mirrored across y, each copy named
 after its image and the thing that it copies."""

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell with an axis of its own, the pair's, beside a call of another
 in one row of cells: refused at the row, as the row's centring among other
 cells would move its axis off the row's.

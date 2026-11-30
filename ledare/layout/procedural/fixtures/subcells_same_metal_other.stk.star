@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that states the same metal of the pair, M1 and M2, which the
 block's own layout draws: a subcell states the same metal of its own rows'
 devices alone.

@@ -247,6 +247,8 @@ def rust_const(name: str, doc: str, rows: Sequence[Sequence[float]]) -> str:
 def head() -> str:
     """The file's head, which names the versions that wrote it."""
     return (
+        "// SPDX-FileCopyrightText: Lumiary AB\n"
+        "// SPDX-License-Identifier: GPL-3.0-only\n\n"
         "//! The references of measuring_tests.rs's cases of the LU, written by\n"
         "//! record_lu_references.py, whose docstring says what each is and how to\n"
         "//! run it: don't edit it, write it again.\n"

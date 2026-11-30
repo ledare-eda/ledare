@@ -1252,11 +1252,11 @@ The Python being ported or swapped at `f0c6e76d8`:
     `Waveform` or `SessionResult` in `package ledare.sim`.
     `//ledare/sim/compile:compile_py_pb2` is `//visibility:public` (allowed by
     rule kind under `api_allowlist_test`, without widening
-    `_API_ALLOWED_PACKAGES`, and exercised in `public_api_tests` so external
-    tests can construct or inspect `Simulation`/`Tran.Method`); `:compile_proto`
-    stays `//ledare:users` because external `.proto` files import only
-    `roles.proto` and `quantity.proto`. `protocol.proto` drops its now-unused
-    direct imports of `quantity.proto` and `measurement.proto`.
+    `_API_ALLOWED_PACKAGES`, and exercised in `framework_tests/public_api` so
+    external tests can construct or inspect `Simulation`/`Tran.Method`);
+    `:compile_proto` stays `//ledare:users` because external `.proto` files
+    import only `roles.proto` and `quantity.proto`. `protocol.proto` drops its
+    now-unused direct imports of `quantity.proto` and `measurement.proto`.
 
 ### What the port reproduces
 
@@ -1308,8 +1308,8 @@ The Python being ported or swapped at `f0c6e76d8`:
    into `ledare/sim/compile/probed.rs` (re-exported by `spec_decode::lookup`) in
    **MR 4a** under 4a's strict before-and-after 1,143-pool gate (0 identity
    diffs, 0 plan diffs, 0 request diffs, 0 `LedareSimulate`) and
-   `//framework_tests:probed_parity_test`, leaving **4b–4f-2** with zero edits
-   to live runner or planner code.
+   `//framework_tests/private:probed_parity_test`, leaving **4b–4f-2** with zero
+   edits to live runner or planner code.
 
 ### Decided 4: inverse normal, isolated BLAKE2b and `pool_gate` pairing
 
@@ -1682,7 +1682,7 @@ flowchart LR
     `ledare/spec/dut/dut.proto`, `ledare/spec/runner/BUILD.bazel` (aliasing or
     reusing `session_buffa_proto` and `compile_rust_proto` across `runner`,
     `view/spec` and `framework`),
-    `public_api_tests/{BUILD.bazel,dc_offset_test.py}` (exercising
+    `framework_tests/public_api/{BUILD.bazel,dc_offset_test.py}` (exercising
     `compile_py_pb2`), and the 16 Python + 18 Rust files importing the moved
     messages.
   - *Comparison target (`manual`):* none (pure mechanical move; no Rust
@@ -1690,11 +1690,11 @@ flowchart LR
   - *Gate:* strict solver gate (`pool_gate compare`, **0 pool, 0 plan, 0
     request, 0 identity diffs** — verifying `Requests.views` and pool identities
     are untouched by the `probed.rs` move — and 0 `LedareSimulate` executed
-    across all 1,143 pools); `//framework_tests:probed_parity_test`,
+    across all 1,143 pools); `//framework_tests/private:probed_parity_test`,
     `//ledare/spec/runner:decode_test`, `//ledare/sim:kernel_closure_test`,
     `//ledare/spec/measurements:{api_allowlist_test,api_allowlist_found_test,programs_spec_test}`,
-    `//public_api_tests/...`, `//ledare/lint:every_proto`, `quantity_dimensions`
-    and `bazel test //...` pass.
+    `//framework_tests/public_api/...`, `//ledare/lint:every_proto`,
+    `quantity_dimensions` and `bazel test //...` pass.
   - *Depends on:* Step 3 (`!1728`).
 
 - **4b. Leaf helpers (`gradient.rs`, `stress.rs`, `readback.rs`),

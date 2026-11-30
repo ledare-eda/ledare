@@ -11,7 +11,7 @@ that the solve took, as its lowering reported it pinned (derived_gaps.py's
 each compared with the first, cell for cell: a group's room (`two_cuts`,
 or `single_cuts` at each of its vias), an open order (`order`) and a gap
 between its rows or its frames (pinned). derived_gaps_test.py pins them
-all together on every fixture, as framework_tests/derived_gaps_test.py
+all together on every fixture, as framework_tests/private/derived_gaps_test.py
 does the blocks'; this pins each alone, which costs a draw a choice, on
 the fixtures whose solve gives a group of several vias one cut's room,
 which a statement of single cuts splits into a choice of one via each

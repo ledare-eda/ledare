@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every statement's word: the rows' poly figures at the least, before the
 rows, then a spacing, a width on m2 and one on every metal, the same metal
 over the matched pair, a relaxation of the outputs' spaces on m2, a row

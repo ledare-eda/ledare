@@ -839,6 +839,7 @@ check_fixtures(
     },
     drawn = {case: ["gf180mcuD"] for case in _DRAWN} | {"drawn_inverter": ["sky130A"]},
     generator = ":electromigration_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     messages = {"electromigration": "ledare.ElectromigrationReport"},
     pool_reports = {
         "electromigration": [

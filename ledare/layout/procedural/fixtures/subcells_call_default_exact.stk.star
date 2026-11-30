@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call given values that a script writes as its function's defaults are
 written, but that are other values: a float that its default's text rounds
 to, and True beside the default 1. Neither binds as left out, so its own

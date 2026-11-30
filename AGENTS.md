@@ -174,11 +174,10 @@ A test of a block (its rules, its bench, a layout that it keeps) goes in the
 block's package. A test of Ledare goes in `ledare`, with a fixture of Ledare's
 own that copies no block, or, where it needs a real block as a specimen
 (explain, edit invariance, what the lowering completes on a block), in
-`framework_tests` (see its README.md). `ledare` never depends on `blocks`, nor
-`blocks` on `framework_tests`; visibility enforces it. The one narrow exception
-is `public_api_tests/`, which sits outside `//ledare:users` and
-`measurement.bzl`'s `_FRAMEWORK` (neither `ledare` nor `framework_tests` can
-test public visibility, since `USERS` includes both) to verify declaring and
+`framework_tests/private` (see `framework_tests/README.md`). `ledare` never
+depends on `blocks`, nor `blocks` on `framework_tests`; visibility enforces it.
+The one narrow exception is `framework_tests/public_api/`. It sits outside
+`//ledare:users` and `measurement.bzl`'s `_FRAMEWORK` to verify declaring and
 running a measurement type through the public API alone. `//ledare/...` doesn't
 run the framework tests: after a change to Ledare, run
 `bazel test //framework_tests/...` too.

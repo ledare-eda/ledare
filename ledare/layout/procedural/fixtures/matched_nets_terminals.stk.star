@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A pair's terminals selected by the schematic's intent, as by their nets:
 of the inputs' gates, inp and inn as written, and of the outputs' drains,
 the pair of `matched_nets("outp")`, the contact of the first net accessed

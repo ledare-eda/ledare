@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A relaxation of a net, and its image's after it, which the checks after
 the run take together."""
 

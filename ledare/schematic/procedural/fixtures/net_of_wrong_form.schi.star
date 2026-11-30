@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A net's name of the wrong form, on a pin."""
 
 ports([inp("a"), out("b")])

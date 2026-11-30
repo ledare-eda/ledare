@@ -133,6 +133,7 @@ check_fixtures(
     descriptors = _BOTH,
     drawn = {"inverter": _GF180},
     generator = ":device_sizes_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The inverter by the PDK's answer and bins; with its NMOS longer than
     # its models' bins, by the PDK's bins and the tests' own; and by no
     # bins, the check's error.

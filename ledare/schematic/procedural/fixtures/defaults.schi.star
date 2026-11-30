@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every word with its keywords left to their defaults."""
 
 ports([inp("a"), out("b"), inout("c"), supply("vdd"), ground("vss"), bias("nb"), clock("clk")])

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell called with a float that isn't finite, NaN, which equals
 nothing, its own replay's value not either: refused at `subcell`.
 """

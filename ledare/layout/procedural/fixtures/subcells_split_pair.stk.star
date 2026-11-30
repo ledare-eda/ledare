@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that draws M1 alone, its pair M2 the block's: the pair split
 between two layouts.
 """

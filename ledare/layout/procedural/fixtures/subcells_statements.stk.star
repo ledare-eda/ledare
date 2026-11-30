@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that states `pins_at`, and waives the matched group of M1 and
 M2, which the block's own layout draws.
 """

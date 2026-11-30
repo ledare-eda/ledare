@@ -262,6 +262,7 @@ check_fixtures(
         "inverter": ["sky130A"],
     },
     generator = ":high_voltage_wells_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     messages = {"high_voltage_wells": "ledare.HighVoltageWellsReport"},
     pool_reports = {
         "high_voltage_wells": ["%s_%s" % fixture for fixture in _REPORTED.items()],

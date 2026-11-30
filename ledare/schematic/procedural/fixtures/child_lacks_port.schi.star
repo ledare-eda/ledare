@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A pin of a port that the child lacks."""
 
 ports([inp("a"), out("b"), ground("vss")])

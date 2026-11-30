@@ -12,6 +12,6 @@ visibility("//blocks/...")
 
 USERS = [
     "//blocks/...",
-    "//framework_tests/...",
+    "//framework_tests/private/...",
     "//scratch/...",
 ]

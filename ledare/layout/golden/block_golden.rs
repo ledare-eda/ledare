@@ -79,7 +79,7 @@ const CHANGES: [&str; 6] = [
 /// Usage printed for `-h`/`--help` (exit 0) and before each command-line error
 /// (exit 2).
 const USAGE: &str = "usage: block_golden [-h] [--golden=GOLDEN] --source=SOURCE --target=TARGET \
-                     [--update] [--written=WRITTEN] [--dump=DUMP] \
+                     [--spdx-header=RLOCATION] [--update] [--written=WRITTEN] [--dump=DUMP] \
                      [--drawing=PDK=RLOCATION] [--cells=PDK=RLOCATION] \
                      [--circuit=PDK=RLOCATION] [--entries=ENTRIES]";
 
@@ -109,6 +109,7 @@ fn raised(class: &'static str, words: impl Into<String>) -> Stop {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {
     args: Args,
+    spdx_header_rlocation: String,
     layout: Option<String>,
     parameters_files: Vec<String>,
     changes: Vec<String>,
@@ -225,6 +226,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                     "golden" => "--golden",
                     "source" => "--source",
                     "target" => "--target",
+                    "spdx-header" => "--spdx-header",
                     "written" => "--written",
                     "dump" => "--dump",
                     "layout" => "--layout",
@@ -259,6 +261,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                         }
                         match flag {
                             "--golden" => found.args.golden = value,
+                            "--spdx-header" => found.spdx_header_rlocation = value,
                             "--source" => {
                                 saw_source = true;
                                 found.args.source = value;
@@ -711,8 +714,10 @@ fn test(
     runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,
     out: &mut String,
 ) -> Result<i32, Stop> {
-    let options = parsed(expanded(argv, runfile)?)?;
+    let mut options = parsed(expanded(argv, runfile)?)?;
     let shard = Shard::from_env(variable)?;
+    options.args.spdx_header =
+        runfile_text(&options.spdx_header_rlocation, runfile)?.unwrap_or_default();
     // `--layout` given empty, as Python's `if args.layout` reads it: none.
     let layout = options.layout.as_deref().is_some_and(|l| !l.is_empty());
     if let Some(path) = options.entries.as_deref() {
@@ -736,7 +741,7 @@ fn test(
             &options.args,
             &mut || Ok(entries.clone()),
             &shard,
-            &mut || golden_text(&options.args.golden, runfile),
+            &mut || runfile_text(&options.args.golden, runfile),
             &place(variable),
             out,
         )?;
@@ -777,7 +782,7 @@ fn test(
             Ok(entries)
         },
         &shard,
-        &mut || golden_text(&options.args.golden, runfile),
+        &mut || runfile_text(&options.args.golden, runfile),
         &place(variable),
         out,
     )?;
@@ -795,9 +800,9 @@ fn place(variable: &dyn Fn(&str) -> Option<String>) -> Place {
     }
 }
 
-/// The text of the golden file at `rlocation` in the runfiles (`runfile`),
-/// as Python's `Path.read_text` reads it; none where no golden file is given.
-fn golden_text(
+/// The text at `rlocation` in the runfiles (`runfile`), as Python's
+/// `Path.read_text` reads it; none where no path is given.
+fn runfile_text(
     rlocation: &str,
     runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,
 ) -> Result<Option<String>, Raised> {

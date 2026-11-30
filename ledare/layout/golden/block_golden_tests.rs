@@ -725,8 +725,10 @@ fn the_drawing_halfs_entries_are_compared_with_the_golden_file() {
     }
 }
 
+// The macOS test filesystem rejects non-UTF-8 filenames.
+#[cfg(not(target_os = "macos"))]
 #[test]
-fn non_utf8_paths_work_and_non_utf8_data_flags_and_newline_args_are_distinct() {
+fn non_utf8_paths_work() {
     use drawn_entries_rust_proto::ledare::DrawnEntry;
 
     let os_with_prefix = |prefix: &[u8], suffix: &OsStr| -> OsString {
@@ -803,7 +805,11 @@ fn non_utf8_paths_work_and_non_utf8_data_flags_and_newline_args_are_distinct() {
         expanded(&strings(&["@odd_args"]), &odd_runfile).unwrap(),
         strings(&["--source=s", "--target=t"])
     );
+}
 
+#[test]
+fn non_utf8_data_flags_and_newline_args_are_distinct() {
+    let at = directory("non_utf8_data_flags");
     // Non-UTF-8 `@<rlocation>` and non-UTF-8 argfile contents are refused,
     // formatting invalid UTF-8 with lossy U+FFFD inside `{:?}`.
     let bad_at = vec![OsString::from_vec(b"@bad_\xff".to_vec())];

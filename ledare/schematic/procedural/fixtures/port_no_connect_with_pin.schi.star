@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A port `no_connect = True` that pins are on."""
 
 ports([inp("a"), out("b"), ground("vss", no_connect = True)])

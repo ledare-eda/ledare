@@ -1349,9 +1349,9 @@ changes using the existing
 [golden workflow](layout.md#changing-what-layout-code-draws), including
 `//ledare/tests/segment_fixture:segments_layout_golden -- --update`, of the
 routing's shapes drawn by the program: a branch, bends, a change of layer and a
-dogleg. `//framework_tests:current_mirror_golden_test` also pins the current
-mirror's M3 variant on both PDKs. They detect changes; they do not promise
-identical layouts across all future PDK and framework changes.
+dogleg. `//framework_tests/private:current_mirror_golden_test` also pins the
+current mirror's M3 variant on both PDKs. They detect changes; they do not
+promise identical layouts across all future PDK and framework changes.
 
 ## Lowering a request
 
@@ -1582,7 +1582,8 @@ native rows and M1/M2 routing drawn from its stick diagram, without private
 Layout access or automatic routing. Its
 [qualification](../blocks/current_mirror/qualification/README.md) documents the
 tested parameter points and their layout and electrical measurements. The
-framework's [mirror specimens](../framework_tests/current_mirror_case.py), in
+framework's
+[mirror specimens](../framework_tests/private/current_mirror_case.py), in
 `framework_tests` with the other tests of Ledare that use real blocks, draw the
 block's own layout and, over its schematic and placement, its diagram with an M3
 collector, changed in memory, whose DRC/LVS and geometry golden they check on

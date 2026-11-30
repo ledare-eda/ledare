@@ -9,7 +9,7 @@ writes what its host's actions wrote; it draws mirror images but for its
 crossing, of the graph that its host's action wrote, with its single cuts
 and without them; and it draws without the dummy switches. Its golden pins
 what it draws; that it draws the same whatever its objects are called is
-//framework_tests:double_tail_procedural_test's.
+//framework_tests/private:double_tail_procedural_test's.
 
 The rows are read from the cells that the actions drew, and the graph from
 the host's `Expanded`; the host's run and the mirror images are in the

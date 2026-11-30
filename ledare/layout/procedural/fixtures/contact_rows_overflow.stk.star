@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A tap of rows of contacts whose span would pass 64 bits: refused at
 `place_rows`, in the tap's words."""
 

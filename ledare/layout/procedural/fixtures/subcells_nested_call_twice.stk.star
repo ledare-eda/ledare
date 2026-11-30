@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call placed by two layouts, the block's own and a subcell's, refused
 in the plan at the second placing, naming the first's line.
 """

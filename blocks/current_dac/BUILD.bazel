@@ -13,11 +13,11 @@ load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 package(default_visibility = ["//blocks:users"])
 
-# Exported for //framework_tests:current_dac_bits, which draws a 5-bit array of
+# Exported for //framework_tests/private:current_dac_bits, which draws a 5-bit array of
 # subcells over this schematic.
 exports_files(
     ["current_dac.schi.star"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 _PARAMETERS_FILES = {
@@ -344,6 +344,7 @@ ledare_block(
     name = "current_dac",
     srcs = [],
     exceptions = "current_dac_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "current_dac.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.current_dac.CurrentDacParameters",
@@ -406,11 +407,11 @@ rust_test(
 filegroup(
     name = "current_dac_diagram",
     srcs = ["current_dac.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # current_dac's drawing lines on gf180mcuD, its manifest and every file that
-# they read, for //framework_tests:stated_techniques_test, which runs the
+# they read, for //framework_tests/private:stated_techniques_test, which runs the
 # drawing program's steps on them in its process, with metal of another net
 # drawn over the rows that its diagram keeps clear (`clear`) before `finish`:
 # the layout's own targets are private to this package. Manual, as those are, so
@@ -420,7 +421,7 @@ filegroup(
     testonly = True,
     srcs = [":current_dac_gf180mcuD_drawing_lines"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
@@ -428,5 +429,5 @@ filegroup(
     testonly = True,
     srcs = [":current_dac_gf180mcuD_drawing_lines_files"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

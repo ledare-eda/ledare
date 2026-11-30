@@ -154,6 +154,7 @@ ledare_block(
     name = "buck_stage",
     srcs = [],
     exceptions = "buck_stage_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "buck_stage.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.buck_stage.BuckStageParameters",
@@ -177,7 +178,7 @@ alias(
     name = "buck_stage_gf180mcuD_voltages_report_for_framework_tests",
     testonly = True,
     actual = ":buck_stage_gf180mcuD_voltages_report",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The cells that the layout's action drew from the diagram on each PDK, with
@@ -187,7 +188,7 @@ filegroup(
     name = "buck_stage_cells_for_framework_tests",
     testonly = True,
     srcs = [":buck_stage_%s_cells.binpb" % pdk for pdk in _PARAMETERS_FILES],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The diagram, which Ledare's tests in framework_tests take as a specimen:
@@ -196,5 +197,5 @@ filegroup(
 filegroup(
     name = "buck_stage_diagram",
     srcs = ["buck_stage.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

@@ -166,6 +166,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--golden", default="", help="the golden file's rlocation")
     p.add_argument("--source", required=True, help="its path in the workspace")
     p.add_argument("--target", required=True, help="the test's label")
+    p.add_argument("--spdx-header", default="", help="the SPDX notice's rlocation")
     p.add_argument(
         "--update",
         action="store_true",
@@ -424,6 +425,7 @@ def handed_over(
                 f"--golden={args.golden}",
                 f"--source={args.source}",
                 f"--target={args.target}",
+                *([f"--spdx-header={args.spdx_header}"] if args.spdx_header else []),
                 *(["--update"] if args.update else []),
                 f"--written={args.written}",
                 f"--dump={args.dump}",

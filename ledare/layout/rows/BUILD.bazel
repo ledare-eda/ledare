@@ -29,7 +29,7 @@ package_group(
         "-//ledare/layout/model/...",
         "-//ledare/layout/statements/...",
         "//blocks/...",
-        "//framework_tests/...",
+        "//framework_tests/private/...",
         "//ledare/...",
         "//scratch/...",
         "//tools/format",

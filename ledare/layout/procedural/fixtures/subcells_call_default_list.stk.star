@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call given an empty list where its function's default is a list of the
 top level's, `shared`: a list never binds as left out, as the default would
 be the one list that every call shares, so its own run is given a list of

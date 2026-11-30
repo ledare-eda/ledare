@@ -27,7 +27,7 @@ package_group(
         "-//ledare/layout/devices/...",
         "-//ledare/layout/gds/...",
         "-//ledare/layout/model/...",
-        "//framework_tests/...",
+        "//framework_tests/private/...",
         "//ledare/layout/...",
         "//ledare/view/...",
         "//scratch/...",

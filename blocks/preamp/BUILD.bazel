@@ -53,6 +53,7 @@ ledare_block(
     name = "preamp",
     srcs = [],
     exceptions = "preamp_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "preamp.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.preamp.PreampParameters",
@@ -95,7 +96,7 @@ ledare_block(
 # diagram in the test's process: other finger counts of the pair refused
 # by its `require`, and other tail ratios drawn (preamp_layout_test.py).
 # The tests of Ledare on the diagram are
-# //framework_tests:preamp_stick_test.
+# //framework_tests/private:preamp_stick_test.
 py_test(
     name = "preamp_layout_test",
     size = "small",
@@ -187,5 +188,5 @@ rust_test(
 filegroup(
     name = "preamp_diagram",
     srcs = ["preamp.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row of a device that the circuit lacks: the rows' problem, at
 `place_rows`, after the row's line."""
 

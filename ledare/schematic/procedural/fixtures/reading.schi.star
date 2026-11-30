@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each kind of field as `p()` reads it, set and unset, which `fail` shows a
 line each."""
 

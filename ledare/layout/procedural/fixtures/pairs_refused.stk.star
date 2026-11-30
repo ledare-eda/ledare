@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Rows that mirror M1 to M0, where the schematic pairs M1 with M2: the
 pairs' check, at `place_rows`, after the row's line."""
 

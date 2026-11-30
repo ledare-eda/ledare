@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! The references of measuring_tests.rs's cases of the LU, written by
 //! record_lu_references.py, whose docstring says what each is and how to
 //! run it: don't edit it, write it again.

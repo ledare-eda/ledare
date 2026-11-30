@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows' fixtures' DAC, as the DAC comparator places its comparator over its arrays.
 
 The comparator, XC, is a row of cells above the arrays' mirrored row,

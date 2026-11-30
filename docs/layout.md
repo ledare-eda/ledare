@@ -245,8 +245,8 @@ first, each item at its place, and each choice of vias' cuts by its group's
 first via, which stands for the vias that choose with it: state some of them
 (decisions/routing.md, "A diagram that the lowering fails on, ..."). A subcell's
 own drawing names its def's derived source, `ringed:25:17`, as its steps do.
-`//framework_tests:stick_draw_report` gives the same words for any copy of a
-diagram, and each place as a record (`Outcome.places`).
+`//framework_tests/private:stick_draw_report` gives the same words for any copy
+of a diagram, and each place as a record (`Outcome.places`).
 
 **Track edits.** One diagram covers every variant of its block on every PDK, by
 its formulas and `when`. `<block>_stick_edit` makes a track edit
@@ -2616,12 +2616,12 @@ one meant to draw something else shows which layouts it changes:
   than drawing it again; a variant's, `:<variant>_layout_golden`, alike, as the
   StrongARM's four tracks', which its variant's parameters choose
   ([Keeping another layout](writing_a_block.md#keeping-another-layout));
-- `framework_tests/golden/<layout>_size_variants_golden.txtpb`, checked by
-  `//framework_tests:<layout>_size_variants_golden`: the blocks' diagrams that
-  pictures drew before them and the double tail's procedural layout at sizes
-  that no block or variant declares, each `ledare.MosfetSize` field of the
-  parameters with one more finger, twice the fingers, each half as wide, or
-  twice the length (`layout_golden_test`'s `changes`; see
+- `framework_tests/private/golden/<layout>_size_variants_golden.txtpb`, checked
+  by `//framework_tests/private:<layout>_size_variants_golden`: the blocks'
+  diagrams that pictures drew before them and the double tail's procedural
+  layout at sizes that no block or variant declares, each `ledare.MosfetSize`
+  field of the parameters with one more finger, twice the fingers, each half as
+  wide, or twice the length (`layout_golden_test`'s `changes`; see
   `ledare/layout/block_golden.py`). They are Ledare's tests: what a change to
   Ledare draws at other sizes, and how far a diagram draws beyond its block's
   ([decisions/layout_library.md](decisions/layout_library.md), "The
@@ -2641,6 +2641,13 @@ The stick cases have baselines under `ledare/layout/stick/cases`, a family a
 file: capacitors, crossings, dummies, dummy switches, frames, landings,
 resistors, rings and widths. The ordinary `golden_update` command finds them
 along with the blocks and size variants.
+
+To include an SPDX notice in a layout golden, set `golden_spdx` on
+`ledare_block`, `ledare_variant` or `layout_golden_test`. The label names a
+`golden_spdx_header` target from `//ledare/layout/golden:spdx.bzl`, which takes
+`copyright_holder` and `license_identifier`. This repository uses the shared
+notices in `//tools/lint`. With the label omitted, `--update` writes the golden
+without an SPDX notice.
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ledare/layout/golden.proto`: every cell whole, its shapes, pins, placements and

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each resistor of the bias divider drawn apart by a call of one function,
 `slice(i)`, which the block's own layout places three times, the second
 mirrored, each placing a call of `unit` with its resistor's index and nets,

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A `most_gap` of a boundary, whose point stands at the cell's edge."""
 
 def layout():

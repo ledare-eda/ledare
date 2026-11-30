@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every word of the format, with its keywords."""
 
 current = value_in(p().reference_current, "A")

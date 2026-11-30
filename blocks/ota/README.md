@@ -141,13 +141,14 @@ that joins a port elsewhere needs the diagram to export it there.
 Its frame's `mirror_x`, which pairs `x` with `out` and `inp` with `inn`, `x`'s
 column with `out`'s and the tail's column with itself, leaves only the diode,
 `x`'s run on to it and the output's pin without an image, which
-`framework_tests/stick/ota_unpaired.txt` pins. `clear(load)` and `clear(pair)`
-keep the pair's and the load's rows clear of other nets' metal, which the front
-end checks in the diagram and `finish` in the drawn cell. `x`'s and `out`'s vias
-keep one cut (`single_cuts`), which its exceptions file's `redundant_cuts`
-declines say why of: two made the cell 520 nm taller on gf180mcuD, as the
-diagram drew it before the lowering kept the room of DMF.5's end pads, and make
-the fast OTA's on sky130A 320 nm, for no rule that the matching test holds.
+`framework_tests/private/stick/ota_unpaired.txt` pins. `clear(load)` and
+`clear(pair)` keep the pair's and the load's rows clear of other nets' metal,
+which the front end checks in the diagram and `finish` in the drawn cell. `x`'s
+and `out`'s vias keep one cut (`single_cuts`), which its exceptions file's
+`redundant_cuts` declines say why of: two made the cell 520 nm taller on
+gf180mcuD, as the diagram drew it before the lowering kept the room of DMF.5's
+end pads, and make the fast OTA's on sky130A 320 nm, for no rule that the
+matching test holds.
 
 No gap between the rows is stated: placed as near as the rules let them, the
 lowering widens them to the room that the routing needs. The gaps that a sweep
@@ -164,7 +165,7 @@ level ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md),
 step 7). It passes DRC and LVS, the matching test with the shortfalls that
 [Matching](#matching) lists, and the symmetry test, whose parasitics all match
 their mirror images'. Ledare's size variants of the OTA and of `ota_fast`
-(`//framework_tests:ota_size_variants_golden` and
+(`//framework_tests/private:ota_size_variants_golden` and
 `:ota_fast_size_variants_golden`) show which other sizes the diagram draws: 12
 of the 18 of each, those that the picture drew. An odd number of bias fingers
 can't be split between the axis's two sides, and twice the pair's or the load's
@@ -768,13 +769,13 @@ pair's drains couple about 36 % more to the tail (0.52 against 0.38 fF a
 finger); the spec after layout doesn't move.
 
 Its symmetry statements leave 18 points without an image
-(`framework_tests/stick/ota_low_offset_unpaired.txt`), where the picture's
-`Expansion.asymmetric` listed 5: the same asymmetry, read at each join. The
-picture listed X's and O's landings at the ends of the load's upper row's and
-the pair's lower row's tracks and `out`'s pin; the diagram lists each channel's
-two tracks' contacts and landings, which `mirror_x` takes to the other net's
-track and the half turns pair as tracks but not as the rows' contacts, and the
-load's diode straps of `x`, whose image would be `out`'s.
+(`framework_tests/private/stick/ota_low_offset_unpaired.txt`), where the
+picture's `Expansion.asymmetric` listed 5: the same asymmetry, read at each
+join. The picture listed X's and O's landings at the ends of the load's upper
+row's and the pair's lower row's tracks and `out`'s pin; the diagram lists each
+channel's two tracks' contacts and landings, which `mirror_x` takes to the other
+net's track and the half turns pair as tracks but not as the rows' contacts, and
+the load's diode straps of `x`, whose image would be `out`'s.
 
 **The half turns.** The picture's five half turns paired the two tracks of each
 of its channels of `x` and `out`, which take the rows' drains on both sides. The

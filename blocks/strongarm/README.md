@@ -40,7 +40,7 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   (`:strongarm_<pdk>_symmetry`) check the electrical equalities declared by the
   schematic, allowing unequal output-to-supply capacitances under the contract
   below. `strongarm_layout_test.py` reads the cells that its actions drew, and
-  `framework_tests/strongarm_stick_test.py` tests Ledare on the diagram.
+  `framework_tests/private/strongarm_stick_test.py` tests Ledare on the diagram.
 - `strongarm.spec`: the spec as data: correct decisions for ±5 mV inputs,
   decision time, reset level and the energy of a decision over corners,
   temperatures and common-mode levels; the 3-sigma offset from mismatch over 30
@@ -1415,12 +1415,12 @@ block's default layout: the block's DRC, LVS, symmetry, matching and golden
 tests and its spec after layout check it, with `:strongarm_layout_test` (the
 picture's kept form and its pins and rails); the tests of Ledare on it, its
 symmetry check's report, the orders that `draw()` completes and what each
-accepted edit does, are `//framework_tests:strongarm_picture_test` and
-`//framework_tests:strongarm_picture_explain_test`. It stated the clock kept
-from the outputs, `spacing("clk", ("outp", "outn"), times=2)`, until the dummy
-switches left it little to keep (see The clock and the outputs, below). It can't
-state the pair kept clear, `clear("pair")`: `expand` refuses it, naming the
-clock's columns C and D within the pair's brackets, which the test pins. The
+accepted edit does, are `//framework_tests/private:strongarm_picture_test` and
+`//framework_tests/private:strongarm_picture_explain_test`. It stated the clock
+kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)`, until the
+dummy switches left it little to keep (see The clock and the outputs, below). It
+can't state the pair kept clear, `clear("pair")`: `expand` refuses it, naming
+the clock's columns C and D within the pair's brackets, which the test pins. The
 figures from here to Standing on the DAC are the picture's before it was drawn
 to stand on the DAC, whose inputs fell from the pair's gates. Against the
 rows-engine layout, with the parameter files, after layout (worst over the
@@ -1571,9 +1571,9 @@ The picture's limits, which the rows-engine layout didn't have:
 - it draws fewer sizes: of the 62 size variants that the block's golden test
   pinned before it pinned the parameters only, it drew 54, where the rows engine
   drew 60, and it draws 19 of the 36 that Ledare's tests pin
-  (`//framework_tests:strongarm_size_variants_golden`, one more finger, twice
-  the fingers, each half as wide, or twice the length; 22 of 30 before the dummy
-  switches, whose M9 and M10 have a size of their own, `internal_reset`).
+  (`//framework_tests/private:strongarm_size_variants_golden`, one more finger,
+  twice the fingers, each half as wide, or twice the length; 22 of 30 before the
+  dummy switches, whose M9 and M10 have a size of their own, `internal_reset`).
   Neither drew the tail with an odd number of fingers, as the native placement
   that both share splits a mirrored row's fingers evenly between its sides; nor
   does the picture draw the NMOS latch with more fingers or a multiplier, as it
@@ -1606,8 +1606,8 @@ stubs end at nothing. A picture now draws its own: `FOUR_TRACKS` (in
 alternative to the default, crosses the outputs on four tracks above the upper
 `vdd` track, each output stepping just beside the axis and running on the
 other's tracks to the image of its step, and its steps and stubs end with the
-rows engine's gaps (`//framework_tests:strongarm_picture_test`). Against three
-levels, with the parameter files, after layout (worst over the spec's
+rows engine's gaps (`//framework_tests/private:strongarm_picture_test`). Against
+three levels, with the parameter files, after layout (worst over the spec's
 conditions; a sweep given the four tracks' layout generator, then a file of its
 own; capacitances extracted, each output's wiring to everything):
 
@@ -1634,7 +1634,7 @@ default still crosses on three levels. The four tracks' picture has the limits
 above, and is chosen by the parameters (`output_crossing`), as the variant
 `strongarm_four_tracks` chooses it. It draws the same sizes as the default, 19
 of the 36 size variants that
-`//framework_tests:strongarm_four_tracks_size_variants_golden` pins; the
+`//framework_tests/private:strongarm_four_tracks_size_variants_golden` pins; the
 variant's whole suite checks it at the parameter files' sizes, but for its Monte
 Carlo and gradients, which it leaves unsimulated, as the block's own tests
 measure the rows that both place, and which mark it unfinished. It kept the
@@ -2154,13 +2154,14 @@ The columns of `vss` are `m2` rather than `m3`, the other columns' layer, only
 to work around a gap in the picture tests
 ([framework_feedback.md](../../docs/proposals/framework_feedback.md), "The edits
 check misses an order that a row's bracket implies"). On `m3` they draw cells of
-the same size, but the edits check of `//framework_tests:strongarm_picture_test`
-reports a line inserted between `vss2` and the pair as changing the routing: it
-gains an order on `m3` between a column of `vss` and A's (B's) column, which the
-pair's bracket between them already implies, as the inserted line draws the same
-cell on both PDKs and `draw` completes no order on the columns of `vss` on
-either layer. What `m2` costs, by the extractions with the columns on each
-layer, before step 8c's metal around the matched contacts:
+the same size, but the edits check of
+`//framework_tests/private:strongarm_picture_test` reports a line inserted
+between `vss2` and the pair as changing the routing: it gains an order on `m3`
+between a column of `vss` and A's (B's) column, which the pair's bracket between
+them already implies, as the inserted line draws the same cell on both PDKs and
+`draw` completes no order on the columns of `vss` on either layer. What `m2`
+costs, by the extractions with the columns on each layer, before step 8c's metal
+around the matched contacts:
 
 |  | gf180mcuD, `m2` | `m3` | sky130A, `m2` | `m3` |
 | -- | -- | -- | -- | -- |

@@ -10,7 +10,7 @@ process.
 
 What the layout draws is pinned by the block's layout golden. The tests of
 Ledare that use the diagram are in
-framework_tests/folded_cascode_stick_test.py.
+framework_tests/private/folded_cascode_stick_test.py.
 
     folded_cascode_layout_test --cells=<rlocation> --diagram=<rlocation>
         --descriptors=<rlocation> --stick-declarations=<rlocation>

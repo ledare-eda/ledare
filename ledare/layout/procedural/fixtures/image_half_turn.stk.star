@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image under half_turn, free on both axes: the pair's outn drain's
 access up to m2 with two cuts along y, and a stub left from it; its image
 the outp drain's, the access's side and the stub's direction turned."""

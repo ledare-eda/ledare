@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A part's name of the wrong form."""
 
 ports([inp("a"), out("b")])

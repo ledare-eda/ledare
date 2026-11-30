@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image under mirror_x: the pair's outn drain collected on m2 and
 landed up to m3 with two cuts, a column up from it to a bend and out to the
 cell's left edge, and the inp gate's access with two cuts and a feed left

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A landing on a cell's pin that doesn't rise from the pin's metal."""
 
 def layout():

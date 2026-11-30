@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Which characters Python's repr of a str writes as they are
 //! (`str.isprintable`), for [`crate::repr`]: those of no general category
 //! of "Other" or "Separator" (Cc, Cf, Cs, Co, Cn, Zl, Zp, Zs), the space

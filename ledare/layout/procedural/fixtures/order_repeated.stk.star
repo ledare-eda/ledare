@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An order that names a thing twice, next to each other, in `left_of`:
 an exported terminal."""
 

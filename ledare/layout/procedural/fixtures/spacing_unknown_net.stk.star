@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A statement that passes alone and fails against the circuit: a spacing
 of a net that the circuit lacks."""
 

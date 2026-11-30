@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that leaves its drain's net, which M1 and M2 join outside it,
 unexported.
 """

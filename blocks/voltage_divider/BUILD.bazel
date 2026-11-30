@@ -52,6 +52,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "voltage_divider",
     exceptions = "voltage_divider_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
@@ -122,6 +123,7 @@ ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
     exceptions = "voltage_divider_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     parameters = {
         "gf180mcuD": {
             "bottom_units": 2,
@@ -141,7 +143,7 @@ ledare_variant(
 filegroup(
     name = "voltage_divider_diagram",
     srcs = ["voltage_divider.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The layout drawn from its diagram at the sizes that its targets declare,
@@ -150,7 +152,7 @@ filegroup(
 # cells that the build drew (voltage_divider_parent.stk), the widths that
 # its parameters state, and the chains that it refuses
 # (voltage_divider_layout_test.py). The tests of Ledare on its diagram are
-# //framework_tests:voltage_divider_stick_test.
+# //framework_tests/private:voltage_divider_stick_test.
 py_test(
     name = "voltage_divider_layout_test",
     size = "small",
@@ -236,6 +238,7 @@ py_test(
 ledare_block(
     name = "voltage_divider_procedural",
     exceptions = "voltage_divider_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk.star",
     # Its routes keep no single cuts on either PDK, and the divider's
     # parameter files state none, as its diagram states its own.
@@ -257,6 +260,7 @@ ledare_variant(
     name = "voltage_divider_units2_2_procedural",
     block = ":voltage_divider_procedural",
     exceptions = "voltage_divider_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     parameters = {
         "gf180mcuD": {
             "bottom_units": 2,
@@ -338,12 +342,12 @@ alias(
     name = "voltage_divider_sky130A_view_for_framework_tests",
     testonly = True,
     actual = ":voltage_divider_sky130A_view",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 alias(
     name = "voltage_divider_sky130A_gds_view_for_framework_tests",
     testonly = True,
     actual = ":voltage_divider_sky130A_gds_view",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

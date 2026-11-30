@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Declarations in a `for`, an `if` and a comprehension, and intents that a
 comprehension makes: each at its call, which no function of the script's
 makes."""

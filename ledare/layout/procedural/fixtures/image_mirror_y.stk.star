@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image under mirror_y: the loads' outn drain's access down to m2,
 an m2 segment down to a junction and one up to the cell's top edge; their
 images the pair's outn drain's, the segments' directions and the

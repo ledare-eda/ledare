@@ -37,8 +37,8 @@ and `e` for the fourth); and the dummy LSB is always the source after the bits',
 `e`, ...). At three, the circuit, the layout and the tables are the same, byte
 for byte, as before `bits` was. Its bench and spec measure three bits, and its
 diagram refuses another count, naming `bits`. The count is for Ledare's specimen
-of a script's array of subcells, `//framework_tests:current_dac_bits`, which
-draws five
+of a script's array of subcells, `//framework_tests/private:current_dac_bits`,
+which draws five
 ([decisions/blocks.md](../../docs/decisions/blocks.md#current-steering-dac)).
 
 ## Circuit and interface
@@ -319,15 +319,16 @@ whose values the long source devices set.
 ### The diagram against the picture
 
 The diagram states what the routing picture stated, which
-`//framework_tests:stick_pictures_test` held it to before the port, with no
-difference pinned for the block. What moved comes from the lowering's freedom: a
-diagram binds less than a picture's drawing, and the lowering ranks the rows'
-span above wire length, so it packs the channels and the columns tighter. Both
-pass DRC, LVS, matching, symmetry, the electrical checks and the whole spec
-after layout, with the same matching and symmetry shortfalls listed; the figures
-are the checks' and the qualification table's, before the port (the picture) and
-after it (the diagram), and GF180MCU's cell, its energy and its settling as the
-diagram draws since the lowering keeps the room of DMF.5's end pads:
+`//framework_tests/private:stick_pictures_test` held it to before the port, with
+no difference pinned for the block. What moved comes from the lowering's
+freedom: a diagram binds less than a picture's drawing, and the lowering ranks
+the rows' span above wire length, so it packs the channels and the columns
+tighter. Both pass DRC, LVS, matching, symmetry, the electrical checks and the
+whole spec after layout, with the same matching and symmetry shortfalls listed;
+the figures are the checks' and the qualification table's, before the port (the
+picture) and after it (the diagram), and GF180MCU's cell, its energy and its
+settling as the diagram draws since the lowering keeps the room of DMF.5's end
+pads:
 
 |  | GF180MCU: picture → diagram | SKY130: picture → diagram |
 | -- | -- | -- |

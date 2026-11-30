@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A cell's rail pin continued both ways from one terminal, which the lowering would refuse."""
 
 def layout():

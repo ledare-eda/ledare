@@ -73,7 +73,14 @@ class NetlisterTest(unittest.TestCase):
     def test_golden_sky130(self) -> None:
         expected = _runfile("_main/ledare/sim/testdata/inverter_sky130.spice")
         spice = netlister.circuit(_inverter(), pdk_lib.load("sky130A").descriptor)
-        self.assertEqual(spice, expected.read_text())
+        # The SPDX notice belongs to the checked-in fixture.
+        self.assertEqual(
+            spice,
+            expected.read_text().removeprefix(
+                "* SPDX-FileCopyrightText: Lumiary AB\n"
+                "* SPDX-License-Identifier: GPL-3.0-only\n\n"
+            ),
+        )
 
     def test_gf180_uses_meters(self) -> None:
         spice = netlister.circuit(_inverter(), pdk_lib.load("gf180mcuD").descriptor)

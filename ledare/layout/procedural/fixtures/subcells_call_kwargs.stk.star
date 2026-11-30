@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tail drawn apart by a call with a float and with keywords that its
 `**kwargs` takes, `z` before `a`: its part records them in the call's
 order, and its own run, which the plan holds its part to, sees them so

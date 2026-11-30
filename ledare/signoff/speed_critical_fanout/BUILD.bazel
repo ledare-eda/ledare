@@ -90,6 +90,7 @@ check_fixtures(
         "unstated_12": ["gf180mcuD"],
     },
     generator = ":speed_critical_fanout_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
 )
 
 # The check on the fixtures' circuits, and the program's reports of them.
