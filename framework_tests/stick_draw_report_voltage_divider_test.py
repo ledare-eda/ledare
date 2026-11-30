@@ -51,7 +51,6 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
-from ledare.layout.statements import parameters_pins_field
 from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.search import draw_report_pb2 as pb
@@ -523,8 +522,15 @@ class VoltageDividerTest(unittest.TestCase):
         parameters = type(stick_layouts.parameters(variant)).FromString(
             Path(_located(f"_main/{name}")).read_bytes()
         )
-        field = parameters_pins_field(parameters, "strongarm")
-        assert field is not None
+        # The one top-level repeated `ledare.EdgePin` field, which states
+        # where the block's pins stand.
+        (field,) = (
+            f.name
+            for f in parameters.DESCRIPTOR.fields
+            if f.is_repeated
+            and f.message_type is not None
+            and f.message_type.full_name == "ledare.EdgePin"
+        )
         pin = next(p for p in getattr(parameters, field) if p.HasField("at"))
         pin.at.nm = units.length_nm(pin.at) + 1
         edited = Path(os.environ["TEST_TMPDIR"]) / "off_grid" / "parameters.binpb"

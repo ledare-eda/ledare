@@ -41,7 +41,7 @@ from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows import placed_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements import alike
+from ledare.layout.statements import Alike
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.diagram import DiagramError
@@ -625,7 +625,7 @@ class FreeGapsTest(unittest.TestCase):
         with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             fixture.edited(
                 "gf180mcuD",
-                TestEdits(statements=(alike(gap, across, why="the test's subject"),)),
+                TestEdits(statements=(Alike((gap, across), "the test's subject"),)),
             )
         self.assertEqual(str(caught.exception), _ALIKE_ACROSS_FRAMES_REFUSAL)
 

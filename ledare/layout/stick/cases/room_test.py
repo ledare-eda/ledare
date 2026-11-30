@@ -57,7 +57,7 @@ from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed import auto
 from ledare.layout.rows.taps import taps as tap_distance
-from ledare.layout.statements import Ordered, Stated, no_end_pads, single_cuts
+from ledare.layout.statements import NoEndPads, Ordered, Stated, single_cuts
 from ledare.layout.statements_messages import message_of
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
@@ -147,7 +147,7 @@ def _free(count: int, least: dict[int, int] | None = None) -> Placing:
 # room of the end pad ..."): with them, the room of its rows placed at
 # their least offers gaps at which an order that its solve completes there
 # keeps a via's end pad's room that the room didn't count.
-_QUIET = no_end_pads(why="the test's subject isn't the rooms")
+_QUIET = NoEndPads((), (), "the test's subject isn't the rooms", ())
 
 
 def _stating(*statements: Stated) -> Change:
@@ -799,7 +799,7 @@ class StepTest(unittest.TestCase):
         # The rooms of the end pads move what the test measures, which is
         # not their subject (decisions/routing.md, "The lowering keeps the
         # room of the end pad ...").
-        quiet = no_end_pads(why="the test's subject isn't the rooms")
+        quiet = NoEndPads((), (), "the test's subject isn't the rooms", ())
         drawn = _program(
             "crossings",
             "quad",

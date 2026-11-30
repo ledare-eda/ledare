@@ -18,7 +18,7 @@ import unittest
 from ledare.layout import relaxed_rules
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.statements import no_end_pads
+from ledare.layout.statements import NoEndPads
 
 
 class EndRoomsTest(unittest.TestCase):
@@ -28,10 +28,10 @@ class EndRoomsTest(unittest.TestCase):
         cut = Shape("via1", Rect(0, 10, 260, 270), "link")
         other = Shape("via1", Rect(1700, 10, 1960, 270), "link")
         vias = {(cut.layer, cut.rect): "va", (other.layer, other.rect): "vb"}
-        stated = no_end_pads("link", at="va", why="the test's via")
+        stated = NoEndPads(("link",), (), "the test's via", ("va",))
         self.assertTrue(relaxed_rules.covers(stated, line, cut, vias))
         self.assertFalse(relaxed_rules.covers(stated, line, other, vias))
-        whole = no_end_pads("link", why="every via")
+        whole = NoEndPads(("link",), (), "every via", ())
         self.assertTrue(relaxed_rules.covers(whole, line, other, vias))
 
 

@@ -11,8 +11,10 @@ figures that a block keeps at the PDK's least rather than Ledare's
 its matched devices (`NoMatchedEnclosures`, `AllowUnrelatedConductors`).
 With them, what is wrong with a statement as written (`stated_problem`),
 which statements_messages.py reads a message's statement by; a schematic's
-MOSFETs (`mosfets`); and the constructors that a block's arguments go
-through.
+MOSFETs (`mosfets`); the constructors of the vias' cuts and the pads'
+sides (`single_cuts`, `two_cuts`, `side`), which routing/pins.py states
+what a lowering took by; and the normalizers of a spacing's and a width's
+sides (`spaced`, `widened`), which mirrored_test holds the crate's to.
 
 The checks are the crate `statements`'s (statements.rs): `stated_problem`
 calls its check through ledare.layout._core, a statement crossing as it is,
@@ -21,9 +23,9 @@ gave them, read through Python's own operations where the Python did, its
 refusal after its own text. The checks of a statement against others, of
 what a block's statements state, of the gates of a matched group and their
 shares under metal, and of the shields are the crate's alone, which the
-drawing program and `finish` call. The dataclasses, their text and the
-constructors stay here, the text and `LeastSpaces.covers` with their Rust
-copies, which mirrored_test holds to them. The routing lowering reads them
+drawing program and `finish` call. The dataclasses and their text stay
+here, the text and `LeastSpaces.covers` with their Rust copies, which
+mirrored_test holds to them. The routing lowering reads them
 here, apart from layout.py and the rows' placement
 (proposals/done/lowering.md, step 9); techniques.py re-exports those that
 its callers import from it.
@@ -31,21 +33,13 @@ its callers import from it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
-from collections.abc import Set as AbstractSet
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TypeVar
-
-from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.errors import LayoutError
-from ledare.parameters_pb2 import EdgePin
-from ledare.parameters_pb2 import (
-    NoMatchedEnclosures as ParametersNoMatchedEnclosures,
-)
-from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 
 
 @dataclass(frozen=True)
@@ -132,11 +126,6 @@ class Widened:
         return f"width({_side_text(self.nets)}, {self.nm!r}{layers})"
 
 
-# How a statement of the same metal over matched devices holds it: "none",
-# no metal over any member's gate; "equal", the same share of each member's
-# gate area under each conductor, within the matching test's tolerance.
-COVERAGES = ("none", "equal")
-
 # The matching test's tolerance of the same metal: the members' shares of
 # their gate area under each conductor within this of each other
 # (matching_measures.METAL, which a test holds this to), in parts of 10,000,
@@ -219,11 +208,6 @@ class TwoCuts:
         return f"two_cuts(at={_side_text(self.at)}, along={self.along!r})"
 
 
-# The modes of the cuts' open choice that a block may state
-# (`cut_choices`), full auto by default.
-CUT_MODES = ("auto", "heuristic")
-
-
 @dataclass(frozen=True)
 class CutChoices:
     """The mode in which the lowering's solve chooses the vias' cuts, as a
@@ -262,8 +246,7 @@ class NoEndPads:
     (decisions/routing.md, "The lowering keeps the room of the end
     pad ..."). With `at`, the routing's vias of the nets, by name, whose
     cuts alone omit them: the lowering keeps the room at every other via,
-    and G13 pads every other cut. `no_end_pad_vias` writes the vias
-    sorted."""
+    and G13 pads every other cut."""
 
     nets: tuple[str, ...]
     layers: tuple[str, ...]
@@ -390,8 +373,7 @@ class NoMatchedEnclosures:
     matched cuts' check takes their shortfalls as the block's stated answer,
     which the sign-off table names with `why` (decisions/verification.md,
     "The matched cuts hold each matched device's contacts ..."). Empty
-    `devices`, every matched device of the block;
-    `no_matched_enclosure_devices` writes them sorted. Not one of G13's
+    `devices`, every matched device of the block. Not one of G13's
     minima (`LeastEnclosures` keeps G13's relaxed enclosures off a net)."""
 
     devices: tuple[str, ...]
@@ -400,11 +382,6 @@ class NoMatchedEnclosures:
     def __str__(self) -> str:
         devices = f"{_side_text(self.devices)}, " if self.devices else ""
         return f"no_matched_enclosures({devices}why={self.why!r})"
-
-
-# The relations that an order states between two routing objects
-# (`Ordered`).
-RELATIONS = ("left of", "right of", "below", "above")
 
 
 @dataclass(frozen=True)
@@ -481,9 +458,7 @@ class AllowUnrelatedConductors:
     other nets' routing off the gates of a matched group that asks for no
     unrelated conductors ..."), and nothing else changes: the matching test
     measures the group as before, the target's known violations record its
-    shortfall, and the sign-off table names `why` on the matching line.
-    `allowed_unrelated` writes the members sorted, so that a statement reads
-    one way whatever order it names them in."""
+    shortfall, and the sign-off table names `why` on the matching line."""
 
     members: tuple[str, ...]
     why: str
@@ -491,28 +466,6 @@ class AllowUnrelatedConductors:
     def __str__(self) -> str:
         members = "".join(f"{m!r}, " for m in self.members)
         return f"allow_unrelated_conductors({members}why={self.why!r})"
-
-
-def allowed_unrelated(members: Sequence[str], why: str) -> AllowUnrelatedConductors:
-    """`AllowUnrelatedConductors` with the members sorted, a member named
-    twice kept twice; `stated_problem` says what is wrong with it."""
-    return AllowUnrelatedConductors(tuple(sorted(members)), why)
-
-
-def no_matched_enclosure_devices(
-    devices: str | Sequence[str], why: str
-) -> NoMatchedEnclosures:
-    """`NoMatchedEnclosures` with the devices written as a device or a
-    sequence of devices, sorted; `stated_problem` says what is wrong with
-    it."""
-    return NoMatchedEnclosures(_side(devices), why)
-
-
-def relaxation_scope(
-    nets: str | Sequence[str], layers: str | Sequence[str]
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Normalize an opt-out's net and layer scope; empty means all."""
-    return _side(nets), _side(layers)
 
 
 def single_cut_nets(
@@ -527,16 +480,6 @@ def single_cut_nets(
     return SingleCuts(_side(nets), why, vias)
 
 
-def no_end_pad_vias(at: str | Sequence[str]) -> tuple[str, ...]:
-    """The vias `at` of a `NoEndPads`, written as a via or a sequence of
-    vias, sorted, a via named twice kept twice; `stated_problem` says what
-    is wrong with them."""
-    vias = (at,) if isinstance(at, str) else tuple(at)
-    if all(isinstance(v, str) for v in vias):
-        vias = tuple(sorted(vias))
-    return vias
-
-
 def two_cut_vias(at: str | Sequence[str], along: str) -> TwoCuts:
     """`TwoCuts` with the vias `at` written as a via or a sequence of vias,
     sorted, a via named twice kept twice; `stated_problem` says what is
@@ -549,38 +492,16 @@ def two_cut_vias(at: str | Sequence[str], along: str) -> TwoCuts:
 
 def widened(nets: str | Sequence[str], nm: int, layers: Sequence[str] = ()) -> Widened:
     """`Widened` with the nets written as a net or a sequence of nets, and
-    `layers`, as `given_layers` gives a block's `layers=` (empty for every
-    metal from "m2" up), each sorted; `stated_problem` says what is wrong
-    with it."""
+    `layers` (empty for every metal from "m2" up), each sorted;
+    `stated_problem` says what is wrong with it. mirrored_test holds the
+    crate's `Widened::sorted` to it."""
     return Widened(_side(nets), nm, _side(tuple(layers)) if layers else ())
-
-
-def given_layers(layers: object) -> tuple[tuple[str, ...], str]:
-    """A width's `layers=` as a block gives it, a metal or any collection of
-    metals, as a tuple, and what is wrong with it: None, its default, is
-    every metal from "m2" up, (); but an empty collection, which would read
-    as that default, names nothing, and is refused, as is what isn't a
-    string or a collection of strings ("" if nothing is wrong)."""
-    if layers is None:
-        return (), ""
-    if isinstance(layers, str):
-        given: tuple[object, ...] = (layers,)
-    elif isinstance(layers, AbstractSet):
-        # A set's in a stated order, as it has none of its own.
-        given = tuple(sorted(layers, key=repr))
-    elif isinstance(layers, Iterable):
-        given = tuple(layers)
-    else:
-        return (), f"layers={layers!r}: name a metal, or metals, from m2 up"
-    if not given or any(not isinstance(k, str) or not k or k.isspace() for k in given):
-        written = _side_text(given) if given else "()"
-        return (), f"layers={written}: name a metal, or metals, from m2 up"
-    return tuple(str(k) for k in given), ""
 
 
 def spaced(a: str | Sequence[str], b: str | Sequence[str], times: int) -> Spaced:
     """`Spaced` with each set written as a net or a sequence of nets, sorted,
-    and the two sets in order; `stated_problem` says what is wrong with it."""
+    and the two sets in order; `stated_problem` says what is wrong with it.
+    mirrored_test holds the crate's `Spaced::sorted` to it."""
     sides = (_side(a), _side(b))
     try:
         first, second = sorted(sides)
@@ -668,28 +589,7 @@ def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
     return {name: devices[i].mosfet for name, i in _core.mosfets(module)}
 
 
-_S = TypeVar(
-    "_S",
-    TwoCuts,
-    CutChoices,
-    NoMatchedEnclosures,
-    AllowUnrelatedConductors,
-    Ordered,
-    Sided,
-    Shielded,
-    Cleared,
-    Alike,
-    Spaced,
-    Widened,
-    SameMetal,
-    SingleCuts,
-    LeastWidths,
-    NoEndPads,
-    NoNotchFill,
-    LeastEndCaps,
-    LeastEnclosures,
-    LeastSpaces,
-)
+_S = TypeVar("_S", TwoCuts, Sided, SingleCuts)
 
 
 def _written(statement: _S) -> _S:
@@ -697,83 +597,6 @@ def _written(statement: _S) -> _S:
     if wrong:
         raise LayoutError(wrong)
     return statement
-
-
-def shield(net: str, *, by: str) -> Shielded:
-    """A statement for `Layout.state`: `net`'s columns flanked by `by`'s, a
-    supply's or ground's, which land on its tap rails or are its pin (see
-    `statements::unshielded_columns`). A LayoutError if it names no net, or
-    `net` shields
-    itself."""
-    return _written(Shielded(net, by))
-
-
-def clear(*rows: str) -> Cleared:
-    """A statement for `Layout.state`: native `rows`, next to each other,
-    over which no metal of a net but theirs crosses (see
-    `techniques::stated_metal::uncleared_rows`). A LayoutError if it names no
-    rows, or a
-    row twice."""
-    return _written(Cleared(tuple(rows)))
-
-
-def alike(*gaps: tuple[str, str], why: str) -> Alike:
-    """A statement for `Layout.state`: the gaps between native rows
-    `gaps` held equal, each named by the row above it and the row below
-    it, two adjacent rows of one frame, for `why`, as the drawing step
-    states it of the gaps that a stick diagram's symmetry statements keep
-    each other's images. A LayoutError if it names fewer than two gaps, or
-    one twice, or gives no reason."""
-    return _written(Alike(tuple(gaps), why))
-
-
-def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Spaced:
-    """A statement for `Layout.state`: the metal of nets `a` (a net, or
-    nets) kept from that of nets `b`, on each metal from "m2" up, at least
-    `times` that layer's least spacing apart, edge to edge (see
-    `techniques::stated_metal::unspaced_nets`). A LayoutError if a side names
-    no net, a net
-    is on both sides, or `times` isn't a whole number of at least 2."""
-    return _written(spaced(a, b, times))
-
-
-def width(
-    nets: str | Sequence[str], nm: int, *, layers: str | Iterable[str] | None = None
-) -> Widened:
-    """A statement for `Layout.state`: the routed wires of nets `nets` (a
-    net, or nets), on each metal from "m2" up, or on the metals `layers`
-    names (a metal, or a collection of metals, each from "m2" up), `nm`
-    wide (see `techniques::stated_metal::narrow_wires`), which the routing
-    lowering draws
-    them; their wires on other metals keep their least. A LayoutError if it
-    names no net, `nm` isn't a whole number of nm, or `layers` names no
-    layer (an empty collection, which reads as the default, is refused) or
-    something that isn't a layer's name; the layout and the lowering refuse
-    a layer that isn't a metal from "m2" up."""
-    on, wrong = given_layers(layers)
-    if wrong:
-        raise LayoutError(f"{widened(nets, nm)}: {wrong}")
-    return _written(widened(nets, nm, on))
-
-
-def same_metal(*members: str, coverage: str) -> SameMetal:
-    """A statement for `Layout.state`: the same metal over the gates of
-    devices `members`, a matched group of the schematic's that asks for the
-    same metal, or of a block that it places, named by its members' paths
-    from the layout's cell ("X1/M1", "X1/X3/M1"), never both, held by
-    `coverage`, over the whole finished group, a placed block's own metal
-    among it: "none", no metal of any net over any member's gate, on any
-    conductor that the matching test reads (see
-    `techniques::matched_gates::covered_gates`),
-    which the routing lowering keeps its metal off; "equal", the same share
-    of each member's gate area under each of them, which it places the
-    columns and tracks that cross the gates for. A subcell's own drawing
-    (`Layout.part`) may name part of such a group, the members that it draws,
-    at "none", where the block's own layout states the whole group at "none"
-    too, which the block's `finish` checks (`Cell.partial_same_metal`).
-    A LayoutError if it names no device, one twice, or a coverage that is
-    neither."""
-    return _written(SameMetal(tuple(members), coverage))
 
 
 def single_cuts(
@@ -811,51 +634,6 @@ def two_cuts(at: str | Sequence[str], *, along: str) -> TwoCuts:
     return _written(two_cut_vias(at, along))
 
 
-def cut_choices(mode: str) -> CutChoices:
-    """A statement for `Layout.state`, before the routing is lowered: the
-    mode in which the lowering's solve chooses the vias' cuts, "auto", one
-    cut or two along either axis, its default, or "heuristic", one cut or
-    two along the wires' axis, a smaller solve that may keep more single
-    cuts. A LayoutError for another mode."""
-    return _written(CutChoices(mode))
-
-
-def no_matched_enclosures(
-    devices: str | Sequence[str] = (), *, why: str
-) -> NoMatchedEnclosures:
-    """A statement for `Layout.state`, before anything is drawn: matched
-    devices `devices` (a device, or devices; every matched device of the
-    block where it names none) whose cuts keep their layers' own least
-    enclosures, where the PDK asks for more around a matched device's, for
-    `why`, a reason, which the sign-off table names: the block declines the
-    matched cuts' guideline there, as its spec or its picture forbids what
-    the figure costs. The rows and the resistors draw those devices' cuts
-    as any other device's, and the matched cuts' check takes their
-    shortfalls as the block's stated answer (decisions/verification.md,
-    "The matched cuts hold each matched device's contacts ..."). A
-    LayoutError if it gives no reason."""
-    return _written(no_matched_enclosure_devices(devices, why))
-
-
-def order(
-    first: str, second: str, relation: str, *, layers: str | Sequence[str] = ()
-) -> Ordered:
-    """A statement for `Layout.state`, before the routing is lowered: two
-    objects of the routing, by name (a diagram's as docs/stick_format.md,
-    "Names", gives them, or a native row's object), `first` "left of",
-    "right of", "below" or "above" `second`, on `layers` (a layer, or
-    layers; every layer by default): the exact value of an order that a
-    layout leaves open between them, which the lowering's solve otherwise
-    takes, and reports as it took it, open or not and stated or not
-    (`Layout.lowered_choices`, `OrderTaken`), so that a layout can pin what
-    it took (routing/pins.py's `pinning`); a lowering of a graph that has
-    both objects states it among the graph's orders. A via's larger pad's
-    side of a shape is `side`'s. A LayoutError for another relation, or one
-    object named twice."""
-    on = (layers,) if isinstance(layers, str) else tuple(layers)
-    return _written(Ordered(first, second, relation, on))
-
-
 def side(
     via: str, other: str, relation: str, *, layer: str, shape: int | None = None
 ) -> Sided:
@@ -888,196 +666,3 @@ def side(
     own item, a `shape` that isn't a whole number from 0, or a side of the
     same via, layer, item and shape stated already otherwise."""
     return _written(Sided(via, other, relation, layer, shape))
-
-
-def allow_unrelated_conductors(*members: str, why: str) -> AllowUnrelatedConductors:
-    """A statement for `Layout.state`, before the routing is lowered: the
-    matched group of devices `members`, all its members, that asks for no
-    unrelated conductors (GF180MCU's MP.10), the schematic's own or a placed
-    block's, named by its members' paths from the layout's cell ("X1/M1"),
-    over whose gates the layout allows its own routing's other nets'
-    conductors, for `why`, a reason, which the sign-off table names on the
-    matching line: the routing lowering doesn't keep other nets' routing off
-    their gates, as it keeps it off the gates of every other such group,
-    within MP.10's 1 % of each member's gate area (decisions/routing.md,
-    "The lowering keeps other nets' routing off the gates of a matched group
-    that asks for no unrelated conductors ..."). Nothing else changes: the
-    matching test measures the group, and the target's known violations
-    record a shortfall. A LayoutError if it gives no reason, names fewer
-    than two devices or one twice, or names devices that aren't one matched
-    group that asks for no unrelated conductors, of the schematic's or of a
-    block that it places, which `Layout.state` refuses."""
-    return _written(allowed_unrelated(members, why))
-
-
-def least_widths(
-    nets: str | Sequence[str] = (),
-    *,
-    layers: str | Sequence[str] = (),
-    why: str,
-) -> LeastWidths:
-    """State why these nets or layers retain their least metal widths.
-
-    An empty scope means every net or every metal layer. The statement
-    governs G13 drawing and is reported in the Guidelines sign-off.
-    """
-    on, metals = relaxation_scope(nets, layers)
-    return _written(LeastWidths(on, metals, why))
-
-
-def no_end_pads(
-    nets: str | Sequence[str] = (),
-    *,
-    layers: str | Sequence[str] = (),
-    why: str,
-    at: str | Sequence[str] = (),
-) -> NoEndPads:
-    """State why these nets or layers omit G13 route end pads, and the
-    room that the routing lowering keeps for them; with `at`, only the
-    cuts of the routing's vias that it names, by name, as `single_cuts`
-    names them (decisions/routing.md, "The lowering keeps the room of the
-    end pad ...")."""
-    on, metals = relaxation_scope(nets, layers)
-    return _written(NoEndPads(on, metals, why, no_end_pad_vias(at)))
-
-
-def no_notch_fill(
-    nets: str | Sequence[str] = (),
-    *,
-    layers: str | Sequence[str] = (),
-    why: str,
-) -> NoNotchFill:
-    """State why these nets or layers take no G13 same-net notch fill, so
-    that an end pad that would leave a notch beside more of its net goes
-    without (decisions/layout_library.md, "G13 fills with a net's metal
-    the notch ...")."""
-    on, metals = relaxation_scope(nets, layers)
-    return _written(NoNotchFill(on, metals, why))
-
-
-def least_end_caps(nets: str | Sequence[str] = (), *, why: str) -> LeastEndCaps:
-    """State why these gate nets' fingers keep their end caps at the least
-    past the diffusion, which G13 otherwise lengthens where room allows
-    (decisions/layout_library.md, "G13 lengthens a gate's end cap ...")."""
-    on, _ = relaxation_scope(nets, ())
-    return _written(LeastEndCaps(on, (), why))
-
-
-def least_enclosures(
-    nets: str | Sequence[str] = (),
-    *,
-    layers: str | Sequence[str] = (),
-    why: str,
-) -> LeastEnclosures:
-    """State why these nets' or layers' cuts keep their metal's least
-    enclosure, which G13 otherwise relaxes where room allows
-    (decisions/layout_library.md, "G13 lengthens a gate's end cap ...")."""
-    on, metals = relaxation_scope(nets, layers)
-    return _written(LeastEnclosures(on, metals, why))
-
-
-def least_spaces(
-    nets: str | Sequence[str] = (),
-    *,
-    layers: str | Sequence[str] = (),
-    why: str,
-) -> LeastSpaces:
-    """State why the pairs of different nets that these nets are in, on
-    these layers, may stand at the PDK's least space, where the layout
-    otherwise draws two nets' metal at its relaxed space
-    (decisions/layout_library.md, "The layout draws two nets' metal at
-    Ledare's relaxed space ...")."""
-    on, metals = relaxation_scope(nets, layers)
-    return _written(LeastSpaces(on, metals, why))
-
-
-def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
-    """The statements of nets that keep single cuts that `params`, a
-    block's parameters, hold in their one top-level repeated
-    `ledare.SingleCuts` field, for `Layout.state`, as a procedural layout's
-    host states them before its script runs (procedural/host.rs), and which
-    a stick diagram's drawing refuses, as the diagram states its own: none
-    where the message has no such field or leaves it empty. A LayoutError
-    for a message with two such fields, or a statement that names no net,
-    gives no reason or names a via twice."""
-    name = _stated_field(
-        params,
-        ParametersSingleCuts,
-        lambda count, fields: (
-            f"the parameters have {count} fields of single cuts "
-            f"({fields}): a block states them in one top-level "
-            "repeated ledare.SingleCuts field"
-        ),
-    )
-    return tuple(
-        single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
-        for stated in (getattr(params, name) if name is not None else ())
-    )
-
-
-def parameters_pins_field(params: Message, drawer: str) -> str | None:
-    """The name of the one top-level repeated `ledare.EdgePin` field of
-    `params`, a block's parameters, in which they state where the block's
-    pins stand, which a stick diagram's and a procedural layout's steps find
-    by its type alike: None where the message has none. A LayoutError,
-    naming `drawer`, what draws the block, for a message with two such
-    fields or more, rather than one of them read and the others
-    ignored."""
-    return _stated_field(
-        params,
-        EdgePin,
-        lambda count, fields: (
-            f"{drawer}: the parameters have {count} fields of stated "
-            f"pins ({fields}): a block states where its pins stand "
-            "in one top-level repeated ledare.EdgePin field"
-        ),
-    )
-
-
-def parameters_no_matched_enclosures(
-    params: Message,
-) -> tuple[NoMatchedEnclosures, ...]:
-    """The statements of matched devices whose cuts keep their layers' own
-    least enclosures that `params`, a block's parameters, hold in their one
-    top-level repeated `ledare.NoMatchedEnclosures` field, for `Layout.state`,
-    as a stick diagram's drawing states them before it places its rows, and
-    a procedural layout's host before its script runs: none where the
-    message has no such field or leaves it empty. A LayoutError for a
-    message with two such fields, or a statement that gives no reason."""
-    name = _stated_field(
-        params,
-        ParametersNoMatchedEnclosures,
-        lambda count, fields: (
-            f"the parameters have {count} fields of matched devices' least enclosures "
-            f"({fields}): a block states them in one top-level "
-            "repeated ledare.NoMatchedEnclosures field"
-        ),
-    )
-    return tuple(
-        no_matched_enclosures(tuple(stated.devices), why=stated.why)
-        for stated in (getattr(params, name) if name is not None else ())
-    )
-
-
-def _stated_field(
-    params: Message, message: type[Message], refusal: Callable[[int, str], str]
-) -> str | None:
-    """The name of the one top-level repeated field of `message`'s type in
-    `params`'s message type, by which a block's parameters state what the
-    framework finds by its type, never by a field's name: None where it
-    has none. A LayoutError for two such fields or more, whose message is
-    `refusal` of their number and their names, joined by commas, in the
-    order of their declaration."""
-    descriptor = params.DESCRIPTOR
-    wanted = message.DESCRIPTOR
-    assert descriptor is not None and wanted is not None
-    names = [
-        field.name
-        for field in descriptor.fields
-        if field.is_repeated
-        and field.message_type is not None
-        and field.message_type.full_name == wanted.full_name
-    ]
-    if len(names) > 1:
-        raise LayoutError(refusal(len(names), ", ".join(names)))
-    return names[0] if names else None

@@ -254,7 +254,7 @@ pub fn kept_statement() -> Statement {
 }
 
 /// `allow_unrelated_conductors(*members, why=why)` as a layout `Statement`,
-/// with `members` sorted as `statements.allowed_unrelated` sorts them.
+/// with `members` sorted as the old statements.py's `allowed_unrelated` sorted them.
 pub fn allow_unrelated_conductors(members: &[&str], why: &str) -> Statement {
     let mut sorted: Vec<String> = members.iter().map(|&m| m.into()).collect();
     sorted.sort();

@@ -82,6 +82,15 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
              every one",
         ),
         (
+            "width([\"out\"], 2400, layers = [\"m3\", \"\"])",
+            "width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, or \
+             metals, from m2 up",
+        ),
+        (
+            "width([\"out\"], 600, layers = [\"\"])",
+            "width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 up",
+        ),
+        (
             "least_spaces(layers = [\"m2\"])",
             "`least_spaces` takes `why = `, which is left out",
         ),

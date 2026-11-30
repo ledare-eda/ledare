@@ -33,7 +33,6 @@ from ledare.layout import _core
 from ledare.layout.cell import Shape, Shapes
 from ledare.layout.geometry import Rect
 from ledare.layout.statements import (
-    COVERAGES,
     EQUAL_METAL,
     RELAXATIONS,
     Alike,
@@ -56,11 +55,6 @@ from ledare.layout.statements import (
     Stated,
     TwoCuts,
     Widened,
-    allowed_unrelated,
-    given_layers,
-    no_end_pad_vias,
-    no_matched_enclosure_devices,
-    relaxation_scope,
     single_cut_nets,
     spaced,
     stated_problem,
@@ -72,7 +66,6 @@ from ledare.layout.statements import (
 # callers import from here, which statements.py holds.
 __all__ = [
     "drawn_gates",
-    "COVERAGES",
     "EQUAL_METAL",
     "RELAXATIONS",
     "Alike",
@@ -95,11 +88,6 @@ __all__ = [
     "Stated",
     "TwoCuts",
     "Widened",
-    "allowed_unrelated",
-    "given_layers",
-    "no_matched_enclosure_devices",
-    "no_end_pad_vias",
-    "relaxation_scope",
     "single_cut_nets",
     "spaced",
     "stated_problem",

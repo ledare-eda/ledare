@@ -54,7 +54,7 @@ from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.procedural import script_layout
-from ledare.layout.statements import mosfets, same_metal
+from ledare.layout.statements import SameMetal, mosfets
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -239,7 +239,7 @@ def _gates(layout: diagram_drawer.DrawnLayout, member: str) -> list[Rect]:
     `finish` recognises them."""
     found = techniques.drawn_gates(
         subcells.drawings(layout.cell),
-        same_metal(member, coverage="none"),
+        SameMetal((member,), "none"),
         mosfets(layout.schematic.module),
     )
     return found[member]
