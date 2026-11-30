@@ -131,6 +131,36 @@ rust_test(
     ],
 )
 
+# passives_test.py's drawings of resistors, capacitors and diodes, which
+# its cases held to `connectivity.check`, connected as their nets say
+# through the crate (F-1b). Here, since devices/, above finish/, can't
+# depend on it.
+rust_test(
+    name = "passives_connected_test",
+    size = "small",
+    srcs = ["passives_connected_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":connectivity_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # placed_gates.py's matched groups of the blocks that a layout places by
 # `Cell.place`, recognised in their own cells, beside the rows' records,
 # which `Layout.finish` checks a statement of the same metal against and

@@ -41,6 +41,8 @@ fn problem(k: usize, words: &str) -> Vec<(usize, String)> {
 
 #[test]
 fn heads_that_abut_or_overlap_the_body_make_a_strip() {
+    // passive_shapes_test.py's StripsTest.test_heads_that_abut_the_body and
+    // StripsTest.test_a_head_that_overlaps_into_the_body.
     let abutting = [
         body(),
         s("poly", 0, -1000, 1000, 0, "b"),
@@ -76,6 +78,7 @@ fn a_strip_across_runs_from_its_left_head() {
 
 #[test]
 fn several_heads_of_one_net_on_an_end_are_its_head() {
+    // passive_shapes_test.py's StripsTest.test_several_heads_of_one_net_on_an_end.
     let mut shapes = vec![
         body(),
         s("poly", 0, -1000, 500, 0, "b"),
@@ -105,6 +108,7 @@ fn several_heads_of_one_net_on_an_end_are_its_head() {
 
 #[test]
 fn heads_not_on_two_opposite_ends_make_no_strip() {
+    // passive_shapes_test.py's StripsTest.test_heads_not_on_two_opposite_ends.
     let one = [body(), s("poly", 0, 5000, 1000, 6000, "a")];
     assert_eq!(
         strips(&one, &RESISTORS),
@@ -221,6 +225,22 @@ fn a_top_plate_over_no_bottom_plate_is_none() {
         (
             vec![],
             problem(0, "over no m4 of a net, its bottom plate, not one")
+        )
+    );
+}
+
+#[test]
+fn a_head_on_the_lower_end_alone_makes_no_strip() {
+    // passive_shapes_test.py's
+    // BoundaryTest.test_they_take_exactly_the_types_that_they_state's
+    // answer, ported (F-1b): a body with a head on its lower end alone is
+    // no strip; its refusals of Python types were the binding's.
+    let shapes = [body(), s("poly", 0, -1000, 1000, 0, "b")];
+    assert_eq!(
+        strips(&shapes, &RESISTORS),
+        (
+            vec![],
+            problem(0, "heads on lower end, not on two opposite ends")
         )
     );
 }
