@@ -131,3 +131,9 @@ a test generates from the interpreter, and translate none of its code:
   observed to give; NumPy's `sign`, from its definition; and a complex sample as
   rawfile.py's `re + 1j * im` builds it, by the textbook complex product; none
   of NumPy's source translated.
+- ledare/signoff/measure/upb_maps.rs: the order in which protobuf's Python (upb)
+  writes a map's string keys when it serializes deterministically, by their
+  bytes but a key before any key that it begins, written anew from what upb is
+  observed to write in the pools' plans of the build, which a test holds a
+  Python-written state to, with protobuf's wire format; none of upb's source
+  translated.

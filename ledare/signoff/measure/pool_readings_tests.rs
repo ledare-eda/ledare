@@ -1,0 +1,1332 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! pool_readings.rs's tests, of the current mirror fed in its testbench, its
+//! hooks given by hand (pools_testing.rs's `Fixed`), at the first condition
+//! of its use on gf180mcuD: a pool's last plans and results written by hand,
+//! a DC state's state and an activity's transient, of its metered
+//! devices, with their channels; and each check's readings of them, whole,
+//! as the Python wrote them, its refusals and its failures by their words,
+//! of the library and of the program's command line on files.
+
+use std::collections::BTreeMap;
+
+use buffa::{Message, MessageField};
+use channel_readings_rust_proto::ledare::HotCarriersReadings;
+use dc_terminals_rust_proto::ledare::DcTerminalsState;
+use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
+use declarations_rust_proto::ledare::procedural::{Declarations, Instance, Part, part};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
+use readings_rust_proto::ledare::PoolReadings;
+use readings_rust_proto::ledare::pool_readings::{
+    Cycled, CycledDevice, CycledTerminal, Held, HeldDevice, Reading, reading::Measured,
+};
+use signoff_measure::hooks::use_of;
+use signoff_readings::{Class, Raised};
+use spec_decode::results::Results;
+
+use signoff_measure::identity::pool_identity::Kind;
+use signoff_prepared::{Cells, Fault};
+
+use super::{
+    CHANNEL_FAILURES, ChannelPool, Child, FAILURES, Pool, READERS, Reads, Record, Written,
+    children_arguments, children_bytes, children_of, declared_part, once, readings_paths, reads_of,
+    recorded, run, written,
+};
+use crate::em_plan::{catalog, conditions, workflow};
+use crate::layout_pool::{Entry, Given, Paths};
+use crate::pools_testing::{Fixed, Scratch, given, operating_point, runfile_path, write_result};
+use crate::testing::{mirror, raw};
+
+/// Replaces readings_test.py's reading of pool_readings.py's `READERS`:
+/// each check by its key, with what it reads; a key of no check refused.
+#[test]
+fn what_each_check_reads() {
+    let reads = |currents, voltages, periods, channels, dut, steering, children| Reads {
+        currents,
+        voltages,
+        periods,
+        channels,
+        dut,
+        steering,
+        children,
+    };
+    assert_eq!(
+        READERS,
+        [
+            (
+                "diode_bias",
+                reads(false, true, true, false, true, false, false)
+            ),
+            (
+                "electromigration",
+                reads(true, false, true, false, false, true, true)
+            ),
+            (
+                "high_voltage_wells",
+                reads(false, true, true, false, true, false, false)
+            ),
+            (
+                "hot_carriers",
+                reads(true, true, false, true, true, false, false)
+            ),
+            (
+                "narrow_poly",
+                reads(true, false, false, false, false, false, false)
+            ),
+            (
+                "poly_currents",
+                reads(true, false, false, false, false, false, false)
+            ),
+            (
+                "preferred_resistor_currents",
+                reads(true, false, true, false, true, false, false)
+            ),
+            (
+                "resistor_currents",
+                reads(true, false, true, false, true, false, false)
+            ),
+            (
+                "voltages",
+                reads(false, true, true, false, true, false, false)
+            ),
+        ]
+    );
+    assert_eq!(
+        reads_of("tap_distance"),
+        Err(Fault::Raised(Raised::new(
+            Class::ValueError,
+            "tap_distance is no check that reads the pool (its checks: diode_bias, \
+             electromigration, high_voltage_wells, hot_carriers, narrow_poly, poly_currents, \
+             preferred_resistor_currents, resistor_currents, voltages)"
+        )))
+    );
+}
+
+/// Replaces readings_test.py's `FieldsTest`, of what a spec declares: its
+/// states and activities, the steered inputs and why none is steered only
+/// where the check reads them, the electromigration check.
+#[test]
+fn what_the_spec_declares_steered_where_read() {
+    let mut hooks = Fixed::of(&["high", "rest"], &["cycling"]);
+    hooks.declared.states[0].steered = Some("a".to_string());
+    hooks.declared.activities[0].steered = vec!["a".to_string(), "b".to_string()];
+    let state =
+        |name: &str, steered: Option<&str>| readings_rust_proto::ledare::pool_readings::State {
+            name: name.to_string(),
+            steered: steered.map(str::to_string),
+            ..Default::default()
+        };
+    let activity = |steered: &[&str]| readings_rust_proto::ledare::pool_readings::Activity {
+        name: "cycling".to_string(),
+        steered: steered.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    };
+    let steered = declared_part(&hooks.declared, true);
+    assert_eq!(
+        steered,
+        readings_rust_proto::ledare::pool_readings::Declared {
+            states: vec![state("high", Some("a")), state("rest", None)],
+            activities: vec![activity(&["a", "b"])],
+            no_steering: Some("no pair".to_string()),
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        declared_part(&hooks.declared, false),
+        readings_rust_proto::ledare::pool_readings::Declared {
+            states: vec![state("high", None), state("rest", None)],
+            activities: vec![activity(&[])],
+            ..Default::default()
+        }
+    );
+    let idle = Fixed::of(&[], &[]);
+    assert_eq!(
+        declared_part(&idle.declared, false),
+        readings_rust_proto::ledare::pool_readings::Declared {
+            no_operating_point: Some("it has none".to_string()),
+            no_activity: Some("it idles".to_string()),
+            ..Default::default()
+        }
+    );
+}
+
+/// The instance `name` of the child of the field `child`, as a schematic's
+/// declarations name it.
+fn placed(name: &str, child: &str) -> Part {
+    Part {
+        name: name.to_string(),
+        part: Some(part::Part::Instance(Box::new(Instance {
+            child: child.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// A child of the field `field`, of `target`, made by `generator` of
+/// `parameters`.
+fn child(field: &str, target: &str, generator: &str, parameters: &[u8]) -> Child {
+    Child {
+        field: field.to_string(),
+        target: target.to_string(),
+        generator: generator.to_string(),
+        parameters: parameters.to_vec(),
+    }
+}
+
+/// Of each instance, by its name, its child's target.
+fn targets(given: &[(&str, &str)]) -> BTreeMap<String, String> {
+    given
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+}
+
+/// Replaces readings_test.py's `FieldsTest` of the children, and
+/// pool_readings.py's `children_of`: each instance of the block's own module
+/// that places a child given by its field, by the target of the first child
+/// of `--child`'s order whose generator and parameters are its own child's,
+/// so that two fields of one generator and one parameters, as a block and a
+/// variant of other requirements alone, name the first's target for both;
+/// a field of the generator and other parameters names its own. A device,
+/// and an instance of a field not given, none; no declarations, none.
+#[test]
+fn the_children_by_the_fields_that_their_instances_fill() {
+    let declarations = Declarations {
+        parts: vec![
+            placed("XB", "buffer"),
+            Part {
+                name: "M1".to_string(),
+                part: Some(part::Part::Device(Box::default())),
+                ..Default::default()
+            },
+            placed("XA", "amplifier"),
+            placed("XC", "other"),
+            placed("XD", "buffer"),
+            placed("XE", "quiet"),
+            placed("XF", "wide"),
+        ],
+        ..Default::default()
+    };
+    let amplifier = child("amplifier", "//t:amplifier", "t.amp:make", &[0x08, 0x01]);
+    let quiet = child("quiet", "//t:amplifier_quiet", "t.amp:make", &[0x08, 0x01]);
+    let wide = child("wide", "//t:amplifier_wide", "t.amp:make", &[0x08, 0x02]);
+    let buffer = child("buffer", "//t:buffer", "t.buf:make", &[]);
+    let children = [
+        amplifier.clone(),
+        buffer.clone(),
+        quiet.clone(),
+        wide.clone(),
+    ];
+    assert_eq!(
+        children_of(Some(&declarations), &children),
+        targets(&[
+            ("XA", "//t:amplifier"),
+            ("XB", "//t:buffer"),
+            ("XD", "//t:buffer"),
+            ("XE", "//t:amplifier"),
+            ("XF", "//t:amplifier_wide"),
+        ])
+    );
+    // The variant first: its target names both.
+    let swapped = [quiet, buffer, amplifier, wide];
+    assert_eq!(
+        children_of(Some(&declarations), &swapped),
+        targets(&[
+            ("XA", "//t:amplifier_quiet"),
+            ("XB", "//t:buffer"),
+            ("XD", "//t:buffer"),
+            ("XE", "//t:amplifier_quiet"),
+            ("XF", "//t:amplifier_wide"),
+        ])
+    );
+    assert_eq!(children_of(None, &children), BTreeMap::new());
+}
+
+/// A check's readings' children, field 9, each entry its instance, then its
+/// child's target, in upb's order; none of no child.
+#[test]
+fn the_children_in_upbs_order() {
+    let mut expected = Vec::new();
+    for (instance, target) in [("X10", "//t:ten"), ("X1", "//t:one")] {
+        let mut entry = vec![0x0a, instance.len() as u8];
+        entry.extend(instance.as_bytes());
+        entry.extend([0x12, target.len() as u8]);
+        entry.extend(target.as_bytes());
+        expected.extend([0x4a, entry.len() as u8]);
+        expected.extend(entry);
+    }
+    assert_eq!(
+        children_bytes(&targets(&[("X1", "//t:one"), ("X10", "//t:ten")])),
+        expected
+    );
+    assert_eq!(children_bytes(&BTreeMap::new()), b"");
+}
+
+/// `--child`, as simulation.bzl's `_pool_readings` writes it, each its
+/// field, its target, its generator and its parameters' path; refused, in
+/// the usage's words, one of a part missing or empty.
+#[test]
+fn a_childs_argument() {
+    let argv = |given: &[&str]| -> Vec<String> { given.iter().map(|a| a.to_string()).collect() };
+    assert_eq!(
+        children_arguments(&argv(&["amp|//t:amp|t.amp:make|p/amp.binpb"])),
+        Ok(vec![(
+            "amp".to_string(),
+            "//t:amp".to_string(),
+            "t.amp:make".to_string(),
+            "p/amp.binpb".into()
+        )])
+    );
+    for given in [
+        "amp=//t:amp",
+        "amp|//t:amp|t.amp:make",
+        "amp||t.amp:make|p",
+        "a|b|c|d|e",
+    ] {
+        assert_eq!(
+            children_arguments(&argv(&[given])),
+            Err(format!(
+                "argument --child: {given:?} isn't <field>|<target>|<module:function>|<path>"
+            ))
+        );
+    }
+}
+
+/// Replaces pool_readings.py's `_paths`' refusals: each check's file given
+/// once, of a check that reads the pool.
+#[test]
+fn each_checks_file_once() {
+    let given = |arguments: &[&str]| {
+        readings_paths(&arguments.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        given(&["voltages=/v", "electromigration=/e"]),
+        Ok(vec![
+            ("voltages".to_string(), "/v".into()),
+            ("electromigration".to_string(), "/e".into())
+        ])
+    );
+    let refused = |words: &str| Err(Fault::Raised(Raised::new(Class::ValueError, words)));
+    assert_eq!(
+        given(&["voltages=/v", "voltages=/w"]),
+        refused("--readings=voltages=/w: give each check's file once")
+    );
+    assert_eq!(
+        given(&["voltages"]),
+        refused("--readings=voltages: give each check's file once")
+    );
+    assert_eq!(
+        given(&["drc=/d"]),
+        refused(
+            "drc is no check that reads the pool (its checks: diode_bias, electromigration, \
+             high_voltage_wells, hot_carriers, narrow_poly, poly_currents, \
+             preferred_resistor_currents, resistor_currents, voltages)"
+        )
+    );
+}
+
+/// Replaces simulation_test.py's `OnceTest.test_twice_is_counted_once`: each
+/// pair of a state and a condition given twice named once, sorted, in the
+/// check's error.
+#[test]
+fn twice_at_one_condition_is_counted_once() {
+    let ats: Vec<(String, String)> = (0..200)
+        .chain(0..200)
+        .map(|k| (format!("s{k:03}"), "tt, 125 °C, vdd 3.3 V".to_string()))
+        .collect();
+    let Err(Fault::Reported(words)) = once(&ats) else {
+        panic!("twice");
+    };
+    assert!(words.starts_with(
+        "the DC states or the activities are simulated twice at one condition: s000 at tt, \
+         125 °C, vdd 3.3 V, s001 at tt, "
+    ));
+    assert!(words.ends_with("s199 at tt, 125 °C, vdd 3.3 V"));
+    assert_eq!(once(&ats[..200]), Ok(()));
+}
+
+/// Replaces readings_test.py's `_recorded` cases and channel_readings.py's
+/// `recorded`: a check's error, a failure of a class of the readings',
+/// exactly, and anything else the action's.
+#[test]
+fn what_the_readings_record() {
+    let raised = |class, words: &str| Fault::Raised(Raised::new(class, words));
+    assert_eq!(
+        recorded(Fault::Reported("over".to_string()), &FAILURES, true),
+        Ok(Record::Error("over".to_string()))
+    );
+    assert_eq!(
+        recorded(
+            Fault::Reported("over".to_string()),
+            &CHANNEL_FAILURES,
+            false
+        ),
+        Err(Fault::Reported("over".to_string()))
+    );
+    for class in FAILURES {
+        assert_eq!(
+            recorded(raised(class, "why"), &FAILURES, true),
+            Ok(Record::Failure(class.name().to_string(), "why".to_string()))
+        );
+    }
+    for class in [Class::RawFileError, Class::ChannelsError] {
+        assert_eq!(
+            recorded(raised(class, "why"), &FAILURES, true),
+            Err(raised(class, "why"))
+        );
+        assert_eq!(
+            recorded(raised(class, "why"), &CHANNEL_FAILURES, false),
+            Ok(Record::Failure(class.name().to_string(), "why".to_string()))
+        );
+    }
+    for fault in [
+        raised(Class::TypeError, "why"),
+        raised(Class::PdkError, "why"),
+        Fault::Readback("read".to_string()),
+        Fault::Io("gone".to_string()),
+    ] {
+        assert_eq!(recorded(fault.clone(), &FAILURES, true), Err(fault));
+    }
+}
+
+/// The transient of the mirror's metered testbench, of its terminals'
+/// currents and voltages and its devices' channels, at 0, 10, 15 and 20 ns,
+/// whose last 10 ns are its activity's period; each value distinct.
+fn transient() -> Vec<u8> {
+    let times = [0.0, 1e-8, 1.5e-8, 2e-8];
+    let mut vectors: Vec<(String, Vec<(f64, f64)>)> = vec![(
+        "time".to_string(),
+        times.iter().map(|t| (*t, 0.0)).collect(),
+    )];
+    for k in 0..2 {
+        for (t, terminal) in ["b", "d", "g", "s"].iter().enumerate() {
+            let at = |scale: f64| -> Vec<(f64, f64)> {
+                (0..4)
+                    .map(|i| (scale * (100 * k + 10 * t + i) as f64, 0.0))
+                    .collect()
+            };
+            // A source of the device's SPICE name, `V` and its own.
+            vectors.push((format!("i(vvmetered{k}_{terminal})"), at(1e-6)));
+            vectors.push((format!("v(metered{k}_{terminal})"), at(1e-2)));
+        }
+        vectors.push((
+            format!("i(@mmetered{k}[id])"),
+            (0..4)
+                .map(|i| (-(k as f64 + 1.0) * (i as f64) * 1e-6, 0.0))
+                .collect(),
+        ));
+    }
+    let named: Vec<(&str, Vec<(f64, f64)>)> = vectors
+        .iter()
+        .map(|(n, v)| (n.as_str(), v.clone()))
+        .collect();
+    raw("Transient Analysis", &named, false)
+}
+
+/// A DC state's state of the mirror, its values exact: -0.0, the least
+/// subnormal, 0.1 + 0.2.
+fn state() -> DcTerminalsState {
+    let values = |base: f64| -> BTreeMap<String, f64> {
+        [("b", -0.0), ("d", base), ("g", 5e-324), ("s", 0.1 + 0.2)]
+            .into_iter()
+            .map(|(t, v)| (t.to_string(), v))
+            .collect()
+    };
+    DcTerminalsState {
+        phase: 2,
+        currents: [("M1", 1e-5), ("M2", 2e-5)]
+            .into_iter()
+            .map(|(d, v)| {
+                (
+                    d.to_string(),
+                    TerminalCurrents {
+                        amperes: values(v),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect(),
+        voltages: [("M1", 0.7), ("M2", 1.65)]
+            .into_iter()
+            .map(|(d, v)| {
+                (
+                    d.to_string(),
+                    TerminalVolts {
+                        volts: values(v),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A pool's last plan of `entries`, `identity`'s, each complete, each a
+/// session of its own, `s<k>`, whose results this writes in `directory`: a
+/// DC state's operating point, its state the mirror's (`state`), an
+/// activity's or its channels' transient (`transient`).
+fn pool_of(entries: &[Entry], identity: &str, directory: &std::path::Path) -> Preparation {
+    let mut invocations = Vec::new();
+    for (k, entry) in entries.iter().enumerate() {
+        let digest = format!("s{k}");
+        let (plot, prefix, state) = match &entry.measure {
+            crate::layout_pool::Measure::Terminals(_) => (
+                operating_point(&[("v(n0_d)", 1.0)]),
+                "operating point",
+                MessageField::some(workflow(&state())),
+            ),
+            _ => (transient(), "transient", MessageField::none()),
+        };
+        write_result(directory, &digest, &[("0_0.raw", plot)]);
+        invocations.push(PreparedInvocation {
+            id: entry.id.clone(),
+            state,
+            complete: true,
+            sessions: vec![PreparedSession {
+                digest,
+                commands: vec!["analysis".to_string()],
+                plot_prefixes: vec![prefix.to_string()],
+                ..Default::default()
+            }],
+            stages: 1,
+            ..Default::default()
+        });
+    }
+    Preparation {
+        identity: identity.to_string(),
+        invocations,
+        ..Default::default()
+    }
+}
+
+/// Each of `CHECKS`' readings of the mirror's pools, of `hooks`, written
+/// by `written`, each its file's bytes, of a pool of channels where
+/// `channels` and its identity `channel_identity`, its instances XA and XB
+/// placing the children `//t:a` and `//t:b`.
+fn readings_of(
+    given: &Given,
+    hooks: Option<&Fixed>,
+    scratch: &Scratch,
+    channels: bool,
+    channel_identity: &str,
+) -> Result<Vec<Vec<u8>>, Fault> {
+    let children = targets(&[("XB", "//t:b"), ("XA", "//t:a")]);
+    readings_with(given, hooks, scratch, channels, channel_identity, &children)
+}
+
+/// `readings_of`, of the children `children`.
+fn readings_with(
+    given: &Given,
+    hooks: Option<&Fixed>,
+    scratch: &Scratch,
+    channels: bool,
+    channel_identity: &str,
+    children: &BTreeMap<String, String>,
+) -> Result<Vec<Vec<u8>>, Fault> {
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let directory = scratch.0.join("results");
+    let channel_directory = scratch.0.join("channel_results");
+    let found = written(
+        given,
+        hooks.map(|h| h as &dyn signoff_measure::hooks::HooksSource),
+        &tech,
+        &checks,
+        |entries| Pool {
+            planned: pool_of(&entries, "pool", &directory),
+            results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+            cells: &given.cells,
+            identity: "pool".to_string(),
+            entries,
+        },
+        |entries| -> ChannelPool<'_> {
+            if !channels {
+                return None;
+            }
+            let planned = pool_of(&entries, channel_identity, &channel_directory);
+            Some(Box::new(move || {
+                Ok(Pool {
+                    planned,
+                    results: Results::new(vec![channel_directory], Vec::new(), &[]),
+                    cells: &given.cells,
+                    identity: "channels".to_string(),
+                    entries,
+                })
+            }))
+        },
+        children,
+    )?;
+    Ok(found.iter().map(Written::encode).collect())
+}
+
+/// What every check's readings have of the mirror's spec, `hooks`', but the
+/// pool's part: the spec, what it declares, its use, and, of the checks
+/// that read them, the block under test.
+fn base_of(given: &Given, hooks: &Fixed, steering: bool, dut: bool) -> PoolReadings {
+    PoolReadings {
+        spec: true,
+        declared: MessageField::some(declared_part(&hooks.declared, steering)),
+        r#use: MessageField::some(
+            use_of(hooks, &given.block, &given.pdk)
+                .expect("the use")
+                .expect("a use"),
+        ),
+        dut: if dut {
+            MessageField::some(given.circuit.clone())
+        } else {
+            MessageField::none()
+        },
+        ..Default::default()
+    }
+}
+
+/// A held reading of the mirror's DC state, of the state's `values`, at
+/// `condition`.
+fn held(condition: &str, base: [f64; 2]) -> Reading {
+    Reading {
+        state: "rest".to_string(),
+        condition: condition.to_string(),
+        measured: Some(Measured::Held(Box::new(Held {
+            devices: ["M1", "M2"]
+                .into_iter()
+                .zip(base)
+                .map(|(device, base)| HeldDevice {
+                    name: device.to_string(),
+                    terminals: ["b", "d", "g", "s"].map(str::to_string).to_vec(),
+                    values: vec![-0.0, base, 5e-324, 0.1 + 0.2],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The period's reading of the activity: the transient's last 10 ns, from
+/// its sample at 10 ns, of each terminal's values at 10, 15 and 20 ns
+/// (`transient`'s, of `scale`), each device's terminals in their names'
+/// order, or of its channels.
+fn cycled(condition: &str, terminals: impl Fn(usize) -> Vec<(String, Vec<f64>)>) -> Reading {
+    Reading {
+        state: "cycling".to_string(),
+        condition: condition.to_string(),
+        measured: Some(Measured::Cycled(Box::new(Cycled {
+            times: vec![1e-8, 1.5e-8, 2e-8],
+            devices: ["M1", "M2"]
+                .into_iter()
+                .enumerate()
+                .map(|(k, device)| CycledDevice {
+                    name: device.to_string(),
+                    terminals: terminals(k)
+                        .into_iter()
+                        .map(|(name, values)| CycledTerminal {
+                            name,
+                            values,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Of `transient`'s, the metered device `k`'s terminals' values of `scale`.
+fn metered(k: usize, scale: f64) -> Vec<(String, Vec<f64>)> {
+    ["b", "d", "g", "s"]
+        .iter()
+        .enumerate()
+        .map(|(t, terminal)| {
+            (
+                terminal.to_string(),
+                (1..4)
+                    .map(|i| scale * (100 * k + 10 * t + i) as f64)
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// Replaces readings_test.py's `RoundTripTest.test_every_double_exactly`
+/// and `LazyTest.test_the_whole_pool_read_once`, and channel_readings_test.py's
+/// `EncodingTest.test_channels_and_the_states_alone`: the pool read once
+/// for every check, each check's readings whole, as the Python wrote them,
+/// every double exactly, the DC states' currents of the checks that read no
+/// period alone, the hot carrier check's channels, each MOSFET's current
+/// signed by its V_DS, and its terminals' voltages.
+#[test]
+fn every_checks_readings_whole() {
+    let given = given(Some(1));
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let scratch = Scratch::new("whole");
+    let found =
+        readings_of(&given, Some(&hooks), &scratch, true, "channels").expect("the readings");
+    let condition = "tt, 125 °C, vdd 3.3 V";
+    let currents = || {
+        vec![
+            held(condition, [1e-5, 2e-5]),
+            cycled(condition, |k| metered(k, 1e-6)),
+        ]
+    };
+    let voltages = || {
+        vec![
+            held(condition, [0.7, 1.65]),
+            cycled(condition, |k| metered(k, 1e-2)),
+        ]
+    };
+    let pool = |base: PoolReadings, currents: Vec<Reading>, voltages: Vec<Reading>| PoolReadings {
+        read: true,
+        currents,
+        voltages,
+        ..base
+    };
+    let mut electromigration = pool(base_of(&given, &hooks, true, false), currents(), vec![]);
+    electromigration.children = [("XA", "//t:a"), ("XB", "//t:b")]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    let of_voltages = pool(base_of(&given, &hooks, false, true), vec![], voltages());
+    let of_currents = pool(base_of(&given, &hooks, false, true), currents(), vec![]);
+    let of_poly = pool(
+        base_of(&given, &hooks, false, false),
+        vec![held(condition, [1e-5, 2e-5])],
+        vec![],
+    );
+    // Each MOSFET's channel: its static drain current, a magnitude, signed
+    // by its V_DS, which is below 0, as its drain is below its source; its
+    // drain's and its source's voltages.
+    let channel = |k: usize| -> Vec<(String, Vec<f64>)> {
+        let metered = metered(k, 1e-2);
+        vec![
+            (
+                "id".to_string(),
+                (1..4)
+                    .map(|i| -((k as f64 + 1.0) * i as f64 * 1e-6))
+                    .collect(),
+            ),
+            ("d".to_string(), metered[1].1.clone()),
+            ("s".to_string(), metered[3].1.clone()),
+        ]
+    };
+    let hot_carriers = HotCarriersReadings {
+        pool: MessageField::some(pool(
+            base_of(&given, &hooks, false, true),
+            vec![held(condition, [1e-5, 2e-5])],
+            vec![held(condition, [0.7, 1.65])],
+        )),
+        channels: vec![cycled(condition, channel)],
+        ..Default::default()
+    };
+    let decoded = |bytes: &[u8]| PoolReadings::decode_from_slice(bytes).expect("the readings");
+    // Each part apart first, so that a failure shows what differs.
+    for (k, expected) in [
+        (0, &of_voltages),
+        (1, &electromigration),
+        (4, &of_poly),
+        (6, &of_currents),
+    ] {
+        let found = decoded(&found[k]);
+        assert_eq!(
+            (found.read, &found.error, &found.failure, &found.children),
+            (
+                expected.read,
+                &expected.error,
+                &expected.failure,
+                &expected.children
+            ),
+            "{k}'s part"
+        );
+        assert_eq!(found.currents, expected.currents, "{k}'s currents");
+        assert_eq!(found.voltages, expected.voltages, "{k}'s voltages");
+    }
+    let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
+    assert_eq!(carried.channels, hot_carriers.channels, "the channels");
+    assert_eq!(decoded(&found[0]), of_voltages);
+    assert_eq!(decoded(&found[1]), electromigration);
+    assert_eq!(decoded(&found[2]), of_voltages);
+    assert_eq!(
+        HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'"),
+        hot_carriers
+    );
+    assert_eq!(decoded(&found[4]), of_poly);
+    assert_eq!(decoded(&found[5]), of_poly);
+    assert_eq!(decoded(&found[6]), of_currents);
+    assert_eq!(decoded(&found[7]), of_currents);
+    assert_eq!(decoded(&found[8]), of_voltages);
+    // Every double exactly, as its bits.
+    let Some(Measured::Held(values)) = &decoded(&found[1]).currents[0].measured else {
+        panic!("a held reading");
+    };
+    let bits: Vec<u64> = values.devices[0]
+        .values
+        .iter()
+        .map(|v| v.to_bits())
+        .collect();
+    assert_eq!(
+        bits,
+        [
+            (-0.0f64).to_bits(),
+            1e-5f64.to_bits(),
+            1,
+            (0.1f64 + 0.2).to_bits()
+        ]
+    );
+    // Replaces readings_test.py's `OrderTest`: the same bytes again.
+    let again = Scratch::new("whole_again");
+    assert_eq!(
+        readings_of(&given, Some(&hooks), &again, true, "channels").expect("the readings"),
+        found
+    );
+}
+
+/// Replaces readings_test.py's `MissingResultTest`: a result that the pool
+/// lacks, or that doesn't parse, is each reading check's failure, of its
+/// class, as the check's reading raised it; anything else, a read-back that
+/// isn't the run's source, fails the action.
+#[test]
+fn a_result_that_the_pool_lacks_is_each_readers_failure() {
+    let given = given(Some(1));
+    let hooks = Fixed::of(&["rest"], &[]);
+    let at = {
+        let tech = given.tech().expect("the limits");
+        conditions(&given, Some(&hooks), || Ok(tech)).expect("the conditions")
+    };
+    let entries = catalog(Some(&hooks), &at);
+    let tech = given.tech().expect("the limits");
+    let checks = vec!["voltages".to_string(), "hot_carriers".to_string()];
+    let unchecked = Cells(Some(BTreeMap::new()));
+    let read = |write: &dyn Fn(&std::path::Path), read_back: &str| -> Result<Vec<Vec<u8>>, Fault> {
+        let scratch = Scratch::new("missing");
+        let directory = scratch.0.join("results");
+        std::fs::create_dir_all(&directory).expect("the results");
+        let mut planned = pool_of(&entries, "pool", &scratch.0.join("unused"));
+        planned.invocations[0].sessions[0].read_back = read_back.to_string();
+        write(&directory);
+        let found = written(
+            &given,
+            Some(&hooks),
+            &tech,
+            &checks,
+            |entries| Pool {
+                planned,
+                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                cells: &unchecked,
+                identity: "pool".to_string(),
+                entries,
+            },
+            |_| None,
+            &BTreeMap::new(),
+        )?;
+        Ok(found.iter().map(Written::encode).collect())
+    };
+    let failed = |class: &str, words: &str| PoolReadings {
+        read: true,
+        failure_type: class.to_string(),
+        failure: words.to_string(),
+        ..base_of(&given, &hooks, false, true)
+    };
+    let found = read(&|_| {}, "").expect("the readings");
+    assert_eq!(
+        PoolReadings::decode_from_slice(&found[0]).expect("the voltages'"),
+        failed("ValueError", "missing simulation result s0")
+    );
+    // The hot carrier check reads no channels where its pool's part failed.
+    assert_eq!(
+        HotCarriersReadings::decode_from_slice(&found[1]).expect("the hot carriers'"),
+        HotCarriersReadings {
+            pool: MessageField::some(failed("ValueError", "missing simulation result s0")),
+            ..Default::default()
+        }
+    );
+    let found = read(
+        &|directory| std::fs::write(directory.join("s0.binpb"), b"\xff\xff").expect("a result"),
+        "",
+    )
+    .expect("the readings");
+    assert_eq!(
+        PoolReadings::decode_from_slice(&found[0]).expect("the voltages'"),
+        failed(
+            "DecodeError",
+            "Error parsing message with type 'ledare.sim.SessionResult'"
+        )
+    );
+    let other = read(
+        &|directory| {
+            write_result(
+                directory,
+                "s0",
+                &[("0_0.raw", operating_point(&[("x", 1.0)]))],
+            )
+        },
+        "printed",
+    );
+    assert_eq!(
+        other,
+        Err(Fault::Readback(
+            "bench/0: session s0: the session was read back by 'printed', which isn't this run's \
+             source of ngspice's instances ('show')"
+                .to_string()
+        ))
+    );
+}
+
+/// Replaces readings_test.py's `EmptyPoolTest`: a block without a spec, a
+/// spec whose use states no lifetime, and one at limits that cover none of
+/// its use, read no pool, which no check's readings hold.
+#[test]
+fn no_pool_where_its_planning_planned_none() {
+    let given = given(Some(1));
+    let scratch = Scratch::new("empty");
+    let found = readings_of(&given, None, &scratch, true, "channels").expect("the readings");
+    let mut expected = vec![Vec::new(); 9];
+    expected[3] = vec![0x0a, 0x00];
+    assert_eq!(found, expected);
+    let unlived = Fixed {
+        lifetime: Err("//t:mirror states no lifetime".to_string()),
+        ..Fixed::of(&["rest"], &[])
+    };
+    let found =
+        readings_of(&given, Some(&unlived), &scratch, true, "channels").expect("the readings");
+    let voltages = PoolReadings::decode_from_slice(&found[0]).expect("the voltages'");
+    assert!(!voltages.read);
+    assert_eq!(
+        voltages
+            .r#use
+            .as_option()
+            .and_then(|u| u.lifetime_error.clone()),
+        Some("//t:mirror states no lifetime".to_string())
+    );
+    assert_eq!(voltages.currents.len() + voltages.voltages.len(), 0);
+}
+
+/// Replaces channel_readings_test.py's `CommandLineTest` and
+/// `MalformedChannelsTest`: what fails to read the pool of channels, its
+/// manifest not given, or another pool's, is the hot carrier check's
+/// failure alone, whose readings of the electromigration check's pool stay.
+#[test]
+fn the_channels_failure_is_the_hot_carrier_checks_alone() {
+    let given = given(Some(1));
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let scratch = Scratch::new("channels");
+    let whole =
+        readings_of(&given, Some(&hooks), &scratch, true, "channels").expect("the readings");
+    for (channels, identity, words) in [
+        (
+            false,
+            "channels",
+            "the hot carrier check reads the channels of its own pool, which isn't given \
+             (--channel-manifest)",
+        ),
+        (
+            true,
+            "another",
+            "prepared measurements belong to another circuit or population",
+        ),
+    ] {
+        let again = Scratch::new("channels_failed");
+        let found =
+            readings_of(&given, Some(&hooks), &again, channels, identity).expect("the readings");
+        for k in [0, 1, 2, 4, 5, 6, 7, 8] {
+            assert_eq!(found[k], whole[k]);
+        }
+        let carried = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
+        let kept = HotCarriersReadings::decode_from_slice(&whole[3]).expect("the hot carriers'");
+        assert_eq!(
+            (
+                &carried.failure_type,
+                &carried.failure,
+                carried.channels.len()
+            ),
+            (&"ValueError".to_string(), &words.to_string(), 0)
+        );
+        assert_eq!(
+            carried,
+            HotCarriersReadings {
+                pool: kept.pool.clone(),
+                failure_type: "ValueError".to_string(),
+                failure: words.to_string(),
+                ..Default::default()
+            }
+        );
+    }
+}
+
+/// The program's files of the mirror's pools on gf180mcuD, at the first
+/// condition of its use, of the hooks `hooks()`: the pool's files, each
+/// pool's last plan and its results (`pool_of`), its declarations'
+/// instances XA and XB of the fields `amplifier` and `quiet`, whose
+/// children are of one generator and one parameters, and each check's file
+/// to write; the program's arguments of them, which a case modifies.
+struct Program {
+    scratch: Scratch,
+    given: Given,
+    argv: Vec<String>,
+}
+
+/// What the program's run gave: the usage's words, or what failed the
+/// action, or nothing.
+type Ran = Result<Result<(), Fault>, String>;
+
+/// The mirror's hooks of the program's pools: a DC state and an activity.
+fn hooks() -> Fixed {
+    Fixed::of(&["rest"], &["cycling"])
+}
+
+impl Program {
+    fn new(name: &str) -> Program {
+        let scratch = Scratch::new(name);
+        let at = |file: &str| scratch.0.join(file);
+        let paths = Paths {
+            block: "//t:mirror".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            descriptor: runfile_path("GF180MCUD_DESCRIPTOR"),
+            circuit: at("circuit.binpb"),
+            spec: None,
+            parameters: at("parameters.binpb"),
+            requirements: None,
+            answers: runfile_path("GF180MCUD_POOL_ANSWERS"),
+            stress: Vec::new(),
+            max_conditions: Some(1),
+        };
+        std::fs::write(&paths.circuit, mirror().encode_to_vec()).expect("the circuit");
+        std::fs::write(&paths.parameters, b"").expect("the parameters");
+        let given = Given::read(&paths).expect("the pool's files");
+        let hooks = hooks();
+        let found = conditions(&given, Some(&hooks), || given.tech()).expect("the conditions");
+        let manifest = pool_of(
+            &catalog(Some(&hooks), &found),
+            &given.identity(Kind::ELECTROMIGRATION),
+            &at("results"),
+        );
+        std::fs::write(at("manifest.binpb"), manifest.encode_to_vec()).expect("the manifest");
+        let channels = pool_of(
+            &crate::channels_plan::catalog(Some(&hooks), &found),
+            &given.identity(Kind::CHANNELS),
+            &at("channel_results"),
+        );
+        std::fs::write(at("channels.binpb"), channels.encode_to_vec()).expect("its manifest");
+        let declarations = Declarations {
+            parts: vec![placed("XA", "amplifier"), placed("XB", "quiet")],
+            ..Default::default()
+        };
+        std::fs::write(at("declarations.binpb"), declarations.encode_to_vec())
+            .expect("the declarations");
+        for field in ["amplifier", "quiet"] {
+            std::fs::write(at(&format!("{field}.binpb")), [0x08, 0x01]).expect("its parameters");
+        }
+        std::fs::create_dir_all(at("out")).expect("the readings' directory");
+        let path = |file: &str| at(file).display().to_string();
+        let mut argv = vec![
+            "--block=//t:mirror".to_string(),
+            "--pdk=gf180mcuD".to_string(),
+            format!("--descriptor={}", paths.descriptor.display()),
+            format!("--circuit={}", path("circuit.binpb")),
+            format!("--parameters-file={}", path("parameters.binpb")),
+            format!("--pool-answers={}", paths.answers.display()),
+            "--max-conditions=1".to_string(),
+            format!("--declarations={}", path("declarations.binpb")),
+            format!(
+                "--child=amplifier|//t:amplifier|t.amp:make|{}",
+                path("amplifier.binpb")
+            ),
+            format!(
+                "--child=quiet|//t:amplifier_quiet|t.amp:make|{}",
+                path("quiet.binpb")
+            ),
+            format!("--simulation-manifest={}", path("manifest.binpb")),
+            format!("--simulation-results={}", path("results")),
+            format!("--channel-manifest={}", path("channels.binpb")),
+            format!("--channel-results={}", path("channel_results")),
+        ];
+        for (check, _) in READERS {
+            argv.push(format!(
+                "--readings={check}={}",
+                path(&format!("out/{check}.binpb"))
+            ));
+        }
+        Program {
+            scratch,
+            given,
+            argv,
+        }
+    }
+
+    fn at(&self, file: &str) -> std::path::PathBuf {
+        self.scratch.0.join(file)
+    }
+
+    /// Its manifest at `file`, of the identity `identity`.
+    fn rebind(&self, file: &str, identity: &str) {
+        let path = self.at(file);
+        let mut plan =
+            Preparation::decode_from_slice(&std::fs::read(&path).expect("it")).expect("a plan");
+        plan.identity = identity.to_string();
+        std::fs::write(&path, plan.encode_to_vec()).expect("the plan");
+    }
+
+    /// The program's run, of the hooks given by hand, and each check's file
+    /// that it wrote, in `READERS`' order, none where it wrote none.
+    fn run(&self) -> (Ran, Vec<Option<Vec<u8>>>) {
+        let ran = run(&self.argv, |_| {
+            Ok(Some(
+                Box::new(hooks()) as Box<dyn signoff_measure::hooks::HooksSource>
+            ))
+        });
+        let files = READERS
+            .iter()
+            .map(|(check, _)| std::fs::read(self.at(&format!("out/{check}.binpb"))).ok())
+            .collect();
+        (ran, files)
+    }
+
+    /// Each check's file of a run that passed.
+    fn written(&self) -> Vec<Vec<u8>> {
+        let (ran, files) = self.run();
+        assert_eq!(ran, Ok(Ok(())));
+        files
+            .into_iter()
+            .map(|file| file.expect("each check's file"))
+            .collect()
+    }
+}
+
+/// The bytes of a message's first field, its tag, its length and its
+/// value, of a length-delimited field of a tag of one byte.
+fn first_field(bytes: &[u8]) -> &[u8] {
+    let (mut length, mut at, mut shift) = (0usize, 1, 0);
+    loop {
+        let byte = bytes[at];
+        length |= usize::from(byte & 0x7f) << shift;
+        at += 1;
+        shift += 7;
+        if byte & 0x80 == 0 {
+            break;
+        }
+    }
+    &bytes[..at + length]
+}
+
+/// The numbers of a plan's top-level fields, each length-delimited, of a
+/// tag of one byte, in their order.
+fn numbers(mut bytes: &[u8]) -> Vec<u8> {
+    let mut found = Vec::new();
+    while !bytes.is_empty() {
+        assert_eq!(bytes[0] & 7, 2, "a length-delimited field");
+        found.push(bytes[0] >> 3);
+        bytes = &bytes[first_field(bytes).len()..];
+    }
+    found
+}
+
+/// Its manifest at `file`, of `program`'s, present but of no identity:
+/// its bytes of no field 1.
+fn unbound(program: &Program, file: &str) {
+    program.rebind(file, "");
+    let bytes = std::fs::read(program.at(file)).expect("the manifest");
+    let found = numbers(&bytes);
+    assert!(!found.is_empty() && !found.contains(&1), "{found:?}");
+}
+
+/// Replaces channel_readings_test.py's `CommandLineTest`, of the program
+/// on its files, as the action runs it: each check's file the library's,
+/// the children of XA and XB the first's of their generator and parameters,
+/// `--child`'s order. On a modified copy: a pool of channels whose manifest
+/// doesn't parse, whose result doesn't, that isn't given, or of another
+/// pool, or of no identity, is the hot carrier check's failure alone, its
+/// readings of the pool kept and every other file the same bytes; the
+/// pool's own manifest of another pool, or of no identity, each reading
+/// check's failure, each file the same bytes either way; a manifest that isn't
+/// there, or a pool's that doesn't parse, fails the action, as protobuf's
+/// and the system's errors failed the Python's; a child's argument not of
+/// its parts, the usage's.
+#[test]
+fn the_programs_files_and_what_fails_them() {
+    let good = Program::new("program");
+    let found = good.written();
+    let first = targets(&[("XA", "//t:amplifier"), ("XB", "//t:amplifier")]);
+    let library = Scratch::new("program_library");
+    assert_eq!(
+        found,
+        readings_with(
+            &good.given,
+            Some(&hooks()),
+            &library,
+            true,
+            "channels",
+            &first
+        )
+        .expect("the library's readings")
+    );
+    let children = |bytes: &[u8]| -> BTreeMap<String, String> {
+        PoolReadings::decode_from_slice(bytes)
+            .expect("the electromigration check's")
+            .children
+            .into_iter()
+            .collect()
+    };
+    assert_eq!(children(&found[1]), first);
+
+    // The hot carrier check's failure alone: its file the pool's part, then
+    // its failure, every other file the same.
+    let hot_failed = |program: &Program, class: &str, words: &str| {
+        let files = program.written();
+        for k in [0, 1, 2, 4, 5, 6, 7, 8] {
+            assert_eq!(files[k], found[k], "{}'s file", READERS[k].0);
+        }
+        // Its failure's words, field 3, then their class, 4.
+        let mut expected = first_field(&found[3]).to_vec();
+        signoff_prepared::upb_maps::delimited(3, words.as_bytes(), &mut expected);
+        signoff_prepared::upb_maps::delimited(4, class.as_bytes(), &mut expected);
+        assert_eq!(files[3], expected, "{class}: {words}");
+        let kept = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
+        assert_eq!(
+            HotCarriersReadings::decode_from_slice(&files[3]).expect("the hot carriers'"),
+            HotCarriersReadings {
+                pool: kept.pool,
+                failure_type: class.to_string(),
+                failure: words.to_string(),
+                ..Default::default()
+            }
+        );
+    };
+    let corrupt = Program::new("corrupt_channels");
+    std::fs::write(corrupt.at("channels.binpb"), b"\xff").expect("a manifest");
+    hot_failed(
+        &corrupt,
+        "DecodeError",
+        "Error parsing message with type 'ledare.spec.Preparation'",
+    );
+    let unparsed = Program::new("corrupt_channel_result");
+    std::fs::write(unparsed.at("channel_results/s0.binpb"), b"\xff\xff").expect("a result");
+    hot_failed(
+        &unparsed,
+        "DecodeError",
+        "Error parsing message with type 'ledare.sim.SessionResult'",
+    );
+    let mut ungiven = Program::new("no_channels");
+    ungiven
+        .argv
+        .retain(|argument| !argument.starts_with("--channel-manifest="));
+    hot_failed(
+        &ungiven,
+        "ValueError",
+        "the hot carrier check reads the channels of its own pool, which isn't given \
+         (--channel-manifest)",
+    );
+    let another = Program::new("another_channels");
+    another.rebind("channels.binpb", "another");
+    hot_failed(
+        &another,
+        "ValueError",
+        "prepared measurements belong to another circuit or population",
+    );
+    let unidentified = Program::new("unidentified_channels");
+    unbound(&unidentified, "channels.binpb");
+    hot_failed(
+        &unidentified,
+        "ValueError",
+        "prepared measurements belong to another circuit or population",
+    );
+
+    // The pool's own manifest of another pool: each reading check's
+    // failure, its part's readings none; the hot carrier check reads no
+    // channels. One of no identity: each file the same bytes.
+    let other = Program::new("another_pool");
+    other.rebind("manifest.binpb", "another");
+    let files = other.written();
+    let unidentified = Program::new("unidentified_pool");
+    unbound(&unidentified, "manifest.binpb");
+    assert_eq!(unidentified.written(), files);
+    let words = "prepared measurements belong to another circuit or population";
+    let failed = |bytes: &[u8]| PoolReadings {
+        currents: Vec::new(),
+        voltages: Vec::new(),
+        failure_type: "ValueError".to_string(),
+        failure: words.to_string(),
+        ..PoolReadings::decode_from_slice(bytes).expect("the readings")
+    };
+    for k in [0, 1, 2, 4, 5, 6, 7, 8] {
+        assert_eq!(
+            PoolReadings::decode_from_slice(&files[k]).expect("the readings"),
+            failed(&found[k]),
+            "{}'s file",
+            READERS[k].0
+        );
+    }
+    let kept = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
+    assert_eq!(
+        HotCarriersReadings::decode_from_slice(&files[3]).expect("the hot carriers'"),
+        HotCarriersReadings {
+            pool: MessageField::some(PoolReadings {
+                currents: Vec::new(),
+                voltages: Vec::new(),
+                failure_type: "ValueError".to_string(),
+                failure: words.to_string(),
+                ..kept.pool.as_option().cloned().expect("its pool's part")
+            }),
+            ..Default::default()
+        }
+    );
+
+    // What fails the action, and writes no file.
+    let missing = Program::new("missing_channels");
+    std::fs::remove_file(missing.at("channels.binpb")).expect("the manifest");
+    let (ran, files) = missing.run();
+    let Ok(Err(Fault::Io(words))) = ran else {
+        panic!("a manifest that isn't there: {ran:?}");
+    };
+    let named = format!("{}: ", missing.at("channels.binpb").display());
+    assert!(words.starts_with(&named), "{words}");
+    assert_eq!(files, vec![None; 9]);
+    let unread = Program::new("corrupt_pool");
+    std::fs::write(unread.at("manifest.binpb"), b"\xff").expect("a manifest");
+    let (ran, files) = unread.run();
+    assert_eq!(
+        ran,
+        Ok(Err(Fault::Raised(Raised::new(
+            Class::DecodeError,
+            "Error parsing message with type 'ledare.spec.Preparation'"
+        ))))
+    );
+    assert_eq!(files, vec![None; 9]);
+
+    // `--child`'s order: the variant first, its target names both.
+    let mut swapped = Program::new("swapped_children");
+    let (a, b) = (8, 9);
+    assert!(swapped.argv[a].starts_with("--child=amplifier|"));
+    swapped.argv.swap(a, b);
+    let files = swapped.written();
+    let quiet = targets(&[("XA", "//t:amplifier_quiet"), ("XB", "//t:amplifier_quiet")]);
+    assert_eq!(children(&files[1]), quiet);
+    let library = Scratch::new("swapped_library");
+    assert_eq!(
+        files,
+        readings_with(
+            &good.given,
+            Some(&hooks()),
+            &library,
+            true,
+            "channels",
+            &quiet
+        )
+        .expect("the library's readings")
+    );
+
+    let mut usage = Program::new("usage");
+    usage
+        .argv
+        .push("--child=amplifier=//t:amplifier".to_string());
+    assert_eq!(
+        usage.run().0,
+        Err("argument --child: \"amplifier=//t:amplifier\" isn't \
+             <field>|<target>|<module:function>|<path>"
+            .to_string())
+    );
+}

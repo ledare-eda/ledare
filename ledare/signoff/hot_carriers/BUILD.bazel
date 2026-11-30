@@ -212,6 +212,15 @@ threads_main(
     program = ":hot_carriers_plan",
 )
 
+# The planner of the pool of channels in Rust, one for every block, which
+# step 7f of proposals/measurement_api.md gives `channel_simulations` in
+# place of each block's Python planner (plan_rust.rs).
+rust_binary(
+    name = "plan_rust",
+    srcs = ["plan_rust.rs"],
+    deps = ["//ledare/signoff/measure:layout_pools_rust"],
+)
+
 # The hot carriers' fixtures, a circuit whose modules state aging-critical
 # devices, and the readings of the cycling inverter of the electromigration
 # check's tests on gf180mcuD, made up or simulated in process, and of a

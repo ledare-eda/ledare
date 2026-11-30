@@ -210,6 +210,11 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     request_dirs = []
     mismatch_request_dirs = []
 
+    # Each stage's planner's own plan and requests, before the merge, which
+    # step 7's comparisons hold the Rust planners' to by the build's events'
+    # paths (proposals/measurement_api.md, step 7; 7h removes the group).
+    planner_artifacts = []
+
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
     for stage in range(schedule.stages + 1):
@@ -252,6 +257,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             tools = [runner],
             mnemonic = "LedarePlan",
         )
+        planner_artifacts += [manifest, request_dir]
         merged, unique, dealt = merged_stage(ctx, stage, manifest, request_dir)
         stage_manifests.append(merged)
         request_dirs.append(unique)
@@ -264,7 +270,10 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             )
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
-        OutputGroupInfo(gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs)),
+        OutputGroupInfo(
+            gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs),
+            planner_artifacts = depset(planner_artifacts),
+        ),
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
     ]
 

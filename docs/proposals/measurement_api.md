@@ -2332,13 +2332,23 @@ wherever they already own a responsibility:
     parameters and requirements bytes, plus `DeclaredSpec`, `use_of` (via
     `params::extract_lifetime`), and `conditions_of` (via
     `signoff_readings::limit_column`);
-  - `em_plan.rs`, `channels_plan.rs`, `pool_readings.rs`: 2-stage EM planner,
-    1-stage channel planner, and 9-check `PoolReadings`/`HotCarriersReadings`
-    writer (`children_of` read from `name_<pdk>_declarations.binpb` via
-    `declarations_rust_proto` + `--child=<field>=<target>`, valid because
-    `ledare/params/merge.rs:477` forbids variants from overriding child
-    parameter fields and `ledare.procedural.Instance` names only the child
-    field);
+  - `prepared.rs` (crate `signoff_prepared`, landed in **7c**, adopted by
+    **7d**): the one implementation of a sign-off pool's stages that every
+    planner and reader shares, as `preparation.py` plans and reads them. It
+    covers the stage transitions (`Measurement`, `plan_stage`), the plan's
+    validation, the read-back of the stress before decoding (`data_of`), and
+    `upb_maps.rs`, the map encoder in upb's key order. It converts a compiled
+    deck to a plan's sessions through `compile_protocol.rs`'s one conversion,
+    `prepared_session`;
+  - `em_plan.rs`, `channels_plan.rs`, `pool_readings.rs` (crate
+    `signoff_layout_pools`): 2-stage EM planner, 1-stage channel planner, and
+    9-check `PoolReadings`/`HotCarriersReadings` writer. `children_of` reads
+    `name_<pdk>_declarations.binpb` via `declarations_rust_proto` and
+    `--child=<field>|<target>|<module:function>|<path>`. It names, as
+    `pool_readings.py` does, the first child of the instance's own child's
+    generator and parameters, valid because `ledare/params/merge.rs:477` forbids
+    variants from overriding child parameter fields and
+    `ledare.procedural.Instance` names only the child field;
   - `symmetry_plan.rs`, `symmetry_readings.rs`: 3-stage calibration planner
     (phase 0 typical DC state `Op` with probes — or jumping directly to phase
     2's passive units in `stage_0` when `needs_units` holds without a DC state —

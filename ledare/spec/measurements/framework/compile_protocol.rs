@@ -20,7 +20,6 @@ use std::io::Write;
 
 use buffa::{Message, MessageField};
 use compile_rust_proto::ledare::sim::analysis;
-use preparation_rust_proto::ledare::spec::{PreparedSession, StressedModule, StressedSession};
 use protocol_rust_proto::ledare::measurements::{
     CompileCall, CompileInputs, Planned, PlannedSimulation, Response, Responses, response,
 };
@@ -119,10 +118,6 @@ pub fn pair_calls<'a>(
     Ok(pairs)
 }
 
-fn to_u32(value: usize, field: &str) -> Result<u32, String> {
-    u32::try_from(value).map_err(|_| format!("{field} value {value} exceeds u32 range"))
-}
-
 fn get_or_extract_fixture<'a>(
     compile_inputs: &CompileInputs,
     name: &str,
@@ -187,59 +182,14 @@ fn compile_planned_simulations(
             cell_devices,
             spice_cache,
         )?;
-        let shared = to_u32(compiled.shared, "PreparedSession.shared")?;
-        let mut seams = Vec::with_capacity(compiled.seams.len());
-        for seam in compiled.seams {
-            seams.push(to_u32(seam, "PreparedSession.seams")?);
-        }
-        let mosfets = to_u32(compiled.mosfets, "PreparedSession.mosfets")?;
-        let fingers = to_u32(compiled.fingers, "PreparedSession.fingers")?;
-
-        let stressed = if compiled.stressed.is_empty() {
-            MessageField::none()
-        } else {
-            let mut modules = Vec::with_capacity(compiled.stressed.len());
-            for found in compiled.stressed {
-                modules.push(StressedModule {
-                    module: found.module,
-                    instances: to_u32(found.instances, "StressedModule.instances")?,
-                    scaled: to_u32(found.scaled, "StressedModule.scaled")?,
-                    scales: found.scales,
-                    ..Default::default()
-                });
-            }
-            MessageField::some(StressedSession {
-                digest: compiled.digest.clone(),
-                mismatch_models: compiled.mismatch_models,
-                modules,
-                read_back: compiled.read_back.clone(),
-                mosfets,
-                fingers,
-                ..Default::default()
-            })
-        };
-
-        let session = PreparedSession {
-            digest: compiled.digest,
-            seed: compiled.seed,
-            commands: compiled.commands,
-            plot_prefixes: compiled.plot_prefixes,
-            mismatch_models: compiled.mismatch_models,
-            shared,
-            seams,
-            estimates: compiled.estimates,
-            added: compiled.added,
-            read_back: compiled.read_back,
-            mosfets,
-            fingers,
-            ..Default::default()
-        };
-
+        let found = prepared_session::prepared(compiled)?;
         simulations.push(PlannedSimulation {
-            request: MessageField::some(compiled.request),
-            session: MessageField::some(session),
-            stressed,
-            probes: compiled.probes,
+            request: MessageField::some(found.request),
+            session: MessageField::some(found.session),
+            stressed: found
+                .stressed
+                .map_or_else(MessageField::none, MessageField::some),
+            probes: found.probes,
             ..Default::default()
         });
     }
@@ -403,7 +353,7 @@ mod tests {
         Analysis, Condition, Drive, Fixture, Simulation, analysis,
     };
     use pdk_rust_proto::ledare::Pdk;
-    use preparation_rust_proto::ledare::spec::WorkflowState;
+    use preparation_rust_proto::ledare::spec::{PreparedSession, WorkflowState};
     use quantity_rust_proto::ledare::Quantity;
     use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 

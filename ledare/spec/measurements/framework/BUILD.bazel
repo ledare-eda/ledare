@@ -58,6 +58,31 @@ py_library(
     ],
 )
 
+# What the deck compiler compiled of a simulation as a plan holds it, its
+# request, its session and its session of the stress
+# (prepared_session.rs): the one conversion, of a spec check's planned
+# simulations (`:compile_protocol`) and of the sign-off pools' planners'
+# stages (//ledare/signoff/measure:prepared_rust).
+rust_library(
+    name = "prepared_session",
+    srcs = ["prepared_session.rs"],
+    visibility = ["//ledare:users"],
+    deps = [
+        "//ledare/sim/compile",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/spec/runner:preparation_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "prepared_session_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":prepared_session",
+)
+
 # Shared protocol-level deck compilation library used by both `:compile_rust`
 # (standalone CLI) and `:compile_extension` (in-process PyO3 `_compile` module).
 rust_library(
@@ -65,6 +90,7 @@ rust_library(
     srcs = ["compile_protocol.rs"],
     visibility = ["//visibility:private"],
     deps = [
+        ":prepared_session",
         "//ledare:python_format_rust",
         "//ledare/sim/compile",
         "//ledare/sim/compile:compile_rust_proto",

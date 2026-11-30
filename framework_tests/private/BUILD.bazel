@@ -4092,3 +4092,50 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Step 7c's temporary comparison, which 7h removes
+# (proposals/measurement_api.md, step 7): the Rust planners of the
+# electromigration check's pool and of the hot carrier check's pool of
+# channels, and the Rust program of the pools' readings, held to what the
+# Python wrote in the build, byte for byte, on every pool that `bazel query`
+# finds, which it builds and reads the actions of itself, so a binary that
+# `bazel run` runs rather than a test. Manual: its gate runs it by name.
+py_binary(
+    name = "signoff_em_comparison",
+    srcs = ["signoff_em_comparison.py"],
+    args = [
+        "--em-planner=$(rlocationpath //ledare/signoff/electromigration:plan_rust)",
+        "--channels-planner=$(rlocationpath //ledare/signoff/hot_carriers:plan_rust)",
+        "--readings-program=$(rlocationpath //ledare/signoff:pool_readings_rust)",
+        "--plan-tool=$(rlocationpath //ledare/spec/merge:preparation_plan)",
+        "--merge-tool=$(rlocationpath //ledare/spec/merge:preparation_merge)",
+    ],
+    data = [
+        "//ledare/signoff:pool_readings_rust",
+        "//ledare/signoff/electromigration:plan_rust",
+        "//ledare/signoff/hot_carriers:plan_rust",
+        "//ledare/spec/merge:preparation_merge",
+        "//ledare/spec/merge:preparation_plan",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":signoff_em_gate",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What step 7c's comparison holds its own build and what it compares to, its
+# execution log, its build's events, each pool's stages and a plan's wire
+# bytes, and its own negative checks, apart so that its test holds them to
+# synthetic files; 7h removes them with it.
+py_library(
+    name = "signoff_em_gate",
+    srcs = ["signoff_em_gate.py"],
+)
+
+py_test(
+    name = "signoff_em_gate_test",
+    size = "small",
+    srcs = ["signoff_em_gate_test.py"],
+    deps = [":signoff_em_gate"],
+)
