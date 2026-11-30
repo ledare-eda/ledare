@@ -58,6 +58,7 @@ ledare_block(
     name = "miller_ota",
     srcs = [],
     exceptions = "miller_ota_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "miller_ota.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",
@@ -155,7 +156,7 @@ rust_test(
 filegroup(
     name = "miller_ota_diagram",
     srcs = ["miller_ota.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The cells that its layout actions drew from its diagram: their pins and
@@ -166,7 +167,7 @@ filegroup(
 # level, the rails as tall as stated, what the diagram refuses (stage_gap
 # on sky130A) and other sizes that it draws (miller_ota_layout_test.py).
 # The tests of Ledare on the diagram are
-# //framework_tests:miller_ota_stick_test.
+# //framework_tests/private:miller_ota_stick_test.
 py_test(
     name = "miller_ota_layout_test",
     # Its eleven draws in its process took 60 s at a low load (2026-11-20),
@@ -373,7 +374,7 @@ py_test(
 )
 
 # miller_ota's drawing lines on gf180mcuD, its manifest and every file that they
-# read, for //framework_tests:stated_techniques_test, which runs the drawing
+# read, for //framework_tests/private:stated_techniques_test, which runs the drawing
 # program's steps on them in its process, with metal of another net drawn over
 # the rows that its diagram keeps clear (`clear`) before `finish`: the layout's
 # own targets are private to this package. Manual, as those are, so that a
@@ -383,7 +384,7 @@ filegroup(
     testonly = True,
     srcs = [":miller_ota_gf180mcuD_drawing_lines"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
@@ -391,5 +392,5 @@ filegroup(
     testonly = True,
     srcs = [":miller_ota_gf180mcuD_drawing_lines_files"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

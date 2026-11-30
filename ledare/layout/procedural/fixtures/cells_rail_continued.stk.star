@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The comparator's ground rail, a cell's rail pin, continued on m1 to both edges, each piece a pin of its own."""
 
 def layout():

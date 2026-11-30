@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A pin's place stated twice, by two calls of `pins_at`."""
 
 def layout():

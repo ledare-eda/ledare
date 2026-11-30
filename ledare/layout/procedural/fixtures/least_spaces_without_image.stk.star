@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A relaxation of a net without its image's, which a script may state
 after it, failing after the run at its word."""
 

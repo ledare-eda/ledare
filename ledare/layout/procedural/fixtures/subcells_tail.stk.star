@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tail and its tap drawn apart, a subcell, `tail`, which the block's own
 layout places alone in a row of cells, mirrored: its part owns M0, and its
 ports are its gate's net and its source's, the block's ports, and its

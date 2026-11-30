@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:mirror_bank_size_variants_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries { name: "gf180mcuD unit fingers+1" error: "DiagramError: //blocks/mirror_bank:mirror_bank: its stick diagram fails in the variant:\nmirror_bank.stk:143:13: this `require` fails, where p().unit.fingers = 3 and p().unit.multiplier = 1 and p().reference_units = 2: the bank\'s rows are written for four reference fingers, one per place (in mirror_bank on gf180mcuD)\n            p().unit.fingers * p().unit.multiplier * p().reference_units == 4,\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^" }
+entries { name: "gf180mcuD unit fingers*2" error: "DiagramError: //blocks/mirror_bank:mirror_bank: its stick diagram fails in the variant:\nmirror_bank.stk:143:13: this `require` fails, where p().unit.fingers = 4 and p().unit.multiplier = 1 and p().reference_units = 2: the bank\'s rows are written for four reference fingers, one per place (in mirror_bank on gf180mcuD)\n            p().unit.fingers * p().unit.multiplier * p().reference_units == 4,\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^" }
+entries { name: "gf180mcuD unit length*2" drawn { sha256: "71afe8e970b38dbb3f50481445716dd4417ca1233b8e8fac03b1c701fb448063" shapes: 4116 pins: 6 cells: 1 bbox { x0: -66.49 y0: -0.16 x1: 71.465 y1: 28.6 } description_sha256: "1479c355896dcbe9e543ba062f708d2035f629c109a53a46c2c07f8a04923d5e" pins_sha256: "ceabc27c3c46f35244b33339bc4049cb4bda04e1f886696780a2df1d5ac3745e" shapes_sha256: "629ae78c2b64f2404c086758b8fc3140183852864dc0fcc8ede7a858ef6da956" other_sha256: "4e19a26d2cfdae3c43a4038d59bac3aed300e3e393553d6f05188beec539a02b" } }
+entries { name: "sky130A unit fingers+1" error: "DiagramError: //blocks/mirror_bank:mirror_bank: its stick diagram fails in the variant:\nmirror_bank.stk:143:13: this `require` fails, where p().unit.fingers = 3 and p().unit.multiplier = 1 and p().reference_units = 2: the bank\'s rows are written for four reference fingers, one per place (in mirror_bank on sky130A)\n            p().unit.fingers * p().unit.multiplier * p().reference_units == 4,\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^" }
+entries { name: "sky130A unit fingers*2" error: "DiagramError: //blocks/mirror_bank:mirror_bank: its stick diagram fails in the variant:\nmirror_bank.stk:143:13: this `require` fails, where p().unit.fingers = 4 and p().unit.multiplier = 1 and p().reference_units = 2: the bank\'s rows are written for four reference fingers, one per place (in mirror_bank on sky130A)\n            p().unit.fingers * p().unit.multiplier * p().reference_units == 4,\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^" }
+entries { name: "sky130A unit length*2" drawn { sha256: "ebec085ceb1b006653658ba9d6ca50df02341a16f5b2cab6a3542ddc21487868" shapes: 9600 pins: 6 cells: 1 bbox { x0: -65.37 y0: -0.28 x1: 68.735 y1: 20.775 } description_sha256: "0e090965f8c5551f982fe58a70c766aa17f6b1dc60b7edf42a094d4e0ebc7836" pins_sha256: "df5f6f39e741c833c53a2a58c7ffe05c1a1cdcbf8ff1b14c9b6717234652b2aa" shapes_sha256: "6203f7e61da00ee3a8f3aef8afbfda8f050f032c7d18f2107a55631f099e0a11" other_sha256: "2e9c029b7569a81fc3af3a609850d885c4a02167f49de4bf61b2725cd1d65ff9" } }

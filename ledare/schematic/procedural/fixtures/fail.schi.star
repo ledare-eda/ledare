@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`fail`, where a generator raised `ValueError`, in a function of the
 script's: its words and its callers."""
 

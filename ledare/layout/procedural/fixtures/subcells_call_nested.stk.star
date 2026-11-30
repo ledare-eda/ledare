@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call given a list that holds a tuple, refused at `subcell`: a list's
 or a tuple's items are plain values that hold no list or tuple.
 """

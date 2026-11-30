@@ -201,6 +201,7 @@ ledare_block(
     name = "mirror_bank",
     srcs = [],
     exceptions = "mirror_bank_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "mirror_bank.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.mirror_bank.MirrorBankParameters",
@@ -366,11 +367,11 @@ py_test(
 filegroup(
     name = "mirror_bank_diagram",
     srcs = ["mirror_bank.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # mirror_bank's drawing lines on gf180mcuD, its manifest and every file that
-# they read, for //framework_tests:stated_techniques_test, which runs the
+# they read, for //framework_tests/private:stated_techniques_test, which runs the
 # drawing program's steps on them in its process, with metal of another net
 # drawn over the column that its diagram shields (`shield`) before `finish`: the
 # layout's own targets are private to this package. Manual, as those are, so
@@ -380,7 +381,7 @@ filegroup(
     testonly = True,
     srcs = [":mirror_bank_gf180mcuD_drawing_lines"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
@@ -388,5 +389,5 @@ filegroup(
     testonly = True,
     srcs = [":mirror_bank_gf180mcuD_drawing_lines_files"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

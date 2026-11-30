@@ -791,6 +791,31 @@ fn an_update_writes_the_file_into_the_workspace_and_names_it() {
 }
 
 #[test]
+fn a_snapshot_update_writes_only_the_spdx_notice_it_is_given() {
+    let workspace = directory("snapshot_spdx");
+    let place = Place {
+        workspace: Some(workspace.display().to_string()),
+        ..Default::default()
+    };
+    let made = [drawn("gf180mcuD", drawing())];
+    let expected = text(&[golden(&made[0])], "//p:t");
+    let source = "framework_tests/private/golden/t.txtpb";
+    let mut update = args(source);
+    update.update = true;
+    assert_eq!(ran(&update, &made, None, &place).0, 0);
+    let destination = workspace.join(source);
+    assert_eq!(std::fs::read_to_string(&destination).unwrap(), expected);
+
+    update.spdx_header =
+        "# SPDX-FileCopyrightText: Example Project\n# SPDX-License-Identifier: MIT\n\n".into();
+    assert_eq!(ran(&update, &made, None, &place).0, 0);
+    assert_eq!(
+        std::fs::read_to_string(destination).unwrap(),
+        format!("{}{expected}", update.spdx_header)
+    );
+}
+
+#[test]
 fn a_shard_updates_nothing_and_its_entries_must_be_named_once() {
     let mut update = args("p/t.txtpb");
     update.update = true;

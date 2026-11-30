@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that draws the pair and the tail, so that `tail` joins its own
 devices alone and crosses no cut, which it exports.
 """

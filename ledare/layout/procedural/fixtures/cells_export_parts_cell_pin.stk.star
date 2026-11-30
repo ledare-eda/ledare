@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A cell's rail pin and its continuation exported as one pin, which no pin of the block's can cover."""
 
 def layout():

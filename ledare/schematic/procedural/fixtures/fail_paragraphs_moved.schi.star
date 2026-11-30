@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """fail_paragraphs.schi.star's `fail` and its call at other lines and columns,
 which golden_test reads beside it."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A keyword of `symmetric`, which takes none."""
 
 ports([inp("a"), out("b"), ground("vss")])

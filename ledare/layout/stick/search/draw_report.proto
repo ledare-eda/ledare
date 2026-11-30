@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The draw report: what drawing one declared variant of a block from a stick
-// diagram gives, as framework_tests/stick_draw_report.py draws it on the
+// diagram gives, as framework_tests/private/stick_draw_report.py draws it on the
 // harness's draw (stick_layouts.py), which the search for a better track
 // order reads for each lowering (proposals/done/stick_blocks.md, step 6b), and the
 // first slice of the reports in the diagram's names (step 6). The search owns

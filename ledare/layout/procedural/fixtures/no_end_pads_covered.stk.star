@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two `no_end_pads` that cover the same lines, which `Layout.state`'s
 check refuses."""
 

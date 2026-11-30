@@ -33,7 +33,7 @@ package_group(
         "-//ledare/layout/rows/...",
         "-//ledare/layout/statements/...",
         "-//ledare/layout/subcells/...",
-        "//framework_tests/...",
+        "//framework_tests/private/...",
         "//ledare/layout/...",
         "//scratch/...",
     ],

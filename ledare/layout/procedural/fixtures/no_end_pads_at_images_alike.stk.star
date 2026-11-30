@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A tail's via and its image listed by two `no_end_pads`, one on every
 metal and the other on m1 and m2, the metals of their stack, which release
 the same; and the tail's via on the axis, which no image pairs, listed

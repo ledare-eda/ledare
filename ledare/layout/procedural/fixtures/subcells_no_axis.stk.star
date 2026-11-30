@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that draws the schematic's pair, M1 and M2, without an axis.
 """
 

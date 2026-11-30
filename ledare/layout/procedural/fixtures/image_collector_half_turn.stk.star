@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image under half_turn of a collector whose spine rises to m3 from
 its middle contact, the loads' vdd sources attached to the pair's tail
 sources: the copy's accesses leave down, each enveloped by the copy's

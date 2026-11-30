@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """What `pdk()` and `rules()` give on each PDK, the rows' `Tech`'s figures,
 which `fail` shows."""
 

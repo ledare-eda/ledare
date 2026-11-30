@@ -2858,9 +2858,9 @@ since a pre-release of January 2023. It is in a crate repository of its own,
 `@gds_crates`, as resvg is, so that its crates' features change nothing that the
 solver kernel, the lowering or Stick link ("Rust crates come from crates.io
 through crate_universe, ..." in pdks_and_tools.md), pinned exactly;
-`//framework_tests:gds_round_trip_test` holds every block's files to the same
-bytes, which an upgrade or another crate must keep. A polygon of more than 8,190
-points is written as several XY records, as gdstk and KLayout write it.
+`//framework_tests/private:gds_round_trip_test` holds every block's files to the
+same bytes, which an upgrade or another crate must keep. A polygon of more than
+8,190 points is written as several XY records, as gdstk and KLayout write it.
 *Rejected:* gds21 (equal on the test, but unmaintained and many times the
 dependencies); `laykit`, `gdsdk`, `vcad-gdsii` and `gdsr` (younger still, and
 `gdsr` says that it isn't for production) and `gds` (of 2016); gdsii's event
@@ -2880,19 +2880,19 @@ records were there. A string is its text without the NULs that pad it, written
 with one NUL where its length is odd, and a polygon's points are written in XY
 records of 8,190 points: a file whose writer does both, as gdstk and KLayout do,
 is written as the same bytes but what follows its ENDLIB, which
-`//framework_tests:gds_round_trip_test` holds on every block's GDS; another
-isn't. A reader takes the hierarchy as the file has it, each structure once and
-a reference by its structure's name (`Library::indices`), as the GDS view draws
-through it. Reading refuses a file that breaks the grammar, naming the record
-and its offset: a record type that the format hasn't, a data type or a payload's
-length that its type hasn't (FONTS is four fields of 44 bytes), a record out of
-its place or repeated where it comes once, MASKs after an archive's FORMAT, 0,
-or none after a filtered file's, 1, or another FORMAT, and a label, a reference,
-a box or a node of another count of points, and a string that isn't text or
-holds a NUL before its padding; writing refuses a value that it would write as
-what reading refuses. The check, a program too (`gds_check`), refuses a
-reference to a structure that the file hasn't, a structure that places itself
-directly or through others, two structures of one name or one without, a
+`//framework_tests/private:gds_round_trip_test` holds on every block's GDS;
+another isn't. A reader takes the hierarchy as the file has it, each structure
+once and a reference by its structure's name (`Library::indices`), as the GDS
+view draws through it. Reading refuses a file that breaks the grammar, naming
+the record and its offset: a record type that the format hasn't, a data type or
+a payload's length that its type hasn't (FONTS is four fields of 44 bytes), a
+record out of its place or repeated where it comes once, MASKs after an
+archive's FORMAT, 0, or none after a filtered file's, 1, or another FORMAT, and
+a label, a reference, a box or a node of another count of points, and a string
+that isn't text or holds a NUL before its padding; writing refuses a value that
+it would write as what reading refuses. The check, a program too (`gds_check`),
+refuses a reference to a structure that the file hasn't, a structure that places
+itself directly or through others, two structures of one name or one without, a
 boundary not closed or of fewer than four points, a box not closed, a path of
 fewer than two points, a path type that the format hasn't (KLayout reads one as
 0), units, magnifications and arrays' counts that aren't positive, a property's
@@ -3302,14 +3302,14 @@ envelope only where the rows give the row no bound; a row's end, a contact and a
 pin are the objects that the rows give them, a track its placed line, a node its
 lowered point and the cell its edge. So an item stands within its region as the
 lowering placed it, in Proportional and in Mask, which
-framework_tests/layout_view_regions_test.py holds on every block's view. So does
-it in Logical, whose placement holds every order ("The Logical placement across
-is solved exactly, ...", below). The wider span across to the hard limits beyond
-an order-only neighbour is drawn over the region's own extent up and down. A
-hard limit's line spans the region's other range where the item is free both
-ways, the edge that it bounds, and otherwise the length that it had. An arrow
-stands where it stood, and across a strip's narrow dimension it is kept on the
-screen by the viewport while the item is, not by the strip's width. A fixed
+framework_tests/private/layout_view_regions_test.py holds on every block's view.
+So does it in Logical, whose placement holds every order ("The Logical placement
+across is solved exactly, ...", below). The wider span across to the hard limits
+beyond an order-only neighbour is drawn over the region's own extent up and
+down. A hard limit's line spans the region's other range where the item is free
+both ways, the edge that it bounds, and otherwise the length that it had. An
+arrow stands where it stood, and across a strip's narrow dimension it is kept on
+the screen by the viewport while the item is, not by the strip's width. A fixed
 direction already said what fixes it ("Across: stands on …", "Up/down: on …",
 "At the cell's … edge"), so the inspector is unchanged. *Rejected:* a band per
 direction with its pad (the user's question, what the left and right edges
@@ -3365,13 +3365,13 @@ placements (places on the axis, pairs, fixed and free places, ties and zeros,
 orders of gap 0 and more, on one side and across), which must place with no
 conflict and keep the model, and 5,000 random ones against a search of every
 whole-number placement, where a conflict is reported only where the search finds
-none; framework_tests/layout_view_regions_test.py holds the regions, the pairs,
-the contacts (from the drawing's own rectangles and the summary's count) and no
-conflict on every block's view. Left as they are: a free pair that no order puts
-on a side takes its estimate's side, which can be the other side than the
-lowering's; a slot's column may stand on the slot's end, as the slot's order has
-gap 0; frames' boxes, drawn around their rows and columns, may overlap where a
-frame's place isn't ordered against its neighbour's (as on the Miller OTA).
+none; framework_tests/private/layout_view_regions_test.py holds the regions, the
+pairs, the contacts (from the drawing's own rectangles and the summary's count)
+and no conflict on every block's view. Left as they are: a free pair that no
+order puts on a side takes its estimate's side, which can be the other side than
+the lowering's; a slot's column may stand on the slot's end, as the slot's order
+has gap 0; frames' boxes, drawn around their rows and columns, may overlap where
+a frame's place isn't ordered against its neighbour's (as on the Miller OTA).
 *Rejected:* the halves solved apart and ordered by the estimate alone (it lost
 orders the estimate reversed and moved places past their limits); one order for
 both halves (it moved places that no constraint asked to, where the halves took
@@ -3541,17 +3541,25 @@ inspector, and compact sidebar strip leave under 300 px for the canvas, whereas
 
 ## Golden tests
 
+**A golden writer emits the SPDX notice supplied by its Bazel declaration.** The
+`golden_spdx` label is optional on a block, variant or golden test. This
+repository supplies notices from the same license policy that HawkEye checks. A
+downstream project can supply its own copyright holder and license or omit the
+label to write an unsigned golden. *Rejected:* choosing the notice from the
+destination path, since another project can use the same directory names with
+different licensing.
+
 **Golden hashes pin the blocks' layouts.** So that a change meant to draw the
 same, such as a refactoring, a deletion of code that no layout uses, or a port,
 can show that it does, golden tests draw their entries (every block's layout
 from its parameters, which its layout action draws and its golden test reads,
-the size variants of some blocks' layouts (framework_tests/golden) and the stick
-cases' layouts: see the next three decisions for what they pin, and what they
-don't) and put each in a canonical form (`Drawing` in `golden.proto`: the cells,
-sorted by name, each whole, with every field of its geometry, so that a field
-added to `Geometry` later is hashed with no change to the drawing program's
-`canonical` (draw/finishing_files.rs), its shapes sorted by layer, net,
-rectangle and whether G13 added them (`relaxed_strip`, which GDS reads: it
+the size variants of some blocks' layouts (framework_tests/private/golden) and
+the stick cases' layouts: see the next three decisions for what they pin, and
+what they don't) and put each in a canonical form (`Drawing` in `golden.proto`:
+the cells, sorted by name, each whole, with every field of its geometry, so that
+a field added to `Geometry` later is hashed with no change to the drawing
+program's `canonical` (draw/finishing_files.rs), its shapes sorted by layer,
+net, rectangle and whether G13 added them (`relaxed_strip`, which GDS reads: it
 writes a net's metal on a layer merged into polygons where G13 added some) and
 without what drew them (`source`, checking metadata, which the checks read to
 attribute what they find and GDS hasn't), its placements by name, its pins, also

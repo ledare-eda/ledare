@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's `most_gap`, the graph's distance: two columns, two vias, a
 terminal and a via, and a junction and a column, each held by its x; and
 two of no length, which state nothing and read neither thing, one of them

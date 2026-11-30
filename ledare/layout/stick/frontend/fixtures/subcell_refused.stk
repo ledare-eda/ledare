@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A diagram whose subcells' defs break the rules of their form."""
 
 x = p().count

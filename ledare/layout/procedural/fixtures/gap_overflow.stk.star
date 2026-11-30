@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A gap whose sum with the rows' heights would pass 64 bits: refused at
 `place_rows`, as the placement moves no row so far."""
 

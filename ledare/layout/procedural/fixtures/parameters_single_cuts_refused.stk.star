@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The parameters' single cuts give no reason, which the host refuses
 before the script runs, naming their field."""
 

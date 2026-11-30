@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A collector with a side for each contact, one of which is no way that an
 escape leaves its contact."""
 

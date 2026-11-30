@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Intents that name no part of the module, of each kind that names parts."""
 
 ports([inp("a"), out("b"), ground("vss")])

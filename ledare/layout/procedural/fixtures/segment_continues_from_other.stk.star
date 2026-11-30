@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A segment that continues from what is neither a rail's terminal nor the
 end of a segment that continues one."""
 

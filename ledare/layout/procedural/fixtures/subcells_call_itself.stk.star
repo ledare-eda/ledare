@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A function that places a call of itself with other arguments, refused in
 the plan at its placing: a function places no call of itself, whatever its
 arguments.

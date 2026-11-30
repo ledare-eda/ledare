@@ -61,9 +61,9 @@ The diagram is written for four reference fingers
 one a place, so that each unit output has one source/drain contact in each
 middle row, which the crossing joins. Other counts fail its front end before any
 row is declared, at the `require`'s place, which Ledare's size variants of the
-bank record (`//framework_tests:mirror_bank_size_variants_golden`), where twice
-the unit's length draws, on both PDKs. Other widths and lengths draw too, as the
-sweep points below do.
+bank record (`//framework_tests/private:mirror_bank_size_variants_golden`),
+where twice the unit's length draws, on both PDKs. Other widths and lengths draw
+too, as the sweep points below do.
 
 `outa` and `outb` export their `m4` crossing tracks, across the middle of the
 cell; `ibias`, `vss`, `outc` and `outd` export lengths of their `m3` columns,

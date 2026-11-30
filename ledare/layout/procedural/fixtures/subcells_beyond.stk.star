@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell placed two levels deep where the block's `subcell_depth` is 1,
 refused at its placing, naming the depth that the block needs.
 """

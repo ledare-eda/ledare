@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call of a function placed twice, written two ways that bind alike,
 refused at the second, naming the first's line: a call is one cut.
 """

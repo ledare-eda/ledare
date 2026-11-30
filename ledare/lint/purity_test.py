@@ -235,17 +235,17 @@ class PurityTest(unittest.TestCase):
             "from ledare.spec.measurements.library.amplifier_offset_pb2 import (\n"
             "    AmplifierOffsetParameters,\n"
             ")\n"
-            "from public_api_tests import helper\n"
-            "from public_api_tests.dc_offset_pb2 import DcOffsetParameters\n"
+            "from framework_tests.public_api import helper\n"
+            "from framework_tests.public_api.dc_offset_pb2 import DcOffsetParameters\n"
             "if __name__ == '__main__':\n"
             "    program.serve(T())\n"
         )
         self.assertEqual(
             check_source(
                 allowed,
-                "public_api_tests/dc_offset.py",
+                "framework_tests/public_api/dc_offset.py",
                 measurement=True,
-                allowed_packages=("public_api_tests",),
+                allowed_packages=("framework_tests.public_api",),
             ),
             [],
         )

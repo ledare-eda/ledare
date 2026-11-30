@@ -29,7 +29,7 @@ package_group(
     name = "users",
     packages = [
         "-//ledare/layout/stick/frontend/...",
-        "//framework_tests/...",
+        "//framework_tests/private/...",
         "//ledare/layout/stick",
         "//ledare/layout/stick/cases",
         "//ledare/layout/stick/expansion/...",

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Recursion past the host's bound on the depth of a script's calls."""
 
 def _chain(k):

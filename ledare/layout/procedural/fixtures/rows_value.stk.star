@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The placed rows' pins, which `fail` shows: a rail's, and the names of
 the tail's."""
 

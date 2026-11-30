@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 schematic(
     ports = [nmos("core"), vss, "vdd", ground("vss")],
     parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},

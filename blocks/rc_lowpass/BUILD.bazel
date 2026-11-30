@@ -96,6 +96,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "rc_lowpass",
     exceptions = "rc_lowpass_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "rc_lowpass.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -119,7 +120,7 @@ ledare_block(
 filegroup(
     name = "rc_lowpass_diagram",
     srcs = ["rc_lowpass.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The descriptors of the filter's messages, the condition's and the PDK's

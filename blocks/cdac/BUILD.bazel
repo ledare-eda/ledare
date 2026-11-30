@@ -105,6 +105,7 @@ ledare_block(
     name = "cdac",
     srcs = [],
     exceptions = "cdac_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "cdac.stk.star",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.cdac.CdacParameters",
@@ -218,12 +219,12 @@ alias(
     name = "cdac_sky130A_view_for_framework_tests",
     testonly = True,
     actual = ":cdac_sky130A_view",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 alias(
     name = "cdac_sky130A_gds_view_for_framework_tests",
     testonly = True,
     actual = ":cdac_sky130A_gds_view",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

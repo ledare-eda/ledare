@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that places itself, refused at the placing: a script's subcells
 are placed in a tree.
 """

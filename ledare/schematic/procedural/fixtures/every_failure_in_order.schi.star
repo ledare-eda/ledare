@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Failures after the run, each reported, in the order of the text."""
 
 intents([symmetric("R1", "R9")])

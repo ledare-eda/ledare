@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row of cells whose list holds one call twice, written two ways that
 bind alike: refused at the row.
 """

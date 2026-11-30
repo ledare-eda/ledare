@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A number beyond the 32 bits of its field."""
 
 ports([inp("a"), out("b")])

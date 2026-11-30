@@ -180,21 +180,22 @@ sweep of it. Where a fixture of Ledare's own that copies no block serves (the
 Stick cases' crossings, the routing IR's units), the test stays in Ledare.
 Standalone fixture block packages live under `ledare/tests/` to keep the
 framework's top-level directory focused on its implementation. The one narrow
-exception is `public_api_tests/`, a top-level test package outside
-`//ledare:users` and `measurement.bzl`'s `_FRAMEWORK` that verifies declaring,
-purity-checking and running a measurement type through the public measurement
-API alone (which neither `ledare/` nor `framework_tests/` can check because
-`//ledare:users` includes both). The dependencies run from `framework_tests` to
-`blocks` to `ledare`, tests included. A block's package gives its targets the
-visibility of `//blocks:users` (`//blocks/...`, `//framework_tests/...` and
-`//scratch/...`), and `framework_tests`'s are private, so the build refuses a
-dependency the other way. An unfinished target's `name_library`, which no other
-block can use, is visible here too, as these tests rely on none of a block's
-results (verification.md, "A block that lists what a foundry or its use rejects
-is unfinished, ..."). So the blocks stay examples of production blocks, and
-Ledare's tests stay independent of them. A change to a block's diagram, or to
-Ledare, can then fail a framework test that pins what the diagram means, which
-the change updates. *Rejected:* tests in Ledare that depend on blocks, as
+exception is `framework_tests/public_api/`, a test package that verifies
+declaring, purity-checking and running a measurement type through the public
+measurement API alone. It sits outside `//ledare:users` and `measurement.bzl`'s
+`_FRAMEWORK`. Internal visibility grants access to
+`//framework_tests/private/...` so `public_api` exercises the same visibility as
+outside callers. The dependencies run from `framework_tests/private` to `blocks`
+to `ledare`, tests included. A block's package gives its targets the visibility
+of `//blocks:users` (`//blocks/...`, `//framework_tests/private/...` and
+`//scratch/...`), and `framework_tests/private`'s are private, so the build
+refuses a dependency the other way. An unfinished target's `name_library`, which
+no other block can use, is visible here too, as these tests rely on none of a
+block's results (verification.md, "A block that lists what a foundry or its use
+rejects is unfinished, ..."). So the blocks stay examples of production blocks,
+and Ledare's tests stay independent of them. A change to a block's diagram, or
+to Ledare, can then fail a framework test that pins what the diagram means,
+which the change updates. *Rejected:* tests in Ledare that depend on blocks, as
 `ledare/sweep`'s `sweep_inverter_test` did (a block's change would fail Ledare's
 tests, and Ledare would depend on what it is the framework of); framework tests
 in the blocks' packages (a block would carry tests that a production block
@@ -2380,19 +2381,19 @@ the independent final DC point. The loaded static case prevents that target from
 hiding code-dependent DC drops. The block stays three bits; its schematic's
 `bits` parameter, three by default and stated by no parameters file, exists for
 Ledare's specimen of a script's array of subcells
-(`//framework_tests:current_dac_bits`), which draws five, as the specimen is
-drawn over the block's own circuit rather than a copy, which would drift from it
-("Tests of Ledare that need real blocks are in framework_tests", above). Its
-bench, spec and diagram are written for three, which the diagram's `require`
-holds, naming `bits`. At another count, the bits that it keeps keep their names,
-a further bit takes the next source's name and letter (M4 and `e` for the
-fourth), and the dummy LSB is always the source after the bits', `M<bits+1>`, on
-`xd` with MD, so that the bits' letters skip `d`; its generator refuses a count
-outside 1 to 8, the field's range, however it is called. Ideal current clamps
-exposed trapezoidal ringing in GF180MCU, which interpolation at one sample could
-hide; the last-excursion and raw-sample checks caught it. A finite input
-impedance defines the receiver boundary without claiming its bandwidth or a
-closed-loop TIA response.
+(`//framework_tests/private:current_dac_bits`), which draws five, as the
+specimen is drawn over the block's own circuit rather than a copy, which would
+drift from it ("Tests of Ledare that need real blocks are in framework_tests",
+above). Its bench, spec and diagram are written for three, which the diagram's
+`require` holds, naming `bits`. At another count, the bits that it keeps keep
+their names, a further bit takes the next source's name and letter (M4 and `e`
+for the fourth), and the dummy LSB is always the source after the bits',
+`M<bits+1>`, on `xd` with MD, so that the bits' letters skip `d`; its generator
+refuses a count outside 1 to 8, the field's range, however it is called. Ideal
+current clamps exposed trapezoidal ringing in GF180MCU, which interpolation at
+one sample could hide; the last-excursion and raw-sample checks caught it. A
+finite input impedance defines the receiver boundary without claiming its
+bandwidth or a closed-loop TIA response.
 
 The six controls and the permanently high gate of MD, the dummy LSB's switch,
 have 100-ohm drivers. Their supply cost is charged separately from the 45 µA DC
@@ -2701,12 +2702,12 @@ place: with four reference fingers each output has one source/drain contact in
 each middle row. A unit's fingers times its multiplier times the reference's
 units other than 4 fail the diagram's `require` in its front end, before any row
 is declared, which the block's layout test and Ledare's size variants of the
-bank record (`//framework_tests:mirror_bank_size_variants_golden`), where twice
-the length draws. Widths and lengths draw; the qualification sweep checks five
-sizes through the whole spec on demand, and only the parameter files' size is
-checked by `bazel test //...`. *Rejected:* choosing an arbitrary contact of a
-resized output; claiming every parameter value is qualified because the nominal
-layout passes.
+bank record (`//framework_tests/private:mirror_bank_size_variants_golden`),
+where twice the length draws. Widths and lengths draw; the qualification sweep
+checks five sizes through the whole spec on demand, and only the parameter
+files' size is checked by `bazel test //...`. *Rejected:* choosing an arbitrary
+contact of a resized output; claiming every parameter value is qualified because
+the nominal layout passes.
 
 **The bank keeps its shield, as the block that exercises a layout's `shield`.**
 Its layout states `shield("ibias", by = "vss")`, which buys the bank little.
@@ -2719,16 +2720,16 @@ the extraction finds sidewall coupling. The bank keeps it because the blocks are
 examples and tests of the API as well as designs, and it is the block whose
 layout states a shield, now its stick diagram's: the front end's and `finish`'s
 checks of one, and a swap of its columns that breaks it
-(framework_tests/mirror_bank_stick_test.py), run on a real layout through DRC,
-LVS and the spec. A spacing, `spacing("ibias", "outd", times=k)`, took nothing
-on sky130A up to 16 times; on gf180mcuD, at 12 times, it took a little more than
-the shield (5.44 against 5.47 fF, 50.5 against 50.9 ns), in a cell 1.1 % larger
-and with larger gradient sensitivities after layout. Neither changes
-`same metal`, as the columns stand beside the rows (the README's "The shield").
-*Rejected:* neither (the gains above are small, but no block would then exercise
-a layout's shield); a spacing instead (nothing on sky130A, as little as the
-shield on gf180mcuD in a larger cell, and the StrongARM's picture already
-exercises `spacing`).
+(framework_tests/private/mirror_bank_stick_test.py), run on a real layout
+through DRC, LVS and the spec. A spacing, `spacing("ibias", "outd", times=k)`,
+took nothing on sky130A up to 16 times; on gf180mcuD, at 12 times, it took a
+little more than the shield (5.44 against 5.47 fF, 50.5 against 50.9 ns), in a
+cell 1.1 % larger and with larger gradient sensitivities after layout. Neither
+changes `same metal`, as the columns stand beside the rows (the README's "The
+shield"). *Rejected:* neither (the gains above are small, but no block would
+then exercise a layout's shield); a spacing instead (nothing on sky130A, as
+little as the shield on gf180mcuD in a larger cell, and the StrongARM's picture
+already exercises `spacing`).
 
 ## Miller OTA
 

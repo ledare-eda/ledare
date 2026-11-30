@@ -53,6 +53,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "power_switch",
     exceptions = "power_switch_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "power_switch.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.power_switch.PowerSwitchParameters",
@@ -98,7 +99,7 @@ ledare_block(
 filegroup(
     name = "power_switch_diagram",
     srcs = ["power_switch.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The cells that its layout actions drew from its diagram, its substrate

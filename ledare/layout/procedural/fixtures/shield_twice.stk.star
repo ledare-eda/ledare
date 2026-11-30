@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A statement that passes alone and fails against another: a net
 shielded twice, by two supplies."""
 

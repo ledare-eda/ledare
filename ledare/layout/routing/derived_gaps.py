@@ -24,7 +24,7 @@ pass's (`levels_unlike`), and each node drawn elsewhere than at its decide
 pass's point (`points_unlike`, `points_decided`). So the tests that use it
 test the lowering's report itself (`Drawn.choices`).
 
-framework_tests/derived_gaps_test.py holds the blocks' layouts to it on
+framework_tests/private/derived_gaps_test.py holds the blocks' layouts to it on
 the drawing program's data, which `//ledare/...` doesn't run; the cases'
 derived_gaps_test (ledare/layout/stick/cases) holds Ledare's cases on
 Stick to it on the drawing program's data as well. They complement each

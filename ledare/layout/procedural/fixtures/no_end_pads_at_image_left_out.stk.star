@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A `no_end_pads` that lists a via of the tail's but not its image's,
 whose net is the tail's too."""
 

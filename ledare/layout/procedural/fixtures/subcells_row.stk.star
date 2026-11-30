@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The bias divider's resistors drawn apart by three calls of one function,
 `unit(i, a, b)`, side by side in one row of cells, the middle one
 mirrored: a subcell without an axis of its own, which draws no member of a

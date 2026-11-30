@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The checks after a run that completes, each at what it names, in the
 order of the text: a row that no `place_rows` took, a terminal that
 nothing meets, and a relaxation of a net without its image's."""

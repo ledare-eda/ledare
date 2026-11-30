@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A `cuts` that is neither "two_x" nor "two_y"."""
 
 def layout():

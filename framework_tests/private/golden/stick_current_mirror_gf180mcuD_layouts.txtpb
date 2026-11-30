@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:stick_current_mirror_check_test_gf180mcuD
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "current_mirror gf180mcuD"
+  drawn {
+    sha256: "2e16ed18feb4587b498a89c0ed2bb2f87b9c2686a9b8af28a3fe4fc39c3bd1af"
+    shapes: 166
+    pins: 3
+    cells: 1
+    bbox { x0: -4.97 y0: -0.16 x1: 4.97 y1: 4.41 }
+    description_sha256: "87e32abb6812a1c7591e7cd678b6ef379401a7f22d8b959968f6c9bf9d50617e"
+    pins_sha256: "102d386cec7f319ab8695387150de7e364e9eac2affcf5dcc61ce5e9c1aa5ce5"
+    shapes_sha256: "b07031a1467c238e2dfe06049d62462cf627a62838f8e61074873e7a694efdac"
+    other_sha256: "e9a8d854185c90e49cba9a70fefff304a7ea47d1eeb1f10cc8d81583e5616170"
+  }
+}
+entries {
+  name: "current_mirror_length0p9 gf180mcuD"
+  drawn {
+    sha256: "ef56400f9d8fe56191924c707ff4c3d0c5661e6d00a6007accf1064dad2d87b7"
+    shapes: 164
+    pins: 3
+    cells: 1
+    bbox { x0: -4.67 y0: -0.16 x1: 4.67 y1: 4.41 }
+    description_sha256: "d5b2a668096054e344eeab24b4d82a0ee1af1cabe15d233ecef6363bb0496c92"
+    pins_sha256: "ab99eb1d5eb3e8693af4257104d73e9e2742e8ee4aa7775c93a3d1dedcd61dd8"
+    shapes_sha256: "e278d16bdfe2a44d2ea32273ac103b4025517b87f76621919ed5372d9370ece6"
+    other_sha256: "f5722aaeabc3868686996d9db8b1045874e4e806a377bdcf6b59790b6b81035d"
+  }
+}
+entries {
+  name: "current_mirror_length1p1 gf180mcuD"
+  drawn {
+    sha256: "0be5c911ec4c2998287c291648c6ea5c0bec5c963a180c76de959012a28e9899"
+    shapes: 168
+    pins: 3
+    cells: 1
+    bbox { x0: -5.27 y0: -0.16 x1: 5.27 y1: 4.41 }
+    description_sha256: "4c2060e14e19206a9f6c601a4e13e3847bcb4eb62695e781268427406ee34b6d"
+    pins_sha256: "964317029d483590f90ab89693aa0b6ea31f5b2b0217f23c15fd05bb0a3531b1"
+    shapes_sha256: "6f27a2ac48075fcf0536fd5ed4bee695b69bd685e5ea3f147b972cfbadbf0ecd"
+    other_sha256: "9cf5c053ae2a190f7c5eae9db33cf1875327b84f5c36728a60688785b7851580"
+  }
+}
+entries {
+  name: "current_mirror_ratio1 gf180mcuD"
+  drawn {
+    sha256: "ed7180683f06eb4ee6864aae5cd04d28b57f24825a45a7ff3b021195c57d6f61"
+    shapes: 129
+    pins: 3
+    cells: 1
+    bbox { x0: -3.45 y0: -0.16 x1: 3.45 y1: 4.41 }
+    description_sha256: "ff3a5513ea25cc7daab403db3643f8dab6fef3dedf80ad5dc87fbb2a2721c6ac"
+    pins_sha256: "578e858a0a2652bf6970aa4cff77c1145790ec4f153af257c235f437911bc997"
+    shapes_sha256: "17a82c3f200a70b59adf8231642ecbffe0ac5fc091cc71cd2572353e1b832fda"
+    other_sha256: "2fcbb378a180474a78a60e0e88d3470f535117b00e704654647a85b03c305252"
+  }
+}
+entries {
+  name: "current_mirror_width3p6 gf180mcuD"
+  drawn {
+    sha256: "266cc9a457c43896ad413ffccd29396c801d67e14bf47ed27aab95124464e940"
+    shapes: 164
+    pins: 3
+    cells: 1
+    bbox { x0: -4.97 y0: -0.16 x1: 4.97 y1: 4.31 }
+    description_sha256: "a45b4718a0dbf37ff0de99e8a4e4b4d3239af408e9789176a0eae21b08d351f3"
+    pins_sha256: "c1a37a892d41b87cd8b1785879a87b403ef9509fcec6749fad91bf817de54925"
+    shapes_sha256: "b829c9c266302082786f5f1644e21224139a302386f464ffb9426b468a047008"
+    other_sha256: "81f932d298736a52b17bb5e277e15c2bb643bb7ec75810543148a67ae838c4d7"
+  }
+}
+entries {
+  name: "current_mirror_width4p4 gf180mcuD"
+  drawn {
+    sha256: "78f95fc1aefe3071bf55490b089a61016481af7efc5bf62c308b364311949c4f"
+    shapes: 165
+    pins: 3
+    cells: 1
+    bbox { x0: -4.97 y0: -0.16 x1: 4.97 y1: 4.595 }
+    description_sha256: "719c6803c0a8065a6765db188a5d13e4b87fcd4df5d17b734f700ad9be144a2d"
+    pins_sha256: "498242c4c3946a859dae366cc9169fc5dc2d3fe783bcd332bf99ceca3ccf96cc"
+    shapes_sha256: "581dd5c306822045dc508da024f26167122f7c43883b0213970f504f9c8fd7e2"
+    other_sha256: "4634ea73e1a0ca5d7e6213f1e0eec695a63bef2521810ac5798cdb8b4d9aaa6d"
+  }
+}

@@ -1,3 +1,6 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
 * ledare: extracted from the GDS with sha256 01
 * NGSPICE file created from pair.ext - technology: gf180mcuD
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A correspondence of things that the script made one by one, as Stick's
 expansion writes a diagram's symmetry statement of the nodes that its
 joins made: each output's reach, its column's via and its end at the top

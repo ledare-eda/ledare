@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A `most_gap` of a segment across, whose two ends span x."""
 
 def layout():

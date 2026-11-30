@@ -40,7 +40,7 @@ package_group(
         # The blocks' tests that draw a block in their process, which give
         # the drawers the program, as the block's reference does.
         "//blocks/...",
-        "//framework_tests/...",
+        "//framework_tests/private/...",
         # The block rule, whose drawers in a tool's process run the program
         # (ledare/ledare.bzl, `_draw`).
         "//ledare",

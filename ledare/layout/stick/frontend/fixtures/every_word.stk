@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 gf180 = pdk() == "gf180mcuD"
 four = p().crossing == "four_tracks"
 wide = p().width != None and p().width > 2 * p().gap

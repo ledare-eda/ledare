@@ -400,8 +400,8 @@ directory needs no `__init__.py`, and its proto keeps the block's package,
 bench (see "A block's own measurement types live in its `measurements/`, ..." in
 [decisions/specs.md](decisions/specs.md#measurement-types)). `measurement.bzl`
 and the measurement API targets are `//visibility:public`, so any package
-(including packages outside `//ledare:users`, tested in `//public_api_tests`)
-may declare a type the same way.
+(including packages outside `//ledare:users`, tested in
+`//framework_tests/public_api`) may declare a type the same way.
 
 ```python
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")

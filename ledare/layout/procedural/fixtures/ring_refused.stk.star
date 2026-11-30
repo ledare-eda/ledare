@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A ring of taps on two nets, which the rows' crate refuses at its bottom
 rail."""
 

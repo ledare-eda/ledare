@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An order that names a thing twice, apart, in a longer `above`."""
 
 def layout():

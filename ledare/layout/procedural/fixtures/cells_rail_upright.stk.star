@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The comparator turned a quarter, its ground rail upright, continued on m1 to the top and bottom edges, each piece a pin of its own."""
 
 def layout():

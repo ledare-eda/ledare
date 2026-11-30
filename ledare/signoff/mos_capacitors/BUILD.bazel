@@ -100,6 +100,7 @@ check_fixtures(
         "switches": ["gf180mcuD"],
     },
     generator = ":mos_capacitors_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     hazards = ["mos_capacitor_area"],
 )
 

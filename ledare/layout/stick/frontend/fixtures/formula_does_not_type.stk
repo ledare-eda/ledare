@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 a = p().count + p().doubled
 b = pdk() == "gf180"
 c = p().crossing == "three_level"

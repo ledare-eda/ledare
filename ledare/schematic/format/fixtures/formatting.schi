@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 level = {'three_levels': "minimal", 'four_tracks': "precise"}[p().crossing]
 long = p().width * 2 + p().width * 3 + p().width * 4 + p().width * 5 + p().width * 6 + p().width
 schematic(requires=[require((p().fingers>0), why='''

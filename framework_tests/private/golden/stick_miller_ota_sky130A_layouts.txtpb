@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:stick_miller_ota_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "miller_ota sky130A"
+  drawn {
+    sha256: "d164971bea3ba0ee13b8d10eb1b4d3c3e37fdae4296ea9bc4e68e014b87ff403"
+    shapes: 5863
+    pins: 9
+    cells: 1
+    bbox { x0: -8.41 y0: -0.28 x1: 25.035 y1: 31.155 }
+    description_sha256: "87894e1920db48f5fc95f592a0c8bc68958bc1f9053805f8b60fc2a444b8036d"
+    pins_sha256: "382257d93245351d8a8f336bed80e65281f3e5b14c4c0dd20226436100f5bc7b"
+    shapes_sha256: "e023a50b5ebd5ecd76c48c61efde152b75960bf77559c3c80624597829c0cd50"
+    other_sha256: "e78941a9b9c1f7bd4f1f21b55c4b55b3d83caf32ba7c10df753364705b5d4a21"
+  }
+}

@@ -3,8 +3,9 @@ load("@npm//:eslint/package_json.bzl", eslint_bin = "bin")
 load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load(":markdown_links.bzl", "markdown_links")
-load(":spdx_policy.bzl", "spdx_configs")
+load(":spdx_policy.bzl", "SPDX_COPYRIGHT_HOLDER", "SPDX_DIRECTORIES", "spdx_configs")
 load(":textproto_headers.bzl", "textproto_headers")
 
 exports_files(["linters.bzl"])
@@ -34,6 +35,26 @@ filegroup(
 )
 
 spdx_configs(name = "spdx_configs")
+
+golden_spdx_header(
+    name = "apache_2_golden_spdx",
+    copyright_holder = SPDX_COPYRIGHT_HOLDER,
+    license_identifier = SPDX_DIRECTORIES["blocks"],
+    visibility = [
+        "//blocks:__subpackages__",
+        "//docs:__subpackages__",
+    ],
+)
+
+golden_spdx_header(
+    name = "gpl_3_golden_spdx",
+    copyright_holder = SPDX_COPYRIGHT_HOLDER,
+    license_identifier = SPDX_DIRECTORIES["ledare"],
+    visibility = [
+        "//framework_tests:__subpackages__",
+        "//ledare:__subpackages__",
+    ],
+)
 
 genrule(
     name = "spdx_runfiles",

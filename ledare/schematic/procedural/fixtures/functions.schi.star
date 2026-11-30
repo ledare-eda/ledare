@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Declarations in functions of the script's, and intents that they give:
 each at its call, and the calls that made it after `via`, the innermost
 first."""

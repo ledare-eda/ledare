@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A spacing of a net from two, three times the least, and the same metal
 over the matched pair with none over either's gates: their records as the
 graph holds them, each net and member in its order."""

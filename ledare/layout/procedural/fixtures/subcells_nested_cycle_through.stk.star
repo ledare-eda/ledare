@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two subcells that place each other, refused at the second's placing of
 the first: a script's subcells are placed in a tree.
 """

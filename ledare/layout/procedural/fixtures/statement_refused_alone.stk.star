@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A statement that its own check refuses: a spacing once the rule's own."""
 
 def layout():

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An image of a branch under mirror_x: an m2 stem from the inp gate's
 access right to a junction, a via there up to m3, and an m3 branch up from
 the via to a tip; the via's copy at the junction's copy, the stem's copy

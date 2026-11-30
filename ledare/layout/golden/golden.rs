@@ -1570,6 +1570,7 @@ pub struct Args {
     pub golden: String,
     pub source: String,
     pub target: String,
+    pub spdx_header: String,
     pub update: bool,
     pub written: PathBuf,
     pub dump: PathBuf,
@@ -1755,7 +1756,8 @@ pub fn run(
     let none: Vec<Golden> = Vec::new();
     let found = differences(old.as_ref().unwrap_or(&none), &new);
     let count = tally(old.as_ref().unwrap_or(&none), &new);
-    let content = text(&new, &args.target);
+    let mut content = args.spdx_header.clone();
+    content.push_str(&text(&new, &args.target));
     if args.update {
         let Some(workspace) = place.workspace.as_deref().filter(|w| !w.is_empty()) else {
             let _ = writeln!(

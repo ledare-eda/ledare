@@ -5,12 +5,14 @@ SPDX-License-Identifier: GPL-3.0-only
 
 # Framework tests
 
-Tests of Ledare that need real blocks: they check the framework, using a block
-from `blocks` as a realistic specimen, not the block. The dependencies run one
-way, from here to `blocks` to `ledare`: Ledare never depends on the blocks or on
-this package, tests included, and no block depends on this package. Visibility
-enforces it (`//blocks:users`). See "Tests of Ledare that need real blocks are
-in framework_tests" in [decisions/blocks.md](../docs/decisions/blocks.md).
+Tests in [`private/`](private/BUILD.bazel) use blocks as realistic specimens to
+check Ledare. The dependencies run from these tests to `blocks` to `ledare`.
+Visibility enforces that direction (`//blocks:users`). See "Tests of Ledare that
+need real blocks are in framework_tests" in
+[decisions/blocks.md](../docs/decisions/blocks.md).
+
+The [public API tests](public_api/BUILD.bazel) exercise measurement types from a
+subpackage outside `//ledare:users`.
 
 What belongs here, for any block:
 
@@ -76,17 +78,17 @@ What belongs here, for any block:
   the cell finished, and its cell checked by DRC and LVS
   (`stick_<block>_check_test_<pdk>`), each variant passing or failing as the
   list pins it (stick_layouts_failures.py) and each cell that it lowers held to
-  the test's golden; their expansions pinned as text, without lowering
-  (`stick_expansions_golden`); the same expansions, and the same declarations,
-  written by the build's actions that draw a block from its diagram, run as the
-  actions run them (`stick_chain_test`; stick_blocks.md, step 3). Until its
-  block drew from it, each diagram written from its block's picture was held to
-  it here, its declarations and what it asked of the lowering, which went with
-  the last picture (stick_blocks.md, step 7). A change that is meant to change
-  what a variant draws follows the steps in stick_layouts_check_test.py's
-  docstring: run the block's check tests, edit the variant's entry in the list
-  by hand to what they print, and write the golden files with
-  `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
+  the test's golden; their expansions pinned in `.stkexp` files, without
+  lowering (`stick_expansions_golden`); the same expansions, and the same
+  declarations, written by the build's actions that draw a block from its
+  diagram, run as the actions run them (`stick_chain_test`; stick_blocks.md,
+  step 3). Until its block drew from it, each diagram written from its block's
+  picture was held to it here, its declarations and what it asked of the
+  lowering, which went with the last picture (stick_blocks.md, step 7). A change
+  that is meant to change what a variant draws follows the steps in
+  stick_layouts_check_test.py's docstring: run the block's check tests, edit the
+  variant's entry in the list by hand to what they print, and write the golden
+  files with `bazel run //ledare/layout:golden_update -- //framework_tests/...`;
 - a block that draws from its own stick diagram as a specimen of what a
   picture's test held on it, as `mirror_bank_stick_test` holds the mirror bank's
   shield, the refusal of a symmetry over part of its array, its derived gaps'

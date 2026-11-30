@@ -60,6 +60,9 @@ from ledare.layout.draw.read_pb2 import Read
 UPDATE_ALL = "bazel run //ledare/layout:golden_update"
 
 HEADER = """\
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/layout/draw/expectation.proto
 # proto-message: ledare.draw.DrawExpectations
 #

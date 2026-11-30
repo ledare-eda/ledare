@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Every routing word with each keyword that it takes: terminals of each
 native area; a reaching junction; a via at a terminal with two cuts along
 x; a landing with two along y; a segment as wide as stated that continues

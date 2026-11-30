@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """cells_dac.stk.star, its arrays' row of cells given as a list of its cells, `"|"` its axis.
 
 It writes what cells_dac writes, but its sources' lines.

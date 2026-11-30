@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A correspondence over a row of cells' pins, as Stick's expansion writes
 a diagram's symmetry statement over a row of cells: the comparator's
 inputs, each landed on from m4, their vias paired about the two pins; and

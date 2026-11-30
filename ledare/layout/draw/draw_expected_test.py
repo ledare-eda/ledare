@@ -260,6 +260,8 @@ class ExpectedTest(unittest.TestCase):
         )
         self.assertTrue(
             recorder.text().startswith(
+                "# SPDX-FileCopyrightText: Lumiary AB\n"
+                "# SPDX-License-Identifier: GPL-3.0-only\n\n"
                 "# proto-file: ledare/layout/draw/expectation.proto\n"
                 "# proto-message: ledare.draw.DrawExpectations\n"
             )

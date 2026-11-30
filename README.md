@@ -13,7 +13,7 @@ and an open source toolchain.
 | `ledare/` | The Ledare library |
 | `blocks/` | Circuit blocks |
 | `drc/` | Independent geometric DRC runner, decks and rule ledgers |
-| `framework_tests/` | Tests of Ledare that use real blocks |
+| `framework_tests/` | Tests of Ledare on real blocks and through its public API |
 | `tools/ngspice/` | ngspice, built from source |
 | `tools/magic/`, `tools/tcl/` | Magic, and the Tcl it runs in, built from source |
 | `tools/netgen/` | netgen LVS, built from pinned source with Tcl |

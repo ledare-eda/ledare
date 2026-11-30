@@ -90,6 +90,7 @@ _TYPES = [
 ledare_block(
     name = "ota",
     exceptions = "ota_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "ota.stk",
     layout_golden = "golden/ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -122,6 +123,7 @@ ledare_variant(
     name = "ota_fast",
     block = ":ota",
     exceptions = "ota_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "golden/ota_fast_layout_golden.txtpb",
     parameters_files = {
         "gf180mcuD": "parameters/ota_fast/gf180mcuD.txtpb",
@@ -144,6 +146,7 @@ _LOW_OFFSET_PARAMETERS_FILES = {
 ledare_block(
     name = "ota_low_offset",
     exceptions = "ota_low_offset_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "ota_low_offset.stk",
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
@@ -267,13 +270,13 @@ py_test(
 filegroup(
     name = "ota_diagram",
     srcs = ["ota.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
     name = "ota_low_offset_diagram",
     srcs = ["ota_low_offset.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The OTA's bench and its two specs in the format of benches and specs
@@ -366,7 +369,7 @@ py_test(
 )
 
 # ota's drawing lines on gf180mcuD, its manifest and every file that they read,
-# for //framework_tests:stated_techniques_test, which runs the drawing program's
+# for //framework_tests/private:stated_techniques_test, which runs the drawing program's
 # steps on them in its process, with metal of another net drawn over the rows
 # that its diagram keeps clear (`clear`) before `finish`: the layout's own
 # targets are private to this package. Manual, as those are, so that a wildcard
@@ -376,7 +379,7 @@ filegroup(
     testonly = True,
     srcs = [":ota_gf180mcuD_drawing_lines"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
@@ -384,11 +387,11 @@ filegroup(
     testonly = True,
     srcs = [":ota_gf180mcuD_drawing_lines_files"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # ota_low_offset's drawing lines on gf180mcuD, its manifest and every file that
-# they read, for //framework_tests:stated_techniques_test, which runs the
+# they read, for //framework_tests/private:stated_techniques_test, which runs the
 # drawing program's steps on them in its process, with metal of another net
 # drawn over the rows that its diagram keeps clear (`clear`) before `finish`:
 # the layout's own targets are private to this package. Manual, as those are, so
@@ -398,7 +401,7 @@ filegroup(
     testonly = True,
     srcs = [":ota_low_offset_gf180mcuD_drawing_lines"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
@@ -406,5 +409,5 @@ filegroup(
     testonly = True,
     srcs = [":ota_low_offset_gf180mcuD_drawing_lines_files"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

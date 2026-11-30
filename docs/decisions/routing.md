@@ -2809,13 +2809,13 @@ diagram, whose `abut("left", "right")` the cells record, of one size, stand edge
 to edge in a row of cells, their ground and supply rails meeting on their nets
 and nothing of two nets touching; the buffer's own two, of two heights, by the
 rules; and the same two of one size apart by the rules with their edges cleared
-(framework_tests/buffer_cells_abut_test.py). *Rejected:* the seam's table
-between abutting cells' touching metal (it would part every two cells that state
-`abut`, which is what the statement is for); matching the edges' metal pooled
-across a row, or by its existence alone (one cell's match would excuse its
-neighbour's, and two shapes that each meet one of their own net may still touch
-one of another's: left a and b at 0 to 1 and 1.4 to 2.4 um, right a and b at 0
-to 0.3 and 0.7 to 2.0, would short a to b); each rectangle alone in (c) (a
+(framework_tests/private/buffer_cells_abut_test.py). *Rejected:* the seam's
+table between abutting cells' touching metal (it would part every two cells that
+state `abut`, which is what the statement is for); matching the edges' metal
+pooled across a row, or by its existence alone (one cell's match would excuse
+its neighbour's, and two shapes that each meet one of their own net may still
+touch one of another's: left a and b at 0 to 1 and 1.4 to 2.4 um, right a and b
+at 0 to 0.3 and 0.7 to 2.0, would short a to b); each rectangle alone in (c) (a
 cell's shape that overlaps its own rail is of the rail's metal, which joins the
 other's); a join that overlaps in part, DRC checking its notch (`finish` refuses
 the notch first, as it did the buffer's stages at 1.05 times the first's widths
@@ -3657,7 +3657,7 @@ could move geometry where the objective ties: relabelling the StrongARM's column
 G as Q moved its outputs' crossing steps from 1.495 to 0.28 µm off the axis on
 GF180MCU. The StrongARM's stick test relabels its diagram so that the names of
 every object of its graph sort the other way round, and requires the same cells,
-both crossings, on gf180mcuD (framework_tests/strongarm_stick_test.py,
+both crossings, on gf180mcuD (framework_tests/private/strongarm_stick_test.py,
 `test_relabelled_diagram_draws_the_same`): it fails with ties by name, and with
 a graph whose order follows the names. The other blocks' stick tests relabel
 theirs too, and the double tail's procedural layout's host's graph is lowered
@@ -3921,12 +3921,12 @@ DRC are the backstop (draw/lowering_cases' segments_tests.rs's
 it against everything else. Graph-order ties put that landing 85 nm past the
 rail on two GF180MCU size variants (`latch_p fingers*2`, `tail2 fingers*2`), two
 M1.2a violations each; the fill adds two shapes to each and changes no box, and
-`//framework_tests:double_tail_procedural_variants_check_test_gf180mcuD` runs
-DRC on both. *Rejected:* an order keeping the landing beyond the rail, in the
-block: an order against a placed object keeps the graph's largest space (m3's),
-which widened two SKY130 variants by 0.26 µm, and every block would have to
-state it; joining nothing but the pad (the fill then lacks a proof against the
-rail's other straps of its net, which the rail joins); filling gaps of other
+`//framework_tests/private:double_tail_procedural_variants_check_test_gf180mcuD`
+runs DRC on both. *Rejected:* an order keeping the landing beyond the rail, in
+the block: an order against a placed object keeps the graph's largest space
+(m3's), which widened two SKY130 variants by 0.26 µm, and every block would have
+to state it; joining nothing but the pad (the fill then lacks a proof against
+the rail's other straps of its net, which the rail joins); filling gaps of other
 nets (never: a fill joins one net's metal only).
 
 **A run meets its minimum area with the pads at its ends.** The lowering kept a
@@ -6632,12 +6632,12 @@ known violation is gone. When the keep-off came, ten of the double tail's size
 variants drawn from its picture, and twelve of its authored construction's,
 recorded its error, a clock column whose x its gate fixes crossing the input
 pair by more than the rule: they broke MP.10 unseen before, as size variants get
-no sign-off (framework_tests/BUILD.bazel). *Rejected:* each crossing its own 1 %
-(a member's crossings could add up past the rule); a statement per block that
-keeps the metal off (the intent states it already); the waiver per shape or per
-variant (the reason is the group's, and a variant's sizes state nothing); the
-keep-off as a check after the solve alone (the solve places the shapes, so only
-it can keep them off); a spec-aware term (the lowering models no spec).
+no sign-off (framework_tests/private/BUILD.bazel). *Rejected:* each crossing its
+own 1 % (a member's crossings could add up past the rule); a statement per block
+that keeps the metal off (the intent states it already); the waiver per shape or
+per variant (the reason is the group's, and a variant's sizes state nothing);
+the keep-off as a check after the solve alone (the solve places the shapes, so
+only it can keep them off); a spec-aware term (the lowering models no spec).
 
 **The lowering keeps other nets' routing off a placed block's matched gates, as
 it keeps it off a leaf's: from the rows' records of the block's groups, held by
@@ -7363,60 +7363,60 @@ diagram's (the current lowering draws it toward its image: a stub where the
 image lies behind it, and out toward it, as a crossing's ends that a `half_turn`
 pairs reach toward one another up to the opposing vias, where it lies ahead). A
 block's test in `framework_tests` pins each diagram's list, merged across its
-variants, in a file of its own, `framework_tests/stick/<block>_unpaired.txt`, so
-that a new asymmetry fails a test and one block's port changes one file. A
-statement that compares points but pairs none, which would hold nothing, is
-refused at its place, with why: by `resolve` where the text gives none of its
-points an image, as a `half_turn` over a lone track whose joins all reach the
-row on one side has none (a half turn turns up into down); and by the expansion
-where the front end pairs its points but the rows place no point of the partner
-net at a mirror place, so that its correspondence comes out empty, as a
-`half_turn` that swaps two nets over two channels whose contacts, as placed,
-mirror onto the same net's (the front end compares sets by net, without places),
-unless something else of it shows: a cell's pin without an image that it lists
-(`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
-its own image, or a `mirror_y` without `within` in a layout of one frame, which
-marks the drawing its own image top to bottom for the fill: in a layout of one
-frame alone, as no statement speaks of several frames as a whole (one in a frame
-among several, or one with `within` beside one that marks the fill, marks
-nothing itself, and is refused). A statement that compares no point, as a
-variant's `when` may leave it, is accepted. So, alike, a column that does
-nothing: one that no wire, rail or strap lists (`over` only places a column, and
-a pin of a row of cells joins one through the wire or strap that lists it) is
-drawn only from edge to edge, and only with a `pin`, as a net that the cell
-passes through, whose net its export names ("The lowering takes the net of a
-graph's component from its terminals, or, where it has none, from its exports");
-without one it is floating metal, and the front end refuses it at its place, in
-each variant where it holds, naming what would join it, a pin where its net is a
-port of the cell (a subcell's pin of a net that crosses no cut is refused), or
-dropping it. *Rejected:* leaving that column to the lowering, which refused it
-only by its graph's points, without the text's place (its "exactly one named
-net"), after the expansion; making it a pin by default (a column that the author
-forgot to list would become a pin that no parent asked for); a mirrored half
-generated from the other by a statement, which saves lines but not reading
-(above), and makes a diagram no easier to write than tools that edit it whole;
-listing a statement that pairs none rather than refusing it (it was listed only
-while the low-offset OTA had two such `half_turn`s; a statement that holds
-nothing tells a reader of a symmetry that the drawing doesn't keep, and the
-expansion, which skipped an empty correspondence in silence, left one that the
-front end pairs unlisted, as the low-offset OTA's and the mirror bank's
-net-swapped `half_turn`s); the expansion refusing every empty correspondence
-(the cells' pins without an image that a statement lists already show it, as the
-expansion lists them rather than refusing them, and a lone frame's `mirror_y`
-marks the fill); refusing a point without an image (it is the construction's,
-not an intent's shortfall, which the symmetry test judges); refusing a free end
-that no statement places (all eight blocks' diagrams that write `end()` have
-such ends: 38 in the survey of every variant that each block builds, 36 in the
-variants that framework_tests pins, the double tail's two further `clk` ends
-standing only where its `plain` holds; the OTA's and the Miller OTA's inputs,
-the ibias stubs, and the crossings of the StrongARM, the double tail, the folded
-cascode and both preamplifiers; a refusal would rewrite every block, and what it
-would demand, a place in the text, isn't missing: the lowering lengthens or
-shortens such an end, and the crossings' lengths balance their parasitics, so
-the listing marks it for a reader without calling it negligible); making a
-`half_turn` pair across directions (a point's image keeps its metal's directions
-mirrored, which every statement reads alike; a statement that keeps up and down
-is `mirror_x`).
+variants, in a file of its own,
+`framework_tests/private/stick/<block>_unpaired.txt`, so that a new asymmetry
+fails a test and one block's port changes one file. A statement that compares
+points but pairs none, which would hold nothing, is refused at its place, with
+why: by `resolve` where the text gives none of its points an image, as a
+`half_turn` over a lone track whose joins all reach the row on one side has none
+(a half turn turns up into down); and by the expansion where the front end pairs
+its points but the rows place no point of the partner net at a mirror place, so
+that its correspondence comes out empty, as a `half_turn` that swaps two nets
+over two channels whose contacts, as placed, mirror onto the same net's (the
+front end compares sets by net, without places), unless something else of it
+shows: a cell's pin without an image that it lists (`Expanded.unpaired`), from
+its sets or from a `pass_through`, a point that is its own image, or a
+`mirror_y` without `within` in a layout of one frame, which marks the drawing
+its own image top to bottom for the fill: in a layout of one frame alone, as no
+statement speaks of several frames as a whole (one in a frame among several, or
+one with `within` beside one that marks the fill, marks nothing itself, and is
+refused). A statement that compares no point, as a variant's `when` may leave
+it, is accepted. So, alike, a column that does nothing: one that no wire, rail
+or strap lists (`over` only places a column, and a pin of a row of cells joins
+one through the wire or strap that lists it) is drawn only from edge to edge,
+and only with a `pin`, as a net that the cell passes through, whose net its
+export names ("The lowering takes the net of a graph's component from its
+terminals, or, where it has none, from its exports"); without one it is floating
+metal, and the front end refuses it at its place, in each variant where it
+holds, naming what would join it, a pin where its net is a port of the cell (a
+subcell's pin of a net that crosses no cut is refused), or dropping it.
+*Rejected:* leaving that column to the lowering, which refused it only by its
+graph's points, without the text's place (its "exactly one named net"), after
+the expansion; making it a pin by default (a column that the author forgot to
+list would become a pin that no parent asked for); a mirrored half generated
+from the other by a statement, which saves lines but not reading (above), and
+makes a diagram no easier to write than tools that edit it whole; listing a
+statement that pairs none rather than refusing it (it was listed only while the
+low-offset OTA had two such `half_turn`s; a statement that holds nothing tells a
+reader of a symmetry that the drawing doesn't keep, and the expansion, which
+skipped an empty correspondence in silence, left one that the front end pairs
+unlisted, as the low-offset OTA's and the mirror bank's net-swapped
+`half_turn`s); the expansion refusing every empty correspondence (the cells'
+pins without an image that a statement lists already show it, as the expansion
+lists them rather than refusing them, and a lone frame's `mirror_y` marks the
+fill); refusing a point without an image (it is the construction's, not an
+intent's shortfall, which the symmetry test judges); refusing a free end that no
+statement places (all eight blocks' diagrams that write `end()` have such ends:
+38 in the survey of every variant that each block builds, 36 in the variants
+that framework_tests pins, the double tail's two further `clk` ends standing
+only where its `plain` holds; the OTA's and the Miller OTA's inputs, the ibias
+stubs, and the crossings of the StrongARM, the double tail, the folded cascode
+and both preamplifiers; a refusal would rewrite every block, and what it would
+demand, a place in the text, isn't missing: the lowering lengthens or shortens
+such an end, and the crossings' lengths balance their parasitics, so the listing
+marks it for a reader without calling it negligible); making a `half_turn` pair
+across directions (a point's image keeps its metal's directions mirrored, which
+every statement reads alike; a statement that keeps up and down is `mirror_x`).
 
 **`resolve` judges a diagram's symmetry, its orders and its shields on the text
 alone, without distances, and leaves what needs them to the lowering and
@@ -9934,32 +9934,33 @@ the one that its own layout drew, ..."), so a diagram's or a script's lowering
 solves once per declared variant, in its own drawing action, never once per
 ancestor. The checks' programs, which draw nothing, carry none of it (blocks.md,
 "A block's layout code is apart from its other code, ...").
-`//framework_tests:stick_chain_test` holds the actions' steps to the harness's
-declarations and `golden/stick_expansions/` on the seven example diagrams' 20
-variants, and each fixture's golden tests drawn in a test's process, Stick's and
-the procedural layouts' (`//ledare/tests/script_layout_test`), hold its cells to
-those that its actions drew. A tool or a test that reads what a script's host
-writes at parameters that no target declares, or what its lowering drew, takes
-it from `ScriptLayout`: `written`, the host's run alone, its outputs read as
-their messages, and `drawn`, the drawing program's drawing read back with the
-host's `Expanded` (`DrawnLayout`), as the double tail's procedural layout test
-reads it, and the double tail's inspection too, which reads the lowering's
-`Drawn` and the rows that it drew on (blocks.md, "The double tail's procedural
-layout is a block of its own, ..."). *Rejected:* a file of the diagram's
-arguments found by the layout's generator in the runfiles (!685: a name built
-from a module, and a repository's name written into Ledare's Python); a
-refusal's stage told by running the program again to stop before `finish`
-(`--lowered`; Sol's review of !1517: it lowered twice, and placed a refusal of
-the choices, which `finish` comes before, at `finish`); the drawer's rows placed
-by running place_rows as a process, its failure recorded for the drawer (each of
-the 55 sites that build a drawer's programs by hand, not from a reference, would
-need its path); a refusal's kind read from its words (the opening of the rows'
-own, which rows_placing writes); the drawer deriving the program's request to
-place the rows again for itself (a copy of draw's); the tools refusing a diagram
-block (a sweep is how a block's sizes are explored); each tool writing the
-variant's files and running the host itself (three copies of `ScriptLayout`'s
-steps, as the parity, renaming and derived gaps tests had them); a tool wrapping
-the drawing step's `apply_lowering` to keep what it drew (a private name of
+`//framework_tests/private:stick_chain_test` holds the actions' steps to the
+harness's declarations and `golden/stick_expansions/` on the seven example
+diagrams' 20 variants, and each fixture's golden tests drawn in a test's
+process, Stick's and the procedural layouts'
+(`//ledare/tests/script_layout_test`), hold its cells to those that its actions
+drew. A tool or a test that reads what a script's host writes at parameters that
+no target declares, or what its lowering drew, takes it from `ScriptLayout`:
+`written`, the host's run alone, its outputs read as their messages, and
+`drawn`, the drawing program's drawing read back with the host's `Expanded`
+(`DrawnLayout`), as the double tail's procedural layout test reads it, and the
+double tail's inspection too, which reads the lowering's `Drawn` and the rows
+that it drew on (blocks.md, "The double tail's procedural layout is a block of
+its own, ..."). *Rejected:* a file of the diagram's arguments found by the
+layout's generator in the runfiles (!685: a name built from a module, and a
+repository's name written into Ledare's Python); a refusal's stage told by
+running the program again to stop before `finish` (`--lowered`; Sol's review of
+!1517: it lowered twice, and placed a refusal of the choices, which `finish`
+comes before, at `finish`); the drawer's rows placed by running place_rows as a
+process, its failure recorded for the drawer (each of the 55 sites that build a
+drawer's programs by hand, not from a reference, would need its path); a
+refusal's kind read from its words (the opening of the rows' own, which
+rows_placing writes); the drawer deriving the program's request to place the
+rows again for itself (a copy of draw's); the tools refusing a diagram block (a
+sweep is how a block's sizes are explored); each tool writing the variant's
+files and running the host itself (three copies of `ScriptLayout`'s steps, as
+the parity, renaming and derived gaps tests had them); a tool wrapping the
+drawing step's `apply_lowering` to keep what it drew (a private name of
 diagram.py's that each such tool would patch alike); a tool's process drawing a
 diagram parent on `Block.of_package` of the variant's circuit, as the draw step
 does (the generator's block places the same blocks, and keeps their origins);
@@ -10085,9 +10086,9 @@ alone, which `stick_fmt` (in `//:format`) and `stick_check` need without any
 placement or IR; the expansion compiles its `Variant` into the rows'
 declarations and the routing IR on the placed rows. The expansion's package is
 visible only to the packages downstream of it, which its package group names one
-by one, its own, `//framework_tests` and `//scratch`, with the front end's
-negated; the step that adds a user of the expansion adds its package there, as
-the framework's actions
+by one, its own, `//framework_tests/private` and `//scratch`, with the front
+end's negated; the step that adds a user of the expansion adds its package
+there, as the framework's actions
 ([proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), step 3)
 added `//ledare/layout/stick`, that package alone, whose aliases give the
 expansion's program to Ledare's rules. No package that the front end depends on,
@@ -10206,8 +10207,8 @@ placed rows place the two, which the front end doesn't know, so the caller's
 order stands; the lowering keeps them apart as any two things, and the search
 lowers each proposal. Of the StrongARM's and the folded cascode's merges that
 are known to pack better, the text orders every wire
-(`//framework_tests:stick_edits_test`). *Rejected:* an order that the edit
-chooses where the text doesn't decide (a rule of its own that the caller
+(`//framework_tests/private:stick_edits_test`). *Rejected:* an order that the
+edit chooses where the text doesn't decide (a rule of its own that the caller
 couldn't see, or the contacts' places, which need the placed rows); passing
 judged on the document alone (a wire's layer and `to` may be formulas, and its
 columns come and go by `when`); a merge refused where its wires may pass, by the
@@ -10229,11 +10230,11 @@ graph. A frame's entry gives its name as the declarations declare it
 layout's one frame, beside its label, so that a frame in a gap or a variable
 (`$frame.first`) is placed at its definition (`FrameIndex.start`, `end`) and a
 frame's own label is told from its band's. The draw report
-(`//framework_tests:stick_draw_report`, proposals/done/stick_blocks.md, steps 6
-and 6b) holds a lowering's outcome by the kind of the lowering's own `Failure`
-(lowering.proto), and the objective's levels and the CP-SAT work, field for
-field, as the lowering reports them (proposals/done/lowering.md, step 6;
-lowering.proto's `Drawn.objective`, `Drawn.work`): the work in all, and each
+(`//framework_tests/private:stick_draw_report`, proposals/done/stick_blocks.md,
+steps 6 and 6b) holds a lowering's outcome by the kind of the lowering's own
+`Failure` (lowering.proto), and the objective's levels and the CP-SAT work,
+field for field, as the lowering reports them (proposals/done/lowering.md, step
+6; lowering.proto's `Drawn.objective`, `Drawn.work`): the work in all, and each
 discovery pass's by the pass that found it (`Found.pass`), its readers
 unchanged, as the report had their fields before the lowering filled them.
 *Rejected:* the graph's names split by their spelling, as a scratch probe did;
@@ -10974,15 +10975,15 @@ fail alone, where the host, which checks images after the run, passed both).
 **Adopt routing on placed terminals one complete block at a time.** The
 interleaved current mirror owns its native-row/M1/M2 construction and uses it by
 default, drawn from its stick diagram. Its framework specimens
-(`framework_tests/current_mirror_case.py`) draw the block's own layout from its
-parameters, and an M3 collector as the block's diagram changed in memory, over
-its schematic and placement; the block's layout stays one construction, its M2
-one, without test-only options. Routing and its tests in `ledare` don't depend
-on `blocks` (blocks.md, "Tests of Ledare that need real blocks are in
-framework_tests"). The two matching exceptions concern end dummies and unequal
-diffusion lengths. Geometry goldens, physical parameter tests and full-spec
-sweeps establish the documented discrete qualification points. Larger or
-odd-finger cases remain useful boundary probes, not implicitly qualified
+(`framework_tests/private/current_mirror_case.py`) draw the block's own layout
+from its parameters, and an M3 collector as the block's diagram changed in
+memory, over its schematic and placement; the block's layout stays one
+construction, its M2 one, without test-only options. Routing and its tests in
+`ledare` don't depend on `blocks` (blocks.md, "Tests of Ledare that need real
+blocks are in framework_tests"). The two matching exceptions concern end dummies
+and unequal diffusion lengths. Geometry goldens, physical parameter tests and
+full-spec sweeps establish the documented discrete qualification points. Larger
+or odd-finger cases remain useful boundary probes, not implicitly qualified
 variants. *Rejected:* adopting all experimental blocks together; weakening
 limits to pass a new default; claiming that DRC/LVS alone qualifies every
 accepted parameter combination; fixtures in `ledare` that copy the block's

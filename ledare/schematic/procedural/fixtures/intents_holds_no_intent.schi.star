@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`intents` holding what is no intent: a list of intents in the list, not
 added to it."""
 

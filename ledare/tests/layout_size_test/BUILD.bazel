@@ -18,6 +18,7 @@ package(default_testonly = True)
 ledare_block(
     name = "measured",
     exceptions = "measured_exceptions.txtpb",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "measured.stk",
     parameters_files = pdk_parameters_files(
         name = "measured_pdk_parameters",

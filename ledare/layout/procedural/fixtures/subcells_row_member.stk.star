@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A subcell that draws M1, a member of the pair M1 and M2, whose M2 the
 block's own layout draws, beside a call of another in one row of cells: the
 pair split between two cuts is refused, and so is the member among other

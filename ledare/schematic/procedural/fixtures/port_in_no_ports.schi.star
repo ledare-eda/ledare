@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A port that its word gives and no `ports` takes, which fails at its
 word's call after the run."""
 

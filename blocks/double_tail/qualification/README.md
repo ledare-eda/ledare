@@ -248,7 +248,7 @@ The layout goldens pin what each layout draws from its sizes:
 `:double_tail_procedural_layout_golden`, the procedural layout's block's, from
 its own sizes, the parameter files' (on SKY130 one switch finger when these
 records were made). Ledare's tests pin each layout's size variants
-(`//framework_tests:double_tail_size_variants_golden` and
+(`//framework_tests/private:double_tail_size_variants_golden` and
 `:double_tail_procedural_size_variants_golden`): of their 42 layouts each, the
 diagram and the procedural layout draw the same 22, where the pictures drew 21
 (the README's "The stick diagram" and "The procedural layout"). The parameter
@@ -257,9 +257,9 @@ checks the diagram's at the parameter files' sizes, and the procedural layout's
 block's at its own, and Ledare's tests run DRC and LVS of the procedural layout
 at five variants that take the other sides of its routes that depend on the
 sizes, and on SKY130 at the parameter file's
-(`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`). A
-variant that draws isn't qualified by that: only the parameter files' sizes run
-the spec.
+(`//framework_tests/private:double_tail_procedural_variants_check_test_<pdk>`).
+A variant that draws isn't qualified by that: only the parameter files' sizes
+run the spec.
 
 ## Reproduce
 
@@ -301,9 +301,9 @@ variants:
 timeout -k 60 -s INT 300 bazel run //blocks/double_tail:double_tail_layout_golden -- --update
 timeout -k 60 -s INT 300 bazel run //blocks/double_tail:double_tail_procedural_layout_golden -- --update  # the procedural layout's
 timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
-  //framework_tests:double_tail_size_variants_golden -- --update
+  //framework_tests/private:double_tail_size_variants_golden -- --update
 timeout -k 60 -s INT 900 bazel run --test_sharding_strategy=disabled \
-  //framework_tests:double_tail_procedural_size_variants_golden -- --update
+  //framework_tests/private:double_tail_procedural_size_variants_golden -- --update
 ```
 
 Write either layout's GDS and route inspection reports for `inp`, `fn` and

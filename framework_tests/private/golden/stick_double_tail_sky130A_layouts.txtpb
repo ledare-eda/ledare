@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:stick_double_tail_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "double_tail sky130A"
+  drawn {
+    sha256: "07eac2f1964f8a55634202f2cd7885f37dfd61427bf67d90a5b2710d0b769936"
+    shapes: 1559
+    pins: 8
+    cells: 1
+    bbox { x0: -5.195 y0: -0.28 x1: 5.195 y1: 16.285 }
+    description_sha256: "5950e02fbc220077f50d64606e1c0ce5afa035c68edfad86d9005bfc6be34849"
+    pins_sha256: "6c438f0c17577b80fa45606d443db0175c79e51d70919c8277029d3c22d6c8e8"
+    shapes_sha256: "c633af0bef4693b1bcffcca8c55f071eed27ce6c75ab5132023fad65d759576d"
+    other_sha256: "2f7907d4fd7ef244eb98f286031e9d47117f67b0bd20d954b4b47d69bf084150"
+  }
+}

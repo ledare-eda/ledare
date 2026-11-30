@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A spine's gap between two contacts that aren't neighbours in the list's
 order."""
 

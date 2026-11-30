@@ -94,7 +94,7 @@ def lowering_directory(name = "dependencies_test", allow = [], edges = {}):
         name = "users",
         packages = [
             "//" + LOWERING,
-            "//framework_tests/...",
+            "//framework_tests/private/...",
             "//scratch/...",
         ] + ["//%s/%s" % (LOWERING, d) for d in after],
     )

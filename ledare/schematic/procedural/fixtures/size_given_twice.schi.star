@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Both kinds of size: `size` and `w`."""
 
 ports([inp("a"), out("b"), ground("vss")])

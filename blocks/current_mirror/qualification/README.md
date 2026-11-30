@@ -52,10 +52,10 @@ must split evenly between the two M2 positions, and PDK widths must be divisible
 and large enough for contacts. Native row validation reports invalid sizes;
 `(fingers=1, ratio=1)` is a tested example of an invalid split.
 
-The default has no dummies. `framework_tests/current_mirror_case.py` draws the
-block's layout, and its stick diagram with the output on M3, changed in memory,
-over the block's placement, as specimens of the routing; the M3 variant has
-physical checks, not the electrical qualification of the M2 default.
+The default has no dummies. `framework_tests/private/current_mirror_case.py`
+draws the block's layout, and its stick diagram with the output on M3, changed
+in memory, over the block's placement, as specimens of the routing; the M3
+variant has physical checks, not the electrical qualification of the M2 default.
 
 ## Qualified points and boundary probes
 

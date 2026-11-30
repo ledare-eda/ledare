@@ -89,6 +89,7 @@ check_fixtures(
         "stripped": ["gf180mcuD"],
     },
     generator = ":tap_contacts_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The check's run by each PDK's figure or Ledare's estimate: on
     # gf180mcuD, which answers LU.7, its worst region; on sky130A, which
     # answers the hazard unchecked, every region against the estimate. A

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The tail drawn apart two levels deep: the block's own layout places
 `lower`, which places `tail` alone and passes its pins through, each its
 own pin of its net, so that `lower`'s ports are `tail`'s.

@@ -2836,8 +2836,8 @@ accepted.
 The two lists are seen in different places, as the front end places no rows:
 
 - The front end's points: `stick_check` prints them, and
-  `//framework_tests:stick_diagrams_test` pins each block's. The build doesn't
-  show them.
+  `//framework_tests/private:stick_diagrams_test` pins each block's. The build
+  doesn't show them.
 - The cells' pins: the build's expand step prints them, in the words in which
   `stick_check` lists a point, at their places and with the variant, which Bazel
   shows as that action's output whenever it runs, and
@@ -3218,13 +3218,13 @@ every declared variant of its block, from the files that the block's targets
 write for each (its parameters, its circuit and its nets' images in binary, and
 the PDK's descriptor), and prints each diagnostic at its place with the variants
 that it holds in, then the points that the symmetry statements give no image.
-`//framework_tests:stick_diagrams_test` checks the blocks' diagrams so, the
-mirror bank's, the buck stage's, the current DAC's, the power switch's, the
+`//framework_tests/private:stick_diagrams_test` checks the blocks' diagrams so,
+the mirror bank's, the buck stage's, the current DAC's, the power switch's, the
 current mirror's, the preamplifier's, the OTA's, the inverter's, the Miller
 OTA's, the voltage divider's, the StrongARM's, the double tail's, the low-offset
 OTA's, the folded cascode's and the resistor-load preamplifier's, each in its
 package, which draws from it, and pins their unpaired points in
-`framework_tests/stick/`, in `<block>_unpaired.txt` each.
+`framework_tests/private/stick/`, in `<block>_unpaired.txt` each.
 
 ## Formatting
 
@@ -3428,7 +3428,7 @@ the text, or doesn't. It runs only when the designer asks, never in a build, and
 edits a diagram only with `--apply`:
 
 ```text
-bazel run //framework_tests:stick_search -- --block=<block> --output=<dir>
+bazel run //framework_tests/private:stick_search -- --block=<block> --output=<dir>
     [--for=<pdk>] [--allow-loss=<percent>] [--singles=none] [--apply]
     [--diagram=<path>] [--jobs=<count>] [--limits=<work>,<conflicts>,<budget>]
     [--workers=<count>]

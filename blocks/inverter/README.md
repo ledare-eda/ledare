@@ -130,8 +130,9 @@ rows where its parameters ask, ..."). At the inverter's own widths it would cost
 needs. `inverter_layout_test` draws it from the diagram on both PDKs, at three
 times the widths, as no target draws it on gf180mcuD, and checks that sky130A's
 rows refuse the diagram without it there.
-`//framework_tests:inverter_stick_test` holds the rows, the gates' shared via,
-the open layers and the diagram's labels renamed drawing the same cell.
+`//framework_tests/private:inverter_stick_test` holds the rows, the gates'
+shared via, the open layers and the diagram's labels renamed drawing the same
+cell.
 
 The layout passes DRC and LVS on both PDKs. Its current spec results, before and
 after layout, are in its qualification table, which this renders from the spec
@@ -166,8 +167,8 @@ buffer judges its delay there by this limit scaled to that load
 `inverter.stk` was written from `ROUTING` and `WELL_TAP`, the two routing
 pictures of the layout module that drew the block before
 (proposals/done/stick_blocks.md, step 5), and held to them by
-`//framework_tests:stick_pictures_test` until it became the layout. It states
-what the module stated beside its pictures: `abut("left", "right")`,
+`//framework_tests/private:stick_pictures_test` until it became the layout. It
+states what the module stated beside its pictures: `abut("left", "right")`,
 `leave_open("m3", "m4", ...)`, and the parameters' single cuts, which its
 `single_cuts` states now, as a diagram's block's parameters state none: `vdd`'s
 on gf180mcuD, where the lowering keeps one cut at the supply's landing beside

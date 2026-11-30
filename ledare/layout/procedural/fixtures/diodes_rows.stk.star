@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row of the diode D0, an N+ diode from vss to bias, routed: its
 cathode's terminal, its contact on bias, landed up to m3 and taken to the
 cell's top edge, and its tap's rail, its anode's, its body, each exported."""

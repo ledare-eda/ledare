@@ -1936,17 +1936,18 @@ availability cannot define a build's result); a Git scan inside the action
 
 **First-party source and Markdown files carry Lumiary AB's SPDX notices, applied
 and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
-[Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/`,
-`ledare/` and `public_api_tests/` use
-[GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
-[`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the
-source formats and exceptions for upstream material, generated snapshots and
-line-sensitive fixtures. A textproto's two schema lines follow its SPDX notice
-where present. `//:format` runs HawkEye after the language formatters.
-`//:format.check` checks the notices using the same policy. Building HawkEye
-with Cargo would duplicate the binaries the upstream release already supplies
-for the supported hosts. A check for SPDX identifiers alone would miss incorrect
-owners and comment styles.
+[Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
+`ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
+[`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
+extensions and excludes the two PDK rule indexes that quote foundry manuals. A
+textproto's two schema lines follow its SPDX notice where present. Layout and
+sign-off report golden writers use the notices supplied by their Bazel
+declarations. Stick expansion goldens use `.stkexp`, which selects HawkEye's
+script style through the shared extension list. `//:format` runs HawkEye after
+the language formatters. `//:format.check` checks the notices using the same
+policy. Building HawkEye with Cargo would duplicate the binaries the upstream
+release already supplies for the supported hosts. A check for SPDX identifiers
+alone would miss incorrect owners and comment styles.
 
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses

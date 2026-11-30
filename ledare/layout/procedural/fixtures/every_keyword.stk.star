@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Each row's word with each keyword that it takes: the loads mirrored,
 their sources and drains facing down, a dummy finger at each end; the pair
 mirrored, not butted; the top rail 700 nm high and the ground's two contact

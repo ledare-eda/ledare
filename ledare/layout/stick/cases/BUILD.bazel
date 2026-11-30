@@ -55,7 +55,7 @@ filegroup(
 )
 
 # What a test that draws a case is given, by its arguments, as
-# //framework_tests:derived_gaps_test is given a block's diagram: each
+# //framework_tests/private:derived_gaps_test is given a block's diagram: each
 # diagram, the cases' descriptor set and Stick's programs, the front end's
 # check among them, and the drawing program, by which a case is drawn as the
 # build's actions draw (`Fixture.drawn`), each by its rlocation path
@@ -281,8 +281,12 @@ py_test(
             "--golden=$(rlocationpath " + family + "_golden.txtpb)",
             "--source=ledare/layout/stick/cases/" + family + "_golden.txtpb",
             "--target=//ledare/layout/stick/cases:" + family + "_golden_test",
+            "--spdx-header=$(rlocationpath //tools/lint:gpl_3_golden_spdx)",
         ] + _STICK_ARGS,
-        data = [family + "_golden.txtpb"] + _STICK_DATA,
+        data = [
+            family + "_golden.txtpb",
+            "//tools/lint:gpl_3_golden_spdx",
+        ] + _STICK_DATA,
         main = "fixture_golden_test.py",
         shard_count = {
             "crossings": 8,

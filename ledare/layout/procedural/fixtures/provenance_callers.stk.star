@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A word called through the script's own functions: each name's
 provenance holds the call of its word and, the innermost first, the calls
 of the functions that made it."""

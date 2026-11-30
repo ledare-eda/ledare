@@ -81,8 +81,8 @@ The former `deterministic_extraction.patch` is replaced by upstream fixes:
 `//ledare/layout:check_test_*` compares raw extraction results across fresh
 processes and time zones. `//ledare/layout:magic_coupling_test_*` also covers
 hierarchical duplicate endpoint names and true arrays, and
-`//framework_tests:extraction_determinism_test_*` checks the StrongARM's raw
-resistor networks across eight processes per PDK. The native
+`//framework_tests/private:extraction_determinism_test_*` checks the StrongARM's
+raw resistor networks across eight processes per PDK. The native
 `:resis_determinism_test` exercises competing triangles at degree ten and device
 comparator ties through Magic's production objects. Ledare runs Magic with
 `TZ=UTC`, because it reads GDS cell timestamps in the local time zone.

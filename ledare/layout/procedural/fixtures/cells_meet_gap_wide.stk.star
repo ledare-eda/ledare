@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A meet whose rows' gap is pinned, but not at 0."""
 
 def layout():

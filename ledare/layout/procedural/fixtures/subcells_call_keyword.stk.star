@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A call whose `**kwargs` holds a keyword that is no name, refused at
 `subcell`: a cut's name writes each keyword as it is.
 """

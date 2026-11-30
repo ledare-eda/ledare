@@ -1,387 +1,387 @@
 # What each fixture of declare_fixtures/ declares, or its errors, as declare_fixtures_test writes it.
 
 == child_not_named.schi
-child_not_named.schi:11:30: the block's BUILD names no child `other`: its `children` are `leg`
+child_not_named.schi:14:30: the block's BUILD names no child `other`: its `children` are `leg`
         "XO": instance(child("other"), at = (26, 10)),
                              ^^^^^^^
 
 == conditions.schi
 module conditions of conditions.schi
-ports at 6:13
-port inp input signal at 7:9
-port out output signal at 8:9
-port clk input clock at 9:9
-port vdd inout supply at 10:9
-port vss inout ground at 11:9
-part M1 nmos core d=out g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 14:9
-part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 15:9
-part R2 resistor poly_high a=out b=vss body=vss length_nm=500 multiplier=1 at 24:9
-intent sensitive net=inp at 49:9
-intent resistance_critical net=out at 52:9
+ports at 9:13
+port inp input signal at 10:9
+port out output signal at 11:9
+port clk input clock at 12:9
+port vdd inout supply at 13:9
+port vss inout ground at 14:9
+part M1 nmos core d=out g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 17:9
+part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 18:9
+part R2 resistor poly_high a=out b=vss body=vss length_nm=500 multiplier=1 at 27:9
+intent sensitive net=inp at 52:9
+intent resistance_critical net=out at 55:9
 
 == conditions.schi with conditions.leg.txtpb
 module conditions of conditions.schi
-ports at 6:13
-port inp input signal at 7:9
-port out output signal at 8:9
-port clk input clock at 9:9
-port vdd inout supply at 10:9
-port vss inout ground at 11:9
-part M1 nmos core d=out g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 14:9
-part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=2 at 15:9
-part MD pmos core d=out g=clk s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=1 at 16:9
-part R1 resistor poly_high a=out b=vss body=vss length_nm=3000 multiplier=1 at 23:9
-intent sensitive net=inp at 49:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 50:9
-intent aging_critical device=MD at 51:9
+ports at 9:13
+port inp input signal at 10:9
+port out output signal at 11:9
+port clk input clock at 12:9
+port vdd inout supply at 13:9
+port vss inout ground at 14:9
+part M1 nmos core d=out g=inp s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 17:9
+part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=2 at 18:9
+part MD pmos core d=out g=clk s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=1 at 19:9
+part R1 resistor poly_high a=out b=vss body=vss length_nm=3000 multiplier=1 at 26:9
+intent sensitive net=inp at 52:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 53:9
+intent aging_critical device=MD at 54:9
 
 == copies_fails.schi
-copies_fails.schi:9:54: `copies` is 0: a count of copies is positive
+copies_fails.schi:12:54: `copies` is 0: a count of copies is positive
         "M1": pmos("core", size = p().load, copies = p().copies - 3, at = (10, 6)),
                                                      ^^^^^^^^^^^^^^
-copies_fails.schi:10:55: `copies` is 2147483648, beyond the 32 bits that a circuit holds
+copies_fails.schi:13:55: `copies` is 2147483648, beyond the 32 bits that a circuit holds
         "M2": nmos("core", size = p().input, copies = 2147483648, at = (10, 14)),
                                                       ^^^^^^^^^^
 
 == copies_multiply_beyond.schi
-copies_multiply_beyond.schi:9:58: `copies` is 1500000000 of a size whose `multiplier` is 2: the part's multiplier would be 3000000000, beyond the 32 bits that a circuit holds
+copies_multiply_beyond.schi:12:58: `copies` is 1500000000 of a size whose `multiplier` is 2: the part's multiplier would be 3000000000, beyond the 32 bits that a circuit holds
         "M1": pmos("core", size = p().leg.size, copies = 1500000000, at = (10, 6)),
                                                          ^^^^^^^^^^
 
 == count_beyond_32_bits.schi
-count_beyond_32_bits.schi:9:9: `multiplier` is 3000000000, beyond the 32 bits that a circuit holds
+count_beyond_32_bits.schi:12:9: `multiplier` is 3000000000, beyond the 32 bits that a circuit holds
         "M1": pmos("core", w = 1000, l = 500, multiplier = 3000000000, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-count_beyond_32_bits.schi:10:9: `fingers` is 3000000000, beyond the 32 bits that a circuit holds
+count_beyond_32_bits.schi:13:9: `fingers` is 3000000000, beyond the 32 bits that a circuit holds
         "M2": nmos("core", w = 1000, l = 500, fingers = p().copies * 1000000000, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == dummy_size_fails.schi
-dummy_size_fails.schi:9:63: `p().dummies`: a ratio's denominator is positive, got 1/0
+dummy_size_fails.schi:12:63: `p().dummies`: a ratio's denominator is positive, got 1/0
         "M1": pmos("core", size = dummy_switch_size(p().load, p().dummies), at = (10, 6)),
                                                               ^^^^^^^^^^^
-dummy_size_fails.schi:10:35: a dummy switch's ratio is positive, not -1
+dummy_size_fails.schi:13:35: a dummy switch's ratio is positive, not -1
         "M2": nmos("core", size = dummy_switch_size(p().input, -1), at = (10, 14)),
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == dummy_size_not_whole.schi
-dummy_size_not_whole.schi:9:35: a dummy switch 1/3 as wide as 1 fingers 1000 nm wide in all would have fingers 333.333 nm wide, no whole number of nanometres
+dummy_size_not_whole.schi:12:35: a dummy switch 1/3 as wide as 1 fingers 1000 nm wide in all would have fingers 333.333 nm wide, no whole number of nanometres
         "M1": pmos("core", size = dummy_switch_size(p().load, (1, 3)), at = (10, 6)),
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-dummy_size_not_whole.schi:10:35: a dummy switch 2/3 as wide as 2 fingers 2000 nm wide in all would have fingers 666.667 nm wide, no whole number of nanometres
+dummy_size_not_whole.schi:13:35: a dummy switch 2/3 as wide as 2 fingers 2000 nm wide in all would have fingers 666.667 nm wide, no whole number of nanometres
         "M2": nmos("core", size = dummy_switch_size(p().input, (2, 3)), at = (10, 14)),
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == every_word.schi
 module every_word of every_word.schi
-ports at 6:13
-port inp input signal edge=bottom at 7:9
-port out output signal edge=top at 8:9
-port mid inout signal edge=left at 9:9
-port vb input bias edge=right at 10:9
-port clk input clock edge=top complement=clkb at 11:9
-port clkb input clock complement=clk at 12:9
-port vdd inout supply at 13:9
-port vss inout ground at 14:9
-port sub inout ground no_connect at 15:9
-part C1 capacitor mim a=vdd b=vss width_nm=4000 length_nm=4000 multiplier=4 at 32:9
-part D1 diode ndiode a=vss c=mid width_nm=500 length_nm=500 at 33:9
-part M1 nmos core d=out g=inp s=M1.s b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 18:9
-part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=8000 length_nm=500 fingers=2 multiplier=4 at 19:9
-part MC nmos core d=vss g=vss s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=4 at 28:9
-part MD pmos core d=out g=clkb s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=2 at 27:9
-part R1 resistor poly_high a=vdd b=mid body=vss width_nm=1000 length_nm=500 multiplier=1 at 29:9
-part R2 resistor poly_high a=mid b=vb body=vss length_nm=500 multiplier=2 at 30:9
-part R3 resistor poly_high a=M1.s b=vss body=vss length_nm=2000 multiplier=1 at 31:9
-part XL instance leg a=mid b=vb vss=vss at 34:9
-intent precise_match members=[C1] electrical=[wiring_drop_match] without=[end_dummies] at 72:9
-intent moderate_match members=[R1, R2] electrical=[] at 73:9
-intent minimal_match members=[M1, M2] at 74:9
-intent precise_match members=[R2, R3] without=[end_dummies] at 75:9
-intent symmetric a=M1 b=M2 at 76:9
-intent mirrored a=R1 b=R2 at 77:9
-intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=false exclude_capacitances=[(inp, vdd)] at 78:9
-intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 84:9
-intent aging_critical device=M1 at 85:9
-intent sensitive net=vb at 86:9
-intent aggressor net=clk at 87:9
-intent speed_critical net=clk at 88:9
-intent resistance_critical net=M1.s at 89:9
-intent forward_biased device=M2 terminal=d why="clk's feedthrough kicks out above vdd as M2 turns off" at 90:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/1 at 91:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 92:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 93:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/4 at 94:9
-intent unit_devices members=[M1, M2] at 95:9
-intent gate_direction members=[M1, M2] at 96:9
-intent proximity members=[M1, M2] at 97:9
-intent same_well members=[M1, M2] at 98:9
-intent same_contact_positions members=[M1, M2] at 99:9
-intent current_direction members=[M1, M2] at 100:9
-intent interdigitation members=[M1, M2] at 101:9
-intent end_dummies members=[M1, M2] at 102:9
-intent equal_diffusion_lengths members=[M1, M2] at 103:9
-intent equal_metal_coverage members=[M1, M2] at 104:9
-intent no_mim_above members=[M1, M2] at 105:9
-intent non_minimum_size members=[M1, M2] at 106:9
-intent equal_wiring members=[M1, M2] at 107:9
-intent common_centroid members=[M1, M2] at 108:9
-intent equal_second_moments members=[M1, M2] at 109:9
-intent compact_placement members=[M1, M2] at 110:9
-intent equal_well_edges members=[M1, M2] at 111:9
-intent no_unrelated_conductors members=[M1, M2] at 112:9
-intent wiring_drop_match members=[M1, M2] at 113:9
-intent equal_coupling_per_unit members=[M1, M2] at 114:9
+ports at 9:13
+port inp input signal edge=bottom at 10:9
+port out output signal edge=top at 11:9
+port mid inout signal edge=left at 12:9
+port vb input bias edge=right at 13:9
+port clk input clock edge=top complement=clkb at 14:9
+port clkb input clock complement=clk at 15:9
+port vdd inout supply at 16:9
+port vss inout ground at 17:9
+port sub inout ground no_connect at 18:9
+part C1 capacitor mim a=vdd b=vss width_nm=4000 length_nm=4000 multiplier=4 at 35:9
+part D1 diode ndiode a=vss c=mid width_nm=500 length_nm=500 at 36:9
+part M1 nmos core d=out g=inp s=M1.s b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 21:9
+part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=8000 length_nm=500 fingers=2 multiplier=4 at 22:9
+part MC nmos core d=vss g=vss s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=4 at 31:9
+part MD pmos core d=out g=clkb s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=2 at 30:9
+part R1 resistor poly_high a=vdd b=mid body=vss width_nm=1000 length_nm=500 multiplier=1 at 32:9
+part R2 resistor poly_high a=mid b=vb body=vss length_nm=500 multiplier=2 at 33:9
+part R3 resistor poly_high a=M1.s b=vss body=vss length_nm=2000 multiplier=1 at 34:9
+part XL instance leg a=mid b=vb vss=vss at 37:9
+intent precise_match members=[C1] electrical=[wiring_drop_match] without=[end_dummies] at 75:9
+intent moderate_match members=[R1, R2] electrical=[] at 76:9
+intent minimal_match members=[M1, M2] at 77:9
+intent precise_match members=[R2, R3] without=[end_dummies] at 78:9
+intent symmetric a=M1 b=M2 at 79:9
+intent mirrored a=R1 b=R2 at 80:9
+intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=false exclude_capacitances=[(inp, vdd)] at 81:9
+intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 87:9
+intent aging_critical device=M1 at 88:9
+intent sensitive net=vb at 89:9
+intent aggressor net=clk at 90:9
+intent speed_critical net=clk at 91:9
+intent resistance_critical net=M1.s at 92:9
+intent forward_biased device=M2 terminal=d why="clk's feedthrough kicks out above vdd as M2 turns off" at 93:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/1 at 94:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 95:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 96:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/4 at 97:9
+intent unit_devices members=[M1, M2] at 98:9
+intent gate_direction members=[M1, M2] at 99:9
+intent proximity members=[M1, M2] at 100:9
+intent same_well members=[M1, M2] at 101:9
+intent same_contact_positions members=[M1, M2] at 102:9
+intent current_direction members=[M1, M2] at 103:9
+intent interdigitation members=[M1, M2] at 104:9
+intent end_dummies members=[M1, M2] at 105:9
+intent equal_diffusion_lengths members=[M1, M2] at 106:9
+intent equal_metal_coverage members=[M1, M2] at 107:9
+intent no_mim_above members=[M1, M2] at 108:9
+intent non_minimum_size members=[M1, M2] at 109:9
+intent equal_wiring members=[M1, M2] at 110:9
+intent common_centroid members=[M1, M2] at 111:9
+intent equal_second_moments members=[M1, M2] at 112:9
+intent compact_placement members=[M1, M2] at 113:9
+intent equal_well_edges members=[M1, M2] at 114:9
+intent no_unrelated_conductors members=[M1, M2] at 115:9
+intent wiring_drop_match members=[M1, M2] at 116:9
+intent equal_coupling_per_unit members=[M1, M2] at 117:9
 
 == formula_fails.schi
-formula_fails.schi:1:5: `//` by zero: 2 // 0
+formula_fails.schi:4:5: `//` by zero: 2 // 0
 n = p().copies // (p().fingers - 2)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-formula_fails.schi:2:5: `p().width` is 1.0005 µm, which is no whole number of nm
+formula_fails.schi:5:5: `p().width` is 1.0005 µm, which is no whole number of nm
 m = p().width
     ^^^^^^^^^
-formula_fails.schi:3:63: `p().crossing` is 7, which `ledare.schematic_format_test.FormatTestParameters.Crossing` names no value
+formula_fails.schi:6:63: `p().crossing` is 7, which `ledare.schematic_format_test.FormatTestParameters.Crossing` names no value
 level = {"four_tracks": "precise", "three_levels": "minimal"}[p().crossing]
                                                               ^^^^^^^^^^^^
 
 == geometry_errors.schi
-geometry_errors.schi:9:9: pin `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
+geometry_errors.schi:12:9: pin `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
         "M1": pmos("core", size = p().load, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:13:9: wire for net `a` names `port("missing")`, which is no port of the module
+geometry_errors.schi:16:9: wire for net `a` names `port("missing")`, which is no port of the module
         wire("a", [port("missing"), "M1.g"]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:14:9: wire for net `a` names `M9.g`, but `M9` is no part of the module
+geometry_errors.schi:17:9: wire for net `a` names `M9.g`, but `M9` is no part of the module
         wire("a", ["M9.g", "M2.g"]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:15:9: wire for net `y` names `M1.z`, but `M1` has no pin `z` (its pins are `d`, `g`, `s`, `b`)
+geometry_errors.schi:18:9: wire for net `y` names `M1.z`, but `M1` has no pin `z` (its pins are `d`, `g`, `s`, `b`)
         wire("y", ["M1.z", "M2.d"]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:16:9: wire for net `y` has 1 step(s): a wire needs at least two steps
+geometry_errors.schi:19:9: wire for net `y` has 1 step(s): a wire needs at least two steps
         wire("y", ["M1.d"]),
         ^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:20:9: pin `M1.s` is placed on multiple nets (`vdd`, `vss`)
+geometry_errors.schi:23:9: pin `M1.s` is placed on multiple nets (`vdd`, `vss`)
         label("vss", at = "M1.s"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:24:9: label for net `vss` names `M8.b`, but `M8` is no part of the module
+geometry_errors.schi:27:9: label for net `vss` names `M8.b`, but `M8` is no part of the module
         label("vss", at = "M8.b"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_names.schi
-intent_names.schi:25:9: `mirrored` names `M9`, which is no part of the module
+intent_names.schi:28:9: `mirrored` names `M9`, which is no part of the module
         mirrored("M1", "M9"),
         ^^^^^^^^^^^^^^^^^^^^
-intent_names.schi:26:9: `sensitive` names `q`, which is no net of the module
+intent_names.schi:29:9: `sensitive` names `q`, which is no net of the module
         sensitive("q"),
         ^^^^^^^^^^^^^^
-intent_names.schi:27:9: `resistance_critical` names `M2.d`, which is no net of the module
+intent_names.schi:30:9: `resistance_critical` names `M2.d`, which is no net of the module
         resistance_critical("M2.d"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-intent_names.schi:28:9: `dummy_switch` names `M8`, which is no part of the module
+intent_names.schi:31:9: `dummy_switch` names `M8`, which is no part of the module
         dummy_switch("M8", switch = "M1", node = "x", ratio = 1),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-intent_names.schi:28:9: `dummy_switch` names `x`, which is no net of the module
+intent_names.schi:31:9: `dummy_switch` names `x`, which is no net of the module
         dummy_switch("M8", switch = "M1", node = "x", ratio = 1),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-intent_names.schi:29:9: `parasitic_symmetry` names `w`, which is no net of the module
+intent_names.schi:32:9: `parasitic_symmetry` names `w`, which is no net of the module
         parasitic_symmetry(nets = ["a", "w"], exclude_capacitances = [("y", "u")]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-intent_names.schi:29:9: `parasitic_symmetry` names `u`, which is no net of the module
+intent_names.schi:32:9: `parasitic_symmetry` names `u`, which is no net of the module
         parasitic_symmetry(nets = ["a", "w"], exclude_capacitances = [("y", "u")]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_when_mismatched.schi
-intent_when_mismatched.schi:32:9: `dummy_switch` names `MD`, which doesn't exist in this variant, as its `when`, `leg`, fails: give the intent that `when` too
+intent_when_mismatched.schi:35:9: `dummy_switch` names `MD`, which doesn't exist in this variant, as its `when`, `leg`, fails: give the intent that `when` too
         dummy_switch("MD", switch = "M1", node = "y", ratio = 1),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == inverter.schi
 module inverter of inverter.schi
-ports at 2:13
-port a input signal at 3:9
-port y output signal at 4:9
-port vdd inout supply at 5:9
-port vss inout ground at 6:9
-part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 9:9
-part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 10:9
-
-== level_unspecified.schi
-level_unspecified.schi:25:44: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
-        preset_match(["M1", "M2"], level = p().matching),
-                                           ^^^^^^^^^^^^
-level_unspecified.schi:26:44: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
-        preset_match(["M1", "M2"], level = "level_unspecified"),
-                                           ^^^^^^^^^^^^^^^^^^^
-
-== nets_rule.schi
-nets_rule.schi:5:9: port `z` is on no pin: connect it or mark `no_connect = True`
-        out("z"),
-        ^^^^^^^^
-nets_rule.schi:7:9: port `vss` is `no_connect = True`, but `M2.s` connected to it
-        ground("vss", no_connect = True),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-nets_rule.schi:12:9: net `vs` is on one pin, `b` of `M2`, and a net that is no port must be on two pins at least; the nearest net is `vss`
-        "M2": nmos("core", size = p().input, at = (10, 14)),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-nets_rule.schi:25:9: net `lone` is on no pin, and a net that is no port must be on two pins at least
-        label("lone", at = (22, 16)),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== not_evaluated.schi
-module not_evaluated of not_evaluated.schi
-ports at 4:13
-port a input signal at 5:9
-port y output signal at 6:9
-port vdd inout supply at 7:9
-port vss inout ground at 8:9
-part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 11:9
-part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 12:9
-
-== pins_not_connected.schi
-pins_not_connected.schi:6:9: port `vss` is on no pin: connect it or mark `no_connect = True`
-        ground("vss"),
-        ^^^^^^^^^^^^^
-pins_not_connected.schi:10:9: pin `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
-        "M2": nmos("core", size = p().input, at = (10, 14)),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins_not_connected.schi:10:9: pin `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
-        "M2": nmos("core", size = p().input, at = (10, 14)),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins_not_connected.schi:10:9: pin `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
-        "M2": nmos("core", size = p().input, at = (10, 14)),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== ratio_by_path_fails.schi
-ratio_by_path_fails.schi:25:63: `p().dummies`: a ratio's denominator is positive, got 1/0
-        dummy_switch("M1", switch = "M2", node = "y", ratio = p().dummies),
-                                                              ^^^^^^^^^^^
-ratio_by_path_fails.schi:26:63: `p().leg.ratio`: a ratio's denominator is positive, got 1/-2
-        dummy_switch("M1", switch = "M2", node = "y", ratio = p().leg.ratio),
-                                                              ^^^^^^^^^^^^^
-
-== reading_fails.schi
-reading_fails.schi:9:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
-        "M1": pmos("core", size = p().spare, at = (10, 6)),
-                                  ^^^^^^^^^
-reading_fails.schi:10:32: `nmos`'s `w` is of type `Int`, and this formula is of type `Str`
-        "M2": nmos("core", w = p().label, l = 500, at = (10, 14)),
-                               ^^^^^^^^^
-
-== require_fails.schi
-require_fails.schi:27:17: this `require` fails, where p().width = 4000 and p().fingers = 3: the width splits into whole fingers
-        require(whole, why = "the width splits into whole fingers"),
-                ^^^^^
-require_fails.schi:28:17: this `require` fails, where p().copies = 0: copies, and doubled
-        require(p().copies > 0 and p().doubled, why = "copies, and doubled"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-require_fails.schi:29:17: this `require` fails, where p().copies = 0: a copy at least
-        require(p().copies > 0, why = "a copy at least"),
-                ^^^^^^^^^^^^^^
-
-== require_guards.schi
-require_guards.schi:29:13: this `require` fails, where p().copies = 3: the width splits into a positive ratio's copies
-            ratio > 0 and p().width % ratio == 0,
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== require_guards.schi with require_guards.holds.txtpb
-module require_guards of require_guards.schi
 ports at 5:13
 port a input signal at 6:9
 port y output signal at 7:9
 port vdd inout supply at 8:9
 port vss inout ground at 9:9
-part M1 pmos core d=y g=a s=vdd b=vdd width_nm=2000 length_nm=500 fingers=1 multiplier=1 at 12:9
-part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=2 at 13:9
+part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 12:9
+part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 13:9
+
+== level_unspecified.schi
+level_unspecified.schi:28:44: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
+        preset_match(["M1", "M2"], level = p().matching),
+                                           ^^^^^^^^^^^^
+level_unspecified.schi:29:44: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
+        preset_match(["M1", "M2"], level = "level_unspecified"),
+                                           ^^^^^^^^^^^^^^^^^^^
+
+== nets_rule.schi
+nets_rule.schi:8:9: port `z` is on no pin: connect it or mark `no_connect = True`
+        out("z"),
+        ^^^^^^^^
+nets_rule.schi:10:9: port `vss` is `no_connect = True`, but `M2.s` connected to it
+        ground("vss", no_connect = True),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nets_rule.schi:15:9: net `vs` is on one pin, `b` of `M2`, and a net that is no port must be on two pins at least; the nearest net is `vss`
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nets_rule.schi:28:9: net `lone` is on no pin, and a net that is no port must be on two pins at least
+        label("lone", at = (22, 16)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== not_evaluated.schi
+module not_evaluated of not_evaluated.schi
+ports at 7:13
+port a input signal at 8:9
+port y output signal at 9:9
+port vdd inout supply at 10:9
+port vss inout ground at 11:9
+part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 14:9
+part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 15:9
+
+== pins_not_connected.schi
+pins_not_connected.schi:9:9: port `vss` is on no pin: connect it or mark `no_connect = True`
+        ground("vss"),
+        ^^^^^^^^^^^^^
+pins_not_connected.schi:13:9: pin `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins_not_connected.schi:13:9: pin `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins_not_connected.schi:13:9: pin `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ratio_by_path_fails.schi
+ratio_by_path_fails.schi:28:63: `p().dummies`: a ratio's denominator is positive, got 1/0
+        dummy_switch("M1", switch = "M2", node = "y", ratio = p().dummies),
+                                                              ^^^^^^^^^^^
+ratio_by_path_fails.schi:29:63: `p().leg.ratio`: a ratio's denominator is positive, got 1/-2
+        dummy_switch("M1", switch = "M2", node = "y", ratio = p().leg.ratio),
+                                                              ^^^^^^^^^^^^^
+
+== reading_fails.schi
+reading_fails.schi:12:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
+        "M1": pmos("core", size = p().spare, at = (10, 6)),
+                                  ^^^^^^^^^
+reading_fails.schi:13:32: `nmos`'s `w` is of type `Int`, and this formula is of type `Str`
+        "M2": nmos("core", w = p().label, l = 500, at = (10, 14)),
+                               ^^^^^^^^^
+
+== require_fails.schi
+require_fails.schi:30:17: this `require` fails, where p().width = 4000 and p().fingers = 3: the width splits into whole fingers
+        require(whole, why = "the width splits into whole fingers"),
+                ^^^^^
+require_fails.schi:31:17: this `require` fails, where p().copies = 0: copies, and doubled
+        require(p().copies > 0 and p().doubled, why = "copies, and doubled"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+require_fails.schi:32:17: this `require` fails, where p().copies = 0: a copy at least
+        require(p().copies > 0, why = "a copy at least"),
+                ^^^^^^^^^^^^^^
+
+== require_guards.schi
+require_guards.schi:32:13: this `require` fails, where p().copies = 3: the width splits into a positive ratio's copies
+            ratio > 0 and p().width % ratio == 0,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== require_guards.schi with require_guards.holds.txtpb
+module require_guards of require_guards.schi
+ports at 8:13
+port a input signal at 9:9
+port y output signal at 10:9
+port vdd inout supply at 11:9
+port vss inout ground at 12:9
+part M1 pmos core d=y g=a s=vdd b=vdd width_nm=2000 length_nm=500 fingers=1 multiplier=1 at 15:9
+part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=2 at 16:9
 
 == require_reads_failing_formula.schi
-require_reads_failing_formula.schi:1:14: `//` by zero: 4000 // 0
+require_reads_failing_formula.schi:4:14: `//` by zero: 4000 // 0
 per_finger = p().width // (p().fingers - 2)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == require_why_paragraphs.schi
-require_why_paragraphs.schi:26:13: this `require` fails, where p().copies = 3: A copy beyond three.
+require_why_paragraphs.schi:29:13: this `require` fails, where p().copies = 3: A copy beyond three.
 
 The fourth carries the tail, which golden_test reads in two places.
             p().copies > 3,
             ^^^^^^^^^^^^^^
 
 == require_why_paragraphs_moved.schi
-require_why_paragraphs_moved.schi:29:13: this `require` fails, where p().copies = 3: A copy beyond three.
+require_why_paragraphs_moved.schi:32:13: this `require` fails, where p().copies = 3: A copy beyond three.
 
 The fourth carries the tail, which golden_test reads in two places.
             p().copies > 3,
             ^^^^^^^^^^^^^^
 
 == requires_fail_together.schi
-requires_fail_together.schi:27:17: this `require` fails, where p().copies = 3: a copy beyond three
+requires_fail_together.schi:30:17: this `require` fails, where p().copies = 3: a copy beyond three
         require(p().copies > 3, why = "a copy beyond three"),
                 ^^^^^^^^^^^^^^
-requires_fail_together.schi:28:17: this `require` fails, where p().fingers = 2: a finger beyond two
+requires_fail_together.schi:31:17: this `require` fails, where p().fingers = 2: a finger beyond two
         require(p().fingers > 2, why = "a finger beyond two"),
                 ^^^^^^^^^^^^^^^
 
 == size_by_path_fails.schi
-size_by_path_fails.schi:9:35: `p().load.l` is a length with no value
+size_by_path_fails.schi:12:35: `p().load.l` is a length with no value
         "M1": pmos("core", size = p().load, at = (10, 6)),
                                   ^^^^^^^^
-size_by_path_fails.schi:10:35: `p().input.w` is 2.0001 µm, which is no whole number of nm
+size_by_path_fails.schi:13:35: `p().input.w` is 2.0001 µm, which is no whole number of nm
         "M2": nmos("core", size = p().input, at = (10, 14)),
                                   ^^^^^^^^^
 
 == switch_fails.schi
-switch_fails.schi:1:10: `//` by zero: 3 // 0
+switch_fails.schi:4:10: `//` by zero: 3 // 0
 broken = p().copies // (p().copies - 3) == 1
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-switch_fails.schi:12:32: `//` by zero: 4000 // 0
+switch_fails.schi:15:32: `//` by zero: 4000 // 0
         "M2": nmos("core", w = p().width // (p().fingers - 2), l = 500, at = (10, 14)),
                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == switch_fails_beside_one_false.schi
-switch_fails_beside_one_false.schi:1:10: `//` by zero: 3 // 0
+switch_fails_beside_one_false.schi:4:10: `//` by zero: 3 // 0
 broken = p().copies // (p().copies - 3) == 1
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == unlabelled_nets.schi
 module unlabelled_nets of unlabelled_nets.schi
-ports at 2:13
-port a input signal at 3:9
-port vdd inout supply at 4:9
-port vss inout ground at 5:9
-part M1 pmos core d=M1.d g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 8:9
-part M2 nmos core d=M1.d g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 9:9
-intent sensitive net=M1.d at 23:9
+ports at 5:13
+port a input signal at 6:9
+port vdd inout supply at 7:9
+port vss inout ground at 8:9
+part M1 pmos core d=M1.d g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 multiplier=1 at 11:9
+part M2 nmos core d=M1.d g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 12:9
+intent sensitive net=M1.d at 26:9
 
 == when_mismatched.schi
-when_mismatched.schi:6:9: port `y` is on no pin: connect it or mark `no_connect = True`
+when_mismatched.schi:9:9: port `y` is on no pin: connect it or mark `no_connect = True`
         out("y", at = (18, 10)),
         ^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:8:9: port `vss` is on no pin: connect it or mark `no_connect = True`
+when_mismatched.schi:11:9: port `vss` is on no pin: connect it or mark `no_connect = True`
         ground("vss"),
         ^^^^^^^^^^^^^
-when_mismatched.schi:11:9: pin `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:14:9: pin `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
         "M1": pmos("core", size = p().load, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:12:9: pin `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: pin `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:12:9: pin `g` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: pin `g` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:12:9: pin `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: pin `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:12:9: pin `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: pin `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:26:9: label for net `a` names `MD.g`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
+when_mismatched.schi:29:9: label for net `a` names `MD.g`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
         label("a", at = "MD.g", doc = "MD's `when` is missing on this label."),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:27:9: label for net `y` names `MD.s`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
+when_mismatched.schi:30:9: label for net `y` names `MD.s`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
         label("y", at = "MD.s"),
         ^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:28:9: label for net `y` names `MD.d`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
+when_mismatched.schi:31:9: label for net `y` names `MD.d`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
         label("y", at = "MD.d"),
         ^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:29:9: label for net `vdd` names `MD.b`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
+when_mismatched.schi:32:9: label for net `vdd` names `MD.b`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
         label("vdd", at = "MD.b"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^

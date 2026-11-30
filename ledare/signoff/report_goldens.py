@@ -116,6 +116,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--golden", default="", help="the golden file's rlocation")
     p.add_argument("--source", required=True, help="its path in the workspace")
     p.add_argument("--target", required=True, help="the test's label")
+    p.add_argument("--spdx-header", default="", help="the SPDX notice's rlocation")
     p.add_argument(
         "--update",
         action="store_true",
@@ -387,7 +388,12 @@ def check(
     it doesn't exist yet, or writes the file with `--update`; returns the
     exit status. Where they differ, the golden file that `--update` would
     write goes into the test's outputs."""
-    content = text(new, args.target, bool(args.message))
+    header = (
+        _located(args.spdx_header).read_text(encoding="utf-8")
+        if args.spdx_header
+        else ""
+    )
+    content = header + text(new, args.target, bool(args.message))
     old: report_golden_pb2.ReportGoldens | None = None
     unreadable = ""
     matches = False
@@ -425,7 +431,9 @@ def check(
     elif old is None:
         print(f"{args.source} doesn't exist yet: create it with")
     else:
-        before = text(old, args.target, bool(args.message)).splitlines(keepends=True)
+        before = (header + text(old, args.target, bool(args.message))).splitlines(
+            keepends=True
+        )
         after = content.splitlines(keepends=True)
         print(f"{args.source} differs from the reports that the program wrote:")
         sys.stdout.writelines(

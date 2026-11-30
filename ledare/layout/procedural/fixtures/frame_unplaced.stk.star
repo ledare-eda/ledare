@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A frame that no `place_rows` takes, beside the rows that one does."""
 
 def layout():

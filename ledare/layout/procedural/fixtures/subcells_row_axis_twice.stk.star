@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A row of cells whose list holds two axes, refused at the row: a row has
 one, between its halves.
 """

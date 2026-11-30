@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A program that returns its rows, which the host refuses: it reads what
 the words recorded, not what `layout()` returns."""
 

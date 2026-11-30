@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """An intent that `intents` holds twice, which fails at the call of
 `intents`."""
 

@@ -108,6 +108,7 @@ check_fixtures(
         "ringed_vss": _GF180,
     },
     generator = ":well_bias_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The inverter as drawn: its supply's role a signal's in its circuit;
     # by sky130A's answer of the well bias; and its circuit of SPICE text,
     # by gf180mcuD's answer and by an unchecked one.

@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:stick_voltage_divider_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "voltage_divider sky130A"
+  drawn {
+    sha256: "cbb753282e6f03b4fefe0b86cd8ff257fe733db31c81d7aeef7fe55926fc0a2c"
+    shapes: 130
+    pins: 3
+    cells: 1
+    bbox { x0: -1.805 y0: -3.01 x1: 1.805 y1: 21.28 }
+    description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee"
+    pins_sha256: "70ba3101ac0948b84155f740307d57ccc365bdf4dedcb3b2cfc0b347e8bf82af"
+    shapes_sha256: "d4c3ba60a55c13c40b09816900935411fc8af144fbd05e59410273b526409e85"
+    other_sha256: "7ac35efcbe49c3de0071012c9882a6ce8a47b4926d8a3e2e101181c47a5f9c58"
+  }
+}
+entries {
+  name: "voltage_divider_units2_2 sky130A"
+  drawn {
+    sha256: "46a5b400bd84c40937832bc093d3341a446ed440b5c69f23f92db64b507c4f1b"
+    shapes: 158
+    pins: 3
+    cells: 1
+    bbox { x0: -2.22 y0: -3.01 x1: 2.22 y1: 16.28 }
+    description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4"
+    pins_sha256: "178e3222b912e839b6dd1e68057c7024b2b47948640335989ed50475468a48ef"
+    shapes_sha256: "1d81f38fb8412061f95114b69e2e320015782214155aed08bbbfc8aa62abcd98"
+    other_sha256: "fe88ae3cf0303dde39252f0677c07203680b97549d4550a7236ab2d6220335bc"
+  }
+}

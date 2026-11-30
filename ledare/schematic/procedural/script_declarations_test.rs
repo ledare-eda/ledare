@@ -1149,14 +1149,14 @@ fn main() {
     assert_eq!(fails.status.code(), Some(1), "{out}");
     assert!(
         out.starts_with(
-            "blocks/x/x.schi.star:7:5: the net `tpo` is on one pin, `a` of `C3`, and a net that is no \
+            "blocks/x/x.schi.star:10:5: the net `tpo` is on one pin, `a` of `C3`, and a net that is no \
              port is on two pins at least; the nearest of the module's nets is `top`. A pin left \
              open is `no_connect()`.\n"
         ),
         "{out}"
     );
     assert!(
-        out.contains("blocks/x/x.schi.star:12:1: called here\n"),
+        out.contains("blocks/x/x.schi.star:15:1: called here\n"),
         "{out}"
     );
     assert!(!output.exists(), "a script that fails writes nothing");

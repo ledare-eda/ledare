@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`fail` with a message of two paragraphs, which golden_test reads beside
 fail_paragraphs_moved.schi.star's, the same at other places."""
 

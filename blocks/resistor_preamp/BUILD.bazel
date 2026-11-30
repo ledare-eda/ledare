@@ -53,6 +53,7 @@ ledare_block(
     name = "resistor_preamp",
     srcs = [],
     exceptions = "resistor_preamp_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "resistor_preamp.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.resistor_preamp.ResistorPreampParameters",
@@ -98,7 +99,7 @@ ledare_block(
 # (resistor_preamp_parent.stk) and a parent's written by the test to both pins of each
 # supply, vdd's width, what its `require`s refuse and other sizes
 # (resistor_preamp_layout_test.py). The tests of Ledare on the diagram
-# are //framework_tests:resistor_preamp_stick_test. Its eleven draws in
+# are //framework_tests/private:resistor_preamp_stick_test. Its eleven draws in
 # its process took 66 s at a load average of 20 (2026-11-21), and 128.1 s
 # in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
 # so large.
@@ -219,11 +220,11 @@ rust_test(
 filegroup(
     name = "resistor_preamp_diagram",
     srcs = ["resistor_preamp.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # resistor_preamp's drawing lines on sky130A, its manifest and every file that
-# they read, for //framework_tests:stated_techniques_test, which runs the
+# they read, for //framework_tests/private:stated_techniques_test, which runs the
 # drawing program's steps on them in its process, with metal of another net
 # drawn over the rows that its diagram keeps clear (`clear`) before `finish`:
 # the layout's own targets are private to this package. Manual, as those are, so
@@ -233,7 +234,7 @@ filegroup(
     testonly = True,
     srcs = [":resistor_preamp_sky130A_drawing_lines"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 filegroup(
@@ -241,5 +242,5 @@ filegroup(
     testonly = True,
     srcs = [":resistor_preamp_sky130A_drawing_lines_files"],
     tags = ["manual"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

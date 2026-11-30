@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A meet whose rows' gap no `exact_gap` pins at 0."""
 
 def layout():

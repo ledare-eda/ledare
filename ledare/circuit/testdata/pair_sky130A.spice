@@ -1,3 +1,6 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
 * ledare: extracted from the GDS with sha256 00
 * ledare: device X0 at -75 3700
 * NGSPICE file created from pair.ext - technology: sky130A

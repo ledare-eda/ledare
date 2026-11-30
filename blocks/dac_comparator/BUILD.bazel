@@ -47,6 +47,7 @@ ledare_block(
         "dac": "//blocks/cdac",
     },
     exceptions = "dac_comparator_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "dac_comparator.stk",
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
@@ -61,14 +62,14 @@ alias(
     name = "dac_comparator_sky130A_view_for_framework_tests",
     testonly = True,
     actual = ":dac_comparator_sky130A_view",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 alias(
     name = "dac_comparator_sky130A_gds_view_for_framework_tests",
     testonly = True,
     actual = ":dac_comparator_sky130A_gds_view",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # Multi-level extracted SPICE exposed only to framework_tests's
@@ -77,12 +78,12 @@ alias(
     name = "dac_comparator_gf180mcuD_extracted_for_framework_tests",
     testonly = True,
     actual = ":dac_comparator_gf180mcuD_extracted.spice",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 alias(
     name = "dac_comparator_sky130A_extracted_for_framework_tests",
     testonly = True,
     actual = ":dac_comparator_sky130A_extracted.spice",
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )

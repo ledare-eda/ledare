@@ -1,57 +1,57 @@
 # What each fixture of fixtures/ reads to, as fixtures_test writes it.
 
 == argument_left_out.stk
-argument_left_out.stk:11:25: `row` takes `sd = `, which is left out
+argument_left_out.stk:14:25: `row` takes `sd = `, which is left out
                 pair := row("M1 | M2"),
                         ^^^^^^^^^^^^^^
-argument_left_out.stk:12:24: `capacitors` takes `contacts = `, which is left out
+argument_left_out.stk:15:24: `capacitors` takes `contacts = `, which is left out
                 cap := capacitors("C1"),
                        ^^^^^^^^^^^^^^^^
-argument_left_out.stk:17:9: `width` takes its `value`, which is left out
+argument_left_out.stk:20:9: `width` takes its `value`, which is left out
         width(["vss"]),
         ^^^^^^^^^^^^^^
-argument_left_out.stk:18:9: `require` takes `why = `, which is left out
+argument_left_out.stk:21:9: `require` takes `why = `, which is left out
         require(True),
         ^^^^^^^^^^^^^
-argument_left_out.stk:19:9: `same_metal` takes `coverage = `, which is left out
+argument_left_out.stk:22:9: `same_metal` takes `coverage = `, which is left out
         same_metal(["M1"]),
         ^^^^^^^^^^^^^^^^^^
-argument_left_out.stk:20:9: `leave_open` takes `why = `, which is left out
+argument_left_out.stk:23:9: `leave_open` takes `why = `, which is left out
         leave_open("m3"),
         ^^^^^^^^^^^^^^^^
 
 == assignment_after_the_layout.stk
-assignment_after_the_layout.stk:15:1: `=` binds a formula at the top of the file, above the layout
+assignment_after_the_layout.stk:18:1: `=` binds a formula at the top of the file, above the layout
 x = p().doubled
 ^^^^^^^^^^^^^^^
 
 == assignment_forms.stk
-assignment_forms.stk:1:1: `=` binds one name to a formula: `name = formula`
+assignment_forms.stk:4:1: `=` binds one name to a formula: `name = formula`
 a = b = p().count
 ^^^^^^^^^^^^^^^^^
-assignment_forms.stk:2:1: `=` binds one name to a formula: `name = formula`
+assignment_forms.stk:5:1: `=` binds one name to a formula: `name = formula`
 c, d = 1, 2
 ^^^^^^^^^^^
-assignment_forms.stk:3:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
+assignment_forms.stk:6:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 e: int = 1
 ^^^^^^^^^^
-assignment_forms.stk:4:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
+assignment_forms.stk:7:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 f += 1
 ^^^^^^
 
 == bare_name_at_a_definition.stk
-bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
 == blank_why.stk
-blank_why.stk:5:46: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+blank_why.stk:8:46: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
             rows = [top := rail("vss", why = "  ")],
                                              ^^^^
-blank_why.stk:9:45: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+blank_why.stk:12:45: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
         least_spaces(layers = ["m2"], why = ""),
                                             ^^
 
@@ -62,10 +62,10 @@ reads, and prints back to itself
 reads, and prints back to itself
 
 == cells_refused.stk
-cells_refused.stk:9:75: unknown keyword: `cells` has no `sd`
+cells_refused.stk:12:75: unknown keyword: `cells` has no `sd`
                 arrays := cells("XP | XN", mirrored = ["XP", "XN", "XP"], sd = "up"),
                                                                           ^^^^^^^^^
-cells_refused.stk:10:52: `chain` is a resistors, and this position takes a Row | Cells
+cells_refused.stk:13:52: `chain` is a resistors, and this position takes a Row | Cells
                 t := track(wire("x", contacts(left(chain), "x"))),
                                                    ^^^^^
 
@@ -73,33 +73,33 @@ cells_refused.stk:10:52: `chain` is a resistors, and this position takes a Row |
 reads, and prints back to itself
 
 == cells_statements_refused.stk
-cells_statements_refused.stk:13:43: `schematic` takes 0 positional arguments
+cells_statements_refused.stk:16:43: `schematic` takes 0 positional arguments
                 mirror_x(nets = schematic("a")),
                                           ^^^
-cells_statements_refused.stk:14:33: `mirror_y`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
+cells_statements_refused.stk:17:33: `mirror_y`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
                 mirror_y(nets = images()),
                                 ^^^^^^^^
-cells_statements_refused.stk:19:14: `meet`'s `a` is a set whole, `contact_set(of, net)`: two sets meet pin for pin, every pin of one at one of the other's
+cells_statements_refused.stk:22:14: `meet`'s `a` is a set whole, `contact_set(of, net)`: two sets meet pin for pin, every pin of one at one of the other's
         meet(inner(contact_set(left(pair), "topp")), contact_set(left(arrays), "topp")),
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:20:14: `meet`'s `a` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+cells_statements_refused.stk:23:14: `meet`'s `a` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
         meet(arrays, contact_set(right(arrays), "topn")),
              ^^^^^^
-cells_statements_refused.stk:21:9: this `pass_through` names no row of cells
+cells_statements_refused.stk:24:9: this `pass_through` names no row of cells
         pass_through(),
         ^^^^^^^^^^^^^^
-cells_statements_refused.stk:22:22: `pair` is a row, and this position takes a Cells
+cells_statements_refused.stk:25:22: `pair` is a row, and this position takes a Cells
         pass_through(pair, arrays),
                      ^^^^
-cells_statements_refused.stk:23:9: `exclude_fill` takes `why = `, which is left out
+cells_statements_refused.stk:26:9: `exclude_fill` takes `why = `, which is left out
         exclude_fill(arrays),
         ^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:24:22: `exclude_fill`'s `rows` is a reference, a name: a thing is defined where it stands, and named everywhere else
+cells_statements_refused.stk:27:22: `exclude_fill`'s `rows` is a reference, a name: a thing is defined where it stands, and named everywhere else
         exclude_fill(contacts(arrays, "vss"), why = "a row"),
                      ^^^^^^^^^^^^^^^^^^^^^^^
 
 == comment.stk
-comment.stk:1:18: a comment: `#` lines belong at the top of a stick diagram; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
+comment.stk:4:18: a comment: `#` lines belong at the top of a stick diagram; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
 x = p().doubled  # a note
                  ^^^^^^^^
 
@@ -107,19 +107,19 @@ x = p().doubled  # a note
 reads, and prints back to itself
 
 == diodes_refused.stk
-diodes_refused.stk:5:33: `guard_body` is bound nowhere: no label names a Band
+diodes_refused.stk:8:33: `guard_body` is bound nowhere: no label names a Band
                 left_end(guard, guard_body, other),
                                 ^^^^^^^^^^
-diodes_refused.stk:6:34: `guard_body` is bound nowhere: no label names a Band
+diodes_refused.stk:9:34: `guard_body` is bound nowhere: no label names a Band
                 right_end(guard, guard_body, other),
                                  ^^^^^^^^^^
-diodes_refused.stk:9:66: unknown keyword: `diodes` has no `turned`
+diodes_refused.stk:12:66: unknown keyword: `diodes` has no `turned`
                 guard := diodes("D1", guard_body := rail("vss"), turned = ["D1"]),
                                                                  ^^^^^^^^^^^^^^^
-diodes_refused.stk:10:39: `track(...)` can't stand here: `diodes`' `body` takes `rail(...)`
+diodes_refused.stk:13:39: `track(...)` can't stand here: `diodes`' `body` takes `rail(...)`
                 other := diodes("D2", track()),
                                       ^^^^^^^
-diodes_refused.stk:11:52: `guard` is a diodes, and this position takes a Row | Cells
+diodes_refused.stk:14:52: `guard` is a diodes, and this position takes a Row | Cells
                 t := track(wire("g", contacts(left(guard), "g"))),
                                                    ^^^^^
 
@@ -127,10 +127,10 @@ diodes_refused.stk:11:52: `guard` is a diodes, and this position takes a Row | C
 reads, and prints back to itself
 
 == entries_that_are_formulas.stk
-entries_that_are_formulas.stk:1:1: the formula `x` is used nowhere
+entries_that_are_formulas.stk:4:1: the formula `x` is used nowhere
 x = p().doubled
 ^
-entries_that_are_formulas.stk:13:22: `straps` is a literal list, `[...]`: an entry comes and goes with `when`
+entries_that_are_formulas.stk:16:22: `straps` is a literal list, `[...]`: an entry comes and goes with `when`
             straps = [] if x else [],
                      ^^^^^^^^^^^^^^^
 
@@ -139,6 +139,9 @@ reads, and prints back to itself
 
 == formatting.stk
 reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 x = p().count
 y = p().doubled
 z = pdk() == "sky130A"
@@ -164,153 +167,153 @@ layout(
 )
 
 == formula_bound_twice.stk
-formula_bound_twice.stk:2:1: the formula `x` is bound twice: a formula is bound once
+formula_bound_twice.stk:5:1: the formula `x` is bound twice: a formula is bound once
 x = True
 ^
 
 == formula_does_not_type.stk
-formula_does_not_type.stk:1:17: `+` takes `Int`s, not of type `Bool`
+formula_does_not_type.stk:4:17: `+` takes `Int`s, not of type `Bool`
 a = p().count + p().doubled
                 ^^^^^^^^^^^
-formula_does_not_type.stk:2:5: `==` compares two sides of one type, or a `T?` with `None`, and no value of `"gf180mcuD" | "sky130A"` is one of `"gf180"`
+formula_does_not_type.stk:5:5: `==` compares two sides of one type, or a `T?` with `None`, and no value of `"gf180mcuD" | "sky130A"` is one of `"gf180"`
 b = pdk() == "gf180"
     ^^^^^^^^^^^^^^^^
-formula_does_not_type.stk:3:5: `==` compares two sides of one type, or a `T?` with `None`, and no value of `"four_tracks" | "three_levels"` is one of `"three_level"`
+formula_does_not_type.stk:6:5: `==` compares two sides of one type, or a `T?` with `None`, and no value of `"four_tracks" | "three_levels"` is one of `"three_level"`
 c = p().crossing == "three_level"
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-formula_does_not_type.stk:4:5: `>` takes `Int`s, not of type `Int?`
+formula_does_not_type.stk:7:5: `>` takes `Int`s, not of type `Int?`
 d = p().width > 0
     ^^^^^^^^^
-formula_does_not_type.stk:5:10: the condition of `if` is a `Bool`, not of type `Int`
+formula_does_not_type.stk:8:10: the condition of `if` is a `Bool`, not of type `Int`
 e = 1 if p().count else 2
          ^^^^^^^^^
-formula_does_not_type.stk:6:9: `not` takes a `Bool`, not of type `Int`
+formula_does_not_type.stk:9:9: `not` takes a `Bool`, not of type `Int`
 f = not p().count
         ^^^^^^^^^
-formula_does_not_type.stk:7:6: `-` takes an `Int`, not of type `Bool`
+formula_does_not_type.stk:10:6: `-` takes an `Int`, not of type `Bool`
 g = -p().doubled
      ^^^^^^^^^^^
-formula_does_not_type.stk:8:5: `==` compares two sides of one type, or a `T?` with `None`, and no value of `Str` is one of `Int`
+formula_does_not_type.stk:11:5: `==` compares two sides of one type, or a `T?` with `None`, and no value of `Str` is one of `Int`
 h = p().label == 1
     ^^^^^^^^^^^^^^
-formula_does_not_type.stk:9:5: `==` compares `None` with `None`
+formula_does_not_type.stk:12:5: `==` compares `None` with `None`
 i = None == None
     ^^^^^^^^^^^^
-formula_does_not_type.stk:16:43: `column`'s `layer` is of type `Layer?`, and this formula is of type `"m6"`
+formula_does_not_type.stk:19:43: `column`'s `layer` is of type `Layer?`, and this formula is of type `"m6"`
                 a_ := column("a", layer = "m6", to = "left", pin = "up"),
                                           ^^^^
-formula_does_not_type.stk:16:54: `column`'s `to` is of type `VEdges?`, and this formula is of type `"left"`
+formula_does_not_type.stk:19:54: `column`'s `to` is of type `VEdges?`, and this formula is of type `"left"`
                 a_ := column("a", layer = "m6", to = "left", pin = "up"),
                                                      ^^^^^^
-formula_does_not_type.stk:16:68: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `"up"`
+formula_does_not_type.stk:19:68: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `"up"`
                 a_ := column("a", layer = "m6", to = "left", pin = "up"),
                                                                    ^^^^
-formula_does_not_type.stk:21:40: `row`'s `sd` is of type `Side`, and this formula is of type `"left"`
+formula_does_not_type.stk:24:40: `row`'s `sd` is of type `Side`, and this formula is of type `"left"`
                 pair := row("M1", sd = "left", dummies = True),
                                        ^^^^^^
-formula_does_not_type.stk:21:58: `row`'s `dummies` is of type `Int?`, and this formula is of type `Bool`
+formula_does_not_type.stk:24:58: `row`'s `dummies` is of type `Int?`, and this formula is of type `Bool`
                 pair := row("M1", sd = "left", dummies = True),
                                                          ^^^^
-formula_does_not_type.stk:22:52: `capacitors`' `contacts` is of type `HEdge`, and this formula is of type `"up"`
+formula_does_not_type.stk:25:52: `capacitors`' `contacts` is of type `HEdge`, and this formula is of type `"up"`
                 cap := capacitors("C1", contacts = "up"),
                                                    ^^^^
-formula_does_not_type.stk:28:24: `width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
+formula_does_not_type.stk:31:24: `width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
         width(["vss"], "wide"),
                        ^^^^^^
-formula_does_not_type.stk:29:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
+formula_does_not_type.stk:32:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
         spacing(["a"], ["b"], times = p().width),
                                       ^^^^^^^^^
-formula_does_not_type.stk:30:17: `pins_at`'s `pins` is of type `Pins`, and this formula is of type `List["a"]`
+formula_does_not_type.stk:33:17: `pins_at`'s `pins` is of type `Pins`, and this formula is of type `List["a"]`
         pins_at(["a"]),
                 ^^^^^
-formula_does_not_type.stk:31:39: `same_metal`'s `coverage` is of type `Coverage`, and this formula is of type `"all"`
+formula_does_not_type.stk:34:39: `same_metal`'s `coverage` is of type `Coverage`, and this formula is of type `"all"`
         same_metal(["M1"], coverage = "all"),
                                       ^^^^^
-formula_does_not_type.stk:32:14: `abut`'s `edges` is of type `Edge`, and this formula is of type `"up"`
+formula_does_not_type.stk:35:14: `abut`'s `edges` is of type `Edge`, and this formula is of type `"up"`
         abut("up"),
              ^^^^
-formula_does_not_type.stk:33:17: `require`'s `test` is of type `Bool`, and this formula is of type `Int`
+formula_does_not_type.stk:36:17: `require`'s `test` is of type `Bool`, and this formula is of type `Int`
         require(p().count, why = "w"),
                 ^^^^^^^^^
 
 == formula_names_a_thing.stk
-formula_names_a_thing.stk:1:5: `top` is a rail: a formula names formulas, and no formula yields a thing
+formula_names_a_thing.stk:4:5: `top` is a rail: a formula names formulas, and no formula yields a thing
 x = top
     ^^^
 
 == formula_syntax.stk
-formula_syntax.stk:1:5: an f-string is outside the format's formulas
+formula_syntax.stk:4:5: an f-string is outside the format's formulas
 a = f"x{p().count}"
     ^^^^^^^^^^^^^^^
-formula_syntax.stk:2:5: a lambda is outside the format's formulas
+formula_syntax.stk:5:5: a lambda is outside the format's formulas
 b = lambda: 1
     ^^^^^^^^^
-formula_syntax.stk:3:5: `/`: lengths are integers, and `//` divides them
+formula_syntax.stk:6:5: `/`: lengths are integers, and `//` divides them
 c = p().gap / 2
     ^^^^^^^^^^^
-formula_syntax.stk:4:5: `in` is outside the format's formulas
+formula_syntax.stk:7:5: `in` is outside the format's formulas
 d = "m1" in ["m1"]
     ^^^^^^^^^^^^^^
-formula_syntax.stk:5:5: a chained comparison, `a < b < c`: write `a < b and b < c`
+formula_syntax.stk:8:5: a chained comparison, `a < b < c`: write `a < b and b < c`
 e = 1 < p().count < 3
     ^^^^^^^^^^^^^^^^^
-formula_syntax.stk:6:1: the formula `f` is used nowhere
+formula_syntax.stk:9:1: the formula `f` is used nowhere
 f = p().unit.fingers.bits
 ^
-formula_syntax.stk:6:5: `p().unit.fingers` is of type `Int`, which has no fields
+formula_syntax.stk:9:5: `p().unit.fingers` is of type `Int`, which has no fields
 f = p().unit.fingers.bits
     ^^^^^^^^^^^^^^^^^^^^^
-formula_syntax.stk:7:5: a subscript that isn't a table's, `{"a": x, "b": y}[key]`
+formula_syntax.stk:10:5: a subscript that isn't a table's, `{"a": x, "b": y}[key]`
 g = ["a"][0]
     ^^^^^^^^
-formula_syntax.stk:8:5: a tuple is outside the format's formulas
+formula_syntax.stk:11:5: a tuple is outside the format's formulas
 h = (1, 2)
     ^^^^^^
-formula_syntax.stk:9:5: `len(...)` in a formula: a formula calls `p()` and `pdk()` only, and a definition stands where its thing does
+formula_syntax.stk:12:5: `len(...)` in a formula: a formula calls `p()` and `pdk()` only, and a definition stands where its thing does
 i = len(["a"])
     ^^^^^^^^^^
-formula_syntax.stk:10:5: `p()` is the parameters message: a formula reads a field of it, `p().field`
+formula_syntax.stk:13:5: `p()` is the parameters message: a formula reads a field of it, `p().field`
 j = p()
     ^^^
-formula_syntax.stk:11:5: `pdk()` takes no arguments
+formula_syntax.stk:14:5: `pdk()` takes no arguments
 k = pdk(1)
     ^^^^^^
-formula_syntax.stk:12:5: a number that isn't an integer: lengths are integers, in nm
+formula_syntax.stk:15:5: a number that isn't an integer: lengths are integers, in nm
 l = 1.5
     ^^^
-formula_syntax.stk:13:5: strings written side by side: a string is one literal, never broken
+formula_syntax.stk:16:5: strings written side by side: a string is one literal, never broken
 m = "a" "b"
     ^^^^^^^
-formula_syntax.stk:14:6: a list in a formula holds string literals: a list whose members differ by variant is `[...] if c else [...]`
+formula_syntax.stk:17:6: a list in a formula holds string literals: a list whose members differ by variant is `[...] if c else [...]`
 n = [p().label]
      ^^^^^^^^^
-formula_syntax.stk:15:5: a dict in a formula is a table, which its key subscripts: `{"a": x, "b": y}[key]`
+formula_syntax.stk:18:5: a dict in a formula is a table, which its key subscripts: `{"a": x, "b": y}[key]`
 o = {"a": 1}
     ^^^^^^^^
-formula_syntax.stk:16:7: `:=` in a formula: it labels a thing at a definition position, and a formula is bound with `=` at the top of the file
+formula_syntax.stk:19:7: `:=` in a formula: it labels a thing at a definition position, and a formula is bound with `=` at the top of the file
 pp = (q := 1)
       ^^^^^^
-formula_syntax.stk:17:5: `is` is outside the format's formulas
+formula_syntax.stk:20:5: `is` is outside the format's formulas
 r = p().gap is None
     ^^^^^^^^^^^^^^^
-formula_syntax.stk:18:5: `**` is outside the format's formulas
+formula_syntax.stk:21:5: `**` is outside the format's formulas
 s = 2 ** 3
     ^^^^^^
-formula_syntax.stk:19:5: `~` is outside the format's formulas
+formula_syntax.stk:22:5: `~` is outside the format's formulas
 t = ~1
     ^^
-formula_syntax.stk:20:5: an attribute that isn't a parameter's path, `p().field.field`
+formula_syntax.stk:23:5: an attribute that isn't a parameter's path, `p().field.field`
 u = x.y
     ^^^
-formula_syntax.stk:21:8: a table's keys are string literals
+formula_syntax.stk:24:8: a table's keys are string literals
 v = {**w}[pdk()]
        ^
 
 == formula_used_above_its_binding.stk
-formula_used_above_its_binding.stk:1:5: `b` is used above its binding: a formula names formulas bound above it
+formula_used_above_its_binding.stk:4:5: `b` is used above its binding: a formula names formulas bound above it
 a = b
     ^
-formula_used_above_its_binding.stk:3:5: `c` is used above its binding: a formula names formulas bound above it
+formula_used_above_its_binding.stk:6:5: `c` is used above its binding: a formula names formulas bound above it
 c = c
     ^
 
@@ -318,76 +321,79 @@ c = c
 reads, and prints back to itself
 
 == joins.stk
-joins.stk:12:44: brackets inside brackets among a wire's joins: there is one level
+joins.stk:15:44: brackets inside brackets among a wire's joins: there is one level
                 t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
                                            ^^^^^
-joins.stk:12:53: `end()` stands outside brackets, first or last among a wire's joins
+joins.stk:15:53: `end()` stands outside brackets, first or last among a wire's joins
                 t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
                                                     ^^^^^
-joins.stk:12:66: `gate`'s `of` is a row's name, `left(row)` or `right(row)`
+joins.stk:15:66: `gate`'s `of` is a row's name, `left(row)` or `right(row)`
                 t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
                                                                  ^^^^^^^^^^
-joins.stk:12:99: the net of `contacts` is a string literal, `"..."`
+joins.stk:15:99: the net of `contacts` is a string literal, `"..."`
                 t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
                                                                                                   ^
-joins.stk:13:39: brackets among a rail's joins: the order of a rail's joins says nothing of where they stand
+joins.stk:16:39: brackets among a rail's joins: the order of a rail's joins says nothing of where they stand
                 bottom := rail("vss", [vss], gate(pair, "vss"), end()),
                                       ^^^^^
-joins.stk:13:65: `end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
+joins.stk:16:65: `end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
                 bottom := rail("vss", [vss], gate(pair, "vss"), end()),
                                                                 ^^^^^
-joins.stk:16:30: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`
+joins.stk:19:30: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`
                 strap("vss", end(), contacts(left(top), "vss")),
                              ^^^^^
-joins.stk:16:51: `top` is a rail, and this position takes a Row | Cells
+joins.stk:19:51: `top` is a rail, and this position takes a Row | Cells
                 strap("vss", end(), contacts(left(top), "vss")),
                                                   ^^^
 
 == keyword_twice.stk
-keyword_twice.stk:7:48: the keyword `layer` is written twice
+keyword_twice.stk:10:48: the keyword `layer` is written twice
                 a := column("a", layer = "m3", layer = "m4"),
                                                ^^^^^^^^^^^^
 
 == label_and_formula.stk
-label_and_formula.stk:7:17: `vss` is bound as a formula, and labels share one namespace with formulas
+label_and_formula.stk:10:17: `vss` is bound as a formula, and labels share one namespace with formulas
                 vss := column("vss"),
                 ^^^
 
 == label_of_two_kinds.stk
-label_of_two_kinds.stk:12:17: the label `a` is on a column too: a label's definitions are of one kind
+label_of_two_kinds.stk:15:17: the label `a` is on a column too: a label's definitions are of one kind
                 a := rail("a"),
                 ^
 
 == label_on_what_makes_no_thing.stk
-label_on_what_makes_no_thing.stk:7:17: `left_end(...)` makes no thing, so nothing labels it
+label_on_what_makes_no_thing.stk:10:17: `left_end(...)` makes no thing, so nothing labels it
                 ends := left_end(top),
                 ^^^^
-label_on_what_makes_no_thing.stk:12:38: nothing names `j`: a join is labelled only where a statement names it
+label_on_what_makes_no_thing.stk:15:38: nothing names `j`: a join is labelled only where a statement names it
                 t := track(wire("a", j := contacts(pair, "a"), e := end())),
                                      ^
-label_on_what_makes_no_thing.stk:12:64: `end(...)` makes no thing, so nothing labels it
+label_on_what_makes_no_thing.stk:15:64: `end(...)` makes no thing, so nothing labels it
                 t := track(wire("a", j := contacts(pair, "a"), e := end())),
                                                                ^
-label_on_what_makes_no_thing.stk:16:17: `strap(...)` makes no thing, so nothing labels it
+label_on_what_makes_no_thing.stk:19:17: `strap(...)` makes no thing, so nothing labels it
                 s := strap("vss", top, vss),
                 ^
-label_on_what_makes_no_thing.stk:21:9: `require(...)` makes no thing, so nothing labels it
+label_on_what_makes_no_thing.stk:24:9: `require(...)` makes no thing, so nothing labels it
         st := require(True, why = "w"),
         ^^
 
 == label_outside_a_definition.stk
-label_outside_a_definition.stk:11:47: `rail`'s `ring` is a reference, a name: `:=` stands only at a definition position
+label_outside_a_definition.stk:14:47: `rail`'s `ring` is a reference, a name: `:=` stands only at a definition position
                 bottom := rail("vss", ring = (r := top)),
                                               ^^^^^^^^
-label_outside_a_definition.stk:12:46: `:=` labels a thing where a call of its word defines it, and `vss` is a name of a thing defined elsewhere
+label_outside_a_definition.stk:15:46: `:=` labels a thing where a call of its word defines it, and `vss` is a name of a thing defined elsewhere
                 t := track(wire("vss", (c := vss))),
                                              ^^^
-label_outside_a_definition.stk:17:15: `clear`'s `first` is a reference, a name: `:=` stands only at a definition position
+label_outside_a_definition.stk:20:15: `clear`'s `first` is a reference, a name: `:=` stands only at a definition position
         clear(x := top),
               ^^^^^^^^
 
 == landing_cuts.stk
 reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 layout(
     frames = [
         frame(
@@ -413,42 +419,42 @@ layout(
 reads, and prints back to itself
 
 == literal_of_the_wrong_kind.stk
-literal_of_the_wrong_kind.stk:1:1: the formula `n` is used nowhere
+literal_of_the_wrong_kind.stk:4:1: the formula `n` is used nowhere
 n = "a"
 ^
-literal_of_the_wrong_kind.stk:8:29: the net of `column` is a string literal, `"..."`
+literal_of_the_wrong_kind.stk:11:29: the net of `column` is a string literal, `"..."`
                 a := column(n, why = n),
                             ^
-literal_of_the_wrong_kind.stk:8:38: `why` is a string literal, `"..."`
+literal_of_the_wrong_kind.stk:11:38: `why` is a string literal, `"..."`
                 a := column(n, why = n),
                                      ^
-literal_of_the_wrong_kind.stk:9:29: the net of `column` is a string literal, `"..."`
+literal_of_the_wrong_kind.stk:12:29: the net of `column` is a string literal, `"..."`
                 b := column(1),
                             ^
-literal_of_the_wrong_kind.stk:18:21: `cut_choices`' mode is "heuristic"
+literal_of_the_wrong_kind.stk:21:21: `cut_choices`' mode is "heuristic"
         cut_choices("greedy"),
                     ^^^^^^^^
-literal_of_the_wrong_kind.stk:19:29: `why` is a string literal, `"..."`
+literal_of_the_wrong_kind.stk:22:29: `why` is a string literal, `"..."`
         require(True, why = 3),
                             ^
 
 == most_gap_refused.stk
-most_gap_refused.stk:17:9: `most_gap` takes its `length`, which is left out
+most_gap_refused.stk:20:9: `most_gap` takes its `length`, which is left out
         most_gap(a, b),
         ^^^^^^^^^^^^^^
-most_gap_refused.stk:18:18: `pair` is a row, and this position takes a Column
+most_gap_refused.stk:21:18: `pair` is a row, and this position takes a Column
         most_gap(pair, b, 1000),
                  ^^^^
-most_gap_refused.stk:19:21: `t` is a track, and this position takes a Column
+most_gap_refused.stk:22:21: `t` is a track, and this position takes a Column
         most_gap(a, t, 1000),
                     ^
-most_gap_refused.stk:20:24: `most_gap`'s `length` is of type `Int?`, and this formula is of type `"far"`
+most_gap_refused.stk:23:24: `most_gap`'s `length` is of type `Int?`, and this formula is of type `"far"`
         most_gap(a, b, "far"),
                        ^^^^^
-most_gap_refused.stk:21:30: unknown keyword: `most_gap` has no `layers`
+most_gap_refused.stk:24:30: unknown keyword: `most_gap` has no `layers`
         most_gap(a, b, 1000, layers = ["m3"]),
                              ^^^^^^^^^^^^^^^
-most_gap_refused.stk:22:18: `most_gap`'s `a` is a reference, a name: a thing is defined where it stands, and named everywhere else
+most_gap_refused.stk:25:18: `most_gap`'s `a` is a reference, a name: a thing is defined where it stands, and named everywhere else
         most_gap(column("inp"), b, 1000),
                  ^^^^^^^^^^^^^
 
@@ -456,35 +462,38 @@ most_gap_refused.stk:22:18: `most_gap`'s `a` is a reference, a name: a thing is 
 reads, and prints back to itself
 
 == no_end_pads_at_refused.stk
-no_end_pads_at_refused.stk:10:68: nothing names `inp_via`: a via is labelled only where a statement names it
+no_end_pads_at_refused.stk:13:68: nothing names `inp_via`: a via is labelled only where a statement names it
                 t := track(wire("inp", gates := gate(pair, "inp"), inp_via := via(a))),
                                                                    ^^^^^^^
-no_end_pads_at_refused.stk:16:43: `no_end_pads`' `at` is a list of labels of joins, `[a, b]`
+no_end_pads_at_refused.stk:19:43: `no_end_pads`' `at` is a list of labels of joins, `[a, b]`
         no_end_pads(layers = ["m2"], at = inp_via, why = "not a list"),
                                           ^^^^^^^
-no_end_pads_at_refused.stk:17:43: `no_end_pads`' `at` names no join: leave it out to release every via of the nets
+no_end_pads_at_refused.stk:20:43: `no_end_pads`' `at` names no join: leave it out to release every via of the nets
         no_end_pads(layers = ["m2"], at = [], why = "no join"),
                                           ^^
-no_end_pads_at_refused.stk:18:59: `no_end_pads` with `at` releases the vias of the joins that it names, whose nets are its: write `nets` or `at`, not both
+no_end_pads_at_refused.stk:21:59: `no_end_pads` with `at` releases the vias of the joins that it names, whose nets are its: write `nets` or `at`, not both
         no_end_pads(nets = ["inp"], layers = ["m2"], at = [gates], why = "nets and at"),
                                                           ^^^^^^^
-no_end_pads_at_refused.stk:19:44: `a` is a column, and this position takes a Via | Join
+no_end_pads_at_refused.stk:22:44: `a` is a column, and this position takes a Via | Join
         no_end_pads(layers = ["m2"], at = [a, t], why = "a column and a track"),
                                            ^
-no_end_pads_at_refused.stk:19:47: `t` is a track, and this position takes a Via | Join
+no_end_pads_at_refused.stk:22:47: `t` is a track, and this position takes a Via | Join
         no_end_pads(layers = ["m2"], at = [a, t], why = "a column and a track"),
                                               ^
-no_end_pads_at_refused.stk:20:44: `no_end_pads`' `at` is a reference, a name: a thing is defined where it stands, and named everywhere else
+no_end_pads_at_refused.stk:23:44: `no_end_pads`' `at` is a reference, a name: a thing is defined where it stands, and named everywhere else
         no_end_pads(layers = ["m2"], at = [via(a)], why = "a definition"),
                                            ^^^^^^
 
 == no_layout.stk
-no_layout.stk:2:1: the file ends in `layout(...)`, which it lacks
+no_layout.stk:5:1: the file ends in `layout(...)`, which it lacks
 
 ^
 
 == none_and_conjunctions.stk
 reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 a = p().doubled
 b = pdk() == "sky130A"
 c = p().crossing == "four_tracks"
@@ -514,10 +523,10 @@ layout(
 )
 
 == note_blank.stk
-note_blank.stk:1:1: a blank note: a docstring says what its diagram, or its subcell, is
+note_blank.stk:4:1: a blank note: a docstring says what its diagram, or its subcell, is
 """   """
 ^^^^^^^^^
-note_blank.stk:5:5: a blank note: a docstring says what its diagram, or its subcell, is
+note_blank.stk:8:5: a blank note: a docstring says what its diagram, or its subcell, is
     ""
     ^^
 
@@ -525,31 +534,31 @@ note_blank.stk:5:5: a blank note: a docstring says what its diagram, or its subc
 reads, and prints back to itself
 
 == parameters_that_do_not_read.stk
-parameters_that_do_not_read.stk:1:9: `p()`, a `ledare.stick_test.StickTestParameters`, has no field `missing`
+parameters_that_do_not_read.stk:4:9: `p()`, a `ledare.stick_test.StickTestParameters`, has no field `missing`
 a = p().missing
         ^^^^^^^
-parameters_that_do_not_read.stk:2:5: `p().unit` is a message: a formula reads a field of it
+parameters_that_do_not_read.stk:5:5: `p().unit` is a message: a formula reads a field of it
 b = p().unit
     ^^^^^^^^
-parameters_that_do_not_read.stk:3:5: `p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it where a test says that it is set, as on the right of `p().spare != None and ...`
+parameters_that_do_not_read.stk:6:5: `p().spare` may be unset, and a `T?` has no fields: a formula reads a field of it where a test says that it is set, as on the right of `p().spare != None and ...`
 c = p().spare.fingers
     ^^^^^^^^^^^^^^^^^
-parameters_that_do_not_read.stk:4:5: `p().ratio` is a `double`, which a formula can't read
+parameters_that_do_not_read.stk:7:5: `p().ratio` is a `double`, which a formula can't read
 d = p().ratio
     ^^^^^^^^^
-parameters_that_do_not_read.stk:5:5: `p().single_cuts` is a repeated field, which a formula can't read
+parameters_that_do_not_read.stk:8:5: `p().single_cuts` is a repeated field, which a formula can't read
 e = p().single_cuts
     ^^^^^^^^^^^^^^^
-parameters_that_do_not_read.stk:6:5: `p().share` is a `ledare.Ratio`, which a formula can't read
+parameters_that_do_not_read.stk:9:5: `p().share` is a `ledare.Ratio`, which a formula can't read
 f = p().share
     ^^^^^^^^^
-parameters_that_do_not_read.stk:7:5: `p().count` is of type `Int`, which has no fields
+parameters_that_do_not_read.stk:10:5: `p().count` is of type `Int`, which has no fields
 g = p().count.bits
     ^^^^^^^^^^^^^^
-parameters_that_do_not_read.stk:8:14: `p().unit`, a `ledare.MosfetSize`, has no field `nothing`
+parameters_that_do_not_read.stk:11:14: `p().unit`, a `ledare.MosfetSize`, has no field `nothing`
 h = p().unit.nothing
              ^^^^^^^
-parameters_that_do_not_read.stk:9:5: `p().set_share` is a `ledare.Ratio`, which a formula can't read
+parameters_that_do_not_read.stk:12:5: `p().set_share` is a `ledare.Ratio`, which a formula can't read
 i = p().set_share.numerator
     ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -557,36 +566,39 @@ i = p().set_share.numerator
 reads, and prints back to itself
 
 == part_joins_refused.stk
-part_joins_refused.stk:11:43: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+part_joins_refused.stk:14:43: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
                     wire("outn", a, inner(contacts(pair, "outn")), outer(gate(pair, "outn"), -1)),
                                           ^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:11:74: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+part_joins_refused.stk:14:74: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
                     wire("outn", a, inner(contacts(pair, "outn")), outer(gate(pair, "outn"), -1)),
                                                                          ^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:12:34: nothing names `x`: a join is labelled only where a statement names it
+part_joins_refused.stk:15:34: nothing names `x`: a join is labelled only where a statement names it
                     wire("outp", x := inner(contacts(left(pair), "outp")), outer(a, 2)),
                                  ^
-part_joins_refused.stk:12:82: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
+part_joins_refused.stk:15:82: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
                     wire("outp", x := inner(contacts(left(pair), "outp")), outer(a, 2)),
                                                                                  ^
-part_joins_refused.stk:13:40: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
+part_joins_refused.stk:16:40: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
                     wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair), "tail"), "two")),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:13:110: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
+part_joins_refused.stk:16:110: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
                     wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair), "tail"), "two")),
                                                                                                              ^^^^^
-part_joins_refused.stk:16:36: `inner` among a rail's joins: a part of a set is a wire's join, and a rail takes a set whole
+part_joins_refused.stk:19:36: `inner` among a rail's joins: a part of a set is a wire's join, and a rail takes a set whole
                 vss := rail("vss", inner(contacts(left(pair), "vss"))),
                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:18:37: `inner` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
+part_joins_refused.stk:21:37: `inner` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
             straps = [strap("tail", inner(contacts(left(pair), "tail")), outer(contacts(left(pair), "tail"), -1))],
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:18:74: `outer` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
+part_joins_refused.stk:21:74: `outer` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
             straps = [strap("tail", inner(contacts(left(pair), "tail")), outer(contacts(left(pair), "tail"), -1))],
                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == parts.stk
 reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 n = p().count
 
 layout(
@@ -624,70 +636,73 @@ layout(
 )
 
 == parts_refused.stk
-parts_refused.stk:6:50: `inner` takes a part of a half's contacts, `contact_set(left(row), net)` or `right(row)`: a part is counted from the frame's axis, which a whole row's contacts stand on both sides of
+parts_refused.stk:9:50: `inner` takes a part of a half's contacts, `contact_set(left(row), net)` or `right(row)`: a part is counted from the frame's axis, which a whole row's contacts stand on both sides of
                 a := column("outn", over = inner(contact_set(pair, "outn"))),
                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_refused.stk:7:84: `outer`'s `n` is of type `Int`, and this formula is of type `"two"`
+parts_refused.stk:10:84: `outer`'s `n` is of type `Int`, and this formula is of type `"two"`
                 b := column("outp", over = outer(contact_set(right(pair), "outp"), "two")),
                                                                                    ^^^^^
-parts_refused.stk:8:50: `inner`'s `set` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+parts_refused.stk:11:50: `inner`'s `set` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
                 c := column("outp", over = inner(left(pair))),
                                                  ^^^^^^^^^^
-parts_refused.stk:9:87: `inner` takes 2 positional arguments
+parts_refused.stk:12:87: `inner` takes 2 positional arguments
                 d := column("outp", over = inner(contact_set(right(pair), "outp"), 1, 2)),
                                                                                       ^
-parts_refused.stk:19:18: `above` orders columns, tracks, wires and vias: contacts stand in their row, which the rows' order places, and only `left_of` takes them
+parts_refused.stk:22:18: `above` orders columns, tracks, wires and vias: contacts stand in their row, which the rows' order places, and only `left_of` takes them
         above(a, inner(contact_set(left(pair), "tail"))),
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_refused.stk:20:9: `left_of` between two sets of contacts: the rows place contacts, and `left_of` orders a column against them
+parts_refused.stk:23:9: `left_of` between two sets of contacts: the rows place contacts, and `left_of` orders a column against them
         left_of(inner(contact_set(left(pair), "tail")), outer(contact_set(right(pair), "tail"))),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_refused.stk:21:69: `left_of` between a column and contacts takes no `layers`: it orders the column against each contact's support, which stands for every layer
+parts_refused.stk:24:69: `left_of` between a column and contacts takes no `layers`: it orders the column against each contact's support, which stands for every layer
         left_of(a, inner(contact_set(left(pair), "tail")), layers = ["m3"]),
                                                                     ^^^^^^
-parts_refused.stk:22:17: `t` is a track, and this position takes a Column
+parts_refused.stk:25:17: `t` is a track, and this position takes a Column
         left_of(t, inner(contact_set(left(pair), "tail"))),
                 ^
-parts_refused.stk:23:20: `left_of`'s `b` is a reference, a name: a thing is defined where it stands, and named everywhere else
+parts_refused.stk:26:20: `left_of`'s `b` is a reference, a name: a thing is defined where it stands, and named everywhere else
         left_of(a, contacts(left(pair), "tail")),
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pins_and_lists.stk
-pins_and_lists.stk:7:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
+pins_and_lists.stk:10:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
                 a := column("a", pin = [top]),
                                        ^^^^^
-pins_and_lists.stk:8:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
+pins_and_lists.stk:11:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
                 b := column("b", pin = [top, vss, top]),
                                        ^^^^^^^^^^^^^^^
-pins_and_lists.stk:9:40: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `List["top"]`
+pins_and_lists.stk:12:40: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `List["top"]`
                 c := column("c", pin = ["top"]),
                                        ^^^^^^^
-pins_and_lists.stk:16:33: `mirror_x`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
+pins_and_lists.stk:19:33: `mirror_x`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
                 mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
                                 ^^^^^
-pins_and_lists.stk:16:56: a column in `mirror_x`'s `columns` is a reference: the name of a Column
+pins_and_lists.stk:19:56: a column in `mirror_x`'s `columns` is a reference: the name of a Column
                 mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
                                                        ^^^^^
-pins_and_lists.stk:16:73: `mirror_x`'s `within` is a list of two names, `[first, last]`
+pins_and_lists.stk:19:73: `mirror_x`'s `within` is a list of two names, `[first, last]`
                 mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
                                                                         ^^^^^
-pins_and_lists.stk:17:36: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+pins_and_lists.stk:20:36: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
                 half_turn(about = [top, top]),
                                    ^^^
-pins_and_lists.stk:17:41: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+pins_and_lists.stk:20:41: `half_turn`'s `about` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
                 half_turn(about = [top, top]),
                                         ^^^
 
 == positional_as_keyword.stk
-positional_as_keyword.stk:7:22: `column` takes its `net`, which is left out
+positional_as_keyword.stk:10:22: `column` takes its `net`, which is left out
                 a := column(net = "a"),
                      ^^^^^^^^^^^^^^^^^
-positional_as_keyword.stk:7:29: `column`'s `net` is positional: write it without `net = `
+positional_as_keyword.stk:10:29: `column`'s `net` is positional: write it without `net = `
                 a := column(net = "a"),
                             ^^^^^^^^^
 
 == prose.stk
 reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 doubled = p().doubled
 
 layout(
@@ -740,58 +755,58 @@ layout(
 )
 
 == prose_refused.stk
-prose_refused.stk:1:6: a table's key is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
+prose_refused.stk:4:6: a table's key is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
 k = {"""gf180mcuD""": "m2", "sky130A": "m3"}[pdk()]
      ^^^^^^^^^^^^^^^
-prose_refused.stk:8:31: the net of `column` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
+prose_refused.stk:11:31: the net of `column` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
                 vss := column("""vss""", layer = k),
                               ^^^^^^^^^
-prose_refused.stk:12:29: the net of `rail` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
+prose_refused.stk:15:29: the net of `rail` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `why` is
                 top := rail('''vss''', vss, why = r"""a raw block"""),
                             ^^^^^^^^^
-prose_refused.stk:12:51: `why` is prose, which r"""...""" doesn't write: write """...""", which a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, or "...", whose whitespace is exact
+prose_refused.stk:15:51: `why` is prose, which r"""...""" doesn't write: write """...""", which a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, or "...", whose whitespace is exact
                 top := rail('''vss''', vss, why = r"""a raw block"""),
                                                   ^^^^^^^^^^^^^^^^^^
-prose_refused.stk:18:30: a block of prose holds no `\`, which a string reads as an escape: write `why` as "...", whose escapes are exact
+prose_refused.stk:21:30: a block of prose holds no `\`, which a string reads as an escape: write `why` as "...", whose escapes are exact
             a block holds no \ escape
                              ^
-prose_refused.stk:20:29: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+prose_refused.stk:23:29: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
         require(True, why = """
                             ^^^
 
 == reference_of_the_wrong_kind.stk
-reference_of_the_wrong_kind.stk:12:40: `top` is a rail, and this position takes a Column
+reference_of_the_wrong_kind.stk:15:40: `top` is a rail, and this position takes a Column
                 t := track(wire("vss", top)),
                                        ^^^
-reference_of_the_wrong_kind.stk:13:46: `vss` is a column, and this position takes a Rail
+reference_of_the_wrong_kind.stk:16:46: `vss` is a column, and this position takes a Rail
                 bottom := rail("vss", ring = vss),
                                              ^^^
-reference_of_the_wrong_kind.stk:18:15: `vss` is a column, and this position takes a Band
+reference_of_the_wrong_kind.stk:21:15: `vss` is a column, and this position takes a Band
         clear(vss),
               ^^^
-reference_of_the_wrong_kind.stk:19:15: `x` is a formula, and this position takes a reference to a Band: no formula yields a thing
+reference_of_the_wrong_kind.stk:22:15: `x` is a formula, and this position takes a reference to a Band: no formula yields a thing
         clear(x),
               ^
-reference_of_the_wrong_kind.stk:21:19: `t` is a track, and this position takes a GapEnd
+reference_of_the_wrong_kind.stk:24:19: `t` is a track, and this position takes a GapEnd
         exact_gap(t, top, 1),
                   ^
 
 == reference_to_nothing.stk
-reference_to_nothing.stk:11:39: `ground` is bound nowhere: no label names a Column
+reference_to_nothing.stk:14:39: `ground` is bound nowhere: no label names a Column
                 bottom := rail("vss", ground, ring = nowhere),
                                       ^^^^^^
-reference_to_nothing.stk:11:54: `nowhere` is bound nowhere: no label names a Rail
+reference_to_nothing.stk:14:54: `nowhere` is bound nowhere: no label names a Rail
                 bottom := rail("vss", ground, ring = nowhere),
                                                      ^^^^^^^
-reference_to_nothing.stk:16:15: `missing` is bound nowhere: no label names a Band
+reference_to_nothing.stk:19:15: `missing` is bound nowhere: no label names a Band
         clear(missing),
               ^^^^^^^
 
 == statements_outside_the_format.stk
-statements_outside_the_format.stk:1:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
+statements_outside_the_format.stk:4:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 import os
 ^^^^^^^^^
-statements_outside_the_format.stk:2:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
+statements_outside_the_format.stk:5:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
 if True:
 ^^^^^^^^
 
@@ -799,13 +814,13 @@ if True:
 reads, and prints back to itself
 
 == strap_pins_refused.stk
-strap_pins_refused.stk:13:59: `strap`'s `pin` is of type `Bool?`, and this formula is of type `"left"`
+strap_pins_refused.stk:16:59: `strap`'s `pin` is of type `Bool?`, and this formula is of type `"left"`
                 strap("vss", body, a, layer = "m2", pin = "left"),
                                                           ^^^^^^
-strap_pins_refused.stk:14:59: `strap`'s `pin = [a, b]` names two things, the ends of the pin
+strap_pins_refused.stk:17:59: `strap`'s `pin = [a, b]` names two things, the ends of the pin
                 strap("vss", body, a, layer = "m2", pin = [a]),
                                                           ^^^
-strap_pins_refused.stk:15:63: `body` is a rail, and this position takes a Column
+strap_pins_refused.stk:18:63: `body` is a rail, and this position takes a Column
                 strap("vss", body, a, layer = "m2", pin = [a, body]),
                                                               ^^^^
 
@@ -813,151 +828,151 @@ strap_pins_refused.stk:15:63: `body` is a rail, and this position takes a Column
 reads, and prints back to itself
 
 == string_escapes.stk
-string_escapes.stk:6:31: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
+string_escapes.stk:9:31: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
                 vss := column("\udfff"),
                               ^^^^^^^^
-string_escapes.stk:15:29: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
+string_escapes.stk:18:29: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
         require(True, why = "\ud800"),
                             ^^^^^^^^
-string_escapes.stk:16:29: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
+string_escapes.stk:19:29: an escape of a lone surrogate, `\ud800` to `\udfff`, which a string can't hold
         require(True, why = "\U0000dc00"),
                             ^^^^^^^^^^^^
 
 == subcell_calls.stk
-subcell_calls.stk:1:1: the formula `n` is used nowhere
+subcell_calls.stk:4:1: the formula `n` is used nowhere
 n = p().count
 ^
-subcell_calls.stk:2:1: the formula `named` is used nowhere
+subcell_calls.stk:5:1: the formula `named` is used nowhere
 named = once
 ^^^^^
-subcell_calls.stk:2:9: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
+subcell_calls.stk:5:9: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
 named = once
         ^^^^
-subcell_calls.stk:3:10: `once()` in a formula: a subcell is called as a row of cells' pattern alone, `cells(once())`
+subcell_calls.stk:6:10: `once()` in a formula: a subcell is called as a row of cells' pattern alone, `cells(once())`
 called = once()
          ^^^^^^
-subcell_calls.stk:11:36: a cycle of calls, `once` → `second` → `once`: a subcell can't place itself
+subcell_calls.stk:14:36: a cycle of calls, `once` → `second` → `once`: a subcell can't place itself
                 rows = [c := cells(second())],
                                    ^^^^^^^^
-subcell_calls.stk:22:36: a cycle of calls, `second` → `once` → `second`: a subcell can't place itself
+subcell_calls.stk:25:36: a cycle of calls, `second` → `once` → `second`: a subcell can't place itself
                 rows = [c := cells(once())],
                                    ^^^^^^
-subcell_calls.stk:28:5: the subcell `never` is called from nowhere: a row of cells places it, `cells(never())`
+subcell_calls.stk:31:5: the subcell `never` is called from nowhere: a row of cells places it, `cells(never())`
 def never():
     ^^^^^
-subcell_calls.stk:40:28: `once()` is called a second time: a subcell is placed exactly once, by one row of cells
+subcell_calls.stk:43:28: `once()` is called a second time: a subcell is placed exactly once, by one row of cells
                 a := cells(once()),
                            ^^^^^^
-subcell_calls.stk:41:28: `once()` is called a second time: a subcell is placed exactly once, by one row of cells
+subcell_calls.stk:44:28: `once()` is called a second time: a subcell is placed exactly once, by one row of cells
                 b := cells(once()),
                            ^^^^^^
-subcell_calls.stk:42:28: `nothing()` calls no subcell of the file: a row of cells calls a subcell, `def nothing():` at the file's top
+subcell_calls.stk:45:28: `nothing()` calls no subcell of the file: a row of cells calls a subcell, `def nothing():` at the file's top
                 c := cells(nothing()),
                            ^^^^^^^^^
-subcell_calls.stk:43:28: `n()` calls a formula: a row of cells calls a subcell, `def n():` at the file's top, and a formula is no subcell
+subcell_calls.stk:46:28: `n()` calls a formula: a row of cells calls a subcell, `def n():` at the file's top, and a formula is no subcell
                 d := cells(n()),
                            ^^^
-subcell_calls.stk:44:32: `once(...)` takes arguments: a subcell takes none, `cells(once())`; it reads the file's top-level formulas and its own
+subcell_calls.stk:47:32: `once(...)` takes arguments: a subcell takes none, `cells(once())`; it reads the file's top-level formulas and its own
                 e := cells(once(1), when = once),
                                ^^^
-subcell_calls.stk:44:44: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
+subcell_calls.stk:47:44: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
                 e := cells(once(1), when = once),
                                            ^^^^
-subcell_calls.stk:47:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | Diodes | Cells: name the row of cells that calls it by its label
+subcell_calls.stk:50:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | Diodes | Cells: name the row of cells that calls it by its label
                 strap("y", contacts(once, "y")),
                                     ^^^^
 
 == subcell_refused.stk
-subcell_refused.stk:4:1: a string standing alone: a note is the file's docstring, its first statement, or a subcell's, its body's first
+subcell_refused.stk:7:1: a string standing alone: a note is the file's docstring, its first statement, or a subcell's, its body's first
 "a string standing alone"
 ^^^^^^^^^^^^^^^^^^^^^^^^^
-subcell_refused.stk:7:1: a decorator: a subcell is a `def` of no arguments, which nothing wraps
+subcell_refused.stk:10:1: a decorator: a subcell is a `def` of no arguments, which nothing wraps
 @decorated
 ^^^^^^^^^^
-subcell_refused.stk:12:14: `arguments` takes arguments: a subcell takes none, as its row of cells calls it, `cells(arguments())`; it reads the file's top-level formulas and its own
+subcell_refused.stk:15:14: `arguments` takes arguments: a subcell takes none, as its row of cells calls it, `cells(arguments())`; it reads the file's top-level formulas and its own
 def arguments(a, b = 1, *rest):
              ^^^^^^^^^^^^^^^^^
-subcell_refused.stk:16:1: `async def`: a subcell is a `def` of no arguments
+subcell_refused.stk:19:1: `async def`: a subcell is a `def` of no arguments
 async def asynchronous():
 ^^^^^^^^^^^^^^^^^^^^^^^^^
-subcell_refused.stk:20:20: an annotation: a subcell's `def` writes none, as it returns `layout(...)`
+subcell_refused.stk:23:20: an annotation: a subcell's `def` writes none, as it returns `layout(...)`
 def annotated() -> int:
                    ^^^
-subcell_refused.stk:24:5: the subcell `parent` is called from nowhere: a row of cells places it, `cells(parent())`
+subcell_refused.stk:27:5: the subcell `parent` is called from nowhere: a row of cells places it, `cells(parent())`
 def parent():
     ^^^^^^
-subcell_refused.stk:25:9: a `def` inside a `def`: define it at the top level and call it from `parent`
+subcell_refused.stk:28:9: a `def` inside a `def`: define it at the top level and call it from `parent`
     def nested():
         ^^^^^^
-subcell_refused.stk:31:5: the subcell `statements` is called from nowhere: a row of cells places it, `cells(statements())`
+subcell_refused.stk:34:5: the subcell `statements` is called from nowhere: a row of cells places it, `cells(statements())`
 def statements():
     ^^^^^^^^^^
-subcell_refused.stk:32:5: the formula `y` is used nowhere
+subcell_refused.stk:35:5: the formula `y` is used nowhere
     y = x
     ^
-subcell_refused.stk:33:5: a subcell's body is its note, its formulas, `name = formula`, then `return layout(...)`, and nothing else
+subcell_refused.stk:36:5: a subcell's body is its note, its formulas, `name = formula`, then `return layout(...)`, and nothing else
     y += 1
     ^^^^^^
-subcell_refused.stk:34:5: a string standing alone: a subcell's note is its docstring, its body's first statement
+subcell_refused.stk:37:5: a string standing alone: a subcell's note is its docstring, its body's first statement
     "a string after the note's place"
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcell_refused.stk:38:5: the subcell `no_return` ends in `return layout(...)`, which it lacks
+subcell_refused.stk:41:5: the subcell `no_return` ends in `return layout(...)`, which it lacks
 def no_return():
     ^^^^^^^^^
-subcell_refused.stk:39:5: the formula `y` is used nowhere
+subcell_refused.stk:42:5: the formula `y` is used nowhere
     y = x
     ^
-subcell_refused.stk:42:5: the subcell `returns_other` is called from nowhere: a row of cells places it, `cells(returns_other())`
+subcell_refused.stk:45:5: the subcell `returns_other` is called from nowhere: a row of cells places it, `cells(returns_other())`
 def returns_other():
     ^^^^^^^^^^^^^
-subcell_refused.stk:43:5: a subcell returns `layout(...)`, its layout
+subcell_refused.stk:46:5: a subcell returns `layout(...)`, its layout
     return x
     ^^^^^^^^
-subcell_refused.stk:46:5: the subcell `after_return` is called from nowhere: a row of cells places it, `cells(after_return())`
+subcell_refused.stk:49:5: the subcell `after_return` is called from nowhere: a row of cells places it, `cells(after_return())`
 def after_return():
     ^^^^^^^^^^^^
-subcell_refused.stk:48:5: a statement after `return layout(...)`, which ends a subcell's body
+subcell_refused.stk:51:5: a statement after `return layout(...)`, which ends a subcell's body
     y = 1
     ^^^^^
-subcell_refused.stk:51:5: `row` is a word of the format: a subcell takes a name of its own
+subcell_refused.stk:54:5: `row` is a word of the format: a subcell takes a name of its own
 def row():
     ^^^
-subcell_refused.stk:55:5: `x` is bound as a formula, and subcells share one namespace with the top-level formulas
+subcell_refused.stk:58:5: `x` is bound as a formula, and subcells share one namespace with the top-level formulas
 def x():
     ^
-subcell_refused.stk:59:5: the subcell `twice` is called from nowhere: a row of cells places it, `cells(twice())`
+subcell_refused.stk:62:5: the subcell `twice` is called from nowhere: a row of cells places it, `cells(twice())`
 def twice():
     ^^^^^
-subcell_refused.stk:63:5: the subcell `twice` is defined twice: a subcell is defined once
+subcell_refused.stk:66:5: the subcell `twice` is defined twice: a subcell is defined once
 def twice():
     ^^^^^
-subcell_refused.stk:70:5: a `def` comes before `layout(...)`, which ends the file
+subcell_refused.stk:73:5: a `def` comes before `layout(...)`, which ends the file
 def after_layout():
     ^^^^^^^^^^^^
 
 == subcell_scopes.stk
-subcell_scopes.stk:8:13: `late` is used above its binding: a formula names formulas bound above it, and `late` is its subcell's own
+subcell_scopes.stk:11:13: `late` is used above its binding: a formula names formulas bound above it, and `late` is its subcell's own
     early = late
             ^^^^
-subcell_scopes.stk:10:5: the formula `unused` is used nowhere
+subcell_scopes.stk:13:5: the formula `unused` is used nowhere
     unused = 3
     ^^^^^^
-subcell_scopes.stk:11:5: the formula `clash` is used nowhere
+subcell_scopes.stk:14:5: the formula `clash` is used nowhere
     clash = 4
     ^^^^^
-subcell_scopes.stk:22:21: `clash` is bound as a formula, and labels share one namespace with formulas
+subcell_scopes.stk:25:21: `clash` is bound as a formula, and labels share one namespace with formulas
                     clash := rail("vss", c),
                     ^^^^^
-subcell_scopes.stk:26:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | Diodes | Cells
+subcell_scopes.stk:29:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | Diodes | Cells
                     strap("a", contacts(m_block, "a")),
                                         ^^^^^^^
-subcell_scopes.stk:41:17: `stage` is a subcell's name, and the block's labels share one namespace with its subcells and formulas
+subcell_scopes.stk:44:17: `stage` is a subcell's name, and the block's labels share one namespace with its subcells and formulas
                 stage := cells(stage(), when = early),
                 ^^^^^
-subcell_scopes.stk:41:48: `early` is bound nowhere
+subcell_scopes.stk:44:48: `early` is bound nowhere
                 stage := cells(stage(), when = early),
                                                ^^^^^
-subcell_scopes.stk:42:59: `late` is bound nowhere
+subcell_scopes.stk:45:59: `late` is bound nowhere
                 m_block := row("M2", sd = "up", dummies = late),
                                                           ^^^^
 
@@ -966,6 +981,9 @@ reads, and prints back to itself
 
 == subcells_formatting.stk
 reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The diagram's note, written untidily, which the formatter wraps."""
 
 wide = p().count > 2
@@ -1023,38 +1041,38 @@ layout(
 )
 
 == syntax_error.stk
-syntax_error.stk:15:29: Python syntax error: Expected an expression
+syntax_error.stk:18:29: Python syntax error: Expected an expression
         require(p().count > , why = "w"),
                             ^
 
 == tables.stk
-tables.stk:1:5: the table leaves out "sky130A", which its key can be: a table names every value of its key
+tables.stk:4:5: the table leaves out "sky130A", which its key can be: a table names every value of its key
 a = {"gf180mcuD": 1}[pdk()]
     ^^^^^^^^^^^^^^^^^^^^^^^
-tables.stk:2:36: the table's key, of type `"gf180mcuD" | "sky130A"`, can't be "other"
+tables.stk:5:36: the table's key, of type `"gf180mcuD" | "sky130A"`, can't be "other"
 b = {"gf180mcuD": 1, "sky130A": 2, "other": 3}[pdk()]
                                    ^^^^^^^
-tables.stk:3:22: the table names "gf180mcuD" twice
+tables.stk:6:22: the table names "gf180mcuD" twice
 c = {"gf180mcuD": 1, "gf180mcuD": 2, "sky130A": 3}[pdk()]
                      ^^^^^^^^^^^
-tables.stk:4:29: a table's key is of a string type with fixed values, not of type `Bool`: a `Bool` is `x if c else y`, and an `Int` or a `Str` has no list of values to cover
+tables.stk:7:29: a table's key is of a string type with fixed values, not of type `Bool`: a `Bool` is `x if c else y`, and an `Int` or a `Str` has no list of values to cover
 d = {"true": 1, "false": 2}[p().doubled]
                             ^^^^^^^^^^^
-tables.stk:5:14: a table's key is of a string type with fixed values, not of type `Str`: a `Bool` is `x if c else y`, and an `Int` or a `Str` has no list of values to cover
+tables.stk:8:14: a table's key is of a string type with fixed values, not of type `Str`: a `Bool` is `x if c else y`, and an `Int` or a `Str` has no list of values to cover
 e = {"a": 1}[p().label]
              ^^^^^^^^^
-tables.stk:7:6: a table's keys are string literals
+tables.stk:10:6: a table's keys are string literals
 g = {1: 2}[pdk()]
      ^
-tables.stk:23:17: `>` takes `Int`s, not of type `Int?`
+tables.stk:26:17: `>` takes `Int`s, not of type `Int?`
         require(f > 0 and g > 0, why = "w"),
                 ^
 
 == too_many_positional.stk
-too_many_positional.stk:7:34: `column` takes 1 positional argument
+too_many_positional.stk:10:34: `column` takes 1 positional argument
                 a := column("a", "b"),
                                  ^^^
-too_many_positional.stk:16:25: `clear` takes 2 positional arguments
+too_many_positional.stk:19:25: `clear` takes 2 positional arguments
         clear(top, top, top),
                         ^^^
 
@@ -1062,120 +1080,120 @@ too_many_positional.stk:16:25: `clear` takes 2 positional arguments
 reads, and prints back to itself
 
 == turned_refused.stk
-turned_refused.stk:12:42: a name in `resistors`' `turned` is a string literal, `"..."`
+turned_refused.stk:15:42: a name in `resistors`' `turned` is a string literal, `"..."`
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                          ^^
-turned_refused.stk:12:51: `resistors`' `turned` names "R1" twice: it turns each name once
+turned_refused.stk:15:51: `resistors`' `turned` names "R1" twice: it turns each name once
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                                   ^^^^
-turned_refused.stk:12:67: a turn in `resistors`' `turned` is of type `Int`, and this formula is of type `"half"`
+turned_refused.stk:15:67: a turn in `resistors`' `turned` is of type `Int`, and this formula is of type `"half"`
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                                                   ^^^^^^
-turned_refused.stk:12:77: `**` is outside the format
+turned_refused.stk:15:77: `**` is outside the format
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                                                             ^^^^
-turned_refused.stk:14:90: `resistors`' `turned` names "R4" twice: it turns each name once
+turned_refused.stk:17:90: `resistors`' `turned` names "R4" twice: it turns each name once
                 listed := resistors("R3 R4", body2 := rail("vss"), turned = ["R4", "R3", "R4"]),
                                                                                          ^^^^
 
 == two_layouts.stk
-two_layouts.stk:15:1: a file has one `layout(...)`
+two_layouts.stk:18:1: a file has one `layout(...)`
 layout(
 ^^^^^^^
 
 == unknown_keyword.stk
-unknown_keyword.stk:7:34: unknown keyword: `column` has no `side`
+unknown_keyword.stk:10:34: unknown keyword: `column` has no `side`
                 a := column("a", side = "up", why = "w", when = None),
                                  ^^^^^^^^^^^
-unknown_keyword.stk:16:30: unknown keyword: `single_cuts` has no `times`
+unknown_keyword.stk:19:30: unknown keyword: `single_cuts` has no `times`
         single_cuts(["vss"], times = 2),
                              ^^^^^^^^^
 
 == unknown_word.stk
-unknown_word.stk:11:24: unknown word `bar`
+unknown_word.stk:14:24: unknown word `bar`
                 bar := bar("vss"),
                        ^^^
-unknown_word.stk:16:9: unknown word `frobnicate`
+unknown_word.stk:19:9: unknown word `frobnicate`
         frobnicate(["vss"]),
         ^^^^^^^^^^
 
 == unlabelled_thing.stk
-unlabelled_thing.stk:7:17: a column is always labelled: `name := column(...)`
+unlabelled_thing.stk:10:17: a column is always labelled: `name := column(...)`
                 column("a"),
                 ^^^^^^^^^^^
-unlabelled_thing.stk:12:17: a row is always labelled: `name := row(...)`
+unlabelled_thing.stk:15:17: a row is always labelled: `name := row(...)`
                 row("M1", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^
-unlabelled_thing.stk:13:17: a rail is always labelled: `name := rail(...)`
+unlabelled_thing.stk:16:17: a rail is always labelled: `name := rail(...)`
                 rail("vss"),
                 ^^^^^^^^^^^
-unlabelled_thing.stk:14:17: a track is always labelled: `name := track(...)`
+unlabelled_thing.stk:17:17: a track is always labelled: `name := track(...)`
                 track(wire("a")),
                 ^^^^^^^^^^^^^^^^
 
 == unordered_refused.stk
-unordered_refused.stk:6:48: `column`'s `unordered` is a list of bands' labels, `[a, b]`
+unordered_refused.stk:9:48: `column`'s `unordered` is a list of bands' labels, `[a, b]`
                 a := column("inp", unordered = pair),
                                                ^^^^
-unordered_refused.stk:7:48: `column`'s `unordered` names no band: leave it out, and `columns` orders the column against every band whose height it reaches
+unordered_refused.stk:10:48: `column`'s `unordered` names no band: leave it out, and `columns` orders the column against every band whose height it reaches
                 b := column("inp", unordered = []),
                                                ^^
-unordered_refused.stk:8:55: `column`'s `unordered` names `pair` twice, where it names a band once
+unordered_refused.stk:11:55: `column`'s `unordered` names `pair` twice, where it names a band once
                 c := column("inp", unordered = [pair, pair]),
                                                       ^^^^
-unordered_refused.stk:9:49: `t` is a track, and this position takes a Band
+unordered_refused.stk:12:49: `t` is a track, and this position takes a Band
                 d := column("inp", unordered = [t]),
                                                 ^
-unordered_refused.stk:10:49: `column`'s `unordered` is a reference, a name: a thing is defined where it stands, and named everywhere else
+unordered_refused.stk:13:49: `column`'s `unordered` is a reference, a name: a thing is defined where it stands, and named everywhere else
                 e := column("inp", unordered = [left(pair)]),
                                                 ^^^^^^^^^^
 
 == unused_formula.stk
-unused_formula.stk:2:1: the formula `unused` is used nowhere
+unused_formula.stk:5:1: the formula `unused` is used nowhere
 unused = p().count
 ^^^^^^
-unused_formula.stk:3:1: the formula `also_unused` is used nowhere
+unused_formula.stk:6:1: the formula `also_unused` is used nowhere
 also_unused = used
 ^^^^^^^^^^^
 
 == unused_label.stk
-unused_label.stk:3:9: nothing names `core`: a frame is labelled only where a statement names it
+unused_label.stk:6:9: nothing names `core`: a frame is labelled only where a statement names it
         core := frame(
         ^^^^
-unused_label.stk:11:28: nothing names `w`: a wire is labelled only where a statement names it
+unused_label.stk:14:28: nothing names `w`: a wire is labelled only where a statement names it
                 t := track(w := wire("vss", v := via(vss, cuts = "one"))),
                            ^
-unused_label.stk:11:45: nothing names `v`: a via is labelled only where a statement names it
+unused_label.stk:14:45: nothing names `v`: a via is labelled only where a statement names it
                 t := track(w := wire("vss", v := via(vss, cuts = "one"))),
                                             ^
 
 == when_not_switches.stk
-when_not_switches.stk:9:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+when_not_switches.stk:12:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
                 a := column("a", when = p().doubled),
                                         ^^^^^^^^^^^
-when_not_switches.stk:10:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+when_not_switches.stk:13:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
                 b := column("b", when = x or x),
                                         ^^^^^^
-when_not_switches.stk:11:41: `when` names switches, formulas of type `Bool`, and `n` is of type `Int`
+when_not_switches.stk:14:41: `when` names switches, formulas of type `Bool`, and `n` is of type `Int`
                 c := column("c", when = n),
                                         ^
-when_not_switches.stk:12:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`
+when_not_switches.stk:15:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`
                 d := column("d", when = not not x),
                                         ^^^^^^^^^
-when_not_switches.stk:13:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+when_not_switches.stk:16:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
                 e := column("e", when = True),
                                         ^^^^
-when_not_switches.stk:14:51: `missing` is bound nowhere
+when_not_switches.stk:17:51: `missing` is bound nowhere
                 f := column("f", when = x and not missing),
                                                   ^^^^^^^
 
 == word_out_of_place.stk
-word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`
+word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`
                 c := column("vss"),
                      ^^^^^^^^^^^^^
-word_out_of_place.stk:14:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
+word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:19:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
         mirror_x(),
         ^^^^^^^^^^

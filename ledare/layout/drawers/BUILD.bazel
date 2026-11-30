@@ -27,7 +27,7 @@ package_group(
         "-//ledare/layout/stick/search/...",
         "-//ledare/layout/subcells/...",
         "//blocks/...",
-        "//framework_tests/...",
+        "//framework_tests/private/...",
         "//ledare/...",
         "//scratch/...",
     ],

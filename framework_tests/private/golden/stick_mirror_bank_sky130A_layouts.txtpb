@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:stick_mirror_bank_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "mirror_bank sky130A"
+  drawn {
+    sha256: "591864da4b7009c9434e88411d3cb9509bd17f87b91f0bc1bd0411fb300930e8"
+    shapes: 5564
+    pins: 6
+    cells: 1
+    bbox { x0: -33.37 y0: -0.28 x1: 36.735 y1: 20.775 }
+    description_sha256: "91b9163a73e2bc11bf3e60772a273293c5ccf0aeea297dd7087360e3cb70fb8a"
+    pins_sha256: "5003380f905467879bc3e62aa87b55bbad624103a514177cfa50be71f52e2a48"
+    shapes_sha256: "b4a77fe71714e429c09984a94e92eb79a31f12af6484be03dbc1f062d2bd98f7"
+    other_sha256: "576c84248d30ffa07f2939a53e440b6abf570a837e99d8ace8f7ceeb6e32c054"
+  }
+}

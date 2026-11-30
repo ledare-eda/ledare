@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """`value_in` reads a quantity of `p()` in a unit, as a float, which `fail`
 shows."""
 

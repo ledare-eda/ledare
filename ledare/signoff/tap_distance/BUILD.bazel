@@ -76,6 +76,7 @@ check_fixtures(
         ],
     },
     generator = ":tap_distance_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The report holds the check's finding and the unchecked hazards, on
     # both PDKs; rules that answer it unchecked, which list it so; a circuit
     # whose fingers the cell doesn't draw, each check's error that reads

@@ -11,11 +11,11 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# Exported for //framework_tests:folded_cascode_cut, which draws a cut variant
+# Exported for //framework_tests/private:folded_cascode_cut, which draws a cut variant
 # of the folded cascode's layout over this schematic.
 exports_files(
     ["folded_cascode.schi"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 _PARAMETERS_FILES = {
@@ -62,6 +62,7 @@ ledare_block(
     name = "folded_cascode",
     srcs = [],
     exceptions = "folded_cascode_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "folded_cascode.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
@@ -103,7 +104,7 @@ ledare_block(
 # drawn for, other finger counts and supplies without their width, refused
 # by its `require`s before any row is declared, drawn in the test's process
 # (folded_cascode_layout_test.py). The tests of Ledare on the diagram are
-# //framework_tests:folded_cascode_stick_test.
+# //framework_tests/private:folded_cascode_stick_test.
 py_test(
     name = "folded_cascode_layout_test",
     size = "small",
@@ -147,7 +148,7 @@ py_test(
 filegroup(
     name = "folded_cascode_diagram",
     srcs = ["folded_cascode.stk"],
-    visibility = ["//framework_tests:__pkg__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The descriptors of the amplifier's messages and the condition's.

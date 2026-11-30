@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Stick's `no_end_pads`, the request's relaxation: of the outputs on m2,
 and of the tail's vias that `at` names on m2 too, a landing and a tap, the
 tap named twice and written once, the vias sorted, of the tail's net, which

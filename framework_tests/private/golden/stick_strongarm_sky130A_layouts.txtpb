@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/private:stick_strongarm_check_test_sky130A
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries {
+  name: "strongarm sky130A"
+  drawn {
+    sha256: "626614bd2322460d6d32ec6abc5efc0163527b63e1dfeeb9417d2a5635278d60"
+    shapes: 1256
+    pins: 9
+    cells: 1
+    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.01 }
+    description_sha256: "89d32b8d476b2b8e67d743764c499c4d627d9d40dcfb30688776f70183ff8786"
+    pins_sha256: "690f9846dc9e620cd6c680baa525c4e14b798cf622ad9dde4e05456c41a4a949"
+    shapes_sha256: "8d163bd48536164a63b93f2399c06f657070fcb285a17be7c02fe7a95a0226d5"
+    other_sha256: "11c9cf9f9347c4f569f9e6958de2b42584c30e7d93bc73ee759ccb3c0ba002ac"
+  }
+}
+entries {
+  name: "strongarm_four_tracks sky130A"
+  drawn {
+    sha256: "c9ddc9cb2809c01ff60fe56de2192dad2a63a000e4b800c4f4a1128dc80d135c"
+    shapes: 1310
+    pins: 9
+    cells: 1
+    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.76 }
+    description_sha256: "50eba7030abcc113a6b5deb6efbc71207e658d3c86bc99bc506ad5ae96ef444e"
+    pins_sha256: "1b9517dc563bde74b9b22ff262896b9746d79782a6cebb1f89b7de323f2f9874"
+    shapes_sha256: "267158cd5599e3683f1cfa20c643de7a98d81b857702af199bb46029ecd5c23b"
+    other_sha256: "db1ed51cfb238834046ca8104e9c62e8092c7d8345e38221f5373c2837664fdc"
+  }
+}

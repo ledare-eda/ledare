@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The same metal of a coverage that is neither "none" nor "equal"."""
 
 def layout():

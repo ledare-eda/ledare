@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A column held within a row of cells, and ordered against a cell's pin.
 
 The DAC's comparator above its arrays, abutting, its pins of vdd passed

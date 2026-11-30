@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Intents that their words give and no `intents` takes, which fail at
 their words' calls after the run: a function's whose list is left, and one
 at the top level where the script calls no `intents`."""

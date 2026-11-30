@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The same `most_gap` stated twice, which names its distance twice."""
 
 def layout():

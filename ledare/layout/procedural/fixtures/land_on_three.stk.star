@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A landing on a collector of three contacts, the loads' vdd sources: on
 its track between the first contact's via and the last's."""
 

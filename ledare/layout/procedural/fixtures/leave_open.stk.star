@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The layers that the cell leaves open for what places it, by two calls,
 each with its reason, as a stick diagram's `leave_open` states them."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The rows' words given what `p()` and `value_in` read: the loads' sources
 and drains and their dummies, a rail's height that no field states, None,
 and the gap between the pair and the tail."""

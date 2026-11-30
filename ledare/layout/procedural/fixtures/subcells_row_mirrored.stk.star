@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Two calls of one function on either side of a row's axis: refused at the
 row, as a mirrored row's halves are each other's images, each two cells at
 mirrored places one cell, and each call is a cell of its own.

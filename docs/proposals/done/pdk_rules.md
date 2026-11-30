@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Proposal: an index of the PDKs' rules, each answered
 
 Status: done. Step 1 built the index, `<pdk>_rules.txtpb`, and its test
