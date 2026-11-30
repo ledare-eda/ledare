@@ -1273,3 +1273,108 @@ fn a_pad_grows_symmetrically_and_on_the_grid() {
         Ok(Rect::new(-65, 0, 185, 80))
     );
 }
+
+/// The old core_extension_test.py's toy PDK: a grid of 5 nm and one layer,
+/// m1, at least 100 nm wide.
+fn extension_toy() -> Tech {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{Layer, LayoutRules};
+    Tech::new(Pdk {
+        name: "toy".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![Layer {
+                name: "m1".into(),
+                min_width_nm: 100,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .expect("the toy's rules")
+}
+
+#[test]
+fn a_toys_pad_grows_and_its_row_and_tap_are_refused_in_the_rules_words() {
+    // The old core_extension_test.py's
+    // `test_a_drawing_reads_a_rect_by_its_attributes` and
+    // `test_a_drawing_s_errors_are_the_callers`, of the bindings `at_least`,
+    // `cut_count` and `tap_row`: a 10 nm square grown to m1's least width, a
+    // whole grid step a side, without area; a row of a cut that the toy
+    // hasn't; and a tap of no rows of contacts.
+    let t = extension_toy();
+    assert_eq!(
+        primitives::at_least(&t, "m1", &Rect::new(0, 0, 10, 10), true, false),
+        Ok(Rect::new(-45, -45, 55, 55))
+    );
+    assert_eq!(
+        primitives::cut_count(&t, "via1", 1000),
+        Err(Error::Tech(tech::Error::Rules(
+            "toy has no cut layer 'via1'".to_string()
+        )))
+    );
+    let tapped = mos::tap_row(
+        &t,
+        least_rows(),
+        "ptap",
+        "vss",
+        0,
+        1000,
+        TapOptions {
+            contact_rows: 0,
+            ..TapOptions::default()
+        },
+    );
+    assert_eq!(
+        tapped.map(|row| row.shapes.len()),
+        Err(Error::Mos(
+            "tap vss: 0 rows of contacts; a tap has one or more".to_string()
+        ))
+    );
+}
+
+#[test]
+fn a_flipped_group_is_itself_turned_the_other_way() {
+    // The old mirrored_test.py's cases of `Group.flip`'s copy, its Python
+    // (mos.py's `dataclasses.replace(self, flipped=not self.flipped)`) gone:
+    // groups of every field's values that a copy of the whole group keeps,
+    // fingers, turning, dummy and matched, of MOSFETs of either polarity,
+    // each flipped the same group turned the other way.
+    let flags = [false, true];
+    let mut cases = 0;
+    // circuit.proto's NMOS and PMOS.
+    for polarity in [mos::NMOS, 2] {
+        for fingers in 0..3 {
+            for flipped in flags {
+                for dummy in flags {
+                    for matched in flags {
+                        let group = Group {
+                            device: "M1".into(),
+                            d: "d".into(),
+                            g: "g".into(),
+                            s: "s".into(),
+                            b: "b".into(),
+                            cell: "nfet".into(),
+                            device_class: "core".into(),
+                            polarity,
+                            width: 1000,
+                            length: 150,
+                            fingers,
+                            flipped,
+                            dummy,
+                            matched,
+                        };
+                        let expected = Group {
+                            flipped: !flipped,
+                            ..group.clone()
+                        };
+                        assert_eq!(group.flip(), expected, "{group:?}");
+                        cases += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(cases, 48);
+}

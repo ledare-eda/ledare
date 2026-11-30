@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The checks of the metal over matched devices' gates that a cell's
-//! statements of the same metal state (techniques.py's docstrings at
-//! 1f13ff108 say what each checks and why): the gates that each drawing draws of a statement's
+//! The checks of the metal over matched devices' gates that a cell's statements
+//! of the same metal state: the gates that each drawing draws of a statement's
 //! members (`drawn_gates`), the metal over them by coverage "none"
 //! (`covered_gates`), and their shares alike by coverage "equal"
 //! (`unequal_metal`).
@@ -135,18 +134,26 @@ fn count(device: &Mosfet) -> i128 {
 /// them, and how many fingers it has (`placed_gates.placed_groups`).
 pub type Placed = (String, (Vec<Rect>, i64));
 
-/// How the metal over matched devices' gates breaks `statements`
-/// (`covered_gates`; see techniques.py at 1f13ff108): of `metal`, the shapes on the
-/// conductors of `COVERING` over each member's gates, by coverage "none",
-/// or the members' shares unalike by "equal"; and a member with other than
-/// its fingers in the cell. A member of the block's own has its gates among
-/// `drawings`, one of a placed block's, by its path, in `placed`.
-/// `checked(k)` raises where statement `k` fails its own check, as the
-/// Python's `gates` read it for each drawing; `words(k)` gives its words.
-/// A name that isn't valid Unicode is refused where the Python read it as
-/// text: a drawing's shape's as `drawn_gates` reads it, and the metal's,
-/// by its place after all the drawings' shapes, where a statement first
-/// reads which of them cover gates.
+/// How the metal over matched devices' gates breaks `statements`: for coverage
+/// "none", the shapes of `metal` (the cell's, with its subcells' and its placed
+/// blocks', by the nets that the cell names: every drawing's, as the finished
+/// group holds them) on each conductor of `COVERING` that cover any of each
+/// member's gates, layer by layer, with their nets and the share of the
+/// member's gate area under them, as the matching test's same metal measures it
+/// on each layer; and a member with other than its fingers times its multiplier
+/// in the cell, which the gates would leave out. A member of the block's own
+/// has its gates among `drawings` (`drawn_gates`), the shapes of each drawing
+/// of the layout's own, the cell's and its subcells'; one of a placed block's,
+/// named by its path ("XC/M1"), has them in `placed`, with its fingers, where
+/// the layout puts them (`placed_gates.placed_groups`).
+///
+/// By coverage "equal", the members' shares unalike are the problem.
+/// `checked(k)` raises where statement `k` fails its own check, as the Python's
+/// `gates` read it for each drawing; `words(k)` gives its words. A name that
+/// isn't valid Unicode is refused where the Python read it as text: a drawing's
+/// shape's as `drawn_gates` reads it, and the metal's, by its place after all
+/// the drawings' shapes, where a statement first reads which of them cover
+/// gates.
 #[allow(clippy::too_many_arguments)]
 pub fn covered_gates<E>(
     drawings: &[Vec<Metal<'_>>],

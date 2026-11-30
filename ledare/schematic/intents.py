@@ -179,9 +179,9 @@ class DummySwitch(Intent):
     dummy_switch_size.rs).
 
     Validation holds the nets, the clocks and the width
-    (circuit/validate.py), and `Layout.finish` the dummy beside its
-    switch, from the drawn cell (`stray_dummy_switches` in
-    layout/techniques.py). It is no row's dummy (`row(..., dummies=n)`),
+    (circuit/validate.py), and `finish` the dummy beside its switch, from
+    the drawn cell (`stray_dummy_switches` in
+    layout/finish/dummy_switches.rs). It is no row's dummy (`row(..., dummies=n)`),
     whose gate is on the bulk."""
 
     dummy: str

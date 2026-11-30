@@ -667,3 +667,33 @@ fn a_run_continues_a_part_out_of_the_reach_within_its_width() {
         &reach
     ));
 }
+
+#[test]
+fn a_toys_layers_without_a_rule_keep_no_space_and_a_layer_it_lacks_is_refused() {
+    // The old core_extension_test.py's
+    // `test_the_spacing_reads_the_rules_and_raises_the_callers_error`, of the
+    // binding `layer_space`: on a toy of a grid of 5 nm and one layer, m1, at
+    // least 100 nm wide, no space between m1 and m2, and m2 to itself
+    // refused in the rules' words.
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{Layer, LayoutRules};
+    let toy = Tech::new(Pdk {
+        name: "toy".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![Layer {
+                name: "m1".into(),
+                min_width_nm: 100,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .expect("the toy's rules");
+    assert_eq!(layer_space(&toy, "m1", "m2"), Ok(0));
+    assert_eq!(
+        layer_space(&toy, "m2", "m2"),
+        Err(Error::Rules("toy has no layer 'm2'".to_string()))
+    );
+}

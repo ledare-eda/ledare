@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The checks of native rows' guard rings (techniques.py's docstrings at
-//! 1f13ff108 say what each checks and why): each ring's tap and metal closed around the
-//! rows of transistors that it surrounds, its tap of their region's type
-//! (`unringed`), and the cell's shapes but for the rings' columns, which
+//! The checks of native rows' guard rings: each ring's tap and metal closed
+//! around the rows of transistors that it surrounds, its tap of their region's
+//! type (`unringed`), and the cell's shapes but for the rings' columns, which
 //! the checks that find the rows by their bands read (`without_columns`).
 //!
 //! The words and orders are the Python's: a ring's and a row's names as
@@ -82,12 +81,22 @@ fn overlaps(rect: &Rect, found: &[Rect]) -> bool {
     found.iter().any(|r| rect.overlaps(r))
 }
 
-/// How the guard rings `rings` of the native rows `rows` differ, in the
-/// cell's `shapes`, from what their statements state (`unringed`; see
-/// techniques.py at 1f13ff108). Read from the drawn tap and metal: a shape's layer and
-/// net compared with names alone, as the Python compared them, so that one
-/// that isn't read is of none. `shown(name)` gives a ring's or a row's name
-/// as Python's `repr` writes it; what it raises is the check's.
+/// How the guard rings `rings`, about the rows `rows`, differ, in the cell's
+/// `shapes`, from what their statements state (`declarations.ring`): each
+/// ring's tap on its net is closed around the diffusion of every row of
+/// transistors that it surrounds, no gap in it even at a corner; is of their
+/// region's type, a substrate's p+ tap outside n-wells around NMOS rows, a
+/// well's n+ tap in their n-well around PMOS rows, or, for a ring around a
+/// ring, the other region's (`NativeRing.kind`); and its metal, `m1` on its
+/// net, is closed around them too, on its own, as a ring whose metal is broken
+/// where its tap isn't may still be connected around the rest of it. Read from
+/// the drawn tap and metal, so that a ring that something broke, or drew over
+/// with the other implant or a well, falls short.
+///
+/// A shape's layer and net are compared with names alone, as the Python
+/// compared them, so that one that isn't read is of none. `shown(name)` gives a
+/// ring's or a row's name as Python's `repr` writes it; what it raises is the
+/// check's.
 pub fn unringed<E>(
     shapes: &[Metal<'_>],
     rows: &[Row<'_>],

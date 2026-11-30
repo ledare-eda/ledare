@@ -158,7 +158,8 @@ message Geometry {
   // width along x, so LVS, which compares the cell in this frame, takes
   // the device's width and length swapped (dummies.py's `drawn`); and the
   // flat extraction composes the turn with the placements above the cell,
-  // keeping each device's own orientation for simulation (`turned.py`).
+  // keeping each device's own orientation for simulation (the crate
+  // `turned`'s `standing` and `intended`, devices/turned.rs).
   repeated TurnedDevice turned = 22;
   // The subcells of the block's stick diagram that the cell's drawing
   // placed and flattened at its `finish`'s end (stick_format.md,
@@ -243,8 +244,8 @@ message SubcellScope {
 // about the x axis if `mirror`, as a placement turns a cell; and, of a MIM
 // capacitor, the top plates of its units that the cell turns, in the cell's
 // frame, sorted, which the flat extraction finds its extracted devices by
-// (`turned.standing`): a capacitor's units may stand turned unalike where
-// it is square.
+// (the crate `turned`'s `standing`): a capacitor's units may stand turned
+// unalike where it is square.
 message TurnedDevice {
   string device = 1;
   int32 rotation = 2;

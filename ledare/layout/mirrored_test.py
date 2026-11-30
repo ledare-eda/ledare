@@ -48,7 +48,6 @@ from ledare.layout.rows.facing import Facing
 from ledare.layout.rows.native import (
     CapacitorUnits,
     Instances,
-    MosRow,
     NativeContact,
     NativeRing,
     Resistors,
@@ -93,6 +92,16 @@ DATA = {
     "rows::checking::Problem::new",
     "statements::Written::kind",
     "statements::Written::values",
+}
+
+# The methods of the marked types whose Python went while the Rust kept
+# them, the Rust's alone: no copy, each tested in its crate
+# (devices_tests.rs, planning_tests.rs and placed_tests.rs, of the cases that
+# their copies had here).
+RUST_ONLY = {
+    "devices::mos::Group::flip",
+    "rows::facing::Facing::faces",
+    "rows::planning::MosRow::bulk",
 }
 
 # The traits that a type derives whose methods are logic of Python's, and
@@ -286,39 +295,6 @@ def _each_group() -> Iterator[tuple[Group]]:
             yield (group,)
 
 
-def _turned() -> Iterator[tuple[Group]]:
-    """Groups of every field's values that a copy of the whole group
-    keeps: fingers, turning, dummy and matched, of MOSFETs of either
-    polarity."""
-    for polarity in (circuit_pb2.NMOS, circuit_pb2.PMOS):
-        mosfet = circuit_pb2.Mosfet(
-            d="d",
-            g="g",
-            s="s",
-            b="b",
-            cell="nfet",
-            device_class="core",
-            polarity=polarity,
-            finger_width_nm=1000,
-            length_nm=150,
-        )
-        flags = (False, True)
-        for fingers in range(3):
-            for flipped, dummy, matched in itertools.product(flags, flags, flags):
-                yield (Group("M1", mosfet, fingers, flipped, dummy, matched),)
-
-
-def _group_fields(g: Group) -> tuple[Any, ...]:
-    """A group's fields as the copies give them."""
-    m = g.mosfet
-    return (
-        g.device,
-        (m.d, m.g, m.s, m.b),
-        (m.cell, m.device_class, m.polarity, g.width, g.length),
-        (g.fingers, g.flipped, g.dummy, g.matched),
-    )
-
-
 def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
     """Each PDK's rows' pitches, and every conductor of it, with and
     without a strap, and a layer that it hasn't, whose KeyError's words
@@ -356,26 +332,6 @@ def _drawings() -> Iterator[tuple[passives.Drawing]]:
     them."""
     for (rects,) in _boundings():
         yield (passives.Drawing([Shape("m1", r) for r in rects], [], False, 0),)
-
-
-def _planned() -> Iterator[tuple[MosRow]]:
-    """Planned rows of no group, one and two, of bulks of every name."""
-    for count in range(3):
-        for nets in itertools.product(("vss", "vdd", "µ", ""), repeat=count):
-            groups = [
-                Group(f"M{k}", circuit_pb2.Mosfet(d="d", g="g", s="s", b=b), 1)
-                for k, b in enumerate(nets)
-            ]
-            yield (MosRow(None, groups, False),)
-
-
-def _bulk(row: MosRow, found: Any) -> None:
-    """The bulk, None where Python raises its IndexError."""
-    try:
-        expected: str | None = row.bulk
-    except IndexError:
-        expected = None
-    _equal(found, expected)
 
 
 # Devices' names, of a row's string or not, as the rows name them.
@@ -677,11 +633,6 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
         _each_group,
         lambda g, f: _equal(f, _answer(lambda: g.regions[-1])),
     ),
-    "devices::mos::Group::flip": (
-        "Group.flip",
-        _turned,
-        lambda g, f: _equal(f, _group_fields(g.flip())),
-    ),
     "devices::mos::Row::extent": (
         "Row.extent",
         _built,
@@ -692,7 +643,6 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
         _drawings,
         lambda d, f: _equal(tuple(f), _answer(lambda: _corners(d.bbox))),
     ),
-    "rows::planning::MosRow::bulk": ("MosRow.bulk", _planned, _bulk),
     "devices::mos::Dimensions::strap_width": (
         "Dimensions.strap_widths",
         _strap_widths,
@@ -808,11 +758,6 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
             ),
         )
     },
-    "rows::facing::Facing::faces": (
-        "Facing.faces",
-        _facings,
-        lambda a, f: _equal(f, a.faces()),
-    ),
 }
 
 # The extensions that list copies: the core's, and the rows' placement's,
@@ -834,7 +779,7 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (44 methods, 15,246,640 calls). Every path
+# Per-method visit inventory (41 methods, 10,193,035 calls). Every path
 # retains its count from before `Rect`'s and `Transform`'s copies went, with
 # the types (proposals/done/layout_in_rust.md, step 2).
 VISITS = {
@@ -846,7 +791,6 @@ VISITS = {
     "rows::placed::Gap::at_least": 11,
     "rows::placed::Gap::Display::fmt": 17,
     "rows::facing::Facing::need": 5_053_536,
-    "rows::facing::Facing::faces": 5_053_536,
     "devices::mos::Dimensions::strap_width": 15,
     "cornered::Cornered::PartialEq::eq": 196,
     "cornered::Cornered::Ord::cmp": 196,
@@ -875,13 +819,11 @@ VISITS = {
     "rows::native::TapDistance::moved": 240,
     "rows::native::TapDistance::describe": 60,
     "rows::native::Ring::moved": 558,
-    "rows::planning::MosRow::bulk": 21,
     "rows::declarations::Transistors::names": 340,
     "rows::declarations::Resistors::names": 312,
     "rows::declarations::Instances::names": 468,
     "rows::declarations::CapacitorUnits::names": 152,
     "rows::declarations::Taps::on": 12,
-    "devices::mos::Group::flip": 48,
 }
 
 
@@ -1257,8 +1199,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 15_246_640)
-        self.assertEqual(len(counts), 44)
+        self.assertEqual(sum(counts.values()), 10_193_035)
+        self.assertEqual(len(counts), 41)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,
@@ -1271,7 +1213,12 @@ class MirroredTest(unittest.TestCase):
         scan = _extension_scan()
         self.assertEqual(scan.refused, [])
         listed = {path for path, _ in _copies()}
-        self.assertEqual(scan.copies - DATA, listed)
+        self.assertEqual(scan.copies - DATA - RUST_ONLY, listed)
+        # An exemption names a method that the scan finds, and that no copy
+        # lists, so that a stale one can't wave a later method through.
+        self.assertEqual(DATA - scan.copies, set())
+        self.assertEqual(RUST_ONLY - scan.copies, set())
+        self.assertEqual((DATA | RUST_ONLY) & listed, set())
 
     def test_a_marked_type_is_found_in_every_crate_of_the_extension(self) -> None:
         copies = _extension_scan().copies

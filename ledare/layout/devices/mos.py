@@ -107,9 +107,6 @@ class Group:
     def length(self) -> int:
         return self.mosfet.length_nm
 
-    def flip(self) -> Group:
-        return dataclasses.replace(self, flipped=not self.flipped)
-
 
 def _mosfet(
     found: tuple[str, str, str, str, str, str, int, int, int, int, int],

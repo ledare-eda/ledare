@@ -8,7 +8,7 @@
 //! that no statement holds; the normalizers; a block's width, spacing,
 //! same metal and generated shapes against a module, on sky130A; what a
 //! block's statements state; the gates and their shares under metal; and
-//! techniques_test.py's columns, and shields that hold or break, on
+//! the old techniques_test.py's columns, and shields that hold or break, on
 //! sky130A. The tables retain recorded values; arithmetic cases explain
 //! their dimensions and rounding beside their assertions.
 
@@ -1838,7 +1838,7 @@ fn unequal_shares_need_nonzero_gate_area() {
 
 #[test]
 fn a_wire_between_two_vias_is_a_column_however_short() {
-    // techniques_test.py: on sky130A an m3 wire between two vias' pads, as
+    // The old techniques_test.py's: on sky130A an m3 wire between two vias' pads, as
     // short as m3's minimum area lets it be with them, is shorter than one
     // via3 pad sized to that area alone.
     let tech = tech("sky130A");

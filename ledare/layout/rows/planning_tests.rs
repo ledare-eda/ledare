@@ -2078,3 +2078,45 @@ fn a_well_tap_needs_a_pmos_row_in_its_well() {
         );
     }
 }
+
+#[test]
+fn a_planned_rows_bulk_is_its_first_groups() {
+    // The old mirrored_test.py's cases of `MosRow.bulk`'s copy, its Python
+    // (native.py's `self.groups[0].mosfet.b`) gone: planned rows of no
+    // group, one and two, of bulks of every name, the first group's bulk,
+    // or None where the Python raised its IndexError.
+    let names = ["vss", "vdd", "µ", ""];
+    let mut rows: Vec<Vec<&str>> = vec![Vec::new()];
+    for &a in &names {
+        rows.push(vec![a]);
+    }
+    for &a in &names {
+        for &b in &names {
+            rows.push(vec![a, b]);
+        }
+    }
+    assert_eq!(rows.len(), 21);
+    for bulks in rows {
+        let row = MosRow {
+            source: None,
+            groups: (bulks.iter().enumerate())
+                .map(|(k, b)| Group {
+                    device: format!("M{k}"),
+                    d: "d".into(),
+                    g: "g".into(),
+                    s: "s".into(),
+                    b: (*b).to_string(),
+                    fingers: 1,
+                    ..Group::default()
+                })
+                .collect(),
+            symmetric: false,
+            images: Vec::new(),
+            up: true,
+            dummies: 0,
+            butted: false,
+            marks: Vec::new(),
+        };
+        assert_eq!(row.bulk(), bulks.first().copied(), "{bulks:?}");
+    }
+}
