@@ -14,7 +14,7 @@
 //!     [--output=<page.html>] [--summary=<summary.txt>] [--data=<view.binpb>]
 //!     [--report=<check>=<report.binpb>]... [--calls=<check>=<extracted.binpb>]
 //!     [--plan=<check>=<plan.binpb>] [--results=<check>=<directory>]...
-//!     [--first=<check>=<requests.binpb>]...
+//!     [--first=<check>=<compile_inputs.binpb>]...
 //!     [--figures=<check>=<responses.binpb>]...
 //!     [--fragment] [--saved-curves] [--all-curves] [--id=<id>] [--height=<px>] [--focus=<selector>]
 //!     [--layout=<layout_view_fragment.html>]
@@ -29,7 +29,7 @@
 //! and the spec views with each check, `schematic` and `postlayout`: its
 //! reports, its pool's extractions, its pool's last plan and results'
 //! directories, of which it draws the calls' curves, its first round's
-//! requests, each type's, by which it names the condition that each call
+//! compile inputs, each type's, by which it names the condition that each call
 //! ran at, and the figures that
 //! the types that show gave of its calls, and after layout its pool's block
 //! under test, whose places name each extracted card's schematic device; of
@@ -100,7 +100,7 @@ mod fill_check {
         pub extracted: Option<Vec<u8>>,
         pub plan: Option<Vec<u8>>,
         pub results: Vec<std::path::PathBuf>,
-        pub first: Vec<spec_fixtures::protocol::Requests>,
+        pub first: Vec<spec_fixtures::protocol::CompileInputs>,
         pub figures: Vec<Vec<u8>>,
         pub block_under_test: Option<Vec<u8>>,
     }
@@ -337,16 +337,16 @@ fn run() -> Result<(), String> {
             .push(path.into());
     }
     for value in all("--first") {
-        let (check, path) = value
-            .split_once('=')
-            .ok_or_else(|| format!("--first={value} isn't --first=<check>=<requests.binpb>"))?;
-        let requests = spec_fixtures::protocol::Requests::decode_from_slice(&read(path)?)
+        let (check, path) = value.split_once('=').ok_or_else(|| {
+            format!("--first={value} isn't --first=<check>=<compile_inputs.binpb>")
+        })?;
+        let inputs = spec_fixtures::protocol::CompileInputs::decode_from_slice(&read(path)?)
             .map_err(|error| format!("{path}: {error}"))?;
         checks
             .entry(check.to_string())
             .or_default()
             .first
-            .push(requests);
+            .push(inputs);
     }
     for value in all("--figures") {
         let (check, path) = value.split_once('=').ok_or_else(|| {
@@ -379,7 +379,7 @@ fn run() -> Result<(), String> {
                 pool: pending.plan.map(|plan| bench_view::curves::Pool {
                     plan,
                     results: pending.results,
-                    requests: pending.first,
+                    compile_inputs: pending.first,
                 }),
                 figures: pending.figures,
                 block_under_test: match pending.block_under_test {

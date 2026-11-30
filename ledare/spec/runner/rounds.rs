@@ -13,9 +13,10 @@
 //! stress is held to the estimate (readback.rs), as `data_of` holds it.
 //!
 //! A call is named by its id, `<test>/<index>/<measure>/<sample>`, its
-//! plan's invocation's; the first round's calls, each type's `Requests`,
-//! hold each call's parameters, fixture and condition, which its advances
-//! and its extraction take again.
+//! plan's invocation's; the first round's calls (`Requests`) hold each call's
+//! parameters, fixture name and view, and its compile inputs (`CompileInputs`)
+//! hold the PDK, full fixtures and per-call conditions, which advances,
+//! extractions, decoding and the deck compiler read.
 
 use std::collections::BTreeMap;
 
@@ -35,39 +36,80 @@ use crate::results::{Results, Unread, outputs, simulation_result};
 /// (ledare/spec/preparation.py).
 pub const EXCEEDED: &str = "a measurement exceeded the allocated simulation stages";
 
-/// The first round's calls of each type, by the type's name, and each
-/// call's type, by its id.
+/// The first round's calls and compile inputs of each type, by the type's
+/// name, and each call's type, by its id.
 pub struct First {
     pub calls: BTreeMap<String, protocol::Requests>,
+    pub compile_inputs: BTreeMap<String, protocol::CompileInputs>,
     types: BTreeMap<String, String>,
 }
 
 impl First {
-    /// The first round's calls, `calls` by their types' names; or why they
-    /// aren't a round's, a call of two types.
-    pub fn new(calls: BTreeMap<String, protocol::Requests>) -> Result<First, String> {
+    /// The first round's calls (`calls`) and compile inputs
+    /// (`compile_inputs`), by their types' names; or why they aren't a
+    /// round's (mismatched type names, duplicate call ids, missing or extra
+    /// compile inputs, or disagreeing fixture names).
+    pub fn new(
+        calls: BTreeMap<String, protocol::Requests>,
+        compile_inputs: BTreeMap<String, protocol::CompileInputs>,
+    ) -> Result<First, String> {
+        if calls.keys().ne(compile_inputs.keys()) {
+            return Err(
+                "the first round's requests and compile inputs don't name the same types"
+                    .to_string(),
+            );
+        }
         let mut types = BTreeMap::new();
         for (name, requests) in &calls {
+            let inputs = &compile_inputs[name];
+            let mut input_by_id: BTreeMap<&str, &protocol::CompileCall> = BTreeMap::new();
+            for call in &inputs.calls {
+                if input_by_id.insert(call.id.as_str(), call).is_some() {
+                    return Err(format!("{name}: compile inputs name {} twice", call.id));
+                }
+            }
             for request in &requests.requests {
                 if types.insert(request.id.clone(), name.clone()).is_some() {
                     return Err(format!("{} is called twice", request.id));
                 }
+                let Some(compile_call) = input_by_id.remove(request.id.as_str()) else {
+                    return Err(format!("{name}: {} has no compile input", request.id));
+                };
+                if compile_call.fixture != request.fixture {
+                    return Err(format!(
+                        "{name}: {} names fixture {} in requests but {} in compile inputs",
+                        request.id, request.fixture, compile_call.fixture
+                    ));
+                }
+            }
+            if let Some(extra) = input_by_id.keys().next() {
+                return Err(format!(
+                    "{name}: compile inputs have extra call {extra} not in requests"
+                ));
             }
         }
-        Ok(First { calls, types })
+        Ok(First {
+            calls,
+            compile_inputs,
+            types,
+        })
     }
 
     /// The pool's identity, which each round's plan holds, as a Python
-    /// plan holds its catalog's: the hash of the first round's calls, each
-    /// type's name and its requests' bytes, in the types' order.
+    /// plan holds its catalog's: the hash of the first round's calls and
+    /// compile inputs, each type's name and its requests' and compile inputs'
+    /// bytes, in the types' order.
     pub fn identity(&self) -> String {
         let mut hash = Sha256::new();
         for (name, requests) in &self.calls {
-            let bytes = requests.encode_to_vec();
+            let req_bytes = requests.encode_to_vec();
+            let input_bytes = self.compile_inputs[name].encode_to_vec();
             hash.update(name.as_bytes());
             hash.update([0]);
-            hash.update((bytes.len() as u64).to_le_bytes());
-            hash.update(&bytes);
+            hash.update((req_bytes.len() as u64).to_le_bytes());
+            hash.update(&req_bytes);
+            hash.update((input_bytes.len() as u64).to_le_bytes());
+            hash.update(&input_bytes);
         }
         hash.finalize()
             .iter()
@@ -90,10 +132,8 @@ impl First {
     }
 
     /// A call of `id` on its type, of `call`, with its first round's
-    /// parameters and fixture, added to `into`'s calls of its type, with
-    /// its fixture and the PDK: an extraction's too, as a fixture's SPICE
-    /// text, an extracted block's, is read on its PDK, where a probe finds
-    /// its net (protocol.proto, `Requests.pdk`).
+    /// parameters, fixture name and view, added to `into`'s calls of its type
+    /// (with no circuit, PDK or condition).
     fn add(
         &self,
         into: &mut BTreeMap<String, protocol::Requests>,
@@ -103,14 +143,6 @@ impl First {
         let (name, first) = self.call(id)?;
         let given = &self.calls[name];
         let requests = into.entry(name.to_string()).or_default();
-        requests.pdk = given.pdk.clone();
-        let fixture = given
-            .fixtures
-            .get(&first.fixture)
-            .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", first.fixture))?;
-        requests
-            .fixtures
-            .insert(first.fixture.clone(), fixture.clone());
         let view = given
             .views
             .get(&first.fixture)
@@ -126,23 +158,16 @@ impl First {
         Ok(())
     }
 
-    /// The condition of call `id`'s plan.
-    fn condition(&self, id: &str) -> Result<Option<protocol::Condition>, String> {
-        match &self.call(id)?.1.call {
-            Some(Call::Plan(plan)) => Ok(plan.condition.as_option().cloned()),
-            _ => Err(format!("{id}'s first call is no plan")),
-        }
-    }
-
-    /// Call `id`'s type name, fixture name, fixture message and PDK.
+    /// Call `id`'s type name, fixture name, fixture message and PDK, from its
+    /// first round's compile inputs.
     fn fixture(&self, id: &str) -> Result<(&str, &str, &protocol::Fixture, Option<&Pdk>), String> {
         let (name, request) = self.call(id)?;
-        let given = &self.calls[name];
-        let fixture = given
+        let inputs = &self.compile_inputs[name];
+        let fixture = inputs
             .fixtures
             .get(&request.fixture)
             .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
-        Ok((name, &request.fixture, fixture, given.pdk.as_option()))
+        Ok((name, &request.fixture, fixture, inputs.pdk.as_option()))
     }
 }
 
@@ -204,11 +229,11 @@ pub fn stage_results(
 }
 
 /// The round after `previous`'s calls: of each of its invocations that
-/// isn't complete, a search's, an advance of its last stage, at its
-/// condition, from its state and its last stage's decoded results, by each
-/// type's name, each with the PDK; none of a type that has none. Fails where
-/// a result can't be read, doesn't decode, or doesn't read back what its
-/// netlist states, as a Python pool's planning fails.
+/// isn't complete, a search's, an advance of its last stage, from its state
+/// and its last stage's decoded results, by each type's name; none of a type
+/// that has none. Fails where a result can't be read, doesn't decode, or
+/// doesn't read back what its netlist states, as a Python pool's planning
+/// fails.
 pub fn advances(
     previous: &Preparation,
     first: &First,
@@ -220,7 +245,6 @@ pub fn advances(
     let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
         let advance = protocol::Advance {
-            condition: MessageField::from(first.condition(&invocation.id)?),
             state: invocation.state.clone(),
             results: stage_results(invocation, first, plans, results, cells, &mut lookups)
                 .map_err(|why| why.to_string())?,

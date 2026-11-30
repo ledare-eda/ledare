@@ -1327,46 +1327,48 @@ py_test of ledare/spec/reading.py, gets the reports' paths in the runfiles,
 when BUILD files load. The runner, Rust, plans and reports (specs.md, "The
 runner"), each type's program answers its calls with its plans
 (`LedareMeasurementCalls`), and the pool's deck compiler action
-(`LedareMeasurementCompile`, per type and round) compiles those plans into
-solver requests from the PDK's compiled `cell_devices`
-(`<pdk>_cell_devices_binpb`) and `--read-back=show`; what only Python builds of
-the block, `<check>_block_under_test` (ledare/spec/dut), is a binary that
-depends on the block's code without its layout's (`name_schematic`; blocks.md,
-"A block's layout code is apart from its other code, ..."), its PDK's descriptor
-and Ledare's estimates on it, which the macro makes beside the check and the
-pool takes as its `dut`. It carries no scipy: the expectation core holds the
-quantiles that bound a Monte Carlo statistic, scipy's, compiled in (specs.md,
-"The quantiles that bound a statistic are scipy's, ..."), so that no action of a
-spec check loads scipy or holds it (`//ledare/spec:spec_scipy_imports_test`
-holds that the spec library and that program carry none, and each block's
-`name_planner_imports_test` that its spec checks' do). It carries neither the
-PDK's files nor Ledare's copies of its models, each over 850 files on sky130A: a
-request names the copy that it simulates with by the kernel's placeholder, which
-the simulator writes in its deck (`_Simulator.lowered`), and which the kernel,
-or `session_cache` in a process that simulates, puts the copy in the place of.
-So what is chosen when BUILD files load stays there (each check's name, its
-shards and tags, the PDK's models), the number of stages is known only at
-analysis time, and a check made in another package depends on the block's
-targets, never its sources, as a variant's do (blocks.md, "A variant is made
-from its block's target, ..."). The symmetry test's pool,
-`symmetry_simulations`, plans its calibration alike, with a planner and a
-schedule of its own (verification.md, "The symmetry and matching tests'
-simulations and arguments are rules ..."). *Rejected:* the planners in the
-provider (a cycle, testonly, and their PDKs in the closure of everything that
-depends on a block: blocks.md, "A block's name is a rule that forwards its code
-and returns LedareBlockInfo"); one such program per block there, as it needs
-only the PDK's descriptor (a cycle and testonly still, to save a binary beside a
-check that the macro makes per process anyway); the check's program with the PDK
-and Ledare's copies of its models, as the Python check's planner had them (both
-were in every planning and report action's runfiles, where planning looked the
-copy up only to replace its path by the placeholder); scipy's quantiles in the
-Python check's reports' program, imported in `sigma` and `mean`, as they were
-(scipy was in every report action's sandbox, and its import took about 0.5 s of
-each, where the core's table of them is a lookup; and a dependency for type
-checking alone, `pyi_deps`, put its sources in every planner's runfiles, as
-rules_python's binaries carry those of every dependency's PyInfo); the reports
-written by the pool, three targets per check rather than four (the sign-off
-checks' pools share `_pool` with the symmetry test's, which has no report).
+(`LedareMeasurementCompile`, per type and round) compiles those plans
+(`--plans`) against round 0's `CompileInputs` (`--inputs`, holding the PDK, full
+fixtures and per-call conditions) into solver requests from the PDK's compiled
+`cell_devices` (`<pdk>_cell_devices_binpb`) and `--read-back=show`; what only
+Python builds of the block, `<check>_block_under_test` (ledare/spec/dut), is a
+binary that depends on the block's code without its layout's (`name_schematic`;
+blocks.md, "A block's layout code is apart from its other code, ..."), its PDK's
+descriptor and Ledare's estimates on it, which the macro makes beside the check
+and the pool takes as its `dut`. It carries no scipy: the expectation core holds
+the quantiles that bound a Monte Carlo statistic, scipy's, compiled in
+(specs.md, "The quantiles that bound a statistic are scipy's, ..."), so that no
+action of a spec check loads scipy or holds it
+(`//ledare/spec:spec_scipy_imports_test` holds that the spec library and that
+program carry none, and each block's `name_planner_imports_test` that its spec
+checks' do). It carries neither the PDK's files nor Ledare's copies of its
+models, each over 850 files on sky130A: a request names the copy that it
+simulates with by the kernel's placeholder, which the simulator writes in its
+deck (`_Simulator.lowered`), and which the kernel, or `session_cache` in a
+process that simulates, puts the copy in the place of. So what is chosen when
+BUILD files load stays there (each check's name, its shards and tags, the PDK's
+models), the number of stages is known only at analysis time, and a check made
+in another package depends on the block's targets, never its sources, as a
+variant's do (blocks.md, "A variant is made from its block's target, ..."). The
+symmetry test's pool, `symmetry_simulations`, plans its calibration alike, with
+a planner and a schedule of its own (verification.md, "The symmetry and matching
+tests' simulations and arguments are rules ..."). *Rejected:* the planners in
+the provider (a cycle, testonly, and their PDKs in the closure of everything
+that depends on a block: blocks.md, "A block's name is a rule that forwards its
+code and returns LedareBlockInfo"); one such program per block there, as it
+needs only the PDK's descriptor (a cycle and testonly still, to save a binary
+beside a check that the macro makes per process anyway); the check's program
+with the PDK and Ledare's copies of its models, as the Python check's planner
+had them (both were in every planning and report action's runfiles, where
+planning looked the copy up only to replace its path by the placeholder);
+scipy's quantiles in the Python check's reports' program, imported in `sigma`
+and `mean`, as they were (scipy was in every report action's sandbox, and its
+import took about 0.5 s of each, where the core's table of them is a lookup; and
+a dependency for type checking alone, `pyi_deps`, put its sources in every
+planner's runfiles, as rules_python's binaries carry those of every dependency's
+PyInfo); the reports written by the pool, three targets per check rather than
+four (the sign-off checks' pools share `_pool` with the symmetry test's, which
+has no report).
 
 ## In-process worker budgets
 

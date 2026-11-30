@@ -1973,12 +1973,12 @@ def _view_checks(ctx):
         args.append("--plan=%s=%s" % (check, simulations.manifest.path))
         inputs.append(simulations.manifest)
 
-        # Its first round's requests, each type's, which record the
+        # Its first round's compile inputs, each type's, which record the
         # condition that each call ran at, its measurement's own where it
         # sets one, which the view names its operating points by.
-        for requests in pool[RunnerPoolInfo].first.values():
-            args.append("--first=%s=%s" % (check, requests.path))
-            inputs.append(requests)
+        for compile_inputs in pool[RunnerPoolInfo].first_inputs.values():
+            args.append("--first=%s=%s" % (check, compile_inputs.path))
+            inputs.append(compile_inputs)
         for results in simulations.results:
             args.append("--results=%s=%s" % (check, results.path))
             inputs.append(results)
@@ -2025,7 +2025,13 @@ def _view_figures(ctx, check, pool):
             "--plan=" + simulations.manifest.path,
             "--block=" + runner.block_under_test.path,
             "--extracted=" + runner.extracted.path,
-        ] + ["--first=%s=%s" % (name, file.path) for name, file in runner.first.items()] + plan_args + [
+        ] + [
+            "--first=%s=%s" % (name, file.path)
+            for name, file in runner.first.items()
+        ] + [
+            "--first-inputs=%s=%s" % (name, file.path)
+            for name, file in runner.first_inputs.items()
+        ] + plan_args + [
             "--results=" + found.path
             for found in simulations.results
         ] + [
@@ -2036,7 +2042,8 @@ def _view_figures(ctx, check, pool):
             for found in data.types
         ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
         inputs = [simulations.manifest, runner.block_under_test, runner.extracted] +
-                 runner.first.values() + plan_files + simulations.results + simulations.mismatch_results +
+                 runner.first.values() + runner.first_inputs.values() + plan_files +
+                 simulations.results + simulations.mismatch_results +
                  [found.description for found in data.types],
         outputs = requests.values(),
         mnemonic = "LedareFigureRequests",

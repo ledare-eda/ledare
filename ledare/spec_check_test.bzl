@@ -167,6 +167,9 @@ def _runner_simulations_test_impl(ctx):
         asserts.true(env, len(compiles) > 0, "%s compiles its types' plans" % target.label)
         for action in compiles:
             asserts.true(env, "--read-back=show" in action.argv, "%s's deck compiler names --read-back=show" % target.label)
+            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--inputs=")]), "%s's deck compiler takes --inputs" % target.label)
+            asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--plans=")]), "%s's deck compiler takes --plans" % target.label)
+            asserts.equals(env, [], [argument for argument in action.argv if argument.startswith("--requests=")], "%s's deck compiler takes no --requests" % target.label)
             asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--cell-devices=")]), "%s's deck compiler takes --cell-devices" % target.label)
 
     # Each call's extraction reads every stage's results, of the sessions
@@ -253,7 +256,7 @@ def _measures_nothing_test_impl(ctx):
     # writes their mark, its one output, given no type and no requests.
     checked = [argument.removeprefix("--checked=") for argument in plan.argv if argument.startswith("--checked=")]
     asserts.equals(env, [output.path for output in plan.outputs.to_list()], checked, "%s's planning writes the mark alone" % target.label)
-    asserts.equals(env, [], [argument for argument in plan.argv if argument.startswith(("--type=", "--requests="))], "%s's planning names no type" % target.label)
+    asserts.equals(env, [], [argument for argument in plan.argv if argument.startswith(("--type=", "--requests=", "--inputs="))], "%s's planning names no type" % target.label)
 
     # No type answers a call, no deck compiler runs, and no search advances.
     asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic in ("LedareMeasurementCalls", "LedareMeasurementCompile", "LedareRunnerAdvance")])

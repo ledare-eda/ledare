@@ -67,6 +67,7 @@ from ledare.spec.measurements.measurement_type import (
     drive,
 )
 from ledare.spec.measurements.protocol import (
+    ProtocolError,
     pack,
     simulation_proto,
     state_proto,
@@ -145,30 +146,34 @@ def _params() -> AmplifierOffsetParameters:
 
 
 def _run_compile_subprocess(
-    requests: protocol_pb2.Requests,
+    compile_inputs: protocol_pb2.CompileInputs,
     plans: protocol_pb2.Responses,
     *,
     read_back: str = "show",
     cell_devices: Path | None = None,
+    subset: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Runs the compiled `//ledare/spec/measurements/framework:compile` binary on disk."""
     binary = found_program(_COMPILER)
     devices_path = cell_devices or found_program(_GF_CELL_DEVICES)
     with tempfile.TemporaryDirectory() as temporary:
-        req_path = Path(temporary, "requests.binpb")
+        inputs_path = Path(temporary, "compile_inputs.binpb")
         plans_path = Path(temporary, "plans.binpb")
         out_path = Path(temporary, "responses.binpb")
-        req_path.write_bytes(requests.SerializeToString(deterministic=True))
+        inputs_path.write_bytes(compile_inputs.SerializeToString(deterministic=True))
         plans_path.write_bytes(plans.SerializeToString(deterministic=True))
+        argv = [
+            str(binary),
+            f"--inputs={inputs_path}",
+            f"--plans={plans_path}",
+            f"--responses={out_path}",
+            f"--read-back={read_back}",
+            f"--cell-devices={devices_path}",
+        ]
+        if subset:
+            argv.append("--subset")
         completed = subprocess.run(
-            [
-                str(binary),
-                f"--requests={req_path}",
-                f"--plans={plans_path}",
-                f"--responses={out_path}",
-                f"--read-back={read_back}",
-                f"--cell-devices={devices_path}",
-            ],
+            argv,
             capture_output=True,
             text=True,
             check=False,
@@ -179,14 +184,19 @@ def _run_compile_subprocess(
 
 
 def _compile_subprocess(
-    requests: protocol_pb2.Requests,
+    compile_inputs: protocol_pb2.CompileInputs,
     plans: protocol_pb2.Responses,
     *,
     read_back: str = "show",
     cell_devices: Path | None = None,
+    subset: bool = False,
 ) -> protocol_pb2.Responses:
     completed = _run_compile_subprocess(
-        requests, plans, read_back=read_back, cell_devices=cell_devices
+        compile_inputs,
+        plans,
+        read_back=read_back,
+        cell_devices=cell_devices,
+        subset=subset,
     )
     assert completed.returncode == 0, completed.stderr
     return protocol_pb2.Responses.FromString(bytes.fromhex(completed.stdout))
@@ -260,15 +270,22 @@ class CrossProcessByteEqualityTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
         requests = protocol_pb2.Requests(
-            pdk=_GF.descriptor,
-            fixtures={"bench": fixture_msg},
             views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
             requests=[
                 protocol_pb2.Request(
                     id="amp",
                     parameters=pack(_params()),
                     fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+        )
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_GF.descriptor,
+            fixtures={"bench": fixture_msg},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="amp", fixture="bench", condition=condition_proto(base)
                 )
             ],
         )
@@ -282,7 +299,7 @@ class CrossProcessByteEqualityTest(unittest.TestCase):
         self.assertEqual(len(plans.responses[0].planned.simulations), 0)
         self.assertEqual(len(plans.responses[0].planned.plans), 1)
 
-        compiled = _compile_subprocess(requests, plans)
+        compiled = _compile_subprocess(compile_inputs, plans)
         self.assertEqual(len(compiled.responses), 1)
         self.assertEqual(len(compiled.responses[0].planned.plans), 0)
         (got,) = compiled.responses[0].planned.simulations
@@ -362,27 +379,30 @@ class CrossProcessByteEqualityTest(unittest.TestCase):
         ]
 
         view_msg = fixture_view(fixture_msg, _GF.descriptor)
-        requests = protocol_pb2.Requests(
+        compile_inputs = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_msg},
-            views={"bench": view_msg},
         )
         plans = protocol_pb2.Responses()
         expected_by_id: dict[str, list[bytes]] = {}
         own_fixture = fixture_of(fixture_msg, _GF.descriptor)
 
         for case_id, condition, sims in cases:
-            req = requests.requests.add(
+            compile_inputs.calls.add(
                 id=case_id,
-                parameters=pack(_params()),
                 fixture="bench",
-                plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+                condition=condition_proto(condition),
             )
             single_req = protocol_pb2.Requests(
-                pdk=_GF.descriptor,
-                fixtures={"bench": fixture_msg},
                 views={"bench": view_msg},
-                requests=[req],
+                requests=[
+                    protocol_pb2.Request(
+                        id=case_id,
+                        parameters=pack(_params()),
+                        fixture="bench",
+                        plan=protocol_pb2.Plan(),
+                    )
+                ],
             )
             (plan_resp,) = program.respond(_FixedPlan(sims), single_req).responses
             self.assertEqual(plan_resp.WhichOneof("outcome"), "planned", plan_resp)
@@ -394,7 +414,7 @@ class CrossProcessByteEqualityTest(unittest.TestCase):
                 for sim in sims
             ]
 
-        compiled = _compile_subprocess(requests, plans)
+        compiled = _compile_subprocess(compile_inputs, plans)
         self.assertEqual([r.id for r in compiled.responses], [c[0] for c in cases])
         for resp in compiled.responses:
             with self.subTest(case=resp.id):
@@ -417,21 +437,30 @@ class ExplicitInputsTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
         requests = protocol_pb2.Requests(
-            pdk=_GF.descriptor,
-            fixtures={"bench": fixture_msg},
             views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
             requests=[
                 protocol_pb2.Request(
                     id="r0",
                     parameters=pack(_params()),
                     fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+        )
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_GF.descriptor,
+            fixtures={"bench": fixture_msg},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="r0", fixture="bench", condition=condition_proto(base)
                 )
             ],
         )
         plans = program.respond(_FixedPlan((Simulation((Op(),)),)), requests)
         with mock.patch.object(readback, "SOURCE", None):
-            compiled = deck_compile.compile_responses(requests, plans, read_back="show")
+            compiled = deck_compile.compile_responses(
+                compile_inputs, plans, read_back="show"
+            )
         (sim,) = compiled.responses[0].planned.simulations
         self.assertEqual(sim.session.read_back, "show")
         self.assertTrue(sim.HasField("stressed"))
@@ -439,24 +468,31 @@ class ExplicitInputsTest(unittest.TestCase):
     def test_unknown_read_back_fails_upfront_even_on_sky130A_or_empty(self) -> None:
         """An unknown --read-back name fails immediately rather than per-call
         or being silently ignored on a PDK without stress_subcircuits."""
-        empty_req = protocol_pb2.Requests()
+        empty_inputs = protocol_pb2.CompileInputs()
         empty_plans = protocol_pb2.Responses()
         with self.assertRaisesRegex(readback.ReadbackError, "unknown read-back"):
-            deck_compile.compile_responses(empty_req, empty_plans, read_back="bogus")
+            deck_compile.compile_responses(empty_inputs, empty_plans, read_back="bogus")
 
         bench = _testbench(_SKY)
         (sky_cond,) = nominal.resolve(_SKY)
         sky_fixture = fixture_proto(bench)
         sky_req = protocol_pb2.Requests(
-            pdk=_SKY.descriptor,
-            fixtures={"bench": sky_fixture},
             views={"bench": fixture_view(sky_fixture, _SKY.descriptor)},
             requests=[
                 protocol_pb2.Request(
                     id="sky",
                     parameters=pack(_params()),
                     fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(sky_cond)),
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+        )
+        sky_inputs = protocol_pb2.CompileInputs(
+            pdk=_SKY.descriptor,
+            fixtures={"bench": sky_fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="sky", fixture="bench", condition=condition_proto(sky_cond)
                 )
             ],
         )
@@ -464,12 +500,12 @@ class ExplicitInputsTest(unittest.TestCase):
         sky_devices = found_program(_SKY_CELL_DEVICES)
 
         ok = _compile_subprocess(
-            sky_req, sky_plans, read_back="show", cell_devices=sky_devices
+            sky_inputs, sky_plans, read_back="show", cell_devices=sky_devices
         )
         self.assertEqual(ok.responses[0].planned.simulations[0].session.read_back, "")
 
         failed = _run_compile_subprocess(
-            sky_req, sky_plans, read_back="bogus", cell_devices=sky_devices
+            sky_inputs, sky_plans, read_back="bogus", cell_devices=sky_devices
         )
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("unknown read-back", failed.stderr)
@@ -481,15 +517,22 @@ class ExplicitInputsTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
         requests = protocol_pb2.Requests(
-            pdk=_GF.descriptor,
-            fixtures={"bench": fixture_msg},
             views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
             requests=[
                 protocol_pb2.Request(
                     id="n",
                     parameters=pack(_params()),
                     fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+                    plan=protocol_pb2.Plan(),
+                )
+            ],
+        )
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_GF.descriptor,
+            fixtures={"bench": fixture_msg},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="n", fixture="bench", condition=condition_proto(base)
                 )
             ],
         )
@@ -508,7 +551,9 @@ class ExplicitInputsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             custom_path = Path(temporary, "custom_cell_devices.binpb")
             custom_path.write_bytes(custom.SerializeToString(deterministic=True))
-            compiled = _compile_subprocess(requests, plans, cell_devices=custom_path)
+            compiled = _compile_subprocess(
+                compile_inputs, plans, cell_devices=custom_path
+            )
         (sim,) = compiled.responses[0].planned.simulations
         self.assertIn("onoise_total.m.xxm.xm1.m_custom_marker", sim.request.deck)
 
@@ -520,35 +565,21 @@ class IsolationAndErrorsTest(unittest.TestCase):
         bench = _testbench(_GF)
         (base,) = nominal.resolve(_GF)
         state = state_proto(NamedValue(name="s", value=1.0))
-        requests = protocol_pb2.Requests(
+        compile_inputs = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_proto(bench)},
-            requests=[
-                protocol_pb2.Request(
-                    id="ok_plan",
-                    parameters=pack(_params()),
-                    fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="ok_plan", fixture="bench", condition=condition_proto(base)
                 ),
-                protocol_pb2.Request(
-                    id="type_error",
-                    parameters=pack(_params()),
-                    fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+                protocol_pb2.CompileCall(
+                    id="type_error", fixture="bench", condition=condition_proto(base)
                 ),
-                protocol_pb2.Request(
-                    id="bad_drive",
-                    parameters=pack(_params()),
-                    fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+                protocol_pb2.CompileCall(
+                    id="bad_drive", fixture="bench", condition=condition_proto(base)
                 ),
-                protocol_pb2.Request(
-                    id="search_done",
-                    parameters=pack(_params()),
-                    fixture="bench",
-                    advance=protocol_pb2.Advance(
-                        condition=condition_proto(base), state=state, stage=1
-                    ),
+                protocol_pb2.CompileCall(
+                    id="search_done", fixture="bench", condition=condition_proto(base)
                 ),
             ],
         )
@@ -576,7 +607,7 @@ class IsolationAndErrorsTest(unittest.TestCase):
             ]
         )
 
-        compiled = deck_compile.compile_responses(requests, plans)
+        compiled = deck_compile.compile_responses(compile_inputs, plans)
         by_id = {r.id: r for r in compiled.responses}
         self.assertEqual(
             [r.id for r in compiled.responses],
@@ -600,29 +631,34 @@ class IsolationAndErrorsTest(unittest.TestCase):
         search = _TwoStageSearch()
         fixture_msg = fixture_proto(bench)
         view_msg = fixture_view(fixture_msg, _GF.descriptor)
-        plan_req = protocol_pb2.Requests(
+        compile_inputs = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_msg},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="s", fixture="bench", condition=condition_proto(base)
+                )
+            ],
+        )
+        plan_req = protocol_pb2.Requests(
             views={"bench": view_msg},
             requests=[
                 protocol_pb2.Request(
                     id="s",
                     parameters=pack(_params()),
                     fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(base)),
+                    plan=protocol_pb2.Plan(),
                 )
             ],
         )
         compiled_plan = deck_compile.compile_responses(
-            plan_req, program.respond(search, plan_req)
+            compile_inputs, program.respond(search, plan_req)
         )
         (first,) = compiled_plan.responses
         self.assertEqual(first.WhichOneof("outcome"), "planned")
         self.assertTrue(first.planned.HasField("state"))
 
         adv_req = protocol_pb2.Requests(
-            pdk=_GF.descriptor,
-            fixtures={"bench": fixture_msg},
             views={"bench": view_msg},
             requests=[
                 protocol_pb2.Request(
@@ -630,7 +666,6 @@ class IsolationAndErrorsTest(unittest.TestCase):
                     parameters=pack(_params()),
                     fixture="bench",
                     advance=protocol_pb2.Advance(
-                        condition=condition_proto(base),
                         state=first.planned.state,
                         stage=1,
                     ),
@@ -638,7 +673,7 @@ class IsolationAndErrorsTest(unittest.TestCase):
             ],
         )
         compiled_adv = deck_compile.compile_responses(
-            adv_req, program.respond(search, adv_req)
+            compile_inputs, program.respond(search, adv_req)
         )
         (second,) = compiled_adv.responses
         self.assertEqual(second.WhichOneof("outcome"), "done")
@@ -648,54 +683,35 @@ class IsolationAndErrorsTest(unittest.TestCase):
         bench = _testbench(_GF)
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
-        req_ok = protocol_pb2.Request(
-            id="id",
-            parameters=pack(_params()),
-            fixture="bench",
-            plan=protocol_pb2.Plan(condition=condition_proto(base)),
+        call_ok = protocol_pb2.CompileCall(
+            id="id", fixture="bench", condition=condition_proto(base)
         )
-        req_extract = protocol_pb2.Request(
-            id="id",
-            parameters=pack(_params()),
-            fixture="bench",
-            extract=protocol_pb2.Extract(),
-        )
-        base_requests = protocol_pb2.Requests(
-            pdk=_GF.descriptor, fixtures={"bench": fixture_msg}, requests=[req_ok]
+        base_inputs = protocol_pb2.CompileInputs(
+            pdk=_GF.descriptor, fixtures={"bench": fixture_msg}, calls=[call_ok]
         )
         valid_plan = simulation_proto(Simulation((Op(),)))
         cases = [
             (
-                "missing request",
-                protocol_pb2.Requests(
-                    pdk=_GF.descriptor, fixtures={"bench": fixture_msg}
-                ),
-                protocol_pb2.Response(
-                    id="ghost", planned=protocol_pb2.Planned(plans=[valid_plan])
-                ),
-                "no request with id 'ghost'",
-            ),
-            (
-                "non-plan request",
-                protocol_pb2.Requests(
+                "missing condition",
+                protocol_pb2.CompileInputs(
                     pdk=_GF.descriptor,
                     fixtures={"bench": fixture_msg},
-                    requests=[req_extract],
+                    calls=[protocol_pb2.CompileCall(id="id", fixture="bench")],
                 ),
                 protocol_pb2.Response(
                     id="id", planned=protocol_pb2.Planned(plans=[valid_plan])
                 ),
-                "not a plan or advance",
+                "has no condition",
             ),
             (
                 "empty plans",
-                base_requests,
+                base_inputs,
                 protocol_pb2.Response(id="id", planned=protocol_pb2.Planned()),
                 "a stage must plan simulations",
             ),
             (
                 "already compiled",
-                base_requests,
+                base_inputs,
                 protocol_pb2.Response(
                     id="id",
                     planned=protocol_pb2.Planned(
@@ -706,13 +722,13 @@ class IsolationAndErrorsTest(unittest.TestCase):
             ),
             (
                 "unexpected result outcome",
-                base_requests,
+                base_inputs,
                 protocol_pb2.Response(id="id", result=pack(_params())),
                 "expected planned, done or error",
             ),
             (
                 "unset analysis kind",
-                base_requests,
+                base_inputs,
                 protocol_pb2.Response(
                     id="id",
                     planned=protocol_pb2.Planned(
@@ -725,7 +741,7 @@ class IsolationAndErrorsTest(unittest.TestCase):
             ),
             (
                 "unspecified tran method",
-                base_requests,
+                base_inputs,
                 protocol_pb2.Response(
                     id="id",
                     planned=protocol_pb2.Planned(
@@ -746,14 +762,162 @@ class IsolationAndErrorsTest(unittest.TestCase):
                 "unspecified or unknown",
             ),
         ]
-        for label, reqs, resp, expected_words in cases:
+        for label, inputs, resp, expected_words in cases:
             with self.subTest(case=label):
                 out = deck_compile.compile_responses(
-                    reqs, protocol_pb2.Responses(responses=[resp])
+                    inputs, protocol_pb2.Responses(responses=[resp])
                 )
                 (got,) = out.responses
                 self.assertEqual(got.WhichOneof("outcome"), "error", got)
                 self.assertIn(expected_words, got.error)
+
+    def test_call_id_pairing_refusals(self) -> None:
+        """Call-id pairing rejects missing inputs (even for `done` and `error`),
+        surplus inputs in round 0, duplicate input ids (even when aligned 1:1),
+        and duplicate response ids, while allowing a strict subset in later
+        rounds (`subset=True` / `--subset`)."""
+        bench = _testbench(_GF)
+        (base,) = nominal.resolve(_GF)
+        fixture_msg = fixture_proto(bench)
+        state = state_proto(NamedValue(name="s", value=1.0))
+        valid_plan = simulation_proto(Simulation((Op(),)))
+
+        def _inputs(*ids: str) -> protocol_pb2.CompileInputs:
+            return protocol_pb2.CompileInputs(
+                pdk=_GF.descriptor,
+                fixtures={"bench": fixture_msg},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id=call_id, fixture="bench", condition=condition_proto(base)
+                    )
+                    for call_id in ids
+                ],
+            )
+
+        refused_cases: list[
+            tuple[str, protocol_pb2.CompileInputs, protocol_pb2.Responses, bool, str]
+        ] = [
+            (
+                "missing input for planned response",
+                _inputs(),
+                protocol_pb2.Responses(
+                    responses=[
+                        protocol_pb2.Response(
+                            id="ghost", planned=protocol_pb2.Planned(plans=[valid_plan])
+                        )
+                    ]
+                ),
+                False,
+                "no compile input for response id 'ghost'",
+            ),
+            (
+                "missing input for done response with unrelated extra input",
+                _inputs("other"),
+                protocol_pb2.Responses(
+                    responses=[protocol_pb2.Response(id="ghost", done=state)]
+                ),
+                False,
+                "no compile input for response id 'ghost'",
+            ),
+            (
+                "missing input for error response",
+                _inputs("other"),
+                protocol_pb2.Responses(
+                    responses=[protocol_pb2.Response(id="ghost", error="boom")]
+                ),
+                False,
+                "no compile input for response id 'ghost'",
+            ),
+            (
+                "missing input in subset mode",
+                _inputs("a"),
+                protocol_pb2.Responses(
+                    responses=[protocol_pb2.Response(id="ghost", done=state)]
+                ),
+                True,
+                "no compile input for response id 'ghost'",
+            ),
+            (
+                "surplus input in round 0",
+                _inputs("a", "b"),
+                protocol_pb2.Responses(
+                    responses=[protocol_pb2.Response(id="a", done=state)]
+                ),
+                False,
+                "unmatched call id(s): 'b'",
+            ),
+            (
+                "duplicate compile input id even when aligned 1:1",
+                _inputs("dup", "dup"),
+                protocol_pb2.Responses(
+                    responses=[
+                        protocol_pb2.Response(id="dup", done=state),
+                        protocol_pb2.Response(id="dup", done=state),
+                    ]
+                ),
+                False,
+                "duplicate compile input call id 'dup'",
+            ),
+            (
+                "duplicate compile input id in subset mode",
+                _inputs("dup", "dup"),
+                protocol_pb2.Responses(
+                    responses=[protocol_pb2.Response(id="dup", done=state)]
+                ),
+                True,
+                "duplicate compile input call id 'dup'",
+            ),
+            (
+                "duplicate response id",
+                _inputs("a"),
+                protocol_pb2.Responses(
+                    responses=[
+                        protocol_pb2.Response(id="a", done=state),
+                        protocol_pb2.Response(id="a", done=state),
+                    ]
+                ),
+                False,
+                "duplicate response id 'a'",
+            ),
+            (
+                "duplicate response id in subset mode",
+                _inputs("a", "b"),
+                protocol_pb2.Responses(
+                    responses=[
+                        protocol_pb2.Response(id="a", done=state),
+                        protocol_pb2.Response(id="a", done=state),
+                    ]
+                ),
+                True,
+                "duplicate response id 'a'",
+            ),
+        ]
+        for label, inputs, plans, subset, expected in refused_cases:
+            with self.subTest(case=label):
+                with self.assertRaises(ProtocolError) as raised:
+                    deck_compile.compile_responses(inputs, plans, subset=subset)
+                self.assertIn(expected, str(raised.exception))
+                completed = _run_compile_subprocess(inputs, plans, subset=subset)
+                self.assertNotEqual(completed.returncode, 0)
+                self.assertIn(expected, completed.stderr)
+
+        # Later rounds (`subset=True` / `--subset`) accept a strict subset of
+        # round 0's inputs when every response matches a unique input.
+        subset_inputs = _inputs("a", "b")
+        subset_plans = protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="b", planned=protocol_pb2.Planned(plans=[valid_plan])
+                )
+            ]
+        )
+        compiled_in_proc = deck_compile.compile_responses(
+            subset_inputs, subset_plans, subset=True
+        )
+        compiled_cli = _compile_subprocess(subset_inputs, subset_plans, subset=True)
+        self.assertEqual(compiled_in_proc, compiled_cli)
+        self.assertEqual([r.id for r in compiled_cli.responses], ["b"])
+        self.assertEqual(compiled_cli.responses[0].WhichOneof("outcome"), "planned")
 
 
 if __name__ == "__main__":

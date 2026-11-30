@@ -50,6 +50,9 @@ it, a binary `BlockUnderTest` (ledare/spec/dut).""",
         "first": """The first round's calls, each type's File of binary
 `Requests` by its name, which a spec view's show calls read
 (ledare/view/spec/figure_requests.rs).""",
+        "first_inputs": """The first round's compile inputs, each type's File of
+binary `CompileInputs` by its name, holding the PDK, full fixtures and per-call
+conditions, which the deck compiler, decoder and spec view read.""",
         "plans": """Each simulated stage's plan files (list of lists of Files,
 indexed by 0-based stage), which a spec view's show calls read for each
 simulation's probes when decoding results.""",
@@ -308,21 +311,23 @@ def _answered(ctx, found, requests, path):
     )
     return answered
 
-def _compiled(ctx, found, requests, plans, path):
+def _compiled(ctx, found, compile_inputs, plans, path, subset = False):
     """The deck compiler's responses to a type's round's plans.
 
-    Compiles each planned simulation in `plans` from `requests`'s fixtures,
-    PDK and conditions into a `PlannedSimulation`, passing `done` and `error`
-    responses through. The answering tool writes an empty responses file
-    without starting the deck compiler where `requests` is empty.
+    Compiles each planned simulation in `plans` from `compile_inputs`'s
+    fixtures, PDK and per-call conditions into a `PlannedSimulation`, passing
+    `done` and `error` responses through. The answering tool writes an empty
+    responses file without starting the deck compiler where `plans` is empty.
 
     Args:
       ctx: The pool's rule's context, with `_answer`, `_compiler` and
         `cell_devices`.
       found: The type's LedareMeasurementInfo.
-      requests: The File of the type's calls for this round.
+      compile_inputs: The File of the type's first round's `CompileInputs`.
       plans: The File of the type's program's plan responses for this round.
       path: The compiled responses' path in the rule's outputs.
+      subset: Whether `plans` may hold a subset of `compile_inputs`'s calls
+        (True for advance rounds after round 0; False for round 0's 1:1 join).
 
     Returns:
       The File of the compiled responses.
@@ -334,13 +339,13 @@ def _compiled(ctx, found, requests, plans, path):
         runner = ctx.attr._answer[DefaultInfo].files_to_run,
         args = [
             compiler.executable.path,
-            "--requests=" + requests.path,
+            "--inputs=" + compile_inputs.path,
             "--plans=" + plans.path,
             "--responses=" + compiled.path,
             "--read-back=show",
             "--cell-devices=" + ctx.file.cell_devices.path,
-        ],
-        inputs = [requests, plans, ctx.file.cell_devices],
+        ] + (["--subset"] if subset else []),
+        inputs = [compile_inputs, plans, ctx.file.cell_devices],
         outputs = [compiled],
         tools = [compiler],
         mnemonic = "LedareMeasurementCompile",
@@ -459,6 +464,10 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         found.name: ctx.actions.declare_file("%s/first/%s_requests.binpb" % (ctx.label.name, found.name))
         for found in types
     }
+    compile_inputs = {
+        found.name: ctx.actions.declare_file("%s/first/%s_compile_inputs.binpb" % (ctx.label.name, found.name))
+        for found in types
+    }
 
     # A spec that measures nothing, whose bench instantiates no type, plans
     # no call: its planning checks its files and writes a mark, which the
@@ -476,14 +485,27 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         ] + [
             "--requests=%s=%s" % (found.name, requests[found.name].path)
             for found in types
+        ] + [
+            "--inputs=%s=%s" % (found.name, compile_inputs[found.name].path)
+            for found in types
         ] + (["--checked=" + checked.path] if checked else []),
         inputs = named.inputs + [block],
-        outputs = requests.values() + ([checked] if checked else []),
+        outputs = requests.values() + compile_inputs.values() + ([checked] if checked else []),
         mnemonic = "LedareRunnerPlan",
         progress_message = "Planning %{label}",
     )
-    first = [requests[found.name] for found in types] + ([checked] if checked else [])
-    first_args = ["--first=%s=%s" % (found.name, requests[found.name].path) for found in types]
+    first = (
+        [requests[found.name] for found in types] +
+        [compile_inputs[found.name] for found in types] +
+        ([checked] if checked else [])
+    )
+    first_args = [
+        "--first=%s=%s" % (found.name, requests[found.name].path)
+        for found in types
+    ] + [
+        "--first-inputs=%s=%s" % (found.name, compile_inputs[found.name].path)
+        for found in types
+    ]
     results = []
     mismatch_results = []
     stage_plans = []
@@ -535,9 +557,10 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             found.name: _compiled(
                 ctx,
                 found,
-                calls[found.name],
+                compile_inputs[found.name],
                 plans[found.name],
                 "%s/round_%d/%s_responses.binpb" % (ctx.label.name, stage, found.name),
+                subset = stage > 0,
             )
             for found in types
         }
@@ -634,6 +657,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             block_under_test = block,
             extracted = extracted,
             first = requests,
+            first_inputs = compile_inputs,
             plans = stage_plans,
         ),
     ]

@@ -468,17 +468,16 @@ pub fn read(
             .map(|i| (i.id.as_str(), i))
             .collect();
     let mut reader = Reader::new(&plan, &pool.results);
-    // Each call's condition as its request records it, by the call's id.
+    // Each call's condition as its first round's compile inputs record it, by
+    // the call's id.
     let ran: HashMap<&str, String> = pool
-        .requests
+        .compile_inputs
         .iter()
-        .flat_map(|r| &r.requests)
-        .filter_map(|request| match &request.call {
-            Some(protocol::request::Call::Plan(plan)) => plan
-                .condition
+        .flat_map(|inputs| &inputs.calls)
+        .filter_map(|call| {
+            call.condition
                 .as_option()
-                .map(|c| (request.id.as_str(), recorded_name(c))),
-            _ => None,
+                .map(|c| (call.id.as_str(), recorded_name(c)))
         })
         .collect();
     // Each distinct snapshot once, by its bytes.

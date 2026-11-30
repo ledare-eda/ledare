@@ -132,10 +132,10 @@ message CallSnapshot {
   // Why the call has none.
   string error = 6;
   // The condition that it ran at, in full, as its own record holds it (its
-  // request of the runner's first round, `Plan.condition`): its
+  // call of the runner's first round, `CompileCall.condition`): its
   // measurement's own corner, temperature or supply where it sets one,
   // else its test's; written as a condition's name is (summary.rs,
-  // `short_condition`). Empty where the pool recorded no request of it.
+  // `short_condition`). Empty where the pool recorded no call of it.
   string ran = 7;
 }
 

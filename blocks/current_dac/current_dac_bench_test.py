@@ -32,7 +32,6 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim.simulator import Op
 from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.protocol import (
     condition_of,
     driven,
@@ -62,7 +61,7 @@ class _Dac:
         supply_scale: float = 1.0,
         sample: int = 0,
         **swept: float,
-    ) -> protocol_pb2.Requests:
+    ) -> data_run.PlannedCalls:
         return data_run.call(
             self.found,
             self.block,
@@ -73,7 +72,7 @@ class _Dac:
             swept=swept,
         )
 
-    def transfer(self, requests: protocol_pb2.Requests) -> TransferCurve:
+    def transfer(self, requests: data_run.PlannedCalls) -> TransferCurve:
         return data_run.measured(CodeTransfer, requests, self.pdk, TransferCurve)
 
     def transition(
@@ -117,12 +116,16 @@ class BenchTest(unittest.TestCase):
         both PDKs."""
         for name in current_dac_parameters.PROCESSES:
             dac = _Dac(name)
-            requests = dac.call("test_transfer", output_case=3)
-            (request,) = requests.requests
-            fixture = fixture_of(requests.fixtures[request.fixture], requests.pdk)
-            view = Fixture(requests.views[request.fixture])
-            condition = condition_of(request.plan.condition, dac.pdk)
-            parameters = data_run.parameters_of(requests, CodeTransferParameters)
+            planned = dac.call("test_transfer", output_case=3)
+            (request,) = planned.requests.requests
+            (compile_call,) = planned.compile_inputs.calls
+            fixture = fixture_of(
+                planned.compile_inputs.fixtures[request.fixture],
+                planned.compile_inputs.pdk,
+            )
+            view = Fixture(planned.requests.views[request.fixture])
+            condition = condition_of(compile_call.condition, dac.pdk)
+            parameters = data_run.parameters_of(planned, CodeTransferParameters)
             simulation = CodeTransfer().plan(parameters, view)[5]
             required = current_dac_parameters.requirements(name)
             with self.subTest(pdk=name):

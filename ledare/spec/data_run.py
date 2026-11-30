@@ -142,8 +142,22 @@ def answered(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[byte
     ]
 
 
+@dataclass(frozen=True)
+class PlannedCalls:
+    """One type's first-round calls (`requests`, sent to the type's program)
+    and compile inputs (`compile_inputs`, holding the PDK, full fixtures and
+    per-call conditions for the deck compiler and decoder)."""
+
+    requests: protocol_pb2.Requests
+    compile_inputs: protocol_pb2.CompileInputs
+
+
 def _plan_and_compile(
-    types: Mapping[str, Made], calls: Mapping[str, bytes]
+    types: Mapping[str, Made],
+    calls: Mapping[str, bytes],
+    compile_inputs: Mapping[str, bytes],
+    *,
+    subset: bool = False,
 ) -> tuple[list[bytes], list[bytes]]:
     """Each type's plan responses (`program.respond`) and compiled responses
     (`compile_bytes`) to its planning or advance calls, in the types' names'
@@ -158,16 +172,24 @@ def _plan_and_compile(
             types[name](), protocol_pb2.Requests.FromString(requests_bytes)
         ).SerializeToString(deterministic=True)
         plans_out.append(plans_bytes)
-        compiled_out.append(compile_bytes(requests_bytes, plans_bytes))
+        compiled_out.append(
+            compile_bytes(compile_inputs[name], plans_bytes, subset=subset)
+        )
     return plans_out, compiled_out
 
 
-def compiled(types: Mapping[str, Made], calls: Mapping[str, bytes]) -> list[bytes]:
+def compiled(
+    types: Mapping[str, Made],
+    calls: Mapping[str, bytes],
+    compile_inputs: Mapping[str, bytes],
+    *,
+    subset: bool = False,
+) -> list[bytes]:
     """Each type's compiled responses to its planning or advance calls of
     `calls`, as bytes, in the types' names' order: answered by a fresh
     instance of its class (`program.respond`) and compiled by the deck
     compiler (`compile_bytes`); none of a type that has no calls."""
-    _, compiled_out = _plan_and_compile(types, calls)
+    _, compiled_out = _plan_and_compile(types, calls, compile_inputs, subset=subset)
     return compiled_out
 
 
@@ -196,31 +218,35 @@ def calls(
     found: data_spec_pb2.DataSpec,
     block: dut_pb2.BlockUnderTest,
     tests: Sequence[str],
-) -> dict[str, protocol_pb2.Requests]:
-    """Each type's calls of the first round of the spec of data `found`'s
-    tests that `tests` names, `test_<name>`, or all, on `block`, by the
-    type's name, of each type that they call, as the runner makes them: a
-    request of each instance that
-    the tests measure at each of their conditions, its parameters resolved
-    there, and the fixtures that they place the block in. A script or a
-    test picks one by its condition (`Request.plan.condition`), changes its
-    parameters if it will, and runs it (`answered_alone`). Raises
+) -> dict[str, PlannedCalls]:
+    """Each type's calls and compile inputs of the first round of the spec of
+    data `found`'s tests that `tests` names, `test_<name>`, or all, on `block`,
+    by the type's name, of each type that they call, as the runner makes them:
+    a request of each instance that the tests measure at each of their
+    conditions, its parameters resolved there, and the fixtures and conditions
+    in its `CompileInputs`. A script or a test picks one by its condition,
+    changes its parameters if it will, and runs it (`answered_alone`). Raises
     ValueError as `run` does."""
-    found_calls = {
-        name: protocol_pb2.Requests.FromString(given)
-        for name, given in _runner_of(found, block, tests).plan().items()
-    }
-    return {name: given for name, given in found_calls.items() if given.requests}
+    raw_calls, raw_inputs = _runner_of(found, block, tests).plan()
+    planned: dict[str, PlannedCalls] = {}
+    for name, given in raw_calls.items():
+        requests = protocol_pb2.Requests.FromString(given)
+        if requests.requests:
+            planned[name] = PlannedCalls(
+                requests=requests,
+                compile_inputs=protocol_pb2.CompileInputs.FromString(raw_inputs[name]),
+            )
+    return planned
 
 
 def answered_alone(
     made: Made,
-    requests: protocol_pb2.Requests,
+    planned_calls: PlannedCalls,
     pdk: pdk_lib.Pdk,
     *,
     timeout: int = 3600,
 ) -> dict[str, protocol_pb2.Response]:
-    """The response to each request of `requests`, one type's calls
+    """The response to each request of `planned_calls`, one type's calls
     (`calls`), on `pdk`, by its id: its result, extracted by a fresh
     instance of `made` from its plan's simulations, which another planned,
     and of a search, from its last stage's, each stage after its plan's
@@ -238,13 +264,19 @@ def answered_alone(
     kernel.SimulationError where a session fails, and
     readback.ReadbackError where ngspice simulated a finger otherwise than
     its netlist states, or read nothing back of it."""
+    requests = planned_calls.requests
+    compile_inputs = planned_calls.compile_inputs
+    inputs_bytes = compile_inputs.SerializeToString(deterministic=True)
 
-    def _compile(batch: protocol_pb2.Requests) -> protocol_pb2.Responses:
+    def _compile(
+        batch: protocol_pb2.Requests, *, subset: bool = False
+    ) -> protocol_pb2.Responses:
         plans = program.respond(made(), batch)
         return protocol_pb2.Responses.FromString(
             compile_bytes(
-                batch.SerializeToString(deterministic=True),
+                inputs_bytes,
                 plans.SerializeToString(deterministic=True),
+                subset=subset,
             )
         )
 
@@ -264,8 +296,8 @@ def answered_alone(
             for simulation in response.planned.simulations
             if simulation.HasField("stressed")
         ]
-        fixture = requests.fixtures[request.fixture]
-        descriptor = requests.pdk if requests.HasField("pdk") else None
+        fixture = compile_inputs.fixtures[request.fixture]
+        descriptor = compile_inputs.pdk if compile_inputs.HasField("pdk") else None
         results = []
         for simulation in response.planned.simulations:
             result = session_cache.execute(
@@ -300,12 +332,10 @@ def answered_alone(
         """The compiled response to an advance `request`, alone, by a fresh
         instance."""
         advance_requests = protocol_pb2.Requests(
-            pdk=requests.pdk,
-            fixtures=requests.fixtures,
             views=requests.views,
             requests=[request],
         )
-        (response,) = _compile(advance_requests).responses
+        (response,) = _compile(advance_requests, subset=True).responses
         return response
 
     extractions = []
@@ -324,7 +354,6 @@ def answered_alone(
                     parameters=request.parameters,
                     fixture=request.fixture,
                     advance=protocol_pb2.Advance(
-                        condition=request.plan.condition,
                         state=response.planned.state,
                         results=results,
                         stage=stage,
@@ -351,8 +380,6 @@ def answered_alone(
         extracted = program.respond(
             made(),
             protocol_pb2.Requests(
-                pdk=requests.pdk,
-                fixtures=requests.fixtures,
                 views=requests.views,
                 requests=extractions,
             ),
@@ -370,45 +397,57 @@ def call(
     supply_scale: float = 1.0,
     sample: int = 0,
     swept: Mapping[str, float] | None = None,
-) -> protocol_pb2.Requests:
+) -> PlannedCalls:
     """The call of the instance that the spec of data `found`'s test `test`,
     `test_<name>`, measures on `block` (`calls`), at `pdk`'s nominal corner
     and temperature, `supply_scale` and the test's own axes `swept`, each in
     1, and of its Monte Carlo sample `sample`, 0 for none: its request alone,
-    with its fixture, which `answered_alone` or `measured` runs. Raises
-    ValueError where the test calls none there, or several."""
+    with its fixture and compile inputs, which `answered_alone` or `measured`
+    runs. Raises ValueError where the test calls none there, or several."""
     (typical,) = nominal.resolve(pdk)
     wanted = dict(swept or {})
-    given = [
-        (requests, request)
-        for requests in calls(found, block, [test]).values()
-        for request in requests.requests
-        if _at(
-            request.plan.condition,
-            typical.corner,
-            typical.passive_corner,
-            typical.temperature_c,
-            supply_scale,
-            sample,
-            wanted,
-        )
-    ]
+    given: list[
+        tuple[PlannedCalls, protocol_pb2.Request, protocol_pb2.CompileCall]
+    ] = []
+    for planned_type in calls(found, block, [test]).values():
+        compile_by_id = {c.id: c for c in planned_type.compile_inputs.calls}
+        for request in planned_type.requests.requests:
+            compile_call = compile_by_id[request.id]
+            if _at(
+                compile_call.condition,
+                typical.corner,
+                typical.passive_corner,
+                typical.temperature_c,
+                supply_scale,
+                sample,
+                wanted,
+            ):
+                given.append((planned_type, request, compile_call))
     if len(given) != 1:
         raise ValueError(
             f"{test} calls {len(given)} instances at the nominal corner and "
             f"temperature, the supply's scale {supply_scale:g}, sample {sample} "
             f"and {wanted}, not one"
         )
-    ((requests, request),) = given
-    return protocol_pb2.Requests(
-        pdk=requests.pdk,
-        requests=[request],
-        fixtures={request.fixture: requests.fixtures[request.fixture]},
-        views={
-            request.fixture: requests.views[request.fixture],
-        }
-        if request.fixture in requests.views
-        else {},
+    ((planned_type, request, compile_call),) = given
+    return PlannedCalls(
+        requests=protocol_pb2.Requests(
+            requests=[request],
+            views={
+                request.fixture: planned_type.requests.views[request.fixture],
+            }
+            if request.fixture in planned_type.requests.views
+            else {},
+        ),
+        compile_inputs=protocol_pb2.CompileInputs(
+            pdk=planned_type.compile_inputs.pdk
+            if planned_type.compile_inputs.HasField("pdk")
+            else None,
+            fixtures={
+                request.fixture: planned_type.compile_inputs.fixtures[request.fixture]
+            },
+            calls=[compile_call],
+        ),
     )
 
 
@@ -436,46 +475,45 @@ def _at(
     )
 
 
-def parameters_of(requests: protocol_pb2.Requests, kind: type[M]) -> M:
-    """The parameters, of type `kind`, of `requests`, one call (`call`)."""
-    (request,) = requests.requests
+def parameters_of(planned_calls: PlannedCalls, kind: type[M]) -> M:
+    """The parameters, of type `kind`, of `planned_calls`, one call (`call`)."""
+    (request,) = planned_calls.requests.requests
     return unpack(request.parameters, kind)
 
 
-def with_parameters(
-    requests: protocol_pb2.Requests, parameters: Message
-) -> protocol_pb2.Requests:
-    """`requests`, one call (`call`), with its parameters `parameters`,
+def with_parameters(planned_calls: PlannedCalls, parameters: Message) -> PlannedCalls:
+    """`planned_calls`, one call (`call`), with its parameters `parameters`,
     rebuilding its fixture's view for `parameters`' bound probes."""
     changed = protocol_pb2.Requests()
-    changed.CopyFrom(requests)
+    changed.CopyFrom(planned_calls.requests)
     (request,) = changed.requests
     request.parameters.CopyFrom(pack(parameters))
-    if request.fixture in changed.fixtures:
-        pdk = changed.pdk if changed.HasField("pdk") else None
+    compile_inputs = planned_calls.compile_inputs
+    if request.fixture in compile_inputs.fixtures:
+        pdk = compile_inputs.pdk if compile_inputs.HasField("pdk") else None
         changed.views[request.fixture].CopyFrom(
             fixture_view(
-                changed.fixtures[request.fixture],
+                compile_inputs.fixtures[request.fixture],
                 pdk,
                 bound_probes(parameters),
             )
         )
-    return changed
+    return PlannedCalls(requests=changed, compile_inputs=compile_inputs)
 
 
 def measured(
     made: Made,
-    requests: protocol_pb2.Requests,
+    planned_calls: PlannedCalls,
     pdk: pdk_lib.Pdk,
     kind: type[M],
     *,
     timeout: int = 3600,
 ) -> M:
-    """The result, of type `kind`, of `requests`, one call (`call`) of the
-    type whose class is `made`, on `pdk`, run alone, a search through its
+    """The result, of type `kind`, of `planned_calls`, one call (`call`) of
+    the type whose class is `made`, on `pdk`, run alone, a search through its
     advances, each session at most `timeout` seconds (`answered_alone`);
     raises ValueError with the error that its type gives instead."""
-    (response,) = answered_alone(made, requests, pdk, timeout=timeout).values()
+    (response,) = answered_alone(made, planned_calls, pdk, timeout=timeout).values()
     if response.WhichOneof("outcome") != "result":
         raise ValueError(f"{response.id}: {response.error}")
     return unpack(response.result, kind)
@@ -527,7 +565,7 @@ def run(
     actions fail; and kernel.SimulationError where a session fails."""
     runner = _runner_of(found, block, tests)
     stages = runner.stages()
-    first = runner.plan()
+    first, first_inputs = runner.plan()
     calls: Mapping[str, bytes] = first
     ngspice, environment = _ngspice()
     roots = {False: pdk_lib.models_root(pdk), True: pdk_lib.mismatch_root(pdk)}
@@ -540,14 +578,19 @@ def run(
             calls = runner.advance(
                 previous,
                 first,
+                first_inputs,
                 results[False],
                 results[True],
                 [(s, b) for s, b in stage_plans if s == stage],
             )
-        round_plans, round_compiled = _plan_and_compile(types, calls)
+        round_plans, round_compiled = _plan_and_compile(
+            types, calls, first_inputs, subset=stage > 0
+        )
         if stage < stages:
             stage_plans.extend((stage + 1, b) for b in round_plans)
-        plan, requests = runner.gather(first, round_compiled, previous, stage == stages)
+        plan, requests = runner.gather(
+            first, first_inputs, round_compiled, previous, stage == stages
+        )
         manifest = directory / f"stage_{stage}_plan.binpb"
         manifest.write_bytes(plan)
         request_dir = directory / f"stage_{stage}_plan_requests"
@@ -571,7 +614,7 @@ def run(
             results[dealt].append(str(out))
     assert previous is not None
     extractions, refused = runner.extract(
-        previous, first, results[False], results[True], stage_plans
+        previous, first, first_inputs, results[False], results[True], stage_plans
     )
     return spec_report_pb2.SpecReport.FromString(
         runner.report(

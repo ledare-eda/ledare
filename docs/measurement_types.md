@@ -118,8 +118,9 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   set, rather than taking the common mode again as a parameter. Each call gets a
   fresh `Fixture` view from `Requests.views`, and the type's program writes only
   the plan messages while the framework's deck compiler compiles them from the
-  requests' fixture and PDK, so nothing a type does to its view or keeps of it
-  reaches any other call or request.
+  runner's separate `CompileInputs` (full fixtures, PDK and per-call
+  conditions), so nothing a type does to its view or keeps of it reaches any
+  other call or request.
 
 - **`plan`** gives the simulations of its fixture: a `Simulation` of analyses,
   each one of the API's `Op`, `Dc`, `Ac`, `Tran` or `Noise`
@@ -397,7 +398,10 @@ module is `blocks.ota.measurements.amplifier_swing`, a namespace package, as the
 directory needs no `__init__.py`, and its proto keeps the block's package,
 `blocks.ota`. A test that holds the block's bench as a whole stays beside the
 bench (see "A block's own measurement types live in its `measurements/`, ..." in
-[decisions/specs.md](decisions/specs.md#measurement-types)).
+[decisions/specs.md](decisions/specs.md#measurement-types)). `measurement.bzl`
+and the measurement API targets are `//visibility:public`, so any package
+(including packages outside `//ledare:users`, tested in `//public_api_tests`)
+may declare a type the same way.
 
 ```python
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -436,22 +440,38 @@ It makes:
 - `amplifier_swing_purity`, the test that its modules, `src` and any of its own
   in `srcs`, and every application's Python source that they carry in their
   runfiles, through `deps` and `data`, have no side effects under
-  `ledare/lint/purity.py`'s block-code rules: they may import the type's
-  interface and schemas and what Ledare's types share, as
-  `ledare.spec.measurements.library.gain`, and call `program.serve` only in
-  their `if __name__ == "__main__":` (measurement_api.md's step 3c adds purity's
-  narrower measurement mode). It trusts external repositories and Ledare's
-  framework, and detects mistakes rather than sandboxing a type.
+  `ledare/lint/purity.py --measurement --package=<pkg>`: they may import only
+  pure standard-library modules, `numpy`, `scipy`, `google.protobuf.message`,
+  `blocks` (without `*_parameters`), `ledare.circuit.circuit_pb2`,
+  `ledare.quantity.{quantity,quantity_pb2}`, the public measurement API
+  (`ledare.spec.measurements.{analysis,figure,measurement_type,roles_pb2}` and
+  `ledare.spec.measurements.*_pb2`), Ledare's library helpers
+  (`ledare.spec.measurements.library.{gain,comparator}`), the type's own package
+  when declared outside `ledare` (or that package's direct generated `*_pb2`
+  schema modules when declared under `ledare`), and the checked helper modules
+  themselves (never `ledare.sim.*`, `ledare.schematic.*`, `ledare.pdk.*`,
+  `ledare.spec.conditions`, `ledare.units`, `ledare.parameters_pb2`,
+  `ledare.spec.measurements.framework.*`, `ledare.spec.measurements.harness` or
+  `ledare.spec.measurements.protocol`), and must call `program.serve` only in
+  their `if __name__ == "__main__":`. It trusts external repositories and
+  Ledare's framework, and detects mistakes rather than sandboxing a type.
 
-`programs_spec_test` (`ledare/spec/measurements/BUILD.bazel`) holds that
-`:measurements` and Ledare's 16 library programs carry no files owned by
-`//ledare/spec`, `//ledare/spec:conditions`, `//ledare/pdk`, `//ledare/circuit`,
+Two tests in `ledare/spec/measurements/BUILD.bazel` hold the API's boundary at
+analysis time: `api_allowlist_test` (`allowed_dependencies_test` in
+`ledare/dependency_test.bzl`, with its `expected = True` self-test
+`api_allowlist_found_test` asserting exact `expected_disallowed` reporting)
+holds that every main-repository target in the transitive closure of
+`:measurements`, `:analysis` and `:harness_library` is a `proto_library` or
+`py_proto_library`, in the exact packages `ledare/spec/measurements` or
+`ledare/quantity` (never a subpackage), or one of the explicitly listed
+build-tooling targets (`//tools/buffa:codegen`, `//tools/proto:binary_proto`);
+beside it, `programs_spec_test` holds that `:measurements` and Ledare's 16
+library programs carry no files owned by `//ledare/spec`,
+`//ledare/spec:conditions`, `//ledare/pdk`, `//ledare/circuit`,
 `//ledare/schematic`, `//ledare/schematic:parts` or five named simulator targets
 (`//ledare/sim:kernel_lib`, `//ledare/sim:netlister`, `//ledare/sim:rawfile`,
 `//ledare/sim:simulator_lib`, `//ledare/sim:spice_writer`), nor files under
-`ledare/schematic/` or `ledare/spec/measurements/framework/` (step 3c adds
-public declaration and the transitive API allowlist test for the class-wide
-guarantee).
+`ledare/schematic/` or `ledare/spec/measurements/framework/`.
 
 ## The program
 
@@ -469,10 +489,11 @@ amplifier_swing --requests=<file> --responses=<file>
   its response the simulations planned as data (`Planned.plans`), compiling
   nothing, and of a search its state. The framework's deck compiler
   (`ledare/spec/measurements/framework/compile.py`,
-  `//ledare/spec/measurements/framework:compile`) compiles those plans against
-  the requests' fixtures, PDK and conditions into the solver requests and
-  sessions that planning records (`Planned.simulations`, each a
-  `PlannedSimulation`).
+  `//ledare/spec/measurements/framework:compile`) compiles those plans
+  (`--plans`) against the runner's separate `CompileInputs` file (`--inputs`,
+  holding the PDK, full `Fixture`s and per-call conditions, never given to any
+  type's program) into the solver requests and sessions that planning records
+  (`Planned.simulations`, each a `PlannedSimulation`).
 - An **advance** gives a search's state, its last stage's decoded results (each
   `AnalysisResult` holding its sweep, voltages, currents, probes, noise spectra
   and required `ground` by fixture names, read lazily into read-only NumPy
@@ -500,7 +521,7 @@ depends on the program (`data`) gives it requests and reads its responses,
 
 ```python
 plans = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
-compiled = compile_responses(requests, plans)
+compiled = compile_responses(compile_inputs, plans)
 ```
 
 and
@@ -517,14 +538,15 @@ comparator and on a latch of gf180mcuD's transistors,
 A test or a script that measures a block's bench beyond its spec, at a finer
 step or with its edges skewed, runs the bench's instances as the spec's tests
 call them: `data_run.calls(found, block, ["test_<name>"])` gives each type's
-requests of the test, each instance at each of its conditions with the fixtures
-that place the block, of which it picks one by its condition and changes its
-parameters if it will, and `data_run.answered_alone(made, requests, pdk)` plans,
-compiles through `compile_responses`, simulates and extracts each alone through
-the type's class, a search's through its advances. `data_run.call` picks a
-test's one call at a condition, and `data_run.measured` gives its result, as the
-current DAC's bench tests and its characterization do, and the mirror bank's
-bench test (blocks/current_dac/bench_calls.py,
+`PlannedCalls(requests, compile_inputs)` of the test, each instance at each of
+its conditions with the fixtures that place the block, of which it picks one by
+its condition and changes its parameters if it will, and
+`data_run.answered_alone(made, planned, pdk)` plans, compiles through
+`compile_responses`, simulates and extracts each alone through the type's class,
+a search's through its advances. `data_run.call` picks a test's one call at a
+condition, and `data_run.measured` gives its result, as the current DAC's bench
+tests and its characterization do, and the mirror bank's bench test
+(blocks/current_dac/bench_calls.py,
 blocks/mirror_bank/mirror_bank_bench_test.py;
 [decisions/specs.md](decisions/specs.md#the-runner), "A block's test or script
 that measures beyond its spec runs its bench's instances as its spec's tests

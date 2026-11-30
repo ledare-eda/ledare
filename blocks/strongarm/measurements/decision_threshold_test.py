@@ -34,7 +34,7 @@ from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
 from ledare.spec import preparation_pb2
-from ledare.spec.conditions import nominal
+from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
@@ -129,18 +129,31 @@ def _parameters() -> DecisionThresholdParameters:
 
 
 def _call_program(
-    testbench: Block, request: protocol_pb2.Request
+    testbench: Block,
+    request: protocol_pb2.Request,
+    *,
+    condition: Condition | None = None,
 ) -> protocol_pb2.Response:
     fixture = fixture_proto(testbench)
     requests = protocol_pb2.Requests(
-        pdk=_PDK.descriptor,
-        fixtures={"fixture": fixture},
         views={"fixture": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)
     if request.WhichOneof("call") in ("plan", "advance"):
-        responses = compile_responses(requests, responses)
+        assert condition is not None
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures={"fixture": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture="fixture",
+                    condition=condition_proto(condition),
+                )
+            ],
+        )
+        responses = compile_responses(compile_inputs, responses)
     (response,) = responses.responses
     return response
 
@@ -182,8 +195,9 @@ def _run_staged_program(
             id="plan",
             parameters=pack(parameters),
             fixture="fixture",
-            plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+            plan=protocol_pb2.Plan(),
         ),
+        condition=condition,
     )
     assert plan_resp.WhichOneof("outcome") == "planned", plan_resp
     stage = plan_resp.planned
@@ -198,12 +212,12 @@ def _run_staged_program(
                 parameters=pack(parameters),
                 fixture="fixture",
                 advance=protocol_pb2.Advance(
-                    condition=condition_proto(condition),
                     state=stage.state,
                     results=sim_results,
                     stage=stage_number,
                 ),
             ),
+            condition=condition,
         )
         outcome = adv_resp.WhichOneof("outcome")
         assert outcome in ("planned", "done"), adv_resp
@@ -269,12 +283,12 @@ def _run_stage3_through_advance(
             parameters=pack(parameters),
             fixture="fixture",
             advance=protocol_pb2.Advance(
-                condition=condition_proto(condition),
                 state=edges_state,
                 results=sim_results,
                 stage=3,
             ),
         ),
+        condition=condition,
     )
     assert adv_resp.WhichOneof("outcome") == "done", adv_resp
     ext_resp = _call_program(
@@ -996,8 +1010,9 @@ class DecisionThresholdShowTest(unittest.TestCase):
                 id="plan",
                 parameters=pack(parameters),
                 fixture="fixture",
-                plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+                plan=protocol_pb2.Plan(),
             ),
+            condition=condition,
         )
         self.assertEqual(plan_resp.WhichOneof("outcome"), "planned", plan_resp)
         sim_results = _simulate(plan_resp.planned, fixture_proto(testbench))
@@ -1008,12 +1023,12 @@ class DecisionThresholdShowTest(unittest.TestCase):
                 parameters=pack(parameters),
                 fixture="fixture",
                 advance=protocol_pb2.Advance(
-                    condition=condition_proto(condition),
                     state=plan_resp.planned.state,
                     results=sim_results,
                     stage=1,
                 ),
             ),
+            condition=condition,
         )
         self.assertEqual(adv_resp.WhichOneof("outcome"), "error", adv_resp)
         self.assertRegex(adv_resp.error, "no resolved negative-to-positive transition")

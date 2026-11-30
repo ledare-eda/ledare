@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Tests that a package outside `//ledare:users` can declare and run a
+measurement type through the public measurement API alone."""
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+
+proto_library(
+    name = "dc_offset_proto",
+    srcs = ["dc_offset.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+py_library(
+    name = "helper",
+    srcs = ["helper.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+    ],
+)
+
+ledare_measurement(
+    name = "dc_offset",
+    src = "dc_offset.py",
+    parameters = ":dc_offset_proto",
+    result = ":dc_offset_proto",
+    deps = [
+        ":helper",
+        "//ledare/quantity",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "dc_offset_test",
+    size = "small",
+    srcs = ["dc_offset_test.py"],
+    data = [
+        ":dc_offset_description",
+        ":dc_offset_program",
+    ],
+    deps = [
+        ":dc_offset_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/quantity",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:description_py_pb2",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+    ],
+)

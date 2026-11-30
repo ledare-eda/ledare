@@ -209,6 +209,7 @@ proto_library(
 
 py_proto_library(
     name = "circuit_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":circuit_proto"],
 )
 

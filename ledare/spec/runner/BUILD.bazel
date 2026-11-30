@@ -197,12 +197,21 @@ rust_binary(
     ],
 )
 
-# A runner pool's action that answers a type's calls, without starting its
-# program where it has none. Of std alone, as it is in each such action's
-# key.
+# A runner pool's action that answers a type's calls or compiles its plans,
+# without starting the child program where its trigger file (`--requests` or
+# `--plans`) is empty. Of std alone, as it is in each such action's key.
 rust_binary(
     name = "answer",
     srcs = ["answer.rs"],
+)
+
+rust_test(
+    name = "answer_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":answer",
 )
 
 # A spec of data's file, which `hooks_spec` reads and writes.

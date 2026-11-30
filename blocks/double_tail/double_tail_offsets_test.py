@@ -356,55 +356,75 @@ class OnFixtureOfTest(unittest.TestCase):
         )
 
         params = ComparatorCyclesParameters(precharged=[Probe(name="DUT.X1.mid")])
-        source_req = protocol_pb2.Requests(
-            requests=[
-                protocol_pb2.Request(
-                    id="src_call",
-                    parameters=pack(params),
-                    fixture="src_tb",
-                    plan=protocol_pb2.Plan(),
-                )
-            ],
-            fixtures={"src_tb": self._fixture("src_tb", [src_dut])},
-            views={
-                "src_tb": protocol_pb2.FixtureView(
-                    nets=["gnd"],
-                    ground="gnd",
-                    probes=[
-                        protocol_pb2.Probe(
-                            path="DUT.X1.mid", inside=["DUT"], net="X1.mid"
-                        )
-                    ],
-                )
-            },
+        source_req = data_run.PlannedCalls(
+            requests=protocol_pb2.Requests(
+                requests=[
+                    protocol_pb2.Request(
+                        id="src_call",
+                        parameters=pack(params),
+                        fixture="src_tb",
+                        plan=protocol_pb2.Plan(),
+                    )
+                ],
+                views={
+                    "src_tb": protocol_pb2.FixtureView(
+                        nets=["gnd"],
+                        ground="gnd",
+                        probes=[
+                            protocol_pb2.Probe(
+                                path="DUT.X1.mid", inside=["DUT"], net="X1.mid"
+                            )
+                        ],
+                    )
+                },
+            ),
+            compile_inputs=protocol_pb2.CompileInputs(
+                fixtures={"src_tb": self._fixture("src_tb", [src_dut])},
+                calls=[protocol_pb2.CompileCall(id="src_call", fixture="src_tb")],
+            ),
         )
-        dest_req = protocol_pb2.Requests(
-            requests=[
-                protocol_pb2.Request(
-                    id="dst_call",
-                    fixture="dst_tb",
-                    plan=protocol_pb2.Plan(),
-                )
-            ],
-            fixtures={"dst_tb": self._fixture("dst_tb", [dst_dut, dst_child])},
-            views={"dst_tb": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")},
+        dest_req = data_run.PlannedCalls(
+            requests=protocol_pb2.Requests(
+                requests=[
+                    protocol_pb2.Request(
+                        id="dst_call",
+                        fixture="dst_tb",
+                        plan=protocol_pb2.Plan(),
+                    )
+                ],
+                views={"dst_tb": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")},
+            ),
+            compile_inputs=protocol_pb2.CompileInputs(
+                fixtures={"dst_tb": self._fixture("dst_tb", [dst_dut, dst_child])},
+                calls=[protocol_pb2.CompileCall(id="dst_call", fixture="dst_tb")],
+            ),
         )
         moved = bench_calls.on_fixture_of(source_req, dest_req)
         self.assertEqual(
-            [(p.path, list(p.inside), p.net) for p in moved.views["dst_tb"].probes],
+            [
+                (p.path, list(p.inside), p.net)
+                for p in moved.requests.views["dst_tb"].probes
+            ],
             [("DUT.X1.mid", ["DUT", "X1"], "mid")],
         )
 
-        missing_req = protocol_pb2.Requests(
-            requests=[
-                protocol_pb2.Request(
-                    id="empty_call",
-                    fixture="empty_tb",
-                    plan=protocol_pb2.Plan(),
-                )
-            ],
-            fixtures={"empty_tb": self._fixture("empty_tb", [empty_dut])},
-            views={"empty_tb": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")},
+        missing_req = data_run.PlannedCalls(
+            requests=protocol_pb2.Requests(
+                requests=[
+                    protocol_pb2.Request(
+                        id="empty_call",
+                        fixture="empty_tb",
+                        plan=protocol_pb2.Plan(),
+                    )
+                ],
+                views={
+                    "empty_tb": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")
+                },
+            ),
+            compile_inputs=protocol_pb2.CompileInputs(
+                fixtures={"empty_tb": self._fixture("empty_tb", [empty_dut])},
+                calls=[protocol_pb2.CompileCall(id="empty_call", fixture="empty_tb")],
+            ),
         )
         with self.assertRaisesRegex(
             ProtocolError, "has no instance 'X1' or net 'X1.mid'"

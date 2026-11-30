@@ -53,8 +53,8 @@ class BuiltFixture:
 
 
 def condition_proto(condition: Condition) -> protocol_pb2.Condition:
-    """`condition` as a request holds it: every field of it but its PDK,
-    which its requests hold once (`Requests.pdk`)."""
+    """`condition` as a `CompileCall` holds it: every field of it but its PDK,
+    which `CompileInputs` holds once (`CompileInputs.pdk`)."""
     message = protocol_pb2.Condition(
         corner=condition.corner,
         passive_corner=condition.passive_corner,

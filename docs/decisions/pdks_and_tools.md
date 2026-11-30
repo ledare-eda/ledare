@@ -1936,8 +1936,9 @@ availability cannot define a build's result); a Git scan inside the action
 
 **First-party source and Markdown files carry Lumiary AB's SPDX notices, applied
 and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
-[Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
-`ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
+[Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/`,
+`ledare/` and `public_api_tests/` use
+[GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
 [`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the
 source formats and exceptions for upstream material, generated snapshots and
 line-sensitive fixtures. A textproto's two schema lines follow its SPDX notice

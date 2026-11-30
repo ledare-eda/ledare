@@ -15,6 +15,9 @@ package(default_visibility = ["//ledare:users"])
 py_library(
     name = "purity",
     srcs = ["purity.py"],
+    # Public: `ledare_measurement` (public) wires a `<name>_purity` test
+    # depending on this target in every caller's package.
+    visibility = ["//visibility:public"],
 )
 
 py_test(

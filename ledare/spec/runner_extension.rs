@@ -159,16 +159,30 @@ mod _runner {
     /// requests by their digests.
     type Named<'py> = BTreeMap<String, Bytes<'py>>;
 
-    /// The first round's calls, by each type's name, as `First` reads them.
-    fn first(calls: &BTreeMap<String, Bytes>) -> PyResult<First> {
-        let mut found = BTreeMap::new();
+    /// The first round's calls and compile inputs, by each type's name, as
+    /// `First` reads them.
+    fn first(
+        calls: &BTreeMap<String, Bytes>,
+        compile_inputs: &BTreeMap<String, Bytes>,
+    ) -> PyResult<First> {
+        let mut found_calls = BTreeMap::new();
         for (name, bytes) in calls {
-            found.insert(
+            found_calls.insert(
                 name.clone(),
                 decoded::<protocol::Requests>(bytes.as_bytes(), &format!("{name}'s calls"))?,
             );
         }
-        First::new(found).map_err(refused)
+        let mut found_inputs = BTreeMap::new();
+        for (name, bytes) in compile_inputs {
+            found_inputs.insert(
+                name.clone(),
+                decoded::<protocol::CompileInputs>(
+                    bytes.as_bytes(),
+                    &format!("{name}'s compile inputs"),
+                )?,
+            );
+        }
+        First::new(found_calls, found_inputs).map_err(refused)
     }
 
     /// A pool's per-stage planned responses, `(stage_1based, Responses bytes)`,
@@ -300,10 +314,11 @@ mod _runner {
                 .max(1)
         }
 
-        /// The first round's calls, by each type's name, each a `Requests`'
-        /// bytes, as `spec_runner plan` writes them; refused with every
-        /// reason that a call can't be made.
-        fn plan<'py>(&self, py: Python<'py>) -> PyResult<Named<'py>> {
+        /// The first round's calls and compile inputs, by each type's name:
+        /// `(requests, compile_inputs)`, each a `Requests`' or
+        /// `CompileInputs`' bytes, as `spec_runner plan` writes them; refused
+        /// with every reason that a call can't be made.
+        fn plan<'py>(&self, py: Python<'py>) -> PyResult<(Named<'py>, Named<'py>)> {
             let loaded = &self.loaded;
             let planned = plan(&Check {
                 bench: &loaded.bench,
@@ -318,7 +333,19 @@ mod _runner {
                 unsimulated: &[],
             })
             .map_err(lines)?;
-            Ok(encoded(py, planned))
+            let mut requests = BTreeMap::new();
+            let mut compile_inputs = BTreeMap::new();
+            for (name, entry) in planned {
+                requests.insert(
+                    name.clone(),
+                    PyBytes::new(py, &entry.requests.encode_to_vec()),
+                );
+                compile_inputs.insert(
+                    name,
+                    PyBytes::new(py, &entry.compile_inputs.encode_to_vec()),
+                );
+            }
+            Ok((requests, compile_inputs))
         }
 
         /// The round after `previous`, the merged plan of the round before,
@@ -327,14 +354,16 @@ mod _runner {
         /// starting the runner (`preparation_merge::copy::copied`), and no
         /// requests; else, as `spec_runner gather` writes it, from
         /// `responses`, each type's program's `Responses`' bytes to the
-        /// round's calls, and `first`, the first round's calls by each
-        /// type's name. `last` is the pool's last round. The plan's bytes,
-        /// and the requests' by their digests.
-        #[pyo3(signature = (first, responses, previous, last))]
+        /// round's calls, `first`, the first round's calls by each type's
+        /// name, and `first_inputs`, the first round's compile inputs. `last`
+        /// is the pool's last round. The plan's bytes, and the requests' by
+        /// their digests.
+        #[pyo3(signature = (first, first_inputs, responses, previous, last))]
         fn gather<'py>(
             &self,
             py: Python<'py>,
             first: BTreeMap<String, Bytes>,
+            first_inputs: BTreeMap<String, Bytes>,
             responses: Vec<Bytes>,
             previous: Option<Bytes>,
             last: bool,
@@ -347,7 +376,7 @@ mod _runner {
                     return Ok((PyBytes::new(py, &copy.encode_to_vec()), BTreeMap::new()));
                 }
             }
-            let first = self::first(&first)?;
+            let first = self::first(&first, &first_inputs)?;
             let previous = previous
                 .map(|bytes| decoded::<Preparation>(bytes.as_bytes(), "the previous plan"))
                 .transpose()?;
@@ -378,21 +407,23 @@ mod _runner {
         }
 
         /// The advances of a search's last stage after `previous`, the
-        /// merged plan of the round before, from `first`, `plans` (each
-        /// `(stage_1based, Responses bytes)`) and the pool's results, by each
-        /// type's name, as `spec_runner advance` writes them; none of a type
-        /// that has none.
+        /// merged plan of the round before, from `first`, `first_inputs`,
+        /// `plans` (each `(stage_1based, Responses bytes)`) and the pool's
+        /// results, by each type's name, as `spec_runner advance` writes
+        /// them; none of a type that has none.
+        #[allow(clippy::too_many_arguments)]
         fn advance<'py>(
             &self,
             py: Python<'py>,
             previous: &[u8],
             first: BTreeMap<String, Bytes>,
+            first_inputs: BTreeMap<String, Bytes>,
             found: Vec<String>,
             mismatch: Vec<String>,
             plans: Vec<(u32, Bytes)>,
         ) -> PyResult<Named<'py>> {
             let previous = decoded::<Preparation>(previous, "the previous plan")?;
-            let first = self::first(&first)?;
+            let first = self::first(&first, &first_inputs)?;
             let plans = stage_plans(&plans)?;
             let mut read = results(&previous, &found, &mismatch);
             let calls = advances(
@@ -407,20 +438,23 @@ mod _runner {
         }
 
         /// Each call's extraction from `plan`, the pool's last merged plan,
-        /// `plans` (each `(stage_1based, Responses bytes)`) and its results,
-        /// as `spec_runner extract` writes them: each type's calls by its
-        /// name, and the calls refused, with why, a `Responses`' bytes.
+        /// `first`, `first_inputs`, `plans` (each `(stage_1based, Responses
+        /// bytes)`) and its results, as `spec_runner extract` writes them:
+        /// each type's calls by its name, and the calls refused, with why, a
+        /// `Responses`' bytes.
+        #[allow(clippy::too_many_arguments)]
         fn extract<'py>(
             &self,
             py: Python<'py>,
             plan: &[u8],
             first: BTreeMap<String, Bytes>,
+            first_inputs: BTreeMap<String, Bytes>,
             found: Vec<String>,
             mismatch: Vec<String>,
             plans: Vec<(u32, Bytes)>,
         ) -> PyResult<(Named<'py>, Bytes<'py>)> {
             let plan = decoded::<Preparation>(plan, "the last plan")?;
-            let first = self::first(&first)?;
+            let first = self::first(&first, &first_inputs)?;
             let plans = stage_plans(&plans)?;
             let mut read = results(&plan, &found, &mismatch);
             let (calls, refused_calls) = extractions(

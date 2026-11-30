@@ -46,11 +46,18 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   3a): `First::identity` hashes the first round's `Requests` into the
 #   manifest's identity while every simulation request in the manifest kept its
 #   bytes, and the hooks' spec kept its bytes.
+# - `_EXPECTED_MANIFEST_SHA256` and `_EXPECTED_OPERATING_POINT_REQUESTS_SHA256`
+#   were recorded again when `CompileInputs` was split out of `Requests`
+#   (measurement_api step 3c): `Requests` dropped `pdk`, `fixtures`, and
+#   `Plan.condition` / `Advance.condition`, while `First::identity` hashes both
+#   `Requests` and `CompileInputs` into the manifest's identity. Every
+#   simulation request in the manifest kept its bytes, and the hooks' spec kept
+#   its bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "e381a5d35f0903de158edc3ee9e0377000e01029bfd787ec7be8dfbad6bfdfb7"
+    "584918c28627498fef97a2282ee283f7e08d3fb3d78ee4dcbaaa19b7d3eb69b9"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
-    "b586dbe233207aa9f692a155463b9e05f6803da389db89d06deb1d9a0c3819a2"
+    "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
     "62a63e732351c92067fec1b513b8a922a4f44524875028b7d44989417f9e8444"
@@ -104,7 +111,8 @@ def _plan_requests(
     block_under_test: Path,
     operating_point_desc: Path,
     out_file: Path,
-) -> bytes:
+    inputs_file: Path,
+) -> tuple[bytes, bytes]:
     _run(
         [
             str(spec_runner),
@@ -118,9 +126,10 @@ def _plan_requests(
             "--stages=1",
             f"--type=operating_point={operating_point_desc}",
             f"--requests=operating_point={out_file}",
+            f"--inputs=operating_point={inputs_file}",
         ]
     )
-    return out_file.read_bytes()
+    return out_file.read_bytes(), inputs_file.read_bytes()
 
 
 def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
@@ -138,7 +147,7 @@ def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> 
     block = _rlocation(rf, args.block_under_test)
     op_desc = _rlocation(rf, args.operating_point_desc)
 
-    geom_req = _plan_requests(
+    geom_req, geom_inputs = _plan_requests(
         spec_runner,
         geom_bench,
         spec,
@@ -146,19 +155,26 @@ def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> 
         block,
         op_desc,
         tmp / "geom_req.binpb",
+        tmp / "geom_inputs.binpb",
     )
     actual_req_sha = _sha256(geom_req)
     assert actual_req_sha == _EXPECTED_OPERATING_POINT_REQUESTS_SHA256, (
         "planned operating_point requests SHA-256 drifted from verified pre-Step-9 baseline: "
         f"expected {_EXPECTED_OPERATING_POINT_REQUESTS_SHA256}, got {actual_req_sha}"
     )
-    # Verify both `operating` and `driven` (with `driver(dut())` chain `XDRV`)
-    # are present in the pinned requests.
-    assert b"operating" in geom_req, (
-        "planned requests did not include operating fixture"
+    # Verify both `op` (on `operating`) and `driven_op` (on `driven`) are
+    # present in the pinned requests, while the PDK and full `driver(dut())`
+    # chain (`XDRV`) live in compile inputs rather than in `Requests`.
+    assert b"op/0/op/0" in geom_req and b"VIN" in geom_req, (
+        "planned requests did not include operating-fixture call"
     )
-    assert b"driven" in geom_req and b"XDRV" in geom_req, (
-        "planned requests did not include driven fixture / driver(dut())"
+    assert b"driven_op/0/driven_op/0" in geom_req and b"VA" in geom_req, (
+        "planned requests did not include driven-fixture call"
+    )
+    assert b"XDRV" not in geom_req, "planned requests leaked full fixture instance XDRV"
+    assert b"sky130A" not in geom_req, "planned requests leaked PDK descriptor"
+    assert b"XDRV" in geom_inputs and b"sky130A" in geom_inputs, (
+        "planned compile inputs did not include PDK and driver(dut()) chain XDRV"
     )
 
 
@@ -272,6 +288,7 @@ def _test_legacy_ascii_refused(
             "--stages=1",
             f"--type=operating_point={op_desc}",
             f"--requests=operating_point={tmp / 'legacy_req.binpb'}",
+            f"--inputs=operating_point={tmp / 'legacy_inputs.binpb'}",
         ],
         expect_ok=False,
     )

@@ -51,6 +51,7 @@ def _call(
     request: protocol_pb2.Request,
     *,
     probes: Sequence[str] = (),
+    condition: Condition | None = None,
 ) -> protocol_pb2.Response:
     """The response of the program `kind`, a library type's name or a
     program's runfiles path, to `request`, of `testbench` as the
@@ -60,14 +61,24 @@ def _call(
     fixture = fixture_proto(testbench)
     view = fixture_view(fixture, pdk.descriptor, probes)
     requests = protocol_pb2.Requests(
-        pdk=pdk.descriptor,
-        fixtures={_FIXTURE: fixture},
         views={_FIXTURE: view},
         requests=[request],
     )
     responses = run(program(path), requests)
     if request.WhichOneof("call") in ("plan", "advance"):
-        responses = compile_responses(requests, responses)
+        assert condition is not None
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=pdk.descriptor,
+            fixtures={_FIXTURE: fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture=_FIXTURE,
+                    condition=condition_proto(condition),
+                )
+            ],
+        )
+        responses = compile_responses(compile_inputs, responses)
     (response,) = responses.responses
     return response
 
@@ -92,9 +103,10 @@ def planned(
             id="plan",
             parameters=pack(parameters),
             fixture=_FIXTURE,
-            plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+            plan=protocol_pb2.Plan(),
         ),
         probes=bound_probes(parameters),
+        condition=condition,
     )
 
 
@@ -153,13 +165,13 @@ def _executed(
                 parameters=pack(parameters),
                 fixture=_FIXTURE,
                 advance=protocol_pb2.Advance(
-                    condition=condition_proto(condition),
                     state=stage.state,
                     results=results,
                     stage=number,
                 ),
             ),
             probes=probes,
+            condition=condition,
         )
         outcome = advanced.WhichOneof("outcome")
         assert outcome in ("planned", "done"), advanced

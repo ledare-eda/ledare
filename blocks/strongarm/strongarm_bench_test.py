@@ -51,10 +51,11 @@ class ClkbTest(unittest.TestCase):
             )
             for test, delay in (("test_decisions", 0.0), ("test_late_clkb", late)):
                 with self.subTest(pdk=name, test=test):
-                    requests = bench_calls.call(found, block, test, condition)
-                    (request,) = requests.requests
+                    planned = bench_calls.call(found, block, test, condition)
+                    (request,) = planned.requests.requests
                     fixture = fixture_of(
-                        requests.fixtures[request.fixture], requests.pdk
+                        planned.compile_inputs.fixtures[request.fixture],
+                        planned.compile_inputs.pdk,
                     )
                     pulses = {
                         d.name: d.voltage_source.value.pulse
@@ -106,7 +107,8 @@ class ThresholdStepTest(unittest.TestCase):
         for given, transient in cases:
             with self.subTest(gear=transient.method):
                 (response,) = compile_responses(
-                    given, program.respond(DecisionThreshold(), given)
+                    given.compile_inputs,
+                    program.respond(DecisionThreshold(), given.requests),
                 ).responses
                 (simulation,) = response.planned.simulations
                 self.assertEqual(

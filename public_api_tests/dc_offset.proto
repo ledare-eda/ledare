@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+syntax = "proto3";
+
+package public_api_tests;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Parameters for a minimal measurement type declared outside `//ledare:users`.
+message DcOffsetParameters {
+  ledare.Net output = 1;
+  ledare.Source input = 2;
+  ledare.Quantity target = 3 [(ledare.dimension) = "V"];
+}
+
+// Measured DC offset relative to the target level.
+message DcOffsetResult {
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}

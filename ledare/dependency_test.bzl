@@ -10,7 +10,9 @@ PDKs' files out of the programs that don't use them; and that no action's
 program contains a library tagged `judges`, a test's judging code
 (`name_judging_imports_test`); and that they depend on no target of a list,
 through any attribute, as a crate that an extension links statically
-(`no_target_test`)."""
+(`no_target_test`); and that every main-repository target in a public API's
+transitive closure belongs to an allowlist of rule kinds, exact packages and
+named build tools (`allowed_dependencies_test`)."""
 
 load(":users.bzl", "USERS")
 
@@ -541,6 +543,129 @@ no_target_test = rule(
         "forbidden_packages": attr.string_list(),
         "programs": attr.label_list(mandatory = True, aspects = [_targets_aspect]),
         # Why none may depend on them, which a failure prints.
+        "why": attr.string(),
+    },
+    test = True,
+)
+
+_ReachedInfo = provider(
+    doc = "The targets that a target depends on, through any attribute, each with its rule's kind (`_reached_aspect`).",
+    fields = {
+        "entries": "A depset of `(label, kind)` tuples for this target and every target it depends on.",
+    },
+)
+
+def _reached_aspect_impl(target, ctx):
+    reached = []
+    for attribute in dir(ctx.rule.attr):
+        for dependency in _attribute_targets(getattr(ctx.rule.attr, attribute)):
+            if _ReachedInfo in dependency:
+                reached.append(dependency[_ReachedInfo].entries)
+    return [_ReachedInfo(entries = depset([(target.label, ctx.rule.kind)], transitive = reached))]
+
+# Follows every attribute, the implicit ones too, and through a generated
+# file to the rule that generates it, and collects every target with its
+# rule's kind so an allowlist test can hold a public API's whole transitive
+# closure in the main repository.
+_reached_aspect = aspect(
+    implementation = _reached_aspect_impl,
+    attr_aspects = ["*"],
+    apply_to_generating_rules = True,
+)
+
+def _allowed_dependencies_test_impl(ctx):
+    if not ctx.attr.programs:
+        fail("%s checks nothing: give at least one target in `programs`" % ctx.label)
+    if not ctx.attr.allowed_kinds and not ctx.attr.allowed_packages and not ctx.attr.allowed_targets:
+        fail("%s allows nothing: give `allowed_kinds`, `allowed_packages` or `allowed_targets`" % ctx.label)
+    if ctx.attr.expected_disallowed and not ctx.attr.expected:
+        fail("%s: `expected_disallowed` requires `expected = True`" % ctx.label)
+    for package in ctx.attr.allowed_packages:
+        if package.startswith("//") or package.endswith("/"):
+            fail("%s: an allowed package is a bare package path without // or trailing /, as %s isn't" % (ctx.label, package))
+    allowed_kinds = {kind: True for kind in ctx.attr.allowed_kinds}
+    allowed_packages = {package: True for package in ctx.attr.allowed_packages}
+    allowed_targets = {}
+    for target in ctx.attr.allowed_targets:
+        if target.label.repo_name:
+            fail("%s: allowed_targets names main-repository targets alone, not %s" % (ctx.label, target.label))
+        allowed_targets[_name(target.label)] = True
+    expected_disallowed = {}
+    for target in ctx.attr.expected_disallowed:
+        if target.label.repo_name:
+            fail("%s: expected_disallowed names main-repository targets alone, not %s" % (ctx.label, target.label))
+        expected_disallowed[_name(target.label)] = True
+    problems = []
+    seen_targets = {}
+    all_disallowed = {}
+    for program in ctx.attr.programs:
+        disallowed = {}
+        for label, kind in program[_ReachedInfo].entries.to_list():
+            if label.repo_name:
+                continue
+            target_name = _name(label)
+            if target_name in allowed_targets:
+                seen_targets[target_name] = True
+                continue
+            if kind in allowed_kinds or label.package in allowed_packages:
+                continue
+            disallowed[target_name] = kind
+            all_disallowed[target_name] = kind
+        found = sorted(["%s (%s)" % (name, kind) for name, kind in disallowed.items()])
+        if ctx.attr.expected and not found:
+            problems.append("%s reaches no disallowed main-repository target, so the test can't tell" % _name(program.label))
+        elif not ctx.attr.expected and found:
+            problems.append("%s depends on disallowed targets: %s" % (_name(program.label), ", ".join(found)))
+    if ctx.attr.expected and expected_disallowed:
+        missing = sorted([name for name in expected_disallowed if name not in all_disallowed])
+        unexpected = sorted([name for name in all_disallowed if name not in expected_disallowed])
+        if missing:
+            problems.append("expected disallowed target(s) not reported: %s" % ", ".join(missing))
+        if unexpected:
+            problems.append("unexpected disallowed target(s) reported: %s" % ", ".join(unexpected))
+    if not ctx.attr.expected:
+        for target_name in sorted(allowed_targets):
+            if target_name not in seen_targets:
+                problems.append("%s is listed in allowed_targets but isn't reached by any program (remove the stale entry)" % target_name)
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    lines = ["#!/bin/sh"]
+    for problem in problems:
+        lines.append("echo %s >&2" % _shell_quoted(problem))
+    if problems and not ctx.attr.expected:
+        lines.append("echo %s >&2" % _shell_quoted(ctx.attr.why))
+    lines.append("exit %d" % (1 if problems else 0))
+    ctx.actions.write(script, "\n".join(lines) + "\n", is_executable = True)
+    return [DefaultInfo(executable = script)]
+
+# Passes when every target of the main repository that any of `programs`
+# depends on, through any attribute, is either of a rule kind in
+# `allowed_kinds` (e.g. `proto_library`, `py_proto_library`), in an exact
+# package of `allowed_packages` (not a subpackage beneath it), or one of
+# `allowed_targets` (each of which must be reached, so stale entries fail).
+# With `expected`, passes when every target of `programs` reaches at least
+# one disallowed main-repository target (and, when `expected_disallowed` is
+# given, when the exact set of reported disallowed targets equals it),
+# proving the test catches violations for the right reason.
+# The verdict is taken at analysis, as `no_target_test`'s: nothing of
+# `programs` is built.
+allowed_dependencies_test = rule(
+    implementation = _allowed_dependencies_test_impl,
+    attrs = {
+        # Rule kinds (`ctx.rule.kind`) allowed anywhere in the main repository.
+        "allowed_kinds": attr.string_list(),
+        # Exact main-repository package paths (no subpackages), e.g.
+        # "ledare/spec/measurements".
+        "allowed_packages": attr.string_list(),
+        # Explicitly named main-repository build-tooling targets allowed in
+        # the closure.
+        "allowed_targets": attr.label_list(),
+        "expected": attr.bool(),
+        # With `expected = True`, the exact set of disallowed main-repository
+        # targets that `programs` must report (catching fixtures that pass for
+        # another forbidden dependency).
+        "expected_disallowed": attr.label_list(),
+        "programs": attr.label_list(allow_empty = False, mandatory = True, aspects = [_reached_aspect]),
+        # Why nothing outside the allowlist may enter, which a failure prints.
         "why": attr.string(),
     },
     test = True,

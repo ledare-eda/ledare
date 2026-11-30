@@ -35,12 +35,13 @@ class PuritySourcesTest(unittest.TestCase):
         )
         printed = StringIO()
         with redirect_stdout(printed):
-            found = purity.main(sources)
+            found = purity.main(["--measurement", *sources])
         self.assertEqual(found, 1)
         self.assertRegex(
             printed.getvalue(),
             r"testdata/environment\.py:\d+: block code may not use \.environ",
         )
+        self.assertNotIn("impure.py:", printed.getvalue())
 
     def test_a_helper_in_the_data_is_checked(self) -> None:
         """A helper that a dependency carries in its data, through a
@@ -58,13 +59,14 @@ class PuritySourcesTest(unittest.TestCase):
         )
         printed = StringIO()
         with redirect_stdout(printed):
-            found = purity.main(sources)
+            found = purity.main(["--measurement", *sources])
         self.assertEqual(found, 1)
         for helper in ("data_environment", "deep_environment"):
             self.assertRegex(
                 printed.getvalue(),
                 rf"testdata/{helper}\.py:\d+: block code may not use \.environ",
             )
+        self.assertNotIn("impure_data.py:", printed.getvalue())
 
     def test_the_frameworks_sources_are_not(self) -> None:
         """A library type depends on Ledare's framework alone: its own

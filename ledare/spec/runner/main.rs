@@ -10,28 +10,32 @@
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         --stages=<n> [--unsimulated=<kind>]...
 //!         (--type=<name>=<description>... --requests=<name>=<path>...
+//!          --inputs=<name>=<path>...
 //!          | --checked=<path>)
 //!
 //! reads the bench and the spec, checks them against the descriptors of the
 //! block's messages and the condition's, the types' descriptions and the
 //! ports of the block under test, and writes each type's calls that plan
-//! the spec's tests, a binary `Requests`, to the path that `--requests`
-//! gives it, which the type's program answers in an action of its own. A
-//! spec that measures nothing, whose bench instantiates no type, plans no
-//! call: given no `--type`, it writes an empty file to `--checked` once the
-//! files check, so that its action has an output.
+//! the spec's tests, a binary `Requests` (to `--requests`), and its compile
+//! inputs, a binary `CompileInputs` (to `--inputs`), which the deck compiler,
+//! decoder and spec view read. A spec that measures nothing, whose bench
+//! instantiates no type, plans no call: given no `--type`, it writes an
+//! empty file to `--checked` once the files check, so that its action has
+//! an output.
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
+//!         --first-inputs=<name>=<compile_inputs>...
 //!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
 //!         [--results=<dir>]... [--mismatch-results=<dir>]...
 //!         --requests=<name>=<path>...
 //!
 //! writes each type's advances of a search's last stage, after the round
-//! that `--previous` merged, from the first round's calls (`--first`), the
-//! stage's plans (`--plans`) and the pool's results, or an empty file where
-//! it has none.
+//! that `--previous` merged, from the first round's calls (`--first`),
+//! compile inputs (`--first-inputs`), the stage's plans (`--plans`) and the
+//! pool's results, or an empty file where it has none.
 //!
 //!     spec_runner gather --first=<name>=<requests>...
+//!         --first-inputs=<name>=<compile_inputs>...
 //!         --type=<name>=<description>... --responses=<name>=<path>...
 //!         [--simulation-previous=<plan>] --simulation-plan-out=<plan>
 //!         --simulation-requests-out=<dir> [--simulation-final]
@@ -42,6 +46,7 @@
 //! without starting it.
 //!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
+//!         --first-inputs=<name>=<compile_inputs>...
 //!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
 //!         [--results=<dir>]... [--mismatch-results=<dir>]...
 //!         --requests=<name>=<path>... --refused=<path>
@@ -242,6 +247,12 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             "--requests names each --type's requests once".to_string()
         ));
     }
+    let inputs = flags.named("--inputs").map_err(one)?;
+    if described.keys().ne(inputs.keys()) {
+        return Err(one(
+            "--inputs names each --type's compile inputs once".to_string()
+        ));
+    }
     // A spec that measures nothing marks its checked files, and only it.
     let checked = flags.optional("--checked").map_err(one)?;
     if checked.is_some() != described.is_empty() {
@@ -262,8 +273,9 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         stages,
         unsimulated: &unsimulated(flags),
     })?;
-    for (name, requests) in planned {
-        write(&requested[&name], &requests.encode_to_vec()).map_err(one)?;
+    for (name, planned_type) in planned {
+        write(&requested[&name], &planned_type.requests.encode_to_vec()).map_err(one)?;
+        write(&inputs[&name], &planned_type.compile_inputs.encode_to_vec()).map_err(one)?;
     }
     if let Some(path) = checked {
         write(path, &[]).map_err(one)?;
@@ -271,13 +283,18 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
     Ok(())
 }
 
-/// The first round's calls that `--first` names, each type's.
+/// The first round's calls (`--first`) and compile inputs (`--first-inputs`),
+/// each type's.
 fn first(flags: &Flags) -> Result<First, String> {
     let mut calls = BTreeMap::new();
     for (name, path) in flags.named("--first")? {
         calls.insert(name, decoded::<protocol::Requests>(&path)?);
     }
-    First::new(calls)
+    let mut compile_inputs = BTreeMap::new();
+    for (name, path) in flags.named("--first-inputs")? {
+        compile_inputs.insert(name, decoded::<protocol::CompileInputs>(&path)?);
+    }
+    First::new(calls, compile_inputs)
 }
 
 /// The pool's results that `--results` and `--mismatch-results` name, as
@@ -455,6 +472,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     };
     let pools = [
         "--first",
+        "--first-inputs",
         "--plans",
         "--block",
         "--results",
@@ -476,6 +494,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--unsimulated",
                     "--type",
                     "--requests",
+                    "--inputs",
                     "--checked",
                 ],
                 &[],
@@ -491,6 +510,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                 rest,
                 &[
                     "--first",
+                    "--first-inputs",
                     "--type",
                     "--responses",
                     "--simulation-previous",

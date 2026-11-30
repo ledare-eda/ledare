@@ -297,22 +297,29 @@ class LatchTest(unittest.TestCase):
                 fixture = fixture_proto(testbench)
                 view = fixture_view(fixture, _PDK.descriptor)
                 plan_requests = protocol_pb2.Requests(
-                    pdk=_PDK.descriptor,
-                    fixtures={"fixture": fixture},
                     views={"fixture": view},
                     requests=[
                         protocol_pb2.Request(
                             id="plan",
                             parameters=pack(parameters),
                             fixture="fixture",
-                            plan=protocol_pb2.Plan(
-                                condition=condition_proto(condition)
-                            ),
+                            plan=protocol_pb2.Plan(),
+                        )
+                    ],
+                )
+                compile_inputs = protocol_pb2.CompileInputs(
+                    pdk=_PDK.descriptor,
+                    fixtures={"fixture": fixture},
+                    calls=[
+                        protocol_pb2.CompileCall(
+                            id="plan",
+                            fixture="fixture",
+                            condition=condition_proto(condition),
                         )
                     ],
                 )
                 (plan,) = compile_responses(
-                    plan_requests, run(path, plan_requests)
+                    compile_inputs, run(path, plan_requests)
                 ).responses
                 self.assertEqual(plan.WhichOneof("outcome"), "planned")
                 sim_results = [
@@ -334,8 +341,6 @@ class LatchTest(unittest.TestCase):
                 (extracted,) = run(
                     path,
                     protocol_pb2.Requests(
-                        pdk=_PDK.descriptor,
-                        fixtures={"fixture": fixture},
                         views={"fixture": view},
                         requests=[
                             protocol_pb2.Request(
@@ -351,8 +356,6 @@ class LatchTest(unittest.TestCase):
                 (shown_resp,) = run(
                     path,
                     protocol_pb2.Requests(
-                        pdk=_PDK.descriptor,
-                        fixtures={"fixture": fixture},
                         views={"fixture": view},
                         requests=[
                             protocol_pb2.Request(

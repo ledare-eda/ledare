@@ -521,24 +521,35 @@ class DecoderParityTest(unittest.TestCase):
         bench = _rc_bench(_nested_dut())
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
-        requests = protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"bench": fixture},
-            views={"bench": fixture_view(fixture, _PDK.descriptor)},
-            requests=[
-                protocol_pb2.Request(
-                    id="search",
-                    parameters=pack(
-                        AmplifierOffsetParameters(
-                            inp=Net(name="in"), held=Net(name="out")
-                        )
-                    ),
-                    fixture="bench",
-                    plan=protocol_pb2.Plan(condition=condition_proto(condition)),
-                )
-            ],
+        planned_calls = data_run.PlannedCalls(
+            requests=protocol_pb2.Requests(
+                views={"bench": fixture_view(fixture, _PDK.descriptor)},
+                requests=[
+                    protocol_pb2.Request(
+                        id="search",
+                        parameters=pack(
+                            AmplifierOffsetParameters(
+                                inp=Net(name="in"), held=Net(name="out")
+                            )
+                        ),
+                        fixture="bench",
+                        plan=protocol_pb2.Plan(),
+                    )
+                ],
+            ),
+            compile_inputs=protocol_pb2.CompileInputs(
+                pdk=_PDK.descriptor,
+                fixtures={"bench": fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="search",
+                        fixture="bench",
+                        condition=condition_proto(condition),
+                    )
+                ],
+            ),
         )
-        answered = data_run.answered_alone(_RecordingSearch, requests, _PDK)
+        answered = data_run.answered_alone(_RecordingSearch, planned_calls, _PDK)
         self.assertEqual(answered["search"].WhichOneof("outcome"), "result", answered)
         self.assertEqual(seen["stage2_advance"], seen["stage2_extract"])
 
