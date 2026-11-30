@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The check that the dummy switches that a cell's schematic states stand
-//! beside their switches (`stray_dummy_switches`; techniques.py's
-//! docstring at 1f13ff108 says what it checks and why): each group of a dummy's
-//! fingers joined one to the next by diffusion of its node (`groups`) has
-//! a finger beside one of its switch's, with diffusion of the node between
-//! them (`joined`).
+//! beside their switches (`stray_dummy_switches`): each group of a dummy's
+//! fingers joined one to the next by diffusion of its node (`groups`) has a
+//! finger beside one of its switch's, with diffusion of the node between them
+//! (`joined`).
 //!
 //! The words and orders are the Python's: a group's fingers from the left,
 //! the groups from the bottom left, a finger named by its channel's lower
@@ -161,11 +160,14 @@ fn groups(ordered: &[Rect], node: &Node) -> Vec<Vec<usize>> {
     groups
 }
 
-/// How the dummy switches `statements` stand apart from their switches,
-/// from the cell's own `shapes` (`stray_dummy_switches`; see techniques.py at 1f13ff108):
-/// each group of a dummy's fingers beside no finger of its switch, with
-/// diffusion of the node between them, and a dummy or a switch with no
-/// fingers in the cell. The fingers are the channels of each device of
+/// How the dummy switches that a cell's schematic states (`DummySwitch` in
+/// ledare/schematic/intents.py) stand apart from their switches, from the
+/// cell's own `shapes`: each group of a dummy's fingers, those joined one to
+/// the next by diffusion of its node, has a finger beside a finger of its
+/// switch, with diffusion of the node between them (`_joined`), as a row draws
+/// a dummy that shares that diffusion with its switch; and a dummy or a switch
+/// with none of its fingers in the cell. A finger is named by its channel's
+/// lower left corner. The fingers are the channels of each device of
 /// `mosfets`, as the fingers' recognition reads them (`fingers::channels`).
 pub fn stray_dummy_switches(
     shapes: &[Drawn<'_>],

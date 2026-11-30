@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The checks of the metal that a cell's statements state, the stated
-//! metal (techniques.py's docstrings at 1f13ff108 say what each checks and why): rows
-//! kept clear of other nets' metal (`uncleared_rows`), nets kept apart
-//! (`unspaced_nets`) and nets' wires drawn wide (`narrow_wires`), with the
-//! kind of a row's declaration that the statements' checks read
-//! (`row_kind`).
+//! The checks of the metal that a cell's statements state, the stated metal:
+//! rows kept clear of other nets' metal (`uncleared_rows`), nets kept apart
+//! (`unspaced_nets`) and nets' wires drawn wide (`narrow_wires`), with the kind
+//! of a row's declaration that the statements' checks read (`row_kind`).
 //!
 //! The words, orders and corners are the Python's: a statement named by
 //! its words, which the caller gives where a problem is written alone
@@ -142,19 +140,27 @@ pub enum Part {
     Net(usize),
 }
 
-/// How the shapes within `rows`, the extent of native rows `cells` (from
-/// the top down), break `statements`: for each, the nets that aren't its
-/// rows' own whose `metal` on any of `layers` crosses its span; or the
-/// rows that it can't name, as the statements' `cleared_rows` words it
-/// after the statement's own (`uncleared_rows`; see techniques.py at 1f13ff108). The
-/// rows are found in `shapes`, the cell's own, of which their layers and
-/// rectangles are read alone. Each problem is its parts (`Part`).
+/// How the shapes within `rows`, the extent of native rows `cells` (from the
+/// top down), break `statements`: for each, the nets that aren't its rows' own
+/// (`own_nets`) whose shapes on any of `layers` cross its span: in y its rows,
+/// the bands of the first to the last (`bands`), and in x the extent of their
+/// diffusion. A picture may draw metal of any layer over its rows, so `finish`
+/// keeps the span clear of every conductor that cuts join ("li" on SKY130, and
+/// the metals). The rows are found in `shapes`, the cell's own,
+/// and the metal that crosses them in `metal`, if given: the blocks placed in
+/// the cell too, whose diffusion isn't the rows'. If the bands aren't as many
+/// as the rows, the rows can't be found, and that is the problem.
+///
+/// Of `shapes`, their layers and rectangles are read alone. A statement whose
+/// rows can't be named is a problem as the statements' `cleared_rows` words it,
+/// after the statement's own words. Each problem is its parts (`Part`).
 /// `words(k, how)` asks statement `k`'s words where and as the Python read
 /// them: where its rows can't be named, as the binding's f-string formatted
-/// them (`Asked::Formatted`), and else before its span is read, by `str`,
-/// as the Python's call of `_crossed` read them (`Asked::Str`). A crossing net whose name isn't
-/// valid Unicode is written as the caller holds it, sorted among the others
-/// by its code points, which `points(i)` gives of the metal's shape `i`.
+/// them (`Asked::Formatted`), and else before its span is read, by `str`, as
+/// the Python's call of `_crossed` read them (`Asked::Str`). A crossing net
+/// whose name isn't valid Unicode is written as the caller holds it, sorted
+/// among the others by its code points, which `points(i)` gives of the metal's
+/// shape `i`.
 #[allow(clippy::too_many_arguments)]
 pub fn uncleared_rows<E>(
     shapes: &[Shape<'_>],
@@ -310,11 +316,18 @@ fn of_nets<'a>(
     found
 }
 
-/// How the cell's `shapes` break `statements`, each of nets kept apart:
-/// on each metal from "m2" up, every shape of a net of one set at least
-/// `times` the layer's least spacing from every shape of a net of the
-/// other (`unspaced_nets`; see techniques.py at 1f13ff108). `words(k)` gives statement
-/// `k`'s words.
+/// How the cell's `shapes` break `statements`: on each metal from "m2" up,
+/// every shape of a net of one set is at least `times` the layer's least
+/// spacing (`least_spacing`) from every shape of a net of the other, edge to
+/// edge, along x or along y, as the lowering's separation proof measures it, so
+/// that what the proof keeps apart holds here. The rows' own metal is "m1" and
+/// below, which the statement doesn't reach; a placed block's metal is the
+/// cell's, by the nets that the cell names. A set without metal from "m2" up is
+/// a problem too, and so are two sets with metal on no layer alike, as the
+/// statement would keep nothing apart. Each layer's nearest pair is named, with
+/// how many other pairs are too near there.
+///
+/// `words(k)` gives statement `k`'s words.
 pub fn unspaced_nets<E>(
     tech: &Tech,
     shapes: &[Metal<'_>],
@@ -622,13 +635,27 @@ fn array_pad<E>(
     Ok(false)
 }
 
-/// How the cell's `shapes` break `statements`, each of nets' wires drawn
-/// wide: on each metal from "m2" up, or each that a statement names, each
-/// wire of a stated net `nm` wide or wider, a pad none (`narrow_wires`;
-/// see techniques.py at 1f13ff108). `words(k)` gives statement `k`'s words, and
-/// `checked(k)` raises where statement `k` fails its own check, which the
-/// Python's `sized_layers` read it by, as the statements' typed record, as
-/// each statement's turn comes.
+/// How the cell's `shapes` break `statements`: on each metal from "m2" up, or
+/// each that a statement's `layers` names, each wire of a stated net is `nm`
+/// wide or wider. A wire is a rectangle of the net's metal longer than a via's
+/// pads on its layer are alone (`Pads::length`), unless metal of its net at
+/// least `nm` wide covers it, as a wide track covers the pads of its contacts'
+/// vias; a pad is none, a lone via's or an array's, no bigger than the cuts
+/// that it holds and their enclosure, or than the pads that a via draws about
+/// them at the layer's least width and area, as a stack's under a column on a
+/// metal that `layers` leaves out, nor are the rows' own metal, "m1" and below,
+/// nor the net's wires on metals that `layers` leaves out. A net without metal
+/// from "m2" up is a problem too, as the statement would size nothing, and so
+/// is one without metal on a layer that `layers` names, a wire or a via's pad,
+/// which a lowering of the net there sizes (a pad as the array that the sized
+/// wires meeting it hold), and one without a wire on any of them, whose pads no
+/// sized wire meets, so that the statement sizes nothing of it: this checks the
+/// whole cell, whichever lowerings drew it. Each layer's narrowest wire is
+/// named, with how many others are narrow there.
+///
+/// `words(k)` gives statement `k`'s words, and `checked(k)` raises where
+/// statement `k` fails its own check, which the Python's `sized_layers` read it
+/// by, as the statements' typed record, as each statement's turn comes.
 pub fn narrow_wires<E>(
     tech: &Tech,
     shapes: &[Metal<'_>],

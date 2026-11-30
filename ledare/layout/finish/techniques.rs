@@ -1,18 +1,31 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Checks of the techniques that a cell's rows state, made from the drawn
-//! cell, which `finish` runs on every cell that has rows
-//! (proposals/done/layout_in_rust.md, step 3; techniques.py's docstring at
-//! 1f13ff108 says what each checks and why): the dummy fingers at the
-//! native rows' ends (`undummied`), the taps butted against them
-//! (`unbutted`), and the marks between neighbours that share their
-//! diffusion or don't (`unmarked_sharing`), each found among the rows'
-//! bands of diffusion and taps (`bands`); the metal that a cell's
-//! statements state (`stated_metal`); the metal over matched devices'
-//! gates (`matched_gates`); the dummy switches beside their switches
-//! (`dummy_switches`); and the guard rings closed around their rows
-//! (`rings`).
+//! Checks of the techniques that a cell's rows state, made from the drawn cell,
+//! which `finish` runs on every cell that has rows
+//! (proposals/done/layout_in_rust.md, step 3): the dummy fingers at the native
+//! rows' ends (`undummied`), the taps butted against them (`unbutted`), and the
+//! marks between neighbours that share their diffusion or don't
+//! (`unmarked_sharing`), each found among the rows' bands of diffusion and taps
+//! (`bands`); the metal that a cell's statements state (`stated_metal`); the
+//! metal over matched devices' gates (`matched_gates`); the dummy switches
+//! beside their switches (`dummy_switches`); and the guard rings closed around
+//! their rows (`rings`).
+//!
+//! A technique is chosen by a block's author, an agent or a solver, and the
+//! library or the lowering draws it by its rules. These checks don't trust
+//! either: they read the cell's shapes, as LVS reads them for the connections
+//! and `pinning` for the pins, and compare them with what was stated.
+//! `finish` runs them on every cell that has rows, in milliseconds, as it
+//! checks the pins.
+//!
+//! The rows' axis is at x = 0, and their rows are the bands of diffusion and
+//! taps that stack from the top of the rows down, one per row of transistors or
+//! taps. A transistor's finger is a "diff" shape without a net, its channel
+//! (cell.proto), whose gate is the net of the "poly" over it, and whose source
+//! and drain are the nets of the "diff" shapes beside it: a device's fingers
+//! are the channels with its gate, and its source and drain beside them, as
+//! the fingers' recognition (the crate `fingers`) recognises them.
 //!
 //! The words, orders and corners are the Python's: channels sorted by
 //! their left edges, stably, nets sorted by their names, a row named by
@@ -290,9 +303,22 @@ fn joined_or(names: &[&str], none: &str) -> String {
     }
 }
 
-/// How the dummy fingers that native rows `cells` (from the top down)
-/// drew, within `rows`, their extent, differ from what their declarations
-/// state, from the cell's `shapes` (`undummied`; see techniques.py at 1f13ff108).
+/// How the dummy fingers that native rows `cells` (from the top down) drew,
+/// within `rows`, their extent, differ from what their declarations state
+/// (`Transistors.dummies`), from the cell's `shapes`: each row of transistors
+/// has as many at each of its outer ends as it states, and no more, none where
+/// it states none. They are the outermost fingers of its band (`bands`), each
+/// with its gate on the row's bulk (the bulk of its `devices`) and diffusion of
+/// one net on both sides. The next finger in is the row's end finger, of the
+/// device that the row puts at that end (at a mirrored row's right end, its
+/// right half's last): it has that device's gate, and its source and drain
+/// beside it, and shares its diffusion with the innermost dummy. (Whether a
+/// channel of the right nets is a dummy or a schematic device, which LVS tells,
+/// the fingers' recognition (the crate `fingers`) decides: a schematic device on a
+/// dummy's nets at a row's end, as the mirror bank's MD is, is the row's end
+/// device here.) `indices` keeps the original row numbers where passive rows
+/// have been filtered out, and `frame` names the frame's place in
+/// `place_frames`. Neither changes band matching.
 pub fn undummied<E>(
     shapes: &[Shape<'_>],
     rows: &Rect,
@@ -437,10 +463,14 @@ fn end_finger(
     )
 }
 
-/// How the taps butted against the diffusion of native rows `cells` (from
-/// the top down), within `rows`, their extent, differ from what their
-/// declarations state, from the cell's `shapes` (`unbutted`; see
-/// techniques.py at 1f13ff108).
+/// How the taps butted against the diffusion of native rows `cells` (from the
+/// top down), within `rows`, their extent, differ from what their declarations
+/// state (`Transistors.butted`), from the cell's `shapes`: a butted row has a
+/// tap touching each of the outermost regions of its band (`bands`) that is on
+/// its bulk, a source tied to its body, outside the region's outer edge, on
+/// that net, and none elsewhere; a tap touches no region on another net; and a
+/// row that doesn't state it has no tap touching its diffusion. `indices` and
+/// `frame` are as `undummied`'s.
 pub fn unbutted<E>(
     shapes: &[Shape<'_>],
     rows: &Rect,
@@ -559,12 +589,27 @@ pub fn unbutted<E>(
 const SHARE: &str = "~";
 const BREAK: &str = "/";
 
-/// How the diffusion between neighbouring places of native rows `cells`
-/// (from the top down), within `rows`, their extent, differs from what
-/// their marks state, from the cell's `shapes` (`unmarked_sharing`; see
-/// techniques.py at 1f13ff108). `figures` gives a diffusion end's length past its gate
-/// and poly's space to diffusion, read where the Python read them, once
-/// the rows' bands are found, and what they refuse is refused.
+/// How the diffusion between neighbouring places of native rows `cells` (from
+/// the top down), within `rows`, their extent, differs from what their marks
+/// state (`Transistors.marks`), from the cell's `shapes`: neighbours marked "~"
+/// share it, and those marked "/" don't; a step, where neighbours of two widths
+/// share it, stands only where a "~" marks them, the wider finger's diffusion
+/// reaching a diffusion end's length past its gate (`Dimensions.end`, as the
+/// rows draw a diffusion's end, which keeps SKY130's poly.7 and GF180MCU's
+/// DF.6) and the narrower gate at least poly's space to diffusion from it
+/// (SKY130's poly.4, which its own deck doesn't hold at a gate's end cap, and
+/// GF180MCU's PL.5b). The places are each row's devices, left to right, each
+/// with its fingers (fingers x multiplier, split evenly between its places in
+/// `cells`), after the dummies at the band's ends (`bands`); the neighbours are
+/// a place's last channel and the next place's first, and they share where
+/// diffusion of a net covers the region between them, where both are. A row
+/// whose band, within its dummies, has other than its places' fingers is a
+/// problem too, as its marks can't be checked there. `indices` and `frame` name
+/// the rows as `undummied` names them.
+///
+/// `figures` gives a diffusion end's length past its gate and poly's space to
+/// diffusion, read where the Python read them, once the rows' bands are found,
+/// and what they refuse is refused.
 pub fn unmarked_sharing<E>(
     shapes: &[Shape<'_>],
     rows: &Rect,

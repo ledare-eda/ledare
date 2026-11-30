@@ -19,10 +19,6 @@ class RuleError(ValueError):
     pass
 
 
-class RowError(ValueError):
-    pass
-
-
 def _descriptor() -> bytes:
     pdk = pdk_pb2.Pdk(name="toy", grid_nm=5)
     pdk.layout.layers.add(name="m1", min_width_nm=100)
@@ -74,20 +70,8 @@ class CoreExtensionTest(unittest.TestCase):
         with self.assertRaisesRegex(RuleError, "bare's descriptor has no layout"):
             _core.Tech(pdk_pb2.Pdk(name="bare").SerializeToString(), RuleError)
 
-    def test_a_drawing_reads_a_rect_by_its_attributes(self) -> None:
-        tech = _core.Tech(_descriptor(), RuleError)
-        # A 10 nm square grown to m1's least width, a whole grid step a side.
-        square = types.SimpleNamespace(x0=0, y0=0, x1=10, y1=10)
-        self.assertEqual(
-            _core.at_least(tech, "m1", square, True, False), (-45, -45, 55, 55)
-        )
-
     def test_a_drawing_s_errors_are_the_callers(self) -> None:
         tech = _core.Tech(_descriptor(), RuleError)
-        with self.assertRaisesRegex(RowError, "tap vss: 0 rows of contacts"):
-            _core.tap_row(tech, set(), RowError, "ptap", "vss", 0, 1000, 0, 0, False, 0)
-        with self.assertRaisesRegex(RuleError, "toy has no cut layer 'via1'"):
-            _core.cut_count(tech, "via1", 1000)
         # Python's own, as Python raised it: no "m1" among the conductors,
         # which the first via stands on.
         head = types.SimpleNamespace(
@@ -154,9 +138,6 @@ class CoreExtensionTest(unittest.TestCase):
 
     def test_the_spacing_reads_the_rules_and_raises_the_callers_error(self) -> None:
         tech = _core.Tech(_descriptor(), RuleError)
-        self.assertEqual(_core.layer_space(tech, "m1", "m2"), 0)
-        with self.assertRaisesRegex(RuleError, "toy has no layer 'm2'"):
-            _core.layer_space(tech, "m2", "m2")
         shapes = [Piece("m1", Box(0, 0, 100, 100), "a")]
         self.assertEqual(_core.obstacles_of(tech, shapes, set()), ([0], []))
         self.assertEqual(_core.plate_obstacles(tech, shapes), [])

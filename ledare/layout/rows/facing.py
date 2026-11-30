@@ -101,12 +101,6 @@ class Facing:
         that it moves the right one right."""
         return self.left.x1 + self.space - self.right.x0
 
-    def faces(self) -> bool:
-        """Whether the two face each other across y where they stand,
-        nearer than their space."""
-        a, b, space = self.left, self.right, self.space
-        return b.y0 < a.y1 + space and a.y0 < b.y1 + space
-
 
 def clearance(tech: Tech, left: Sequence[_Placed], right: _Placed) -> int:
     """How far the frame ``right`` must move right to keep the rules from

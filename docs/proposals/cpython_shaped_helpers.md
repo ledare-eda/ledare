@@ -91,8 +91,8 @@ the same way.
 
 ### The mirrored value types' check
 
-- **Who uses it:** `_core`'s `mirrored!` lists 31 Rust copies of Python methods,
-  and `_placement`'s lists 13. Among them are `spacing.Obstacle.clears`,
+- **Who uses it:** `_core`'s `mirrored!` lists 30 Rust copies of Python methods,
+  and `_placement`'s lists 11. Among them are `spacing.Obstacle.clears`,
   `relaxed_rules._shape_key`, `mos.Group.regions` and rows' `AtLeast(nm)`.
   mirrored_test.py holds each copy to the Python method, exhaustively over the
   coordinates' orders, and at 64 bits' ends and random values. It also reads
@@ -102,17 +102,16 @@ the same way.
 - **What crosses:** the Python value types whose methods have copies (spacing's,
   the devices', the rows' records, the statements').
 - **For it to go:** each registry goes after its own last mirrored method goes.
-  `_core`'s goes as the Python methods that its 31 copies mirror go, with their
+  `_core`'s goes as the Python methods that its 30 copies mirror go, with their
   callers; `_placement`'s as the devices', the native rows' and the
-  declarations' Python methods that its 13 mirror go (`Row.extent`,
-  `Drawing.bbox`, `Group.flip`, `NativeContact.obstacle`, `Resistors.names`,
-  ...), which porting the cell model doesn't end. As a registry empties, the
-  decision's mirrored-method provisions are revised for it, and its value-type
-  contract is kept while those types remain; mirrored_test.py,
-  `core_extension_rust_sources` and the rows' sources rule go with the last of
-  them. After MR 10 many of `_core`'s copies' callers are tests and the
-  finishing modules that tests keep (above), so many can go as those tests move
-  to Rust.
+  declarations' Python methods that its 11 mirror go (`Row.extent`,
+  `Drawing.bbox`, `NativeContact.obstacle`, `Resistors.names`, ...), which
+  porting the cell model doesn't end. As a registry empties, the decision's
+  mirrored-method provisions are revised for it, and its value-type contract is
+  kept while those types remain; mirrored_test.py, `core_extension_rust_sources`
+  and the rows' sources rule go with the last of them. After MR 10 many of
+  `_core`'s copies' callers are tests and the finishing modules that tests keep
+  (above), so many can go as those tests move to Rust.
 - **Outputs:** none. It's a test.
 
 ### `python_hash`

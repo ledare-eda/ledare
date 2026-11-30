@@ -479,11 +479,6 @@ class MosRow:
     # half's are the same, between its images.
     marks: tuple[str, ...] = ()
 
-    @property
-    def bulk(self) -> str:
-        """The bulk net of the row's transistors."""
-        return self.groups[0].mosfet.b
-
 
 @dataclass(frozen=True)
 class NativePlacement:

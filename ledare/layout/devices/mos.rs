@@ -1796,8 +1796,25 @@ pub struct TapOptions {
     pub height: i64,
 }
 
-/// A tap from x0 to x1, from y = 0, with its rows of contacts and a rail on
-/// the conductors up to "m1", as the old mos.py's `tap_row` said.
+/// A tap from x0 to x1, from y = 0, with `options.contact_rows` rows of
+/// contacts along it and a rail on the conductors up to "m1":
+/// `options.rail_width` tall, about the tap's middle, where it states one (at
+/// least the least that it draws, an even number of grid steps, as a wire that
+/// continues it is centred on the rail's middle), else the least that holds its
+/// contacts and a via's pad either way. The contacts keep their space, and
+/// their array space both ways where the PDK has an array rule (GF180MCU's
+/// CO.2b) and the rows and the columns at that space are both as many as it
+/// counts; where the rows are that many and the columns are only at the
+/// contacts' space, the columns are one fewer, at that space, no array. The tap
+/// is as tall as holds the rows so spaced and its enclosure of them, or its
+/// least width where that is more. With `options.array_across`, where the rows
+/// are as many as an array counts, the contacts keep the array's space both
+/// ways, however long the tap: a guard ring's column (`mos::tap_column`) keeps
+/// one geometry across along all its spans, short or long, so that it is as
+/// wide in each as where it stands, and its contacts, which may join its tap
+/// rows' in one array as the PDK's deck reads one, keep the array's space along
+/// it too. The tap is at least `options.height` tall, a tap of a width
+/// (`Taps.width`), its rows of contacts in its middle.
 #[allow(clippy::too_many_arguments)]
 pub fn tap_row(
     tech: &Tech,

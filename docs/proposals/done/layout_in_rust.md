@@ -3761,16 +3761,6 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   `outline.iter()`), which add 78 ms, 365 ms and 2.87 s optimized when 1,000,
   3,000 and 10,000 siblings each carry a distinct n-well.
 
-- **The layout's taps.py after the taps' checks' Python** (15j's first MR): the
-  file, now rows/taps/taps.py, held `measure`, `limit` and `Measured`, which
-  only tests called, until a dead-code MR deleted them: the tests of `limit`
-  moved to the crate `taps`, rows/native_test.py asks `Tech.tap_distance`, and
-  signoff/measuring_test.py holds `Tech.tap_distance`'s refusal to the
-  program's. Its docstrings name the checks' Rust. core_extension.rs still binds
-  `tap_limit` and `tap_describe_space`, which nothing calls. An edit of
-  core_extension.rs changes the extension's bytes (see the citations above), so
-  the dead-code MRs, or the MR that rewrites the citations, may take it.
-
 - **The comments that name the sign-off checks' deleted Python** (15j's second
   to sixth MRs): ledare/layout/cell.proto's `GuardRing` names
   signoff/well_bias/well_bias.py and signoff/guard_rings/guard_rings.py, and its
@@ -3902,16 +3892,6 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   edit of measuring.rs reruns every electromigration, poly and matching report,
   so with the next MR that edits it.
 
-- **The rows' redrawing after the source taps' Python** (15j's sixth MR,
-  partially closed by deletion B): ledare/layout/rows/redrawing.py and
-  mos_test.py are deleted (mos_test's cases live in rows/building_tests.rs,
-  rows/rings_tests.rs and devices/devices_tests.rs). The unused `_placement`
-  bindings that only redrawing.py or deleted Python helpers called (`shifted`,
-  `Rules::{new, redrawn, ring_columns, least_gap, tap_width}`,
-  `Requests::own_nets`, and `Declarations::{capacitors, capacitor_units}`)
-  remain in `placement_extension.rs` until the next MR that edits the extension
-  removes them.
-
 - **The comments that name symmetry/names.rs** (11c-0): hot_carriers.rs's and
   the sign-off table's voltages.rs's comments on their walks' depth name
   symmetry/names.rs's `LEVELS`, which is ledare/circuit/net_names.rs's since. An
@@ -3974,21 +3954,19 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
 
 - **The comments that name the fill's deleted Python** (10b): fill/
   fill_cells.py's docstring and extracted_marks.py's `OWN_FILL` name fill.py,
-  and so do core_extension.rs's `fingerprint`, rows/instances.rs's
-  `declares_pairs`, and the comments of ledare/layout/cell.proto's and
-  stick/expansion/expansion.proto's `top_to_bottom`. An edit of fill_cells.py
-  reruns none of the blocks' actions, as none carries it since 11d-2b deleted
-  extraction.py, only its tests; of extracted_marks.py, every block's block
-  under test, post-layout block under test and symmetry readings; of
-  instances.rs, every block's layout; of core_extension.rs, the Python's
-  extension (`_core`), those and every block's electromigration plan and
-  readings and hot carriers' plan too, unless the rebuilt extension is the same
-  bytes; and of either proto, every action that reads it. So the next MR that
-  edits each names fill.rs in its place. (fill_exclusion.py's `over_reserved`,
-  which named it too, names fill.rs since 18f; eda.py's docstring, which named
-  fill.py as what ran its KLayout and tech-file runners, went with them at
-  11d-2b, and stick/diagram.py's `mark`, which named it too, with diagram.py's
-  Python drawing.)
+  and so do rows/instances.rs's `declares_pairs`, and the comments of
+  ledare/layout/cell.proto's and stick/expansion/expansion.proto's
+  `top_to_bottom`. An edit of fill_cells.py reruns none of the blocks' actions,
+  as none carries it since 11d-2b deleted extraction.py, only its tests; of
+  extracted_marks.py, every block's block under test, post-layout block under
+  test and symmetry readings; of instances.rs, every block's layout; and of
+  either proto, every action that reads it. So the next MR that edits each names
+  fill.rs in its place. (core_extension.rs's `fingerprint` names it since
+  deletion E; fill_exclusion.py's `over_reserved`, which named it too, names
+  fill.rs since 18f; eda.py's docstring, which named fill.py as what ran its
+  KLayout and tech-file runners, went with them at 11d-2b, and
+  stick/diagram.py's `mark`, which named it too, with diagram.py's Python
+  drawing.)
 
 - **eda.py's ToolError** (11d-2b): eda.py holds the class alone, which the
   fill's, LVS's and the extraction's programs write their tools' failures in by

@@ -45,3 +45,63 @@ fn alignment_refuses_missing_rows_and_wrong_row_counts() {
         Err(Unaligned::Unnamed)
     );
 }
+
+#[test]
+fn two_shapes_face_each_other_where_they_stand_nearer_than_their_space() {
+    // The old mirrored_test.py's small cases of `Facing.faces`'s copy, its
+    // Python (facing.py's `b.y0 < a.y1 + space and a.y0 < b.y1 + space`)
+    // gone: every pair of rectangles with corners in 0..3, each order of
+    // their edges, ties too, at spaces of 0, 1 and 2; and at the ends of 64
+    // bits, where the sums pass them.
+    use geometry::Rect;
+    let spans: Vec<(i64, i64)> = (0..4)
+        .flat_map(|a| ((a + 1)..4).map(move |b| (a, b)))
+        .collect();
+    let rects: Vec<Rect> = (spans.iter())
+        .flat_map(|&(x0, x1)| spans.iter().map(move |&(y0, y1)| Rect::new(x0, y0, x1, y1)))
+        .collect();
+    let edges: Edges = ((String::new(), 0), (String::new(), 0));
+    let facing = |a: Rect, b: Rect, space: i64| facing::Facing {
+        left: a,
+        right: b,
+        space,
+        left_edges: edges.clone(),
+        right_edges: edges.clone(),
+        plate: "",
+    };
+    let mut cases = 0;
+    for &a in &rects {
+        for &b in &rects {
+            for space in 0..3 {
+                let expected = b.y0 < a.y1 + space && a.y0 < b.y1 + space;
+                assert_eq!(facing(a, b, space).faces(), expected, "{a:?} {b:?} {space}");
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 36 * 36 * 3);
+    let high = Rect::new(0, i64::MAX - 1, 1, i64::MAX);
+    let low = Rect::new(0, i64::MIN, 1, i64::MIN + 1);
+    assert!(facing(high, high, i64::MAX).faces());
+    assert!(facing(high, high, 0).faces());
+    assert!(!facing(low, high, 0).faces());
+    assert!(!facing(low, high, i64::MAX).faces());
+    // Spans one apart at each end of 64 bits, where a float's 53 bits would
+    // round them together, at spaces that tie, pass and overflow the sums:
+    // the integers' answers, exactly.
+    let ends: Vec<(i64, i64)> = [i64::MAX - 3, i64::MIN]
+        .iter()
+        .flat_map(|&base| (0..3).flat_map(move |a| ((a + 1)..4).map(move |b| (base + a, base + b))))
+        .collect();
+    for &(a0, a1) in &ends {
+        for &(b0, b1) in &ends {
+            for space in [0, 1, 2, i64::MAX - 1, i64::MAX] {
+                let (a, b) = (Rect::new(0, a0, 1, a1), Rect::new(0, b0, 1, b1));
+                let wide = |v: i64| i128::from(v);
+                let expected =
+                    wide(b0) < wide(a1) + wide(space) && wide(a0) < wide(b1) + wide(space);
+                assert_eq!(facing(a, b, space).faces(), expected, "{a:?} {b:?} {space}");
+            }
+        }
+    }
+}

@@ -528,39 +528,39 @@ device. A piece with caches holds them in its Rust value: the tap distance's
 `Distances` (rows/taps/taps.py) holds a `taps::Distances`, which keeps each
 region's paths as it finds them; its drawing gives back the `Rect`s that it was
 given. A value's data may be in both languages, and its own methods only as "A
-value type's data may be in both languages, ..." allows (`Group.regions` and
-`Group.flip`, which the rows' planning reads); every other step is in Rust
-alone. Where Python iterated a set, the wrapper gives its order (a row's widths,
-which say the first too narrow for its contacts). The answers are Python's, as
-decisions/rows.md's "The placement computes as another language can, ..." asks,
-but where Python's float rounded: geometry's `encloses` and the tap distance's
-regions compare doubled midpoints as ints where Python compared float midpoints,
-the same for every edge within 2^52 nm of the origin, and spacing's messages
-write lengths in um as Python does at any length. The devices' crate is built
-with overflow checks: arithmetic past 64 bits, which Python's ints would hold
-and no layout reaches, panics rather than wraps, which Python raises as
-`PanicException`, a `BaseException`, not an `Exception`; the divisions (`floor`,
-`ceil`), the arrays of cuts (`primitives::cuts`), the tap rows (`mos::tap_row`)
-and a row's gates (`mos::mos_row`), the stacks of vias and their rows (`via`,
-`row_regions`) and the pads' growth (`enclose_rects`, `at_least`) refuse it
-instead, as the rules refuse a length past 64 bits, Python's `OverflowError`.
-`Rect`'s methods check their own, as rustc compiles a small method into the
-crate that calls it, with that crate's flags, where it wrapped. The rows'
-declarations (rows/declarations.py) hold a `Declarations` of `_placement`, made
-with their classes and their errors, as `Tech` is made with `TechError`: it
-reads a declaration by its attributes, an argument that a check may find of the
-wrong type as its value, with its repr where it is none of Python's plain
-values, and the circuit's MOSFETs as their messages' bytes, and raises
-`DeclarationError` or `RowsError` with the crate's words. A planned row comes
-back as each planned group's device, fingers, turning and matching, of which
-native.py makes `mos.Group`s with the caller's own MOSFETs, in its own `MosRow`,
-Python's dataclass, whose data the crate's marked struct holds. The words of a
-well space are the crate `taps`'s (`describe_space`), which the rows' check and
-sign-off's tap-distance check write in Rust. On the rows of the blocks' layouts
-a placement takes 0.81 of its time before, 1.08 at worst (the voltage divider's
-0.4 ms), though a call that read little of many rows cost more than Python's did
-(the stacking's wells, 27 µs against 20). The assembly, of rows or of frames, is
-the crate's too (rows/native.rs's `place` and `place_frames`), on messages
+value type's data may be in both languages, ..." allows (`Group.regions`, which
+the rows' planning reads); every other step is in Rust alone. Where Python
+iterated a set, the wrapper gives its order (a row's widths, which say the first
+too narrow for its contacts). The answers are Python's, as decisions/rows.md's
+"The placement computes as another language can, ..." asks, but where Python's
+float rounded: geometry's `encloses` and the tap distance's regions compare
+doubled midpoints as ints where Python compared float midpoints, the same for
+every edge within 2^52 nm of the origin, and spacing's messages write lengths in
+um as Python does at any length. The devices' crate is built with overflow
+checks: arithmetic past 64 bits, which Python's ints would hold and no layout
+reaches, panics rather than wraps, which Python raises as `PanicException`, a
+`BaseException`, not an `Exception`; the divisions (`floor`, `ceil`), the arrays
+of cuts (`primitives::cuts`), the tap rows (`mos::tap_row`) and a row's gates
+(`mos::mos_row`), the stacks of vias and their rows (`via`, `row_regions`) and
+the pads' growth (`enclose_rects`, `at_least`) refuse it instead, as the rules
+refuse a length past 64 bits, Python's `OverflowError`. `Rect`'s methods check
+their own, as rustc compiles a small method into the crate that calls it, with
+that crate's flags, where it wrapped. The rows' declarations
+(rows/declarations.py) hold a `Declarations` of `_placement`, made with their
+classes and their errors, as `Tech` is made with `TechError`: it reads a
+declaration by its attributes, an argument that a check may find of the wrong
+type as its value, with its repr where it is none of Python's plain values, and
+the circuit's MOSFETs as their messages' bytes, and raises `DeclarationError` or
+`RowsError` with the crate's words. A planned row comes back as each planned
+group's device, fingers, turning and matching, of which native.py makes
+`mos.Group`s with the caller's own MOSFETs, in its own `MosRow`, Python's
+dataclass, whose data the crate's marked struct holds. The words of a well space
+are the crate `taps`'s (`describe_space`), which the rows' check and sign-off's
+tap-distance check write in Rust. On the rows of the blocks' layouts a placement
+takes 0.81 of its time before, 1.08 at worst (the voltage divider's 0.4 ms),
+though a call that read little of many rows cost more than Python's did (the
+stacking's wells, 27 µs against 20). The assembly, of rows or of frames, is the
+crate's too (rows/native.rs's `place` and `place_frames`), on messages
 (rows/placement.proto), so that a placement crosses once and the stages' values
 never leave the crate: native.py's `declared` has the extension write the
 declarations as Python gave them into a `PlaceRequest` (`Requests`, made with
@@ -647,7 +647,12 @@ of their edges, ties too, and at the ends of 64 bits and at random large values,
 where the answer is arithmetic. Where Python's int goes past what the Rust
 holds, the copy says so, by None or a panic (`Facing::need` past 64 bits), and
 the test holds it to that; where Python raises, by the error's words
-(`Group::region`'s, `Gap::at_least`'s) or a KeyError's key.
+(`Group::region`'s, `Gap::at_least`'s) or a KeyError's key. A method whose
+Python went while the Rust kept it, as `Group::flip`, `MosRow::bulk` and
+`Facing::faces` did in deletion E, is the Rust's alone: listed apart
+(mirrored_test.py's `RUST_ONLY`), as the build checks every method of a marked
+type, with no copy to hold it to, and tested in its crate on the cases that its
+copy had.
 
 `Rect`, `Transform`, `Shape` and `Pin` are no copies: they are the extension's
 types, `_core`'s `Rect` and `Transform` holding `geometry::Rect` and

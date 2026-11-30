@@ -1152,13 +1152,13 @@ what a cell records of the rows in Rust, its crate `signoff_cells` calling the
 crate's `building::redrawn`, `building::shifted`, `rings::recorded` and
 `stacking::least_gap` itself (signoff/cells/sources.rs); redrawing.py, their
 Python wrappers, served only mos_test since step 15j deleted source_taps.py, and
-deletion B removed redrawing.py, mos_test.py and native.py's `rules` cache
-(leaving their unused `_placement` bindings for the extension cleanup); the
-stacking and the rows' taps have no Python, as the placement calls them whole.
-native.py also holds the transistor row as planned, `MosRow`, a value in both
-languages (layout_library.md, "A value type's data may be in both languages,
-..."), and rows/testing.py the tests' seams (`place`, `place_frames`,
-`parse_row`). The placement's entry is one function on messages,
+deletion B removed redrawing.py, mos_test.py and native.py's `rules` cache, and
+deletion E their unused `_placement` bindings; the stacking and the rows' taps
+have no Python, as the placement calls them whole. native.py also holds the
+transistor row as planned, `MosRow`, a value in both languages
+(layout_library.md, "A value type's data may be in both languages, ..."), and
+rows/testing.py the tests' seams (`place`, `place_frames`, `parse_row`). The
+placement's entry is one function on messages,
 `place(PlaceRequest) -> PlaceResult` (rows/placement.proto, which imports
 declarations.proto and placed.proto, the lowering's rows): native.py's `request`
 writes the declarations as given into a request, and `placed` reads its result

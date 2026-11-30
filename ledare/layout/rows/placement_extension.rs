@@ -7,9 +7,8 @@
 //! layout's core (`_core`), it links its own copy of them: no Rust value
 //! crosses between the two extensions. Each function converts Python's
 //! values and calls the crate that holds the logic, where a caller outside
-//! the crate needs it: the declarations' checks and patterns, the mirroring's
-//! images, the placement, and what sign-off draws again of the rows
-//! (rows/redrawing.py).
+//! the crate needs it: the declarations' checks and patterns, and the
+//! placement.
 //!
 //! A declaration crosses as Python's `Taps` or `Transistors`, or native.py's
 //! `Resistors`, `Capacitors`, `CapacitorUnits`, `Diodes` or `Instances`, whose fields
@@ -20,48 +19,35 @@
 //! bytes, which the crate reads as the circuit's buffa messages. A problem
 //! comes back as its path, what is wrong and what would be valid, of which
 //! the wrapper makes its `Problem`; an error is the caller's Python class,
-//! which `Declarations` was made with. A planned row's group crosses as
-//! mos.py's `Group`, read by its attributes. The assembly crosses
-//! once, on messages: `Requests` writes Python's declarations, as given,
+//! which `Declarations` was made with. The assembly crosses once, on
+//! messages: `Requests` writes Python's declarations, as given,
 //! into a `PlaceRequest`'s bytes, `request` derives the rest from a
 //! layout's module and statements (the crate `rows_inputs`), `place`
 //! takes a request's bytes and returns its `PlaceResult`'s, and `rendered`
-//! says the rows' problems that a result names. The rows' pairs' check,
-//! `Pairs`, reads the circuit's package and module and the declarations as
-//! their messages' bytes. A drawer's rows step, `placed_rows`, places the
-//! rows of place_rows' inputs as their bytes, by the build's rows step
-//! (the crate `rows_step`).
+//! says the rows' problems that a result names. A drawer's rows step,
+//! `placed_rows`, places the rows of place_rows' inputs as their bytes, by
+//! the build's rows step (the crate `rows_step`).
 
 #[pyo3::pymodule]
 mod _placement {
     use std::collections::HashSet;
 
     use buffa::Message;
-    use circuit_rust_proto::ledare::{Module, Mosfet, Package};
+    use circuit_rust_proto::ledare::{Module, Package};
     use devices::Rect;
-    use devices::mos::{self, Group};
+    use devices::mos;
     use pdk_rust_proto::ledare::Pdk;
     use placement_rust_proto::ledare::rows::{self as placement, PlaceRequest};
-    use pyo3::exceptions::{
-        PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRuntimeError, PyTypeError,
-        PyValueError, PyZeroDivisionError,
-    };
+    use pyo3::exceptions::{PyTypeError, PyValueError};
     use pyo3::intern;
     use pyo3::prelude::*;
     use pyo3::types::{PyBool, PyBytes, PyInt, PyList, PyString, PyTuple, PyType};
-    use rows::building;
-    use rows::checking::Devices;
     use rows::declarations::{
         self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Item, Resistors,
         Taps, Transistors,
     };
-    use rows::mirroring;
     use rows::native::{Native, StatedGap};
-    use rows::planning;
-    use rows::rings;
-    use rows::stacking;
     use rows::text::{Value, quote};
-    use tech::LeastRows;
 
     /// `text` after where its declaration was written, "ota_layout.py:31:
     /// ..."; `text` alone without a source.
@@ -211,50 +197,6 @@ mod _placement {
         obj.getattr(name)?.extract()
     }
 
-    /// The circuit's MOSFETs, a mapping of their messages by name.
-    fn devices(mapping: &Bound<'_, PyAny>) -> PyResult<Devices> {
-        let mut found = Devices::new();
-        for item in mapping.call_method0("items")?.try_iter()? {
-            let (name, mosfet): (String, Bound<'_, PyAny>) = item?.extract()?;
-            let bytes: Vec<u8> = mosfet.call_method0("SerializeToString")?.extract()?;
-            let mosfet = Mosfet::decode_from_slice(&bytes).map_err(|e| {
-                PyValueError::new_err(format!("{name}'s message doesn't decode: {e}"))
-            })?;
-            found.insert(name, mosfet);
-        }
-        Ok(found)
-    }
-
-    /// mos.py's `Group`, by its attributes and its MOSFET's, as `_core`
-    /// reads one.
-    fn group_of(group: &Bound<'_, PyAny>) -> PyResult<Group> {
-        let py = group.py();
-        let mosfet = group.getattr(intern!(py, "mosfet"))?;
-        let field =
-            |name: &Bound<'_, PyString>| -> PyResult<String> { mosfet.getattr(name)?.extract() };
-        Ok(Group {
-            device: group.getattr(intern!(py, "device"))?.extract()?,
-            d: field(intern!(py, "d"))?,
-            g: field(intern!(py, "g"))?,
-            s: field(intern!(py, "s"))?,
-            b: field(intern!(py, "b"))?,
-            cell: field(intern!(py, "cell"))?,
-            device_class: field(intern!(py, "device_class"))?,
-            polarity: mosfet.getattr(intern!(py, "polarity"))?.extract()?,
-            width: mosfet.getattr(intern!(py, "finger_width_nm"))?.extract()?,
-            length: mosfet.getattr(intern!(py, "length_nm"))?.extract()?,
-            fingers: group.getattr(intern!(py, "fingers"))?.extract()?,
-            flipped: group.getattr(intern!(py, "flipped"))?.is_truthy()?,
-            dummy: group.getattr(intern!(py, "dummy"))?.is_truthy()?,
-            matched: group.getattr(intern!(py, "matched"))?.is_truthy()?,
-        })
-    }
-
-    /// Groups, by their attributes.
-    fn groups(groups: &Bound<'_, PyAny>) -> PyResult<Vec<Group>> {
-        groups.try_iter()?.map(|g| group_of(&g?)).collect()
-    }
-
     /// A row of taps, `Taps`, by its attributes.
     fn read_taps(obj: &Bound<'_, PyAny>) -> PyResult<Taps> {
         Ok(Taps {
@@ -380,22 +322,6 @@ mod _placement {
                 return Ok(Some(CellRow::Transistors(read_transistors(obj)?)));
             }
             Ok(None)
-        }
-
-        /// Rows of transistors and of taps, refusing anything else.
-        fn read_rows(&self, rows: &Bound<'_, PyAny>) -> PyResult<Vec<CellRow>> {
-            rows.try_iter()?
-                .map(|row| {
-                    let row = row?;
-                    self.read_row(&row)?.ok_or_else(|| {
-                        PyTypeError::new_err(format!(
-                            "{} is no row of transistors or of taps",
-                            row.repr()
-                                .map_or_else(|_| "?".to_string(), |r| r.to_string())
-                        ))
-                    })
-                })
-                .collect()
         }
     }
 
@@ -534,23 +460,6 @@ mod _placement {
             Ok(declared::resistor_images(&read_resistors(row)?))
         }
 
-        /// The capacitor of `capacitors(names, name=..., contacts=...)`,
-        /// written at `source`, or its `RowsError`, after its source.
-        fn capacitors(
-            &self,
-            py: Python<'_>,
-            names: &str,
-            name: &Bound<'_, PyAny>,
-            contacts: &Bound<'_, PyAny>,
-            source: Option<String>,
-        ) -> PyResult<Vec<String>> {
-            let (name, contacts) = (value(name)?, value(contacts)?);
-            declared::capacitors(names, &contacts).map_err(|wrong| {
-                let call = declared::capacitors_call(names, &name, &contacts);
-                self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
-            })
-        }
-
         /// Refuse a row of a capacitor, `row`, that `Capacitors` refuses,
         /// after its source and its code.
         fn check_capacitors(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<()> {
@@ -585,23 +494,6 @@ mod _placement {
         /// A row of a diode as the code that makes it.
         fn diodes_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
             Ok(declared::diodes_repr(&read_diodes(row)?))
-        }
-
-        /// The places of `capacitor_units(pattern, name=..., legs=...)`,
-        /// written at `source`, or its `RowsError`, after its source.
-        fn capacitor_units(
-            &self,
-            py: Python<'_>,
-            pattern: &str,
-            name: &Bound<'_, PyAny>,
-            legs: &Bound<'_, PyAny>,
-            source: Option<String>,
-        ) -> PyResult<Vec<String>> {
-            let (name, legs) = (value(name)?, value(legs)?);
-            declared::capacitor_units(pattern, &legs).map_err(|wrong| {
-                let call = declared::capacitor_units_call(pattern, &name, &legs);
-                self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
-            })
         }
 
         /// Refuse a row of capacitor units, `row`, that `CapacitorUnits`
@@ -668,13 +560,6 @@ mod _placement {
                 let call = declared::frame_call(&name);
                 self.rows_error(py, format!("{call}: {wrong}"))
             })
-        }
-
-        /// Each mirrored device of `rows`, its image and the first row that
-        /// mirrors it; or a `RowsError`.
-        fn images(&self, py: Python<'_>, rows: &Bound<'_, PyAny>) -> PyResult<mirroring::Images> {
-            mirroring::images(&self.read_rows(rows)?)
-                .map_err(|message| self.rows_error(py, message))
         }
     }
 
@@ -961,68 +846,6 @@ mod _placement {
         Ok(PyBytes::new(py, &found.encode_to_vec()))
     }
 
-    /// The rows' pairs' check (`rows_inputs::check_pairs`), which knows
-    /// the errors that it raises, Python's classes: `RowsError` for what
-    /// is wrong with the rows' pairs and `SymmetryError` for the circuit's
-    /// pairs that are no pairs.
-    #[pyclass(frozen)]
-    struct Pairs {
-        rows_error: Py<PyType>,
-        symmetry_error: Py<PyType>,
-    }
-
-    #[pymethods]
-    impl Pairs {
-        #[new]
-        fn new(rows_error: Bound<'_, PyType>, symmetry_error: Bound<'_, PyType>) -> Self {
-            Pairs {
-                rows_error: rows_error.unbind(),
-                symmetry_error: symmetry_error.unbind(),
-            }
-        }
-
-        /// Checks the pairs of the rows that the `Declarations` of
-        /// `declarations`' bytes declare against those of the module of
-        /// `module`'s bytes, in the package of `package`'s, rows of cells
-        /// placing the subcells of `subcells`' bytes, each a `Subcell`
-        /// (`rows_inputs::check_pairs_among`): a `RowsError` of what is
-        /// wrong with them, a `SymmetryError` where the module's pairs are
-        /// no pairs, a `KeyError` of a part that it lacks, and a
-        /// `ValueError` of a circuit that no caller gives.
-        #[pyo3(signature = (package, module, declarations, subcells = Vec::new()))]
-        fn check(
-            &self,
-            py: Python<'_>,
-            package: &[u8],
-            module: &[u8],
-            declarations: &[u8],
-            subcells: Vec<Vec<u8>>,
-        ) -> PyResult<()> {
-            use circuit::symmetry::Failure as Symmetry;
-            use rows_inputs::Failure;
-            let package = decoded::<Package>(package, "package")?;
-            let module = decoded::<Module>(module, "module")?;
-            let declarations = decoded::<placement::Declarations>(declarations, "declarations")?;
-            let subcells = subcells
-                .iter()
-                .map(|bytes| decoded::<placement::Subcell>(bytes, "subcell"))
-                .collect::<PyResult<Vec<_>>>()?;
-            let found = py.detach(|| {
-                rows_inputs::check_pairs_among(&package, &module, &declarations, &subcells)
-            });
-            found.map_err(|failure| match failure {
-                Failure::Rows(words) => PyErr::from_type(self.rows_error.bind(py).clone(), words),
-                Failure::Circuit(Symmetry::Symmetry(words)) => {
-                    PyErr::from_type(self.symmetry_error.bind(py).clone(), words)
-                }
-                Failure::Circuit(Symmetry::Missing(missing)) => PyKeyError::new_err(missing.0),
-                Failure::Circuit(Symmetry::Unsupported(unsupported)) => {
-                    PyValueError::new_err(unsupported.0)
-                }
-            })
-        }
-    }
-
     /// Python's classes of the declarations that a placement's request
     /// holds: rows of taps, of transistors, of resistors, of a capacitor,
     /// of capacitor units, of a diode and of cells, a frame, and a gap at least a
@@ -1194,169 +1017,10 @@ mod _placement {
             }
             Ok(PyBytes::new(py, &request.encode_to_vec()))
         }
-
-        /// The nets of `rows`, rows of transistors and of taps, whose metal
-        /// may cross them where they are kept clear, sorted
-        /// (`rows::native::own_nets`); `devices` the schematic's MOSFETs.
-        fn own_nets(
-            &self,
-            rows: &Bound<'_, PyAny>,
-            devices: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<String>> {
-            let read: Vec<CellRow> = rows
-                .try_iter()?
-                .map(|row| match self.row(&row?)? {
-                    Native::Cell(row) => Ok(Some(row)),
-                    _ => Ok(None),
-                })
-                .collect::<PyResult<Vec<_>>>()?
-                .into_iter()
-                .flatten()
-                .collect();
-            let devices = self::devices(devices)?;
-            let refs: Vec<&CellRow> = read.iter().collect();
-            Ok(rows::native::own_nets(&refs, &devices)
-                .into_iter()
-                .collect())
-        }
     }
 
-    // The stages from the building on (proposals/done/rows_in_rust.md, step 11):
-    // building, stacking, rings and the rows' taps, of the crate `rows`,
-    // with the placement's own copy of a PDK's rules (`Rules`).
-
-    /// A rectangle as its four ints.
-    type RectOut = (i64, i64, i64, i64);
-
-    /// A shape as its layer, its rectangle's four ints and its net.
-    type ShapeOut = (String, i64, i64, i64, i64, String);
-
-    /// A terminal as its net, side, strap and whether matched.
-    type TerminalOut = (String, &'static str, RectOut, bool);
-
-    /// A dummy group's MOSFET as its fields, in circuit.proto's order: d,
-    /// g, s, b, cell, device_class, polarity, finger_width_nm, length_nm,
-    /// fingers and multiplier.
-    type MosfetOut = (
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        i32,
-        i64,
-        i64,
-        i64,
-        i64,
-    );
-
-    /// A row as mos.py's `Row` holds it, as `_core` gives one, of which
-    /// mos.py makes its `Row`: its shapes; its terminals; its bottom and
-    /// top; its active region; its kind; its net; its rail; its rows of
-    /// contacts; its fingers by device; its dummies, each a group given, by
-    /// its index, or the MOSFET of one made; its end; and its butted taps.
-    type RowOut = (
-        Vec<ShapeOut>,
-        Vec<TerminalOut>,
-        (i64, i64),
-        RectOut,
-        String,
-        String,
-        Option<RectOut>,
-        i64,
-        Vec<(String, i64)>,
-        Vec<(Option<usize>, Option<MosfetOut>)>,
-        i64,
-        Vec<RectOut>,
-    );
-
-    /// What moving or turning a row changes of it, of which the wrapper
-    /// makes the row with every other field kept: its shapes' rectangles,
-    /// in their order, its terminals' straps, its bottom, top, active
-    /// region, rail, end and butted taps.
-    type MovedOut = (
-        Vec<RectOut>,
-        Vec<RectOut>,
-        i64,
-        i64,
-        RectOut,
-        Option<RectOut>,
-        i64,
-        Vec<RectOut>,
-    );
-
-    fn rect_out(rect: &Rect) -> RectOut {
-        (rect.x0, rect.y0, rect.x1, rect.y1)
-    }
-
-    fn shape_out(shape: devices::Shape) -> ShapeOut {
-        let r = shape.rect;
-        (shape.layer, r.x0, r.y0, r.x1, r.y1, shape.net)
-    }
-
-    fn shapes_out(shapes: Vec<devices::Shape>) -> Vec<ShapeOut> {
-        shapes.into_iter().map(shape_out).collect()
-    }
-
-    fn terminals_out(terminals: Vec<mos::Terminal>) -> Vec<TerminalOut> {
-        terminals
-            .into_iter()
-            .map(|t| (t.net, t.side, rect_out(&t.strap), t.matched))
-            .collect()
-    }
-
-    fn mosfet_out(group: Group) -> MosfetOut {
-        (
-            group.d,
-            group.g,
-            group.s,
-            group.b,
-            group.cell,
-            group.device_class,
-            group.polarity,
-            group.width,
-            group.length,
-            group.fingers,
-            1,
-        )
-    }
-
-    fn row_out(row: mos::Row) -> RowOut {
-        (
-            shapes_out(row.shapes),
-            terminals_out(row.terminals),
-            (row.bottom, row.top),
-            rect_out(&row.active),
-            row.kind,
-            row.net,
-            row.rail.as_ref().map(rect_out),
-            row.contact_rows,
-            row.fingers,
-            row.dummies
-                .into_iter()
-                .map(|dummy| match dummy {
-                    mos::Dummy::Given(index) => (Some(index), None),
-                    mos::Dummy::Made(group) => (None, Some(mosfet_out(group))),
-                })
-                .collect(),
-            row.end,
-            row.butts.iter().map(rect_out).collect(),
-        )
-    }
-
-    fn moved_out(row: mos::Row) -> MovedOut {
-        (
-            row.shapes.iter().map(|s| rect_out(&s.rect)).collect(),
-            row.terminals.iter().map(|t| rect_out(&t.strap)).collect(),
-            row.bottom,
-            row.top,
-            rect_out(&row.active),
-            row.rail.as_ref().map(rect_out),
-            row.end,
-            row.butts.iter().map(rect_out).collect(),
-        )
-    }
+    // Python's rows and their pieces, read by their attributes, for the
+    // mirrored methods' registry below (`testing`).
 
     /// A Python `Rect`, by its four ints.
     fn rect_of(rect: &Bound<'_, PyAny>) -> PyResult<Rect> {
@@ -1374,67 +1038,32 @@ mod _placement {
         rects.try_iter()?.map(|r| rect_of(&r?)).collect()
     }
 
-    /// What a reader reads of a row: every shape whole (`All`); or every
-    /// shape's rectangle and every terminal's strap alone, which moving and
-    /// turning read, the wrapper keeping each shape's layer and net and
-    /// each terminal's other fields (`Geometry`).
-    #[derive(Clone, Copy)]
-    enum Read {
-        All,
-        Geometry,
-    }
-
-    /// An iterable's `Shape`s, as `read` reads them.
-    fn shapes_of(shapes: &Bound<'_, PyAny>, read: Read) -> PyResult<Vec<devices::Shape>> {
+    /// An iterable's `Shape`s, each whole.
+    fn shapes_of(shapes: &Bound<'_, PyAny>) -> PyResult<Vec<devices::Shape>> {
         let py = shapes.py();
         let mut found = Vec::new();
         for shape in shapes.try_iter()? {
             let shape = shape?;
-            let rect = || rect_of(&shape.getattr(intern!(py, "rect"))?);
-            match read {
-                Read::All => found.push(devices::Shape {
-                    layer: shape.getattr(intern!(py, "layer"))?.extract()?,
-                    rect: rect()?,
-                    net: shape.getattr(intern!(py, "net"))?.extract()?,
-                }),
-                Read::Geometry => found.push(devices::Shape {
-                    layer: String::new(),
-                    rect: rect()?,
-                    net: String::new(),
-                }),
-            }
+            found.push(devices::Shape {
+                layer: shape.getattr(intern!(py, "layer"))?.extract()?,
+                rect: rect_of(&shape.getattr(intern!(py, "rect"))?)?,
+                net: shape.getattr(intern!(py, "net"))?.extract()?,
+            });
         }
         Ok(found)
     }
 
-    /// mos.py's `Row`, by its attributes, its shapes as `read` reads them;
-    /// its terminals' straps alone, where it reads its geometry, and else
-    /// none, as no stage from the building on reads a terminal of a row that
-    /// it is given; and none of its fingers and dummies, which a wrapper
-    /// keeps where it moves or turns one.
-    fn row_of(row: &Bound<'_, PyAny>, read: Read) -> PyResult<mos::Row> {
+    /// mos.py's `Row`, by its attributes, its shapes whole; none of its
+    /// terminals, as no stage from the building on reads a terminal of a
+    /// row that it is given, and none of its fingers and dummies.
+    fn row_of(row: &Bound<'_, PyAny>) -> PyResult<mos::Row> {
         let py = row.py();
         let int = |name: &Bound<'_, PyString>| -> PyResult<i64> { row.getattr(name)?.extract() };
-        let terminals = match read {
-            Read::Geometry => row
-                .getattr(intern!(py, "terminals"))?
-                .try_iter()?
-                .map(|t| {
-                    Ok(mos::Terminal {
-                        net: String::new(),
-                        side: "sd",
-                        strap: rect_of(&t?.getattr(intern!(py, "strap"))?)?,
-                        matched: false,
-                    })
-                })
-                .collect::<PyResult<_>>()?,
-            Read::All => Vec::new(),
-        };
         let rail = row.getattr(intern!(py, "rail"))?;
-        let shapes = shapes_of(&row.getattr(intern!(py, "shapes"))?, read)?;
+        let shapes = shapes_of(&row.getattr(intern!(py, "shapes"))?)?;
         Ok(mos::Row {
             shapes,
-            terminals,
+            terminals: Vec::new(),
             bottom: int(intern!(py, "bottom"))?,
             top: int(intern!(py, "top"))?,
             active: rect_of(&row.getattr(intern!(py, "active"))?)?,
@@ -1453,214 +1082,16 @@ mod _placement {
         })
     }
 
-    /// Rows of transistors or taps, by their attributes, as `read` reads
-    /// them.
-    fn rows_of(rows: &Bound<'_, PyAny>, read: Read) -> PyResult<Vec<mos::Row>> {
-        rows.try_iter()?.map(|r| row_of(&r?, read)).collect()
-    }
-
     /// A passive row's drawing, passives.py's `Drawing`: its shapes, whole,
     /// and its clearance alone.
     fn passive_drawing_of(drawing: &Bound<'_, PyAny>) -> PyResult<devices::passives::Drawing> {
         let py = drawing.py();
         Ok(devices::passives::Drawing {
-            shapes: shapes_of(&drawing.getattr(intern!(py, "shapes"))?, Read::All)?,
+            shapes: shapes_of(&drawing.getattr(intern!(py, "shapes"))?)?,
             terminals: Vec::new(),
             turnable: drawing.getattr(intern!(py, "turnable"))?.is_truthy()?,
             clearance: drawing.getattr(intern!(py, "clearance"))?.extract()?,
         })
-    }
-
-    /// A planned row of transistors, native.py's `MosRow`, by its
-    /// attributes.
-    fn planned_of(row: &Bound<'_, PyAny>) -> PyResult<planning::MosRow> {
-        let py = row.py();
-        Ok(planning::MosRow {
-            source: row.getattr(intern!(py, "source"))?.extract()?,
-            groups: groups(&row.getattr(intern!(py, "groups"))?)?,
-            symmetric: row.getattr(intern!(py, "symmetric"))?.is_truthy()?,
-            images: groups(&row.getattr(intern!(py, "images"))?)?,
-            up: row.getattr(intern!(py, "up"))?.is_truthy()?,
-            dummies: row.getattr(intern!(py, "dummies"))?.extract()?,
-            butted: row.getattr(intern!(py, "butted"))?.is_truthy()?,
-            marks: strs(row, "marks")?,
-        })
-    }
-
-    /// Python's error for a stage's, without its rules: Python's own as
-    /// Python raised them, a rule's as `TechError` would be but with no
-    /// class to raise it by, which `Rules` raises instead.
-    fn own(failure: rows::Error) -> PyErr {
-        match failure {
-            rows::Error::Devices(failure) => match failure {
-                devices::Error::Tech(failure) => match failure {
-                    tech::Error::Rules(words) => PyValueError::new_err(words),
-                    tech::Error::NoGrid => PyZeroDivisionError::new_err(failure.to_string()),
-                    tech::Error::Overflow => PyOverflowError::new_err(failure.to_string()),
-                    tech::Error::NoStep => PyIndexError::new_err(failure.to_string()),
-                },
-                devices::Error::Key(key) => PyKeyError::new_err(key),
-                devices::Error::KeyInt(key) => PyKeyError::new_err(key),
-                devices::Error::Index(words) => PyIndexError::new_err(words),
-                failure => PyValueError::new_err(failure.to_string()),
-            },
-            rows::Error::Rows(words) => PyRuntimeError::new_err(words),
-            rows::Error::Assertion(words) => PyAssertionError::new_err(words),
-            rows::Error::Overflow(words) => PyOverflowError::new_err(words),
-        }
-    }
-
-    /// `row` moved by (dx, dy): what that changes of it
-    /// (`building::shifted`).
-    #[pyfunction]
-    fn shifted(row: &Bound<'_, PyAny>, dx: i64, dy: i64) -> PyResult<MovedOut> {
-        let row = row_of(row, Read::Geometry)?;
-        Ok(moved_out(building::shifted(&row, dx, dy)))
-    }
-
-    /// The placement's own copy of a PDK's layout rules, `tech::Tech`, from
-    /// its descriptor's bytes, as tech.py's `Tech` holds `_core`'s (no Rust
-    /// value crosses between the extensions), with the errors that the
-    /// stages raise as the callers' classes: `TechError` for a rule's,
-    /// `MosError` for a row that can't be drawn and `RowsError` for rows
-    /// beyond their taps. Each stage that reads the rows' figures that a
-    /// layout keeps at the least takes them with its call (`least_rows`),
-    /// as `_core` does.
-    #[pyclass(frozen)]
-    struct Rules {
-        tech: tech::Tech,
-        tech_error: Py<PyType>,
-        mos_error: Py<PyType>,
-        rows_error: Py<PyType>,
-    }
-
-    impl Rules {
-        fn fail(&self, py: Python<'_>, failure: rows::Error) -> PyErr {
-            match failure {
-                rows::Error::Devices(devices::Error::Tech(tech::Error::Rules(words))) => {
-                    PyErr::from_type(self.tech_error.bind(py).clone(), words)
-                }
-                rows::Error::Devices(devices::Error::Mos(words)) => {
-                    PyErr::from_type(self.mos_error.bind(py).clone(), words)
-                }
-                rows::Error::Rows(words) => {
-                    PyErr::from_type(self.rows_error.bind(py).clone(), words)
-                }
-                failure => own(failure),
-            }
-        }
-
-        fn check<T>(&self, py: Python<'_>, found: rows::Result<T>) -> PyResult<T> {
-            found.map_err(|failure| self.fail(py, failure))
-        }
-    }
-
-    /// The rows' figures that `least_rows`, a collection of str, keeps at
-    /// the PDK's least.
-    fn least(least_rows: &Bound<'_, PyAny>) -> PyResult<LeastRows> {
-        if least_rows.len()? == 0 {
-            return Ok(LeastRows::default());
-        }
-        let names = least_rows
-            .try_iter()?
-            .map(|name| name?.extract::<String>())
-            .collect::<PyResult<Vec<_>>>()?;
-        Ok(LeastRows::of(names.iter().map(String::as_str)))
-    }
-
-    #[pymethods]
-    impl Rules {
-        #[new]
-        fn new(
-            descriptor: &[u8],
-            tech_error: Bound<'_, PyType>,
-            mos_error: Bound<'_, PyType>,
-            rows_error: Bound<'_, PyType>,
-        ) -> PyResult<Self> {
-            let pdk = Pdk::decode_from_slice(descriptor).map_err(|e| {
-                PyValueError::new_err(format!("the descriptor doesn't decode: {e}"))
-            })?;
-            let tech = tech::Tech::new(pdk).map_err(|failure| match failure {
-                tech::Error::Rules(words) => PyErr::from_type(tech_error.clone(), words),
-                failure => own(failure.into()),
-            })?;
-            Ok(Rules {
-                tech,
-                tech_error: tech_error.unbind(),
-                mos_error: mos_error.unbind(),
-                rows_error: rows_error.unbind(),
-            })
-        }
-
-        /// The least width that a tap row of `width`, around a ring where
-        /// `around`, is drawn at across its length
-        /// (`rows::native::tap_width`).
-        fn tap_width(&self, width: &Bound<'_, PyAny>, around: bool) -> PyResult<i64> {
-            Ok(rows::native::tap_width(&self.tech, &value(width)?, around))
-        }
-
-        /// The transistor row of `row`, a plan that a cell records, drawn
-        /// again, turned as it stands and moved so that its diffusion's
-        /// lower left corner stands at `corner` (`building::redrawn`).
-        fn redrawn(
-            &self,
-            py: Python<'_>,
-            least_rows: &Bound<'_, PyAny>,
-            row: &Bound<'_, PyAny>,
-            single: Vec<String>,
-            corner: (i64, i64),
-        ) -> PyResult<RowOut> {
-            let row = planned_of(row)?;
-            let found = building::redrawn(&self.tech, least(least_rows)?, &row, &single, corner);
-            Ok(row_out(self.check(py, found)?))
-        }
-
-        /// The shapes of a ring's columns that stand from `across`, the
-        /// left column's tap's left and the right one's, between its net's
-        /// tap rows `taps` (`rings::recorded`).
-        #[allow(clippy::too_many_arguments)]
-        fn ring_columns(
-            &self,
-            py: Python<'_>,
-            least_rows: &Bound<'_, PyAny>,
-            across: (i64, i64),
-            kind: &str,
-            net: &str,
-            contact_rows: i64,
-            rail_width: i64,
-            tap_width: i64,
-            taps: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<ShapeOut>> {
-            let column = rings::Column {
-                kind,
-                net,
-                contact_rows,
-                rail_width,
-                tap_width,
-            };
-            let found = rings::recorded(
-                &self.tech,
-                least(least_rows)?,
-                across,
-                &column,
-                &rows_of(taps, Read::All)?,
-            );
-            Ok(shapes_out(self.check(py, found)?))
-        }
-
-        /// The least gap between rows `a` and `b` above it
-        /// (`stacking::least_gap`).
-        fn least_gap(
-            &self,
-            py: Python<'_>,
-            least_rows: &Bound<'_, PyAny>,
-            a: &Bound<'_, PyAny>,
-            b: &Bound<'_, PyAny>,
-        ) -> PyResult<i64> {
-            let (a, b) = (row_of(a, Read::All)?, row_of(b, Read::All)?);
-            let found = stacking::least_gap(&self.tech, least(least_rows)?, &a, &b);
-            self.check(py, found)
-        }
     }
 
     /// The rows' crate's copies of Python's value types' methods, each with
@@ -1670,42 +1101,11 @@ mod _placement {
     /// `_testing_call`, apart from the extension's API, which no layout
     /// calls. `_core` lists its own; the rows' crate isn't among its.
     mod testing {
-        use devices::mos::Group;
         use pyo3::IntoPyObjectExt;
         use pyo3::exceptions::PyValueError;
         use pyo3::prelude::*;
         use pyo3::types::PyTuple;
         use rows::declarations::{CapacitorUnits, Instances, Resistors, Taps, Transistors};
-
-        /// A mos.py `Group`, read as the extension reads one.
-        struct G(Group);
-
-        impl<'py> FromPyObject<'_, 'py> for G {
-            type Error = PyErr;
-
-            fn extract(group: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                Ok(G(super::group_of(&group)?))
-            }
-        }
-
-        /// A group's fields: its device, its MOSFET's nets, cell, class,
-        /// polarity, width and length, its fingers, and whether flipped, a
-        /// dummy and matched.
-        type GroupFields = (
-            String,
-            (String, String, String, String),
-            (String, String, i32, i64, i64),
-            (i64, bool, bool, bool),
-        );
-
-        fn group_fields(g: Group) -> GroupFields {
-            (
-                g.device,
-                (g.d, g.g, g.s, g.b),
-                (g.cell, g.device_class, g.polarity, g.width, g.length),
-                (g.fingers, g.flipped, g.dummy, g.matched),
-            )
-        }
 
         /// A `Transistors`, read as the extension reads one.
         struct T(Transistors);
@@ -1783,7 +1183,7 @@ mod _placement {
             type Error = PyErr;
 
             fn extract(row: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                Ok(Built(super::row_of(&row, super::Read::All)?))
+                Ok(Built(super::row_of(&row)?))
             }
         }
 
@@ -1795,17 +1195,6 @@ mod _placement {
 
             fn extract(drawing: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
                 Ok(Drawn(super::passive_drawing_of(&drawing)?))
-            }
-        }
-
-        /// A native.py `MosRow`, read as the extension reads one.
-        struct Planned(rows::planning::MosRow);
-
-        impl<'py> FromPyObject<'_, 'py> for Planned {
-            type Error = PyErr;
-
-            fn extract(row: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                Ok(Planned(super::planned_of(&row)?))
             }
         }
 
@@ -1884,7 +1273,7 @@ mod _placement {
                     taps: (top, bottom),
                     rows: ring.getattr("rows")?.extract()?,
                     columns: (super::rect_of(&left)?, super::rect_of(&right)?),
-                    shapes: super::shapes_of(&ring.getattr("shapes")?, super::Read::All)?,
+                    shapes: super::shapes_of(&ring.getattr("shapes")?)?,
                     around: ring.getattr("around")?.extract()?,
                 }))
             }
@@ -1935,8 +1324,6 @@ mod _placement {
                 => |t: TD| t.0.describe();
             rows::native::Ring::moved as "NativeRing.moved"
                 => |r: NR, dx: i64, dy: i64| ring_fields(r.0.moved(dx, dy));
-            rows::planning::MosRow::bulk as "MosRow.bulk"
-                => |row: Planned| row.0.bulk().map(str::to_string);
             rows::declarations::Transistors::names as "Transistors.left + (Transistors.right or ())"
                 => |row: T| row.0.names().cloned().collect::<Vec<_>>();
             rows::declarations::Resistors::names as "Resistors.names"
@@ -1947,8 +1334,6 @@ mod _placement {
                 => |row: U| row.0.names();
             rows::declarations::Taps::on as "Taps(net, source=None)"
                 => |net: String| fields(Taps::on(&net));
-            devices::mos::Group::flip as "Group.flip"
-                => |g: G| group_fields(g.0.flip());
         }
     }
 
