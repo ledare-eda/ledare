@@ -11,7 +11,7 @@ the bottom, so that its turn and its subcell's compose too; and `wrap`, turned
 row, so that it stands upright in the block, the two turns composed. Its
 capacitors' width and length are unlike, so that Magic reads C1's swapped and
 C2's not: LVS's reference states them so and the extraction gives each its own
-back (layout/turned.py). The two subcells share no net, so the block passes
+back (layout/devices/turned.rs). The two subcells share no net, so the block passes
 their pins through. It has no layout code of its own."""
 
 ports([inout("in1"), inout("out1"), inout("in2"), inout("out2"), ground("vss")])

@@ -7,7 +7,7 @@ a transistor's diffusion is from the contacts of the nearest tap of its
 region, around n-wells, and the space to an n-well that a PDK's rules step
 by (`Tech.tap_distance` gives what they allow there). The rows call it as
 they place their taps (ledare/layout/rows/taps.rs), and the sign-off
-check holds a finished cell to it (signoff/tap_distance/tap_distance.py),
+check holds a finished cell to it (signoff/tap_distance/tap_distance.rs),
 so that both hold one
 rule.
 
@@ -63,14 +63,15 @@ from any n-well to n-type diffusion outside n-wells that is within the
 reach of it, in either direction (a square around it, as a DRC deck grows
 a shape), each piece of diffusion whole: a reading that may find a nearer
 pair than the deck's, never a further one. math.inf where there is none,
-which the rules' last step holds. `measure` asks it of each rule that
-steps by it, through `Tech.tap_distance`.
+which the rules' last step holds. `Tech.tap_distance` asks it of each
+rule that steps by it.
 
 It is computed in Rust, by the crate `taps` (taps.rs, beside this), which
 this module calls through ledare.layout._core (proposals/done/rows_in_rust.md,
 step 8), giving it the `Rect`s as they are: the drawing's reading, the
-regions, the paths and the search, the spaces to n-wells and the limit.
-This module keeps the values, `Drawing`, `Furthest` and `Measured`, and
+regions, the paths and the search, the spaces to n-wells and the limit,
+which the rows and the sign-off ask of the crate in Rust (taps.rs's
+`limit`). This module keeps the values, `Drawing` and `Furthest`, and
 `Distances` holds the Rust value, which keeps each region's paths and
 each piece's space to an n-well as it finds them. Its arithmetic is in
 floats, as its paths are sums of lengths that are no whole nm, of IEEE's
@@ -93,7 +94,6 @@ from dataclasses import dataclass
 from ledare.layout import _core
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Tech
 
 # How far, at most, the furthest point's distance is below what `furthest`
 # gives, in nm, which each `Furthest` carries as its `tolerance`: a grid
@@ -156,7 +156,7 @@ class Distances:
         that touch it among them, by a number of their first shape's, or None
         for the substrate. The tap contacts' check counts the contacts and the
         channels of each region by it
-        (signoff/tap_contacts/tap_contacts.py)."""
+        (signoff/tap_contacts/tap_contacts.rs)."""
         return self._core.region(rect)
 
     def furthest(self, diffusion: Rect) -> Furthest:
@@ -171,44 +171,6 @@ class Distances:
         nm; math.inf where there is none. Raises ValueError where `within`
         grows `diffusion` empty, as `Rect.grown` does."""
         return self._core.well_space(diffusion, within)
-
-
-@dataclass(frozen=True)
-class Measured:
-    """A diffusion's tap distance against what the PDK's rules allow for
-    its device class: its furthest point, and the distance that the rules
-    allow, in nm; and, where a rule of the class steps by it, its space to
-    an n-well, y, and the reach within which it was looked for (the least
-    y where rules of several reaches do), else None."""
-
-    furthest: Furthest
-    limit: int
-    well_space: float | None = None
-    within: int | None = None
-
-    @property
-    def ratio(self) -> float:
-        return self.furthest.distance / self.limit
-
-
-def limit(
-    tech: Tech, distances: Distances, diffusion: Rect, device_class: str
-) -> tuple[int, float | None, int | None]:
-    """What the PDK's rules allow `diffusion`, of a transistor of
-    `device_class`, at its space to an n-well, in nm, with that space and
-    its reach where a rule steps by it (see `Measured`): the least space
-    that a rule asked, and of equals the least reach. Raises TechError as
-    `Tech.tap_distance` does."""
-    return _core.tap_limit(tech._core, distances._core, diffusion, device_class)
-
-
-def measure(
-    tech: Tech, distances: Distances, diffusion: Rect, device_class: str
-) -> Measured:
-    """`diffusion`'s tap distance, of a transistor of `device_class`,
-    against what the PDK's rules allow at its space to an n-well."""
-    allowed, space, within = limit(tech, distances, diffusion, device_class)
-    return Measured(distances.furthest(diffusion), allowed, space, within)
 
 
 def widest_sum(a: Distances, b: Distances, diffusion: Rect) -> Furthest:

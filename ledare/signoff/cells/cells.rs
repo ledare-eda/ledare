@@ -585,7 +585,7 @@ fn own_taps(tree: &Tree) -> Vec<(String, Rect)> {
 }
 
 /// `run`'s tap distance, of a transistor of `class`, against what `tech`'s
-/// rules allow at its space to an n-well in `distances` (taps.py's
+/// rules allow at its space to an n-well in `distances` (the old taps.py's
 /// `measure`): the limit, then the furthest point.
 fn measure(
     tech: &Tech,

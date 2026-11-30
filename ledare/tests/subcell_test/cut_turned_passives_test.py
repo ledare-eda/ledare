@@ -16,7 +16,7 @@ layout with states them so, and LVS matches, properties too, Ledare's own
 comparison of the MIM capacitors' sizes included (signoff/lvs/lvs.rs),
 which netgen, taking them for black boxes, doesn't compare. The extraction
 that post-layout simulation reads gives each its own 5 by 8 back
-(layout/turned.py). The resistor, which Magic reads along its strip
+(layout/devices/turned.rs). The resistor, which Magic reads along its strip
 whatever its turn, is the schematic's in both.
 
     cut_turned_passives_test <pdk>|<cells>|<lvs reference>|<lvs report>|<extracted> ...

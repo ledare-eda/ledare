@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests the tap distance (taps.py) on fixtures drawn with Ledare's API on
-both PDKs: taps as the rows draw them (`mos.tap_row`),
+both PDKs: taps as the rows draw them (recorded from `mos.tap_row`),
 n-type diffusion under its implant, and n-wells, each from the PDK's rules.
 A brute force over a fine grid of each diffusion's points checks the search
 for the furthest. The arithmetic that another language is held to bit for
@@ -22,26 +22,75 @@ from collections.abc import Sequence
 import numpy as np
 
 from ledare.layout.cell import Shape
-from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect
 from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 
 PDKS = ("gf180mcuD", "sky130A")
 
 
+# The tap rows that the cases draw, as the rows draw them: generated once
+# from `mos.tap_row`, the Python wrapper of the crate `devices`' `tap_row`
+# since deleted, as it drew each row from x0 to x1 on net "b", its
+# diffusion's bottom at 0. By PDK, each layer of a row in the order that it
+# drew them, with the bottom and the top of its shapes and, for a layer of
+# cuts, their pitch; each spans the row from x0 to x1 but the cuts, squares
+# as wide as they are tall.
+_LAYERS: dict[str, tuple[tuple[str, int, int, int | None], ...]] = {
+    "gf180mcuD": (
+        ("tap", 0, 360, None),
+        ("contact", 70, 290, 470),
+        ("m1", -10, 370, None),
+    ),
+    "sky130A": (
+        ("tap", 0, 170, None),
+        ("contact", 0, 170, 340),
+        ("li", 0, 170, None),
+        ("mcon", 0, 170, 360),
+        ("m1", -75, 245, None),
+    ),
+}
+
+# Each row's cuts, by PDK, kind, x0 and x1, on each layer of cuts in
+# `_LAYERS`' order: the first's left edge and how many.
+_CUTS: dict[tuple[str, str, int, int], tuple[tuple[int, int], ...]] = {
+    ("gf180mcuD", "ntap", 500, 4500): ((745, 8),),
+    ("gf180mcuD", "ntap", 1000, 9000): ((1130, 17),),
+    ("gf180mcuD", "ptap", 0, 2000): ((185, 4),),
+    ("gf180mcuD", "ptap", 0, 4000): ((245, 8),),
+    ("gf180mcuD", "ptap", 0, 5000): ((275, 10),),
+    ("gf180mcuD", "ptap", 0, 6000): ((70, 13),),
+    ("gf180mcuD", "ptap", 1000, 9000): ((1130, 17),),
+    ("sky130A", "ntap", 500, 4500): ((715, 11), (615, 11)),
+    ("sky130A", "ntap", 500, 5500): ((705, 14), (575, 14)),
+    ("sky130A", "ntap", 1000, 9000): ((1175, 23), (1135, 22)),
+    ("sky130A", "ntap", 7500, 9500): ((7735, 5), (7695, 5)),
+    ("sky130A", "ptap", 0, 2000): ((235, 5), (195, 5)),
+    ("sky130A", "ptap", 0, 4000): ((215, 11), (115, 11)),
+    ("sky130A", "ptap", 0, 5000): ((205, 14), (75, 14)),
+    ("sky130A", "ptap", 0, 6000): ((195, 17), (215, 16)),
+    ("sky130A", "ptap", 1000, 9000): ((1175, 23), (1135, 22)),
+}
+
+
 def _tap(tech: Tech, kind: str, x0: int, x1: int, y: int) -> list[Shape]:
     """A tap row of `kind`, "ptap" or "ntap", from x0 to x1, its diffusion's
-    bottom at y, with its contacts and its implant, as the rows draw it."""
-    row = mos.tap_row(tech, kind, "b", x0, x1)
-    dy = y - row.active.y0
+    bottom at y, with its contacts, its metal and its implant, as the rows
+    draw it (`_LAYERS`, `_CUTS`)."""
+    cuts = iter(_CUTS[(tech.name, kind, x0, x1)])
+    shapes = []
+    for layer, bottom, top, pitch in _LAYERS[tech.name]:
+        if pitch is None:
+            shapes.append(Shape(layer, Rect(x0, y + bottom, x1, y + top), "b"))
+            continue
+        first, count = next(cuts)
+        for i in range(count):
+            left = first + i * pitch
+            rect = Rect(left, y + bottom, left + top - bottom, y + top)
+            shapes.append(Shape(layer, rect, "b"))
     implant = "pplus" if kind == "ptap" else "nplus"
-    return [
-        *(Shape(s.layer, s.rect.moved(0, dy), s.net) for s in row.shapes),
-        Shape(implant, row.active.moved(0, dy).grown(200)),
-    ]
+    return [*shapes, Shape(implant, shapes[0].rect.grown(200))]
 
 
 def _within() -> int:
@@ -281,8 +330,7 @@ class WidestSumTest(unittest.TestCase):
 
 
 class WellSpaceTest(unittest.TestCase):
-    """y, "Minimum NWELL to (NCOMP outside Nwell) space", within 50 um, and
-    the distance that the PDK's rules allow at it."""
+    """y, "Minimum NWELL to (NCOMP outside Nwell) space", within 50 um."""
 
     def _y(self, space: int) -> tuple[float, Rect, taps.Distances]:
         """An NMOS run `space` from an n-well's edge, and a PMOS run in the
@@ -300,48 +348,17 @@ class WellSpaceTest(unittest.TestCase):
 
     def test_runs_on_each_side_of_1_and_2_um(self) -> None:
         """y is the run's space to the well, on each side of LU.3 and LU.4's
-        steps; gf180mcuD's core devices take 15 um below 1 um and DF.13 and
-        DF.14's 20 um above, and LU's table alone 15, 30 and 50 um, as
-        `limit` asks the space of the rule within its reach."""
-        gf180 = pdk_lib.load("gf180mcuD")
-        tech = Tech(gf180)
-        descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(gf180.descriptor)
-        rules = descriptor.signoff.tap_distance.limits.rules
-        # LU.3 and LU.4 alone: the rule of several steps.
-        lu = [r for r in rules if r.device_class == "core" and len(r.steps) > 1]
-        self.assertEqual(len(lu), 1)
-        kept = pdk_pb2.TapRule()
-        kept.CopyFrom(lu[0])
-        del rules[:]
-        rules.append(kept)
-        alone = Tech(pdk_lib.Pdk(descriptor))
-        for space, both, table in (
-            (900, 15_000, 15_000),
-            (1100, 20_000, 30_000),
-            (1900, 20_000, 30_000),
-            (2100, 20_000, 50_000),
-        ):
+        steps; the distances that gf180mcuD's and sky130A's rules allow at
+        them are the crate's (taps_tests.rs, `limit`)."""
+        for space in (900, 1100, 1900, 2100):
             with self.subTest(space=space):
-                y, run, distances = self._y(space)
+                y, _, _ = self._y(space)
                 self.assertEqual(y, space)
-                self.assertEqual(
-                    taps.limit(tech, distances, run, "core"), (both, y, _within())
-                )
-                self.assertEqual(
-                    taps.limit(alone, distances, run, "core"), (table, y, _within())
-                )
-        # sky130A's rules are flat, and ask no space.
-        _, run, distances = self._y(900)
-        sky130 = Tech(pdk_lib.load("sky130A"))
-        self.assertEqual(
-            taps.limit(sky130, distances, run, "core"), (6_000, None, None)
-        )
 
     def test_any_pair_within_50_um_counts(self) -> None:
         """The least space of any n-type diffusion within 50 um to a well,
         not only the run's own; one further away doesn't count, and with
-        none, y is infinite, which the last step holds."""
+        none, y is infinite, which the last step holds (taps_tests.rs)."""
         _, run, _ = self._y(5000)
         near = Rect(40_000, 0, 41_000, 1000)
         far = Rect(60_000, 0, 61_000, 1000)
@@ -358,9 +375,6 @@ class WellSpaceTest(unittest.TestCase):
                 self.assertEqual(distances.well_space(run, _within()), expected)
         lonely = taps.Distances(taps.Drawing.of(_ndiff(run)))
         self.assertEqual(lonely.well_space(run, _within()), math.inf)
-        tech = Tech(pdk_lib.load("gf180mcuD"))
-        allowed, space, _ = taps.limit(tech, lonely, run, "core")
-        self.assertEqual((allowed, space), (20_000, math.inf))
 
     def test_only_n_type_diffusion_outside_wells_counts(self) -> None:
         """P-type diffusion beside a well, as a substrate tap is, sets no

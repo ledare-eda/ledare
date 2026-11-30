@@ -419,7 +419,7 @@ its length, where a tap's one row of contacts grows with its length alone
 (verification.md, "The tap contacts are held per region, ..."): the Miller OTA's
 M7 well needed a third tap row, 1.07 um of height and a band in its picture
 (blocks.md, the Miller OTA's entry). `tap(..., contact_rows=n)` states n rows
-(`Taps.contact_rows`), which `tap_row` (mos.py) draws from the descriptor alone:
+(`Taps.contact_rows`), which `tap_row` (mos.rs) draws from the descriptor alone:
 the contacts' size and space and the tap's enclosure of them, or its least width
 where that is more, and the strap stack over them all; its rail is at least the
 metal over them, which a `rail_width` must hold too, and a matched net's rail
@@ -627,7 +627,7 @@ rings surround).
   theirs. A column is one geometry across along all its spans, which placement
   measured: where the PDK keeps contacts at a larger space in an array
   (GF180MCU's CO.2b) and the column's rows are as many as an array counts, at
-  the array's space across in every span, short or long (`mos.tap_row`'s
+  the array's space across in every span, short or long (`mos::tap_row`'s
   `array_across`), and a span drawn otherwise is an error. A column that took
   each span's own spacing, as a tap row does, was 1.86 um wide beside a long
   span of four rows and 1.77 um where placement measured it, its implant 0.14 um
@@ -773,9 +773,9 @@ review, 2026-11-06, pending the user's audit).** IO.2 and IO.4 ask a second ring
 2 um wide, "Maximize contact to guard uniformly"; a tap drawn by its rows of
 contacts is 1.86 um at four and 2.36 um at five on gf180mcuD (CO.2b's array
 space), so a ring of five would cost 0.36 um a side more than the rule asks. So
-`mos.tap_row` draws a tap at least a height, its rows of contacts as many as fit
-in it at the array's space (`mos.contact_rows_within`), four in 2 um, in its
-middle; a ring's columns take its top tap's (`mos::tap_column`'s
+`mos::tap_row` draws a tap at least a height, its rows of contacts as many as
+fit in it at the array's space (`mos::contact_rows_within`), four in 2 um, in
+its middle; a ring's columns take its top tap's (`mos::tap_column`'s
 `TapOptions.height`), drawing their own least rail where the array's space
 across needs more than the tap rows' (`mos::tap_column`). The figure is the
 descriptor's, beside the marker's layer, and `finish` reads the drawn cell
@@ -973,22 +973,23 @@ sign-off check holds a finished cell to: each point of its diffusion to the
 contacts of the nearest tap rows that reach it, around wells, within what the
 PDK's rules allow at its space to an n-well.** The latch-up distance is a hazard
 of the descriptor's catalogue (`Pdk.signoff.tap_distance`; pdks_and_tools.md, "A
-PDK's tap distance is per device class, ..."), and the rows call
-ledare/layout/rows/taps/taps.py (verification.md, "The tap distance is the
-furthest point's, ..."), which the sign-off test holds the finished cell to, on
-the rows as placed: the wells that `stacking` draws, the tap rows' contacts and
-the NMOS rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`). Its
-`check_distances` measures a transistor row from the nearest tap row that
-reaches it below it and above it (`reaching`), alone, and for feasibility from
-both together where neither holds it alone. Separately, a `Held`'s `actual`
-always measures the nearest of both together, reusing that solve where it was
-needed for feasibility, so the reported distance and point do not depend on the
-PDK's limit. Descriptions retain this measurement without solving again;
-widening keeps the existing single-tap or joint feasibility hold. As the tap
-rows span the rows, a further one on one side holds no point nearer, so that is
-the module's measure with every tap row of the rows, or more. It refuses a row
-whose furthest point is beyond what `Tech.tap_distance` gives its class at its
-space to an n-well, naming the point, the distance, what the PDK allows and that
+PDK's tap distance is per device class, ..."), and the rows call the crate
+`taps`, ledare/layout/rows/taps/taps.rs (verification.md, "The tap distance is
+the furthest point's, ..."), which the sign-off test holds the finished cell to,
+on the rows as placed: the wells that `stacking` draws, the tap rows' contacts
+and the NMOS rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`).
+The placement's `check_distances` (rows/taps.rs, which calls the crate's
+`limit`) measures a transistor row from the nearest tap row that reaches it
+below it and above it (`reaching`), alone, and for feasibility from both
+together where neither holds it alone. Separately, a `Held`'s `actual` always
+measures the nearest of both together, reusing that solve where it was needed
+for feasibility, so the reported distance and point do not depend on the PDK's
+limit. Descriptions retain this measurement without solving again; widening
+keeps the existing single-tap or joint feasibility hold. As the tap rows span
+the rows, a further one on one side holds no point nearer, so that is the
+module's measure with every tap row of the rows, or more. It refuses a row whose
+furthest point is beyond what `Tech.tap_distance` gives its class at its space
+to an n-well, naming the point, the distance, what the PDK allows and that
 space. As the gaps between the rows widen, the rows give the lowering what keeps
 each transistor row within reach, measured with every gap at its least, at each
 step of its limit (`Reach`, `Stepped`; "As a lowering spreads the rows, ...").

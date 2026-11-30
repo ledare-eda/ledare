@@ -49,7 +49,8 @@ def extract_verified(
     the `dummies` that the layout's cells report (by module, as
     `dummies.by_module` gives them), which LVS compares as devices of their
     modules, and the MIM capacitors that the layout's `cells` turn a
-    quarter, which LVS's reference states swapped (`turned.py`); the
+    quarter, which LVS's reference states swapped (the crate `turned`'s
+    `swap`); the
     extraction reads the `dummies` too, which its names check takes as
     dummies, and the capacitors of the `cells`, which it keeps as the
     schematic has them. Raises

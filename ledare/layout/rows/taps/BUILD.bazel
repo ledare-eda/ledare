@@ -27,9 +27,10 @@ package_group(
 
 # Shared tap geometry for drawing and the tap-distance sign-off check:
 # each point of a transistor's diffusion's distance to its taps' contacts
-# around n-wells, its space to an n-well, and what the PDK's rules allow
-# there. It depends only on the cells, with no catalogue, report or verdict
-# code; it computes in the crate `taps`, through ledare.layout._core.
+# around n-wells, and its space to an n-well, at which `Tech.tap_distance`
+# gives what the PDK's rules allow. It depends only on the cells, with no
+# catalogue, report or verdict code; it computes in the crate `taps`,
+# through ledare.layout._core.
 py_library(
     name = "taps",
     srcs = ["taps.py"],
@@ -85,10 +86,8 @@ py_test(
     deps = [
         ":taps",
         "//ledare/layout:cells",
-        "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "@pypi//numpy",
     ],

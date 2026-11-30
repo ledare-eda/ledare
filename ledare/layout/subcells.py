@@ -41,7 +41,8 @@ record of a drawing takes it, never by where it stands or how it is named:
   its placement, its plates where it stood: kept in a placer that is a
   subcell itself, whose own placer composes them again, and else where the
   composed turn is a quarter, as a cell records the devices that it turns
-  a quarter, which LVS's reference and the extraction read (layout/turned.py);
+  a quarter, which LVS's reference and the extraction read
+  (layout/devices/turned.rs);
 - in its scope (`SubcellScope`), in its frame: its records of rows, taps and
   rings, its statements of the rows' least figures and gaps alike, and its
   statements of single cuts, end pads, least widths and unrelated

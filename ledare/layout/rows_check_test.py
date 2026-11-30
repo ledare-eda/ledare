@@ -570,7 +570,7 @@ def _narrow_array_contact_rows(t: _Kind) -> _Rows:
     """Taps of four rows of contacts about 1.8 um long, beside a gate
     0.92 um long: on gf180mcuD four columns fit there at the contacts'
     space and three at CO.2b's array space, so the rows draw three at the
-    contacts' space, no array (`mos.tap_row`)."""
+    contacts' space, no array (mos.rs's `tap_row`)."""
     devices = {"M1": (t(1000, length=920), "d1", "g1", t.bulk, t.bulk)}
     b = t.bulk
     block = _block(f"narrow_array_contact_rows_{t.name}", devices)

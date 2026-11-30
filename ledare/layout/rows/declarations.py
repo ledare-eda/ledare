@@ -136,7 +136,7 @@ class Taps(_Statement):
     requested height of its metal rail in nm, or None for the PDK's least;
     placement keeps the via enclosures and the grid that the rail needs.
     `contact_rows` is how many rows of contacts the tap holds along it, 1
-    by default, the tap as tall as holds them (`mos.tap_row`); `repr`
+    by default, the tap as tall as holds them (mos.rs's `tap_row`); `repr`
     gives it only where it isn't 1. `width` is the tap's least width
     across its length in nm, its height in a row and its width in a ring's
     column, None for what its rows of contacts need; a tap of a width holds

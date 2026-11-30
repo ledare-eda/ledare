@@ -45,19 +45,6 @@ class CutsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tech = _toy()
 
-    def test_count(self) -> None:
-        for length, count in (
-            (0, 1),
-            (59, 1),
-            (60, 1),
-            (189, 1),
-            (190, 2),
-            (319, 2),
-            (320, 3),
-        ):
-            with self.subTest(length=length):
-                self.assertEqual(primitives.cut_count(self.tech, "via1", length), count)
-
     def test_array_that_fills_its_region(self) -> None:
         cuts = primitives.cuts(self.tech, "via1", Rect(0, 0, 320, 190), "n")
         self.assertCountEqual(
@@ -84,14 +71,12 @@ class CutsTest(unittest.TestCase):
         cuts = primitives.cuts(self.tech, "via1", Rect(0, 0, 20, 20), "n")
         self.assertEqual(cuts, [_cut(-20, -20)])
 
-    def test_a_row_of_cuts_and_a_pad_past_64_bits_are_refused(self) -> None:
-        """A row of cuts' regions whose length passes 64 bits, and a pad
-        grown past them, are refused as the rules refuse a length past
-        them, where the crate panicked (!1461's review)."""
+    def test_a_row_of_cuts_past_64_bits_is_refused(self) -> None:
+        """A row of cuts' regions whose length passes 64 bits is refused as
+        the rules refuse a length past them, where the crate panicked
+        (!1461's review)."""
         with self.assertRaises(OverflowError):
             primitives.row_regions(self.tech, "m1", "m2", 2**62, "x")
-        with self.assertRaises(OverflowError):
-            primitives.at_least(self.tech, "m1", Rect(2**63 - 11, 0, 2**63 - 1, 10))
 
     def test_arrays_past_64_bits_are_refused(self) -> None:
         """A region whose width, or a cut's place in it, passes 64 bits is
@@ -105,8 +90,6 @@ class CutsTest(unittest.TestCase):
                 with self.assertRaises(OverflowError) as raised:
                     primitives.cuts(self.tech, "via1", region, "n")
                 self.assertEqual(str(raised.exception), "a length past 64 bits")
-        with self.assertRaises(OverflowError):
-            primitives.cut_count(self.tech, "via1", 2**63 - 1)
 
 
 class EncloseTest(unittest.TestCase):
@@ -148,18 +131,6 @@ class EncloseTest(unittest.TestCase):
             self.tech, "m1", [_cut(0, 0)], horizontal=True, area=False
         )
         self.assertEqual(pad, Rect(-30, -10, 90, 70))
-
-    def test_growth_is_symmetric_and_on_the_grid(self) -> None:
-        # 20000 / 80 = 250 is 130 more than 120: 65 on each side.
-        for rect in (Rect(0, 0, 3, 3), Rect(0, 0, 120, 80), Rect(5, 5, 26, 71)):
-            with self.subTest(rect=rect):
-                grown = primitives.at_least(self.tech, "m1", rect)
-                self.assertEqual(rect.x0 - grown.x0, grown.x1 - rect.x1)
-                self.assertEqual(rect.y0 - grown.y0, grown.y1 - rect.y1)
-                self.assertEqual((rect.x0 - grown.x0) % 5, 0)
-                self.assertEqual((rect.y0 - grown.y0) % 5, 0)
-                self.assertGreaterEqual(min(grown.width, grown.height), 50)
-                self.assertGreaterEqual(grown.area, 20000)
 
 
 class ViaTest(unittest.TestCase):

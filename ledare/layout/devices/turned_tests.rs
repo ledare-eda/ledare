@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! turned.py's functions on a library of a leaf (two plates, one of them
+//! The crate's functions on a library of a leaf (two plates, one of them
 //! twice, which it turns one of, and a shape of another layer), a cell that
 //! places it turned -90 and 450, mirrored, a cell that no library holds and
 //! a cell of GDS, and a top that places that cell and the leaf turned 45;
 //! and on a flat extraction of capacitors. Each answer is what turned.py's
 //! Python gave on the same messages before its port, but where Python's
 //! ints would grow past 64 bits or its recursion would end, which these
-//! refuse; turned_test.py tests the calls from Python.
+//! refuse; turned_test.py tests `by_module`'s call from Python.
 
 use super::*;
 use buffa::MessageField;
@@ -470,4 +470,177 @@ fn a_hierarchy_deeper_than_any_stack_is_walked() {
         standing(&library, &pdk()),
         Ok(vec![(shift, 0, 8000 + shift, 5000)])
     );
+}
+
+/// The old turned_test.py's library: the pair's cell, which turns C1 a
+/// quarter, its top plate 8 um along x, and R1 three quarters, mirrored,
+/// beside C2's upright plate, 5 um along x; and `two`, which places the
+/// pair as X1 at the origin and X2 at x = 100 um, each turned and mirrored
+/// as given.
+fn pairs(x1: (i32, bool), x2: (i32, bool)) -> Library {
+    let c1 = rect(0, 0, 8000, 5000);
+    let pair = geometry_cell(
+        "pair",
+        Geometry {
+            shapes: vec![
+                shape(PLATE, c1.clone()),
+                shape(PLATE, rect(10000, 0, 15000, 8000)),
+            ],
+            turned: vec![
+                turned("C1", 90, false, vec![c1]),
+                turned("R1", 270, true, vec![]),
+            ],
+            ..Default::default()
+        },
+    );
+    let two = geometry_cell(
+        "two",
+        Geometry {
+            placements: vec![
+                placement("X1", "pair", 0, 0, x1.0, x1.1),
+                placement("X2", "pair", 100_000, 0, x2.0, x2.1),
+            ],
+            ..Default::default()
+        },
+    );
+    Library {
+        top: "two".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![pair, two],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_pairs_plates_stand_as_their_placements_compose_the_turns() {
+    // The old turned_test.py's `StandingTest`. X1 turned a quarter: C2's
+    // plate, which its cell doesn't turn, stands turned, (x, y) to (-y, x);
+    // C1's, which it turns, is turned twice, which swaps nothing. X2 half
+    // turned and mirrored, (x, y) to (-x, y), then moved 100 um: C1's, as
+    // its own cell turns it.
+    assert_eq!(
+        standing(&pairs((90, false), (180, true)), &pdk()),
+        Ok(vec![(-8000, 10_000, 0, 15_000), (92_000, 0, 100_000, 5000)])
+    );
+    // A mirror turns nothing a quarter.
+    assert_eq!(
+        standing(&pairs((0, true), (0, false)), &pdk()),
+        Ok(vec![(0, -5000, 8000, 0), (100_000, 0, 108_000, 5000)])
+    );
+    // Nested placements compose: the top places `two` turned a quarter, as
+    // X9; X1, turned there too, is turned twice, so C1 stands turned as its
+    // cell turns it, and X2, upright there, once, so C2 stands turned.
+    let mut nested = pairs((90, false), (0, false));
+    nested.cells.push(geometry_cell(
+        "top",
+        Geometry {
+            placements: vec![placement("X9", "two", 0, 0, 90, false)],
+            ..Default::default()
+        },
+    ));
+    nested.top = "top".to_owned();
+    assert_eq!(
+        standing(&nested, &pdk()),
+        Ok(vec![(-8000, -5000, 0, 0), (-8000, 110_000, 0, 115_000)])
+    );
+    // A black box, the pair's cell of GDS, is left out.
+    let mut boxed = pairs((90, false), (0, false));
+    boxed.cells[0] = Cell {
+        name: "pair".to_owned(),
+        body: Some(cell::Body::ExternalGds(Box::<ExternalGds>::default())),
+        ..Default::default()
+    };
+    assert_eq!(standing(&boxed, &pdk()), Ok(vec![]));
+}
+
+#[test]
+fn a_parent_composes_its_leafs_turn() {
+    // The old cell_test.py's `test_a_parent_composes_a_reloaded_leafs_turn`,
+    // its plates: a leaf that turns C1 a quarter, mirrored, stands it turned
+    // alone; a parent that places it turned another quarter, moved 1 um
+    // along x, stands C1 upright and C2, which the leaf doesn't turn,
+    // turned, (x, y) to (-y, x), then moved.
+    let (c1, c2) = (rect(0, 0, 8000, 5000), rect(10_000, 0, 15_000, 8000));
+    let leaf = geometry_cell(
+        "leaf",
+        Geometry {
+            shapes: vec![shape(PLATE, c1.clone()), shape(PLATE, c2)],
+            turned: vec![turned("C1", 90, true, vec![c1])],
+            ..Default::default()
+        },
+    );
+    let parent = geometry_cell(
+        "parent",
+        Geometry {
+            placements: vec![placement("X1", "leaf", 1000, 0, 90, false)],
+            ..Default::default()
+        },
+    );
+    let library = |top: &str| Library {
+        top: top.to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![leaf.clone(), parent.clone()],
+        ..Default::default()
+    };
+    assert_eq!(
+        standing(&library("parent"), &pdk()),
+        Ok(vec![(-7000, 10_000, 1000, 15_000)])
+    );
+    assert_eq!(
+        standing(&library("leaf"), &pdk()),
+        Ok(vec![(0, 0, 8000, 5000)])
+    );
+}
+
+#[test]
+fn a_capacitor_on_a_turned_plate_alone_is_swapped_back() {
+    // The old turned_test.py's `IntendedTest`: two in parallel on p and q,
+    // both read 8 by 5: X0, on a plate that stands turned, a 5 by 8 turned;
+    // X1, beside it, an 8 by 5 upright, which keeps its figures, though its
+    // nets are X0's; and X2, on p and r, beside them. With no card's point,
+    // none is swapped.
+    let x = "cap_mim_2f0_m4m5_noshield";
+    let given = [
+        (
+            "X0",
+            x,
+            vec!["X0", "p", "q", x, "c_width=8u", "c_length=5u"],
+        ),
+        (
+            "X1",
+            x,
+            vec!["X1", "p", "q", x, "c_width=8u", "c_length=5u"],
+        ),
+        (
+            "X2",
+            x,
+            vec!["X2", "p", "r", x, "c_width=8u", "c_length=5u"],
+        ),
+    ];
+    let points = [("X0", (0, 0)), ("X1", (20_000, 0)), ("X2", (40_000, 0))];
+    let plates = [(0, 0, 8000, 5000)];
+    let swapped = ["X0", "p", "q", x, "c_width=5u", "c_length=8u"];
+    assert_eq!(
+        intended(&read_cards(&given), &pdk(), &points, &plates),
+        Ok(Some(vec![
+            Some(swapped.iter().map(|s| (*s).to_owned()).collect()),
+            None,
+            None,
+        ]))
+    );
+    assert_eq!(
+        intended(&read_cards(&given[..1]), &pdk(), &[], &plates),
+        Ok(None)
+    );
+    // The old turned_test.py's `BoundaryTest.test_what_they_take`: X0 alone,
+    // at a corner of a plate 1 nm square that stands turned, is swapped; with
+    // no point and no plate, none is.
+    let alone = read_cards(&given[..1]);
+    assert_eq!(
+        intended(&alone, &pdk(), &[("X0", (0, 0))], &[(0, 0, 1, 1)]),
+        Ok(Some(vec![Some(
+            swapped.iter().map(|s| (*s).to_owned()).collect()
+        )]))
+    );
+    assert_eq!(intended(&alone, &pdk(), &[], &[]), Ok(None));
 }

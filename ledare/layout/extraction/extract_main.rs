@@ -550,4 +550,116 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.starts_with("FileNotFoundError: "), "{stderr:?}");
     }
+
+    #[test]
+    fn a_plate_past_64_bits_and_a_cell_that_places_itself_are_refused_in_their_words() {
+        // The old turned_test.py's `BoundaryTest.test_each_refusal`, its rows
+        // of `standing`'s OverflowError and RecursionError, as this program
+        // writes them: turned_test.py's library, the pair's cell, which turns
+        // C1 a quarter, placed in `two` as X1, turned a quarter, and as X2,
+        // upright, at the last nm of 64 bits; and the same library whose top
+        // places itself, X2 at 100 um.
+        use buffa::MessageField;
+        use cell_rust_proto::ledare::{Cell, Geometry, Placement, Rect, Shape, TurnedDevice, cell};
+        use std::process::Command;
+
+        let rect = |x0, y0, x1, y1| Rect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        };
+        let plate = |r: Rect| Shape {
+            layer: "capm".to_owned(),
+            rect: MessageField::some(r),
+            net: "a".to_owned(),
+            ..Default::default()
+        };
+        let placed = |name: &str, x: i64, rotation: i32, cell: &str| Placement {
+            name: name.to_owned(),
+            cell: cell.to_owned(),
+            x,
+            rotation,
+            ..Default::default()
+        };
+        let geometry_cell = |name: &str, geometry: Geometry| Cell {
+            name: name.to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(geometry))),
+            ..Default::default()
+        };
+        let library = |x2: i64, looped: bool| {
+            let c1 = rect(0, 0, 8000, 5000);
+            let pair = geometry_cell(
+                "pair",
+                Geometry {
+                    shapes: vec![plate(c1.clone()), plate(rect(10_000, 0, 15_000, 8000))],
+                    turned: vec![
+                        TurnedDevice {
+                            device: "C1".to_owned(),
+                            rotation: 90,
+                            plates: vec![c1],
+                            ..Default::default()
+                        },
+                        TurnedDevice {
+                            device: "R1".to_owned(),
+                            rotation: 270,
+                            mirror: true,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            );
+            let mut placements = vec![placed("X1", 0, 90, "pair"), placed("X2", x2, 0, "pair")];
+            if looped {
+                placements.push(placed("X9", 0, 0, "two"));
+            }
+            let two = geometry_cell(
+                "two",
+                Geometry {
+                    placements,
+                    ..Default::default()
+                },
+            );
+            Cells {
+                top: "two".to_owned(),
+                pdk: "gf180mcuD".to_owned(),
+                cells: vec![pair, two],
+                ..Default::default()
+            }
+        };
+        let binary =
+            std::env::var_os("EXTRACT_PROGRAM").expect("EXTRACT_PROGRAM set by BUILD.bazel");
+        let dir = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        for (name, cells, words) in [
+            (
+                "far",
+                library(i64::MAX, false),
+                "OverflowError: a plate stands at (9223372036854775807, 0, \
+                 9223372036854783807, 5000), past the 64 bits of a length in nm\n",
+            ),
+            (
+                "looped",
+                library(100_000, true),
+                "RecursionError: cell two places itself\n",
+            ),
+        ] {
+            let path = dir.join(format!("{name}_cells.binpb"));
+            std::fs::write(&path, cells.encode_to_vec()).expect("write the cells");
+            let output = Command::new(&binary)
+                .args([
+                    "--gds=g.gds",
+                    "--magic=m",
+                    "--out=o.spice",
+                    "--pdk=gf180mcuD",
+                ])
+                .arg(format!("--cells={}", path.display()))
+                .output()
+                .expect("spawn extract_program");
+            assert_eq!(output.status.code(), Some(1), "{name}");
+            assert!(output.stdout.is_empty(), "{name}");
+            assert_eq!(String::from_utf8_lossy(&output.stderr), words, "{name}");
+        }
+    }
 }

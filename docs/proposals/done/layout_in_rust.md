@@ -3762,16 +3762,14 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   3,000 and 10,000 siblings each carry a distinct n-well.
 
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR): the
-  file, now rows/taps/taps.py, still holds `measure`, `limit` and `Measured`,
-  which only tests call: its own taps_test.py, rows/native_test.py and
-  signoff/measuring_test.py, which holds `limit`'s refusal to the program's. Its
-  docstrings name the deleted signoff/tap_distance/tap_distance.py and
-  tap_contacts.py, and core_extension.rs still binds `tap_limit` and
-  `tap_describe_space` for them. The next MR that edits the wrapper or its
-  bindings removes them together, the tests of `limit` moving to the crate
-  `taps`. An edit of core_extension.rs changes the extension's bytes (see the
-  citations above), so the dead-code MRs, or the MR that rewrites the citations,
-  may take it.
+  file, now rows/taps/taps.py, held `measure`, `limit` and `Measured`, which
+  only tests called, until a dead-code MR deleted them: the tests of `limit`
+  moved to the crate `taps`, rows/native_test.py asks `Tech.tap_distance`, and
+  signoff/measuring_test.py holds `Tech.tap_distance`'s refusal to the
+  program's. Its docstrings name the checks' Rust. core_extension.rs still binds
+  `tap_limit` and `tap_describe_space`, which nothing calls. An edit of
+  core_extension.rs changes the extension's bytes (see the citations above), so
+  the dead-code MRs, or the MR that rewrites the citations, may take it.
 
 - **The comments that name the sign-off checks' deleted Python** (15j's second
   to sixth MRs): ledare/layout/cell.proto's `GuardRing` names

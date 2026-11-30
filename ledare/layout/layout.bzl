@@ -49,7 +49,7 @@ own fill and the marks that keep a chip's fill off it
         "spice": """The File of the netlist that LVS compares the layout
 with: the schematic's, with the cells' dummies, and each MIM capacitor
 that its cell turns a quarter with its width and length swapped, as Magic
-reads it (layout/turned.py), which an action of its own writes of the
+reads it (layout/devices/turned.rs), which an action of its own writes of the
 circuit as the drawing drew it (ledare/sim/reference_netlist.py). No
 simulation reads it.""",
     },

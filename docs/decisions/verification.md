@@ -7354,7 +7354,7 @@ as:
   plan (`building::redrawn`), its groups, flips, marks, dummies and butted taps,
   turned as it stands, its heads on the nets that keep single cuts one cut; and
   the tap, as the rows draw it where it stands in its cell: a tap row that the
-  cell records of the rows' tap rows (`TapRow`), of its length (`mos.tap_row`),
+  cell records of the rows' tap rows (`TapRow`), of its length (`mos::tap_row`),
   of its rows of contacts and its rail's height, as a block may state a rail
   taller or a matched group's net ask one; a guard ring's column, as the rows
   draw a ring's columns between its net's tap rows that the cell records
@@ -7531,8 +7531,8 @@ single cuts that a block states:
   space in an array (GF180MCU's CO.2b) and the column's rows are as many as an
   array counts, at the array's space both ways and from the tap rows' contacts,
   with which its own may form one array as the deck reads one
-  (`primitives.ring_space`); and the ring's `m1` on its net is closed around its
-  rows, which `finish` holds too ("A guard ring's tap and its metal are each
+  (`primitives::ring_space`); and the ring's `m1` on its net is closed around
+  its rows, which `finish` holds too ("A guard ring's tap and its metal are each
   closed ...", above); and each side's metal, item 4's other half, as wide as
   the finished cell leaves room for: no strip of m1's least width beside it,
   outwards or inwards, as long as each stretch of it, stands within the cell's

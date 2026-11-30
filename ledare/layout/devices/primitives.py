@@ -21,31 +21,6 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 
 
-def cut_count(tech: Tech, cut: str, length: int) -> int:
-    """How many cuts fit in a row `length` long (at least one)."""
-    return _core.cut_count(tech._core, cut, length)
-
-
-def ring_space(tech: Tech, contact_rows: int) -> int | None:
-    """The space that a guard ring's column of `contact_rows` rows of
-    contacts keeps between its contacts and from its tap rows', both ways:
-    the array's, where the PDK has an array rule (GF180MCU's CO.2b) and the
-    rows are as many as an array counts, as the column's contacts and its
-    tap rows' may form one array as the PDK's deck reads one; else None,
-    the contacts' own space."""
-    return _core.ring_space(tech._core, contact_rows)
-
-
-def ring_gap(tech: Tech, contact_rows: int) -> int:
-    """The space that a guard ring's column of `contact_rows` rows of
-    contacts keeps from its tap rows' contacts: the array's
-    (`ring_space`) or the contacts' own; or, where the PDK says how its
-    decks read contacts as one array (`Cut.array_reach_nm`), a grid step
-    past that reach, which keeps the column's contacts and the tap rows'
-    apart as two (GF180MCU's CO.2b)."""
-    return _core.ring_gap(tech._core, contact_rows)
-
-
 def cuts(
     tech: Tech, cut: str, region: Rect, net: str, space: int | None = None
 ) -> list[Shape]:
@@ -55,7 +30,7 @@ def cuts(
     `array_space_nm` apart, where the PDK has that rule (GF180MCU's V*.2b),
     which may fit fewer. Given `space`, the cuts keep it both ways, however
     many fit: a guard ring's column keeps an array's space where its cuts
-    may join its tap rows' in one (`mos.tap_row`'s `array_across`)."""
+    may join its tap rows' in one (`array_across` of mos.rs's `tap_row`)."""
     return [
         Shape(cut, Rect(*rect), net)
         for rect in _core.cuts(tech._core, cut, region, space)
@@ -77,15 +52,6 @@ def enclose(
     the top and bottom if not; by default, at the ends of the longer side.
     """
     return Rect(*_core.enclose(tech._core, layer, inner, horizontal, area))
-
-
-def at_least(
-    tech: Tech, layer: str, rect: Rect, horizontal: bool = True, area: bool = True
-) -> Rect:
-    """`rect`, grown about its centre to `layer`'s minimum width and (if
-    `area`) area: the area by lengthening it along x if `horizontal`, along
-    y if not."""
-    return Rect(*_core.at_least(tech._core, layer, rect, horizontal, area))
 
 
 def via(

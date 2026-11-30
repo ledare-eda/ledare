@@ -79,9 +79,10 @@ rust_library(
 )
 
 # The devices that a layout turns a quarter and what LVS and the extraction
-# make of them, of turned.py, which the layout's action, the extraction and
-# the checks that run LVS call (proposals/done/layout_in_rust.md, step 3):
-# functions of the cells', the circuit's and the PDK's messages.
+# make of them, which the layout's action (through turned.py's `by_module`),
+# the extraction and the checks that run LVS call
+# (proposals/done/layout_in_rust.md, step 3): functions of the cells', the
+# circuit's and the PDK's messages.
 rust_library(
     name = "turned_rust",
     srcs = [
@@ -97,9 +98,9 @@ rust_library(
     ],
 )
 
-# Each corner of turned.py's Python, in its answers, on a library of a
-# leaf, a cell that places it, a top and a cell of GDS, and on a flat
-# extraction; turned_test.py tests the calls from Python.
+# Each corner of the old turned.py's Python, in its answers, on a library
+# of a leaf, a cell that places it, a top and a cell of GDS, and on a flat
+# extraction; turned_test.py tests `by_module`'s call from Python.
 rust_test(
     name = "turned_rust_test",
     size = "small",

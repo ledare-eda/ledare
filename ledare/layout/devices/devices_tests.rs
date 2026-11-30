@@ -1159,3 +1159,117 @@ fn a_butted_matched_ends_straps_keep_their_space_across_its_gate() {
         }
     }
 }
+
+/// The old primitives_test.py's toy PDK, of round numbers: cuts 60 nm with
+/// 70 nm between them (a pitch of 130), enclosed by m1 by 10 on the sides
+/// and 30 at the ends, and m1 50 nm wide and 20000 nm2 at least.
+fn toy() -> Tech {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{Cut, GdsLayer, Layer, LayoutRules, Rule};
+    let layer = |name: &str, gds: i32, min_width_nm: i64, min_area_nm2: i64| Layer {
+        name: name.into(),
+        gds: MessageField::some(GdsLayer {
+            layer: gds,
+            ..Default::default()
+        }),
+        min_width_nm,
+        min_area_nm2,
+        ..Default::default()
+    };
+    let rule = |layer: &str, other: &str, enclosure: i64, end: Option<i64>| Rule {
+        layer: layer.into(),
+        other: other.into(),
+        enclosure_nm: Some(enclosure),
+        end_enclosure_nm: end,
+        ..Default::default()
+    };
+    Tech::new(Pdk {
+        name: "toy".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![
+                layer("m1", 1, 50, 20000),
+                layer("m2", 3, 150, 0),
+                layer("via1", 2, 0, 0),
+            ],
+            cuts: vec![Cut {
+                name: "via1".into(),
+                below: vec!["m1".into()],
+                above: "m2".into(),
+                size_nm: 60,
+                space_nm: 70,
+                ..Default::default()
+            }],
+            rules: vec![
+                rule("m1", "via1", 10, Some(30)),
+                rule("m2", "via1", 20, None),
+            ],
+            metals: vec!["m1".into(), "m2".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .expect("the toy's rules")
+}
+
+#[test]
+fn a_row_of_cuts_holds_as_many_as_fit_and_one_at_least() {
+    // The old primitives_test.py's `CutsTest.test_count`, on the toy: a
+    // row holds a cut per pitch, 130 nm, of its length and a space, and
+    // one where none fits.
+    let t = toy();
+    for (length, count) in [
+        (0, 1),
+        (59, 1),
+        (60, 1),
+        (189, 1),
+        (190, 2),
+        (319, 2),
+        (320, 3),
+    ] {
+        assert_eq!(
+            primitives::cut_count(&t, "via1", length),
+            Ok(count),
+            "{length}"
+        );
+    }
+}
+
+#[test]
+fn a_toys_row_and_pad_past_64_bits_are_refused() {
+    // The old primitives_test.py's `CutsTest`, its rows of cuts and pads
+    // past 64 bits: a row's length, and a pad grown past them.
+    let t = toy();
+    let past = || Error::Tech(tech::Error::Overflow);
+    assert_eq!(primitives::cut_count(&t, "via1", i64::MAX), Err(past()));
+    let edge = Rect::new(i64::MAX - 10, 0, i64::MAX, 10);
+    assert_eq!(
+        primitives::at_least(&t, "m1", &edge, true, true),
+        Err(past())
+    );
+}
+
+#[test]
+fn a_pad_grows_symmetrically_and_on_the_grid() {
+    // The old primitives_test.py's `EncloseTest.test_growth_is_symmetric_and_on_the_grid`:
+    // 20000 / 80 = 250 is 130 more than 120: 65 on each side.
+    let t = toy();
+    for rect in [
+        Rect::new(0, 0, 3, 3),
+        Rect::new(0, 0, 120, 80),
+        Rect::new(5, 5, 26, 71),
+    ] {
+        let grown = primitives::at_least(&t, "m1", &rect, true, true).expect("grown");
+        assert_eq!(rect.x0 - grown.x0, grown.x1 - rect.x1, "{rect:?}");
+        assert_eq!(rect.y0 - grown.y0, grown.y1 - rect.y1, "{rect:?}");
+        assert_eq!((rect.x0 - grown.x0) % 5, 0, "{rect:?}");
+        assert_eq!((rect.y0 - grown.y0) % 5, 0, "{rect:?}");
+        let (width, height) = (grown.x1 - grown.x0, grown.y1 - grown.y0);
+        assert!(width.min(height) >= 50, "{rect:?}: {grown:?}");
+        assert!(width * height >= 20000, "{rect:?}: {grown:?}");
+    }
+    assert_eq!(
+        primitives::at_least(&t, "m1", &Rect::new(0, 0, 120, 80), true, true),
+        Ok(Rect::new(-65, 0, 185, 80))
+    );
+}

@@ -53,7 +53,7 @@ pub struct Finger {
 }
 
 /// How far a run's furthest point is from its taps, and where, and what
-/// the rules allow it (taps.py's `Measured`): the space to an n-well and
+/// the rules allow it (the old taps.py's `Measured`): the space to an n-well and
 /// its reach, where a rule of its class steps by it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Measured {
