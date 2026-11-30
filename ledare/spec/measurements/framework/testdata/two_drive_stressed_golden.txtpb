@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/spec/measurements/protocol.proto
+# proto-message: ledare.measurements.Responses
+#
+# Golden for two-drive StressedSession order check (replaces compare_test.py:3785).
+# Recorded once from the Python deck compiler
+# (`//ledare/spec/measurements/framework:compile`) at main commit
+# 80b087723fe6608e6b5b79f70e36e302ab79fc0a.
+responses {
+  id: "gradient/0/cases/0"
+  planned {
+    simulations {
+      request {
+        deck: "* ledare testbench tb_2dadec2c5565\n.options klu\n.temp 27.0\n\n.subckt dut a y\nX0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0\n.ends\n\n* testbench tb_2dadec2c5565\nXDUT 0 0 dut\nVVIN in 0 DC 0.2\n\n.control\nset filetype=binary\nsave v(in) i(VVIN)\ndestroy all\noption reltol=1e-3\noption method=trap\ntran 1e-09 1e-08\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-3\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+        outputs {
+          name: "0_0.raw"
+          plot_prefix: "transient analysis"
+        }
+        outputs {
+          name: "0_op.raw"
+          plot_prefix: "operating point"
+        }
+        outputs {
+          name: "0_devices.show"
+          text: true
+        }
+        outputs {
+          name: "stress_0.show"
+          text: true
+        }
+      }
+      session {
+        digest: "96649fabdcd1a1dd8ef2c3efb164c511fe75b784ea6f83a6e61a054dc9b0761c"
+        commands: "option reltol=1e-3\noption method=trap\ntran 1e-09 1e-08"
+        plot_prefixes: "transient analysis"
+        read_back: "show"
+        mosfets: 1
+        fingers: 1
+      }
+      stressed {
+        digest: "96649fabdcd1a1dd8ef2c3efb164c511fe75b784ea6f83a6e61a054dc9b0761c"
+        modules {
+          module: "dut"
+          instances: 1
+          scaled: 1
+          scales: 1.0
+        }
+        read_back: "show"
+        mosfets: 1
+        fingers: 1
+      }
+    }
+    simulations {
+      request {
+        deck: "* ledare testbench tb_fc2c858b6b85\n.options klu\n.temp 27.0\n\n.subckt dut a y\nX0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0\n.ends\n\n* testbench tb_fc2c858b6b85\nXDUT 0 0 dut\nVVIN in 0 DC 0.8\n\n.control\nset filetype=binary\nsave v(in) i(VVIN)\ndestroy all\noption reltol=1e-3\noption method=trap\ntran 1e-09 1e-08\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-3\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+        outputs {
+          name: "0_0.raw"
+          plot_prefix: "transient analysis"
+        }
+        outputs {
+          name: "0_op.raw"
+          plot_prefix: "operating point"
+        }
+        outputs {
+          name: "0_devices.show"
+          text: true
+        }
+        outputs {
+          name: "stress_0.show"
+          text: true
+        }
+      }
+      session {
+        digest: "388a03b6563a8ca65a3b37a8d46f8ae01cf93c4bc297fafc9e3fbc9017210410"
+        commands: "option reltol=1e-3\noption method=trap\ntran 1e-09 1e-08"
+        plot_prefixes: "transient analysis"
+        read_back: "show"
+        mosfets: 1
+        fingers: 1
+      }
+      stressed {
+        digest: "388a03b6563a8ca65a3b37a8d46f8ae01cf93c4bc297fafc9e3fbc9017210410"
+        modules {
+          module: "dut"
+          instances: 1
+          scaled: 1
+          scales: 1.0
+        }
+        read_back: "show"
+        mosfets: 1
+        fingers: 1
+      }
+    }
+  }
+}

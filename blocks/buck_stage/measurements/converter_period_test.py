@@ -37,19 +37,18 @@ from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
 from ledare.spec.measurements.framework.protocol import (
-    BuiltFixture,
     condition_proto,
     fixture_proto,
 )
-from ledare.spec.measurements.framework.protocol import planned as lower_planned
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Result, Simulation, Tran
 from ledare.spec.measurements.protocol import (
     pack,
     results_of,
+    simulation_proto,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
@@ -620,11 +619,38 @@ class ConverterPeriodTest(unittest.TestCase):
         # `extract`'s result draws one period and passes `figure.check`.
         bench = _converter()
         (condition,) = nominal.resolve(_PDK)
-        sim = lower_planned(
-            BuiltFixture(bench, _PDK.descriptor),
-            condition,
-            Simulation(analyses=(Tran(_EDGE, _T, max_step_s=_EDGE),)),
-        )
+        bench_fixture = fixture_proto(bench)
+        (compiled_resp,) = compile_responses(
+            protocol_pb2.CompileInputs(
+                pdk=_PDK.descriptor,
+                fixtures={"converter": bench_fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="one",
+                        fixture="converter",
+                        condition=condition_proto(condition),
+                    )
+                ],
+            ),
+            protocol_pb2.Responses(
+                responses=[
+                    protocol_pb2.Response(
+                        id="one",
+                        planned=protocol_pb2.Planned(
+                            plans=[
+                                simulation_proto(
+                                    Simulation(
+                                        analyses=(Tran(_EDGE, _T, max_step_s=_EDGE),)
+                                    )
+                                )
+                            ]
+                        ),
+                    )
+                ]
+            ),
+        ).responses
+        assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
+        (sim,) = compiled_resp.planned.simulations
         ngspice, environment = _ngspice()
         sim_res = simulation_result(
             sim.session,
@@ -635,7 +661,7 @@ class ConverterPeriodTest(unittest.TestCase):
                 environment,
                 timeout=60,
             ),
-            fixture_proto(bench),
+            bench_fixture,
             _PDK.descriptor,
             sim.probes,
         )

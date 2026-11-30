@@ -1314,3 +1314,138 @@ fn flattened_noise_devices_schematic_and_extracted() {
     assert!(ext_devices.contains(&"vvdd".to_string()));
     assert!(ext_devices.contains(&"vvin".to_string()));
 }
+
+/// Replaces `ledare/sim/compile/compare_test.py::test_mismatch_evaluates_all_fixtures_and_restored_resistor_with_declined_estimate`
+/// (line 1339): a GF180MCU `ppolyf_u` resistor with `restored` mismatch still
+/// deals a draw for every seed beside a separately declined estimate
+/// (`ppolyf_u_1k`), and stays out of `Dealer.added`.
+#[test]
+fn restored_resistor_mismatch_beside_declined_estimate() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let mut pkg = inverter_package();
+    if let Some(module::Body::Netlist(inv)) = &mut pkg.modules[0].body {
+        inv.devices = vec![
+            Device {
+                name: "R_DECL".into(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "a".into(),
+                    b: "y".into(),
+                    body: "vss".into(),
+                    cell: "ppolyf_u_1k".into(),
+                    width_nm: 1000,
+                    length_nm: 5000,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Device {
+                name: "R_REST".into(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "y".into(),
+                    b: "vss".into(),
+                    body: "vss".into(),
+                    cell: "ppolyf_u".into(),
+                    width_nm: 1000,
+                    length_nm: 5000,
+                    multiplier: 2,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ];
+    }
+    let declined = Estimated {
+        name: "estimated_resistor_mismatch".into(),
+        cell: "ppolyf_u_1k".into(),
+        parameter: "r_rsh0".into(),
+        parallel: "par".into(),
+        scale: None,
+    };
+
+    let mut dealer = Dealer::default();
+    let mc_circuit = netlister::circuit(
+        &pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            estimated: std::slice::from_ref(&declined),
+            ..Default::default()
+        },
+    )
+    .expect("restored resistor beside declined estimate");
+    assert_eq!(
+        mc_circuit,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "XR_DECL a y vss ppolyf_u_1k r_width=1u r_length=5u m=1\n",
+            "XR_REST y vss vss ppolyf_u r_width=1u r_length=5u m=2 ",
+            "mm_mis_r={ledare_sign*ledare_mm_0} par=2\n",
+            ".ends inverter\n",
+            "\n",
+            "* testbench inverter_tb\n",
+            "Xdut in out vdd 0 inverter\n",
+            "VVDD vdd 0 DC 1.8\n",
+            "VVIN in 0 DC 0.0 AC 1.0 0.0\n",
+        )
+    );
+    assert_eq!(
+        dealer.draws,
+        vec![crate::mismatch::Draw {
+            parameter: "ledare_mm_0".into(),
+            units: vec!["dut/R_REST#0:mis_r".into(), "dut/R_REST#1:mis_r".into(),],
+        }]
+    );
+    assert_eq!(
+        dealer.estimates,
+        BTreeSet::from(["estimated_resistor_mismatch".into()])
+    );
+    assert_eq!(dealer.added, BTreeSet::new());
+
+    // Literal seed-1 and seed-2 draw values recorded from Python's
+    // `ledare.sim.netlister` / `ledare.sim.mismatch.Draw.value` at main
+    // commit 80b087723fe6608e6b5b79f70e36e302ab79fc0a.
+    let v1 = dealer.draws[0].value(1);
+    let v2 = dealer.draws[0].value(2);
+    assert_eq!(v1.to_bits(), (-1.79855891741_f64).to_bits());
+    assert_eq!(v1.to_bits(), 0xbffcc6e5b7234827_u64);
+    assert_eq!(v2.to_bits(), (-0.294332839413_f64).to_bits());
+    assert_eq!(v2.to_bits(), 0xbfd2d65967dabadb_u64);
+
+    // Without the restored resistor (declined estimate alone), zero draws are
+    // dealt and `estimates` still records the declined estimate.
+    let mut declined_only_pkg = pkg;
+    if let Some(module::Body::Netlist(inv)) = &mut declined_only_pkg.modules[0].body {
+        inv.devices.truncate(1);
+    }
+    let mut declined_dealer = Dealer::default();
+    let declined_circuit = netlister::circuit(
+        &declined_only_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut declined_dealer),
+            estimated: std::slice::from_ref(&declined),
+            ..Default::default()
+        },
+    )
+    .expect("declined only");
+    assert_eq!(
+        declined_circuit,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "XR_DECL a y vss ppolyf_u_1k r_width=1u r_length=5u m=1\n",
+            ".ends inverter\n",
+            "\n",
+            "* testbench inverter_tb\n",
+            "Xdut in out vdd 0 inverter\n",
+            "VVDD vdd 0 DC 1.8\n",
+            "VVIN in 0 DC 0.0 AC 1.0 0.0\n",
+        )
+    );
+    assert!(declined_dealer.draws.is_empty());
+    assert_eq!(
+        declined_dealer.estimates,
+        BTreeSet::from(["estimated_resistor_mismatch".into()])
+    );
+    assert_eq!(declined_dealer.added, BTreeSet::new());
+}

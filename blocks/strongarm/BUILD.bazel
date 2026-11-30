@@ -269,8 +269,7 @@ py_test(
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements/framework:compile_library",
-        "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/framework:compile_rust_library",
     ],
 )
 
@@ -424,7 +423,7 @@ py_test(
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
-        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
         "@pypi//numpy",

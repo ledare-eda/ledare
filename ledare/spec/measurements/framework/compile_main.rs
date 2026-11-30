@@ -342,4 +342,83 @@ mod tests {
             .is_err()
         );
     }
+
+    /// Ensures `compile_rust` leaves no partial `--responses` file on disk
+    /// when pairing fails upfront (holding `compile_main.rs`'s pre-create
+    /// pairing guard and `compile_test.py::test_call_id_pairing_refusals`).
+    #[test]
+    fn run_pairing_failure_leaves_no_partial_responses_file() {
+        use protocol_rust_proto::ledare::measurements::{CompileCall, Response, response};
+
+        let base = std::env::var_os("TEST_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(format!("compile_main_no_partial_{}", std::process::id()));
+        fs::create_dir_all(&base).expect("create temp dir");
+        let cell_devices = base.join("cell_devices.binpb");
+        fs::write(&cell_devices, b"").expect("write empty cell_devices");
+
+        for (case, inputs, plans, expected_err) in [
+            (
+                "surplus_input",
+                CompileInputs {
+                    calls: vec![
+                        CompileCall {
+                            id: "a".to_string(),
+                            ..Default::default()
+                        },
+                        CompileCall {
+                            id: "b".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                Responses {
+                    responses: vec![Response {
+                        id: "a".to_string(),
+                        outcome: Some(response::Outcome::Error("e".to_string())),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                "compile inputs have unmatched call id(s): 'b'",
+            ),
+            (
+                "missing_input",
+                CompileInputs::default(),
+                Responses {
+                    responses: vec![Response {
+                        id: "ghost".to_string(),
+                        outcome: Some(response::Outcome::Error("e".to_string())),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                "no compile input for response id 'ghost'",
+            ),
+        ] {
+            let inputs_path = base.join(format!("{case}_inputs.binpb"));
+            let plans_path = base.join(format!("{case}_plans.binpb"));
+            let out_path = base.join(format!("{case}_responses.binpb"));
+            fs::write(&inputs_path, inputs.encode_to_vec()).expect("write inputs");
+            fs::write(&plans_path, plans.encode_to_vec()).expect("write plans");
+            let _ = fs::remove_file(&out_path);
+
+            let err = run(&[
+                OsString::from(format!("--inputs={}", inputs_path.display())),
+                OsString::from(format!("--plans={}", plans_path.display())),
+                OsString::from(format!("--responses={}", out_path.display())),
+                OsString::from("--read-back=show"),
+                OsString::from(format!("--cell-devices={}", cell_devices.display())),
+            ])
+            .expect_err(case);
+            assert_eq!(err, expected_err, "{case}");
+            assert!(
+                !out_path.exists(),
+                "{case}: --responses file must not be created on pairing failure"
+            );
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
 }

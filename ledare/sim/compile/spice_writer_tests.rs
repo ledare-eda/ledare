@@ -867,6 +867,103 @@ fn names_finger_lines_and_subcircuits_refusals() {
     assert_eq!(cache.hits(), 1);
 }
 
+/// Replaces `ledare/sim/compile/compare_test.py::test_subcircuits_compares_pre_and_post_layout_fixtures_and_catches_diffs`
+/// (line 2305): `spice_writer::subcircuits` on a mixed 3-level hierarchy
+/// (`grandparent_dut` schematic -> `parent_dut` schematic -> `inv_extracted`
+/// extracted child) emits exact subcircuit text preserving referenced names in
+/// module order.
+#[test]
+fn subcircuits_mixed_hierarchy_with_extracted_child() {
+    let sky = load_pdk("SKY130A_PDK");
+    let cell = sky
+        .device_classes
+        .iter()
+        .find(|c| c.name == "core")
+        .expect("core class")
+        .nmos
+        .cell
+        .clone();
+    let ext_spice =
+        format!(".subckt inv_extracted a y vss\nX0 y a vss vss {cell} w=0.42 l=0.15\n.ends\n");
+    let inv_extracted = Module {
+        name: "inv_extracted".into(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vss"].into_iter().map(port).collect(),
+        body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+            subckt: "inv_extracted".into(),
+            spice: ext_spice,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let wire_conns = |names: &[&str]| {
+        names
+            .iter()
+            .map(|p| Connection {
+                port: (*p).into(),
+                net: (*p).into(),
+                ..Default::default()
+            })
+            .collect()
+    };
+    let parent_dut = Module {
+        name: "parent_dut".into(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vss"].into_iter().map(port).collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["a", "y", "vss"].into_iter().map(Into::into).collect(),
+            instances: vec![Instance {
+                name: "XCHILD".into(),
+                module: "inv_extracted".into(),
+                connections: wire_conns(&["a", "y", "vss"]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let grandparent_dut = Module {
+        name: "grandparent_dut".into(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vss"].into_iter().map(port).collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["a", "y", "vss"].into_iter().map(Into::into).collect(),
+            instances: vec![Instance {
+                name: "XP".into(),
+                module: "parent_dut".into(),
+                connections: wire_conns(&["a", "y", "vss"]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "grandparent_dut".into(),
+        modules: vec![inv_extracted, parent_dut, grandparent_dut],
+        ..Default::default()
+    };
+    let expected = format!(
+        ".subckt inv_extracted a y vss\n\
+         X0 y a vss vss {cell} w=0.42 l=0.15\n\
+         .ends\n\
+         \n\
+         .subckt parent_dut a y vss\n\
+         XXCHILD a y vss inv_extracted\n\
+         .ends parent_dut\n\
+         \n\
+         .subckt grandparent_dut a y vss\n\
+         XXP a y vss parent_dut\n\
+         .ends grandparent_dut\n"
+    );
+
+    let mut cache = SpiceCache::new();
+    assert_eq!(subcircuits(&pkg, &sky, Some(&mut cache)).unwrap(), expected);
+    assert_eq!(cache.misses(), 1);
+    assert_eq!(subcircuits(&pkg, &sky, Some(&mut cache)).unwrap(), expected);
+    assert_eq!(cache.hits(), 1);
+}
+
 #[test]
 fn check_nets_and_check_subckt_refusals_exact_words() {
     let sky = load_pdk("SKY130A_PDK");

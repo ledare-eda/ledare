@@ -21,17 +21,16 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import session_pb2
+from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import Op as SimOp
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
 from ledare.spec.measurements import description_pb2, figure, program, protocol_pb2
-from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import fixture_view
 from ledare.spec.measurements.framework.protocol import (
-    BuiltFixture,
     condition_proto,
     fixture_proto,
-    planned,
 )
 from ledare.spec.measurements.harness import program as found_program
 from ledare.spec.measurements.harness import run
@@ -169,11 +168,47 @@ def _answer(
     return response
 
 
+def _compile_plan_proto(
+    bench: Block,
+    plan: compile_pb2.Simulation,
+) -> protocol_pb2.PlannedSimulation:
+    """Compiles one literal `compile_pb2.Simulation` proto of `bench` at the
+    nominal condition through the Rust deck compiler, without calling
+    `simulation_proto`."""
+    compiled = compile_responses(
+        protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures={"divider": fixture_proto(bench)},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="c",
+                    fixture="divider",
+                    condition=condition_proto(_condition()),
+                )
+            ],
+        ),
+        protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="c",
+                    planned=protocol_pb2.Planned(plans=[plan]),
+                )
+            ]
+        ),
+    )
+    (resp,) = compiled.responses
+    assert resp.WhichOneof("outcome") == "planned", resp
+    (sim,) = resp.planned.simulations
+    return sim
+
+
 def _undriven(vin: parts.IdealPart) -> session_pb2.SessionRequest:
     """The request of an operating point of the divider built with VIN as
     `vin` drives it, as a bench would build it."""
-    fixture = BuiltFixture(_testbench(vin))
-    return planned(fixture, _condition(), Simulation((Op(),))).request
+    op_plan = compile_pb2.Simulation(
+        analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
+    )
+    return _compile_plan_proto(_testbench(vin), op_plan).request
 
 
 class _Gives:
@@ -592,9 +627,21 @@ class DriveTest(unittest.TestCase):
         value that it gave first, in the deck and in the session alike, and
         a numpy scalar its value; an array, or a subclass of str, is
         refused."""
-        plain = planned(
-            BuiltFixture(_testbench()), _condition(), Simulation((Ac(1.0, 1e3, 1),))
+        # Build the expected `compile_pb2.Simulation` protos directly as
+        # literals rather than through `simulation_proto`, so a serializer
+        # regression cannot move both expected and actual together.
+        expected_ac_plan = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    ac=compile_pb2.Ac(
+                        start=Quantity(value=1.0, unit="Hz"),
+                        stop=Quantity(value=1e3, unit="Hz"),
+                        points_per_decade=1,
+                    )
+                )
+            ]
         )
+        plain = _compile_plan_proto(_testbench(), expected_ac_plan)
         for analysis in (
             Ac(_Changing(1.0), 1e3, 1),
             # As a type that computes with numpy gives them.
@@ -606,19 +653,42 @@ class DriveTest(unittest.TestCase):
         ):
             with self.subTest(analysis=type(analysis.start_hz).__name__):
                 plan = Simulation((analysis,))
-                response = _answer(
+                raw = _answer(
                     _Gives(AmplifierOffsetResult(), plan),
                     _request(_offset()),
-                    compile_plans=True,
                 )
-                (found,) = response.planned.simulations
+                self.assertEqual(list(raw.planned.plans), [expected_ac_plan])
+                compiled = compile_responses(
+                    protocol_pb2.CompileInputs(
+                        pdk=_PDK.descriptor,
+                        fixtures={"divider": fixture_proto(_testbench())},
+                        calls=[
+                            protocol_pb2.CompileCall(
+                                id=raw.id,
+                                fixture="divider",
+                                condition=condition_proto(_condition()),
+                            )
+                        ],
+                    ),
+                    protocol_pb2.Responses(responses=[raw]),
+                )
+                (found,) = compiled.responses[0].planned.simulations
                 self.assertEqual(found, plain)
         ac_bench = _testbench(parts.vsource(1.0, ac=1.0))
-        plain_noise = planned(
-            BuiltFixture(ac_bench),
-            _condition(),
-            Simulation((Noise("out", "VIN", 1.0, 1e3, 1),)),
+        expected_noise_plan = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    noise=compile_pb2.Noise(
+                        output="out",
+                        source="VIN",
+                        start=Quantity(value=1.0, unit="Hz"),
+                        stop=Quantity(value=1e3, unit="Hz"),
+                        points_per_decade=1,
+                    )
+                )
+            ]
         )
+        plain_noise = _compile_plan_proto(ac_bench, expected_noise_plan)
         _Changing.reads = 0
         changing_noise = Noise("out", "VIN", _Changing(1.0), 1e3, 1)
         self.assertEqual(_Changing.reads, 1)
@@ -634,13 +704,27 @@ class DriveTest(unittest.TestCase):
         ):
             with self.subTest(noise=type(analysis.start_hz).__name__):
                 plan = Simulation((analysis,))
-                response = _answer(
+                raw = _answer(
                     _Gives(AmplifierOffsetResult(), plan),
                     _request(_offset()),
                     bench=ac_bench,
-                    compile_plans=True,
                 )
-                (found,) = response.planned.simulations
+                self.assertEqual(list(raw.planned.plans), [expected_noise_plan])
+                compiled = compile_responses(
+                    protocol_pb2.CompileInputs(
+                        pdk=_PDK.descriptor,
+                        fixtures={"divider": fixture_proto(ac_bench)},
+                        calls=[
+                            protocol_pb2.CompileCall(
+                                id=raw.id,
+                                fixture="divider",
+                                condition=condition_proto(_condition()),
+                            )
+                        ],
+                    ),
+                    protocol_pb2.Responses(responses=[raw]),
+                )
+                (found,) = compiled.responses[0].planned.simulations
                 self.assertEqual(found, plain_noise)
         self.assertEqual(_Changing.reads, 1)
         for analysis, words in (

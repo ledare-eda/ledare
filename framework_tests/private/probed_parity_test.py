@@ -43,7 +43,6 @@ from ledare.spec.measurements.framework.decode import (
     fixture_view as rust_fixture_view,
 )
 from ledare.spec.measurements.framework.decode import probed as rust_probed
-from ledare.spec.measurements.framework.protocol import fixture_of
 from ledare.spec.measurements.library import (
     comparator_cycles_pb2,
     comparator_offset_pb2,
@@ -382,7 +381,7 @@ class ProbedParityTest(unittest.TestCase):
                 )
                 if is_extracted:
                     checked_extracted_fixtures += 1
-                fixture = fixture_of(fixture_msg, pdk)
+                testbench = Block(fixture_msg.testbench)
 
                 # Verify the runner's `FixtureView` on `requests.views` matches
                 # both `decode.fixture_view` and the Python `Block`-backed
@@ -397,7 +396,7 @@ class ProbedParityTest(unittest.TestCase):
                     ),
                     (rpath, fixture_name),
                 )
-                top_module = fixture.testbench.module
+                top_module = testbench.module
                 self.assertEqual(list(view.nets), list(top_module.netlist.nets))
                 (ground_port,) = [
                     port.name
@@ -430,8 +429,8 @@ class ProbedParityTest(unittest.TestCase):
                 expected_probes = sorted(
                     (
                         path,
-                        list(py_probed(fixture.testbench, path, pdk).inside),
-                        py_probed(fixture.testbench, path, pdk).net,
+                        list(py_probed(testbench, path, pdk).inside),
+                        py_probed(testbench, path, pdk).net,
                     )
                     for path in bound_probes
                 )
@@ -445,7 +444,7 @@ class ProbedParityTest(unittest.TestCase):
                 for path in bound_probes:
                     py_res = self._assert_same_probe(
                         f"{rpath} {fixture_name} [bound]",
-                        fixture.testbench,
+                        testbench,
                         fixture_msg.testbench,
                         path,
                         pdk,
@@ -464,7 +463,7 @@ class ProbedParityTest(unittest.TestCase):
                 for path in internal_paths:
                     py_res = self._assert_same_probe(
                         f"{rpath} {fixture_name}",
-                        fixture.testbench,
+                        testbench,
                         fixture_msg.testbench,
                         path,
                         pdk,
@@ -481,7 +480,7 @@ class ProbedParityTest(unittest.TestCase):
                 for category, path in negative_paths:
                     py_res = self._assert_same_probe(
                         f"{rpath} {fixture_name} [{category}]",
-                        fixture.testbench,
+                        testbench,
                         fixture_msg.testbench,
                         path,
                         pdk,
@@ -520,14 +519,14 @@ class ProbedParityTest(unittest.TestCase):
                 fixture_msg = _wrapped_extracted_fixture(
                     spice_text, schematic_pkg, via_schematic_wrapper=via_wrapper
                 )
-                fixture = fixture_of(fixture_msg, pdk)
+                testbench = Block(fixture_msg.testbench)
                 internal_paths, negative_paths = _candidate_paths(fixture_msg)
                 self.assertGreater(len(internal_paths), 0, (pdk_name, via_wrapper))
                 self.assertGreater(len(negative_paths), 0, (pdk_name, via_wrapper))
                 for path in internal_paths:
                     py_res = self._assert_same_probe(
                         f"dac_comparator:{pdk_name}:wrapper={via_wrapper}",
-                        fixture.testbench,
+                        testbench,
                         fixture_msg.testbench,
                         path,
                         pdk,
@@ -546,7 +545,7 @@ class ProbedParityTest(unittest.TestCase):
                 for category, path in negative_paths:
                     py_res = self._assert_same_probe(
                         f"dac_comparator:{pdk_name}:wrapper={via_wrapper} [{category}]",
-                        fixture.testbench,
+                        testbench,
                         fixture_msg.testbench,
                         path,
                         pdk,

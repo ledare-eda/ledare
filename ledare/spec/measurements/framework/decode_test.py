@@ -59,15 +59,14 @@ from ledare.sim.simulator import (
     probed as py_probed,
 )
 from ledare.spec import data_run
-from ledare.spec.conditions import nominal
+from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
 from ledare.spec.measurements.framework.decode import probed as rust_probed
 from ledare.spec.measurements.framework.protocol import (
-    BuiltFixture,
     condition_proto,
     fixture_proto,
-    planned,
 )
 from ledare.spec.measurements.library.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
@@ -91,12 +90,47 @@ from ledare.spec.measurements.protocol import (
     ProtocolError,
     pack,
     results_of,
+    simulation_proto,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net
 from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
 
 _PDK = pdk_lib.load("gf180mcuD")
+
+
+def _compile_one(
+    bench: Block,
+    condition: Condition,
+    simulation: Simulation,
+) -> protocol_pb2.PlannedSimulation:
+    """Compiles one `Simulation` of `bench` at `condition` through the Rust
+    deck compiler."""
+    compiled = compile_responses(
+        protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures={"bench": fixture_proto(bench)},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="c",
+                    fixture="bench",
+                    condition=condition_proto(condition),
+                )
+            ],
+        ),
+        protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="c",
+                    planned=protocol_pb2.Planned(plans=[simulation_proto(simulation)]),
+                )
+            ]
+        ),
+    )
+    (resp,) = compiled.responses
+    assert resp.WhichOneof("outcome") == "planned", resp
+    (sim,) = resp.planned.simulations
+    return sim
 
 
 def _halves() -> Block:
@@ -213,8 +247,8 @@ class DecoderParityTest(unittest.TestCase):
             SimNoise("out", "VIN", 1e3, 1e8, 5),
         )
         probes = ("DUT.X1.R1.b",)
-        compiled = planned(
-            BuiltFixture(bench, _PDK.descriptor),
+        compiled = _compile_one(
+            bench,
             condition,
             Simulation(analyses=analyses, probes=probes),
         )
@@ -222,8 +256,8 @@ class DecoderParityTest(unittest.TestCase):
         # every non-noise vector saved by a non-noise simulation matches the
         # lookup's nets, sources and probes, and the combined simulation also
         # saves the two noise spectra.
-        non_noise_compiled = planned(
-            BuiltFixture(bench, _PDK.descriptor),
+        non_noise_compiled = _compile_one(
+            bench,
             condition,
             Simulation(analyses=(Op(),), probes=probes),
         )
@@ -300,8 +334,8 @@ class DecoderParityTest(unittest.TestCase):
         bench = _rc_bench(_halves(), ground_name="vss")
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
-        compiled = planned(
-            BuiltFixture(bench, _PDK.descriptor),
+        compiled = _compile_one(
+            bench,
             condition,
             Simulation(analyses=(Tran(50e-9, 1e-6),)),
         )
@@ -355,8 +389,8 @@ class DecoderParityTest(unittest.TestCase):
         probes = ("DUT.mid", "DUT.X1.mid", "DUT.X1.X2.tail", "DUT.X1.R1.b")
         analyses = (Op(), Ac(1e3, 1e7, 5))
         sim_analyses = (SimOp(), SimAc(1e3, 1e7, 5))
-        compiled = planned(
-            BuiltFixture(bench, _PDK.descriptor),
+        compiled = _compile_one(
+            bench,
             condition,
             Simulation(analyses=analyses, probes=probes),
         )
@@ -574,7 +608,7 @@ class DecoderParityTest(unittest.TestCase):
                 SimDc("VIN", 0.0, 1.0, 0.5),
             ),
         ):
-            compiled = planned(BuiltFixture(bench, _PDK.descriptor), condition, sim)
+            compiled = _compile_one(bench, condition, sim)
             raw_session = kernel.execute(
                 compiled.request,
                 pdk_lib.models_root(_PDK),
@@ -619,8 +653,8 @@ class DecoderParityTest(unittest.TestCase):
         bench = tb.build("long_net_tb", [ground("gnd")])
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
-        compiled = planned(
-            BuiltFixture(bench, _PDK.descriptor),
+        compiled = _compile_one(
+            bench,
             condition,
             Simulation(analyses=(Op(),)),
         )
@@ -689,8 +723,8 @@ class DecoderParityTest(unittest.TestCase):
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
         probes = ("DUT.X1.mid", "DUT.X1.R1.b")
-        compiled = planned(
-            BuiltFixture(bench, _PDK.descriptor),
+        compiled = _compile_one(
+            bench,
             condition,
             Simulation(analyses=(Op(),), probes=probes),
         )

@@ -3,18 +3,29 @@
 
 """End-to-end tests for the standalone Rust deck compiler binary
 (`//ledare/spec/measurements/framework:compile_rust`, proposals/measurement_api.md
-Step 4f-2):
+Steps 4f-2 and 5a):
 
-- Runs `compile_test.py`'s full matrix against `:compile_rust`: cross-process
-  byte-for-byte equality with `protocol.planned` across Op, Dc, Ac, Tran
+- Replaces `compile_test.py`'s full matrix with whole-result golden assertions
+  (recorded once from the Python deck compiler `:compile` at main commit
+  80b087723fe6608e6b5b79f70e36e302ab79fc0a) across Op, Dc, Ac, Tran
   (trapezoidal and gear, with and without max_step), Noise, drives (DC, AC,
   pulse, PWL), probes, stress read-back, Monte Carlo mismatch, gradients, and
   two-stage search `plan` -> `advance` -> `done`.
-- Explicit `--read-back` upfront refusal (even on sky130A or empty plans) and
-  explicit `--cell-devices` file control for Noise totals.
+- Replaces `compare_test.py`'s Monte Carlo integration cases (sample-30 over
+  seeds 25..32 with 32 draws and negated read-back outputs; sample-1 and
+  sample-2 keeping distinct sample ids while sharing one request digest) and
+  the two-drive `StressedSession` order fixture, all asserted whole against
+  checked-in goldens.
+- Explicit `--read-back` upfront refusal (exact stderr, even on sky130A or
+  empty plans) and explicit `--cell-devices` file control for Noise totals
+  (exact `save` lines and whole golden).
 - Passthrough of `done` and `error` outcomes and per-call error isolation in
-  clean Rust error words with no Python tracebacks.
-- All 9 call-id pairing refusal cases and `--subset` acceptance.
+  clean Rust error words with no Python tracebacks (including missing fixture,
+  missing PDK, unexpected `result`/`figure`/`none` outcomes, and multi-sim
+  later-simulation failure).
+- All 9 call-id pairing refusal cases (exact stderr, verifying no partial
+  `--responses` file is left on disk) and `--subset` acceptance against a
+  checked-in golden.
 - Exact exit code 1 on CLI, protobuf framing, and I/O errors.
 """
 
@@ -26,8 +37,10 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from google.protobuf import text_format
+
 from ledare.circuit import circuit_pb2
-from ledare.pdk import cell_devices_pb2
+from ledare.pdk import cell_devices_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
@@ -38,14 +51,11 @@ from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
-from ledare.spec.measurements import program, protocol_pb2
-from ledare.spec.measurements.framework import compile as deck_compile
+from ledare.spec.measurements import figure_pb2, program, protocol_pb2
 from ledare.spec.measurements.framework.decode import fixture_view
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
-    fixture_of,
     fixture_proto,
-    planned,
 )
 from ledare.spec.measurements.harness import program as found_program
 from ledare.spec.measurements.harness import run as run_program
@@ -78,6 +88,7 @@ _SKY = pdk_lib.load("sky130A")
 _COMPILER_RUST = "_main/ledare/spec/measurements/framework/compile_rust"
 _GF_CELL_DEVICES = "_main/ledare/pdk/gf180mcuD_cell_devices.binpb"
 _SKY_CELL_DEVICES = "_main/ledare/pdk/sky130A_cell_devices.binpb"
+_TESTDATA_PREFIX = "_main/ledare/spec/measurements/framework/testdata"
 
 
 def _divider_subblock() -> Block:
@@ -174,7 +185,31 @@ def _run_compile_rust(
         )
         if completed.returncode == 0:
             completed.stdout = out_path.read_bytes().hex()
+        else:
+            assert not out_path.exists(), (
+                f"compile_rust exited {completed.returncode} but left partial {out_path}"
+            )
         return completed
+
+
+def _compile_rust_with_bytes(
+    compile_inputs: protocol_pb2.CompileInputs,
+    plans: protocol_pb2.Responses,
+    *,
+    read_back: str = "show",
+    cell_devices: Path | None = None,
+    subset: bool = False,
+) -> tuple[bytes, protocol_pb2.Responses]:
+    completed = _run_compile_rust(
+        compile_inputs,
+        plans,
+        read_back=read_back,
+        cell_devices=cell_devices,
+        subset=subset,
+    )
+    assert completed.returncode == 0, completed.stderr
+    raw = bytes.fromhex(completed.stdout)
+    return raw, protocol_pb2.Responses.FromString(raw)
 
 
 def _compile_rust(
@@ -185,15 +220,140 @@ def _compile_rust(
     cell_devices: Path | None = None,
     subset: bool = False,
 ) -> protocol_pb2.Responses:
-    completed = _run_compile_rust(
+    _, parsed = _compile_rust_with_bytes(
         compile_inputs,
         plans,
         read_back=read_back,
         cell_devices=cell_devices,
         subset=subset,
     )
-    assert completed.returncode == 0, completed.stderr
-    return protocol_pb2.Responses.FromString(bytes.fromhex(completed.stdout))
+    return parsed
+
+
+def _load_golden(filename: str) -> protocol_pb2.Responses:
+    path = found_program(f"{_TESTDATA_PREFIX}/{filename}")
+    return text_format.Parse(path.read_text(encoding="utf-8"), protocol_pb2.Responses())
+
+
+def _minimal_pdk(*, mc_session: int = 8) -> pdk_pb2.Pdk:
+    """Synthetic PDK mirroring `compare_test.py::_minimal_pdk` for the ported
+    Monte Carlo and two-drive `StressedSession` integration tests."""
+    return pdk_pb2.Pdk(
+        name="test_pdk",
+        device_classes=[
+            pdk_pb2.DeviceClass(
+                name="core",
+                nominal_supply=Quantity(value=1.8, unit="V"),
+                nmos=pdk_pb2.MosfetCell(cell="nfet"),
+                pmos=pdk_pb2.MosfetCell(cell="pfet"),
+            )
+        ],
+        resistor_classes=[
+            pdk_pb2.ResistorClass(
+                name="poly",
+                cell="res_cell",
+                spice=pdk_pb2.SpiceGeometry(width="w", length="l"),
+            ),
+        ],
+        capacitor_classes=[
+            pdk_pb2.CapacitorClass(
+                name="mim",
+                cell="cap_mim",
+                spice=pdk_pb2.SpiceGeometry(width="w", length="l"),
+            ),
+        ],
+        source_drain=pdk_pb2.SourceDrain(shared_nm=280, end_nm=265),
+        simulation=pdk_pb2.Simulation(
+            mosfet_form=pdk_pb2.Simulation.SUBCIRCUIT,
+            length_unit_m=1e-6,
+            corners=[
+                pdk_pb2.Corner(
+                    name="tt",
+                    passive_corners=[pdk_pb2.PassiveCorner(name="tt")],
+                )
+            ],
+            monte_carlo_session=mc_session,
+            mosfet_parameters=["w", "l", "sa", "sb"],
+            mismatch_cells=[
+                pdk_pb2.MismatchCell(cell="nfet", parameters=["vth0", "u0"]),
+                pdk_pb2.MismatchCell(
+                    cell="cap_mim",
+                    added=pdk_pb2.AddedMismatch(
+                        parameter="c0",
+                        area="c_area",
+                        parallel="par",
+                        coefficient=Quantity(value=1.0, unit="%*um"),
+                    ),
+                ),
+            ],
+            stress_subcircuits=pdk_pb2.StressSubcircuits(),
+        ),
+    )
+
+
+def _minimal_condition(
+    *, sample: int = 0, mismatch: bool = False
+) -> compile_pb2.Condition:
+    return compile_pb2.Condition(
+        corner="tt",
+        passive_corner="tt",
+        temperature=Quantity(value=27.0, unit="degC"),
+        supply_scale=Quantity(value=1.0, unit="1"),
+        supply_class="core",
+        sample=sample,
+        mismatch=mismatch,
+    )
+
+
+def _minimal_extracted_fixture(
+    *, external_spice: str, stress_scale: float
+) -> compile_pb2.Fixture:
+    dut_ports = [circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")]
+    dut_conns = [
+        circuit_pb2.Connection(port="a", net="gnd"),
+        circuit_pb2.Connection(port="y", net="gnd"),
+    ]
+    modules = [
+        circuit_pb2.Module(
+            name="tb",
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)],
+            netlist=circuit_pb2.Netlist(
+                instances=[
+                    circuit_pb2.Instance(
+                        name="DUT", module="dut", connections=dut_conns
+                    ),
+                ]
+            ),
+        ),
+        circuit_pb2.Module(
+            name="dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=dut_ports,
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="dut", spice=external_spice
+            ),
+        ),
+    ]
+    fixture = compile_pb2.Fixture(
+        testbench=circuit_pb2.Package(top="tb", modules=modules)
+    )
+    ann = fixture.annotated.add(module="dut")
+    ann.stress_scale = stress_scale
+    ann.schematic.CopyFrom(
+        circuit_pb2.Package(
+            top="dut",
+            modules=[
+                circuit_pb2.Module(
+                    name="dut",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    ports=dut_ports,
+                    netlist=circuit_pb2.Netlist(nets=["a", "y"]),
+                )
+            ],
+        )
+    )
+    return fixture
 
 
 class _FixedPlan:
@@ -251,8 +411,23 @@ class _TwoStageSearch:
         return AmplifierOffsetResult(offset=Quantity(value=0.0, unit="V"))
 
 
-class CompileRustCrossProcessByteEqualityTest(unittest.TestCase):
-    def test_program_to_compile_rust_matches_direct_planned_bytes(self) -> None:
+class CompileRustEndToEndTest(unittest.TestCase):
+    def _assert_matches_golden(
+        self,
+        raw_bytes: bytes,
+        compiled: protocol_pb2.Responses,
+        golden_filename: str,
+    ) -> None:
+        expected = _load_golden(golden_filename)
+        self.assertEqual(compiled, expected)
+        self.assertEqual(raw_bytes, expected.SerializeToString(deterministic=True))
+
+    def test_program_to_compile_rust_produces_expected_planned_simulation(self) -> None:
+        """Replaces `compile_test.py::test_program_to_compile_subprocess_matches_direct_planned_bytes`:
+        running `amplifier_offset_program` in a subprocess and then
+        `:compile_rust` in a second subprocess matches the checked-in whole
+        `Responses` golden recorded from Python `:compile` at main commit
+        80b087723fe6608e6b5b79f70e36e302ab79fc0a."""
         bench = _testbench(_GF, extracted=True)
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
@@ -282,25 +457,20 @@ class CompileRustCrossProcessByteEqualityTest(unittest.TestCase):
             ),
             requests,
         )
-        compiled = _compile_rust(compile_inputs, plans)
-        self.assertEqual(len(compiled.responses), 1)
-        self.assertEqual(len(compiled.responses[0].planned.plans), 0)
-        (got,) = compiled.responses[0].planned.simulations
-        self.assertTrue(got.HasField("stressed"))
-        self.assertEqual(len(got.stressed.modules), 1)
-        self.assertEqual(got.stressed.modules[0].module, "stage_extracted")
-        self.assertEqual(got.stressed.modules[0].instances, 1)
-        self.assertEqual(got.stressed.modules[0].scaled, 1)
-        self.assertEqual(list(got.stressed.modules[0].scales), [0.75])
-        expected = planned(
-            fixture_of(fixture_msg, _GF.descriptor), base, Simulation((Op(),))
-        )
-        self.assertEqual(
-            got.SerializeToString(deterministic=True),
-            expected.SerializeToString(deterministic=True),
+        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        self._assert_matches_golden(
+            raw_bytes, compiled, "program_to_compile_golden.txtpb"
         )
 
-    def test_all_analyses_drives_probes_and_conditions_match_direct_bytes(self) -> None:
+    def test_all_analyses_drives_probes_and_conditions_produce_expected_planned_simulations(
+        self,
+    ) -> None:
+        """Replaces `compile_test.py::test_all_analyses_drives_probes_and_conditions_match_direct_bytes`:
+        every analysis kind, integration method, drive waveform, probe, stress
+        read-back, Monte Carlo sample (all 8 seeds and 15 seams) and gradient
+        across all 7 cases / 10 simulations matches the whole checked-in
+        `Responses` golden recorded from Python `:compile` at main commit
+        80b087723fe6608e6b5b79f70e36e302ab79fc0a."""
         bench = _testbench(_GF, extracted=True)
         fixture_msg = fixture_proto(bench)
         (base,) = nominal.resolve(_GF)
@@ -364,8 +534,6 @@ class CompileRustCrossProcessByteEqualityTest(unittest.TestCase):
             fixtures={"bench": fixture_msg},
         )
         plans = protocol_pb2.Responses()
-        expected_by_id: dict[str, list[bytes]] = {}
-        own_fixture = fixture_of(fixture_msg, _GF.descriptor)
 
         for case_id, condition, sims in cases:
             compile_inputs.calls.add(
@@ -387,35 +555,327 @@ class CompileRustCrossProcessByteEqualityTest(unittest.TestCase):
             (plan_resp,) = program.respond(_FixedPlan(sims), single_req).responses
             self.assertEqual(plan_resp.WhichOneof("outcome"), "planned", plan_resp)
             plans.responses.add().CopyFrom(plan_resp)
-            expected_by_id[case_id] = [
-                planned(own_fixture, condition, sim).SerializeToString(
-                    deterministic=True
-                )
-                for sim in sims
-            ]
 
-        compiled = _compile_rust(compile_inputs, plans)
-        self.assertEqual([r.id for r in compiled.responses], [c[0] for c in cases])
-        for resp in compiled.responses:
-            with self.subTest(case=resp.id):
-                self.assertEqual(resp.WhichOneof("outcome"), "planned", resp)
-                self.assertEqual(len(resp.planned.plans), 0)
-                for sim in resp.planned.simulations:
-                    self.assertTrue(sim.HasField("stressed"))
-                got_bytes = [
-                    sim.SerializeToString(deterministic=True)
-                    for sim in resp.planned.simulations
+        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        self.assertEqual(len(compiled.responses), 7)
+        self.assertEqual(
+            sum(len(r.planned.simulations) for r in compiled.responses), 10
+        )
+        self._assert_matches_golden(raw_bytes, compiled, "matrix_golden.txtpb")
+
+    def test_monte_carlo_sample30_window_25_to_32_and_negated_readback(self) -> None:
+        """Replaces `ledare/sim/compile/compare_test.py::test_mismatch_dealing_and_session_eval_through_real_worker`
+        (line 923): a 2-finger extracted `nfet` fixture at `sample=30` with
+        `mc_session=8`, an active estimate, a declined estimate, and
+        `stress_scale=1.0` compiles the entire 25..32 seed window (32 draw
+        values and all 16 positive/negated stress read-back outputs), matching
+        the golden recorded from Python `:compile` at main commit
+        80b087723fe6608e6b5b79f70e36e302ab79fc0a."""
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            "X1 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        fixture = _minimal_extracted_fixture(external_spice=spice, stress_scale=1.0)
+        ann = fixture.annotated[0]
+        ann.units.units.add(instance="X0", device="M1", index=0, cell="nfet")
+        ann.units.units.add(instance="X1", device="M1", index=1, cell="nfet")
+        cond = _minimal_condition(sample=30, mismatch=True)
+        cond.estimated.add(
+            name="est_r", cell="res_cell", parameter="r", parallel="m", scale=3.47e-8
+        )
+        cond.estimated.add(
+            name="est_declined", cell="cap_cell", parameter="c", parallel="m"
+        )
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_minimal_pdk(mc_session=8),
+            fixtures={"f_mc": fixture},
+            calls=[protocol_pb2.CompileCall(id="mc30", fixture="f_mc", condition=cond)],
+        )
+        plans = protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="mc30",
+                    planned=protocol_pb2.Planned(
+                        plans=[
+                            compile_pb2.Simulation(
+                                analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
+                            )
+                        ]
+                    ),
+                )
+            ]
+        )
+        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        self._assert_matches_golden(raw_bytes, compiled, "mc_sample30_golden.txtpb")
+        (sim,) = compiled.responses[0].planned.simulations
+        self.assertEqual(sim.session.seed, 30)
+        deck_lines = sim.request.deck.splitlines()
+        self.assertEqual(
+            [line for line in deck_lines if line.startswith("setseed ")],
+            [f"setseed {s}" for s in range(25, 33)],
+        )
+        self.assertEqual(
+            len(
+                [
+                    line
+                    for line in deck_lines
+                    if line.startswith("alterparam ledare_mm_")
                 ]
-                self.assertEqual(got_bytes, expected_by_id[resp.id])
+            ),
+            32,
+        )
+        self.assertEqual(
+            [o.name for o in sim.request.outputs if o.name.startswith("stress_")],
+            [
+                name
+                for s in range(25, 33)
+                for name in (f"stress_{s}.show", f"stress_{s}n.show")
+            ],
+        )
+
+    def test_monte_carlo_sample1_and_sample2_share_request_digest(self) -> None:
+        """Replaces `ledare/sim/compile/compare_test.py::test_deck_compile_simulation_parity_and_injected_diffs`
+        (line 4995): two Monte Carlo calls (`sample=1` and `sample=2`) in the
+        same session window keep their distinct sample ids while producing one
+        shared request and digest, matching the golden recorded from Python
+        `:compile` at main commit 80b087723fe6608e6b5b79f70e36e302ab79fc0a."""
+        pdk = _minimal_pdk(mc_session=2)
+        pdk.resistor_classes[0].noise.thermal = True
+        pdk.simulation.spiceinit.append("set ngbehavior=hs")
+        dut_ext_spice = (
+            ".subckt dut a y\n"
+            "XM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265\n"
+            "XC1 y mid cap_mim w=2 l=2\n"
+            "XR1 mid a res_cell w=1 l=2\n"
+            ".ends\n"
+        )
+        dut_schem = circuit_pb2.Package(
+            top="dut",
+            modules=[
+                circuit_pb2.Module(
+                    name="dut",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+                    netlist=circuit_pb2.Netlist(nets=["a", "y", "mid"]),
+                )
+            ],
+        )
+        fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb_000000000000",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb_000000000000",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd", "in", "out"],
+                            devices=[
+                                circuit_pb2.Device(
+                                    name="VIN",
+                                    voltage_source=circuit_pb2.VoltageSource(
+                                        p="in",
+                                        n="gnd",
+                                        value=circuit_pb2.SourceValue(
+                                            dc=0.6, ac_magnitude=1.0
+                                        ),
+                                    ),
+                                )
+                            ],
+                            instances=[
+                                circuit_pb2.Instance(
+                                    name="DUT",
+                                    module="dut",
+                                    connections=[
+                                        circuit_pb2.Connection(port="a", net="in"),
+                                        circuit_pb2.Connection(port="y", net="out"),
+                                    ],
+                                )
+                            ],
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="dut",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="dut", spice=dut_ext_spice
+                        ),
+                    ),
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="dut",
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="M1",
+                                polarity="nmos",
+                                instance="XM1",
+                                x=Quantity(value=1000.0, unit="nm"),
+                                y=Quantity(value=2000.0, unit="nm"),
+                            )
+                        ]
+                    ),
+                    units=compile_pb2.Units(
+                        units=[
+                            compile_pb2.Unit(
+                                instance="XM1", device="M1", index=0, cell="nfet"
+                            )
+                        ]
+                    ),
+                    stress_scale=0.0,
+                    schematic=dut_schem,
+                )
+            ],
+        )
+        mc_cond1 = _minimal_condition(sample=1, mismatch=True)
+        mc_cond1.estimated.add(
+            name="est_r", cell="res_cell", parameter="r0", parallel="par", scale=0.01
+        )
+        mc_cond2 = compile_pb2.Condition()
+        mc_cond2.CopyFrom(mc_cond1)
+        mc_cond2.sample = 2
+        op_driven = compile_pb2.Simulation(
+            analyses=[compile_pb2.Analysis(op=compile_pb2.Op())],
+            probes=["DUT.mid"],
+            drives=[
+                compile_pb2.Drive(
+                    source="VIN",
+                    value=circuit_pb2.SourceValue(dc=0.9, ac_magnitude=1.0),
+                )
+            ],
+        )
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=pdk,
+            fixtures={"f": fixture},
+            calls=[
+                protocol_pb2.CompileCall(id="mc_s1", fixture="f", condition=mc_cond1),
+                protocol_pb2.CompileCall(id="mc_s2", fixture="f", condition=mc_cond2),
+            ],
+        )
+        plans = protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="mc_s1", planned=protocol_pb2.Planned(plans=[op_driven])
+                ),
+                protocol_pb2.Response(
+                    id="mc_s2", planned=protocol_pb2.Planned(plans=[op_driven])
+                ),
+            ]
+        )
+        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        self._assert_matches_golden(
+            raw_bytes, compiled, "mc_shared_digest_golden.txtpb"
+        )
+        (s1,) = compiled.responses[0].planned.simulations
+        (s2,) = compiled.responses[1].planned.simulations
+        self.assertEqual((s1.session.seed, s2.session.seed), (1, 2))
+        self.assertEqual(
+            s1.session.digest,
+            "8d19732f3d1bd723553cce9ffe8d5e72f6f2ae22567e7e34ea9b5b00c64cc6f5",
+        )
+        self.assertEqual(s1.session.digest, s2.session.digest)
+        self.assertEqual(s1.request, s2.request)
+
+    def test_two_drive_stage_preserves_both_stressed_session_identities_in_order(
+        self,
+    ) -> None:
+        """Replaces `ledare/sim/compile/compare_test.py::test_circuit_coverage_catches_missing_or_reordered_stressed_session_record`
+        (line 3785) at the compiler boundary: two differently driven transient
+        simulations on an extracted `dut` produce both `StressedSession`
+        records with distinct golden digests in exact order."""
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        fixture = _minimal_extracted_fixture(external_spice=spice, stress_scale=1.0)
+        tb = next(
+            m for m in fixture.testbench.modules if m.name == fixture.testbench.top
+        )
+        tb.netlist.nets.extend(["gnd", "in"])
+        tb.netlist.devices.add(
+            name="VIN",
+            voltage_source=circuit_pb2.VoltageSource(
+                p="in", n="gnd", value=circuit_pb2.SourceValue(dc=0.5)
+            ),
+        )
+        tran0 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-8, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ],
+            drives=[
+                compile_pb2.Drive(source="VIN", value=circuit_pb2.SourceValue(dc=0.2))
+            ],
+        )
+        tran1 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-8, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ],
+            drives=[
+                compile_pb2.Drive(source="VIN", value=circuit_pb2.SourceValue(dc=0.8))
+            ],
+        )
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_minimal_pdk(mc_session=2),
+            fixtures={"ext": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="gradient/0/cases/0",
+                    fixture="ext",
+                    condition=_minimal_condition(),
+                )
+            ],
+        )
+        plans = protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="gradient/0/cases/0",
+                    planned=protocol_pb2.Planned(plans=[tran0, tran1]),
+                )
+            ]
+        )
+        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        self._assert_matches_golden(
+            raw_bytes, compiled, "two_drive_stressed_golden.txtpb"
+        )
+        self.assertEqual(
+            [s.stressed.digest for s in compiled.responses[0].planned.simulations],
+            [
+                "96649fabdcd1a1dd8ef2c3efb164c511fe75b784ea6f83a6e61a054dc9b0761c",
+                "388a03b6563a8ca65a3b37a8d46f8ae01cf93c4bc297fafc9e3fbc9017210410",
+            ],
+        )
 
 
 class CompileRustExplicitInputsTest(unittest.TestCase):
     def test_read_back_selection_and_upfront_unknown_refusal(self) -> None:
+        expected_unknown = (
+            "compile_rust: unknown read-back source 'bogus' (known: 'show')\n"
+        )
         empty_inputs = protocol_pb2.CompileInputs()
         empty_plans = protocol_pb2.Responses()
         failed_empty = _run_compile_rust(empty_inputs, empty_plans, read_back="bogus")
         self.assertEqual(failed_empty.returncode, 1)
-        self.assertIn("unknown read-back", failed_empty.stderr)
+        self.assertEqual(failed_empty.stderr, expected_unknown)
 
         bench = _testbench(_SKY)
         (sky_cond,) = nominal.resolve(_SKY)
@@ -452,7 +912,7 @@ class CompileRustExplicitInputsTest(unittest.TestCase):
             sky_inputs, sky_plans, read_back="bogus", cell_devices=sky_devices
         )
         self.assertEqual(failed_sky.returncode, 1)
-        self.assertIn("unknown read-back", failed_sky.stderr)
+        self.assertEqual(failed_sky.stderr, expected_unknown)
 
     def test_explicit_cell_devices_file_controls_noise_totals(self) -> None:
         bench = _testbench(_GF)
@@ -493,9 +953,28 @@ class CompileRustExplicitInputsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             custom_path = Path(temporary, "custom_cell_devices.binpb")
             custom_path.write_bytes(custom.SerializeToString(deterministic=True))
-            compiled = _compile_rust(compile_inputs, plans, cell_devices=custom_path)
+            raw_bytes, compiled = _compile_rust_with_bytes(
+                compile_inputs, plans, cell_devices=custom_path
+            )
+        expected = _load_golden("explicit_cell_devices_golden.txtpb")
+        self.assertEqual(compiled, expected)
+        self.assertEqual(raw_bytes, expected.SerializeToString(deterministic=True))
         (sim,) = compiled.responses[0].planned.simulations
-        self.assertIn("onoise_total.m.xxm.xm1.m_custom_marker", sim.request.deck)
+        expected_noise_total_line = (
+            "save onoise_total_r.xxdiv.rr1 onoise_total_r.xxdiv.rr2 "
+            "onoise_total.m.xxm.xm1.m_custom_marker "
+            "onoise_total.m.xxm.xm1.m_custom_marker.id "
+            "onoise_total.m.xxm.xm1.m_custom_marker.1overf "
+            "onoise_total_rr1"
+        )
+        self.assertEqual(
+            [
+                line
+                for line in sim.request.deck.splitlines()
+                if line.startswith("save onoise_total")
+            ],
+            [expected_noise_total_line, expected_noise_total_line],
+        )
 
 
 class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
@@ -665,6 +1144,61 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                 "response 'id' has outcome 'result', expected planned, done or error",
             ),
             (
+                "unexpected figure outcome",
+                base_inputs,
+                protocol_pb2.Response(id="id", figure=figure_pb2.Figure()),
+                "response 'id' has outcome 'figure', expected planned, done or error",
+            ),
+            (
+                "unset outcome",
+                base_inputs,
+                protocol_pb2.Response(id="id"),
+                "response 'id' has outcome 'none', expected planned, done or error",
+            ),
+            (
+                "missing fixture",
+                protocol_pb2.CompileInputs(
+                    pdk=_GF.descriptor,
+                    fixtures={"bench": fixture_msg},
+                    calls=[
+                        protocol_pb2.CompileCall(
+                            id="id", fixture="missing", condition=condition_proto(base)
+                        )
+                    ],
+                ),
+                protocol_pb2.Response(
+                    id="id", planned=protocol_pb2.Planned(plans=[valid_plan])
+                ),
+                "the compile inputs have no fixture 'missing'",
+            ),
+            (
+                "missing pdk on non-noise call",
+                protocol_pb2.CompileInputs(
+                    fixtures={"bench": fixture_msg},
+                    calls=[call_ok],
+                ),
+                protocol_pb2.Response(
+                    id="id", planned=protocol_pb2.Planned(plans=[valid_plan])
+                ),
+                "compile inputs name no PDK",
+            ),
+            (
+                "later simulation failure isolates whole call",
+                base_inputs,
+                protocol_pb2.Response(
+                    id="id",
+                    planned=protocol_pb2.Planned(
+                        plans=[
+                            valid_plan,
+                            simulation_proto(
+                                Simulation((Op(),), drives=(drive("NO_SUCH", 1.0),))
+                            ),
+                        ]
+                    ),
+                ),
+                "a simulation drives NO_SUCH, which the fixture lacks",
+            ),
+            (
                 "unset analysis kind",
                 base_inputs,
                 protocol_pb2.Response(
@@ -777,7 +1311,7 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                     responses=[protocol_pb2.Response(id="a", done=state)]
                 ),
                 False,
-                "unmatched call id(s): 'b'",
+                "compile inputs have unmatched call id(s): 'b'",
             ),
             (
                 "duplicate compile input id even when aligned 1:1",
@@ -830,7 +1364,7 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
             with self.subTest(case=label):
                 completed = _run_compile_rust(inputs, plans, subset=subset)
                 self.assertEqual(completed.returncode, 1)
-                self.assertIn(expected, completed.stderr)
+                self.assertEqual(completed.stderr, f"compile_rust: {expected}\n")
 
         subset_inputs = _inputs("a", "b")
         subset_plans = protocol_pb2.Responses(
@@ -840,13 +1374,15 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                 )
             ]
         )
-        compiled_py = deck_compile.compile_responses(
+        raw_subset, compiled_subset = _compile_rust_with_bytes(
             subset_inputs, subset_plans, subset=True
         )
-        compiled_rs = _compile_rust(subset_inputs, subset_plans, subset=True)
+        expected_subset = _load_golden("subset_golden.txtpb")
+        self.assertEqual(len(compiled_subset.responses), 1)
+        self.assertEqual(len(compiled_subset.responses[0].planned.simulations), 1)
+        self.assertEqual(compiled_subset, expected_subset)
         self.assertEqual(
-            compiled_rs.SerializeToString(deterministic=True),
-            compiled_py.SerializeToString(deterministic=True),
+            raw_subset, expected_subset.SerializeToString(deterministic=True)
         )
 
     def test_cli_framing_and_io_errors_exit_with_code_one(self) -> None:

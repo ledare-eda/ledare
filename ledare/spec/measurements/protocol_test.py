@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The protocol's messages hold what a type's program needs to lower a
-simulation as today's planning does: a condition and a fixture, through
-their messages, are the ones given, to their last bit and their blocks'
-places, units and scales of the stress."""
+"""The protocol's messages hold what the Rust deck compiler and measurement
+types' programs need: `condition_proto`, `fixture_proto` and `simulation_proto`
+encode every field of a condition, testbench fixture and planned simulation
+into their protobuf messages, `pack`/`unpack` check types, and `results_of` /
+`decode.simulation_result` decode solver plots into read-only results."""
 
 from __future__ import annotations
 
@@ -30,12 +31,6 @@ from ledare.sim.simulator import (
 from ledare.sim.simulator import (
     Op as SimOp,
 )
-from ledare.sim.simulator import (
-    _places,
-    _stress_scales,
-    _units,
-)
-from ledare.spec.bench import Simulation as BenchSimulation
 from ledare.spec.conditions import (
     Condition,
     corners,
@@ -48,12 +43,8 @@ from ledare.spec.conditions import (
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.decode import simulation_result
 from ledare.spec.measurements.framework.protocol import (
-    condition_of,
     condition_proto,
-    fixture_of,
     fixture_proto,
-    planned,
-    simulation_of,
 )
 from ledare.spec.measurements.measurement_type import (
     Ac,
@@ -137,7 +128,7 @@ def _placed(stage: Block, x: float) -> Block:
 
 
 class ConditionTest(unittest.TestCase):
-    def test_a_condition_is_the_one_given(self) -> None:
+    def test_condition_proto_encodes_every_field_to_the_last_bit(self) -> None:
         pdk = _pdk()
         conditions = _conditions(pdk)
         self.assertEqual(len(conditions), 2 * 4 * 3 + 1 + 4)
@@ -147,29 +138,57 @@ class ConditionTest(unittest.TestCase):
                 again = compile_pb2.Condition.FromString(
                     message.SerializeToString(deterministic=True)
                 )
-                found = condition_of(again, pdk)
-                self.assertEqual(found, condition)
-                self.assertEqual(repr(found), repr(condition))
-                self.assertEqual(found._simulator, condition._simulator)
-
-    def test_a_gradient_states_its_size(self) -> None:
-        (base,) = nominal.resolve(_pdk())
-        message = condition_proto(
-            replace(base, gradient=Gradient("threshold", "nmos", 1.0, 0.0, 10.0))
-        )
-        message.gradient.ClearField("threshold")
-        with self.assertRaisesRegex(ProtocolError, "without its size"):
-            condition_of(message, _pdk())
-        message.gradient.polarity = "cmos"
-        with self.assertRaisesRegex(ProtocolError, "neither nmos nor pmos"):
-            condition_of(message, _pdk())
+                expected = compile_pb2.Condition(
+                    corner=condition.corner,
+                    passive_corner=condition.passive_corner,
+                    temperature=Quantity(value=condition.temperature_c, unit="degC"),
+                    supply_scale=Quantity(value=condition.supply_scale, unit="1"),
+                    supply_class=condition.supply_class,
+                    sample=condition.sample,
+                    mismatch=condition.mismatch,
+                    process=condition.process,
+                    swept=[
+                        compile_pb2.Swept(
+                            name=name, quantity=Quantity(value=value, unit=unit)
+                        )
+                        for name, value, unit in condition.values
+                    ],
+                )
+                if condition.gradient is not None:
+                    expected.gradient.polarity = condition.gradient.polarity
+                    expected.gradient.dx = condition.gradient.dx
+                    expected.gradient.dy = condition.gradient.dy
+                    if condition.gradient.parameter == "threshold":
+                        expected.gradient.threshold.CopyFrom(
+                            Quantity(value=condition.gradient.size, unit="V/m")
+                        )
+                    else:
+                        expected.gradient.current_factor.CopyFrom(
+                            Quantity(value=condition.gradient.size, unit="1/m")
+                        )
+                for est in condition.estimated:
+                    item = expected.estimated.add(
+                        name=est.name,
+                        cell=est.cell,
+                        parameter=est.parameter,
+                        parallel=est.parallel,
+                    )
+                    if est.scale is not None:
+                        item.scale = est.scale
+                self.assertEqual(again, expected)
+                self.assertEqual(
+                    again.HasField("gradient"), condition.gradient is not None
+                )
+                self.assertEqual(
+                    [item.HasField("scale") for item in again.estimated],
+                    [est.scale is not None for est in condition.estimated],
+                )
 
 
 class FixtureTest(unittest.TestCase):
-    def test_a_fixture_is_the_testbench_given(self) -> None:
+    def test_fixture_proto_encodes_testbench_and_sorted_annotations(self) -> None:
         """Its package, and the places, units, scales of the stress and
-        schematics that its blocks carry, each by its module, as the
-        netlister and the capture of the operating point find them."""
+        schematics that its blocks carry, deduplicated and sorted by module."""
         pdk = _pdk()
         stage = _stage(pdk)
         units = (Unit("X4", "M1", 0, "nfet_03v3"), Unit("X5", "M1", 1, "nfet_03v3"))
@@ -180,85 +199,47 @@ class FixtureTest(unittest.TestCase):
             schematic=_stage(pdk),
         )
         testbench = _testbench(annotated, annotated)
-        found = fixture_of(fixture_proto(testbench)).testbench
-        self.assertEqual(found.package, testbench.package)
-        self.assertEqual(_places(found), _places(testbench))
-        self.assertEqual(_units(found), _units(testbench))
-        self.assertEqual(_stress_scales(found), _stress_scales(testbench))
-        self.assertEqual(set(found.blocks), {"X1", "X2"})
-        for block in found.blocks.values():
-            assert block.schematic is not None
-            self.assertEqual(block.schematic.package, stage.package)
-
-    def test_a_views_schematic_is_its_own(self) -> None:
-        """An extracted block's schematic in a fixture is a copy of the
-        request's: a call's view that changes it changes neither the request
-        nor the deck that another fixture of it lowers, which keeps the net
-        that the view took out of its schematic."""
-        pair = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        pair.add("R1", parts.resistor(1e3), a="a", b="mid")
-        pair.add("R2", parts.resistor(1e3), a="mid", b="y")
-        halves = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        halves.add("X1", pair.build("pair", [inp("a"), out("y")]), a="a", y="y")
-        schematic = halves.build("halves", [inp("a"), out("y")])
-        module = circuit_pb2.Module(
-            name="halves_extracted",
-            kind=circuit_pb2.Module.TESTBENCH,
-            ports=schematic.module.ports,
-            external_spice=circuit_pb2.ExternalSpice(
-                subckt="halves_extracted",
-                spice=(
-                    ".subckt halves_extracted a y\n"
-                    "R0 a XX1.mid.n0 999\n"
-                    "R1 XX1.mid.n0 XX1.mid 1\n"
-                    "R2 XX1.mid y 1000\n"
-                    ".ends\n"
-                ),
-            ),
-        )
-        extracted = Block(
-            circuit_pb2.Package(top=module.name, modules=[module]),
-            schematic=schematic,
-        )
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("VIN", parts.vsource(1.0), p="in", n="gnd")
-        netlist.add("X1", extracted, a="in", y="out")
-        testbench = netlist.build("testbench", [ground("gnd")])
         message = fixture_proto(testbench)
-        request = message.SerializeToString(deterministic=True)
-        (base,) = nominal.resolve(_pdk())
-        simulation = Simulation(analyses=(Op(),))
-        deck = planned(fixture_of(message), base, simulation).request.deck
-        self.assertIn("save v(xX1.XX1.mid)\n", deck)
-        # A program's own fixture, made before a call's view, as
-        # `Requests.lowered_from` keeps one.
-        own = fixture_of(message)
-        view = fixture_of(message).testbench.blocks["X1"].schematic
-        assert view is not None
-        for found in view.package.modules:
-            found.netlist.ClearField("nets")
-        self.assertEqual(message.SerializeToString(deterministic=True), request)
-        self.assertEqual(planned(own, base, simulation).request.deck, deck)
-        self.assertEqual(
-            planned(fixture_of(message), base, simulation).request.deck, deck
+        again = compile_pb2.Fixture.FromString(
+            message.SerializeToString(deterministic=True)
         )
-
-    def test_a_fixture_lowers_as_the_testbench(self) -> None:
-        """Under a gradient, which reads its blocks' places, a simulation of
-        the fixture is the testbench's, to the byte."""
-        pdk = _pdk()
-        testbench = _testbench(_placed(_stage(pdk), 2e4))
-        (base,) = nominal.resolve(pdk)
-        condition = replace(
-            base, gradient=Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        expected = compile_pb2.Fixture(
+            testbench=testbench.package,
+            annotated=[
+                compile_pb2.Annotated(
+                    module=stage.name,
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="M1",
+                                polarity="nmos",
+                                x=Quantity(value=1500.5, unit="nm"),
+                                y=Quantity(value=-1500.5 / 3, unit="nm"),
+                            )
+                        ]
+                    ),
+                    units=compile_pb2.Units(
+                        units=[
+                            compile_pb2.Unit(
+                                instance="X4",
+                                device="M1",
+                                index=0,
+                                cell="nfet_03v3",
+                            ),
+                            compile_pb2.Unit(
+                                instance="X5",
+                                device="M1",
+                                index=1,
+                                cell="nfet_03v3",
+                            ),
+                        ]
+                    ),
+                    stress_scale=0.75,
+                    schematic=stage.package,
+                )
+            ],
         )
-        fixture = fixture_of(fixture_proto(testbench))
-        found = planned(fixture, condition, Simulation(analyses=(Op(),)))
-        today = BenchSimulation(testbench, condition, (SimOp(),)).lowered()
-        self.assertEqual(found.request, today.request)
-        self.assertIn("gradient", found.request.deck)
-        self.assertEqual(found.session.commands, [SimOp().command()])
-        self.assertEqual(found.session.plot_prefixes, [SimOp.plot_prefix])
+        self.assertEqual(again, expected)
 
     def test_blocks_of_a_module_carry_the_same(self) -> None:
         stage = _stage(_pdk())
@@ -266,10 +247,6 @@ class FixtureTest(unittest.TestCase):
             fixture_proto(_testbench(_placed(stage, 1.0), _placed(stage, 2.0)))
         with self.assertRaisesRegex(ProtocolError, "carry different places"):
             fixture_proto(_testbench(_placed(stage, 1.0), stage))
-
-    def test_a_fixture_has_its_testbench(self) -> None:
-        with self.assertRaisesRegex(ProtocolError, "without its testbench"):
-            fixture_of(compile_pb2.Fixture())
 
 
 class PackedTest(unittest.TestCase):
@@ -496,7 +473,7 @@ class SimulationResultTest(unittest.TestCase):
 
 
 class SimulationPlanTest(unittest.TestCase):
-    def test_simulation_round_trips_every_analysis_probe_and_drive(self) -> None:
+    def test_simulation_proto_encodes_every_analysis_probe_and_drive(self) -> None:
         pulsed = parts.pulse(0.0, 1.8, rise_s=1e-9, width_s=1e-6, period_s=2e-6)
         pwl = [(0.0, 0.25), (1e-9, 0.75)]
         original = Simulation(
@@ -516,8 +493,89 @@ class SimulationPlanTest(unittest.TestCase):
             ),
         )
         encoded = simulation_proto(original).SerializeToString(deterministic=True)
-        decoded = simulation_of(compile_pb2.Simulation.FromString(encoded))
-        self.assertEqual(decoded, original)
+        decoded = compile_pb2.Simulation.FromString(encoded)
+        expected = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(op=compile_pb2.Op()),
+                compile_pb2.Analysis(
+                    dc=compile_pb2.Dc(
+                        source="VIN",
+                        start=Quantity(value=-0.1, unit="V"),
+                        stop=Quantity(value=1.0 / 3.0, unit="V"),
+                        step=Quantity(value=1e-3, unit="V"),
+                    )
+                ),
+                compile_pb2.Analysis(
+                    ac=compile_pb2.Ac(
+                        start=Quantity(value=1.0 / 3.0, unit="Hz"),
+                        stop=Quantity(value=1e9, unit="Hz"),
+                        points_per_decade=25,
+                    )
+                ),
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-6, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                ),
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1e-9, unit="s"),
+                        stop=Quantity(value=1e-6, unit="s"),
+                        max_step=Quantity(value=2e-10, unit="s"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                ),
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=2e-9, unit="s"),
+                        stop=Quantity(value=5e-6, unit="s"),
+                        max_step=Quantity(value=5e-10, unit="s"),
+                        method=compile_pb2.Tran.GEAR,
+                    )
+                ),
+                compile_pb2.Analysis(
+                    noise=compile_pb2.Noise(
+                        output="out",
+                        source="VIN",
+                        start=Quantity(value=10.0, unit="Hz"),
+                        stop=Quantity(value=1e8, unit="Hz"),
+                        points_per_decade=15,
+                    )
+                ),
+            ],
+            probes=["X1.mid", "X1.X2.tail"],
+            drives=[
+                compile_pb2.Drive(
+                    source="VIN",
+                    value=circuit_pb2.SourceValue(
+                        dc=0.5,
+                        ac_magnitude=1.0,
+                        pulse=pulsed,
+                    ),
+                ),
+                compile_pb2.Drive(
+                    source="VDD",
+                    value=circuit_pb2.SourceValue(
+                        dc=1.8,
+                        pwl=circuit_pb2.PiecewiseLinear(
+                            points=[
+                                circuit_pb2.PiecewiseLinear.Point(
+                                    time_s=0.0, value=0.25
+                                ),
+                                circuit_pb2.PiecewiseLinear.Point(
+                                    time_s=1e-9, value=0.75
+                                ),
+                            ]
+                        ),
+                    ),
+                ),
+            ],
+        )
+        self.assertEqual(decoded, expected)
+        self.assertFalse(decoded.analyses[3].tran.HasField("max_step"))
+        self.assertTrue(decoded.analyses[4].tran.HasField("max_step"))
 
     def test_simulator_analyses_and_invalid_plans_are_refused(self) -> None:
         with self.assertRaisesRegex(ProtocolError, "where the API's Op"):
@@ -526,29 +584,6 @@ class SimulationPlanTest(unittest.TestCase):
             simulation_proto(Simulation(()))
         with self.assertRaisesRegex(ProtocolError, "outside uint32"):
             simulation_proto(Simulation((Ac(1.0, 1e3, -1),)))
-        with self.assertRaisesRegex(ProtocolError, "at least one analysis"):
-            simulation_of(compile_pb2.Simulation())
-        with self.assertRaisesRegex(ProtocolError, "an analysis with no kind"):
-            simulation_of(compile_pb2.Simulation(analyses=[compile_pb2.Analysis()]))
-        with self.assertRaisesRegex(ProtocolError, "unspecified or unknown"):
-            simulation_of(
-                compile_pb2.Simulation(
-                    analyses=[
-                        compile_pb2.Analysis(
-                            tran=compile_pb2.Tran(
-                                step=Quantity(value=1e-9, unit="s"),
-                                stop=Quantity(value=1e-6, unit="s"),
-                            )
-                        )
-                    ]
-                )
-            )
-        with self.assertRaisesRegex(ProtocolError, "is unset"):
-            simulation_of(
-                compile_pb2.Simulation(
-                    analyses=[compile_pb2.Analysis(dc=compile_pb2.Dc(source="VIN"))]
-                )
-            )
 
 
 if __name__ == "__main__":

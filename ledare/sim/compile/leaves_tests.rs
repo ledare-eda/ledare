@@ -963,6 +963,62 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
     assert!(err.contains("defines nfet_03v3"), "unexpected error: {err}");
 }
 
+/// Replaces `ledare/sim/compile/compare_test.py::test_stress_dedup_distinguishes_positive_and_negative_zero_scale`:
+/// `+0.0` and `-0.0` `stress_scale` values keep their distinct sign bits and
+/// exact `ledare_stress=...` text in `apply_stress`, and never collapse into one.
+#[test]
+fn stress_apply_distinguishes_positive_and_negative_zero_scale() {
+    let pdk = gf180_pdk(true);
+    let text = ".subckt dut a y\n\
+                X0 y a a a nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
+                .ends dut\n";
+    let vocab = external_spice::vocabulary(Some(&pdk)).unwrap();
+    let spice = external_spice::parse("dut", text, &vocab, false).unwrap();
+
+    for (scale, expected_param, expected_bits) in [
+        (0.0_f64, "ledare_stress=0.0", 0.0_f64.to_bits()),
+        (-0.0_f64, "ledare_stress=-0.0", (-0.0_f64).to_bits()),
+    ] {
+        let mut cards: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
+        let mut written = Vec::new();
+        stress::apply_stress(
+            "dut",
+            &spice,
+            &mut cards,
+            Some(&pdk),
+            Some(scale),
+            Some(&mut written),
+        )
+        .expect("apply stress");
+        assert_eq!(
+            cards,
+            vec![vec![
+                "X0",
+                "y",
+                "a",
+                "a",
+                "a",
+                "nfet_03v3",
+                "w=1e-6",
+                "l=2.8e-7",
+                "sa=3e-7",
+                "sb=4.4e-7",
+                expected_param,
+            ]]
+        );
+        assert_eq!(
+            written,
+            vec![Stressed {
+                module: "dut".to_string(),
+                instances: 1,
+                scaled: 1,
+                scales: vec![scale],
+            }]
+        );
+        assert_eq!(written[0].scales[0].to_bits(), expected_bits);
+    }
+}
+
 #[test]
 fn readback_commands_tags_and_named_refusals() {
     assert_eq!(PARAMETERS, ["w", "l", "sa", "sb", "nf", "delvto", "mulu0"]);
