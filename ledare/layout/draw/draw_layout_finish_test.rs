@@ -2725,3 +2725,109 @@ fn every_instance_is_placed() {
         "unexpected refusal:\n{refusal}"
     );
 }
+
+/// The inverter on `pdk_env` with two lines of m3's least width of its own
+/// nets p and q to its right, each under its pin, q the cell's rightmost
+/// shape, finished: the lines, and the cell.
+fn inverter_with_lines(pdk_env: &str, tag: &str) -> ((Rect, Rect), Library, Vec<u8>) {
+    let (mut drawing, mut inputs, _module) = draw_inverter_unfinalized(InverterConfig {
+        pdk_env,
+        module_name: "inverter_1um".into(),
+        w_um: 1,
+        pmos_name: "MP",
+        nmos_name: "MN",
+        nmos_dummies: None,
+        spaced_vdd_pmos_nm: None,
+        single_cuts_vdd: true,
+        extra_ports: vec![no_connect_port("p"), no_connect_port("q")],
+        abut: Vec::new(),
+        graph: inverter_graph(),
+        tag,
+    });
+    let width = inputs.tech.width("m3").expect("m3's width");
+    let drawn = Rect::bounding(
+        drawing
+            .cell
+            .shapes
+            .iter()
+            .map(|s| rect_of(s.rect.as_option())),
+    )
+    .expect("the inverter's shapes");
+    let x = inputs
+        .tech
+        .snap_down(drawn.x1 + 3_000)
+        .expect("on the grid");
+    let p = Rect::new(x, drawn.y0, x + width, drawn.y1);
+    let q = Rect::new(x + 3_000, drawn.y0, x + 3_000 + width, drawn.y1);
+    for (net, line) in [("p", p), ("q", q)] {
+        add_block(&mut drawing, "m3", line, net);
+        add_pin(&mut drawing, net, "m3", line);
+    }
+    let (lib, bytes) = finish_cell(&mut drawing, &mut inputs, tag);
+    ((p, q), lib, bytes)
+}
+
+/// The m3 of nets p and q in `geometry`, each with whether it is a
+/// relaxed strip, sorted.
+fn lines_metal(geometry: &Geometry) -> Vec<(String, Rect, bool)> {
+    let mut metal: Vec<(String, Rect, bool)> = geometry
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m3" && (s.net == "p" || s.net == "q"))
+        .map(|s| (s.net.clone(), rect_of(s.rect.as_option()), s.relaxed_strip))
+        .collect();
+    metal.sort_by_key(|(net, r, strip)| (net.clone(), *strip, r.x0, r.y0, r.x1, r.y1));
+    metal
+}
+
+#[test]
+fn g13_adds_each_strip_once_and_marked_within_the_cells_box() {
+    // relaxed_rules_test.py's WideningTest at the drawing program, which
+    // adds the width pass's strips to the cell (draw/finishing_relaxed.rs)
+    // as the Python's `widen_lines` added them to its cell (!1737's
+    // review): of `test_a_mirror_pair_and_a_matched_line_beside_it_add_
+    // each_strip_once`, that each strip is in the cell once, a relaxed
+    // strip; of `test_keeps_the_box_and_the_abutment_margin`, that the
+    // cell's box stays. p, with room on both sides, splits m3's 30 nm; q,
+    // at the cell's box, widens left alone.
+    let ((p, q), lib, bytes) = inverter_with_lines("GF180MCUD", "g13_strips");
+    let (y0, y1) = (p.y0, p.y1);
+    assert_eq!(
+        lines_metal(top_geometry(&lib)),
+        [
+            ("p".to_string(), p, false),
+            ("p".to_string(), Rect::new(p.x0 - 15, y0, p.x0, y1), true),
+            ("p".to_string(), Rect::new(p.x1, y0, p.x1 + 15, y1), true),
+            ("q".to_string(), q, false),
+            ("q".to_string(), Rect::new(q.x0 - 30, y0, q.x0, y1), true),
+        ]
+    );
+    let geometry = top_geometry(&lib);
+    let without_strips = Rect::bounding(
+        geometry
+            .shapes
+            .iter()
+            .filter(|s| !s.relaxed_strip)
+            .map(|s| rect_of(s.rect.as_option()))
+            .chain(geometry.pins.iter().map(|p| rect_of(p.rect.as_option()))),
+    )
+    .expect("the cell's shapes");
+    assert_eq!(cell_bbox(&lib, &bytes), without_strips);
+    assert_eq!(without_strips.x1, q.x1);
+}
+
+#[test]
+fn g13_leaves_a_sky130a_cell_as_drawn() {
+    // WideningTest.test_sky130a_has_no_width_figure at the drawing
+    // program: sky130A's rules give no relaxed width, so its finishing
+    // runs no width pass (draw/finishing_relaxed.rs), and the cell's lines
+    // of m3's least width, 300 nm, stay as drawn, with no strip beside
+    // them, nor any relaxed strip in the cell.
+    let ((p, q), lib, _bytes) = inverter_with_lines("SKY130A", "g13_sky130a");
+    assert_eq!(p.width(), 300);
+    assert_eq!(
+        lines_metal(top_geometry(&lib)),
+        [("p".to_string(), p, false), ("q".to_string(), q, false)]
+    );
+    assert!(top_geometry(&lib).shapes.iter().all(|s| !s.relaxed_strip));
+}

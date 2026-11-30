@@ -343,6 +343,7 @@ rust_test(
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = [
+        "//ledare/layout/model:spacing_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -393,6 +394,7 @@ rust_test(
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = [
+        "//ledare/layout/model:spacing_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

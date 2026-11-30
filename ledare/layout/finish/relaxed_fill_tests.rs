@@ -548,3 +548,66 @@ fn the_notch_checks_look_each_shape_up_once_among_any_plates() {
     let (alone, lookups) = fill(&room(BOX));
     assert_eq!(fill(&crowded), (alone, lookups));
 }
+
+#[test]
+fn a_fills_plate_reason_comes_after_its_gate() {
+    // relaxed_rules_test.py's GrownPlateTest.test_a_fills_plate_reason_comes_after_its_gate,
+    // ported (E-1a): a notch fill of the plate's net between a pad and more
+    // of its net below a gf180mcuD MIM unit's plate, within the space of
+    // the plate as its decks grow it, and over a transistor's gate: it goes
+    // without for the gate, which the G13 decision orders before the
+    // plate's space; with no gate there, for the plate.
+    let gf = gf();
+    let top = s("capm", 0, -1000, 5000, 4000, "top");
+    let plate = s("m4", -600, -1600, 5600, 4600, "a");
+    let line = s("m4", -140, -3300, 140, -2110, "a");
+    let beside = s("m4", 380, -3300, 660, -2110, "a");
+    let bar = s("m4", -140, -3300, 660, -3000, "a");
+    let pad = s("m4", -200, -2490, 200, -2110, "a");
+    let poly = s("poly", 260, -2450, 320, -2150, "g");
+    let diff = s("diff", 220, -2360, 360, -2240, "");
+    for (gate, why) in [
+        (
+            vec![poly, diff],
+            ", whose fill would stand over a transistor's gate",
+        ),
+        (
+            vec![],
+            ", whose fill would stand within the MIM plate's space",
+        ),
+    ] {
+        let mut shapes = vec![
+            top.clone(),
+            plate.clone(),
+            line.clone(),
+            beside.clone(),
+            bar.clone(),
+        ];
+        shapes.extend(gate);
+        let viewed: Vec<spacing::Shape> = (shapes.iter())
+            .map(|k| spacing::Shape {
+                layer: &k.layer,
+                rect: k.rect,
+                net: &k.net,
+            })
+            .collect();
+        let mut room = room(r(-5000, -5000, 12000, 10000));
+        room.deck_plates = spacing::deck_plates(&gf, &viewed)
+            .into_iter()
+            .map(|p| relaxed_room::Plate {
+                layer: p.layer.to_string(),
+                space: p.space,
+                parts: p
+                    .parts
+                    .iter()
+                    .map(|(_, part, reach)| (*part, *reach))
+                    .collect(),
+            })
+            .collect();
+        assert_eq!(
+            fill_of(&room, std::slice::from_ref(&pad), &shapes),
+            (vec![], why.to_string()),
+            "{why}"
+        );
+    }
+}
