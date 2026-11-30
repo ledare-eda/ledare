@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # pnpm's settings for the npm packages that package.json names. A version that
 # pnpm resolves afresh must be two weeks old (in minutes); a version that the
 # lockfile already holds stays, whatever its age, so check the age of what a

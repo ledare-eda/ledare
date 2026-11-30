@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 module(name = "mic")
 
 bazel_dep(name = "platforms", version = "1.1.0")
