@@ -1192,8 +1192,8 @@ The crates, each a `rust_library` with its tests beside it:
 - `taps` (rows/taps/): the tap distance;
 - `tech`, `spacing`, `geometry` and `joined` (the layout package's): the rules
   from the PDK's descriptor, the spacing, geometry's algorithms over many
-  rectangles, and relaxed_rules.py's joined pieces; and `figures` (ledare/pdk),
-  the PDK's figures;
+  rectangles, and the joined pieces (the old relaxed_rules.py's); and `figures`
+  (ledare/pdk), the PDK's figures;
 - `python_format` and `mirrored`: Python's formats and divisions, which the
   crates' words and floats follow, and `mirrored!`, by which each extension
   lists its copies of value types' methods (layout_library.md, "A value type's

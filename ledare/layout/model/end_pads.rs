@@ -4,7 +4,7 @@
 //! G13's reading of the PDK's end-pad guideline at a cut (DMF.5 on
 //! gf180mcuD): the ends of narrow lines at the cut, each with the pad that
 //! the guideline asks for there (`candidates_at_cut`). One definition, which
-//! G13 calls through `_core` (`relaxed_rules.end_pad_candidates_at_cut`) and
+//! G13's end pads read (the crate `relaxed_fill`'s `end_pad_candidates`) and
 //! the routing lowering calls for the rooms that it keeps for the pads
 //! (`via_rows::end_room`; decisions/routing.md, "The lowering keeps
 //! the room of the end pad ..."), so that the two read the guideline alike.

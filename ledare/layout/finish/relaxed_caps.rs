@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! G13's end caps and the finished cell's spaces: the free ends of gates'
-//! poly at the least end cap (relaxed_rules.py's `end_cap_candidates`,
+//! poly at the least end cap (the old relaxed_rules.py's `end_cap_candidates`,
 //! `_crossing`), what stops a cap (`_cap_blocker`), the rounds that draw
 //! them (`end_caps`), G13's check of the finished cell's end caps
 //! (`end_cap_findings`) and of its spaces between nets (`space_findings`).
-//! relaxed_rules.py calls these through ledare.layout._core
+//! The old relaxed_rules.py called these through ledare.layout._core
 //! (proposals/done/layout_in_rust.md, step 4; decisions/layout_library.md, "A
 //! finished cell draws G13's wider metal lines ...").
 //!
-//! Each answer is relaxed_rules.py's on the same shapes, its words and its
+//! Each answer is the old relaxed_rules.py's on the same shapes, its words and its
 //! order. A shape is the room's `Kept`, which compares as Python's `Shape`
 //! does; a gate comes back by its place among those given, and a placed
 //! shape by its place among those placed, which Python read by identity.
@@ -49,7 +49,7 @@ fn in_key_order(gates: &[Kept]) -> Vec<usize> {
     found
 }
 
-/// An index of `shapes`, as relaxed_rules.py's `_Near(shapes)`.
+/// An index of `shapes`, as the old relaxed_rules.py's `_Near(shapes)`.
 fn index_of<'k>(shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
     let mut near = Near::new();
     for shape in shapes {
@@ -59,7 +59,7 @@ fn index_of<'k>(shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
 }
 
 /// How `gate`'s poly crosses `diffusion`, by the channel rather than by the
-/// poly's shape (relaxed_rules.py's `_crossing`): whether it runs along y,
+/// poly's shape (the old relaxed_rules.py's `_crossing`): whether it runs along y,
 /// and the span of the diffusion along it, where the diffusion spans the
 /// poly across and the poly reaches its ends, one span; None where it
 /// doesn't cross so.
@@ -108,7 +108,7 @@ pub type Candidate = (usize, &'static str, Kept);
 /// The free ends of `gates`, poly that crosses the diffusion of `shapes`,
 /// whose end cap past it is the least, each with the strip of poly that
 /// lengthens it to the relaxed figure, in a canonical order
-/// (relaxed_rules.py's `end_cap_candidates`). An end is free where no more
+/// (the old relaxed_rules.py's `end_cap_candidates`). An end is free where no more
 /// poly of the gate's net meets it.
 pub fn end_cap_candidates(
     tech: &Tech,
@@ -171,7 +171,7 @@ pub fn end_cap_candidates(
 }
 
 /// What stops `gate`'s end cap's `strip` among the shapes `near` it, ""
-/// if nothing does (relaxed_rules.py's `_cap_blocker`): the cell's box,
+/// if nothing does (the old relaxed_rules.py's `_cap_blocker`): the cell's box,
 /// an implant other than the one over the gate's channel that touches it,
 /// other nets' poly, pins and cuts and the abutment margins, a narrow
 /// corner or a notch with more of its net's poly, or the poly-to-diffusion
@@ -243,7 +243,7 @@ fn cap_blocker(
     Ok("")
 }
 
-/// One gate's end cap (relaxed_rules.py's `EndCap`): the gate, by its place
+/// One gate's end cap (the old relaxed_rules.py's `EndCap`): the gate, by its place
 /// among those given, the end, its strip or None, and why none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EndCap {
@@ -358,7 +358,7 @@ fn matched_caps<'g>(
 
 /// The end caps that `gates` take among `obstacles`, in `_in_order`'s
 /// order, with why those not drawn aren't, in a canonical order
-/// (relaxed_rules.py's `end_caps`). Mirrored caps are taken by the groups
+/// (the old relaxed_rules.py's `end_caps`). Mirrored caps are taken by the groups
 /// that mirroring joins; the caps of a matched group's fingers, each group
 /// by its members' channels (`matched`), all or none; a gate whose net a
 /// `least_end_caps` statement names takes none, nor its mirror image.
@@ -578,7 +578,7 @@ pub struct Finding {
 }
 
 /// G13's check of the finished cell's end caps, apart from the pass
-/// (relaxed_rules.py's `end_cap_findings`): each gate's free end at the
+/// (the old relaxed_rules.py's `end_cap_findings`): each gate's free end at the
 /// least end cap with room for the relaxed figure alone, among `finished`,
 /// in `_in_order`'s order, with what explains it: a statement, or why the
 /// pass (`outcomes`, each the gate, its end and why) left it.
@@ -640,7 +640,7 @@ pub struct Placed {
     pub object: usize,
 }
 
-/// G13's check of the finished cell's spaces (relaxed_rules.py's
+/// G13's check of the finished cell's spaces (the old relaxed_rules.py's
 /// `space_findings`): each pair of different nets' metal on a layer that
 /// stands nearer than the relaxed space, though no nearer than the least,
 /// of `placed`, the cell's shapes and its children's: the

@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! G13's pads at cuts, but for their rounds (relaxed_rules.py's `end_pads`,
-//! Python still): the landings that the end-pad guideline and the relaxed
+//! G13's pads at cuts, but for their rounds (the old relaxed_rules.py's
+//! `end_pads`): the landings that the end-pad guideline and the relaxed
 //! enclosures read at a cut (`end_pad_candidates`, `enclosure_candidates`),
 //! where another drawing's metal draws a landing (`landings`), what stops a
 //! pad (`pad_blocker`), and the same-net fill that closes the notches that a
 //! pad would leave beside more of its net (`notch_fill`), with the readings
 //! that it shares with the end caps and the pads' rounds (`notched`,
-//! `same_near`, `poly_blocked`, `over_gate`, `on_pin`). relaxed_rules.py
-//! calls these through ledare.layout._core (proposals/done/layout_in_rust.md,
-//! step 4; decisions/layout_library.md, "A finished cell draws G13's wider
-//! metal lines ...").
+//! `same_near`, `poly_blocked`, `over_gate`, `on_pin`). The drawing program's
+//! passes call these (draw/finishing_relaxed.rs), and the sign-off's records
+//! its `draws_end` (proposals/done/layout_in_rust.md, step 4; decisions/
+//! layout_library.md, "A finished cell draws G13's wider metal lines ...").
 //!
-//! Each answer is relaxed_rules.py's on the same shapes, its words and its
+//! Each answer is the old relaxed_rules.py's on the same shapes, its words and its
 //! order. A shape that the room keeps is the crate `relaxed_room`'s `Kept`,
 //! which compares as Python's `Shape` does, its source aside; of shapes that
 //! `_shape_key` orders alike, a drawn one comes before a relaxed strip,
@@ -36,7 +36,7 @@ use tech::Tech;
 pub const COVERED: &str = "already covered";
 pub const POLY_TO_COMP: &str = "poly-to-diffusion spacing";
 /// Why the same-net fill doesn't close a pad's notch, each a clause that
-/// follows relaxed_rules.py's `NOTCH`.
+/// follows the old relaxed_rules.py's `NOTCH`.
 pub const CORNER_NOTCH: &str = ", at a corner, which no fill of the gap closes";
 pub const NARROW_NOTCH: &str = ", over a run narrower than a line, too short to fill";
 pub const FILL_NOTCH: &str = ", whose fill would leave notches of its own";
@@ -120,7 +120,7 @@ impl NetMetal for Among<'_, '_> {
 
 /// The landings of `cut` that the end-pad guideline reads, on the
 /// conductors that it names for the cut, each with the pad that it asks
-/// for there (relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
+/// for there (the old relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
 /// `end_pads`' reading): each its layer, the line's end and the pad.
 pub fn end_pad_candidates(
     tech: &Tech,
@@ -155,7 +155,7 @@ pub fn end_pad_candidates_in(
 }
 
 /// Whether `metal` is of the metal from which the end-pad reading takes
-/// `line`, the end of a narrow line at `cut` (relaxed_rules.py's
+/// `line`, the end of a narrow line at `cut` (the old relaxed_rules.py's
 /// `draws_end`): it stands at the line's far station, past the cut along
 /// the line, across the line's span there.
 pub fn draws_end(metal: &Rect, line: &Rect, cut: &Rect) -> bool {
@@ -174,7 +174,7 @@ const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Bottom, Side::Top];
 
 /// How far `rects` cover the strip beyond `cut`'s `side`, along the whole
 /// side: the furthest of their edges beyond it to which the strip is
-/// covered (relaxed_rules.py's `_cover_past`).
+/// covered (the old relaxed_rules.py's `_cover_past`).
 fn cover_past(cut: &Rect, rects: &[Rect], side: Side) -> Result<i128, Failure> {
     let mut ends: Vec<i128> = rects
         .iter()
@@ -202,7 +202,7 @@ fn cover_past(cut: &Rect, rects: &[Rect], side: Side) -> Result<i128, Failure> {
 /// The landings of `cut` on the metals that enclose it whose enclosure
 /// falls short of the relaxed figure on a side, or at both of each pair of
 /// opposite sides, the ends, each with the pad that relaxes it there
-/// (relaxed_rules.py's `enclosure_candidates_at_cut`): each the landing,
+/// (the old relaxed_rules.py's `enclosure_candidates_at_cut`): each the landing,
 /// the metal of the cut's net about it, how far it covers past each side,
 /// and the pad, the cut grown by the relaxed ends' figure on the pair that
 /// needs the less and by the sides' elsewhere, spanning what the landing
@@ -432,7 +432,7 @@ impl Drawn {
 
 /// `reading`'s landings at `cut` among `shapes`, each its layer, its line,
 /// its pad and the path of the drawing that draws it, "" where the cell's
-/// own metal draws it alone (relaxed_rules.py's `Landings`): a drawing
+/// own metal draws it alone (the old relaxed_rules.py's `Landings`): a drawing
 /// draws a landing where, if `directed`, its metal stands at the line's far
 /// station (`draws_end`), else where its metal meets the cut; of several
 /// other drawings, the first path by its order.
@@ -475,7 +475,7 @@ pub fn landings_in(
 
 /// The room between two rectangles that stand apart: across their gap over
 /// the run along which they face each other, or the box between their
-/// nearest corners; None where it has no area (relaxed_rules.py's
+/// nearest corners; None where it has no area (the old relaxed_rules.py's
 /// `_between`).
 fn between(a: &Rect, b: &Rect) -> Option<Rect> {
     let (dx, dy) = offsets(a, b);
@@ -494,7 +494,7 @@ fn between(a: &Rect, b: &Rect) -> Option<Rect> {
 
 /// The space that two shapes of one net keep where they stand apart: their
 /// layer's, or its wide metal's, or a capacitor's bottom plate's
-/// (relaxed_rules.py's `_same_space`).
+/// (the old relaxed_rules.py's `_same_space`).
 fn same_space(tech: &Tech, room: &Room, a: Metal<'_>, b: Metal<'_>) -> Result<i64, Failure> {
     let space = tech.space(a.layer, None)?;
     let (aw, ah) = a.rect.spans();
@@ -511,7 +511,7 @@ fn same_space(tech: &Tech, room: &Room, a: Metal<'_>, b: Metal<'_>) -> Result<i6
 /// Whether two shapes of one net on a layer leave a notch between them, as
 /// the PDK's space rule reads one: apart, nearer than the layer's space,
 /// and the room between them not wholly covered by `metal`, the net's metal
-/// there (relaxed_rules.py's `_notched`).
+/// there (the old relaxed_rules.py's `_notched`).
 pub fn notched(
     tech: &Tech,
     room: &Room,
@@ -535,7 +535,7 @@ pub fn notched(
 /// The shapes of `near`, by their places there, of the net of `shapes` and
 /// on their layer, within the reach of a notch of theirs, each shape once,
 /// in `_shape_key`'s order, a drawn one before a relaxed strip where it
-/// ties, the first place of two equal ones (relaxed_rules.py's
+/// ties, the first place of two equal ones (the old relaxed_rules.py's
 /// `_same_near`).
 pub fn same_near(
     tech: &Tech,
@@ -564,7 +564,7 @@ pub fn same_near(
 }
 
 /// Whether `shape` stands over a transistor's gate, poly over diffusion,
-/// of its cell or a child's (relaxed_rules.py's `_over_gate`).
+/// of its cell or a child's (the old relaxed_rules.py's `_over_gate`).
 pub fn over_gate(shape: &Rect, near: &Near) -> bool {
     for poly in near.near(&["poly"], shape, 0) {
         if !poly.rect.overlaps(shape) {
@@ -588,7 +588,7 @@ pub fn over_gate(shape: &Rect, near: &Near) -> bool {
 
 /// Whether a poly shape stands nearer to diffusion or a tap than the space
 /// at which the layout draws poly from them, or covers either, which would
-/// make a gate (relaxed_rules.py's `_poly_blocked`).
+/// make a gate (the old relaxed_rules.py's `_poly_blocked`).
 pub fn poly_blocked(
     tech: &Tech,
     room: &Room,
@@ -615,7 +615,7 @@ pub fn poly_blocked(
 }
 
 /// Whether one of `shapes` overlaps a pin of its net on its layer
-/// (relaxed_rules.py's `_on_pin`).
+/// (the old relaxed_rules.py's `_on_pin`).
 pub fn on_pin(room: &Room, shapes: &[Metal<'_>]) -> bool {
     shapes.iter().any(|shape| {
         room.pins.iter().any(|pin| {
@@ -627,7 +627,7 @@ pub fn on_pin(room: &Room, shapes: &[Metal<'_>]) -> bool {
 /// What stops `pad` among the shapes `near` it, "" if nothing does, but
 /// the notches that it leaves beside more of its net, which a fill closes
 /// (`notch_fill`), and a MIM plate's space, which its callers judge after
-/// the rest (relaxed_rules.py's `_pad_blocker`).
+/// the rest (the old relaxed_rules.py's `_pad_blocker`).
 pub fn pad_blocker(
     tech: &Tech,
     room: &Room,
@@ -682,8 +682,8 @@ fn metal(k: &Kept) -> Metal<'_> {
 /// The fill of each net's metal that closes the notches that `new`, shapes
 /// to be drawn, would leave beside their net's metal on their layer `near`
 /// them and between one another, with "", or no fill and why none closes
-/// them, a clause that follows relaxed_rules.py's `NOTCH`
-/// (relaxed_rules.py's `_notch_fill`). Each notch is filled with the room
+/// them, a clause that follows the old relaxed_rules.py's `NOTCH`
+/// (the old relaxed_rules.py's `_notch_fill`). Each notch is filled with the room
 /// between its two shapes where they face each other across the gap, over a
 /// run at least as wide as the layer's least width; a notch at a corner, or
 /// over a shorter run, isn't, nor is one between pieces of the net that the

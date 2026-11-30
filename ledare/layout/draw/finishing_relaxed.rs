@@ -8,7 +8,7 @@
 //! each with the same-net fill that closes the notches that it would leave,
 //! its gates' longer end caps (`relaxed_caps`), and what G13's check finds
 //! of the finished cell, each recorded in the cell. The passes are step
-//! 4's crates; this is relaxed_rules.py's and `_relax`'s glue, each room
+//! 4's crates; this is the old relaxed_rules.py's and `_relax`'s glue, each room
 //! made of the program's state as `Room` read the Python's.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -25,7 +25,7 @@ use crate::checks::{raised_in, rules_stop};
 use crate::techniques_checks::metal;
 use crate::{Finishing, Stop, devices, intents};
 
-/// relaxed_rules.py's words that the records carry.
+/// The old relaxed_rules.py's words that the records carry.
 const STATED: &str = "least_widths";
 const OUTCOME: &str = "outcome";
 const STATED_PADS: &str = "no_end_pads";
@@ -68,7 +68,7 @@ fn drawn_of(s: &Flat) -> relaxed_widths::Drawn {
     }
 }
 
-/// `shapes` in relaxed_rules.py's canonical order (`_in_order`): by layer,
+/// `shapes` in the old relaxed_rules.py's canonical order (`_in_order`): by layer,
 /// rectangle and net, a drawn one before a relaxed strip, then by source;
 /// a stable sort.
 pub(crate) fn in_order(shapes: &[Flat]) -> Vec<Flat> {
@@ -192,7 +192,7 @@ struct Shared {
     spaces: Vec<Relaxation>,
 }
 
-/// A rooms' failure of the layout `name` as relaxed_rules.py raised it: the
+/// A rooms' failure of the layout `name` as the old relaxed_rules.py raised it: the
 /// rules' (`rules_stop`), and an emptied rectangle the extension's
 /// ValueError.
 pub(crate) fn room_stop(name: &str, failure: relaxed_room::Failure) -> Stop {
@@ -217,7 +217,7 @@ pub(crate) fn room_stop(name: &str, failure: relaxed_room::Failure) -> Stop {
     }
 }
 
-/// The rounds' stop of the layout `name` as relaxed_rules.py raised it: a
+/// The rounds' stop of the layout `name` as the old relaxed_rules.py raised it: a
 /// room's (`room_stop`), the rules' and an emptied rectangle's, the
 /// extension's ValueError.
 pub(crate) fn pads_stop(name: &str, stop: relaxed_pads::Stop<std::convert::Infallible>) -> Stop {
@@ -245,12 +245,12 @@ pub(crate) fn pads_stop(name: &str, stop: relaxed_pads::Stop<std::convert::Infal
 }
 
 impl Finishing<'_, '_> {
-    /// A rooms' failure as relaxed_rules.py raised it (`room_stop`).
+    /// A rooms' failure as the old relaxed_rules.py raised it (`room_stop`).
     fn room_failed(&self, failure: relaxed_room::Failure) -> Stop {
         room_stop(&self.name, failure)
     }
 
-    /// The rounds' stop as relaxed_rules.py raised it (`pads_stop`).
+    /// The rounds' stop as the old relaxed_rules.py raised it (`pads_stop`).
     fn pads_failed(&self, stop: relaxed_pads::Stop<std::convert::Infallible>) -> Stop {
         pads_stop(&self.name, stop)
     }
@@ -487,7 +487,7 @@ impl Finishing<'_, '_> {
             })
             .map(kept)
             .collect();
-        // The separations, each to 64 bits, as `RelaxedRoom` reads them.
+        // The separations, each to 64 bits, as the old binding `RelaxedRoom` read them.
         let mut separations = Vec::with_capacity(shared.separations.len());
         for (key, nm) in &shared.separations {
             let held = i64::try_from(*nm).map_err(|_| {

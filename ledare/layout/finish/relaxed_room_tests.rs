@@ -3,7 +3,7 @@
 
 //! The room's answers on gf180mcuD's and sky130A's rules, each the old
 //! relaxed_rules.py's on the same shapes before its port (scratch's
-//! generator ran it on these cases); relaxed_rules_test.py tests the passes
+//! generator ran it on these cases); the old relaxed_rules_test.py tested the passes
 //! that read the room through `_core`.
 
 use buffa::Message;
@@ -655,7 +655,7 @@ fn the_reach_is_the_most_that_stops_and_the_drawn_space_the_relaxed() {
 
 /// gf180mcuD's MIM unit 5 um square, its bottom plate of net bot enclosing
 /// the top plate by 0.6 um, with a leg right of it within the reach, as
-/// relaxed_rules_test.py's GrownPlateTest draws it: the plate as its decks
+/// the old relaxed_rules_test.py's GrownPlateTest draws it: the plate as its decks
 /// grow it, and the metal on and near it, as the old `grown_plates` read
 /// them; and the shapes drawn, with another net's m4 up and right of the
 /// leg.
@@ -900,13 +900,13 @@ fn a_vast_shape_fills_no_square() {
     assert!(found.is_empty());
 }
 
-// relaxed_rules_test.py's `GrownPlateTest`'s cases of `_plate_breaks`,
+// The old relaxed_rules_test.py's `GrownPlateTest`'s cases of `_plate_breaks`,
 // ported (E-1a): the additions that a MIM capacitor's space between its
 // bottom plate, as its decks grow it, and the other metal of its layer owes
 // itself to, by the crate's `plate_breaks`, on a gf180mcuD unit 5 um
 // square, its bottom plate of net bot enclosing its top plate by 0.6 um.
 
-/// relaxed_rules.py's `grown_plates`: the bottom plates of `shapes` as
+/// The old relaxed_rules.py's `grown_plates`: the bottom plates of `shapes` as
 /// their decks grow them (spacing.py's `deck_plates`, the crate
 /// `spacing`'s), and the shapes on a plate's layer within its space of
 /// one of its reaches, a room's `deck_plates` and `plate_metal`.
@@ -953,7 +953,7 @@ fn grown_plates(tech: &Tech, shapes: &[Kept]) -> (Vec<Plate>, Vec<Kept>) {
     (plates, metal)
 }
 
-/// A room of the box that relaxed_rules_test.py's `BOX` is, and of the
+/// A room of the box that the old relaxed_rules_test.py's `BOX` is, and of the
 /// plates that `shapes` grow.
 fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
     let (deck_plates, plate_metal) = grown_plates(tech, shapes);

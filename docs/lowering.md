@@ -1322,8 +1322,8 @@ parasitics.
 A limit of the end pads' rooms: the room that the lowering keeps for the end pad
 at a via's cut (decisions/routing.md, "The lowering keeps the room of the end
 pad ...") reads the line's end once, where G13 reads a cell's cuts up to four
-times, each reading among the pads that the earlier drew
-(`relaxed_rules.end_pads`): one of two cuts side by side on a pad reads the
+times, each reading among the pads that the earlier drew (the crate
+`relaxed_pads`'s `end_pads`): one of two cuts side by side on a pad reads the
 other's pad at its far station as the line, and pads past it. The room less its
 growth can then fall short of G13's pad by up to about 120 nm on each side, on
 gf180mcuD where G13's width pass can't widen the via's pad: a 280 nm m4 pad

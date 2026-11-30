@@ -41,7 +41,6 @@ from ledare.layout.connectivity import Cornered
 from ledare.layout.devices import mos, passives
 from ledare.layout.devices.mos import Dimensions, Group
 from ledare.layout.geometry import Rect
-from ledare.layout.relaxed_rules import _shape_key
 from ledare.layout.rows import _placement
 from ledare.layout.rows.declarations import Taps, Transistors
 from ledare.layout.rows.facing import Facing
@@ -182,17 +181,6 @@ def _obstacles(
             for rect, other in itertools.product(rects[start:stop], rects):
                 for space in (0, 2**31, _HIGH):
                     yield Obstacle(Shape("m1", rect), space, True), other, space
-
-
-def _shapes() -> Iterator[tuple[Shape, Shape]]:
-    shapes = [
-        Shape(layer, rect, net, relaxed_strip=strip)
-        for layer in ("m1", "m2", "µ")
-        for rect in SMALL[::5]
-        for net in ("", "a", "b")
-        for strip in (False, True)
-    ]
-    yield from itertools.product(shapes, shapes)
 
 
 def _lengths() -> Iterator[tuple[int]]:
@@ -613,11 +601,6 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
         _obstacles,
         lambda o, r, s, f: _equal(f, o.clears(r, s)),
     ),
-    "joined::Shape::key_order": (
-        "relaxed_rules._shape_key",
-        _shapes,
-        lambda a, b, f: _equal(f, _sign(_shape_key(a), _shape_key(b))),
-    ),
     "devices::mos::Group::region": (
         "Group.regions",
         _groups,
@@ -779,12 +762,11 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (41 methods, 10,193,035 calls). Every path
+# Per-method visit inventory (40 methods, 10,172,299 calls). Every path
 # retains its count from before `Rect`'s and `Transform`'s copies went, with
 # the types (proposals/done/layout_in_rust.md, step 2).
 VISITS = {
     "spacing::Obstacle::clears": 5_062_176,
-    "joined::Shape::key_order": 20_736,
     "devices::mos::Group::region": 100,
     "devices::mos::Group::first": 20,
     "devices::mos::Group::last": 20,
@@ -1199,8 +1181,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 10_193_035)
-        self.assertEqual(len(counts), 41)
+        self.assertEqual(sum(counts.values()), 10_172_299)
+        self.assertEqual(len(counts), 40)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,
@@ -1225,7 +1207,6 @@ class MirroredTest(unittest.TestCase):
         for found in (
             "spacing::Obstacle::",
             "devices::mos::Group::",
-            "joined::Shape::",
             "rows::declarations::Transistors::",
         ):
             self.assertTrue(any(c.startswith(found) for c in copies), found)

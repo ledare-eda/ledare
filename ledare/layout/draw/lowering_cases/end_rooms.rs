@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The requests of end_rooms_test.py's cases on segment_cases.py's
+//! The requests of the old end_rooms_test.py's cases on segment_cases.py's
 //! specimens: `three_vias` mirrored, whose images keep mirrored rooms,
 //! stated as `Layout.state` states on the placed rows (`state`); and two
 //! pads of m1 above the bend's rows, joined on m2 with no boundary, whose
@@ -23,7 +23,7 @@ use crate::Placed;
 use crate::segment_cases::{Kind, Prepared, prepare, three_vias};
 use crate::single_cut_vias::state;
 
-/// The id of end_rooms_test.py's test `$name` of the class `$class`.
+/// The id of the old end_rooms_test.py's test `$name` of the class `$class`.
 macro_rules! id {
     ($class:literal, $name:literal) => {
         concat!(

@@ -2782,7 +2782,7 @@ fn lines_metal(geometry: &Geometry) -> Vec<(String, Rect, bool)> {
 
 #[test]
 fn g13_adds_each_strip_once_and_marked_within_the_cells_box() {
-    // relaxed_rules_test.py's WideningTest at the drawing program, which
+    // The old relaxed_rules_test.py's WideningTest at the drawing program, which
     // adds the width pass's strips to the cell (draw/finishing_relaxed.rs)
     // as the Python's `widen_lines` added them to its cell (!1737's
     // review): of `test_a_mirror_pair_and_a_matched_line_beside_it_add_

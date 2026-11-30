@@ -718,7 +718,7 @@ impl Tech {
     /// How far the pad that the PDK's end-pad guideline asks for at `cut`'s
     /// end of a narrow line of `layer` reaches past the line's sides, and
     /// past the cut along the line: the cut's end enclosure by `layer`,
-    /// which G13 draws (`relaxed_rules.end_pad_candidates_at_cut`) and the
+    /// which G13 draws (the crate `relaxed_fill`'s `end_pad_candidates`) and the
     /// lowering keeps room for (decisions/routing.md, "The
     /// lowering keeps the room of the end pad ..."). None where the
     /// guideline asks for no pad on `layer` at `cut` (`end_pad_layers`).

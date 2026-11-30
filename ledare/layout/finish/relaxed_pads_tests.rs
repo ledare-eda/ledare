@@ -3,8 +3,8 @@
 
 //! The rounds' outcomes, their finishing and the enclosures' findings on
 //! gf180mcuD's rules, each the old relaxed_rules.py's on the same shapes
-//! before its port; relaxed_rules_test.py tests the rounds through `_core`.
-//! The finishing's cases are relaxed_rules_test.py's tests of
+//! before its port; the old relaxed_rules_test.py tested the rounds through `_core`.
+//! The finishing's cases are the old relaxed_rules_test.py's tests of
 //! `_withdrawn_notches`, whose helper is the crate's alone now.
 
 use std::convert::Infallible;
@@ -68,7 +68,7 @@ fn room(bbox: Rect) -> Room {
 }
 
 /// The crate `relaxed_fill`'s reading of the landings at a cut, with no
-/// drawings, as relaxed_rules.py's own readings (`Landings`).
+/// drawings, as the old relaxed_rules.py's own readings (`Landings`).
 struct Read(Reading);
 
 impl Candidates<Infallible> for Read {
@@ -113,7 +113,7 @@ fn outcomes(found: &[EndPad]) -> Vec<(usize, Option<Rect>, &str)> {
         .collect()
 }
 
-/// relaxed_rules_test.py's
+/// The old relaxed_rules_test.py's
 /// `EndPadsTest.test_a_pad_that_a_withdrawn_pad_covered_goes_without_too`:
 /// two via1 cuts of a's along an m1 line, the lower beside
 /// a's relaxed enclosure of the contact below, and y's metal down to its
@@ -190,7 +190,7 @@ fn a_pad_that_a_withdrawn_pad_covered_goes_without_too() {
     assert!(found.iter().all(|o| o.pad.is_some()), "{found:?}");
 }
 
-/// relaxed_rules_test.py's `_padded`: a via1 cut at (x, y) on the end of an
+/// The old relaxed_rules_test.py's `_padded`: a via1 cut at (x, y) on the end of an
 /// m1 line from the cell's nearer side along x, and its pad.
 fn padded(cuts: &mut Vec<Scoped>, net: &str, x: i64, y: i64) -> EndPad {
     let line = if x > 0 {
@@ -717,7 +717,7 @@ fn a_capacitors_cuts_read_its_plates_alone() {
 /// Mirroring joins a pair, four at the corners of a rectangle, closed
 /// under both mirrors, and three of those four, which aren't; a candidate
 /// whose images aren't among them stands alone, closed
-/// (relaxed_rules.py's `_mirror_groups`).
+/// (the old relaxed_rules.py's `_mirror_groups`).
 #[test]
 fn mirroring_joins_pairs_and_corners_closed_or_not() {
     let x = (Axis::X, 0);
@@ -777,7 +777,7 @@ fn statement(kind: Relaxed, nets: &[&str], layers: &[&str], at: &[&str]) -> Rela
 
 /// A statement covers a line by its net and layer, and a `NoEndPads` that
 /// names vias only a cut that one of them drew; never a cut or a line that
-/// another drawing drew (relaxed_rules.py's `covers`).
+/// another drawing drew (the old relaxed_rules.py's `covers`).
 #[test]
 fn a_statement_covers_the_cells_own_ends_by_net_layer_and_via() {
     let line = own(s("m1", 0, 0, 280, 2000, "a"));
@@ -820,7 +820,36 @@ fn a_statement_covers_the_cells_own_ends_by_net_layer_and_via() {
     assert!(!covers(&pads(&[], &[], &[]), &their_line, Some(&cut), None));
 }
 
-/// relaxed_rules_test.py's `test_a_cut_without_room_records_why`'s check: a
+/// The old routing/lowering/end_rooms_test.py's
+/// `EndRoomsTest.test_a_statement_at_vias_covers_the_cuts_that_they_drew`,
+/// which tested the old relaxed_rules.py's `covers` until it went (E-3): G13 reads
+/// which via drew a cut from the cell's named cuts, so that a statement of
+/// `no_end_pads` at vias covers the cuts that they drew, and one of no vias
+/// covers every cut.
+#[test]
+fn a_statement_at_vias_covers_the_cuts_that_they_drew() {
+    let line = own(s("m2", 0, 0, 2000, 280, "link"));
+    let cut = own(s("via1", 0, 10, 260, 270, "link"));
+    let other = own(s("via1", 1700, 10, 1960, 270, "link"));
+    let vias: HashMap<(String, Rect), String> = [
+        (("via1".to_string(), cut.shape.rect), "va".to_string()),
+        (("via1".to_string(), other.shape.rect), "vb".to_string()),
+    ]
+    .into();
+    let stated = Relaxation {
+        why: "the test's via".into(),
+        ..statement(Relaxed::NoEndPads, &["link"], &[], &["va"])
+    };
+    assert!(covers(&stated, &line, Some(&cut), Some(&vias)));
+    assert!(!covers(&stated, &line, Some(&other), Some(&vias)));
+    let whole = Relaxation {
+        why: "every via".into(),
+        ..statement(Relaxed::NoEndPads, &["link"], &[], &[])
+    };
+    assert!(covers(&whole, &line, Some(&other), Some(&vias)));
+}
+
+/// The old relaxed_rules_test.py's `test_a_cut_without_room_records_why`'s check: a
 /// via2 in a 280 nm m2 line, 10 nm on each side, has room for its relaxed
 /// enclosure's pad, which a `least_enclosures` statement explains, or the
 /// pass's outcome, or nothing; the finding the relaxed ends' 70 nm and
@@ -870,14 +899,14 @@ fn an_enclosure_finding_says_what_explains_it() {
     assert_eq!(found(&[], &[]), [finding("", "")]);
 }
 
-// relaxed_rules_test.py's `GrownPlateTest`'s cases of the end pads, ported
+// The old relaxed_rules_test.py's `GrownPlateTest`'s cases of the end pads, ported
 // (E-1a): pads at cuts beside a gf180mcuD MIM unit, 5 um square, its bottom
 // plate of net bot enclosing its top plate by 0.6 um, which must keep
 // MIMTM.1's 1.2 um from the plate as its decks grow it, by the crate's
 // `end_pads`, each cut's landing the case's own, as its `read` gave it.
 
 /// The case's landings, by their cut's rectangle: each a line and its pad
-/// (relaxed_rules_test.py's `pads`, which its `read` gave of a via4).
+/// (the old relaxed_rules_test.py's `pads`, which its `read` gave of a via4).
 struct Given(Vec<(Rect, Kept, Kept)>);
 
 impl Candidates<Infallible> for Given {
@@ -899,7 +928,7 @@ impl Candidates<Infallible> for Given {
 }
 
 /// The room of a box, the capacitor bases of `shapes` and the plates that
-/// their decks grow, as relaxed_rules.py's `capacitor_spacing` and
+/// their decks grow, as the old relaxed_rules.py's `capacitor_spacing` and
 /// `grown_plates` read them (the drawing program's `room_of`).
 fn plate_room(tech: &Tech, bbox: Rect, shapes: &[Kept]) -> Room {
     let viewed: Vec<spacing::Shape> = (shapes.iter())
@@ -1086,12 +1115,12 @@ fn a_mirrored_pair_of_pads_keeps_the_plates_space() {
     );
 }
 
-// relaxed_rules_test.py's `EndPadTest` and `EndPadsTest`, ported (E-1b):
+// The old relaxed_rules_test.py's `EndPadTest` and `EndPadsTest`, ported (E-1b):
 // the readings of a cut's end pads, the judgement of one, and the pad
 // loop: mirrored cuts padded both or neither, whatever their order, and
 // each cut's end judged once.
 
-/// `shapes` in relaxed_rules.py's `_in_order`'s order, by layer, rectangle
+/// `shapes` in the old relaxed_rules.py's `_in_order`'s order, by layer, rectangle
 /// and net, a drawn one before a relaxed strip, then by source, as its
 /// `end_pads` took its obstacles.
 fn ordered(mut shapes: Vec<Scoped>) -> Vec<Scoped> {
@@ -1103,7 +1132,7 @@ fn ordered(mut shapes: Vec<Scoped>) -> Vec<Scoped> {
     shapes
 }
 
-/// relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
+/// The old relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
 /// `relaxed_fill`'s reading: each landing at `cut` among `shapes`, its
 /// layer, its line and its pad.
 fn candidates_at(cut: &Kept, shapes: &[Kept]) -> Vec<(String, Rect, Rect)> {
@@ -1111,7 +1140,7 @@ fn candidates_at(cut: &Kept, shapes: &[Kept]) -> Vec<(String, Rect, Rect)> {
     relaxed_fill::end_pad_candidates(&gf(), cut.metal(), &metal).expect("an answer")
 }
 
-/// relaxed_rules_test.py's `_judged`'s reading: the one landing given, a
+/// The old relaxed_rules_test.py's `_judged`'s reading: the one landing given, a
 /// line and its pad, at any cut.
 struct OneLanding(Kept, Kept);
 
@@ -1127,7 +1156,7 @@ impl Candidates<Infallible> for OneLanding {
     }
 }
 
-/// relaxed_rules_test.py's `_judged`: the outcome of `cut`'s end pad
+/// The old relaxed_rules_test.py's `_judged`: the outcome of `cut`'s end pad
 /// `pad`, at the end of `line`, among `obstacles`, as `end_pads` judges a
 /// pad that its candidates give and no mirror image joins.
 fn judged(cut: &Kept, line: &Kept, pad: &Kept, obstacles: &[Kept], room: &Room) -> EndPad {
@@ -1304,7 +1333,7 @@ fn a_poly_pad_keeps_pl5as_space_from_comp() {
     assert_eq!(outcome.why, "already covered");
 }
 
-/// relaxed_rules_test.py's `_via1`: a via1 at (x, 0) on the end of a
+/// The old relaxed_rules_test.py's `_via1`: a via1 at (x, 0) on the end of a
 /// narrow m1 line from below, the cell's own.
 fn via1(net: &str, x: i64) -> (Scoped, Scoped) {
     (
@@ -1313,7 +1342,7 @@ fn via1(net: &str, x: i64) -> (Scoped, Scoped) {
     )
 }
 
-/// relaxed_rules_test.py's `_theirs`: `pair`, a cut and its line, the cut
+/// The old relaxed_rules_test.py's `_theirs`: `pair`, a cut and its line, the cut
 /// a subcell `first`'s that the cell places, by the scope that it carries.
 fn theirs((cut, line): (Scoped, Scoped)) -> (Scoped, Scoped) {
     (
@@ -1333,7 +1362,7 @@ fn no_end_pads(nets: &[&str], layers: &[&str], why: &str) -> Relaxation {
     }
 }
 
-/// relaxed_rules_test.py's `EndPadsTest._pads`: the end pads of `pairs`'
+/// The old relaxed_rules_test.py's `EndPadsTest._pads`: the end pads of `pairs`'
 /// cuts among their shapes and `others`, in `BOX`, as `end_pads` gave
 /// them, with the cuts.
 fn pads_of(
@@ -1382,7 +1411,7 @@ fn padded_or_why<'a>(cuts: &'a [Scoped], found: &'a [EndPad]) -> Vec<(&'a str, b
         .collect()
 }
 
-/// relaxed_rules_test.py's `_reflected`: `q` mirrored about x = 0.
+/// The old relaxed_rules_test.py's `_reflected`: `q` mirrored about x = 0.
 fn reflected(q: Rect) -> Rect {
     r(-q.x1, q.y0, -q.x0, q.y1)
 }
@@ -1475,7 +1504,7 @@ fn a_statement_covers_no_foreign_cut() {
     assert!(covers(&stated[0], &mine.1, Some(&mine.0), None));
 }
 
-/// relaxed_rules_test.py's `_theirs_lines`: the crate's reading of the
+/// The old relaxed_rules_test.py's `_theirs_lines`: the crate's reading of the
 /// landings at a cut, the end pads' or the enclosures', each line of a cut
 /// of `nets`, every cut's where none, a placed block X1's, which the cell
 /// doesn't draw, by the scope that the line carries (`Layout._relax`).
@@ -1776,13 +1805,13 @@ fn an_end_that_a_later_pad_covers_keeps_no_outcome() {
     assert_eq!(candidates_at(&via3[0], &drawn), []);
 }
 
-// relaxed_rules_test.py's `NotchFillTest`, ported (E-1b): the same-net
+// The old relaxed_rules_test.py's `NotchFillTest`, ported (E-1b): the same-net
 // fill of the notches that end pads would leave: drawn where it keeps the
 // PDK's rules, between metal that its layer joins, never toward another
 // net, alike in a matched group and in a mirror of the cell, and left out
 // where a block declines it.
 
-/// relaxed_rules_test.py's `_fill`: a relaxed strip of `net`'s m1.
+/// The old relaxed_rules_test.py's `_fill`: a relaxed strip of `net`'s m1.
 fn fill(net: &str, rect: Rect) -> Kept {
     Kept {
         relaxed_strip: true,
@@ -1790,13 +1819,13 @@ fn fill(net: &str, rect: Rect) -> Kept {
     }
 }
 
-/// relaxed_rules_test.py's `_bar`: m1 below the ends of `via1`'s lines,
+/// The old relaxed_rules_test.py's `_bar`: m1 below the ends of `via1`'s lines,
 /// which joins those that it reaches on the layer.
 fn bar(net: &str, x0: i64, x1: i64) -> Kept {
     s("m1", x0, -1000, x1, -700, net)
 }
 
-/// relaxed_rules_test.py's `_placed`: a cut and its line on `net`, moved
+/// The old relaxed_rules_test.py's `_placed`: a cut and its line on `net`, moved
 /// up by `dy`, after reflecting them about x = 0 where `reflect`.
 fn placed((cut, line): &(Scoped, Scoped), net: &str, dy: i64, reflect: bool) -> (Scoped, Scoped) {
     let moved = |o: &Scoped| {
@@ -1844,7 +1873,7 @@ fn groups(of: &[&[&[&str]]]) -> Vec<Vec<HashSet<String>>> {
         .collect()
 }
 
-/// relaxed_rules_test.py's `NotchFillTest._pads`: the end pads of `pairs`'
+/// The old relaxed_rules_test.py's `NotchFillTest._pads`: the end pads of `pairs`'
 /// cuts among their shapes and `others`, in `room`, as `end_pads` gave
 /// them, with the cuts.
 fn pads_in(
@@ -2407,12 +2436,12 @@ fn a_decline_keeps_out_the_pads_that_need_a_fill() {
     );
 }
 
-// relaxed_rules_test.py's `EnclosureTest`, ported (E-1b): G13's relaxed
+// The old relaxed_rules_test.py's `EnclosureTest`, ported (E-1b): G13's relaxed
 // enclosures, as 5.3 item 3 asks: a cut's metal grown to the relaxed
 // figure on its sides and at a pair of its ends, where room allows, by the
 // end pads' rounds, a decline honoured, and the check of the finished cell.
 
-/// relaxed_rules_test.py's `_via2`: a via2 at (x, 0) in a long m2 line
+/// The old relaxed_rules_test.py's `_via2`: a via2 at (x, 0) in a long m2 line
 /// `width` wide.
 fn via2(net: &str, x: i64, width: i64) -> (Scoped, Scoped) {
     (
@@ -2421,7 +2450,7 @@ fn via2(net: &str, x: i64, width: i64) -> (Scoped, Scoped) {
     )
 }
 
-/// relaxed_rules_test.py's `_via2_at`: a via2 at (x, y) in an m2 line 280
+/// The old relaxed_rules_test.py's `_via2_at`: a via2 at (x, y) in an m2 line 280
 /// nm wide and 1.2 um long.
 fn via2_at(net: &str, x: i64, y: i64) -> (Scoped, Scoped) {
     (
@@ -2438,7 +2467,7 @@ fn least_enclosures(nets: &[&str], layers: &[&str], why: &str) -> Relaxation {
     }
 }
 
-/// relaxed_rules_test.py's `EnclosureTest._pads`: the relaxed enclosures
+/// The old relaxed_rules_test.py's `EnclosureTest._pads`: the relaxed enclosures
 /// of `pairs`' cuts among their shapes and `others`, in `room`, by the end
 /// pads' rounds on the enclosures' reading, as `end_pads` gave them, with
 /// the cuts.
@@ -2607,7 +2636,7 @@ fn mirrored_cuts_relaxed_alike_in_a_mirrored_cell() {
     assert_eq!(padded, [false, false]);
 }
 
-/// relaxed_rules_test.py's `_ITSELF`: a net that is its own mirror image,
+/// The old relaxed_rules_test.py's `_ITSELF`: a net that is its own mirror image,
 /// as a block that states its symmetry gives the finishing it.
 const ITSELF: [(&str, &str); 1] = [("a", "a")];
 

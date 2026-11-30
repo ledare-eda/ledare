@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Which shape stands for a piece, as relaxed_rules.py's tests, which
+//! Which shape stands for a piece, as the old relaxed_rules.py's tests, which
 //! reach the pieces through it, don't show: the newest added shape, the
 //! least by `_shape_key` of the drawn ones, and the first of two that the
 //! key ties.
@@ -88,6 +88,58 @@ fn a_tie_of_the_key_keeps_the_first() {
     assert_eq!(pieces.find(&mut joined, &a, Token::Asked).0, strip);
 }
 
+/// mirrored_test.py's cases of `Shape::key_order`, which held it to
+/// the old relaxed_rules.py's `_shape_key` until that went (E-3): every pair of 144
+/// shapes, on three layers, one of them not ASCII, eight rectangles in 0..3
+/// with each order of two rectangles' edges, three nets and either flag,
+/// ordered by layer, rectangle and net, as Python's tuples of them compare,
+/// its strs by code point; the flag ties.
+#[test]
+fn shapes_are_ordered_by_layer_rectangle_and_net_as_pythons_key() {
+    let coordinates = [0, 1, 2, 3];
+    let spans: Vec<(i64, i64)> = (0..coordinates.len())
+        .flat_map(|i| (i + 1..coordinates.len()).map(move |j| (coordinates[i], coordinates[j])))
+        .collect();
+    let rects: Vec<Rect> = (spans.iter())
+        .flat_map(|&(x0, x1)| spans.iter().map(move |&(y0, y1)| Rect::new(x0, y0, x1, y1)))
+        .step_by(5)
+        .collect();
+    let mut shapes = Vec::new();
+    for layer in ["m1", "m2", "µ"] {
+        for rect in &rects {
+            for net in ["", "a", "b"] {
+                for relaxed_strip in [false, true] {
+                    shapes.push(Shape {
+                        layer: layer.to_string(),
+                        rect: *rect,
+                        net: net.to_string(),
+                        relaxed_strip,
+                    });
+                }
+            }
+        }
+    }
+    assert_eq!(shapes.len(), 144);
+    let python_key = |s: &Shape| {
+        let q = s.rect;
+        let layer: Vec<char> = s.layer.chars().collect();
+        let net: Vec<char> = s.net.chars().collect();
+        (layer, q.x0, q.y0, q.x1, q.y1, net)
+    };
+    let mut pairs = 0;
+    for a in &shapes {
+        for b in &shapes {
+            assert_eq!(
+                a.key_order(b),
+                python_key(a).cmp(&python_key(b)),
+                "{a:?} {b:?}"
+            );
+            pairs += 1;
+        }
+    }
+    assert_eq!(pairs, 20_736);
+}
+
 #[test]
 fn the_object_that_stands_is_the_one_that_the_union_find_chose() {
     // Sol's case: `b` and a copy of it, equal, of which the union-find
@@ -119,7 +171,7 @@ fn the_object_that_stands_is_the_one_that_the_union_find_chose() {
 
 #[test]
 fn the_joined_shape_that_the_pieces_chose_stands() {
-    // relaxed_rules_test.py's
+    // The old relaxed_rules_test.py's
     // PiecesTest.test_the_joined_shape_that_the_pieces_chose_stands: `b`,
     // the newest of the two that touch, stands for them both. A shape
     // equal to `b`, which Python's `Shape` made another object by its

@@ -1079,8 +1079,8 @@ const INDEXED: usize = 8;
 /// `_pins_off_metal`): its shapes grouped by layer and net once, each group
 /// in the cell's order, and each pin's rectangle covered by those of its
 /// group that overlap it, in that order. A group that `INDEXED` pins or
-/// more read is indexed once (`relaxed_room::Near`, which `_core.RelaxedNear`
-/// gives the Python), by its rectangles alone, so that a pin reads the
+/// more read is indexed once (`relaxed_room::Near`, which the old
+/// `_core.RelaxedNear` gave the Python), by its rectangles alone, so that a pin reads the
 /// shapes near it, not its whole group, which was quadratic in a group of
 /// many pins: its candidates in the order of adding, the cell's, those that
 /// overlap it kept. A group that fewer read, and a pin whose rectangle is

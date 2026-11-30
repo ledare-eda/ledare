@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A specimen of G13's end pads beside a MIM capacitor's bottom plate as
-its decks grow it (`relaxed_rules.end_pads`): one unit of a capacitor on
+its decks grow it (the crate `relaxed_pads`'s `end_pads`): one unit of a capacitor on
 gf180mcuD, placed in a row of capacitor units from a procedural layout of
 the row alone (`script_layout` + `draw --placed`), its leg down, whose foot
 stands where the decks' plate ends, a stub as wide as the leg down from the
