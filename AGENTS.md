@@ -5,6 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Coding agent instructions
 
+## Licensing
+
+Do not copy, adapt, transcribe, or otherwise incorporate external code anywhere
+outside `third_party/`. Preserve upstream attribution and license terms when
+adding code there.
+
 ## Before changing Ledare
 
 Read [docs/concepts.md](docs/concepts.md) and
