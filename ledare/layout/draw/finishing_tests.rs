@@ -1409,6 +1409,27 @@ fn a_cell_placed_past_64_bits_is_pythons_overflow_error() {
     );
 }
 
+#[test]
+fn an_end_caps_strip_past_64_bits_is_pythons_overflow_error() {
+    // relaxed_rules_test.py's `EndCapTest.test_a_cap_past_64_bits_names_its_edge`'s
+    // words, which relaxed_caps_tests.rs's port leaves to the caller that
+    // formats the failure: the room's failure of an edge past 64 bits is
+    // OverflowError, of its class apart, naming its edge.
+    let Stop::Failed(failure) =
+        relaxed::room_stop("b", relaxed_room::Failure::Edge(i128::from(i64::MAX) + 25))
+    else {
+        panic!("no failure");
+    };
+    let Failure::Raised(raised) = &failure else {
+        panic!("of no class: {failure:?}");
+    };
+    assert_eq!(raised.class, "OverflowError");
+    assert_eq!(
+        failure.said(),
+        "b: OverflowError: 9223372036854775832: an edge past the 64 bits that a Rect holds"
+    );
+}
+
 /// The pins' cover, each pin's group indexed once, finds what a scan of the
 /// whole group in the cell's order finds (layout.py's
 /// `test_the_pins_cover_reads_its_neighbours_as_its_whole_group`'s cells):
