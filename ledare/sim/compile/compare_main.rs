@@ -17,12 +17,14 @@ use compare_rust_proto::ledare::sim::compile_compare::{
     CardWords, GradientShiftRequest, GradientShiftResponse, GradientShifted, MismatchDealerRequest,
     MismatchDealerResponse, MismatchDealt, MismatchEvalRequest, MismatchEvalResponse,
     ReadbackRequest, ReadbackResponse, ReadbackWritten, Request, Response, StressModuleRequest,
-    StressModuleResponse, StressedRecord, request, response,
+    StressModuleResponse, StressedRecord, SubcircuitsRequest, SubcircuitsResponse, request,
+    response,
 };
 use compile_rust_proto::ledare::sim as compile;
 use sim_compile::gradient::{self, Gradient, Place};
 use sim_compile::mismatch::{self, Dealer, Draw, Estimated, Unit};
 use sim_compile::readback;
+use sim_compile::spice_writer;
 use sim_compile::stress;
 
 fn handle_gradient(req: &GradientShiftRequest) -> GradientShiftResponse {
@@ -288,6 +290,25 @@ fn handle_mismatch_eval(req: &MismatchEvalRequest) -> MismatchEvalResponse {
     }
 }
 
+fn handle_subcircuits(req: &SubcircuitsRequest) -> SubcircuitsResponse {
+    let Some(pdk) = req.pdk.as_option() else {
+        return SubcircuitsResponse {
+            error: "subcircuits requires a PDK".to_string(),
+            ..Default::default()
+        };
+    };
+    match spice_writer::subcircuits(&req.package, pdk) {
+        Ok(text) => SubcircuitsResponse {
+            text,
+            ..Default::default()
+        },
+        Err(error) => SubcircuitsResponse {
+            error,
+            ..Default::default()
+        },
+    }
+}
+
 fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -334,6 +355,12 @@ fn run() -> Result<(), String> {
                 kind: Some(response::Kind::MismatchEval(Box::new(
                     handle_mismatch_eval(&r),
                 ))),
+                ..Default::default()
+            },
+            Some(request::Kind::Subcircuits(r)) => Response {
+                kind: Some(response::Kind::Subcircuits(Box::new(handle_subcircuits(
+                    &r,
+                )))),
                 ..Default::default()
             },
             None => return Err("compare request has no kind".to_string()),

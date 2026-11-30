@@ -78,6 +78,8 @@ rust_library(
         "mismatch.rs",
         "mismatch_tests.rs",
         "readback.rs",
+        "spice_writer.rs",
+        "spice_writer_tests.rs",
         "stress.rs",
     ],
     crate_name = "sim_compile",
@@ -87,6 +89,8 @@ rust_library(
         ":probed",
         ":session_buffa_proto",
         "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
@@ -103,6 +107,15 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":compile",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD_PDK": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A_PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # Test-only binary-proto wire format between `compare.py` and `compare_main.rs`
@@ -114,6 +127,7 @@ proto_library(
     visibility = ["//visibility:private"],
     deps = [
         ":compile_proto",
+        "//ledare/circuit:circuit_proto",
         "//ledare/pdk:pdk_proto",
         "//ledare/sim:session_proto",
     ],
@@ -135,6 +149,7 @@ buffa_rust_library(
     deps = [
         ":compile_rust_proto",
         ":session_buffa_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
     ],
 )
@@ -163,6 +178,7 @@ py_library(
         ":compare_py_pb2",
         ":compile_py_pb2",
         "//ledare:arguments",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:gradient",
