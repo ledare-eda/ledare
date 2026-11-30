@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, ErrorKind};
+use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -61,8 +61,9 @@ usage:
   compare_responses pair --plans=<path> --python=<path> --rust=<path>
   compare_responses pool --compile-python=<bin> --compile-rust=<bin> \
 --cell-devices=<path> --manifest=<path> --stages=<N> \
-[--empty-pool | --expected-type=<t>...] [--inputs=<t>=<path>...] \
-[--plans=<stage>=<t>=<path>...] [--final-plans=<t>=<path>...]";
+[--print-rust-digests] [--empty-pool | --expected-type=<t>...] \
+[--inputs=<t>=<path>...] [--plans=<stage>=<t>=<path>...] \
+[--final-plans=<t>=<path>...]";
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -126,6 +127,42 @@ struct ResponseStream<R: BufRead> {
     index: usize,
 }
 
+struct HashingReader<R: Read> {
+    inner: R,
+    hasher: Sha256,
+    bytes_read: u64,
+}
+
+impl<R: Read> HashingReader<R> {
+    fn new(inner: R) -> Self {
+        Self {
+            inner,
+            hasher: Sha256::new(),
+            bytes_read: 0,
+        }
+    }
+
+    fn finish(self) -> (u64, String) {
+        let digest = self.hasher.finalize();
+        let mut out = String::with_capacity(64);
+        for byte in digest {
+            let _ = write!(&mut out, "{byte:02x}");
+        }
+        (self.bytes_read, out)
+    }
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if n > 0 {
+            self.hasher.update(&buf[..n]);
+            self.bytes_read += n as u64;
+        }
+        Ok(n)
+    }
+}
+
 impl ResponseStream<BufReader<File>> {
     fn open(path: &Path, label: &str) -> Result<Self, String> {
         let file = File::open(path).map_err(|e| format!("open {label} {}: {e}", path.display()))?;
@@ -134,6 +171,22 @@ impl ResponseStream<BufReader<File>> {
             label: format!("{label} ({})", path.display()),
             index: 0,
         })
+    }
+}
+
+impl ResponseStream<BufReader<HashingReader<File>>> {
+    fn open_hashing(path: &Path, label: &str) -> Result<Self, String> {
+        let file = File::open(path).map_err(|e| format!("open {label} {}: {e}", path.display()))?;
+        Ok(Self {
+            reader: BufReader::with_capacity(1 << 20, HashingReader::new(file)),
+            label: format!("{label} ({})", path.display()),
+            index: 0,
+        })
+    }
+
+    fn finish_hash(self) -> (u64, String) {
+        debug_assert!(self.reader.buffer().is_empty());
+        self.reader.into_inner().finish()
     }
 }
 
@@ -737,9 +790,9 @@ fn compare_planned_simulation_pair(
 }
 
 fn compare_response_streams<R1: BufRead, R2: BufRead, R3: BufRead>(
-    mut plans_stream: ResponseStream<R1>,
-    mut py_stream: ResponseStream<R2>,
-    mut rs_stream: ResponseStream<R3>,
+    plans_stream: &mut ResponseStream<R1>,
+    py_stream: &mut ResponseStream<R2>,
+    rs_stream: &mut ResponseStream<R3>,
     context: &str,
 ) -> Result<RoundComparison, String> {
     let mut stats = ComparisonStats {
@@ -1118,11 +1171,14 @@ fn compare_response_files(
     py_path: &Path,
     rs_path: &Path,
     context: &str,
-) -> Result<RoundComparison, String> {
-    let plans_stream = ResponseStream::open(plans_path, "plans")?;
-    let py_stream = ResponseStream::open(py_path, "python")?;
-    let rs_stream = ResponseStream::open(rs_path, "rust")?;
-    compare_response_streams(plans_stream, py_stream, rs_stream, context)
+) -> Result<(RoundComparison, u64, String), String> {
+    let mut plans_stream = ResponseStream::open(plans_path, "plans")?;
+    let mut py_stream = ResponseStream::open(py_path, "python")?;
+    let mut rs_stream = ResponseStream::open_hashing(rs_path, "rust")?;
+    let round =
+        compare_response_streams(&mut plans_stream, &mut py_stream, &mut rs_stream, context)?;
+    let (rs_len, rs_sha256) = rs_stream.finish_hash();
+    Ok((round, rs_len, rs_sha256))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1550,6 +1606,7 @@ enum Action {
         cell_devices: PathBuf,
         manifest: PathBuf,
         stages: usize,
+        print_rust_digests: bool,
         empty_pool: bool,
         expected_types: Vec<String>,
         inputs_by_type: BTreeMap<String, PathBuf>,
@@ -1649,6 +1706,7 @@ fn parse_pool_args(rest: &[OsString]) -> Result<Action, String> {
     let mut cell_devices: Option<PathBuf> = None;
     let mut manifest: Option<PathBuf> = None;
     let mut stages: Option<usize> = None;
+    let mut print_rust_digests = false;
     let mut empty_pool = false;
     let mut expected_types: Vec<String> = Vec::new();
     let mut seen_types: HashSet<String> = HashSet::new();
@@ -1699,6 +1757,12 @@ fn parse_pool_args(rest: &[OsString]) -> Result<Action, String> {
                             .map_err(|_| format!("invalid --stages {val:?}"))?,
                     );
                 }
+                "print-rust-digests" => {
+                    if parser.optional_value().is_some() {
+                        return Err("--print-rust-digests takes no value".to_string());
+                    }
+                    print_rust_digests = true;
+                }
                 "empty-pool" => {
                     if parser.optional_value().is_some() {
                         return Err("--empty-pool takes no value".to_string());
@@ -1711,8 +1775,10 @@ fn parse_pool_args(rest: &[OsString]) -> Result<Action, String> {
                         .map_err(|e| e.to_string())?
                         .into_string()
                         .map_err(|_| "--expected-type must be UTF-8".to_string())?;
-                    if val.is_empty() {
-                        return Err("--expected-type must not be empty".to_string());
+                    if val.is_empty() || val.chars().any(char::is_whitespace) {
+                        return Err(format!(
+                            "--expected-type must be non-empty without whitespace, got {val:?}"
+                        ));
                     }
                     if !seen_types.insert(val.clone()) {
                         return Err(format!("duplicate --expected-type {val:?}"));
@@ -1801,6 +1867,7 @@ fn parse_pool_args(rest: &[OsString]) -> Result<Action, String> {
         cell_devices: cell_devices.ok_or_else(|| format!("missing --cell-devices\n{USAGE}"))?,
         manifest: manifest.ok_or_else(|| format!("missing --manifest\n{USAGE}"))?,
         stages,
+        print_rust_digests,
         empty_pool,
         expected_types,
         inputs_by_type,
@@ -1832,7 +1899,7 @@ fn run(argv: &[OsString]) -> Result<(), String> {
             python,
             rust,
         } => {
-            let round = compare_response_files(&plans, &python, &rust, "pair")?;
+            let (round, _, _) = compare_response_files(&plans, &python, &rust, "pair")?;
             let s = &round.stats;
             println!(
                 "PAIR_SUMMARY: responses={} planned_simulations={} byte_identical={} \
@@ -1856,6 +1923,7 @@ fn run(argv: &[OsString]) -> Result<(), String> {
             cell_devices,
             manifest,
             stages,
+            print_rust_digests,
             empty_pool,
             expected_types,
             inputs_by_type,
@@ -1873,6 +1941,7 @@ fn run(argv: &[OsString]) -> Result<(), String> {
 
             let mut total_stats = ComparisonStats::default();
             let mut compared: BTreeMap<(String, usize), ComparedOutcome> = BTreeMap::new();
+            let mut rust_digests: Vec<(usize, String, u64, String)> = Vec::new();
 
             for type_name in &expected_types {
                 let inputs_path = &inputs_by_type[type_name];
@@ -1907,12 +1976,13 @@ fn run(argv: &[OsString]) -> Result<(), String> {
                         subset,
                     )?;
 
-                    let round = compare_response_files(
+                    let (round, rs_len, rs_sha256) = compare_response_files(
                         plans_path,
                         &py_out,
                         &rs_out,
                         &format!("{type_name}/r{stage}"),
                     )?;
+                    rust_digests.push((stage, type_name.clone(), rs_len, rs_sha256));
                     total_stats.add_assign(&round.stats);
                     for (call_id, outcome) in round.outcomes {
                         if compared.insert((call_id.clone(), stage), outcome).is_some() {
@@ -1926,6 +1996,11 @@ fn run(argv: &[OsString]) -> Result<(), String> {
             }
 
             verify_pool_coverage(&invocations, &required, &compared, stages)?;
+            if print_rust_digests {
+                for (stage, type_name, rs_len, rs_sha256) in &rust_digests {
+                    println!("RUST_DIGEST: {stage} {type_name} {rs_len} {rs_sha256}");
+                }
+            }
             println!(
                 "E2E_SUMMARY: rounds={} responses={} planned_simulations={} byte_identical={} \
                  mc_mismatch={} differing_mc_sims={} done_responses={} passthrough_errors={} \

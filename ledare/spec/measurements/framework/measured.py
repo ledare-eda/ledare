@@ -26,7 +26,7 @@ from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
-from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import (
     bound_probes,
     fixture_view,
