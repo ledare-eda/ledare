@@ -2467,6 +2467,15 @@ extraction would carry the fill, or a copy of the runners); rules_rust's
 runfiles discovery, which reads a tree's MANIFEST and so gives the files where
 their links lead.
 
+**A runfiles path starts with the repository that owns its file.** A rule passes
+the path with `$(rlocationpath)` or, where it already has a `File`, with
+`rlocationpath` in `ledare/runfiles.bzl`. Code that selects a Ledare file by
+name uses Ledare's canonical repository name from Bazel. Python gets that name
+in a generated module, so it can form paths even before a program has opened its
+runfiles. `_main` names the root repository, which can belong to another
+project. A fixed `_main/` prefix was rejected for repository-owned files because
+it can look up the caller's file in place of Ledare's.
+
 **Bazel builds no runfiles trees (`--nobuild_runfile_links`), and a binary run
 from bazel-bin needs `--build_runfile_links`.** A sandboxed action or test links
 its runfiles from the manifest, so the trees on disk served only binaries run

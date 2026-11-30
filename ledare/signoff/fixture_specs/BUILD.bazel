@@ -107,6 +107,7 @@ py_library(
         "//ledare/sweep:__pkg__",
     ],
     deps = [
+        "//ledare:runfiles",
         # The messages that the specs' classes are generic in, which
         # data_spec.py finds by their names where they are imported.
         "//ledare:parameters_py_pb2",

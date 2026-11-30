@@ -191,6 +191,7 @@ py_test(
         "license_lint_test.py",
     ],
     data = ["//tools/lint/license_fixture:license_query"],
+    env = {"LICENSE_QUERY_RLOCATION": "$(rlocationpath //tools/lint/license_fixture:license_query)"},
     deps = ["@rules_python//python/runfiles"],
 )
 

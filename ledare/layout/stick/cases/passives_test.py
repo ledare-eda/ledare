@@ -32,10 +32,11 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.runfiles import own_path
 from third_party.python import sharded_unittest
 
 _PDKS = ("gf180mcuD", "sky130A")
-_PLACE_ROWS = "_main/ledare/layout/rows/place_rows"
+_PLACE_ROWS = own_path("ledare/layout/rows/place_rows")
 
 
 def _placed(family: str, name: str, pdk_name: str) -> placed_pb2.Rows:

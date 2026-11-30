@@ -31,12 +31,13 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import external_spice, external_spice_probe_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 
 # The probe program, in the runfiles, as its target builds it.
-PROGRAM = "_main/ledare/circuit/external_spice_probe"
+PROGRAM = ledare_runfiles.own_path("ledare/circuit/external_spice_probe")
 
 # Values that every probe reads beside a text's own: of the grammar, with
 # each suffix, and beside it (including non-ASCII digits, which both refuse).

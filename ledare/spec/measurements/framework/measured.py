@@ -17,6 +17,7 @@ from collections.abc import Sequence
 
 from google.protobuf.message import Message
 
+from ledare import runfiles as ledare_runfiles
 from ledare import units
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp
@@ -42,7 +43,7 @@ _FIXTURE = "fixture"
 
 def library_program(kind: str) -> str:
     """The runfiles path of the library type `kind`'s program."""
-    return f"_main/ledare/spec/measurements/library/{kind}_program"
+    return ledare_runfiles.own_path(f"ledare/spec/measurements/library/{kind}_program")
 
 
 def _call(

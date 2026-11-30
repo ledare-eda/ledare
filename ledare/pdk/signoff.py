@@ -20,6 +20,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 
@@ -48,8 +49,8 @@ def whole(descriptor: pdk_pb2.Pdk, answers: signoff_pb2.Signoff) -> signoff_pb2.
 
 @functools.cache
 def _file(name: str) -> signoff_pb2.Signoff:
-    path = f"_main/ledare/pdk/{name}_signoff.binpb"
     files = runfiles.Create()
+    path = ledare_runfiles.own_path(f"ledare/pdk/{name}_signoff.binpb")
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(

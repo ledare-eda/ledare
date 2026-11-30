@@ -9,6 +9,7 @@ fixtures of its own."""
 from __future__ import annotations
 
 import math
+import os
 import unittest
 
 import numpy as np
@@ -57,7 +58,7 @@ _REFERENCE_A = 5e-6
 _PDK = pdk_lib.load("gf180mcuD")
 _SUPPLY_V = 3.3
 _CONTROLS = ("VA", "VAN", "VB", "VBN", "VC", "VCN")
-_PROGRAM = "_main/blocks/current_dac/code_transition_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 
 def _transition(

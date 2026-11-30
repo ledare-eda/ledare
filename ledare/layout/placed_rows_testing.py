@@ -32,15 +32,16 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block
 
 PDKS = ("gf180mcuD", "sky130A")
 
-_STICK_DECLARATIONS = "_main/ledare/layout/stick/expansion/stick_declarations"
-_PLACE_ROWS = "_main/ledare/layout/rows/place_rows"
-_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
-_DRAW = "_main/ledare/layout/draw/draw"
-_PDK_DESCRIPTORS = "_main/ledare/layout/stick/frontend/pdk_descriptors.binpb"
+_STICK_DECLARATIONS = own_path("ledare/layout/stick/expansion/stick_declarations")
+_PLACE_ROWS = own_path("ledare/layout/rows/place_rows")
+_SCRIPT_LAYOUT = own_path("ledare/layout/procedural/script_layout")
+_DRAW = own_path("ledare/layout/draw/draw")
+_PDK_DESCRIPTORS = own_path("ledare/layout/stick/frontend/pdk_descriptors.binpb")
 
 
 def runfile(rlocation: str) -> Path:

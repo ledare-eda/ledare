@@ -65,6 +65,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator
 from third_party.python.shard import Shard
 
@@ -135,15 +136,15 @@ def written(name: str, text: str, directory: Path) -> str:
 
 # Where Stick's programs and the cases' descriptor set stand in the runfiles
 # of a test that `configured` didn't give them, as case_drawing's data.
-_STICK = "_main/ledare/layout/stick"
+_STICK = own_path("ledare/layout/stick")
 _FROM_RUNFILES = {
-    "descriptors": "_main/ledare/layout/stick/cases/cases_descriptors.binpb",
+    "descriptors": own_path("ledare/layout/stick/cases/cases_descriptors.binpb"),
     "declarations": f"{_STICK}/expansion/stick_declarations",
     "expand": f"{_STICK}/expansion/stick_expand",
     "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
     # The drawing program, where a test carries it (cases.bzl, and this
     # package's `_STICK_DATA`, as a test-only data dependency).
-    "draw": "_main/ledare/layout/draw/draw",
+    "draw": own_path("ledare/layout/draw/draw"),
 }
 
 

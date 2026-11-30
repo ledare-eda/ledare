@@ -42,6 +42,7 @@ from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.intents import (
     ParasiticSymmetry,
     Symmetric,
@@ -1695,7 +1696,7 @@ def _assert_problems(
 def _golden(name: str) -> matching_report_pb2.MatchingReport:
     """The report that the Python's `report` wrote of a case, before 6b-2b
     deleted it (testdata/<name>.txtpb), which the program's is held to."""
-    rlocation = f"_main/ledare/signoff/matching/testdata/{name}.txtpb"
+    rlocation = own_path(f"ledare/signoff/matching/testdata/{name}.txtpb")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

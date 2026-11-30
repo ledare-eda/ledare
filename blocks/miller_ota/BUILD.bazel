@@ -367,6 +367,7 @@ py_test(
         ":miller_ota_parameters",
         ":sky130_overlap_sensitivity",
         ":sky130_passive_sweep_lib",
+        "//ledare:runfiles",
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:sky130A",

@@ -80,10 +80,8 @@ class ScriptGenerator(Generator[P]):
     tells the block's own code from another's. `children` is the generator
     of each field of the parameters that the block's BUILD names as a
     child; `host` and `finish` the paths in the runfiles of the file's
-    front end's program, the scripts' host,
-    `_main/ledare/schematic/procedural/script_declarations`, or
-    `_main/ledare/schematic/format/schi_declarations`, and of the
-    finish's, `_main/ledare/schematic/procedural/script_circuit`.
+    front end's program, `script_declarations` or `schi_declarations`,
+    and the finish program, `script_circuit`.
 
     Building a block raises ScriptError for the file's errors, its front
     end's or the finish's, each at its place in the file, and RuntimeError

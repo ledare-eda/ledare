@@ -30,6 +30,7 @@ from google.protobuf import message as message_lib
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import local_pool
 from ledare.spec.spec import Spec
@@ -80,7 +81,7 @@ def read(package: str, case: str, pdk: str, kind: type[M]) -> M:
     """`case`'s readings on `pdk` as `package`'s testdata records them, a
     message of `kind`, which must be in the runfiles."""
     files = runfiles.Create()
-    location = f"_main/{package}/testdata/{name(case, pdk)}"
+    location = ledare_runfiles.own_path(f"{package}/testdata/{name(case, pdk)}")
     found = files.Rlocation(location) if files is not None else None
     if found is None or not Path(found).exists():
         raise FileNotFoundError(

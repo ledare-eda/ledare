@@ -90,9 +90,8 @@
 //!   exhaustively so any future schema addition fails to compile until it is
 //!   classified as mapped or cleared.
 //!
-//! Usage (invoked by a shell launcher placed at
-//! `_main/ledare/layout/routing/lowering/program/lower` in a temporary
-//! `RUNFILES_DIR`):
+//! Usage (invoked by a shell launcher placed at the lowering program's
+//! runfiles path in a temporary `RUNFILES_DIR`):
 //!
 //!     lower_proxy --real-lower=<path> --record-dir=<dir> \
 //!         [--completion=rule|reversed] [--rename=reversed] -- [lower-flags...] - -

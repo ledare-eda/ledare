@@ -21,7 +21,7 @@ use session_proto::ledare::sim::SessionRequest;
 use solver_kernel::{Error, Solver};
 
 /// //third_party/ngspice's launcher, in the kernel's runfiles.
-const NGSPICE: &str = "_main/third_party/ngspice/ngspice";
+const NGSPICE: &str = env!("NGSPICE_RLOCATION");
 
 /// The exit status where the session failed: ngspice failed, or what it
 /// wrote is wrong.

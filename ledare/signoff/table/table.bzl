@@ -12,15 +12,10 @@ that the crate composes, and the data's words to its structure
 (consistency_main.rs; decisions/verification.md, "The sign-off table is
 data: ...")."""
 
+load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
-
-def _rlocationpath(ctx, file):
-    """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return ctx.workspace_name + "/" + file.short_path
 
 def _quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"

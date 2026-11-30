@@ -28,6 +28,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import check_estimates
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.signoff import (
     fixture_files,
     pool,
@@ -56,7 +57,9 @@ def _recorded() -> dict[tuple[str, str], Message]:
     type (testdata/pool_program_base_reports.txtpb, recorded once)."""
     files = runfiles.Create()
     path = (
-        files.Rlocation("_main/ledare/signoff/testdata/pool_program_base_reports.txtpb")
+        files.Rlocation(
+            own_path("ledare/signoff/testdata/pool_program_base_reports.txtpb")
+        )
         if files is not None
         else None
     )

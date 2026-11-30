@@ -23,12 +23,13 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.sim import session_pb2
 
 MODELS = "@LEDARE_MODELS@"
 OUTPUT = "@LEDARE_OUTPUT@"
 
-_KERNEL = "_main/ledare/sim/solver/kernel"
+_KERNEL = "ledare/sim/solver/kernel"
 
 # The kernel's exit status where ngspice ran past its deadline, and where
 # its own I/O failed, not the session (solver/main.rs).
@@ -51,10 +52,11 @@ def digest(request: session_pb2.SessionRequest) -> str:
 @functools.cache
 def _kernel() -> str:
     files = runfiles.Create()
-    path = files.Rlocation(_KERNEL) if files is not None else None
+    key = ledare_runfiles.own_path(_KERNEL)
+    path = files.Rlocation(key) if files is not None else None
     if path is None or not Path(path).exists():
         raise SimulationError(
-            f"the kernel ({_KERNEL}) is not in the runfiles; depend on "
+            f"the kernel ({key}) is not in the runfiles; depend on "
             "//ledare/sim:kernel_lib"
         )
     return path

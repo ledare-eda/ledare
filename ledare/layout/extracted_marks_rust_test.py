@@ -16,8 +16,9 @@ import unittest
 from python.runfiles import runfiles
 
 from ledare.layout import extracted_marks as marks
+from ledare.runfiles import own_path
 
-PROGRAM = "_main/ledare/layout/extraction/marks_lines"
+PROGRAM = own_path("ledare/layout/extraction/marks_lines")
 
 
 def _written(*options: str) -> str:

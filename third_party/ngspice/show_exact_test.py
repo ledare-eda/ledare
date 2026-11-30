@@ -10,6 +10,7 @@ names are cut to 21 characters and the values to 6 digits."""
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import tempfile
@@ -17,8 +18,6 @@ import unittest
 from pathlib import Path
 
 from python.runfiles import runfiles
-
-_NGSPICE = "_main/third_party/ngspice/ngspice"
 
 # A finger in a subcircuit whose flattened name is longer than 21
 # characters, with values of more than 6 digits, and one at the top.
@@ -60,7 +59,7 @@ class ShowExactTest(unittest.TestCase):
     def test_show_prints_whole_names_and_exact_values_only_when_asked(self) -> None:
         files = runfiles.Create()
         assert files is not None
-        ngspice = files.Rlocation(_NGSPICE)
+        ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
         assert ngspice is not None
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

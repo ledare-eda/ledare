@@ -29,15 +29,16 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from blocks.buffer import inverter_x3_parameters
+from ledare.runfiles import own_path
 from ledare.sweep import sweep, sweep_pb2
 
 # The buffer's sweep's arguments, in the runfiles of `:buffer_sweep`,
 # which BUILD gives the test (`<name>_sweep_arguments`, ledare/ledare.bzl).
-_ARGUMENTS = "_main/blocks/buffer/buffer_sweep_arguments.args"
+_ARGUMENTS = own_path("blocks/buffer/buffer_sweep_arguments.args")
 
 # The binary itself, whose main module, ledare/sweep/main.py, names the
 # sweep's module by a string that only running it checks.
-_BINARY = "_main/blocks/buffer/buffer_sweep"
+_BINARY = own_path("blocks/buffer/buffer_sweep")
 
 # The schematics only, and the one test that simulates nothing, the area
 # of the layout that the layout generator draws; and of the sign-off checks

@@ -23,12 +23,13 @@ from python.runfiles import runfiles
 from ledare.layout import references
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.sweep import sweep, sweep_pb2
 from ledare.tests.known_failure_test.unfinished_pb2 import UnfinishedParameters
 
 # The sweep's arguments, in the runfiles of `:unfinished_sweep`, which BUILD
 # gives the test (`<name>_sweep_arguments`, ledare/ledare.bzl).
-_ARGUMENTS = "_main/ledare/tests/known_failure_test/unfinished_sweep_arguments.args"
+_ARGUMENTS = own_path("ledare/tests/known_failure_test/unfinished_sweep_arguments.args")
 
 _BLOCK = "//ledare/tests/known_failure_test:unfinished"
 

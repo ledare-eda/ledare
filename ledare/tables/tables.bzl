@@ -14,18 +14,13 @@ sign-off table, ...").
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
 
 # The tag by which `//ledare/tables:render` finds the launchers.
 TAG = "ledare_table"
-
-def _rlocationpath(ctx, file):
-    """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return ctx.workspace_name + "/" + file.short_path
 
 def _shell_quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"

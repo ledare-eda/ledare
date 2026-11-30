@@ -14,6 +14,7 @@ the program doesn't contain."""
 
 from __future__ import annotations
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
@@ -23,7 +24,9 @@ from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 HAZARD = "high_voltage_wells"
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/high_voltage_wells/high_voltage_wells_report_program"
+PROGRAM = ledare_runfiles.own_path(
+    "ledare/signoff/high_voltage_wells/high_voltage_wells_report_program"
+)
 
 # The type of the report that the program writes, which its callers read it
 # as, and a golden test of its fixtures' reports too (fixture_files.py's

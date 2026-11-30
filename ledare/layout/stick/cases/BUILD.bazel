@@ -227,6 +227,7 @@ py_library(
         ":resistors",
         ":rings",
         ":widths",
+        "//ledare:runfiles",
         "//ledare/layout:block_golden",
         "//ledare/layout:cells",
         "//ledare/layout:statements_py_pb2",
@@ -1044,6 +1045,7 @@ py_test(
     data = ["//ledare/layout/rows:place_rows"] + _STICK_DATA,
     deps = [
         ":fixture_goldens",
+        "//ledare:runfiles",
         "//ledare/layout:cells",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/rows:placed_py_pb2",
@@ -1104,6 +1106,7 @@ py_test(
     shard_count = 4,
     deps = [
         ":fixture_goldens",
+        "//ledare:runfiles",
         "//ledare/layout:statements",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:diagram_edits",

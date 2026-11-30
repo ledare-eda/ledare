@@ -16,13 +16,14 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.procedural import procedural_test_pb2
 from ledare.schematic.procedural.script import ScriptError, ScriptGenerator
 from ledare.schematic.procedural.testing import schematic_script
 
-_HOST = "_main/ledare/schematic/procedural/script_declarations"
-_FINISH = "_main/ledare/schematic/procedural/script_circuit"
-_PARAMETERS = "_main/ledare/schematic/procedural/fixtures/parameters.txtpb"
+_HOST = own_path("ledare/schematic/procedural/script_declarations")
+_FINISH = own_path("ledare/schematic/procedural/script_circuit")
+_PARAMETERS = own_path("ledare/schematic/procedural/fixtures/parameters.txtpb")
 
 # `bits` capacitors from `a` to `b`, and a resistor from `a` to `vss`.
 bank = schematic_script(

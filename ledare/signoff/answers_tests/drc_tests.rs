@@ -75,6 +75,7 @@ fn the_catalogue_is_signoff_py_s() {
         ..Default::default()
     };
     let manifest = at.join("MANIFEST");
+    let pdk_dir = ledare_runfiles::own_path("ledare/pdk");
     let write = |descriptor: &Pdk, answers_file: &Signoff| {
         std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
         std::fs::write(at.join("toy_signoff.binpb"), answers_file.encode_to_vec()).unwrap();
@@ -83,7 +84,7 @@ fn the_catalogue_is_signoff_py_s() {
     std::fs::write(
         &manifest,
         format!(
-            "_main/ledare/pdk/toy.binpb {}\n_main/ledare/pdk/toy_signoff.binpb {}\n",
+            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
@@ -100,30 +101,29 @@ fn the_catalogue_is_signoff_py_s() {
         missing,
         Raised::new(
             "FileNotFoundError",
-            "_main/ledare/pdk/other.binpb is not in the runfiles; is the PDK a dependency?"
+            format!("{pdk_dir}/other.binpb is not in the runfiles; is the PDK a dependency?")
         )
     );
     std::fs::write(
         &manifest,
-        format!(
-            "_main/ledare/pdk/toy.binpb {}\n",
-            at.join("toy.binpb").display()
-        ),
+        format!("{pdk_dir}/toy.binpb {}\n", at.join("toy.binpb").display()),
     )
     .unwrap();
     assert_eq!(
         with_manifest(&manifest, || answers("toy")).unwrap_err(),
         Raised::new(
             "FileNotFoundError",
-            "_main/ledare/pdk/toy_signoff.binpb, compiled from ledare/pdk/toy_signoff.txtpb, \
+            format!(
+                "{pdk_dir}/toy_signoff.binpb, compiled from ledare/pdk/toy_signoff.txtpb, \
              is not in the runfiles; toy's sign-off file is //ledare/pdk:toy_signoff's"
+            )
         )
     );
     // A sign-off file that answers the tap distance, the descriptor's.
     std::fs::write(
         &manifest,
         format!(
-            "_main/ledare/pdk/toy.binpb {}\n_main/ledare/pdk/toy_signoff.binpb {}\n",
+            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
@@ -327,10 +327,11 @@ fn deck_of(rule: &str) -> Vec<u8> {
 fn the_descriptor_s_own_answers_are_its_known_fields() {
     let at = directory("descriptor");
     let manifest = at.join("MANIFEST");
+    let pdk_dir = ledare_runfiles::own_path("ledare/pdk");
     std::fs::write(
         &manifest,
         format!(
-            "_main/ledare/pdk/toy.binpb {}\n_main/ledare/pdk/toy_signoff.binpb {}\n",
+            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
@@ -373,9 +374,11 @@ fn the_descriptor_s_own_answers_are_its_known_fields() {
         raised,
         Raised::new(
             "FileNotFoundError",
-            "_main/ledare/pdk/another_signoff.binpb, compiled from \
+            format!(
+                "{pdk_dir}/another_signoff.binpb, compiled from \
              ledare/pdk/another_signoff.txtpb, is not in the runfiles; another's sign-off \
              file is //ledare/pdk:another_signoff's"
+            )
         )
     );
     // Bytes that upb refuses, of each file.
@@ -648,10 +651,11 @@ fn the_drc_test_says_what_fails() {
     std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
     std::fs::write(at.join("toy_signoff.binpb"), answers_file.encode_to_vec()).unwrap();
     let manifest = at.join("MANIFEST");
+    let pdk_dir = ledare_runfiles::own_path("ledare/pdk");
     std::fs::write(
         &manifest,
         format!(
-            "_main/ledare/pdk/toy.binpb {}\n_main/ledare/pdk/toy_signoff.binpb {}\n",
+            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),

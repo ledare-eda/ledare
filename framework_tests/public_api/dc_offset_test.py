@@ -6,6 +6,7 @@ describes itself, and runs `plan` and `extract` through the public harness."""
 
 from __future__ import annotations
 
+import os
 import unittest
 
 from framework_tests.public_api.dc_offset_pb2 import (
@@ -24,8 +25,8 @@ from ledare.spec.measurements import (
     roles_pb2,
 )
 
-_PROGRAM = "_main/framework_tests/public_api/dc_offset_program"
-_DESCRIPTION = "_main/framework_tests/public_api/dc_offset_description.binpb"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
+_DESCRIPTION = os.environ["MEASUREMENT_DESCRIPTION_RLOCATION"]
 
 
 def _view() -> protocol_pb2.FixtureView:

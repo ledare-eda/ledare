@@ -21,7 +21,7 @@ def load(name: str) -> model_bins_pb2.ModelBins:
     `<name>_model_bins.binpb`. Raises FileNotFoundError, naming the library
     that has them, where it isn't in the runfiles."""
     try:
-        path = pdk_lib._runfile(f"_main/ledare/pdk/{name}_model_bins.binpb")
+        path = pdk_lib._runfile(f"ledare/pdk/{name}_model_bins.binpb", own=True)
     except FileNotFoundError as error:
         raise FileNotFoundError(
             f"{error} {name}'s model bins are //ledare/pdk:{name}_model_bins'"

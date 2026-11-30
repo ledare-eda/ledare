@@ -39,6 +39,7 @@ py_library(
     data = ["//ledare/sim/solver:kernel"],
     deps = [
         ":session_py_pb2",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )
@@ -276,6 +277,7 @@ py_test(
     ],
     deps = [
         ":rawfile",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )
@@ -331,6 +333,7 @@ py_library(
         ":session_py_pb2",
         ":spice_writer",
         ":tolerances",
+        "//ledare:runfiles",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -367,6 +370,7 @@ py_test(
     deps = [
         ":netlister",
         ":spice_writer",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -388,6 +392,7 @@ py_test(
     data = ["//third_party/ngspice"],
     deps = [
         ":netlister",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk",

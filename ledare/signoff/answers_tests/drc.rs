@@ -80,7 +80,7 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
 }
 
 /// The PDK's whole catalogue of answers, as signoff.py's `load` gives it
-/// of `pdk.load(name)`: its descriptor's answers, `_main/ledare/pdk/
+/// of `pdk.load(name)`: its descriptor's answers, `ledare/pdk/
 /// <name>.binpb`, and the sign-off file of the name that the descriptor
 /// gives (`pdk.name`), `<its name>_signoff.binpb`, each of its known fields
 /// alone, merged, as the descriptor's fields of `DescriptorSignoff` are
@@ -88,11 +88,11 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
 /// answers one of them. The catalogue's bytes, which catalogue.rs reads,
 /// and its message.
 fn answers(name: &str) -> Result<(Vec<u8>, Signoff), Raised> {
-    let path = format!("_main/ledare/pdk/{name}.binpb");
+    let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}.binpb"));
     let missing = format!("{path} is not in the runfiles; is the PDK a dependency?");
     let descriptor: Pdk = decoded(&bytes_of(&pdk_file(&path, missing)?)?, "Pdk")?;
     let name = descriptor.name.as_str();
-    let path = format!("_main/ledare/pdk/{name}_signoff.binpb");
+    let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}_signoff.binpb"));
     let missing = format!(
         "{path}, compiled from ledare/pdk/{name}_signoff.txtpb, is not in the runfiles; \
          {name}'s sign-off file is //ledare/pdk:{name}_signoff's"

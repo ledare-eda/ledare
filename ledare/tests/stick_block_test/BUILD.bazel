@@ -9,6 +9,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
@@ -189,7 +190,7 @@ py_test(
         script = "ledare/tests/stick_block_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
         sources = ["ledare/tests/stick_block_test/drawn.py"],
-        spec = "ledare.spec.data_spec:_main/ledare/tests/stick_block_test/drawn_hooks_spec.binpb",
+        spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/drawn_hooks_spec.binpb"),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
         validations = (
@@ -798,7 +799,7 @@ py_test(
     # The rows placed are among what the diagram's actions wrote
     # (`placing_<pdk>_stick`), which has no label of its own.
     args = [
-        "%s|_main/ledare/tests/stick_block_test/placing_%s_stick_rows.binpb|$(rlocationpath :placing_%s_cells.binpb)" % (pdk, pdk, pdk)
+        ("%s|" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/placing_%s_stick_rows.binpb|$(rlocationpath :placing_%s_cells.binpb)") % (pdk, pdk, pdk)
         for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
@@ -973,6 +974,7 @@ py_test(
     deps = [
         ":drawn",
         "//ledare:parameters",
+        "//ledare:runfiles",
         "//ledare/layout:references",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing:derived_gaps",
@@ -1883,14 +1885,16 @@ py_test(
         "|".join([
             pdk,
             script,
-            "_main/ledare/tests/stick_block_test/%s_%s_layout_script_expanded.binpb" % (script, pdk),
-            "_main/ledare/tests/stick_block_test/%s_%s_stick_expanded.binpb" % (diagram, pdk),
+            (LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/%s_%s_layout_script_expanded.binpb") % (script, pdk),
+            (LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/%s_%s_stick_expanded.binpb") % (diagram, pdk),
         ])
         for script, diagram in _OVER_PRECISE_TWINS.items()
         for pdk in ("gf180mcuD", "sky130A")
     ] + [
-        "--drawn=_main/ledare/tests/stick_block_test/%s_layout_golden.txtpb|" % script +
-        "_main/ledare/tests/stick_block_test/%s_layout_golden.txtpb" % _OVER_PRECISE_TWINS[script]
+        "--drawn=$(rlocationpath :%s_layout_golden.txtpb)|$(rlocationpath :%s_layout_golden.txtpb)" % (
+            script,
+            _OVER_PRECISE_TWINS[script],
+        )
         for script in _OVER_PRECISE_DRAWN_ALIKE
     ],
     data = [

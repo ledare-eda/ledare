@@ -25,6 +25,7 @@ from ledare.layout.tech import Tech, TechError
 from ledare.pdk import check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
@@ -120,7 +121,7 @@ def _tested(report: verification_pb2.ElectromigrationReport) -> tuple[int, list[
     it prints, the report's file first."""
     files = runfiles.Create()
     assert files is not None
-    program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+    program = files.Rlocation(own_path("ledare/signoff/reading_tests/reading"))
     assert program is not None
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "report.binpb"

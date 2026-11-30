@@ -1019,6 +1019,7 @@ py_library(
         ":preparation_py_pb2",
         ":spec",
         "//ledare:parallel",
+        "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:stress_estimates",
         "//ledare/sim:kernel_lib",
@@ -1196,7 +1197,7 @@ py_test(
         "//ledare/tests/data_spec_test:loaded.spec",
         "//ledare/tests/data_spec_test:loaded_descriptors",
     ],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":conditions",
         ":data_run",
         ":data_spec",
@@ -1258,6 +1259,7 @@ py_test(
         ":data_spec_py_pb2",
         ":preparation",
         ":spec",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

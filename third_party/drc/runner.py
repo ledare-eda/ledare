@@ -30,7 +30,7 @@ from third_party.drc import (
     report_pb2,
     rules_pb2,
 )
-from third_party.drc.resources import Resources, locate, validate
+from third_party.drc.resources import Resources, locate_package, validate
 
 _MARK = "DRC_PACKAGE"
 
@@ -682,7 +682,7 @@ def _output_kinds(
     the ledger that changes no output's classification reruns no check.
     """
     table = output_kinds_pb2.OutputKinds.FromString(
-        locate(f"_main/third_party/drc/{pdk}/output_kinds.binpb").read_bytes()
+        locate_package(f"{pdk}/output_kinds.binpb").read_bytes()
     )
     return {
         (output.deck, output.name): (

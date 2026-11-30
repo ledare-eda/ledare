@@ -30,6 +30,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Netlist, inout
 
 # The unit's sides, the least that gf180mcuD's MIMTM.8a allows with room.
@@ -40,10 +41,10 @@ SIDE = 5000
 # found it.
 GAP = 1275
 
-_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
-_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
-_DRAW = "_main/ledare/layout/draw/draw"
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+_SCRIPT_LAYOUT = own_path("ledare/layout/procedural/script_layout")
+_DRAW = own_path("ledare/layout/draw/draw")
+_FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
 
 
 @dataclass(frozen=True)

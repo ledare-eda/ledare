@@ -55,6 +55,7 @@ from ledare.layout.stick.choices_testing import (
     places,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 
 _ARGUMENTS: list[str] = []
 
@@ -108,7 +109,7 @@ class ChoicesTest(ChoicesChecks):
                 list(given_files.values())[-1].append(argument)
         self.assertEqual(sorted(given_files), ["gf180mcuD", "sky130A"])
         for pdk_name, rlocations in given_files.items():
-            prefix = f"_main/ledare/tests/stick_block_test/drawn_{pdk_name}_"
+            prefix = own_path(f"ledare/tests/stick_block_test/drawn_{pdk_name}_")
             rlocation, level = (
                 prefix + "choices.txtpb",
                 prefix + "stick_level_1_choices",

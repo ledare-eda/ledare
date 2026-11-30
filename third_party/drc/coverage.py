@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from third_party.drc import rules_pb2 as pb
-from third_party.drc.resources import locate
+from third_party.drc.resources import locate_package
 
 PDKS = ("sky130A", "gf180mcuD")
 _SOURCE_NOTICES = {
@@ -49,14 +49,12 @@ REASONS = tuple(
 
 
 def ledger(pdk: str) -> pb.RuleLedger:
-    return pb.RuleLedger.FromString(
-        locate(f"_main/third_party/drc/{pdk}/rules.binpb").read_bytes()
-    )
+    return pb.RuleLedger.FromString(locate_package(f"{pdk}/rules.binpb").read_bytes())
 
 
 def unread(pdk: str) -> pb.NotYetRead:
     return pb.NotYetRead.FromString(
-        locate(f"_main/third_party/drc/{pdk}/not_yet_read.binpb").read_bytes()
+        locate_package(f"{pdk}/not_yet_read.binpb").read_bytes()
     )
 
 

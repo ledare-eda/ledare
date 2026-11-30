@@ -101,6 +101,7 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.signoff import (
     fixtures,
     hazard_fixtures,
@@ -456,7 +457,7 @@ def problems(
 def _fixture_file(name: str) -> bytes:
     """The file `name` of the suite's fixtures, which the build writes
     (conformance_fixtures.py)."""
-    rlocation = f"_main/ledare/signoff/fixtures/{name}"
+    rlocation = own_path(f"ledare/signoff/fixtures/{name}")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

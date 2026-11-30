@@ -19,6 +19,7 @@ from typing import Any
 from python.runfiles import runfiles
 
 from ledare.descriptor_set import FILE_SET
+from ledare.runfiles import own_path
 from ledare.schematic.procedural import generated_module
 from ledare.schematic.procedural.generated_module import (
     ModuleError,
@@ -26,11 +27,11 @@ from ledare.schematic.procedural.generated_module import (
     python_class,
 )
 
-_DESCRIPTORS = "_main/ledare/schematic/procedural/procedural_test_descriptors.binpb"
-_SCRIPT_BZL = "_main/ledare/schematic/procedural/script.bzl"
-_HOST = "_main/ledare/schematic/procedural/script_declarations"
-_SCHI_DECLARATIONS = "_main/ledare/schematic/format/schi_declarations"
-_FINISH = "_main/ledare/schematic/procedural/script_circuit"
+_DESCRIPTORS = own_path("ledare/schematic/procedural/procedural_test_descriptors.binpb")
+_SCRIPT_BZL = own_path("ledare/schematic/procedural/script.bzl")
+_HOST = own_path("ledare/schematic/procedural/script_declarations")
+_SCHI_DECLARATIONS = own_path("ledare/schematic/format/schi_declarations")
+_FINISH = own_path("ledare/schematic/procedural/script_circuit")
 
 # A script's text, with what its repr must escape: quotes, a backslash, a
 # line break and a character beyond ASCII.

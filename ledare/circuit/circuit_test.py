@@ -17,13 +17,14 @@ from python.runfiles import runfiles
 from ledare.circuit import canonical, circuit_pb2, devices, validate
 from ledare.circuit import intents as circuit_intents
 from ledare.pdk import pdk_pb2, signoff_pb2
+from ledare.runfiles import own_path
 
 
 def _load(name: str) -> circuit_pb2.Package:
     """The golden testdata/`name`.txtpb."""
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ledare/circuit/testdata/{name}.txtpb")
+    path = files.Rlocation(own_path(f"ledare/circuit/testdata/{name}.txtpb"))
     assert path is not None
     return text_format.Parse(Path(path).read_text(), circuit_pb2.Package())
 

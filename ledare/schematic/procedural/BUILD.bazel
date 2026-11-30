@@ -205,6 +205,7 @@ py_test(
         ":procedural_test_py_pb2",
         ":script",
         ":testing",
+        "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//third_party/python:protobuf",
@@ -264,6 +265,7 @@ py_test(
         ":testing",
         "//ledare:descriptor_set",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
@@ -303,6 +305,7 @@ py_test(
     ],
     deps = [
         ":generated_module_writer",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )

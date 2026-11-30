@@ -8,6 +8,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -81,12 +82,12 @@ check_arguments_test(
     name = "inverter_guideline_drc_arguments_test",
     arguments = [
         "drc",
-        "--report=_main/blocks/inverter/inverter_gf180mcuD_drc_report.binpb",
-        "--files=_main/blocks/inverter/inverter_gf180mcuD_drc_files",
-        "--signoff-report=_main/blocks/inverter/inverter_gf180mcuD_signoff_report.binpb",
-        "--listed=drc|_main/blocks/inverter/inverter_exceptions/gf180mcuD/drc.binpb",
-        "--listed=antenna|_main/blocks/inverter/inverter_exceptions/gf180mcuD/antenna.binpb",
-        "--listed-guidelines=_main/blocks/inverter/inverter_exceptions/gf180mcuD/guidelines.binpb",
+        ("--report=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_drc_files"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_signoff_report.binpb"),
+        ("--listed=drc|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/drc.binpb"),
+        ("--listed=antenna|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/antenna.binpb"),
+        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/guidelines.binpb"),
     ],
     files = [
         "--files",

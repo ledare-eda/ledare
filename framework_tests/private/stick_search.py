@@ -42,6 +42,7 @@ from python.runfiles import runfiles
 
 from framework_tests.private import stick_draw_report, stick_layouts
 from ledare.layout.stick.search import search_report_pb2
+from ledare.runfiles import own_path
 
 
 def default_diagram(workspace: Path, block: str) -> Path:
@@ -103,7 +104,7 @@ def main(argv: Sequence[str]) -> int:
     assert files is not None
 
     def find(path: str) -> str:
-        found = files.Rlocation(f"_main/{path}")
+        found = files.Rlocation(own_path(f"{path}"))
         if found is None or not Path(found).exists():
             raise FileNotFoundError(f"{path} isn't in the runfiles")
         return found

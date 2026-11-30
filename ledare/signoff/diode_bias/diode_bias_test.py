@@ -41,6 +41,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files, check_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.runfiles import own_path
 from ledare.signoff import fixture_files, pool, programs
 from ledare.signoff.diode_bias import (
     diode_bias_fixtures,
@@ -147,7 +148,7 @@ def _judged(
 def _fixture_file(name: str) -> bytes:
     """The file `name` of the package's fixtures, which the build writes
     (diode_bias_fixtures.py)."""
-    rlocation = f"_main/ledare/signoff/diode_bias/fixtures/{name}"
+    rlocation = own_path(f"ledare/signoff/diode_bias/fixtures/{name}")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

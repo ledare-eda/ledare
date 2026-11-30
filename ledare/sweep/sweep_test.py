@@ -39,6 +39,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import (
     hazard_fixtures,
@@ -524,7 +525,7 @@ _TESTDATA = "ledare/sweep/testdata"
 
 def _runfile(path: str) -> Path:
     files = runfiles.Create()
-    found = files.Rlocation(f"_main/{path}") if files is not None else None
+    found = files.Rlocation(own_path(f"{path}")) if files is not None else None
     if found is None or not Path(found).exists():
         raise FileNotFoundError(f"{path} is not in the runfiles")
     return Path(found)

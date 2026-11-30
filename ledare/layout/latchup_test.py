@@ -30,17 +30,18 @@ from ledare.layout.rows.native import NativeRows
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.cases.rings import ring_nmos
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Netlist
 
-_STICK_EXPAND = "_main/ledare/layout/stick/expansion/stick_expand"
-_DRAW = "_main/ledare/layout/draw/draw"
-_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
-_LATCHUP_UNRINGED = "_main/ledare/layout/testdata/latchup_unringed.stk"
-_RINGS_NMOS_DOUBLE = "_main/ledare/layout/stick/cases/rings_nmos_double.stk"
-_INVERTER = "_main/ledare/layout/testdata/inverter.stk"
-_LATCHUP_CHILDREN = "_main/ledare/layout/testdata/latchup_children.stk"
-_LATCHUP_BESIDE = "_main/ledare/layout/testdata/latchup_beside.stk"
+_STICK_EXPAND = own_path("ledare/layout/stick/expansion/stick_expand")
+_DRAW = own_path("ledare/layout/draw/draw")
+_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+_LATCHUP_UNRINGED = own_path("ledare/layout/testdata/latchup_unringed.stk")
+_RINGS_NMOS_DOUBLE = own_path("ledare/layout/stick/cases/rings_nmos_double.stk")
+_INVERTER = own_path("ledare/layout/testdata/inverter.stk")
+_LATCHUP_CHILDREN = own_path("ledare/layout/testdata/latchup_children.stk")
+_LATCHUP_BESIDE = own_path("ledare/layout/testdata/latchup_beside.stk")
 
 
 def _draw_stick(

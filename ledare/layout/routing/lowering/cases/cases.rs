@@ -327,8 +327,7 @@ pub fn record_lowered_requests<T>(
         .expect("the lowering's program in the runfiles");
     let asked = work.join("requests");
     let runfiles_root = work.join("runfiles");
-    // Must match `draw/lowering.rs`'s `PROGRAM`.
-    let stand_in = runfiles_root.join("_main/ledare/layout/routing/lowering/program/lower");
+    let stand_in = runfiles_root.join(rlocation);
     std::fs::create_dir_all(&asked).expect("requests dir");
     std::fs::create_dir_all(stand_in.parent().expect("stand-in parent")).expect("runfiles dir");
     let script = format!(

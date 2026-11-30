@@ -17,7 +17,18 @@ from third_party.drc.resources_paths import PATHS
 
 
 def locate(path: str) -> Path:
+    """Resolve an already qualified runfiles path."""
+    return _located(runfiles.Create(), path)
+
+
+def locate_package(path: str) -> Path:
+    """Resolve a file relative to the DRC package's directory."""
     files = runfiles.Create()
+    repository = files.CurrentRepository() if files is not None else ""
+    return _located(files, f"{repository or '_main'}/third_party/drc/{path}")
+
+
+def _located(files: runfiles.Runfiles | None, path: str) -> Path:
     found = files.Rlocation(path) if files is not None else None
     if found is None or not Path(found).exists():
         raise FileNotFoundError(f"runfile not found: {path}")

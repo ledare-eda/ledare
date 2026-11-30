@@ -21,6 +21,7 @@ from python.runfiles import runfiles
 from ledare.layout import statements_messages
 from ledare.layout.routing import pins, pins_cases_pb2
 from ledare.layout.routing.lowering import messages
+from ledare.runfiles import own_path
 
 _EXPECTED_CASES = (
     "frames_top_gf180mcuD",
@@ -43,7 +44,9 @@ _EXPECTED_CASES = (
 def _load_cases() -> pins_cases_pb2.PinsCases:
     files = runfiles.Create()
     assert files is not None
-    located = files.Rlocation("_main/ledare/layout/routing/testdata/pins_cases.txtpb")
+    located = files.Rlocation(
+        own_path("ledare/layout/routing/testdata/pins_cases.txtpb")
+    )
     assert located is not None
     parsed = pins_cases_pb2.PinsCases()
     text_format.Parse(Path(located).read_text(encoding="utf-8"), parsed)

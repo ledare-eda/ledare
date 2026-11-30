@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -98,9 +99,9 @@ check_arguments_test(
     name = "kicked_voltages_arguments_test",
     arguments = [
         "voltages",
-        "--report=_main/ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb"),
         "--block=//ledare/tests/transient_figures_test:kicked",
-        "--listed=voltages|_main/ledare/tests/transient_figures_test/kicked_exceptions/sky130A/voltages.binpb",
+        ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions/sky130A/voltages.binpb"),
         "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
     ],
     files = [
@@ -118,14 +119,14 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/transient_figures_test:kicked",
         "--generator=ledare.tests.transient_figures_test.kicked:kicked",
-        "--spec=ledare.spec.data_spec:_main/ledare/tests/transient_figures_test/kicked_data_spec.binpb",
-        "--parameters-file=sky130A=_main/ledare/tests/transient_figures_test/kicked_sky130A_parameters.binpb",
-        "--requirements-file=sky130A=_main/ledare/tests/transient_figures_test/kicked_sky130A_requirements.binpb",
+        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_data_spec.binpb"),
+        ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_parameters.binpb"),
+        ("--requirements-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_requirements.binpb"),
         "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
-        "--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=_main/ledare/tests/transient_figures_test/kicked.stk;descriptors=_main/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
+        ("--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
-        "--klayout=_main/third_party/klayout/strmrun",
+        ("--klayout=" + LEDARE_REPOSITORY + "/third_party/klayout/strmrun"),
         "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|",
         "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|cells",
         "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_program|",
@@ -157,6 +158,7 @@ py_test(
     data = [":kicked_sweep"],
     deps = [
         ":kicked",
+        "//ledare:runfiles",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",

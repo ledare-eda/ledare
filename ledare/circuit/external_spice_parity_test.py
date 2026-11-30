@@ -20,12 +20,13 @@ from python.runfiles import runfiles
 
 from ledare.circuit import external_spice_parity
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 
 
 def _fixture(name: str) -> str:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(f"_main/ledare/circuit/testdata/{name}")
+    found = files.Rlocation(own_path(f"ledare/circuit/testdata/{name}"))
     assert found is not None
     return Path(found).read_text()
 

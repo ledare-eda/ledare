@@ -24,7 +24,7 @@ import gdstk
 
 from third_party.drc import coverage, ledger, runner, upstream_bugs_pb2
 from third_party.drc import rules_pb2 as pb
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.resources import Resources, configuration, locate_package
 
 PDK = sys.argv.pop(1)
 
@@ -369,7 +369,7 @@ class RulesTest(unittest.TestCase):
             len(data.rules),
         )
         bugs = upstream_bugs_pb2.UpstreamBugs.FromString(
-            locate("_main/third_party/drc/upstream_bugs.binpb").read_bytes(),
+            locate_package("upstream_bugs.binpb").read_bytes(),
         )
         known = {bug.id for bug in bugs.bugs if bug.pdk == PDK}
         fixture_tests: dict[str, set[str]] = {}
@@ -378,7 +378,7 @@ class RulesTest(unittest.TestCase):
                 self.assertLessEqual(set(rule.upstream_bugs), known)
                 for fixture in rule.fixtures:
                     path, separator, test_name = fixture.partition("::")
-                    source = locate("_main/third_party/drc/" + path)
+                    source = locate_package(path)
                     self.assertTrue(source.is_file())
                     if separator:
                         self.assertTrue(test_name.startswith("test_"), fixture)
@@ -402,7 +402,7 @@ class RulesTest(unittest.TestCase):
                 if not separator:
                     continue
                 if path not in trees:
-                    source = locate("_main/third_party/drc/" + path)
+                    source = locate_package(path)
                     trees[path] = ast.parse(source.read_text())
                 methods = (
                     node
@@ -1125,7 +1125,7 @@ class RulesTest(unittest.TestCase):
     def test_coverage_document(self) -> None:
         self.assertEqual(
             coverage.render(coverage.ledger(PDK)),
-            locate(f"_main/third_party/drc/{PDK}/coverage.md").read_text(),
+            locate_package(f"{PDK}/coverage.md").read_text(),
             "regenerate with bazel run //third_party/drc:coverage",
         )
 

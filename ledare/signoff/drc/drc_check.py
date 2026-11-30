@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ledare import runfiles as ledare_runfiles
 from ledare.layout import cell, cell_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import programs
@@ -21,7 +22,7 @@ from third_party.drc.resources import Resources, configuration
 
 # The adapter, as the action builds it, in the runfiles of what depends on
 # this module.
-ADAPTER = "_main/ledare/signoff/drc/drc_adapt_program"
+ADAPTER = ledare_runfiles.own_path("ledare/signoff/drc/drc_adapt_program")
 
 
 # The module of the cells' refusals, which the adapter raises by its class

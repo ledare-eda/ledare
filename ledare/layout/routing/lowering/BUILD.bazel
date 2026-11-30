@@ -720,6 +720,7 @@ py_library(
     ],
     deps = [
         ":lowering_py_pb2",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )

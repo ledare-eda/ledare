@@ -13,13 +13,16 @@ doesn't contain."""
 
 from __future__ import annotations
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.diode_bias_estimates_listing import ESTIMATES
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.diode_bias import diode_bias_report_pb2
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/diode_bias/diode_bias_report_program"
+PROGRAM = ledare_runfiles.own_path(
+    "ledare/signoff/diode_bias/diode_bias_report_program"
+)
 
 # The type of the report that the program writes, which its callers read it
 # as, and a golden test of its fixtures' reports too (fixture_files.py's

@@ -155,8 +155,8 @@ class PoolFixture:
 @dataclass(frozen=True)
 class Program:
     """A pool check's program as its action builds it, by its path in the
-    generator's runfiles ("_main/<package>/<name>", program.bzl's
-    `exec_program`), whether it reads the PDK's sign-off file, whether it
+    generator's runfiles (program.bzl's `exec_program`), whether it
+    reads the PDK's sign-off file, whether it
     reads the layout's cells, the set of the answers file of its own
     check's that it reads (`--answers`), by its key in answers.bzl's
     `ANSWERS`, "hot_carriers" or "voltages", where it reads one, the

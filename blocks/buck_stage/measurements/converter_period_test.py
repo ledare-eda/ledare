@@ -19,6 +19,7 @@ symmetric about its average while lx is high.
 from __future__ import annotations
 
 import math
+import os
 import unittest
 
 import numpy as np
@@ -55,7 +56,7 @@ from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.preparation_pb2 import WorkflowState
 
 _PDK = pdk_lib.load("gf180mcuD")
-_PROGRAM = "_main/blocks/buck_stage/converter_period_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _V = 2.0
 _T = 1e-6

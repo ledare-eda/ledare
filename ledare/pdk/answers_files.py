@@ -11,13 +11,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
+
 
 def path(pdk: str, answers: str) -> Path:
     """`pdk`'s answers file of the set `answers` (`ANSWERS` in
     answers.bzl), which must be in the runfiles: the test depends on
     `//ledare/pdk:answers_files`."""
-    name = f"_main/ledare/pdk/{pdk}_{answers}_answers.binpb"
     files = runfiles.Create()
+    name = ledare_runfiles.own_path(f"ledare/pdk/{pdk}_{answers}_answers.binpb")
     located = files.Rlocation(name) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(

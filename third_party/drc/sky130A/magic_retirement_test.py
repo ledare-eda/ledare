@@ -16,7 +16,7 @@ import gdstk
 
 from third_party.drc import decks_pb2, magic_rules, runner
 from third_party.drc import magic_retirement_pb2 as pb
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.resources import Resources, configuration, locate_package
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_antenna as antenna
 
@@ -70,7 +70,7 @@ class MagicRetirementTest(unittest.TestCase):
         assert resources.package_root is not None
         tech = resources.pdk_root / "sky130A/libs.tech/magic/sky130A.tech"
         data = pb.MagicRetirement.FromString(
-            locate("_main/third_party/drc/sky130A/magic_retirement.binpb").read_bytes(),
+            locate_package("sky130A/magic_retirement.binpb").read_bytes(),
         )
         self.assertEqual(
             data.tech_file, tech.relative_to(resources.pdk_root).as_posix()

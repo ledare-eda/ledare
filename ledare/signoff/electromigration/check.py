@@ -12,6 +12,7 @@ is electromigration_reading.rs's, which no action's program contains."""
 
 from __future__ import annotations
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.fingers import FingerError
@@ -31,7 +32,9 @@ from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/electromigration/electromigration_report_program"
+PROGRAM = ledare_runfiles.own_path(
+    "ledare/signoff/electromigration/electromigration_report_program"
+)
 
 # What reading the pool in process raises that the check reports, its
 # report's error, as check.py's `measure_target` reported it: a PDK without

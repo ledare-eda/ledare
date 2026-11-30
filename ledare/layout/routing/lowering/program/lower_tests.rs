@@ -934,7 +934,7 @@ fn the_flags_hold_the_requests_solves_to_their_limits() {
 fn program() -> PathBuf {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     runfiles
-        .rlocation("_main/ledare/layout/routing/lowering/program/lower_binary")
+        .rlocation(std::env::var("LOWER_BINARY").expect("the test supplies the program path"))
         .expect("the program")
 }
 
@@ -1296,22 +1296,21 @@ fn a_refusal_of_the_assembly_is_its_result_written_whole() {
     assert_eq!((trace.entry.as_str(), trace.events.len()), ("first", 0));
 }
 
-/// A file of the runfiles, by its place in them, as `native_test` passes
-/// on no environment.
-fn runfile(path: &str) -> Vec<u8> {
+/// A file of the runfiles, by the path that the test supplies in its environment.
+fn runfile(env_key: &str) -> Vec<u8> {
+    let path = std::env::var(env_key).expect("the test supplies the runfiles path");
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    std::fs::read(runfiles.rlocation(path).expect("the file")).expect("its bytes")
+    std::fs::read(runfiles.rlocation(&path).expect("the file")).expect("its bytes")
 }
 
 /// testdata/drawing.txtpb, which the build writes as its binary.
 fn drawing() -> Vec<u8> {
-    runfile("_main/ledare/layout/routing/lowering/drawing.binpb")
+    runfile("DRAWING")
 }
 
 /// sky130A's descriptor.
 fn sky130a() -> pdk_rust_proto::ledare::Pdk {
-    pdk_rust_proto::ledare::Pdk::decode_from_slice(&runfile("_main/ledare/pdk/sky130A.binpb"))
-        .expect("a descriptor")
+    pdk_rust_proto::ledare::Pdk::decode_from_slice(&runfile("SKY130A")).expect("a descriptor")
 }
 
 #[test]
@@ -1550,10 +1549,8 @@ fn no_room_is_its_result_written_whole() {
     // The written room's request, its failed request the written drawing
     // request's first, of sky130A's rules and no native rows: no room,
     // exit 0.
-    let mut room = lowering::RoomRequest::decode_from_slice(&runfile(
-        "_main/ledare/layout/routing/lowering/room_request.binpb",
-    ))
-    .expect("the room's request");
+    let mut room = lowering::RoomRequest::decode_from_slice(&runfile("ROOM_REQUEST"))
+        .expect("the room's request");
     let drawing = lowering::Drawing::decode_from_slice(&drawing()).expect("the drawing");
     let mut first = drawing.first.as_option().expect("a first request").clone();
     first.rules = buffa::MessageField::some(sky130a());

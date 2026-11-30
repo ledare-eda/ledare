@@ -48,6 +48,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import mismatch_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.procedural.testing import schematic_script
@@ -110,10 +111,10 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
 # The tests' cells' procedural scripts (`testdata/check_*.stk.star`), drawn
 # through `script_layout` + `draw` (proposals/done/layout_in_rust.md, step 17).
 _TESTDATA = Path(__file__).parent / "testdata"
-_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
-_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
-_DRAW = "_main/ledare/layout/draw/draw"
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+_SCRIPT_LAYOUT = own_path("ledare/layout/procedural/script_layout")
+_DRAW = own_path("ledare/layout/draw/draw")
+_FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
 
 # M1 (1 or 2 fingers) over a tap of its source: each port's pin a strap from
 # the cell's bottom edge to its top, so that a parent's `connect` joins it at

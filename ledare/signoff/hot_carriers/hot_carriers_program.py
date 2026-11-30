@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterator, Mapping
 import numpy as np
 import numpy.typing as npt
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import (
     check_estimates,
     estimates_pb2,
@@ -48,7 +49,9 @@ HAZARD = "hot_carriers"
 REPORTED = pool_measuring.ERRORS
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/hot_carriers/hot_carriers_report_program"
+PROGRAM = ledare_runfiles.own_path(
+    "ledare/signoff/hot_carriers/hot_carriers_report_program"
+)
 
 # The type of the report that the program writes, which its callers read it
 # as, and a golden test of its fixtures' reports too (fixture_files.py's

@@ -23,15 +23,13 @@ from python.runfiles import runfiles
 from third_party.ngspice import cards_pb2
 from third_party.ngspice.include_forms import INCLUDES, SCALED, library
 
-_NGSPICE = "_main/third_party/ngspice/ngspice"
-_READER = "ngspice/cards"
-
 
 class IncludeFormsNgspiceTest(unittest.TestCase):
     def test_the_cards_hold_what_ngspice_includes(self) -> None:
         files = runfiles.Create()
         assert files is not None
-        ngspice, reader = files.Rlocation(_NGSPICE), files.Rlocation(_READER)
+        ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
+        reader = files.Rlocation(os.environ["CARDS_RLOCATION"])
         assert ngspice is not None and reader is not None
         for label, lines in INCLUDES.items():
             with self.subTest(form=label), tempfile.TemporaryDirectory() as name:

@@ -33,9 +33,9 @@ use circuit_rust_proto::ledare::Package;
 use fill::{Failure, FillError, Places, Tools};
 use pdk_rust_proto::ledare::Pdk;
 
-/// The program's own path in its runfiles, by which it tells its runfiles
+/// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
-const OWN: &str = "_main/ledare/layout/fill/fill_program";
+const OWN: &str = "ledare/layout/fill/fill_program";
 
 /// The arguments of `given`, the program's but its own path, by name, each
 /// given once as `--name=value`, each value as the system gave it: the PDK
@@ -135,7 +135,8 @@ fn run() -> Result<(), Stop> {
     let pdk = match (given.get("pdk"), given.get("descriptor")) {
         (Some(name), _) => {
             let name = name.to_string_lossy().into_owned();
-            let descriptor = runfile(&files, &format!("_main/ledare/pdk/{name}.binpb"))?;
+            let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}.binpb"));
+            let descriptor = runfile(&files, &path)?;
             Pdk::decode_from_slice(&read(descriptor.as_os_str())?)
                 .map_err(|error| format!("the descriptor of {name}: {error}"))?
         }

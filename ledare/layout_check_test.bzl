@@ -7,6 +7,7 @@ LedareLayoutInfo."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo")
+load(":runfiles.bzl", "rlocationpath")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -186,12 +187,6 @@ layout_action_test = analysistest.make(
     },
 )
 
-def _short_path(rlocation):
-    """The short path of the file at `rlocation`, a path in the runfiles."""
-    if rlocation.startswith("_main/"):
-        return rlocation.removeprefix("_main/")
-    return "../" + rlocation
-
 def _named_file(value):
     """The path in the runfiles that an argument's value names, or "".
 
@@ -209,12 +204,12 @@ def _check_arguments_test_impl(ctx):
     asserts.equals(env, ctx.attr.arguments, writes[0].content.splitlines())
 
     # The test gets every file that its arguments name.
-    runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
+    runfiles = {rlocationpath(ctx, file): True for file in target[DefaultInfo].default_runfiles.files.to_list()}
     for argument in ctx.attr.arguments:
         flag, _, value = argument.partition("=")
         path = _named_file(value)
         if flag in ctx.attr.files and path:
-            asserts.true(env, _short_path(path) in runfiles, "%s's runfiles have %s" % (target.label, path))
+            asserts.true(env, path in runfiles, "%s's runfiles have %s" % (target.label, path))
     return analysistest.end(env)
 
 # Tests that `target_under_test`, the `<check>_arguments` of a check of a

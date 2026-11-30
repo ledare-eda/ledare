@@ -13,12 +13,13 @@ contain."""
 
 from __future__ import annotations
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk.voltages_estimates_listing import ESTIMATES
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.voltages import voltages_report_pb2
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/voltages/voltages_report_program"
+PROGRAM = ledare_runfiles.own_path("ledare/signoff/voltages/voltages_report_program")
 
 # The type of the report that the program writes, which its callers read it
 # as, and a golden test of its fixtures' reports too (fixture_files.py's

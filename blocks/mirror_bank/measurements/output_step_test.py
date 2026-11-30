@@ -9,6 +9,7 @@ fixtures of its own."""
 from __future__ import annotations
 
 import math
+import os
 import unittest
 
 import numpy as np
@@ -46,7 +47,7 @@ from ledare.spec.measurements.roles_pb2 import Net, Source
 
 _PDK = pdk_lib.load("gf180mcuD")
 _HELD = 1.65
-_PROGRAM = "_main/blocks/mirror_bank/output_step_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 
 def _times(count: int) -> np.ndarray:

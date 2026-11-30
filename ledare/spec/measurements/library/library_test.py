@@ -55,6 +55,7 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import kernel
@@ -344,7 +345,7 @@ def _simulated(
         }
     )
     view = fixture_view(fixture, _PDK.descriptor, probes)
-    path = program(f"_main/ledare/spec/measurements/library/{kind}_program")
+    path = program(own_path(f"ledare/spec/measurements/library/{kind}_program"))
     plan_requests = protocol_pb2.Requests(
         views={"fixture": view},
         requests=[
@@ -872,7 +873,7 @@ class LibraryTest(unittest.TestCase):
         fixture = fixture_proto(_cycled())
         view = fixture_view(fixture, _PDK.descriptor)
         path = program(
-            "_main/ledare/spec/measurements/library/energy_per_cycle_program"
+            own_path("ledare/spec/measurements/library/energy_per_cycle_program")
         )
         (extracted,) = run(
             path,

@@ -78,6 +78,7 @@ py_test(
         ":current_dac",
         ":current_dac_parameters",
         ":current_dac_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -110,6 +111,7 @@ py_library(
         ":current_dac_parameters",
         ":current_dac_py_pb2",
         "//blocks:process",
+        "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/schematic",
@@ -247,6 +249,7 @@ py_test(
     size = "small",
     srcs = ["measurements/code_transition_test.py"],
     data = [":code_transition_program"],
+    env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :code_transition_program)"},
     deps = [
         ":code_transition_library",
         ":code_transition_py_pb2",

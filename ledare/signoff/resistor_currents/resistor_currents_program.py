@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
@@ -26,7 +27,9 @@ from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 HAZARD = "resistor_currents"
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/resistor_currents/resistor_currents_report_program"
+PROGRAM = ledare_runfiles.own_path(
+    "ledare/signoff/resistor_currents/resistor_currents_report_program"
+)
 
 # The type of the report that the program writes, and the preferred
 # resistor current's, which their callers read them as, and a golden test

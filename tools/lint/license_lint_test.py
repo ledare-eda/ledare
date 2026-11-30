@@ -3,6 +3,7 @@
 
 """Regression checks for SPDX notices and the Bazel metadata comparison."""
 
+import os
 import unittest
 from pathlib import Path
 
@@ -132,7 +133,7 @@ class LicenseLintTest(unittest.TestCase):
         files = runfiles.Create()
         assert files is not None
         package = "tools/lint/license_fixture"
-        query = files.Rlocation(f"_main/{package}/license_query")
+        query = files.Rlocation(os.environ["LICENSE_QUERY_RLOCATION"])
         assert query is not None
         rules = load_rules([Path(query)])
         self.assertEqual(

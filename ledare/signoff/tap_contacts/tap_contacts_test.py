@@ -18,10 +18,11 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes
 
-REPORT = "_main/ledare/signoff/tap_contacts/fixtures/lu7_gf180mcuD.report.binpb"
+REPORT = own_path("ledare/signoff/tap_contacts/fixtures/lu7_gf180mcuD.report.binpb")
 
 
 def _report() -> report_pb2.SignoffReport:

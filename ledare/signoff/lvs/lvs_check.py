@@ -22,12 +22,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import programs
 from ledare.signoff.lvs import lvs_report_pb2
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/lvs/lvs_program"
+PROGRAM = ledare_runfiles.own_path("ledare/signoff/lvs/lvs_program")
 
 
 def lvs_report(

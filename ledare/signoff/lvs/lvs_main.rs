@@ -48,9 +48,9 @@ use lvs::Tools;
 use pdk_rust_proto::ledare::Pdk;
 use signoff_command::{Arguments, Help, Option_, Program, Refused, Stored, Style, parse_with};
 
-/// The program's own path in its runfiles, by which it tells its runfiles
+/// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
-const OWN: &str = "_main/ledare/signoff/lvs/lvs_program";
+const OWN: &str = "ledare/signoff/lvs/lvs_program";
 
 /// eda.py's ToolError, as a traceback names it.
 const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
@@ -170,7 +170,7 @@ fn run(given: &Arguments) -> Result<(), Stop> {
         (Some(path), _) => PathBuf::from(path),
         (None, Some(name)) => runfile(
             &files,
-            &format!("_main/ledare/pdk/{}.binpb", eda::fs_str(name)),
+            &ledare_runfiles::own_path(&format!("ledare/pdk/{}.binpb", eda::fs_str(name))),
         )?,
         (None, None) => unreachable!("the arguments require one"),
     };

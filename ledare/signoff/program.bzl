@@ -18,8 +18,7 @@ def _exec_program_impl(ctx):
     return [DefaultInfo(executable = executable, files = depset([executable]), runfiles = runfiles)]
 
 # `program`, a binary, as the action that runs it builds it, under this
-# target's name in its package's runfiles, "_main/<package>/<name>", where
-# programs.py's `run` finds it.
+# target's name in its package's runfiles, where programs.py's `run` finds it.
 exec_program = rule(
     implementation = _exec_program_impl,
     attrs = {

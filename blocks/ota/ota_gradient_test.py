@@ -47,6 +47,7 @@ from blocks.ota.ota_pb2 import OtaParameters
 from ledare.layout import cell_pb2, places
 from ledare.layout.cell import from_library
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator
 from ledare.sim.gradient import Place, Places
 from ledare.spec import data_run, data_spec, spec_report_pb2
@@ -54,7 +55,7 @@ from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut as dut_lib
 
 # The low-offset OTA's spec of data, by its path in the runfiles.
-_SPEC = "_main/blocks/ota/ota_low_offset_data_spec.binpb"
+_SPEC = own_path("blocks/ota/ota_low_offset_data_spec.binpb")
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on

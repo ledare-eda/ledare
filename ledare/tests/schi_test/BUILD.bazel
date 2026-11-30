@@ -80,6 +80,7 @@ py_test(
         ":alike_py_pb2",
         "//ledare:descriptor_set",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:net_images",

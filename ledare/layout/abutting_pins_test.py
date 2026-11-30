@@ -24,14 +24,15 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
 from ledare.units_pb2 import Length
 
-_STICK_EXPAND = "_main/ledare/layout/stick/expansion/stick_expand"
-_DRAW = "_main/ledare/layout/draw/draw"
-_DESCRIPTORS = "_main/ledare/layout/abutting_pins_descriptors.binpb"
-_STATED_DIAGRAM = "_main/ledare/layout/testdata/abutting_stated.stk"
+_STICK_EXPAND = own_path("ledare/layout/stick/expansion/stick_expand")
+_DRAW = own_path("ledare/layout/draw/draw")
+_DESCRIPTORS = own_path("ledare/layout/abutting_pins_descriptors.binpb")
+_STATED_DIAGRAM = own_path("ledare/layout/testdata/abutting_stated.stk")
 
 
 def _stated(**positions: int) -> list[EdgePin]:

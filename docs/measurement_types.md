@@ -519,10 +519,12 @@ planned simulation's raw solver results into a decoded `SimulationResult`
 ## Testing a type
 
 Run it as its program, which `harness.py` does without the runner: a test that
-depends on the program (`data`) gives it requests and reads its responses,
+depends on the program (`data`) gives it requests and reads its responses. Pass
+the program's `$(rlocationpath ...)` to the test, for example in its
+`MEASUREMENT_PROGRAM` environment variable.
 
 ```python
-plans = run(program("_main/blocks/ota/amplifier_swing_program"), requests)
+plans = run(program(os.environ["MEASUREMENT_PROGRAM"]), requests)
 compiled = compile_responses(compile_inputs, plans)
 ```
 

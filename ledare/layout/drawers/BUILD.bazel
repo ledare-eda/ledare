@@ -189,6 +189,7 @@ py_test(
     deps = [
         ":diagram_drawer",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

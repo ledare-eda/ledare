@@ -21,6 +21,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.runfiles import own_path
 from ledare.signoff import measuring, report_pb2
 
 FIXTURE = "chain_strip_gf180mcuD"
@@ -28,7 +29,7 @@ FIXTURE = "chain_strip_gf180mcuD"
 
 def _bytes(name: str) -> bytes:
     """The fixture file `name` of the package's fixtures."""
-    rlocation = f"_main/ledare/signoff/matched_cuts/fixtures/{name}"
+    rlocation = own_path(f"ledare/signoff/matched_cuts/fixtures/{name}")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

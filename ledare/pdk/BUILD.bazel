@@ -43,6 +43,7 @@ py_test(
         ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        "//ledare:runfiles",
         "//ledare/quantity",
         "//third_party/drc:rules_py_pb2",
         "//third_party/python:protobuf",
@@ -186,6 +187,7 @@ py_library(
     srcs = ["pdk.py"],
     deps = [
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -604,6 +606,7 @@ py_library(
         ":pdk",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )
@@ -665,6 +668,7 @@ py_test(
         ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        "//ledare:runfiles",
         "//ledare/quantity",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
@@ -941,6 +945,7 @@ py_library(
         ":estimate_part_py_pb2",
         ":estimates_extension",
         ":pdk",
+        "//ledare:runfiles",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
         "@rules_python//python/runfiles",
@@ -1135,6 +1140,7 @@ py_library(
         ":estimates",
         ":estimates_extension",
         ":pdk",
+        "//ledare:runfiles",
         "//ledare/quantity",
         "//ledare/sim:gradient",
         "//ledare/sim:stress",
@@ -1360,6 +1366,7 @@ py_test(
         ":model_cards",
         ":pdk_py_pb2",
         ":stress_models",
+        "//ledare:runfiles",
         "//ledare/quantity",
         "//ledare/sim:stress",
         "@rules_python//python/runfiles",
@@ -1848,7 +1855,7 @@ py_test(
         for pdk in PDKS
         for answers in ANSWERS
     ] + [":%s_descriptor_binpb" % pdk for pdk in PDKS],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":answers_tool",
         ":check_estimates",
         ":descriptor_answers",
@@ -1879,7 +1886,10 @@ py_library(
         for pdk in PDKS
         for answers in ANSWERS
     ],
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ledare:runfiles",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

@@ -15,6 +15,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.runfiles import own_path
 from ledare.sim import netlister, spice_writer
 from ledare.sim.gradient import Gradient, Place
 from ledare.sim.mismatch import Dealer, Estimated, Unit
@@ -29,7 +30,7 @@ def _runfile(path: str) -> Path:
 
 
 def _inverter() -> circuit_pb2.Package:
-    text = _runfile("_main/ledare/circuit/testdata/inverter.txtpb").read_text()
+    text = _runfile(own_path("ledare/circuit/testdata/inverter.txtpb")).read_text()
     return text_format.Parse(text, circuit_pb2.Package())
 
 
@@ -71,7 +72,7 @@ def _passives(pdk: pdk_pb2.Pdk, multiplier: int) -> str:
 
 class NetlisterTest(unittest.TestCase):
     def test_golden_sky130(self) -> None:
-        expected = _runfile("_main/ledare/sim/testdata/inverter_sky130.spice")
+        expected = _runfile(own_path("ledare/sim/testdata/inverter_sky130.spice"))
         spice = netlister.circuit(_inverter(), pdk_lib.load("sky130A").descriptor)
         # The SPDX notice belongs to the checked-in fixture.
         self.assertEqual(

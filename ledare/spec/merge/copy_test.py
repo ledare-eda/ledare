@@ -27,6 +27,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Netlist, ground
 from ledare.sim import kernel, session_pb2
@@ -45,7 +46,7 @@ from ledare.spec.bench import (
 )
 from ledare.spec.conditions import Condition, nominal
 
-_TOOL = "_main/ledare/spec/merge/preparation_plan"
+_TOOL = own_path("ledare/spec/merge/preparation_plan")
 _STAGES = 2
 
 # A planner that writes its arguments, a line each, into the file that

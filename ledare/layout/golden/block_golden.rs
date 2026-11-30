@@ -62,9 +62,9 @@ mod tests;
 /// depth, past which it refuses, as cell_tree.rs's `DEPTH` is.
 const DEPTH: u32 = 100;
 
-/// The program's own path in its runfiles, by which it tells its runfiles
+/// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
-const OWN: &str = "_main/ledare/layout/golden/block_golden";
+const OWN: &str = "ledare/layout/golden/block_golden";
 
 /// The changes that block_golden.py's `--changes` chooses from (`CHANGES`).
 const CHANGES: [&str; 6] = [

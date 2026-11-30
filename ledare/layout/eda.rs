@@ -83,13 +83,14 @@ pub struct Runfiles {
 }
 
 impl Runfiles {
-    /// This program's runfiles, of `own`, its own path in them, by which
-    /// the launcher tells its runfiles from its caller's, as it does by its
-    /// second stage's.
+    /// This program's runfiles, of `own`, its path in Ledare's repository,
+    /// by which the launcher tells its runfiles from its caller's, as it
+    /// does by its second stage's.
     pub fn of_program(own: &str) -> Result<Runfiles, String> {
         let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
         let argv0 = std::env::args_os().next().unwrap_or_default();
-        let root = launcher_root(&set, &argv0, &shell_directory(), own)?;
+        let own = ledare_runfiles::own_path(own);
+        let root = launcher_root(&set, &argv0, &shell_directory(), &own)?;
         Runfiles::of(set("RUNFILES_MANIFEST_FILE"), root)
     }
 
@@ -128,12 +129,10 @@ impl Runfiles {
     }
 
     /// Where they have `path`, its first name an apparent repository's of
-    /// the main repository's mapping, as `Rlocation` gives it, whether or
+    /// Ledare's mapping, as `Rlocation` gives it, whether or
     /// not a file is there, as a `pathlib.Path` keeps it.
     pub fn rlocation(&self, path: &str) -> Option<PathBuf> {
-        self.files
-            .rlocation_from(path, "")
-            .map(|found| pathlib(found.as_os_str()))
+        runfiles::rlocation!(self.files, path).map(|found| pathlib(found.as_os_str()))
     }
 
     /// The variables that `EnvVars` gives a process that the program

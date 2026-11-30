@@ -503,6 +503,7 @@ py_test(
         ":output_noise_py_pb2",
         ":switched_capacitor_step_library",
         ":switched_capacitor_step_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",

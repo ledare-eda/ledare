@@ -16,13 +16,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import programs
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/layout/extraction/extract_program"
+PROGRAM = ledare_runfiles.own_path("ledare/layout/extraction/extract_program")
 
 
 def extract_parasitics(

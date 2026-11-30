@@ -18,6 +18,8 @@ from collections.abc import Iterable, Sequence
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
+
 _SIGMA = 0x3A3
 
 
@@ -32,7 +34,7 @@ def _run_probe(
 ) -> subprocess.CompletedProcess[str]:
     files = runfiles.Create()
     assert files is not None
-    probe = files.Rlocation("_main/ledare/signoff/guidelines/python_lower_probe")
+    probe = files.Rlocation(own_path("ledare/signoff/guidelines/python_lower_probe"))
     assert probe is not None
     return subprocess.run(
         [probe, *arguments],

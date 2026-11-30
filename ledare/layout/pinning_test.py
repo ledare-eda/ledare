@@ -24,6 +24,7 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
     Block,
@@ -31,11 +32,11 @@ from ledare.schematic.schematic import (
 )
 
 _PDKS = ("gf180mcuD", "sky130A")
-_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
-_DRAW = "_main/ledare/layout/draw/draw"
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
-_LAYOUT_TEST_DESCRIPTORS = "_main/ledare/layout/layout_test_descriptors.binpb"
-_TESTDATA = "_main/ledare/layout/testdata"
+_SCRIPT_LAYOUT = own_path("ledare/layout/procedural/script_layout")
+_DRAW = own_path("ledare/layout/draw/draw")
+_FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
+_LAYOUT_TEST_DESCRIPTORS = own_path("ledare/layout/layout_test_descriptors.binpb")
+_TESTDATA = own_path("ledare/layout/testdata")
 _SINGLE_CUTS_WHY = (
     "the supply's landing and the output's access on the PMOS "
     "stand too near for the lowering to prove two cuts' pads "

@@ -127,6 +127,7 @@ py_library(
     data = [":high_voltage_wells_report_program"],
     deps = [
         ":high_voltage_wells_report_py_pb2",
+        "//ledare:runfiles",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",

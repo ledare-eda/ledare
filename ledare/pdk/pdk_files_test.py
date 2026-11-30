@@ -37,6 +37,7 @@ from ledare.pdk import (
     signoff_pb2,
 )
 from ledare.quantity import quantity
+from ledare.runfiles import own_path
 
 # Of each message, by its full name, the figures that an answer of it requires
 # where it sets the field before them: a quantity has presence, so that one
@@ -134,7 +135,9 @@ class CompiledPdkFilesTest(unittest.TestCase):
     def test_descriptors_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
-                descriptor = _read_binpb(f"_main/ledare/pdk/{pdk}.binpb", pdk_pb2.Pdk())
+                descriptor = _read_binpb(
+                    own_path(f"ledare/pdk/{pdk}.binpb"), pdk_pb2.Pdk()
+                )
                 self.assertEqual(descriptor.name, pdk)
                 self.assertEqual(validate(descriptor, f"ledare/pdk/{pdk}.txtpb"), [])
 
@@ -142,7 +145,7 @@ class CompiledPdkFilesTest(unittest.TestCase):
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
                 answers = _read_binpb(
-                    f"_main/ledare/pdk/{pdk}_signoff.binpb",
+                    own_path(f"ledare/pdk/{pdk}_signoff.binpb"),
                     signoff_pb2.Signoff(),
                 )
                 self.assertEqual(
@@ -153,7 +156,7 @@ class CompiledPdkFilesTest(unittest.TestCase):
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
                 devices = _read_binpb(
-                    f"_main/ledare/pdk/{pdk}_cell_devices.binpb",
+                    own_path(f"ledare/pdk/{pdk}_cell_devices.binpb"),
                     cell_devices_pb2.CellDevices(),
                 )
                 self.assertTrue(devices.cells, pdk)
@@ -167,7 +170,7 @@ class CompiledPdkFilesTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 source = f"ledare/pdk/{pdk}_estimates.txtpb"
                 all_estimates = _read_binpb(
-                    f"_main/ledare/pdk/{pdk}_estimates.binpb",
+                    own_path(f"ledare/pdk/{pdk}_estimates.binpb"),
                     estimates_pb2.Estimates(),
                 )
                 self.assertEqual(validate(all_estimates, source), [])
@@ -181,7 +184,7 @@ class CompiledPdkFilesTest(unittest.TestCase):
                 for name in expected_names:
                     with self.subTest(pdk=pdk, estimate=name):
                         part = _read_binpb(
-                            f"_main/ledare/pdk/{pdk}_{name}.binpb",
+                            own_path(f"ledare/pdk/{pdk}_{name}.binpb"),
                             estimates_pb2.PdkEstimate(),
                         )
                         self.assertEqual(validate(part, source), [])

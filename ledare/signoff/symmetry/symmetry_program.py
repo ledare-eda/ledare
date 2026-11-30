@@ -42,6 +42,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import programs
@@ -60,7 +61,7 @@ from ledare.signoff.symmetry.symmetry_readings import (
 from ledare.spec.spec import Spec
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/symmetry/symmetry_report_program"
+PROGRAM = ledare_runfiles.own_path("ledare/signoff/symmetry/symmetry_report_program")
 
 # The program's exit status where it asks for more of the calibration
 # (signoff/pool_program.rs's `DEFERRED`).

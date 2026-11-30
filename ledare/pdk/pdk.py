@@ -18,6 +18,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import parameters_pb2, units, units_pb2
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
 from ledare.quantity import quantity
@@ -265,8 +266,10 @@ class DiodeClass:
         return parts.PdkDiode(d.cell, d.name, width_nm, length_nm)
 
 
-def _runfile(path: str) -> Path:
+def _runfile(path: str, *, own: bool = False) -> Path:
     files = runfiles.Create()
+    if own:
+        path = ledare_runfiles.own_path(path)
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(
@@ -282,7 +285,7 @@ def load(name: str) -> Pdk:
     `<name>.binpb` (`<name>_descriptor_binpb` in BUILD.bazel), so that an
     edit of the textproto that changes no answer, as a comment's, reruns no
     program that loads it."""
-    path = _runfile(f"_main/ledare/pdk/{name}.binpb")
+    path = _runfile(f"ledare/pdk/{name}.binpb", own=True)
     return Pdk(pdk_pb2.Pdk.FromString(path.read_bytes()))
 
 
@@ -326,7 +329,7 @@ def models_root(pdk: Pdk) -> Path:
 
     For framework code only: block code must not read files.
     """
-    return _runfile(f"_main/ledare/pdk/{pdk.name}_models/PDK_ROOT").parent
+    return _runfile(f"ledare/pdk/{pdk.name}_models/PDK_ROOT", own=True).parent
 
 
 def mismatch_root(pdk: Pdk) -> Path:
@@ -337,4 +340,4 @@ def mismatch_root(pdk: Pdk) -> Path:
 
     For framework code only: block code must not read files.
     """
-    return _runfile(f"_main/ledare/pdk/{pdk.name}_mismatch_models/PDK_ROOT").parent
+    return _runfile(f"ledare/pdk/{pdk.name}_mismatch_models/PDK_ROOT", own=True).parent

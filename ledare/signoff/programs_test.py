@@ -22,6 +22,7 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import PdkError
+from ledare.runfiles import own_path
 from ledare.signoff import programs
 from ledare.signoff.voltages import voltages_program
 
@@ -238,7 +239,8 @@ class RunTest(unittest.TestCase):
             )
         self.assertEqual(
             str(raised.exception),
-            "_main/ledare/pdk/review-unknown-pdk.binpb is not in the runfiles; is the "
+            own_path("ledare/pdk/review-unknown-pdk.binpb")
+            + " is not in the runfiles; is the "
             "PDK a dependency?",
         )
 
@@ -279,7 +281,7 @@ class RunTest(unittest.TestCase):
     def test_a_decode_error_of_the_signoff_programs_manifest(self) -> None:
         """The sign-off program's error on a runfiles manifest that isn't
         UTF-8, via `@rules_rust//rust/runfiles`."""
-        program = programs.located("_main/ledare/signoff/program/signoff")
+        program = programs.located(own_path("ledare/signoff/program/signoff"))
         root = Path(os.environ["TEST_TMPDIR"])
         manifest = b"_main/ledare/pdk /tmp\nx \xff\n"
         (root / "MANIFEST").write_bytes(manifest)

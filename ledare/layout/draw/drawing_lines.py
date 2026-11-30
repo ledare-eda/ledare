@@ -51,6 +51,7 @@ def located(word: str, found: runfiles.Runfiles) -> str:
     if within.startswith("external/"):
         place = within.removeprefix("external/")
     else:
+        # A plain execution path belongs to the build's main repository.
         place = "_main/" + within
     # A word that no runfile's place could be, as a target's label is or
     # an absolute path, is no file of the runfiles'.
@@ -89,7 +90,7 @@ class Stale(ValueError):
 
 def _place(entry: str, found: runfiles.Runfiles) -> Path:
     """The runfile at the path `entry`, which must be there."""
-    path = found.Rlocation("_main/" + entry)
+    path = found.Rlocation(entry)
     if path is None or not os.path.exists(path):
         raise Stale(f"{entry}: the runfiles don't hold it")
     return Path(path)
@@ -129,7 +130,7 @@ def lines_of(manifest: Path, found: runfiles.Runfiles) -> list[list[str]]:
             plan = _place(rest, found)
         elif kind == "level":
             number, _, place = rest.partition(" ")
-            path = found.Rlocation("_main/" + place)
+            path = found.Rlocation(place)
             levels[int(number)] = Path(path) if path and os.path.isdir(path) else None
         else:
             raise Stale(f"{manifest}: an entry of no kind: {entry!r}")

@@ -56,6 +56,7 @@ rust_library(
     deps = [
         "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
+        "//ledare:runfiles_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:answers_reading_rust",

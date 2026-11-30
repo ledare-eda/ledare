@@ -4,8 +4,8 @@
 """Runs a measurement type's program on requests, without the runner.
 
 A test that depends on a type's program (`data`) runs it on requests that
-it makes, as the runner will: `run(program("_main/<package>/<name>_program"),
-requests)` gives the responses that the program writes. On a file of
+it makes, as the runner will: `run(program(path), requests)` gives the
+responses, with `path` supplied by Bazel's `$(rlocationpath)`. On a file of
 requests, binary (`.binpb`) or text (`.txtpb`), it prints them:
 
     bazel run //ledare/spec/measurements:harness -- \
@@ -29,8 +29,7 @@ from ledare.spec.measurements import protocol_pb2
 
 
 def program(path: str) -> Path:
-    """The type's program at `path` in the runfiles,
-    "_main/ledare/spec/measurements/library/amplifier_offset_program"; raises
+    """The type's program at `path` in the runfiles. Raises
     FileNotFoundError where it isn't there."""
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None

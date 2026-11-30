@@ -48,7 +48,7 @@ use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_answers_rust_proto::ledare::SignoffAnswers;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
-use signoff_pool_program::{decoded, failed, read, refused_cells, write};
+use signoff_pool_program::{decoded, failed, missing_descriptor, read, refused_cells, write};
 use signoff_readings::{Class, Raised};
 use signoff_rust_proto::ledare::Signoff;
 use signoff_rust_proto::ledare::matched_sizes::Answer;
@@ -152,15 +152,7 @@ fn message<M: Message + buffa::MessageName>(path: &std::path::Path) -> Result<M,
 /// FileNotFoundError of pdk.py's `load`, which found no descriptor of that
 /// name.
 fn descriptor(given: &Arguments) -> Result<Pdk, String> {
-    let unknown = || {
-        line(
-            "FileNotFoundError",
-            &format!(
-                "_main/ledare/pdk/{}.binpb is not in the runfiles; is the PDK a dependency?",
-                given.pdk
-            ),
-        )
-    };
+    let unknown = || line("FileNotFoundError", &missing_descriptor(&given.pdk));
     let bytes = match read(&given.descriptor) {
         Err(error) if error.class == Class::Os("FileNotFoundError") => return Err(unknown()),
         bytes => bytes.map_err(raised)?,

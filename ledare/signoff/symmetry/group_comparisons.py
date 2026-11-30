@@ -27,6 +27,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.symmetry import mirror, symmetry_program, symmetry_report_pb2
@@ -34,7 +35,7 @@ from ledare.signoff.symmetry.symmetry_readings import Units
 from ledare.spec.spec import Spec
 
 # group_lines.rs, in the runfiles.
-LINES = "_main/ledare/signoff/symmetry/group_lines"
+LINES = ledare_runfiles.own_path("ledare/signoff/symmetry/group_lines")
 
 
 @dataclass(frozen=True)

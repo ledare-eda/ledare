@@ -51,6 +51,10 @@ py_test(
         ":dc_offset_description",
         ":dc_offset_program",
     ],
+    env = {
+        "MEASUREMENT_DESCRIPTION_RLOCATION": "$(rlocationpath :dc_offset_description)",
+        "MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :dc_offset_program)",
+    },
     deps = [
         ":dc_offset_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

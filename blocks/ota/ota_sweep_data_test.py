@@ -19,14 +19,15 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ledare import arguments
+from ledare.runfiles import own_path
 from ledare.sim import session_cache
 from ledare.spec import data_run, data_spec, data_spec_pb2, spec_report_pb2
 from ledare.sweep import sweep, sweep_pb2
 
 # Each block's spec of data, by its path in the runfiles.
 _DATA_SPECS = {
-    "ota": "_main/blocks/ota/ota_data_spec.binpb",
-    "ota_low_offset": "_main/blocks/ota/ota_low_offset_data_spec.binpb",
+    "ota": own_path("blocks/ota/ota_data_spec.binpb"),
+    "ota_low_offset": own_path("blocks/ota/ota_low_offset_data_spec.binpb"),
 }
 
 
@@ -36,7 +37,11 @@ def _block(name: str, *given: str) -> sweep.Block:
     return sweep.block_of(
         arguments.parse(
             sweep.parser(),
-            ["unused.txtpb", f"@_main/blocks/ota/{name}_sweep_arguments.args", *given],
+            [
+                "unused.txtpb",
+                "@" + own_path(f"blocks/ota/{name}_sweep_arguments.args"),
+                *given,
+            ],
         )
     )
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import check_estimates, estimates_pb2, signoff_answers_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
@@ -29,8 +30,12 @@ from ledare.signoff.poly_currents.poly_currents import CURRENTS, NARROW
 
 # Each hazard's program, in the runfiles, as its action builds it.
 PROGRAMS = {
-    CURRENTS: "_main/ledare/signoff/poly_currents/poly_currents_report_program",
-    NARROW: "_main/ledare/signoff/poly_currents/narrow_poly_report_program",
+    CURRENTS: ledare_runfiles.own_path(
+        "ledare/signoff/poly_currents/poly_currents_report_program"
+    ),
+    NARROW: ledare_runfiles.own_path(
+        "ledare/signoff/poly_currents/narrow_poly_report_program"
+    ),
 }
 
 # This hazard's program, as a sweep's test runs it as its action does.

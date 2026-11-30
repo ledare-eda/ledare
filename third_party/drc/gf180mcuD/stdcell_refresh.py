@@ -18,7 +18,7 @@ from google.protobuf import text_format
 
 from third_party.drc import runner
 from third_party.drc.gf180mcuD import library_findings_pb2 as findings_pb2
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.resources import Resources, configuration, locate_package
 
 
 def main() -> None:
@@ -32,7 +32,7 @@ def main() -> None:
         / "third_party/drc/gf180mcuD/stdcell_findings.txtpb"
     )
     old = text_format.Parse(
-        locate("_main/third_party/drc/gf180mcuD/stdcell_findings.txtpb").read_text(),
+        locate_package("gf180mcuD/stdcell_findings.txtpb").read_text(),
         findings_pb2.LibraryFindings(),
     )
     files = {path.name: path for root in args.roots for path in root.rglob("*.gds")}

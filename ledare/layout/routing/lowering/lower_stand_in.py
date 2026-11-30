@@ -4,7 +4,8 @@
 """Shared runfiles stand-in helpers for intercepting the lowering program (`lower`).
 
 The drawing program (`draw`) locates the lowering program at
-`_main/ledare/layout/routing/lowering/program/lower` via `RUNFILES_DIR`.
+`ledare/layout/routing/lowering/program/lower` in Ledare's repository
+under `RUNFILES_DIR`.
 Tests that need to intercept `lower` — to rewrite `Request.completion` and
 record `(LoweringRequest, Result)` pairs against the real `lower` binary
 (`framework_tests`' `proof_soundness_test`), to rename requests in `stick/cases`
@@ -25,10 +26,11 @@ from typing import Literal
 from python.runfiles import runfiles
 
 from ledare.layout.routing.lowering import lowering_pb2
+from ledare.runfiles import own_path
 
 # The lowering's program, by its place in the runfiles.
-LOWER_RLOCATION = "_main/ledare/layout/routing/lowering/program/lower"
-_PROXY_RLOCATION = "_main/ledare/layout/routing/lowering/lower_proxy"
+LOWER_RLOCATION = own_path("ledare/layout/routing/lowering/program/lower")
+_PROXY_RLOCATION = own_path("ledare/layout/routing/lowering/lower_proxy")
 _ENV_VARS = (
     "RUNFILES_DIR",
     "RUNFILES_MANIFEST_FILE",

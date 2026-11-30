@@ -941,6 +941,7 @@ py_library(
     ],
     deps = [
         ":programs",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
@@ -1023,6 +1024,7 @@ py_test(
     data = ["//ledare/signoff/program:signoff"],
     deps = [
         ":programs",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
@@ -1040,7 +1042,7 @@ py_test(
     srcs = ["pool_program_test.py"],
     # The reports that the checks' bindings wrote at base, recorded once.
     data = ["testdata/pool_program_base_reports.txtpb"],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":fixture_files",
         ":pool",
         ":pool_program",
@@ -1183,6 +1185,7 @@ rust_library(
         ":readings_rust_proto",
         "//ledare:os_error_rust",
         "//ledare:python_format_rust",
+        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
@@ -1516,6 +1519,7 @@ py_test(
     srcs = ["pool_test.py"],
     deps = [
         ":pool",
+        "//ledare:runfiles",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:answers_tool",
@@ -1575,7 +1579,10 @@ py_test(
     size = "small",
     srcs = ["pool_first_upper_test.py"],
     data = [":pool_first_upper_probe"],
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ledare:runfiles",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The channels' measurement's result (channels.proto).
@@ -1684,6 +1691,7 @@ py_library(
     deps = [
         ":programs",
         ":report_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
@@ -1710,6 +1718,7 @@ py_test(
         ":hazard_fixtures",
         ":measuring",
         ":programs",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1837,6 +1846,7 @@ py_library(
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
     deps = [
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1853,6 +1863,7 @@ py_test(
     srcs = ["placed_rows_test.py"],
     deps = [
         ":placed_rows",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout:errors",
@@ -1881,6 +1892,7 @@ py_library(
     ],
     deps = [
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:net_images",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1964,6 +1976,7 @@ rust_library(
     deps = [
         ":readings_rust_proto",
         ":report_rust_proto",
+        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
@@ -2023,6 +2036,7 @@ py_library(
     srcs = ["recordings.py"],
     deps = [
         ":local_pool",
+        "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/spec",
         "//third_party/python:protobuf",
@@ -2040,6 +2054,7 @@ py_library(
     data = ["//tools/format:textproto_format"],
     deps = [
         ":recordings",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )
@@ -2330,7 +2345,7 @@ py_library(
             "fixtures/poly_%s.narrow_poly_report.binpb" % pdk,
         ],
         main = "conformance_test.py",
-        deps = [
+        deps = ["//ledare:runfiles"] + [
             ":fixtures",
             ":hazard_fixtures",
             ":hazards",

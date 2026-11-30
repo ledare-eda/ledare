@@ -29,9 +29,9 @@ struct ListingMetadata {
     guideline_matching_rules: BTreeMap<String, BTreeSet<String>>,
 }
 
-fn read_runfile(env_key: &str, fallback_rlocation: &str) -> String {
+fn read_runfile(env_key: &str) -> String {
     let rf = runfiles::Runfiles::create().expect("Bazel runfiles available in test");
-    let rlocation = std::env::var(env_key).unwrap_or_else(|_| fallback_rlocation.to_string());
+    let rlocation = std::env::var(env_key).expect("the test supplies the runfiles path");
     let path = rf
         .rlocation(&rlocation)
         .unwrap_or_else(|| panic!("runfile {rlocation} not found"));
@@ -254,7 +254,7 @@ fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
 fn listing_metadata() -> &'static ListingMetadata {
     static META: OnceLock<ListingMetadata> = OnceLock::new();
     META.get_or_init(|| {
-        let src = read_runfile("LISTING_BZL", "_main/ledare/listing.bzl");
+        let src = read_runfile("LISTING_BZL");
         let tokens = tokenize_bzl(&src);
         ListingMetadata {
             checks: parse_bzl_checks(&tokens),
@@ -3296,10 +3296,7 @@ fn validate_message_in_memory() {
 // =========================================================================
 
 fn fixture_text() -> String {
-    read_runfile(
-        "EXCEPTIONS_TEST_FIXTURE",
-        "_main/ledare/exceptions/exceptions_test_fixture.txtpb",
-    )
+    read_runfile("EXCEPTIONS_TEST_FIXTURE")
 }
 
 fn fixture_readers() -> BTreeMap<String, TargetSpec> {

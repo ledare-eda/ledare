@@ -51,15 +51,16 @@ from ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
 
-_THREE_VIAS = "_main/ledare/layout/draw/lowering_cases/three_vias_fixture"
+_THREE_VIAS = own_path("ledare/layout/draw/lowering_cases/three_vias_fixture")
 _THREE_VIAS_ENV = {
-    "GF180MCUD": "_main/ledare/pdk/gf180mcuD.binpb",
-    "SKY130A": "_main/ledare/pdk/sky130A.binpb",
-    "LOWER": "_main/ledare/layout/routing/lowering/program/lower",
+    "GF180MCUD": own_path("ledare/pdk/gf180mcuD.binpb"),
+    "SKY130A": own_path("ledare/pdk/sky130A.binpb"),
+    "LOWER": own_path("ledare/layout/routing/lowering/program/lower"),
 }
 
 # A flattened subcell's placements: turned 180, mirrored, and turned a

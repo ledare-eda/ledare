@@ -29,6 +29,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.signoff import local_pool, programs, verification_pb2
 from ledare.signoff.electromigration.check import PROGRAM
 from ledare.signoff.electromigration.limits import limited
@@ -335,7 +336,7 @@ _M1_AT_90 = 2.8
 def _runfile(path: str) -> str:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(f"_main/ledare/pdk/{path}")
+    found = files.Rlocation(own_path(f"ledare/pdk/{path}"))
     assert found is not None
     return found
 

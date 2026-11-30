@@ -193,6 +193,7 @@ py_test(
     data = ["//ledare/layout:testdata/cornered.txtpb"],
     deps = [
         ":cornered_answers",
+        "//ledare:runfiles",
         "//ledare/layout:cornered_py_pb2",
         "//third_party/python:protobuf",
         "@pypi//klayout",

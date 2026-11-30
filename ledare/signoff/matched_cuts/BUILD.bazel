@@ -157,6 +157,7 @@ py_test(
         "fixtures/chain_strip_gf180mcuD.report.binpb",
     ],
     deps = [
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
@@ -181,6 +182,7 @@ py_test(
         "fixtures/quad_both_gf180mcuD.report.binpb",
     ],
     deps = [
+        "//ledare:runfiles",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff:report_py_pb2",

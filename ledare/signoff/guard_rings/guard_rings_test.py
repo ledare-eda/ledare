@@ -17,10 +17,11 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes, shortfalls_pb2
 
-REPORT = "_main/ledare/signoff/guard_rings/fixtures/gap_gf180mcuD.report.binpb"
+REPORT = own_path("ledare/signoff/guard_rings/fixtures/gap_gf180mcuD.report.binpb")
 
 # The hazards whose decline pins how many of what it counts its item names,
 # its finding's value (answers_reading.rs's `COUNTED`): the Us of a net.

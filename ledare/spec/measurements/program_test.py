@@ -18,6 +18,7 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import session_pb2
@@ -961,7 +962,9 @@ class DescriptionTest(unittest.TestCase):
 
     def test_the_built_description_is_the_programs(self) -> None:
         built = found_program(
-            "_main/ledare/spec/measurements/library/amplifier_offset_description.binpb"
+            own_path(
+                "ledare/spec/measurements/library/amplifier_offset_description.binpb"
+            )
         )
         self.assertEqual(
             description_pb2.Description.FromString(built.read_bytes()),
@@ -1015,7 +1018,7 @@ class ServeTest(unittest.TestCase):
             in_process = protocol_pb2.Responses.FromString(taken.read_bytes())
         found = run(
             found_program(
-                "_main/ledare/spec/measurements/library/amplifier_offset_program"
+                own_path("ledare/spec/measurements/library/amplifier_offset_program")
             ),
             requests,
         )

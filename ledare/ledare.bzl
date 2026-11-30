@@ -10,6 +10,7 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
@@ -3194,12 +3195,6 @@ def _child_layout_arguments(children, path):
     if level:
         fail("a block's children are nested more than 100 deep")
     return struct(args = args, files = files, runfiles = runfiles)
-
-def _rlocationpath(ctx, file):
-    """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return ctx.workspace_name + "/" + file.short_path
 
 def _arguments_file(ctx, args):
     """Writes `args` to `<label>.args`, one a line; returns the File.

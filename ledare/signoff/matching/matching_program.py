@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.pdk import check_estimates, estimates_pb2, signoff_answers_pb2, signoff_pb2
@@ -29,7 +30,7 @@ from ledare.signoff import programs
 from ledare.signoff.matching import matching_origins_pb2, matching_report_pb2
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = "_main/ledare/signoff/matching/matching_report_program"
+PROGRAM = ledare_runfiles.own_path("ledare/signoff/matching/matching_report_program")
 
 # The equal metal's tolerance, of the gate area, the crate's
 # (matching_measures.rs's `METAL`), which the layout's statements hold
