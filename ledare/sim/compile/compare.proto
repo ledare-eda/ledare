@@ -24,6 +24,7 @@ message Request {
     MismatchEvalRequest mismatch_eval = 5;
     SubcircuitsRequest subcircuits = 6;
     ModuleLinesRequest module_lines = 7;
+    CircuitRequest circuit = 8;
   }
 }
 
@@ -36,6 +37,7 @@ message Response {
     MismatchEvalResponse mismatch_eval = 5;
     SubcircuitsResponse subcircuits = 6;
     ModuleLinesResponse module_lines = 7;
+    CircuitResponse circuit = 8;
   }
 }
 
@@ -202,4 +204,55 @@ message ModuleLinesResponse {
   bool has_counted = 4;
   uint64 mosfet_instances = 5;
   uint64 mosfet_fingers = 6;
+}
+
+message ModulePlaces {
+  string module = 1;
+  repeated ledare.sim.Place places = 2;
+}
+
+message ModuleUnits {
+  string module = 1;
+  repeated ledare.sim.Unit units = 2;
+}
+
+message ModuleStressScale {
+  string module = 1;
+  double scale = 2;
+}
+
+message CellDeviceList {
+  string cell = 1;
+  repeated string devices = 2;
+}
+
+message CircuitDraw {
+  string parameter = 1;
+  repeated string units = 2;
+}
+
+message CircuitRequest {
+  ledare.Package package = 1;
+  optional ledare.Pdk pdk = 2;
+  optional ledare.sim.Gradient gradient = 3;
+  repeated ModulePlaces places = 4;
+  bool with_dealer = 5;
+  repeated ModuleUnits units = 6;
+  repeated ledare.sim.Estimate estimated = 7;
+  repeated ModuleStressScale stress_scales = 8;
+  bool with_devices = 9;
+  repeated CellDeviceList cell_devices = 10;
+}
+
+message CircuitResponse {
+  string error = 1;
+  string text = 2;
+  repeated CircuitDraw draws = 3;
+  repeated string dealer_estimates = 4;
+  repeated string dealer_added = 5;
+  repeated StressedRecord stressed = 6;
+  bool has_counted = 7;
+  uint64 mosfet_instances = 8;
+  uint64 mosfet_fingers = 9;
+  repeated string devices = 10;
 }

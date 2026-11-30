@@ -23,6 +23,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -39,6 +40,7 @@ from ledare.spec import preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import compile as compile_lib
+from ledare.spec.measurements.framework import protocol as protocol_lib
 from ledare.spec.measurements.protocol import ProtocolError
 
 _OUTPUT_DIR = "@LEDARE_OUTPUT@"
@@ -529,6 +531,55 @@ class _GradientRequirement:
 
 
 @dataclass
+class _CircuitStats:
+    """Aggregated `netlister.circuit` comparison counts across one pool."""
+
+    planned_simulations: int = 0
+    unique_calls: int = 0
+    mc_calls: int = 0
+    gradient_calls: int = 0
+    noise_calls: int = 0
+    driven_calls: int = 0
+    shared_calls: int = 0
+    probe_calls: int = 0
+    total_bytes: int = 0
+    total_devices: int = 0
+
+
+@dataclass(frozen=True)
+class _CircuitOutcome:
+    """Verified Python/Rust `netlister.circuit` outcome cached by exact input digest."""
+
+    with_dealer: bool
+    mosfets: spice_writer.Mosfets
+    stressed: tuple[spice_writer.Stressed, ...]
+    dealer_estimates: tuple[str, ...]
+    dealer_added: tuple[str, ...]
+    byte_len: int
+    device_count: int
+    text: str
+    draws: tuple[tuple[str, tuple[str, ...]], ...]
+    devices: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class _PlannedCircuitRecord:
+    """Per-planned-simulation verified record keyed by `(call_id, stage, plan_index)`."""
+
+    digest: str
+    mismatch_models: bool
+    read_back: str
+    mosfets: spice_writer.Mosfets
+    dealer_estimates: tuple[str, ...]
+    dealer_added: tuple[str, ...]
+    stressed: preparation_pb2.StressedSession | None
+    has_gradient: bool = False
+    with_devices: bool = False
+    is_driven: bool = False
+    is_shared: bool = False
+
+
+@dataclass
 class _MismatchStats:
     """Aggregated comparison statistics across real calls in one pool."""
 
@@ -538,6 +589,7 @@ class _MismatchStats:
     max_rel_delta: float = 0.0
     subcircuits: _SubcircuitsStats = field(default_factory=_SubcircuitsStats)
     module_lines: _ModuleLinesStats = field(default_factory=_ModuleLinesStats)
+    circuit: _CircuitStats = field(default_factory=_CircuitStats)
 
 
 @dataclass
@@ -1365,6 +1417,835 @@ def _verify_module_lines_coverage(
         )
 
 
+def _unit_to_proto(unit: mismatch_lib.Unit) -> compile_pb2.Unit:
+    return compile_pb2.Unit(
+        instance=unit.instance,
+        device=unit.device,
+        index=unit.index,
+        cell=unit.cell,
+    )
+
+
+def _gradient_to_proto(grad: gradient_lib.Gradient) -> compile_pb2.Gradient:
+    msg = compile_pb2.Gradient(polarity=grad.polarity, dx=grad.dx, dy=grad.dy)
+    if grad.parameter == "threshold":
+        msg.threshold.CopyFrom(Quantity(value=grad.size, unit="V/m"))
+    elif grad.parameter == "current_factor":
+        msg.current_factor.CopyFrom(Quantity(value=grad.size, unit="1/m"))
+    else:
+        raise AssertionError(f"unknown gradient parameter {grad.parameter!r}")
+    return msg
+
+
+def _estimated_to_proto(est: mismatch_lib.Estimated) -> compile_pb2.Estimate:
+    msg = compile_pb2.Estimate(
+        name=est.name,
+        cell=est.cell,
+        parameter=est.parameter,
+        parallel=est.parallel,
+    )
+    if est.scale is not None:
+        msg.scale = est.scale
+    return msg
+
+
+def _cell_devices_digest(
+    cell_devices: Mapping[str, Sequence[str]],
+) -> bytes:
+    h = hashlib.sha256()
+    for cell, devs in sorted(cell_devices.items()):
+        h.update(cell.lower().encode())
+        h.update(b":")
+        for d in devs:
+            h.update(d.encode())
+            h.update(b",")
+        h.update(b";")
+    return h.digest()
+
+
+def _circuit_digest(
+    pdk_digest: bytes,
+    package: circuit_pb2.Package,
+    *,
+    grad_bytes: bytes,
+    places: Mapping[str, Sequence[gradient_lib.Place]] | None,
+    with_dealer: bool,
+    units: Mapping[str, Sequence[mismatch_lib.Unit]] | None,
+    estimated_protos: Sequence[compile_pb2.Estimate],
+    stress_scales: Mapping[str, float] | None,
+    with_devices: bool,
+    cell_devices_digest: bytes,
+) -> bytes:
+    """Content hash for deduplicating identical `netlister.circuit` calls while
+    preserving `places` insertion order, signed-zero scale bits, and `with_dealer`
+    / `with_devices` flags."""
+    h = hashlib.sha256()
+    h.update(pdk_digest)
+    h.update(package.SerializeToString(deterministic=True))
+    h.update(b"\0")
+    h.update(grad_bytes)
+    h.update(b"\0")
+    if places is not None:
+        h.update(b"P")
+        for mod_name, place_list in places.items():
+            h.update(mod_name.encode())
+            h.update(b":")
+            for p in place_list:
+                h.update(_place_to_proto(p).SerializeToString(deterministic=True))
+                h.update(b",")
+            h.update(b";")
+    else:
+        h.update(b"N")
+    h.update(b"\x01" if with_dealer else b"\x00")
+    if units is not None:
+        h.update(b"U")
+        for mod_name, unit_list in sorted(units.items()):
+            h.update(mod_name.encode())
+            h.update(b":")
+            for u in unit_list:
+                h.update(_unit_to_proto(u).SerializeToString(deterministic=True))
+                h.update(b",")
+            h.update(b";")
+    else:
+        h.update(b"N")
+    h.update(b"\0")
+    for est in estimated_protos:
+        h.update(est.SerializeToString(deterministic=True))
+        if est.HasField("scale"):
+            h.update(b"S")
+            h.update(_float_bits(est.scale))
+        else:
+            h.update(b"D")
+        h.update(b";")
+    h.update(b"\0")
+    if stress_scales is not None:
+        h.update(b"S")
+        for mod_name, scale in sorted(stress_scales.items()):
+            h.update(mod_name.encode())
+            h.update(b"=")
+            h.update(_float_bits(scale))
+            h.update(b";")
+    else:
+        h.update(b"N")
+    h.update(b"\x01" if with_devices else b"\x00")
+    h.update(cell_devices_digest)
+    return h.digest()
+
+
+def _verify_circuit_against_rust(
+    worker: _Worker,
+    context: str,
+    package: circuit_pb2.Package,
+    pdk: pdk_pb2.Pdk | None,
+    *,
+    gradient_proto: compile_pb2.Gradient | None,
+    places: Mapping[str, Sequence[gradient_lib.Place]] | None,
+    with_dealer: bool,
+    units: Mapping[str, Sequence[mismatch_lib.Unit]] | None,
+    estimated_protos: Sequence[compile_pb2.Estimate],
+    stress_scales: Mapping[str, float] | None,
+    with_devices: bool,
+    cell_devices: Mapping[str, Sequence[str]] | None,
+    py_text: str,
+    py_draws: Sequence[tuple[str, tuple[str, ...]]],
+    py_est: Sequence[str],
+    py_add: Sequence[str],
+    py_stressed: Sequence[spice_writer.Stressed],
+    py_counted: Sequence[spice_writer.Mosfets],
+    py_devices: Sequence[str] | None,
+) -> _CircuitOutcome:
+    """Feeds the exact inputs given to Python `netlister.circuit` into Rust
+    `netlister::circuit` and requires byte-identical SPICE text, exact `Dealer`
+    parity, exact `Stressed` parity (IEEE-754 scale bits), exact `Mosfets`
+    parity, and exact flattened noise `devices` parity."""
+    req = compare_pb2.CircuitRequest(
+        package=package,
+        with_dealer=with_dealer,
+        with_devices=with_devices,
+    )
+    if pdk is not None:
+        req.pdk.CopyFrom(pdk)
+    if gradient_proto is not None:
+        req.gradient.CopyFrom(gradient_proto)
+    if places is not None:
+        # Preserve exact dict insertion order for `_placed`.
+        for mod_name, place_list in places.items():
+            entry = req.places.add(module=mod_name)
+            entry.places.extend(_place_to_proto(p) for p in place_list)
+    if units is not None:
+        for mod_name, unit_list in sorted(units.items()):
+            entry = req.units.add(module=mod_name)
+            entry.units.extend(_unit_to_proto(u) for u in unit_list)
+    req.estimated.extend(estimated_protos)
+    if stress_scales is not None:
+        for mod_name, scale in sorted(stress_scales.items()):
+            req.stress_scales.add(module=mod_name, scale=scale)
+    if cell_devices is not None:
+        for cell_name, devs in sorted(cell_devices.items()):
+            req.cell_devices.add(cell=cell_name, devices=devs)
+
+    resp = worker.call(compare_pb2.Request(circuit=req)).circuit
+
+    if resp.error:
+        raise AssertionError(f"{context}: unexpected Rust circuit error: {resp.error}")
+
+    py_bytes = py_text.encode()
+    if not py_bytes:
+        raise AssertionError(f"{context}: empty circuit SPICE output")
+    rs_bytes = resp.text.encode()
+    if rs_bytes != py_bytes:
+        raise AssertionError(
+            f"{context}: circuit SPICE bytes differ "
+            f"(python {len(py_bytes)} bytes vs rust {len(rs_bytes)} bytes)"
+        )
+
+    if with_dealer:
+        if len(resp.draws) != len(py_draws):
+            raise AssertionError(
+                f"{context}: circuit Dealer.draws count mismatch: "
+                f"python={len(py_draws)}, rust={len(resp.draws)}"
+            )
+        for idx, ((py_param, py_units), rs_draw) in enumerate(
+            zip(py_draws, resp.draws, strict=True)
+        ):
+            if rs_draw.parameter != py_param or tuple(rs_draw.units) != py_units:
+                raise AssertionError(
+                    f"{context}: circuit Dealer.draws[{idx}] mismatch: "
+                    f"python=({py_param!r}, {py_units!r}), "
+                    f"rust=({rs_draw.parameter!r}, {tuple(rs_draw.units)!r})"
+                )
+        py_est_list = list(py_est)
+        if list(resp.dealer_estimates) != py_est_list:
+            raise AssertionError(
+                f"{context}: circuit Dealer.estimates mismatch: "
+                f"python={py_est_list!r}, rust={list(resp.dealer_estimates)!r}"
+            )
+        py_add_list = list(py_add)
+        if list(resp.dealer_added) != py_add_list:
+            raise AssertionError(
+                f"{context}: circuit Dealer.added mismatch: "
+                f"python={py_add_list!r}, rust={list(resp.dealer_added)!r}"
+            )
+    else:
+        if resp.draws or resp.dealer_estimates or resp.dealer_added:
+            raise AssertionError(
+                f"{context}: unexpected Rust Dealer outputs without dealer"
+            )
+        py_est_list = []
+        py_add_list = []
+
+    _check_stressed_records(context, py_stressed, resp.stressed)
+
+    if len(py_counted) != 1 or not resp.has_counted:
+        raise AssertionError(
+            f"{context}: circuit Mosfets presence mismatch: "
+            f"python={py_counted!r}, rust has_counted={resp.has_counted}"
+        )
+    py_mos = py_counted[0]
+    if (resp.mosfet_instances, resp.mosfet_fingers) != (
+        py_mos.instances,
+        py_mos.fingers,
+    ):
+        raise AssertionError(
+            f"{context}: circuit Mosfets mismatch: "
+            f"python=({py_mos.instances}, {py_mos.fingers}), "
+            f"rust=({resp.mosfet_instances}, {resp.mosfet_fingers})"
+        )
+
+    if py_devices is not None:
+        rs_devices = list(resp.devices)
+        py_devices_list = list(py_devices)
+        if rs_devices != py_devices_list:
+            raise AssertionError(
+                f"{context}: circuit flattened devices mismatch: "
+                f"python={py_devices_list[:10]!r} (len={len(py_devices_list)}), "
+                f"rust={rs_devices[:10]!r} (len={len(rs_devices)})"
+            )
+        device_count = len(py_devices_list)
+    else:
+        if resp.devices:
+            raise AssertionError(
+                f"{context}: unexpected Rust flattened devices without with_devices"
+            )
+        device_count = 0
+
+    return _CircuitOutcome(
+        with_dealer=with_dealer,
+        mosfets=py_mos,
+        stressed=tuple(py_stressed),
+        dealer_estimates=tuple(py_est_list),
+        dealer_added=tuple(py_add_list),
+        byte_len=len(py_bytes),
+        device_count=device_count,
+        text=py_text,
+        draws=tuple(py_draws),
+        devices=tuple(py_devices) if py_devices is not None else None,
+    )
+
+
+def _compare_circuit(
+    worker: _Worker,
+    context: str,
+    package: circuit_pb2.Package,
+    pdk: pdk_pb2.Pdk | None,
+    *,
+    gradient_proto: compile_pb2.Gradient | None = None,
+    places: Mapping[str, Sequence[gradient_lib.Place]] | None = None,
+    with_dealer: bool = False,
+    units: Mapping[str, Sequence[mismatch_lib.Unit]] | None = None,
+    estimated_protos: Sequence[compile_pb2.Estimate] = (),
+    stress_scales: Mapping[str, float] | None = None,
+    with_devices: bool = True,
+    cell_devices: Mapping[str, Sequence[str]] | None = None,
+) -> _CircuitOutcome:
+    """Compares Python `netlister.circuit` and Rust `netlister::circuit` on
+    `package` with 0 byte diffs in SPICE text, exact `Dealer` parity (draws,
+    estimates, added), exact `Stressed` parity (IEEE-754 scale bits), exact
+    `Mosfets` parity, and exact flattened noise `devices` parity."""
+    py_gradient = _py_gradient(gradient_proto) if gradient_proto is not None else None
+    py_estimated = tuple(
+        mismatch_lib.Estimated(
+            name=e.name,
+            cell=e.cell,
+            parameter=e.parameter,
+            parallel=e.parallel,
+            scale=e.scale if e.HasField("scale") else None,
+        )
+        for e in estimated_protos
+    )
+    py_dealer = mismatch_lib.Dealer() if with_dealer else None
+    py_stressed: list[spice_writer.Stressed] = []
+    py_counted: list[spice_writer.Mosfets] = []
+    py_devices: list[str] | None = [] if with_devices else None
+
+    try:
+        py_text = netlister.circuit(
+            package,
+            pdk,
+            gradient=py_gradient,
+            places=places,
+            dealer=py_dealer,
+            units=units,
+            estimated=py_estimated,
+            stress_scales=stress_scales,
+            stressed=py_stressed,
+            counted=py_counted,
+            devices=py_devices,
+            cell_devices=cell_devices,
+        )
+    except spice_writer.NetlistError as error:
+        raise AssertionError(
+            f"{context}: unexpected Python circuit error: {error}"
+        ) from None
+
+    py_draws = (
+        tuple((d.parameter, d.units) for d in py_dealer.draws)
+        if py_dealer is not None
+        else ()
+    )
+    py_est = sorted(py_dealer.estimates) if py_dealer is not None else []
+    py_add = sorted(py_dealer.added) if py_dealer is not None else []
+    return _verify_circuit_against_rust(
+        worker,
+        context,
+        package,
+        pdk,
+        gradient_proto=gradient_proto,
+        places=places,
+        with_dealer=with_dealer,
+        units=units,
+        estimated_protos=estimated_protos,
+        stress_scales=stress_scales,
+        with_devices=with_devices,
+        cell_devices=cell_devices,
+        py_text=py_text,
+        py_draws=py_draws,
+        py_est=py_est,
+        py_add=py_add,
+        py_stressed=py_stressed,
+        py_counted=py_counted,
+        py_devices=py_devices,
+    )
+
+
+def _planned_session_key(
+    fixture_name: str,
+    condition: Condition,
+    plan: compile_pb2.Simulation,
+) -> bytes:
+    """Content key identifying an identical `protocol_lib.planned` compilation:
+    Monte Carlo samples in the same `monte_carlo_session` chunk share
+    `sim._seeds`, deck, `SessionRequest.digest`, `StressedSession`, and exact
+    `netlister.circuit` inputs."""
+    sim = condition._simulator
+    h = hashlib.sha256()
+    h.update(fixture_name.encode())
+    h.update(b"\0")
+    h.update(sim.corner.encode())
+    h.update(b"\0")
+    h.update(sim.passive_corner.encode())
+    h.update(b"\0")
+    h.update(_float_bits(sim.temperature_c))
+    for name, value in sim.params:
+        h.update(name.encode())
+        h.update(b"=")
+        h.update(value.encode())
+        h.update(b";")
+    h.update(b"\0")
+    for seed in sim._seeds:
+        h.update(struct.pack("!I", seed))
+    h.update(b"\x01" if sim.mismatch_models else b"\x00")
+    if sim.gradient is not None:
+        h.update(b"G")
+        h.update(_gradient_to_proto(sim.gradient).SerializeToString(deterministic=True))
+    else:
+        h.update(b"N")
+    for est in sim.estimated:
+        proto = _estimated_to_proto(est)
+        h.update(proto.SerializeToString(deterministic=True))
+        if proto.HasField("scale"):
+            h.update(b"S")
+            h.update(_float_bits(proto.scale))
+        else:
+            h.update(b"D")
+        h.update(b";")
+    h.update(b"\0")
+    h.update(plan.SerializeToString(deterministic=True))
+    return h.digest()
+
+
+def _record_planned_stats(
+    record: _PlannedCircuitRecord, circuit_stats: _CircuitStats
+) -> None:
+    circuit_stats.planned_simulations += 1
+    if record.mismatch_models:
+        circuit_stats.mc_calls += 1
+    if record.has_gradient:
+        circuit_stats.gradient_calls += 1
+    if record.with_devices:
+        circuit_stats.noise_calls += 1
+    if record.is_driven:
+        circuit_stats.driven_calls += 1
+    if record.is_shared:
+        circuit_stats.shared_calls += 1
+
+
+def _compare_planned_circuit(
+    worker: _Worker,
+    context: str,
+    fixture_name: str,
+    built: protocol_lib.BuiltFixture,
+    condition: Condition,
+    plan: compile_pb2.Simulation,
+    *,
+    read_back_source: readback_lib.Source,
+    cell_devices: Mapping[str, tuple[str, ...]],
+    loaded_cell_devices_digest: bytes,
+    pdk_proto: pdk_pb2.Pdk | None,
+    pdk_digest: bytes,
+    seen_circuits: dict[bytes, _CircuitOutcome],
+    seen_planned: dict[bytes, _PlannedCircuitRecord],
+    circuit_stats: _CircuitStats,
+) -> _PlannedCircuitRecord:
+    """Runs Python's own `protocol_lib.planned` on one planned simulation,
+    captures the exact arguments of its `netlister.circuit` call (driven
+    fixture, source-zeroed `_structure` package where `shares` applies, and
+    `devices`/`cell_devices` set only for noise analyses), and feeds those
+    exact inputs to Rust `netlister::circuit`.
+
+    Deduplicates identical `netlister.circuit` inputs across codes (such as
+    source-zeroed Op sweeps that share one `_structure` package) and identical
+    Monte Carlo session chunks (`sim._seeds`) without skipping any distinct
+    circuit input or manifest verification."""
+    plan_key = _planned_session_key(fixture_name, condition, plan)
+    cached_plan = seen_planned.get(plan_key)
+    if cached_plan is not None:
+        _record_planned_stats(cached_plan, circuit_stats)
+        return cached_plan
+
+    orig_circuit = netlister.circuit
+    verified_calls: list[tuple[_CircuitOutcome, bool, bool]] = []
+
+    def _capturing_circuit(
+        package: circuit_pb2.Package,
+        pdk: pdk_pb2.Pdk | None,
+        gradient: gradient_lib.Gradient | None = None,
+        places: Mapping[str, Sequence[gradient_lib.Place]] | None = None,
+        dealer: mismatch_lib.Dealer | None = None,
+        units: Mapping[str, Sequence[mismatch_lib.Unit]] | None = None,
+        estimated: Sequence[mismatch_lib.Estimated] = (),
+        stress_scales: Mapping[str, float] | None = None,
+        stressed: list[spice_writer.Stressed] | None = None,
+        counted: list[spice_writer.Mosfets] | None = None,
+        devices: list[str] | None = None,
+        cell_devices_arg: Mapping[str, Sequence[str]] | None = None,
+    ) -> str:
+        with_dealer = dealer is not None
+        with_devices = devices is not None
+        grad_proto = _gradient_to_proto(gradient) if gradient is not None else None
+        grad_bytes = (
+            grad_proto.SerializeToString(deterministic=True)
+            if grad_proto is not None
+            else b""
+        )
+        est_protos = tuple(_estimated_to_proto(e) for e in estimated)
+        if pdk is None:
+            cap_pdk_digest = b""
+        elif pdk is pdk_proto:
+            cap_pdk_digest = pdk_digest
+        else:
+            cap_pdk_digest = hashlib.sha256(
+                pdk.SerializeToString(deterministic=True)
+            ).digest()
+        if cell_devices_arg is None:
+            cd_digest = b"N"
+        elif cell_devices_arg is cell_devices:
+            cd_digest = b"S" + loaded_cell_devices_digest
+        else:
+            cd_digest = b"S" + _cell_devices_digest(cell_devices_arg)
+
+        c_digest = _circuit_digest(
+            cap_pdk_digest,
+            package,
+            grad_bytes=grad_bytes,
+            places=places,
+            with_dealer=with_dealer,
+            units=units,
+            estimated_protos=est_protos,
+            stress_scales=stress_scales,
+            with_devices=with_devices,
+            cell_devices_digest=cd_digest,
+        )
+        outcome = seen_circuits.get(c_digest)
+        if outcome is None:
+            text = orig_circuit(
+                package,
+                pdk,
+                gradient=gradient,
+                places=places,
+                dealer=dealer,
+                units=units,
+                estimated=estimated,
+                stress_scales=stress_scales,
+                stressed=stressed,
+                counted=counted,
+                devices=devices,
+                cell_devices=cell_devices_arg,
+            )
+            py_draws = (
+                tuple((d.parameter, d.units) for d in dealer.draws)
+                if dealer is not None
+                else ()
+            )
+            py_est = sorted(dealer.estimates) if dealer is not None else []
+            py_add = sorted(dealer.added) if dealer is not None else []
+            outcome = _verify_circuit_against_rust(
+                worker,
+                context,
+                package,
+                pdk,
+                gradient_proto=grad_proto,
+                places=places,
+                with_dealer=with_dealer,
+                units=units,
+                estimated_protos=est_protos,
+                stress_scales=stress_scales,
+                with_devices=with_devices,
+                cell_devices=cell_devices_arg,
+                py_text=text,
+                py_draws=py_draws,
+                py_est=py_est,
+                py_add=py_add,
+                py_stressed=stressed if stressed is not None else (),
+                py_counted=counted if counted is not None else (),
+                py_devices=devices,
+            )
+            seen_circuits[c_digest] = outcome
+            circuit_stats.unique_calls += 1
+            circuit_stats.total_bytes += outcome.byte_len
+            circuit_stats.total_devices += outcome.device_count
+            verified_calls.append((outcome, gradient is not None, with_devices))
+            return text
+
+        if dealer is not None:
+            dealer.draws.extend(
+                mismatch_lib.Draw(param, unit_ids) for param, unit_ids in outcome.draws
+            )
+            dealer.estimates.update(outcome.dealer_estimates)
+            dealer.added.update(outcome.dealer_added)
+        if stressed is not None:
+            stressed.extend(outcome.stressed)
+        if counted is not None:
+            counted.append(outcome.mosfets)
+        if devices is not None and outcome.devices is not None:
+            devices.extend(outcome.devices)
+        verified_calls.append((outcome, gradient is not None, with_devices))
+        return outcome.text
+
+    with mock.patch.object(netlister, "circuit", _capturing_circuit):
+        planned_sim = protocol_lib.planned(
+            built,
+            condition,
+            protocol_lib.simulation_of(plan),
+            read_back=read_back_source,
+            cell_devices=cell_devices,
+        )
+
+    if len(verified_calls) != 1:
+        raise AssertionError(
+            f"{context}: expected protocol.planned to invoke netlister.circuit "
+            f"once, observed {len(verified_calls)} call(s)"
+        )
+    outcome, has_gradient, with_devices = verified_calls[0]
+
+    # Cross-check `planned_sim.stressed` against the verified `netlister.circuit`
+    # stressed records so `_PlannedCircuitRecord.stressed` is grounded in the
+    # Rust-verified output.
+    expected_stressed_sorted = sorted(outcome.stressed, key=lambda s: s.module)
+    if expected_stressed_sorted:
+        if not planned_sim.HasField("stressed"):
+            raise AssertionError(
+                f"{context}: verified circuit emitted {len(expected_stressed_sorted)} "
+                "stressed module(s), but protocol.planned produced no StressedSession"
+            )
+        stressed_session = preparation_pb2.StressedSession()
+        stressed_session.CopyFrom(planned_sim.stressed)
+        if len(stressed_session.modules) != len(expected_stressed_sorted):
+            raise AssertionError(
+                f"{context}: StressedSession module count mismatch: "
+                f"verified={len(expected_stressed_sorted)}, "
+                f"planned={len(stressed_session.modules)}"
+            )
+        for got_st, plan_st in zip(
+            expected_stressed_sorted, stressed_session.modules, strict=True
+        ):
+            if (
+                got_st.module != plan_st.module
+                or got_st.instances != plan_st.instances
+                or got_st.scaled != plan_st.scaled
+                or sorted(_float_bits(x) for x in got_st.scales)
+                != sorted(_float_bits(x) for x in plan_st.scales)
+            ):
+                raise AssertionError(
+                    f"{context}: StressedSession module mismatch against verified "
+                    f"circuit output: verified={got_st!r}, planned={plan_st!r}"
+                )
+    else:
+        if planned_sim.HasField("stressed"):
+            raise AssertionError(
+                f"{context}: verified circuit emitted no stressed modules, but "
+                "protocol.planned produced a StressedSession"
+            )
+        stressed_session = None
+
+    record = _PlannedCircuitRecord(
+        digest=planned_sim.session.digest,
+        mismatch_models=planned_sim.session.mismatch_models,
+        read_back=planned_sim.session.read_back,
+        mosfets=outcome.mosfets,
+        dealer_estimates=outcome.dealer_estimates,
+        dealer_added=outcome.dealer_added,
+        stressed=stressed_session,
+        has_gradient=has_gradient,
+        with_devices=with_devices,
+        is_driven=bool(plan.drives),
+        is_shared=planned_sim.session.shared > 0,
+    )
+    seen_planned[plan_key] = record
+    _record_planned_stats(record, circuit_stats)
+    return record
+
+
+def _verify_circuit_coverage(
+    invocations: Mapping[str, preparation_pb2.PreparedInvocation],
+    required_plans: set[tuple[str, int, int]],
+    compared_plans: Mapping[tuple[str, int, int], _PlannedCircuitRecord],
+    required_probes: set[tuple[str, str, int]],
+    compared_probes: set[tuple[str, str, int]],
+) -> None:
+    """Ensures every planned simulation across all rounds `0..=stages` was
+    compared through Rust `netlister::circuit`, agrees 1:1 with the manifest's
+    last-stage `PreparedSession`s (by exact digest, `mismatch_models`,
+    `read_back`, `mosfets`, `fingers`, `estimates`, `added`) and every stage's
+    `StressedSession` records (by exact count, order, identity, and module
+    scale bits), and every required probe gradient circuit was compared."""
+    got_plan_keys = set(compared_plans)
+    missing_plans = sorted(required_plans - got_plan_keys)
+    extra_plans = sorted(got_plan_keys - required_plans)
+    if missing_plans:
+        raise AssertionError(
+            f"circuit coverage mismatch: missing {len(missing_plans)} planned "
+            f"simulation(s) (e.g. {missing_plans[:5]!r})"
+        )
+    if extra_plans:
+        raise AssertionError(
+            f"circuit coverage mismatch: unexpected {len(extra_plans)} planned "
+            f"simulation(s) absent from plans (e.g. {extra_plans[:5]!r})"
+        )
+
+    by_inv: dict[str, dict[int, dict[int, _PlannedCircuitRecord]]] = {}
+    for (inv_id, stage, plan_idx), rec in compared_plans.items():
+        by_inv.setdefault(inv_id, {}).setdefault(stage, {})[plan_idx] = rec
+
+    expected_ids = set(invocations)
+    got_ids = set(by_inv)
+    missing_calls = sorted(expected_ids - got_ids)
+    extra_calls = sorted(got_ids - expected_ids)
+    if missing_calls:
+        raise AssertionError(
+            f"circuit coverage mismatch: missing {len(missing_calls)} manifest "
+            f"invocation(s) (e.g. {missing_calls[:5]!r})"
+        )
+    if extra_calls:
+        raise AssertionError(
+            f"circuit coverage mismatch: unexpected {len(extra_calls)} invocation(s) "
+            f"absent from manifest (e.g. {extra_calls[:5]!r})"
+        )
+
+    for inv_id, inv in sorted(invocations.items()):
+        stage_map = by_inv[inv_id]
+        expected_stages = set(range(inv.stages))
+        got_stages = set(stage_map)
+        if got_stages != expected_stages:
+            raise AssertionError(
+                f"circuit stage coverage mismatch for invocation {inv_id!r}: "
+                f"expected stages {sorted(expected_stages)!r}, compared "
+                f"{sorted(got_stages)!r}"
+            )
+        stage_records: dict[int, list[_PlannedCircuitRecord]] = {}
+        for stage in range(inv.stages):
+            indexed = stage_map[stage]
+            expected_indices = list(range(len(indexed)))
+            if not indexed or sorted(indexed) != expected_indices:
+                raise AssertionError(
+                    f"circuit plan index mismatch for invocation {inv_id!r} "
+                    f"stage {stage}: indices={sorted(indexed)!r}"
+                )
+            stage_records[stage] = [indexed[i] for i in expected_indices]
+
+        last_records = stage_records[inv.stages - 1]
+        if len(last_records) != len(inv.sessions):
+            raise AssertionError(
+                f"circuit session count mismatch for invocation {inv_id!r}: "
+                f"compared {len(last_records)} planned simulation(s) in stage "
+                f"{inv.stages - 1}, manifest has {len(inv.sessions)} session(s)"
+            )
+        for idx, (rec, session) in enumerate(
+            zip(last_records, inv.sessions, strict=True)
+        ):
+            if (
+                rec.digest != session.digest
+                or rec.mismatch_models != session.mismatch_models
+                or rec.read_back != session.read_back
+            ):
+                raise AssertionError(
+                    f"circuit PreparedSession[{idx}] identity mismatch for "
+                    f"invocation {inv_id!r}: compared=(digest={rec.digest!r}, "
+                    f"mismatch_models={rec.mismatch_models}, "
+                    f"read_back={rec.read_back!r}), "
+                    f"manifest=(digest={session.digest!r}, "
+                    f"mismatch_models={session.mismatch_models}, "
+                    f"read_back={session.read_back!r})"
+                )
+            if (rec.mosfets.instances, rec.mosfets.fingers) != (
+                session.mosfets,
+                session.fingers,
+            ):
+                raise AssertionError(
+                    f"circuit Mosfets mismatch against manifest for invocation "
+                    f"{inv_id!r} session[{idx}]: compared=({rec.mosfets.instances}, "
+                    f"{rec.mosfets.fingers}), manifest=({session.mosfets}, "
+                    f"{session.fingers})"
+                )
+            # Every session, nominal ones too, whose compared lists are empty:
+            # a nominal session the manifest records with estimates or added
+            # cells is a mismatch as much as a Monte Carlo one.
+            if list(rec.dealer_estimates) != list(session.estimates):
+                raise AssertionError(
+                    f"circuit Dealer.estimates mismatch against manifest for "
+                    f"invocation {inv_id!r} session[{idx}]: "
+                    f"compared={list(rec.dealer_estimates)!r}, "
+                    f"manifest={list(session.estimates)!r}"
+                )
+            if list(rec.dealer_added) != list(session.added):
+                raise AssertionError(
+                    f"circuit Dealer.added mismatch against manifest for "
+                    f"invocation {inv_id!r} session[{idx}]: "
+                    f"compared={list(rec.dealer_added)!r}, "
+                    f"manifest={list(session.added)!r}"
+                )
+
+        # Require exact `StressedSession` sequence across all stages `0..inv.stages`,
+        # matching count, order, session identity (`digest`, `mismatch_models`,
+        # `read_back`), counts, and per-module IEEE-754 scale bits.
+        expected_stressed: list[preparation_pb2.StressedSession] = []
+        for stage in range(inv.stages):
+            for rec in stage_records[stage]:
+                if rec.stressed is not None:
+                    expected_stressed.append(rec.stressed)
+        if len(inv.stressed) != len(expected_stressed):
+            raise AssertionError(
+                f"circuit StressedSession count mismatch for invocation {inv_id!r}: "
+                f"expected {len(expected_stressed)} record(s) across {inv.stages} "
+                f"stage(s), manifest has {len(inv.stressed)}"
+            )
+        for idx, (exp_st, man_st) in enumerate(
+            zip(expected_stressed, inv.stressed, strict=True)
+        ):
+            if (
+                exp_st.digest != man_st.digest
+                or exp_st.mismatch_models != man_st.mismatch_models
+                or exp_st.read_back != man_st.read_back
+            ):
+                raise AssertionError(
+                    f"circuit StressedSession[{idx}] identity mismatch for "
+                    f"invocation {inv_id!r}: expected=(digest={exp_st.digest!r}, "
+                    f"mismatch_models={exp_st.mismatch_models}, "
+                    f"read_back={exp_st.read_back!r}), "
+                    f"manifest=(digest={man_st.digest!r}, "
+                    f"mismatch_models={man_st.mismatch_models}, "
+                    f"read_back={man_st.read_back!r})"
+                )
+            if (exp_st.mosfets, exp_st.fingers) != (
+                man_st.mosfets,
+                man_st.fingers,
+            ):
+                raise AssertionError(
+                    f"circuit StressedSession[{idx}] Mosfets mismatch for "
+                    f"invocation {inv_id!r}: expected=({exp_st.mosfets}, "
+                    f"{exp_st.fingers}), manifest=({man_st.mosfets}, "
+                    f"{man_st.fingers})"
+                )
+            if len(exp_st.modules) != len(man_st.modules):
+                raise AssertionError(
+                    f"circuit StressedSession[{idx}] module count mismatch for "
+                    f"invocation {inv_id!r}: expected={len(exp_st.modules)}, "
+                    f"manifest={len(man_st.modules)}"
+                )
+            for got_st, man_mod in zip(exp_st.modules, man_st.modules, strict=True):
+                if (
+                    got_st.module != man_mod.module
+                    or got_st.instances != man_mod.instances
+                    or got_st.scaled != man_mod.scaled
+                    or [_float_bits(x) for x in got_st.scales]
+                    != [_float_bits(x) for x in man_mod.scales]
+                ):
+                    raise AssertionError(
+                        f"circuit StressedSession[{idx}] module mismatch for "
+                        f"invocation {inv_id!r}: expected=({got_st.module!r}, "
+                        f"{got_st.instances}, {got_st.scaled}, "
+                        f"{list(got_st.scales)!r}), manifest=({man_mod.module!r}, "
+                        f"{man_mod.instances}, {man_mod.scaled}, "
+                        f"{list(man_mod.scales)!r})"
+                    )
+
+    missing_probes = sorted(required_probes - compared_probes)
+    if missing_probes:
+        raise AssertionError(
+            f"circuit probe coverage mismatch: missing probe(s) {missing_probes[:5]!r}"
+        )
+
+
 def _probe_gradients() -> tuple[compile_pb2.Gradient, ...]:
     """Representative gradients exercised on real fixtures' `places` even when
     a check has no gradient calls of its own."""
@@ -1772,7 +2653,7 @@ def compare_pool(
     plans_by_stage: Mapping[tuple[int, str], Path],
     final_plans_by_type: Mapping[str, Path],
 ) -> _MismatchStats:
-    """Runs Step 4b/4c/4d-1/4d-2 leaf comparisons on one spec check's pool artifacts."""
+    """Runs Step 4b/4c/4d/4e leaf and netlister comparisons on one spec check's pool artifacts."""
     ordered_types = _validate_expected(
         stages=stages,
         expected_types=expected_types,
@@ -1787,8 +2668,10 @@ def compare_pool(
         empty_pool=empty_pool,
     )
 
-    # Verify cell_devices is wired and readable (used by Noise checks in 4f-1+).
-    simulator.load_cell_devices(cell_devices_path)
+    loaded_cell_devices = simulator.load_cell_devices(cell_devices_path)
+    loaded_cell_devices_digest = _cell_devices_digest(loaded_cell_devices)
+    empty_cell_devices_digest = _cell_devices_digest({})
+    read_back_source = readback_lib.named("show")
 
     # Always check readback baseline (`show` on nominal & negated MC, plus refusal).
     seen_readback: set[tuple[int, bool]] = {(0, False), (1, True)}
@@ -1799,6 +2682,7 @@ def compare_pool(
     seen_stress: set[tuple[str, bytes, bytes | None]] = set()
     seen_subcircuits: dict[tuple[bytes, str | None], str] = {}
     seen_module_lines: set[bytes] = set()
+    seen_circuits: dict[bytes, _CircuitOutcome] = {}
     required_subcircuits_bytes: dict[tuple[str, str], set[str]] = {}
     compared_subcircuits_bytes: dict[tuple[str, str], set[str]] = {}
     required_subcircuits_refusals: dict[tuple[str, str], set[str]] = {}
@@ -1809,6 +2693,10 @@ def compare_pool(
     compared_gradient_modules: dict[tuple[str, str, bytes], dict[str, int | None]] = {}
     required_probe_modules: dict[tuple[str, str, int], _GradientRequirement] = {}
     compared_probe_modules: dict[tuple[str, str, int], dict[str, int | None]] = {}
+    required_circuit_plans: set[tuple[str, int, int]] = set()
+    compared_circuit_plans: dict[tuple[str, int, int], _PlannedCircuitRecord] = {}
+    required_circuit_probes: set[tuple[str, str, int]] = set()
+    compared_circuit_probes: set[tuple[str, str, int]] = set()
     compared_call_ids: set[str] = set()
     round_responses: dict[str, dict[int, tuple[str, int, bytes]]] = {}
     call_mc_seeds: dict[str, set[int]] = {}
@@ -1819,6 +2707,7 @@ def compare_pool(
     mismatch_stats = _MismatchStats()
     subcircuits_stats = mismatch_stats.subcircuits
     module_lines_stats = mismatch_stats.module_lines
+    circuit_stats = mismatch_stats.circuit
 
     for type_name in ordered_types:
         compile_inputs = protocol_pb2.CompileInputs.FromString(
@@ -1834,28 +2723,16 @@ def compare_pool(
         )
         inputs = compile_lib._CompileInputs(compile_inputs)
 
+        conditions_by_id: dict[str, Condition] = {}
         for call in compile_inputs.calls:
             if call.id in compared_call_ids:
                 raise AssertionError(
                     f"call id {call.id!r} appears in more than one type's CompileInputs"
                 )
             compared_call_ids.add(call.id)
-
-        # Verify every round's plans (0..stages-1) and final_plans (stage == stages)
-        # decode cleanly and pair against this type's CompileInputs.
-        for stage in range(stages):
-            plan_responses = protocol_pb2.Responses.FromString(
-                plans_by_stage[(stage, type_name)].read_bytes()
-            )
-            compile_lib._paired(compile_inputs, plan_responses, subset=stage > 0)
-            _record_round_responses(stage, plan_responses, round_responses)
-            del plan_responses
-        final_responses = protocol_pb2.Responses.FromString(
-            final_plans_by_type[type_name].read_bytes()
-        )
-        compile_lib._paired(compile_inputs, final_responses, subset=True)
-        _record_round_responses(stages, final_responses, round_responses)
-        del final_responses
+            if not call.HasField("condition"):
+                raise ProtocolError(f"call {call.id!r} has no condition")
+            conditions_by_id[call.id] = inputs.condition(call.condition)
 
         # 1. Compare stress leaves across every external_spice module of every fixture.
         fixture_places_by_module: dict[str, dict[str, list[compile_pb2.Place]]] = {}
@@ -1983,10 +2860,8 @@ def compare_pool(
         fixtures_with_real_gradient: set[str] = set()
         mc_groups: dict[tuple[str, bytes, tuple[bytes, ...]], _MismatchGroup] = {}
         for call in compile_inputs.calls:
-            if not call.HasField("condition"):
-                raise ProtocolError(f"call {call.id!r} has no condition")
             cond = call.condition
-            condition = inputs.condition(cond)
+            condition = conditions_by_id[call.id]
             built = inputs.fixture(call.fixture)
             fixture_pb = compile_inputs.fixtures[call.fixture]
             req_sub_bytes, req_sub_refusals = _required_subcircuits(
@@ -2111,6 +2986,49 @@ def compare_pool(
                 group.seeds.update(sim._seeds)
                 group.call_ids.add(call.id)
 
+        # 2b. Decode every round's plans (0..stages-1) and final_plans
+        #     (stage == stages), pair against this type's CompileInputs, and
+        #     compare `netlister.circuit` per planned simulation using the exact
+        #     inputs prepared by Python's own `protocol.planned` (driven fixture,
+        #     source-zeroed `_structure` package where `shares` applies, and
+        #     `devices` only for noise analyses).
+        seen_planned: dict[bytes, _PlannedCircuitRecord] = {}
+        round_files: list[tuple[int, Path]] = [
+            *((stage, plans_by_stage[(stage, type_name)]) for stage in range(stages)),
+            (stages, final_plans_by_type[type_name]),
+        ]
+        for stage, plan_path in round_files:
+            plan_responses = protocol_pb2.Responses.FromString(plan_path.read_bytes())
+            pairs = compile_lib._paired(
+                compile_inputs, plan_responses, subset=stage > 0
+            )
+            _record_round_responses(stage, plan_responses, round_responses)
+            for resp, call in pairs:
+                if resp.WhichOneof("outcome") != "planned":
+                    continue
+                condition = conditions_by_id[call.id]
+                built = inputs.fixture(call.fixture)
+                for plan_idx, plan in enumerate(resp.planned.plans):
+                    plan_key = (call.id, stage, plan_idx)
+                    required_circuit_plans.add(plan_key)
+                    compared_circuit_plans[plan_key] = _compare_planned_circuit(
+                        worker,
+                        f"{type_name}/{call.fixture}/{call.id}/r{stage}/p{plan_idx}",
+                        call.fixture,
+                        built,
+                        condition,
+                        plan,
+                        read_back_source=read_back_source,
+                        cell_devices=loaded_cell_devices,
+                        loaded_cell_devices_digest=loaded_cell_devices_digest,
+                        pdk_proto=pdk_proto,
+                        pdk_digest=pdk_digest,
+                        seen_circuits=seen_circuits,
+                        seen_planned=seen_planned,
+                        circuit_stats=circuit_stats,
+                    )
+            del plan_responses
+
         # 3. Compare Monte Carlo mismatch dealing & draws across every real
         #    `(fixture, gradient, estimated)` group and every emitted session seed.
         for _mkey, group in sorted(mc_groups.items()):
@@ -2173,6 +3091,7 @@ def compare_pool(
             probes = _probe_gradients()
             for idx in range(len(probes)):
                 required_probe_modules[(type_name, fixture_name, idx)] = probe_req
+                required_circuit_probes.add((type_name, fixture_name, idx))
             by_module = fixture_places_by_module[fixture_name]
             built_probe = inputs.fixture(fixture_name)
             probe_resolved = simulator._places(built_probe.testbench)
@@ -2193,6 +3112,12 @@ def compare_pool(
             }
             probe_subckts = spice_writer.subckt_names(placed_probe_pkg)
             probe_scales = simulator._stress_scales(built_probe.testbench) or {}
+            probe_cd = loaded_cell_devices if pdk_proto is not None else {}
+            probe_cd_digest = (
+                b"S" + loaded_cell_devices_digest
+                if pdk_proto is not None
+                else b"S" + empty_cell_devices_digest
+            )
             for idx, probe in enumerate(probes):
                 _compare_gradient(
                     worker,
@@ -2201,6 +3126,39 @@ def compare_pool(
                     places,
                 )
                 probe_grad_bytes = probe.SerializeToString(deterministic=True)
+                p_digest = _circuit_digest(
+                    pdk_digest,
+                    built_probe.testbench.package,
+                    grad_bytes=probe_grad_bytes,
+                    places=probe_resolved,
+                    with_dealer=False,
+                    units=None,
+                    estimated_protos=(),
+                    stress_scales=probe_scales or None,
+                    with_devices=True,
+                    cell_devices_digest=probe_cd_digest,
+                )
+                if p_digest not in seen_circuits:
+                    p_outcome = _compare_circuit(
+                        worker,
+                        f"{type_name}/{fixture_name}/probe_{idx}",
+                        built_probe.testbench.package,
+                        pdk_proto,
+                        gradient_proto=probe,
+                        places=probe_resolved,
+                        with_dealer=False,
+                        units=None,
+                        estimated_protos=(),
+                        stress_scales=probe_scales or None,
+                        with_devices=True,
+                        cell_devices=probe_cd,
+                    )
+                    seen_circuits[p_digest] = p_outcome
+                    circuit_stats.unique_calls += 1
+                    circuit_stats.total_bytes += p_outcome.byte_len
+                    circuit_stats.total_devices += p_outcome.device_count
+                circuit_stats.probe_calls += 1
+                compared_circuit_probes.add((type_name, fixture_name, idx))
                 compared_probe_fingers: dict[str, int | None] = {}
                 for module in placed_probe_pkg.modules:
                     is_top = module.name == placed_probe_pkg.top
@@ -2273,6 +3231,13 @@ def compare_pool(
         compared_gradient_modules,
         required_probe_modules,
         compared_probe_modules,
+    )
+    _verify_circuit_coverage(
+        invocations,
+        required_circuit_plans,
+        compared_circuit_plans,
+        required_circuit_probes,
+        compared_circuit_probes,
     )
 
     # 4. Compare readback leaves on every collected (seed, negated) pair.
@@ -2354,6 +3319,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"probe_modules={stats.module_lines.probe_modules} "
         f"unique_calls={stats.module_lines.unique_calls} "
         f"total_bytes={stats.module_lines.total_bytes}"
+    )
+    print(
+        f"CIRCUIT_SUMMARY: planned_simulations={stats.circuit.planned_simulations} "
+        f"unique_calls={stats.circuit.unique_calls} "
+        f"mc_calls={stats.circuit.mc_calls} "
+        f"gradient_calls={stats.circuit.gradient_calls} "
+        f"noise_calls={stats.circuit.noise_calls} "
+        f"driven_calls={stats.circuit.driven_calls} "
+        f"shared_calls={stats.circuit.shared_calls} "
+        f"probe_calls={stats.circuit.probe_calls} "
+        f"total_bytes={stats.circuit.total_bytes} "
+        f"total_devices={stats.circuit.total_devices}"
     )
 
 

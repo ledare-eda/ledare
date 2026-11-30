@@ -122,12 +122,15 @@ fn id_nets(names: &[&str]) -> HashMap<String, String> {
     names.iter().map(|&n| (n.into(), n.into())).collect()
 }
 
-struct RecordingSample(Vec<(String, String, Vec<usize>)>);
+struct RecordingSample(Vec<(String, String, Vec<i32>)>);
 
 impl Sample for RecordingSample {
-    fn params(&mut self, cell: &str, device: &str, indices: &[usize]) -> String {
+    fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String> {
         self.0.push((cell.into(), device.into(), indices.to_vec()));
-        format!(" mm_vth0={{ledare_sign*ledare_mm_{}}}", self.0.len() - 1)
+        Ok(format!(
+            " mm_vth0={{ledare_sign*ledare_mm_{}}}",
+            self.0.len() - 1
+        ))
     }
 
     fn deal(
@@ -949,8 +952,8 @@ fn check_nets_and_check_subckt_refusals_exact_words() {
 struct FixedSample;
 
 impl Sample for FixedSample {
-    fn params(&mut self, _cell: &str, _device: &str, _indices: &[usize]) -> String {
-        String::new()
+    fn params(&mut self, _cell: &str, _device: &str, _indices: &[i32]) -> Result<String, String> {
+        Ok(String::new())
     }
 
     fn deal(

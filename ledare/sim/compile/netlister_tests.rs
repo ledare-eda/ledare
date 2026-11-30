@@ -1,0 +1,1316 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+use std::collections::{BTreeSet, HashMap};
+
+use buffa::Message;
+use cell_devices_rust_proto::ledare::CellDevices;
+use circuit_rust_proto::ledare::{
+    Connection, Device, ExternalSpice, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
+    PdkResistor, Polarity as CircuitPolarity, Port, SourceValue, VoltageSource, device, module,
+    port,
+};
+use pdk_rust_proto::ledare::{Pdk, mismatch_cell};
+
+use crate::gradient::{Gradient, Parameter, Place, Polarity};
+use crate::mismatch::{Dealer, Estimated, Unit};
+use crate::netlister::{self, CircuitContext, load_cell_devices};
+use crate::spice_writer::SpiceCache;
+use crate::stress::{Mosfets, Stressed};
+
+fn load_pdk(env_var: &str) -> Pdk {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
+    Pdk::decode_from_slice(&std::fs::read(path).expect("read pdk")).expect("decode pdk")
+}
+
+fn load_devices(env_var: &str) -> HashMap<String, Vec<String>> {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
+    let proto = CellDevices::decode_from_slice(&std::fs::read(path).expect("read cell_devices"))
+        .expect("decode cell_devices");
+    load_cell_devices(&proto)
+}
+
+fn port_names(names: &[&str]) -> Vec<Port> {
+    names
+        .iter()
+        .map(|n| Port {
+            name: (*n).to_string(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn conns(pairs: &[(&str, &str)]) -> Vec<Connection> {
+    pairs
+        .iter()
+        .map(|(p, n)| Connection {
+            port: (*p).to_string(),
+            net: (*n).to_string(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn inverter_package() -> Package {
+    let inverter = Module {
+        name: "inverter".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: port_names(&["a", "y", "vdd", "vss"]),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into(), "y".into(), "vdd".into(), "vss".into()],
+            devices: vec![
+                Device {
+                    name: "MN".into(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "y".into(),
+                        g: "a".into(),
+                        s: "vss".into(),
+                        b: "vss".into(),
+                        cell: "sky130_fd_pr__nfet_01v8".into(),
+                        finger_width_nm: 420,
+                        length_nm: 150,
+                        fingers: 1,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "MP".into(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "y".into(),
+                        g: "a".into(),
+                        s: "vdd".into(),
+                        b: "vdd".into(),
+                        polarity: CircuitPolarity::PMOS.into(),
+                        cell: "sky130_fd_pr__pfet_01v8".into(),
+                        finger_width_nm: 1260,
+                        length_nm: 150,
+                        fingers: 1,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tb = Module {
+        name: "inverter_tb".into(),
+        kind: module::Kind::TESTBENCH.into(),
+        ports: vec![Port {
+            name: "gnd".into(),
+            role: port::Role::GROUND.into(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["gnd".into(), "vdd".into(), "in".into(), "out".into()],
+            instances: vec![Instance {
+                name: "dut".into(),
+                module: "inverter".into(),
+                connections: conns(&[("a", "in"), ("y", "out"), ("vdd", "vdd"), ("vss", "gnd")]),
+                ..Default::default()
+            }],
+            devices: vec![
+                Device {
+                    name: "VDD".into(),
+                    kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                        p: "vdd".into(),
+                        n: "gnd".into(),
+                        value: buffa::MessageField::some(SourceValue {
+                            dc: 1.8,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "VIN".into(),
+                    kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                        p: "in".into(),
+                        n: "gnd".into(),
+                        value: buffa::MessageField::some(SourceValue {
+                            dc: 0.0,
+                            ac_magnitude: 1.0,
+                            ac_phase_degrees: 0.0,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Package {
+        top: "inverter_tb".into(),
+        modules: vec![inverter, tb],
+        ..Default::default()
+    }
+}
+
+fn buffer_of_two_inverters() -> Package {
+    let mut pkg = inverter_package();
+    let inv_ports = pkg.modules[0].ports.clone();
+    let buffer = Module {
+        name: "buffer".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: inv_ports,
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "a".into(),
+                "m".into(),
+                "y".into(),
+                "vdd".into(),
+                "vss".into(),
+            ],
+            instances: vec![
+                Instance {
+                    name: "X1".into(),
+                    module: "inverter".into(),
+                    connections: conns(&[("a", "a"), ("y", "m"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                },
+                Instance {
+                    name: "X2".into(),
+                    module: "inverter".into(),
+                    connections: conns(&[("a", "m"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    pkg.modules.push(buffer);
+    if let Some(module::Body::Netlist(tb)) = &mut pkg.modules[1].body {
+        tb.instances[0].module = "buffer".into();
+    }
+    pkg
+}
+
+fn set_external_inverter(pkg: &mut Package, subckt: &str, spice: &str) {
+    let inv = pkg
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "inverter")
+        .expect("inverter");
+    inv.body = Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+        subckt: subckt.into(),
+        spice: spice.into(),
+        ..Default::default()
+    })));
+}
+
+fn nmos_grad(size: f64) -> Gradient {
+    Gradient {
+        parameter: Parameter::Threshold,
+        polarity: Polarity::Nmos,
+        dx: 1.0,
+        dy: 0.0,
+        size,
+    }
+}
+
+fn place(device: &str, polarity: Polarity, x: f64, y: f64, instance: &str) -> Place {
+    Place {
+        device: device.into(),
+        polarity,
+        x,
+        y,
+        instance: instance.into(),
+    }
+}
+
+#[test]
+fn golden_sky130_and_top_validation() {
+    let sky = load_pdk("SKY130A_PDK");
+    let pkg = inverter_package();
+    let expected = concat!(
+        ".subckt inverter a y vdd vss\n",
+        "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ad=0.1113 pd=1.37 as=0.1113 ps=1.37 mult=1\n",
+        "XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=1 ad=0.3339 pd=3.05 as=0.3339 ps=3.05 mult=1\n",
+        ".ends inverter\n",
+        "\n",
+        "* testbench inverter_tb\n",
+        "Xdut in out vdd 0 inverter\n",
+        "VVDD vdd 0 DC 1.8\n",
+        "VVIN in 0 DC 0.0 AC 1.0 0.0\n",
+    );
+    let mut counted = Vec::new();
+    let mut ctx = CircuitContext {
+        counted: Some(&mut counted),
+        ..Default::default()
+    };
+    let spice = netlister::circuit(&pkg, Some(&sky), &mut ctx).expect("circuit");
+    assert_eq!(spice, expected);
+    assert_eq!(
+        counted,
+        vec![Mosfets {
+            instances: 2,
+            fingers: 0,
+        }]
+    );
+
+    // Without gradient, places change nothing.
+    let places = vec![(
+        "inverter".into(),
+        vec![
+            place("MN", Polarity::Nmos, 1000.0, 0.0, ""),
+            place("MP", Polarity::Pmos, 0.0, 0.0, ""),
+        ],
+    )];
+    let mut ctx_places = CircuitContext {
+        places: Some(&places),
+        ..Default::default()
+    };
+    assert_eq!(
+        netlister::circuit(&pkg, Some(&sky), &mut ctx_places).expect("ignored places"),
+        expected
+    );
+
+    // Top module must exist and be a testbench.
+    let mut bad_top = pkg.clone();
+    bad_top.top = "inverter".into();
+    assert_eq!(
+        netlister::circuit(&bad_top, Some(&sky), &mut CircuitContext::default()).unwrap_err(),
+        "top module inverter is not a testbench"
+    );
+    bad_top.top = "missing".into();
+    assert_eq!(
+        netlister::circuit(&bad_top, Some(&sky), &mut CircuitContext::default()).unwrap_err(),
+        "package has no top module 'missing'"
+    );
+
+    // Monte Carlo without PDK is refused.
+    let mut dealer = Dealer::default();
+    let mut mc_ctx = CircuitContext {
+        dealer: Some(&mut dealer),
+        ..Default::default()
+    };
+    assert_eq!(
+        netlister::circuit(&pkg, None, &mut mc_ctx).unwrap_err(),
+        "a Monte Carlo sample needs a PDK"
+    );
+}
+
+#[test]
+fn placed_blocks_and_gradient_refusals() {
+    let sky = load_pdk("SKY130A_PDK");
+    let pkg = buffer_of_two_inverters();
+    let grad = nmos_grad(10.0);
+    let mut places = vec![(
+        "buffer".into(),
+        vec![
+            place("X1/MN", Polarity::Nmos, -1e5, 0.0, ""),
+            place("X1/MP", Polarity::Pmos, -1e5, 0.0, ""),
+            place("X2/MN", Polarity::Nmos, 1e5, 0.0, ""),
+            place("X2/MP", Polarity::Pmos, 1e5, 0.0, ""),
+        ],
+    )];
+    let mut counted = Vec::new();
+    let mut ctx = CircuitContext {
+        gradient: Some(&grad),
+        places: Some(&places),
+        counted: Some(&mut counted),
+        ..Default::default()
+    };
+    let spice = netlister::circuit(&pkg, Some(&sky), &mut ctx).expect("placed buffer");
+    assert!(spice.contains("XX1 a m vdd vss inverter__X1\n"));
+    assert!(spice.contains("XX2 m y vdd vss inverter__X2\n"));
+    assert!(spice.contains(".subckt inverter__X1 a y vdd vss\n"));
+    assert!(spice.contains("VXMN_f0_gradient a XMN_f0_gradient_gate DC -0.001\n"));
+    assert!(spice.contains("VXMN_f0_gradient a XMN_f0_gradient_gate DC 0.001\n"));
+    assert_eq!(
+        counted,
+        vec![Mosfets {
+            instances: 4,
+            fingers: 0,
+        }]
+    );
+
+    // Missing finger place fails.
+    places[0].1.pop();
+    let mut ctx_miss = CircuitContext {
+        gradient: Some(&grad),
+        places: Some(&places),
+        ..Default::default()
+    };
+    assert_eq!(
+        netlister::circuit(&pkg, Some(&sky), &mut ctx_miss).unwrap_err(),
+        "MP has 1 fingers in the schematic, but 0 places"
+    );
+
+    // Unknown placed module & unknown block path with places fail with exact words.
+    let bad_mod_places = vec![("nope".into(), vec![])];
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                gradient: Some(&grad),
+                places: Some(&bad_mod_places),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "the circuit has no module nope, which has places"
+    );
+    let extra_block_places = vec![(
+        "buffer".into(),
+        vec![
+            place("X1/MN", Polarity::Nmos, 0.0, 0.0, ""),
+            place("X1/MP", Polarity::Pmos, 0.0, 0.0, ""),
+            place("X2/MN", Polarity::Nmos, 0.0, 0.0, ""),
+            place("X2/MP", Polarity::Pmos, 0.0, 0.0, ""),
+            place("GHOST/MN", Polarity::Nmos, 0.0, 0.0, ""),
+        ],
+    )];
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                gradient: Some(&grad),
+                places: Some(&extra_block_places),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "buffer places no block GHOST with MOSFETs, whose fingers have places"
+    );
+
+    // Two placed modules sharing `<block>__X1` copy name fail naming both in order.
+    let mut shared_pkg = inverter_package();
+    let inv_ports = shared_pkg.modules[0].ports.clone();
+    let dut_conns = match &shared_pkg.modules[1].body {
+        Some(module::Body::Netlist(tb)) => tb.instances[0].connections.clone(),
+        _ => unreachable!(),
+    };
+    let mut shared_places = Vec::new();
+    for (name, x) in [("left", -1e5), ("right", 1e5)] {
+        shared_pkg.modules.push(Module {
+            name: name.into(),
+            kind: module::Kind::MANUFACTURABLE.into(),
+            ports: inv_ports.clone(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["a".into(), "y".into(), "vdd".into(), "vss".into()],
+                instances: vec![Instance {
+                    name: "X1".into(),
+                    module: "inverter".into(),
+                    connections: conns(&[("a", "a"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        if let Some(module::Body::Netlist(tb)) = &mut shared_pkg.modules[1].body {
+            tb.instances.push(Instance {
+                name: format!("{name}_dut"),
+                module: name.into(),
+                connections: dut_conns.clone(),
+                ..Default::default()
+            });
+        }
+        shared_places.push((
+            name.into(),
+            vec![
+                place("X1/MN", Polarity::Nmos, x, 0.0, ""),
+                place("X1/MP", Polarity::Pmos, x, 0.0, ""),
+            ],
+        ));
+    }
+    assert_eq!(
+        netlister::circuit(
+            &shared_pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                gradient: Some(&grad),
+                places: Some(&shared_places),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "right places inverter as X1, and left as X1: under a gradient both would be inverter__X1"
+    );
+
+    // Gradient clone colliding with an existing circuit module fails.
+    let mut clash_pkg = buffer_of_two_inverters();
+    clash_pkg.modules.push(Module {
+        name: "inverter__X1".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    });
+    let clash_places = vec![(
+        "buffer".into(),
+        vec![
+            place("X1/MN", Polarity::Nmos, 0.0, 0.0, ""),
+            place("X1/MP", Polarity::Pmos, 0.0, 0.0, ""),
+            place("X2/MN", Polarity::Nmos, 0.0, 0.0, ""),
+            place("X2/MP", Polarity::Pmos, 0.0, 0.0, ""),
+        ],
+    )];
+    assert_eq!(
+        netlister::circuit(
+            &clash_pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                gradient: Some(&grad),
+                places: Some(&clash_places),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "buffer places inverter as X1, which under a gradient would be inverter__X1, a module of the circuit"
+    );
+}
+
+#[test]
+fn monte_carlo_per_instance_and_gradient_combined() {
+    let sky = load_pdk("SKY130A_PDK");
+    let mut pkg = buffer_of_two_inverters();
+    if let Some(module::Body::Netlist(inv)) = &mut pkg.modules[0].body
+        && let Some(device::Kind::Mosfet(mn)) = &mut inv.devices[0].kind
+    {
+        mn.fingers = 2;
+        mn.finger_width_nm = 420;
+    }
+    let mut dealer = Dealer::default();
+    let spice = netlister::circuit(
+        &pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            ..Default::default()
+        },
+    )
+    .expect("mc buffer");
+    assert!(spice.contains("XX1 a m vdd vss inverter__dut_X1\n"));
+    assert!(spice.contains("XX2 m y vdd vss inverter__dut_X2\n"));
+    assert!(spice.contains("Xdut in out vdd 0 buffer\n"));
+    assert!(!spice.contains(".subckt inverter "));
+    assert!(spice.contains(
+        "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=2 \
+         ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2 mm_nfactor={ledare_sign*ledare_mm_0} \
+         mm_toxe={ledare_sign*ledare_mm_1} mm_voff={ledare_sign*ledare_mm_2} mm_vth0={ledare_sign*ledare_mm_3}\n"
+    ));
+    assert_eq!(dealer.draws.len(), 16);
+    assert_eq!(
+        dealer.draws[3].units,
+        vec!["dut/X1/MN#0:vth0", "dut/X1/MN#1:vth0"]
+    );
+    assert_eq!(dealer.draws[7].units, vec!["dut/X1/MP#0:vth0"]);
+    assert_eq!(
+        dealer.draws[11].units,
+        vec!["dut/X2/MN#0:vth0", "dut/X2/MN#1:vth0"]
+    );
+
+    // Gradient + mismatch together: a placed module placed twice keeps its places per copy.
+    let mut twin_pkg = inverter_package();
+    if let Some(module::Body::Netlist(tb)) = &mut twin_pkg.modules[1].body {
+        let dut = tb.instances[0].clone();
+        tb.instances.push(Instance {
+            name: "twin".into(),
+            module: dut.module,
+            connections: dut.connections,
+            ..Default::default()
+        });
+    }
+    let places = vec![(
+        "inverter".into(),
+        vec![
+            place("MN", Polarity::Nmos, 1e5, 0.0, ""),
+            place("MP", Polarity::Pmos, 1e5, 0.0, ""),
+        ],
+    )];
+    let grad = nmos_grad(10.0);
+    let mut dealer2 = Dealer::default();
+    let spice2 = netlister::circuit(
+        &twin_pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            gradient: Some(&grad),
+            places: Some(&places),
+            dealer: Some(&mut dealer2),
+            ..Default::default()
+        },
+    )
+    .expect("twin grad + mc");
+    assert!(spice2.contains(".subckt inverter__dut a y vdd vss\n"));
+    assert!(spice2.contains(".subckt inverter__twin a y vdd vss\n"));
+    assert_eq!(
+        spice2
+            .matches("VXMN_f0_gradient a XMN_f0_gradient_gate DC 0.001")
+            .count(),
+        2
+    );
+
+    // External SPICE placed twice under mismatch fails.
+    set_external_inverter(
+        &mut twin_pkg,
+        "inverter",
+        ".subckt inverter a y vdd vss\nR0 a y 1000\n.ends\n",
+    );
+    assert_eq!(
+        netlister::circuit(
+            &twin_pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter, a module of SPICE text, is placed 2 times, but a Monte Carlo sample deals each instance's random values on its devices' lines"
+    );
+
+    // Per-instance name colliding with an existing circuit module fails.
+    let mut name_clash = buffer_of_two_inverters();
+    name_clash.modules.push(Module {
+        name: "inverter__dut_X1".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    });
+    assert_eq!(
+        netlister::circuit(
+            &name_clash,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter at dut/X1 would be inverter__dut_X1, a module of the circuit"
+    );
+}
+
+#[test]
+fn dfs_traversal_order_differs_from_lexical_order_for_per_instance_and_placed() {
+    // Build a 2-level hierarchy whose instance names are in REVERSE lexical
+    // order (`Z_branch` before `A_branch`, each instantiating `Z_leaf` before
+    // `A_leaf`). Any implementation sorting by BTreeMap/HashMap or lexical key
+    // will emit subcircuits and sequential `ledare_mm_*` indices in the wrong
+    // order.
+    let sky = load_pdk("SKY130A_PDK");
+    let ports = port_names(&["a", "y", "vdd", "vss"]);
+    let leaf = Module {
+        name: "leaf".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: ports.clone(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into(), "y".into(), "vdd".into(), "vss".into()],
+            devices: vec![Device {
+                name: "MN".into(),
+                kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                    d: "y".into(),
+                    g: "a".into(),
+                    s: "vss".into(),
+                    b: "vss".into(),
+                    cell: "sky130_fd_pr__nfet_01v8".into(),
+                    finger_width_nm: 420,
+                    length_nm: 150,
+                    fingers: 1,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let branch = Module {
+        name: "branch".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: ports.clone(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "a".into(),
+                "m".into(),
+                "y".into(),
+                "vdd".into(),
+                "vss".into(),
+            ],
+            instances: vec![
+                Instance {
+                    name: "Z_leaf".into(),
+                    module: "leaf".into(),
+                    connections: conns(&[("a", "a"), ("y", "m"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                },
+                Instance {
+                    name: "A_leaf".into(),
+                    module: "leaf".into(),
+                    connections: conns(&[("a", "m"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let root = Module {
+        name: "root".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: ports.clone(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "a".into(),
+                "m".into(),
+                "y".into(),
+                "vdd".into(),
+                "vss".into(),
+            ],
+            instances: vec![
+                Instance {
+                    name: "Z_branch".into(),
+                    module: "branch".into(),
+                    connections: conns(&[("a", "a"), ("y", "m"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                },
+                Instance {
+                    name: "A_branch".into(),
+                    module: "branch".into(),
+                    connections: conns(&[("a", "m"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")]),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tb = Module {
+        name: "tb".into(),
+        kind: module::Kind::TESTBENCH.into(),
+        ports: vec![Port {
+            name: "gnd".into(),
+            role: port::Role::GROUND.into(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["gnd".into(), "vdd".into(), "in".into(), "out".into()],
+            instances: vec![Instance {
+                name: "DUT".into(),
+                module: "root".into(),
+                connections: conns(&[("a", "in"), ("y", "out"), ("vdd", "vdd"), ("vss", "gnd")]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "tb".into(),
+        modules: vec![leaf, branch, root, tb],
+        ..Default::default()
+    };
+
+    // 1. `_per_instance` post-order DFS emission & sequential `ledare_mm_*` order.
+    let mut dealer = Dealer::default();
+    let mc_spice = netlister::circuit(
+        &pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            ..Default::default()
+        },
+    )
+    .expect("dfs mc");
+    let mc_subckts: Vec<&str> = mc_spice
+        .lines()
+        .filter_map(|l| {
+            l.strip_prefix(".subckt ")
+                .map(|r| r.split(' ').next().unwrap())
+        })
+        .collect();
+    // `root` appears first (placed once, replaces its original slot in `package.modules`),
+    // followed by post-order DFS clones: Z_branch's leaves -> Z_branch -> A_branch's leaves -> A_branch.
+    assert_eq!(
+        mc_subckts,
+        vec![
+            "root",
+            "leaf__DUT_Z_branch_Z_leaf",
+            "leaf__DUT_Z_branch_A_leaf",
+            "branch__DUT_Z_branch",
+            "leaf__DUT_A_branch_Z_leaf",
+            "leaf__DUT_A_branch_A_leaf",
+            "branch__DUT_A_branch",
+        ]
+    );
+    // Draws follow the exact subcircuit emission order above (4 params per SKY130 nfet).
+    assert_eq!(dealer.draws.len(), 16);
+    assert_eq!(
+        dealer.draws[0].units,
+        vec!["DUT/Z_branch/Z_leaf/MN#0:nfactor"]
+    );
+    assert_eq!(
+        dealer.draws[4].units,
+        vec!["DUT/Z_branch/A_leaf/MN#0:nfactor"]
+    );
+    assert_eq!(
+        dealer.draws[8].units,
+        vec!["DUT/A_branch/Z_leaf/MN#0:nfactor"]
+    );
+    assert_eq!(
+        dealer.draws[12].units,
+        vec!["DUT/A_branch/A_leaf/MN#0:nfactor"]
+    );
+
+    // 2. `_placed` post-order DFS emission order.
+    let grad = nmos_grad(10.0);
+    let places = vec![(
+        "root".into(),
+        vec![
+            place("Z_branch/Z_leaf/MN", Polarity::Nmos, 1000.0, 0.0, ""),
+            place("Z_branch/A_leaf/MN", Polarity::Nmos, 2000.0, 0.0, ""),
+            place("A_branch/Z_leaf/MN", Polarity::Nmos, 3000.0, 0.0, ""),
+            place("A_branch/A_leaf/MN", Polarity::Nmos, 4000.0, 0.0, ""),
+        ],
+    )];
+    let grad_spice = netlister::circuit(
+        &pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            gradient: Some(&grad),
+            places: Some(&places),
+            ..Default::default()
+        },
+    )
+    .expect("dfs placed");
+    let grad_subckts: Vec<&str> = grad_spice
+        .lines()
+        .filter_map(|l| {
+            l.strip_prefix(".subckt ")
+                .map(|r| r.split(' ').next().unwrap())
+        })
+        .collect();
+    // Original modules stay in order (`leaf`, `branch`, `root`), followed by
+    // post-order DFS gradient clones.
+    assert_eq!(
+        grad_subckts,
+        vec![
+            "leaf",
+            "branch",
+            "root",
+            "leaf__Z_branch_Z_leaf",
+            "leaf__Z_branch_A_leaf",
+            "branch__Z_branch",
+            "leaf__A_branch_Z_leaf",
+            "leaf__A_branch_A_leaf",
+            "branch__A_branch",
+        ]
+    );
+}
+
+#[test]
+fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
+    let sky = load_pdk("SKY130A_PDK");
+    let gf = load_pdk("GF180MCUD_PDK");
+
+    // Extracted SKY130A inverter with dummy MOSFET staying nominal.
+    let mut pkg = inverter_package();
+    set_external_inverter(
+        &mut pkg,
+        "inverter",
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n",
+            "X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            "R0 a a.t0 2.0\n",
+            ".ends inverter\n",
+        ),
+    );
+    let mut units: HashMap<String, Vec<Unit>> = HashMap::from([(
+        "inverter".into(),
+        vec![
+            Unit {
+                instance: "X0".into(),
+                device: "MN".into(),
+                index: 0,
+                cell: "sky130_fd_pr__nfet_01v8".into(),
+            },
+            Unit {
+                instance: "X1".into(),
+                device: "MP".into(),
+                index: 0,
+                cell: "sky130_fd_pr__pfet_01v8".into(),
+            },
+        ],
+    )]);
+    let mut dealer = Dealer::default();
+    let spice = netlister::circuit(
+        &pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            units: Some(&units),
+            ..Default::default()
+        },
+    )
+    .expect("extracted mc");
+    assert!(spice.contains(
+        "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 \
+         mm_nfactor={ledare_sign*ledare_mm_0} mm_toxe={ledare_sign*ledare_mm_1} \
+         mm_voff={ledare_sign*ledare_mm_2} mm_vth0={ledare_sign*ledare_mm_3}\n"
+    ));
+    assert!(spice.contains("X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"));
+    assert_eq!(dealer.draws[7].units, vec!["dut/MP#0:vth0"]);
+
+    // Missing units refusal.
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter is simulated with mismatch, but without the units of its devices \
+         (X0, X1, X2, ...), which a Monte Carlo sample deals its random values by: \
+         they come from the block's layout generator (ledare/layout/places.py)"
+    );
+
+    // Extra unit for nonexistent device fails.
+    units.get_mut("inverter").unwrap().push(Unit {
+        instance: "X9".into(),
+        device: "MN".into(),
+        index: 1,
+        cell: "sky130_fd_pr__nfet_01v8".into(),
+    });
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&units),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter has no device X9, which have units"
+    );
+
+    // Unit cell mismatch fails.
+    units.get_mut("inverter").unwrap().truncate(1);
+    units.get_mut("inverter").unwrap().push(Unit {
+        instance: "X1".into(),
+        device: "MP".into(),
+        index: 0,
+        cell: "sky130_fd_pr__nfet_01v8".into(),
+    });
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&units),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter: X1 is sky130_fd_pr__pfet_01v8, but its unit is of MP, sky130_fd_pr__nfet_01v8"
+    );
+
+    // GF180MCU extracted MIM capacitor maps `cap_mim_2f0_m4m5_noshield` -> `cap_mim_2f0fF`.
+    set_external_inverter(
+        &mut pkg,
+        "inverter",
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y vss cap_mim_2f0_m4m5_noshield c_width=5e-06 c_length=5e-06\n",
+            ".ends inverter\n",
+        ),
+    );
+    let cap_units = HashMap::from([(
+        "inverter".into(),
+        vec![Unit {
+            instance: "X0".into(),
+            device: "C1".into(),
+            index: 0,
+            cell: "cap_mim_2f0fF".into(),
+        }],
+    )]);
+    let mut cap_dealer = Dealer::default();
+    let cap_spice = netlister::circuit(
+        &pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut cap_dealer),
+            units: Some(&cap_units),
+            ..Default::default()
+        },
+    )
+    .expect("extracted mim cap");
+    assert!(cap_spice.contains("c_length=5e-06 mm_c_c0={ledare_sign*ledare_mm_0} par=1\n"));
+    assert_eq!(cap_dealer.draws[0].units, vec!["dut/C1#0:c_c0"]);
+    assert_eq!(cap_dealer.added, BTreeSet::from(["cap_mim_2f0fF".into()]));
+
+    // Non-varying unit cell fails.
+    let mut quiet = gf.clone();
+    quiet
+        .simulation
+        .get_or_insert_default()
+        .mismatch_cells
+        .retain(|c| !matches!(c.form, Some(mismatch_cell::Form::Added(_))));
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&quiet),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&cap_units),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter: X0, a unit of C1, is of cap_mim_2f0fF, which the PDK doesn't list as varying"
+    );
+
+    // GF180MCU stress scale + gradient + MC + Stressed + unused stress_scales refusal.
+    set_external_inverter(
+        &mut pkg,
+        "inverter",
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            "X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            "R0 a y 2.0\n",
+            ".ends inverter\n",
+        ),
+    );
+    let mut stressed = Vec::new();
+    let mut counted = Vec::new();
+    let mut cache = SpiceCache::new();
+    let scales = HashMap::from([("inverter".into(), 0.5)]);
+    let stressed_spice = netlister::circuit(
+        &pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            stress_scales: Some(&scales),
+            stressed: Some(&mut stressed),
+            counted: Some(&mut counted),
+            cache: Some(&mut cache),
+            ..Default::default()
+        },
+    )
+    .expect("stressed");
+    assert!(stressed_spice.contains("ledare_stress=0.5\n"));
+    assert_eq!(
+        stressed,
+        vec![Stressed {
+            module: "inverter".into(),
+            instances: 2,
+            scaled: 2,
+            scales: vec![0.5],
+        }]
+    );
+    assert_eq!(
+        counted,
+        vec![Mosfets {
+            instances: 2,
+            fingers: 2,
+        }]
+    );
+    let extra_scales = HashMap::from([("inverter".into(), 1.0), ("other".into(), 1.0)]);
+    assert_eq!(
+        netlister::circuit(
+            &pkg,
+            Some(&gf),
+            &mut CircuitContext {
+                stress_scales: Some(&extra_scales),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "the circuit has no module of SPICE text other, which has a scale of the estimate of the stress"
+    );
+}
+
+#[test]
+fn added_and_estimated_and_declined_mismatch() {
+    let gf = load_pdk("GF180MCUD_PDK");
+
+    // 1. Added mismatch (`cap_mim_2f0fF`): writes `par=4` only under mismatch.
+    let mut cap_pkg = inverter_package();
+    if let Some(module::Body::Netlist(inv)) = &mut cap_pkg.modules[0].body {
+        inv.devices = vec![Device {
+            name: "C".into(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: "y".into(),
+                b: "vss".into(),
+                cell: gf.capacitor_classes[0].cell.clone(),
+                width_nm: 5000,
+                length_nm: 5000,
+                multiplier: 4,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }];
+    }
+    let mut dealer = Dealer::default();
+    let cap_mc = netlister::circuit(
+        &cap_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            ..Default::default()
+        },
+    )
+    .expect("added cap");
+    assert!(cap_mc.contains(" m=4 mm_c_c0={ledare_sign*ledare_mm_0} par=4\n"));
+    assert_eq!(
+        dealer.draws[0].units,
+        vec![
+            "dut/C#0:c_c0",
+            "dut/C#1:c_c0",
+            "dut/C#2:c_c0",
+            "dut/C#3:c_c0"
+        ]
+    );
+    assert_eq!(dealer.added, BTreeSet::from(["cap_mim_2f0fF".into()]));
+    assert!(dealer.estimates.is_empty());
+    let cap_nom = netlister::circuit(&cap_pkg, Some(&gf), &mut CircuitContext::default()).unwrap();
+    assert!(!cap_nom.contains("par="));
+
+    // 2. Estimated mismatch (`ppolyf_u_1k`), duplicate refusal, and declined handling.
+    let mut res_pkg = inverter_package();
+    if let Some(module::Body::Netlist(inv)) = &mut res_pkg.modules[0].body {
+        inv.devices = vec![Device {
+            name: "R".into(),
+            kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                a: "y".into(),
+                b: "vss".into(),
+                body: "vss".into(),
+                cell: "ppolyf_u_1k".into(),
+                width_nm: 1000,
+                length_nm: 10000,
+                multiplier: 3,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }];
+    }
+    let est = Estimated {
+        name: "estimated_resistor_mismatch".into(),
+        cell: "ppolyf_u_1k".into(),
+        parameter: "r_rsh0".into(),
+        parallel: "par".into(),
+        scale: Some(3.47e-8),
+    };
+    let mut res_dealer = Dealer::default();
+    let res_mc = netlister::circuit(
+        &res_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut res_dealer),
+            estimated: std::slice::from_ref(&est),
+            ..Default::default()
+        },
+    )
+    .expect("estimated res");
+    assert!(res_mc.contains(" m=3 mm_r_rsh0={ledare_sign*3.47e-08*ledare_mm_0} par=3\n"));
+    assert_eq!(
+        res_dealer.estimates,
+        BTreeSet::from(["estimated_resistor_mismatch".into()])
+    );
+    assert!(res_dealer.added.is_empty());
+
+    // Already-varying cell cannot be estimated.
+    let dup_est = Estimated {
+        name: "estimated_x".into(),
+        cell: "nfet_03v3".into(),
+        parameter: "mis_vth".into(),
+        parallel: "par".into(),
+        scale: Some(1e-8),
+    };
+    assert_eq!(
+        netlister::circuit(
+            &res_pkg,
+            Some(&gf),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                estimated: &[dup_est],
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "estimated_x estimates the mismatch of nfet_03v3, which another mismatch varies already"
+    );
+
+    // Declined schematic estimate: identical netlist to no-estimate, recorded only when placed.
+    let declined = Estimated {
+        scale: None,
+        ..est.clone()
+    };
+    let mut dec_dealer = Dealer::default();
+    let dec_spice = netlister::circuit(
+        &res_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut dec_dealer),
+            estimated: std::slice::from_ref(&declined),
+            ..Default::default()
+        },
+    )
+    .expect("declined");
+    let plain_spice = netlister::circuit(
+        &res_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut Dealer::default()),
+            ..Default::default()
+        },
+    )
+    .expect("plain");
+    assert_eq!(dec_spice, plain_spice);
+    assert_eq!(
+        dec_dealer.estimates,
+        BTreeSet::from(["estimated_resistor_mismatch".into()])
+    );
+    assert!(dec_dealer.draws.is_empty());
+
+    // Unplaced orphan module with declined cell is NOT noted in `dealer.estimates`.
+    let mut orphan_pkg = res_pkg.clone();
+    let mut orphan = orphan_pkg.modules[0].clone();
+    orphan.name = "unplaced".into();
+    orphan_pkg.modules.push(orphan);
+    if let Some(module::Body::Netlist(inv)) = &mut orphan_pkg.modules[0].body {
+        inv.devices.clear();
+    }
+    let mut orphan_dealer = Dealer::default();
+    netlister::circuit(
+        &orphan_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut orphan_dealer),
+            estimated: std::slice::from_ref(&declined),
+            ..Default::default()
+        },
+    )
+    .expect("orphan declined");
+    assert!(orphan_dealer.estimates.is_empty());
+
+    // Extracted declined estimate: noted when a unit is present, NOT for dummies alone.
+    set_external_inverter(
+        &mut res_pkg,
+        "inverter",
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n",
+            "XR1 vss vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n",
+            ".ends\n",
+        ),
+    );
+    let one_unit = HashMap::from([(
+        "inverter".into(),
+        vec![Unit {
+            instance: "XR0".into(),
+            device: "R".into(),
+            index: 0,
+            cell: "ppolyf_u_1k".into(),
+        }],
+    )]);
+    let no_units: HashMap<String, Vec<Unit>> = HashMap::from([("inverter".into(), vec![])]);
+    for (u, expected_est) in [
+        (
+            &one_unit,
+            BTreeSet::from(["estimated_resistor_mismatch".into()]),
+        ),
+        (&no_units, BTreeSet::new()),
+    ] {
+        let mut d = Dealer::default();
+        let s = netlister::circuit(
+            &res_pkg,
+            Some(&gf),
+            &mut CircuitContext {
+                dealer: Some(&mut d),
+                units: Some(u),
+                estimated: std::slice::from_ref(&declined),
+                ..Default::default()
+            },
+        )
+        .expect("extracted declined");
+        assert_eq!(d.estimates, expected_est);
+        assert!(s.contains("XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n"));
+    }
+}
+
+#[test]
+fn flattened_noise_devices_schematic_and_extracted() {
+    let sky = load_pdk("SKY130A_PDK");
+    let sky_devs = load_devices("SKY130A_CELL_DEVICES");
+    let gf = load_pdk("GF180MCUD_PDK");
+    let gf_devs = load_devices("GF180MCUD_CELL_DEVICES");
+
+    // Hierarchical schematic buffer -> 2 inverters -> SKY130 MOSFETs + top V sources.
+    let pkg = buffer_of_two_inverters();
+    let mut devices = Vec::new();
+    netlister::circuit(
+        &pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            devices: Some(&mut devices),
+            cell_devices: Some(&sky_devs),
+            ..Default::default()
+        },
+    )
+    .expect("flattened schematic");
+    assert!(devices.contains(&"m.xdut.xx1.xmn.msky130_fd_pr__nfet_01v8".to_string()));
+    assert!(devices.contains(&"m.xdut.xx2.xmp.msky130_fd_pr__pfet_01v8".to_string()));
+    assert!(devices.contains(&"vvdd".to_string()));
+    assert!(devices.contains(&"vvin".to_string()));
+
+    // Extracted GF180MCU module with a subcircuit name differing from module name,
+    // an X MOSFET, a D diode, and parasitic R/C cards (R/C must be excluded!).
+    let mut ext_pkg = inverter_package();
+    set_external_inverter(
+        &mut ext_pkg,
+        "inv_subckt",
+        concat!(
+            ".subckt inv_subckt a y vdd vss\n",
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            "D1 vss y diode_nd2ps_03v3 pj=4u area=1p\n",
+            "R0 a y 1000\n",
+            "C0 y vss 1f\n",
+            ".ends inv_subckt\n",
+        ),
+    );
+    let scales = HashMap::from([("inverter".into(), 1.0)]);
+    let mut ext_devices = Vec::new();
+    netlister::circuit(
+        &ext_pkg,
+        Some(&gf),
+        &mut CircuitContext {
+            stress_scales: Some(&scales),
+            devices: Some(&mut ext_devices),
+            cell_devices: Some(&gf_devs),
+            ..Default::default()
+        },
+    )
+    .expect("flattened extracted");
+    assert!(ext_devices.iter().any(|d| d.starts_with("m.xdut.x0.")));
+    assert!(ext_devices.contains(&"d.xdut.d1".to_string()));
+    assert!(
+        !ext_devices
+            .iter()
+            .any(|d| d.contains("r0") || d.contains("c0"))
+    );
+    assert!(ext_devices.contains(&"vvdd".to_string()));
+    assert!(ext_devices.contains(&"vvin".to_string()));
+}

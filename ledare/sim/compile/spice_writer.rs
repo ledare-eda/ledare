@@ -32,7 +32,7 @@ pub trait Sample {
     /// The instance parameters of `cell`'s random values for the units
     /// `indices` of `device`, a path of instances; `""` for a cell that
     /// doesn't vary.
-    fn params(&mut self, cell: &str, device: &str, indices: &[usize]) -> String;
+    fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String>;
 
     /// Writes on each of `cards`, the words of `spice`'s element cards, that
     /// is a unit its random values; `prefix` is the path of the module's
@@ -415,7 +415,9 @@ pub fn finger_lines<'s>(
         let shifted_nets = shifted.nodes.join(" ");
         let mut line = mosfet_line(&finger, &shifted_nets, m, pdk, true, shifted.scale)?;
         if let Some(sample) = mismatch.as_deref_mut() {
-            line.push_str(&sample.params(&m.cell, identity, &[index]));
+            let idx =
+                i32::try_from(index).map_err(|_| format!("finger index overflow: {index}"))?;
+            line.push_str(&sample.params(&m.cell, identity, &[idx])?);
         }
         lines.push(line);
         lines.extend(shifted.lines);
@@ -1133,8 +1135,10 @@ pub fn module_lines(
         if let (Some(mismatch), Some((cell, count))) =
             (ctx.mismatch.as_deref_mut(), device_units(device)?)
         {
-            let indices: Vec<usize> = (0..count).collect();
-            line.push_str(&mismatch.params(&cell, &identity, &indices));
+            let count_i32 =
+                i32::try_from(count).map_err(|_| format!("unit count overflow: {count}"))?;
+            let indices: Vec<i32> = (0..count_i32).collect();
+            line.push_str(&mismatch.params(&cell, &identity, &indices)?);
         }
         lines.push(line);
     }
