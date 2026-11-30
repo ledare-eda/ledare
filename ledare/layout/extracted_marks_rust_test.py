@@ -4,9 +4,9 @@
 """extracted_marks.py's readers held to what the extraction writes in Rust
 (layout/extraction/marks.rs), field for field: each mark written by
 //ledare/layout/extraction:marks_lines of fields that the test chooses, and
-read back by its reader, with no binding; and the two marks that Python
-writes too, `own_fill_line` and `estimated_squares_line`, the same bytes as
-the Rust's."""
+read back by its reader, with no binding; and the two marks that
+extracted_marks.py's `own_fill_line` and `estimated_squares_line` write
+too, as the lines that they write, which F-2 deletes."""
 
 from __future__ import annotations
 
@@ -65,23 +65,92 @@ class MarksTest(unittest.TestCase):
         self.assertIsNone(marks.estimated_squares(spice))
         self.assertEqual(marks.own_fill(spice), marks.OwnFill(0, 0))
 
-    def test_pythons_writers_are_the_rusts(self) -> None:
-        for estimated, total, ohms, squares, stated, opened in (
-            (4, 6, 0.05234159876, 1203, 2, ("m3", "m4")),
-            (0, 6, 0.0, 0, 0, ()),
-            (1, 1, 1234567.0, 7, 0, ("Metal5",)),
+    def test_the_rusts_writers_write_what_pythons_wrote(self) -> None:
+        """The lines that extracted_marks.py's writers wrote of the same
+        fields, its ohms to six digits as Python's `g` writes them, and of
+        those that extracted_marks_test.py and resting_test.py write as
+        literals; each netlist whole, its lines in order."""
+        for estimated, total, ohms, squares, stated, opened, written in (
+            (
+                4,
+                6,
+                0.05234159876,
+                1203,
+                2,
+                ("m3", "m4"),
+                (
+                    "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a "
+                    "terminal\n",
+                    "* ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4\n",
+                ),
+            ),
+            (
+                0,
+                6,
+                0.0,
+                0,
+                0,
+                (),
+                (
+                    "* ledare: estimated squares 0 of 6, at most 0 ohms a terminal\n",
+                    "* ledare: own fill 0 squares, 0 stated exclusions\n",
+                ),
+            ),
+            (
+                1,
+                1,
+                1234567.0,
+                7,
+                0,
+                ("Metal5",),
+                (
+                    "* ledare: estimated squares 1 of 1, at most 1.23457e+06 ohms a "
+                    "terminal\n",
+                    "* ledare: own fill 7 squares, 0 stated exclusions, open Metal5\n",
+                ),
+            ),
+            (
+                2,
+                6,
+                0.0523416,
+                120,
+                2,
+                ("m3", "m4"),
+                (
+                    "* ledare: estimated squares 2 of 6, at most 0.0523416 ohms a "
+                    "terminal\n",
+                    "* ledare: own fill 120 squares, 2 stated exclusions, open m3 m4\n",
+                ),
+            ),
+            (
+                4,
+                6,
+                0.0523416,
+                5,
+                0,
+                ("li", "m1"),
+                (
+                    "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a "
+                    "terminal\n",
+                    "* ledare: own fill 5 squares, 0 stated exclusions, open li m1\n",
+                ),
+            ),
         ):
-            with self.subTest(ohms=ohms):
+            with self.subTest(ohms=ohms, squares=squares):
                 spice = _written(
                     "--sha=ab",
                     f"--estimated={estimated},{total},{ohms!r}",
                     f"--own-fill={','.join([str(squares), str(stated), *opened])}",
                 )
-                lines = spice.splitlines(keepends=True)
-                self.assertIn(
-                    marks.estimated_squares_line(estimated, total, ohms), lines
+                self.assertEqual(
+                    spice.splitlines(keepends=True),
+                    [
+                        "* ledare: extracted from the GDS with sha256 ab\n",
+                        *written,
+                        ".subckt top\n",
+                        ".ends\n",
+                    ],
                 )
-                self.assertIn(marks.own_fill_line(squares, stated, opened), lines)
 
 
 if __name__ == "__main__":

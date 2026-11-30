@@ -1390,6 +1390,7 @@ py_test(
         "//ledare/pdk:answers_tool",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
+        "//ledare/quantity",
         "@rules_python//python/runfiles",
     ],
 )

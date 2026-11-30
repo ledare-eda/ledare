@@ -68,6 +68,23 @@ from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, dc_states
 
 
+def _limit(
+    tech: Tech, layer: str, celsius: float, figure: str = "unidirectional"
+) -> float:
+    """`layer`'s `figure` of a current limit at `celsius`, in mA per um of a
+    wire's width or per cut: of its one entry, on no conductor below, in
+    the column that covers `celsius` (`Tech.limit_column`), as the crate
+    `tech` reads it (ledare/layout/model/tech_tests.rs); none of a layer
+    that the limits mark unlimited, which the crate refuses."""
+    assert layer not in tech.unlimited, f"{layer} is unlimited"
+    (limit,) = [
+        found
+        for found in tech.limit_column(celsius).limits
+        if found.layer == layer and not found.below
+    ]
+    return value_in(getattr(limit, figure), "mA" if tech.is_cut(layer) else "mA/um")
+
+
 def _measured(
     spec: Spec[Any, Any],
     prepared: Mapping[At, Measured],
@@ -432,9 +449,9 @@ class LimitsTest(unittest.TestCase):
         conditions = conditions_of(inverter_spec(celsius=150), tech, "//t:inverter")
         self.assertEqual({c.temperature_c for c in conditions}, {150})
         self.assertEqual(value_in(tech.limit_column(150).temperature, "degC"), 150)
-        self.assertAlmostEqual(tech.current_limit("m1", 150), 0.5 * 0.67)
-        self.assertAlmostEqual(tech.current_limit("capm", 150), 0.4)
-        self.assertAlmostEqual(tech.current_limit("capm", 90), 0.8)
+        self.assertAlmostEqual(_limit(tech, "m1", 150), 0.5 * 0.67)
+        self.assertAlmostEqual(_limit(tech, "capm", 150), 0.4)
+        self.assertAlmostEqual(_limit(tech, "capm", 90), 0.8)
         self.assertNotIn("capm", tech.unlimited)
         self.assertEqual(found.deratings, {"estimated_column": 0.5})
         self.assertEqual(derating(GF180, self.column), 0.5)
@@ -457,7 +474,7 @@ class LimitsTest(unittest.TestCase):
             TechError, "no source covers gf180mcuD at 150 °C"
         ) as raised:
             conditions_of(inverter_spec(celsius=150), tech, "//t:inverter")
-        self.assertAlmostEqual(tech.current_limit("capm", 125), 0.6)
+        self.assertAlmostEqual(_limit(tech, "capm", 125), 0.6)
         self.assertEqual(found.deratings, {})
         self.assertEqual(found.declined, {"estimated_column": (150.0,)})
         # The error names the decline that left the use uncovered, as the
@@ -484,10 +501,8 @@ class LimitsTest(unittest.TestCase):
             GF180, [self.column], overrides=estimate_overrides(["estimated_column|0.4"])
         )
         tech = Tech(found.pdk)
-        self.assertAlmostEqual(tech.current_limit("m1", 150), 0.4 * 0.67)
-        self.assertAlmostEqual(
-            tech.reversing_limit("via1", 150, "bidirectional"), 0.4 * 0.28
-        )
+        self.assertAlmostEqual(_limit(tech, "m1", 150), 0.4 * 0.67)
+        self.assertAlmostEqual(_limit(tech, "via1", 150, "bidirectional"), 0.4 * 0.28)
         self.assertEqual(found.deratings, {"estimated_column": 0.5})
 
     def test_a_derating_holds_nothing_above_the_hottests_figures(self) -> None:
@@ -497,7 +512,7 @@ class LimitsTest(unittest.TestCase):
         with self.assertRaisesRegex(check_estimates.FillError, "looser than its"):
             limits_of(GF180, [self.column], overrides={"estimated_column": 1.5})
         found = limits_of(GF180, [self.column], overrides={"estimated_column": 1.0})
-        self.assertAlmostEqual(Tech(found.pdk).current_limit("m1", 150), 0.67)
+        self.assertAlmostEqual(_limit(Tech(found.pdk), "m1", 150), 0.67)
 
     def test_what_a_block_takes_is_of_what_the_planning_reads(self) -> None:
         for declined, overrides in (

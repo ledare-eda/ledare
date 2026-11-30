@@ -101,10 +101,12 @@ class DiodesCheckTest(unittest.TestCase):
         return "\n".join(lines) + "\n"
 
     def _polarity(self, pdk: Pdk, block: Block, spice: str) -> None:
-        """That `spice`, the extraction with parasitics of `block`, has each
-        diode on its anode's net and its cathode's in order, as the names
-        check compares them, and that the check refuses it with each
-        diode's two swapped (the reviewer's swapped-terminal case)."""
+        """That `spice`, the extraction with parasitics of `block`, names its
+        nets as the schematic does, each diode on its anode's net and its
+        cathode's in order, as the names check compares them; and that with
+        each diode's two swapped exactly the diodes are no schematic device,
+        which the check refuses (the reviewer's swapped-terminal case). Both
+        by `names.matched`, apart from the extraction's own verdict."""
         vocabulary = external_spice.vocabulary(pdk.descriptor)
         cells = {
             c.extracted_cell: c.cell
@@ -112,7 +114,19 @@ class DiodesCheckTest(unittest.TestCase):
             if c.extracted_cell
         }
         parsed = external_spice.parse(block.name, spice, vocabulary)
-        names.check(parsed, block.package, cells)
+        flat = names.flat_nets(block.package)
+        # As the names check holds an extraction (the crate `net_names`):
+        # each of its devices is a schematic device, and each schematic
+        # device is among them.
+        found = names.matched(parsed, block.package, cells)
+        self.assertEqual(
+            [device.name for device, _ in found],
+            [device.name for device in names.extracted_devices(parsed, flat)],
+        )
+        self.assertEqual(
+            {device.name for _, group in found for device in group},
+            {device.name for device in names.schematic_devices(block.package)},
+        )
         diodes = names.diode_cells(block.package)
         schematic = {
             d.name: d.nets
@@ -131,8 +145,21 @@ class DiodesCheckTest(unittest.TestCase):
         swapped = external_spice.parse(
             block.name, self._swapped(pdk, spice), vocabulary
         )
-        with self.assertRaisesRegex(names.NamesError, "is no schematic device"):
-            names.check(swapped, block.package, cells)
+        # Exactly the swapped diodes match no schematic device, each on the
+        # schematic's nets, which the check names "no schematic device";
+        # every other device still matches one.
+        extracted = names.extracted_devices(swapped, flat)
+        swapped_diodes = [device.name for device in extracted if device.cell in diodes]
+        self.assertTrue(swapped_diodes)
+        kept = {
+            device.name for device, _ in names.matched(swapped, block.package, cells)
+        }
+        self.assertEqual(
+            [device.name for device in extracted if device.name not in kept],
+            swapped_diodes,
+        )
+        for device in extracted:
+            self.assertLessEqual(set(device.nets), flat, device.name)
 
     def test_diode_rows_pass_drc_and_lvs_and_extract_as_drawn(self) -> None:
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())

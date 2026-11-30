@@ -53,13 +53,21 @@ class ExtractedMarksTest(unittest.TestCase):
     def test_own_fill_is_read_from_the_netlist(self) -> None:
         """Its squares, stated areas and open layers, as written; none
         open where the line names none; nothing where there is no line."""
-        for found in (
-            marks.OwnFill(1203, 2, ("m3", "m4")),
-            marks.OwnFill(0, 0),
-            marks.OwnFill(5, 0, ("li", "m1")),
+        for found, line in (
+            (
+                marks.OwnFill(1203, 2, ("m3", "m4")),
+                "* ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4\n",
+            ),
+            (
+                marks.OwnFill(0, 0),
+                "* ledare: own fill 0 squares, 0 stated exclusions\n",
+            ),
+            (
+                marks.OwnFill(5, 0, ("li", "m1")),
+                "* ledare: own fill 5 squares, 0 stated exclusions, open li m1\n",
+            ),
         ):
             with self.subTest(found=found):
-                line = marks.own_fill_line(found.squares, found.stated, found.open)
                 self.assertEqual(marks.own_fill(line + ".subckt cell a\n"), found)
         self.assertEqual(
             marks.own_fill_line(1203, 2, ("m3", "m4")),
@@ -70,14 +78,11 @@ class ExtractedMarksTest(unittest.TestCase):
             marks.own_fill("* ledare: own fill many squares\n")
 
     def test_estimated_squares_are_read_from_the_netlist(self) -> None:
+        line = "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a terminal\n"
+        self.assertEqual(marks.estimated_squares_line(4, 6, 0.0523416), line)
         spice = (
-            f"{marks.EXTRACTED_FROM}abc\n* ledare: device X0 at 1 2\n"
-            f"{marks.estimated_squares_line(4, 6, 0.0523416)}"
+            f"{marks.EXTRACTED_FROM}abc\n* ledare: device X0 at 1 2\n{line}"
             ".subckt cell a y\n.ends\n"
-        )
-        self.assertIn(
-            "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a terminal\n",
-            spice,
         )
         self.assertEqual(
             marks.estimated_squares(spice), marks.EstimatedSquares(4, 6, 0.0523416)

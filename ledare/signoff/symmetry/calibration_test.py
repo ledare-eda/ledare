@@ -107,11 +107,22 @@ class CalibrationTest(unittest.TestCase):
         self.instance = BiasedSpec(self.dut, self.pdk, NoParameters())
 
     def _plan(self, samples: int = 19) -> calibration_pb2.CalibrationPlan:
-        names.check(
-            external_spice.parse(
-                "bank", self.spice, external_spice.vocabulary(self.pdk.descriptor)
-            ),
-            self.dut.package,
+        # The fixture's netlist names its nets as the schematic does, as
+        # the names check (the crate `net_names`) holds an extraction's:
+        # each of its devices is a schematic device, and each schematic
+        # device is among them.
+        parsed = external_spice.parse(
+            "bank", self.spice, external_spice.vocabulary(self.pdk.descriptor)
+        )
+        found = names.matched(parsed, self.dut.package)
+        nets = names.flat_nets(self.dut.package)
+        self.assertEqual(
+            [device.name for device, _ in found],
+            [device.name for device in names.extracted_devices(parsed, nets)],
+        )
+        self.assertEqual(
+            {device.name for _, group in found for device in group},
+            {device.name for device in names.schematic_devices(self.dut.package)},
         )
         with mock.patch.object(
             operating_point, "device_state", return_value=(self.currents, {})

@@ -958,6 +958,7 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
         "//ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//ledare/quantity",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:programs",
         "//ledare/signoff:verification_py_pb2",

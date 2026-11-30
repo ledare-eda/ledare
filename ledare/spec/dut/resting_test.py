@@ -131,13 +131,20 @@ class RestingTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 schematic = _schematic(pdk, True)
                 counted = marks.EstimatedSquares(2, 6, 0.0523416)
+                # The marks as the extraction writes them (extraction/marks.rs,
+                # which extracted_marks_rust_test.py holds to these lines).
                 marked = _extracted(
-                    schematic, marks.estimated_squares_line(2, 6, 0.0523416)
+                    schematic,
+                    "* ledare: estimated squares 2 of 6, at most 0.0523416 ohms a "
+                    "terminal\n",
                 )
                 self.assertEqual(
                     _recorded(pdk, marked, True), [block.estimated_squares(counted)]
                 )
-                none = _extracted(schematic, marks.estimated_squares_line(0, 6, 0))
+                none = _extracted(
+                    schematic,
+                    "* ledare: estimated squares 0 of 6, at most 0 ohms a terminal\n",
+                )
                 self.assertEqual(_recorded(pdk, none, True), [])
                 self.assertEqual(
                     _recorded(pdk, _extracted(_schematic(pdk, False)), True), []
@@ -300,8 +307,11 @@ class RestingTest(unittest.TestCase):
             reading = pdk.descriptor.layout.stated_fill_exclusions_reading
             schematic = _schematic(pdk, False)
             with self.subTest(pdk=name):
+                # The mark as the extraction writes it (extraction/marks.rs,
+                # which extracted_marks_rust_test.py holds to such lines).
                 filled = _extracted(
-                    schematic, marks.own_fill_line(120, 2, ("m3", "m4"))
+                    schematic,
+                    "* ledare: own fill 120 squares, 2 stated exclusions, open m3 m4\n",
                 )
                 expected = [
                     f"with its own fill, 120 squares of {fill}, extracted as floating "
@@ -312,7 +322,9 @@ class RestingTest(unittest.TestCase):
                 if reading:
                     expected.append(f"its fill kept out of 2 stated areas by {reading}")
                 self.assertEqual(_recorded(pdk, filled, True), expected)
-                empty = _extracted(schematic, marks.own_fill_line(0, 0))
+                empty = _extracted(
+                    schematic, "* ledare: own fill 0 squares, 0 stated exclusions\n"
+                )
                 self.assertEqual(_recorded(pdk, empty, True), [])
         self.assertTrue(
             pdk_lib.load("sky130A").descriptor.layout.stated_fill_exclusions_reading

@@ -41,6 +41,12 @@ def _cut(x0: int, y0: int) -> Shape:
     return Shape("via1", Rect(x0, y0, x0 + 60, y0 + 60), "n")
 
 
+def _conducts(tech: Tech, layer: str) -> bool:
+    """Whether shapes on `layer` carry nets: whether a cut joins it, as the
+    crate `tech`'s `is_conductor` reads it."""
+    return any(layer in (*cut.below, cut.above) for cut in tech.rules.cuts)
+
+
 class CutsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tech = _toy()
@@ -152,7 +158,8 @@ class ViaTest(unittest.TestCase):
             if tech.is_cut(layer):
                 size = tech.cut(layer).size_nm
                 self.assertEqual(rect, Rect.centered(x, y, size, size), layer)
-                for other in tech.connects(layer):
+                cut = tech.cut(layer)
+                for other in (*cut.below, cut.above):
                     if other not in by_layer:
                         continue
                     (pad,) = by_layer[other]
@@ -181,7 +188,7 @@ class ViaTest(unittest.TestCase):
                 self.assertEqual(sorted(s.layer for s in shapes), expected[tech.name])
                 self._check_stack(tech, shapes, 1005, -2010)
                 for shape in shapes:
-                    if tech.is_conductor(shape.layer):
+                    if _conducts(tech, shape.layer):
                         self.assertGreaterEqual(shape.rect.area, tech.area(shape.layer))
 
     def test_metal_stacks(self) -> None:

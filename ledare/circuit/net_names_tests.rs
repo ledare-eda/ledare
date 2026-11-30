@@ -642,3 +642,322 @@ fn the_missing_groups_are_named_in_python_s_order() {
         ))
     );
 }
+
+// names_test.py's NamesTest cases of names.py's `check`, ported (F-1c)
+// before F-2 deletes it: the crate's `check` says its words. Each on the
+// Python's schematic, a gf180mcuD block's, as its `Netlist` built it, and
+// on the Python's extracted lines; each refusal asserted whole, its
+// problems in order, which hold what the Python searched for.
+
+/// gf180mcuD's core NMOS cell, MIM capacitor cell and the cell that Magic
+/// extracts the capacitor as, and its N+ diode cell (gf180mcuD.txtpb).
+const NFET: &str = "nfet_03v3";
+const MIM: &str = "cap_mim_2f0fF";
+const MIM_EXTRACTED: &str = "cap_mim_2f0_m4m5_noshield";
+const NDIODE: &str = "diode_nd2ps_03v3";
+
+/// A core NMOS on its drain, gate, source and bulk.
+fn nmos(name: &str, d: &str, g: &str, s: &str, b: &str) -> Device {
+    let mut device = mosfet(name, d, g, s, b);
+    if let Some(Kind::Mosfet(m)) = &mut device.kind {
+        m.cell = NFET.into();
+    }
+    device
+}
+
+/// A module as a `Netlist` builds it: its ports, its devices, its
+/// instances, and every net that it uses, sorted.
+fn built(
+    name: &str,
+    ports: &[&str],
+    devices: Vec<Device>,
+    instances: Vec<Instance>,
+    nets: &[&str],
+) -> Module {
+    let mut module = module(name, ports, devices, instances);
+    if let Some(Body::Netlist(netlist)) = &mut module.body {
+        netlist.nets = nets.iter().map(|n| n.to_string()).collect();
+    }
+    module
+}
+
+/// names_test.py's `_stacks`: two stacks in series, X1 and X2, of internal
+/// net mid, each two transistors in series of internal net m.
+fn stacks() -> Package {
+    let stack = built(
+        "stack",
+        &["d", "g", "s"],
+        vec![
+            nmos("M1", "d", "g", "m", "s"),
+            nmos("M2", "m", "g", "s", "s"),
+        ],
+        Vec::new(),
+        &["d", "g", "m", "s"],
+    );
+    let stacks = built(
+        "stacks",
+        &["d", "g", "s"],
+        Vec::new(),
+        vec![
+            instance("X1", "stack", &[("d", "d"), ("g", "g"), ("s", "mid")]),
+            instance("X2", "stack", &[("d", "mid"), ("g", "g"), ("s", "s")]),
+        ],
+        &["d", "g", "mid", "s"],
+    );
+    Package {
+        top: "stacks".into(),
+        modules: vec![stack, stacks],
+        ..Default::default()
+    }
+}
+
+/// names_test.py's `_good`: the extracted devices as Magic names their
+/// terminals' nodes, each on a node of its net's network.
+const GOOD: [&str; 4] = [
+    "d.t0 g.t0 XX1.m.t0 mid.t2",
+    "XX1.m.t1 g.t1 mid.t0 mid.t3",
+    "mid.t1 g.t2 XX2.m.t0 s.t0",
+    "XX2.m.t1 g.t3 s.t1 s.t2",
+];
+
+/// names_test.py's `_spice`: each device's nodes a card of the core NMOS.
+fn spice(devices: &[&str]) -> Vec<String> {
+    (devices.iter().enumerate())
+        .map(|(k, nodes)| format!("X{k} {nodes} {NFET} w=1u l=0.5u"))
+        .collect()
+}
+
+/// `check` of `lines` against `package`, with `cells` and `dummies`.
+fn names_of(
+    lines: &[String],
+    package: &Package,
+    cells: &[(&str, &str)],
+    dummies: &HashMap<String, Vec<Device>>,
+) -> Result<(), Raised> {
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    checked(&lines, package, cells, dummies)
+}
+
+/// That `found` is a NamesError of exactly `lines`, its problems in
+/// order, which hold what the Python's regular expressions searched for.
+fn refused_with(found: Result<(), Raised>, lines: &[&str]) {
+    assert_eq!(found, Err(Raised::new(NAMES_ERROR, problems(lines))));
+}
+
+#[test]
+fn the_names_of_the_schematic_pass() {
+    // names_test.py's NamesTest.test_names_of_the_schematic_pass.
+    assert_eq!(
+        names_of(&spice(&GOOD), &stacks(), &[], &HashMap::new()),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_source_and_a_drain_may_be_either_way_round() {
+    // names_test.py's NamesTest.test_source_and_drain_may_be_either_way_round.
+    let mut devices = GOOD;
+    devices[0] = "XX1.m.t0 g.t0 d.t0 mid.t2";
+    assert_eq!(
+        names_of(&spice(&devices), &stacks(), &[], &HashMap::new()),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_label_on_the_wrong_net() {
+    // names_test.py's NamesTest.test_a_label_on_the_wrong_net: X2's
+    // internal net, labelled as X1's.
+    let mut devices = GOOD;
+    devices[2] = "mid.t1 g.t2 XX1.m.t2 s.t0";
+    refused_with(
+        names_of(&spice(&devices), &stacks(), &[], &HashMap::new()),
+        &[
+            "X2 (nfet_03v3 on mid g XX1.m s) is no schematic device: a label names the wrong net",
+            "XX2.M1 (nfet_03v3 on mid g XX2.m s) is not in the extracted netlist with these nets",
+        ],
+    );
+}
+
+#[test]
+fn a_net_without_a_label() {
+    // names_test.py's NamesTest.test_a_net_without_a_label.
+    let mut devices = GOOD;
+    devices[1] = "a_5_8.t0 g.t1 mid.t0 mid.t3";
+    refused_with(
+        names_of(&spice(&devices), &stacks(), &[], &HashMap::new()),
+        &[
+            "X1 (nfet_03v3 on a_5_8 g mid mid) is on a_5_8, which the schematic has no net of: a \
+             net without a label, or one that is two pieces in the layout",
+            "XX1.M2 (nfet_03v3 on XX1.m g mid mid) is not in the extracted netlist with these nets",
+        ],
+    );
+}
+
+#[test]
+fn every_schematic_device_is_extracted() {
+    // names_test.py's NamesTest.test_every_schematic_device_is_extracted.
+    refused_with(
+        names_of(&spice(&GOOD[..3]), &stacks(), &[], &HashMap::new()),
+        &["XX2.M2 (nfet_03v3 on XX2.m g s s) is not in the extracted netlist with these nets"],
+    );
+}
+
+/// names_test.py's `_dummies`: a dummy that the stack's cell reports, at
+/// the end of its row, its source and drain on d and its gate on its bulk,
+/// s.
+fn dummies() -> HashMap<String, Vec<Device>> {
+    [(
+        "stack".to_string(),
+        vec![nmos("dummy1", "d", "s", "d", "s")],
+    )]
+    .into()
+}
+
+/// The extracted lines of the two stacks' dummies, each on the nets of
+/// the ports of its stack, X1's on d and mid and X2's on mid and s; with
+/// X1's gate on `gate`.
+fn with_dummies(gate: &str) -> Vec<String> {
+    let first = format!("d.t1 {gate} d.t2 mid.t5");
+    let mut devices = GOOD.to_vec();
+    devices.extend([first.as_str(), "mid.t6 s.t3 mid.t7 s.t4"]);
+    spice(&devices)
+}
+
+#[test]
+fn the_dummies_that_the_cells_report() {
+    // names_test.py's NamesTest.test_dummies_that_the_cells_report, of
+    // `check`: the extracted netlist with both stacks' dummies names its
+    // nets as the schematic does.
+    assert_eq!(
+        names_of(&with_dummies("mid.t4"), &stacks(), &[], &dummies()),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_device_that_is_no_schematic_device_or_dummy() {
+    // names_test.py's NamesTest.test_a_device_that_is_no_schematic_device_or_dummy:
+    // a dummy whose gate is on the wrong net, and a reported dummy that
+    // isn't extracted; without the reported dummies, the extracted ones are
+    // no schematic devices.
+    refused_with(
+        names_of(&with_dummies("g.t4"), &stacks(), &[], &dummies()),
+        &[
+            "X4 (nfet_03v3 on d g d mid) is no schematic device or dummy: a label names the wrong \
+             net",
+            "XX1.dummy1 (nfet_03v3 on d mid d mid) is not in the extracted netlist with these nets",
+        ],
+    );
+    refused_with(
+        names_of(&with_dummies("mid.t4"), &stacks(), &[], &HashMap::new()),
+        &[
+            "X4 (nfet_03v3 on d mid d mid) is no schematic device: a label names the wrong net",
+            "X5 (nfet_03v3 on mid s mid s) is no schematic device: a label names the wrong net",
+        ],
+    );
+}
+
+#[test]
+fn a_cell_extracted_under_another_name() {
+    // names_test.py's NamesTest.test_cells_extracted_under_other_names:
+    // GF180MCU's MIM capacitor is cap_mim_2f0fF in the schematic and
+    // cap_mim_2f0_m4m5_noshield in extracted netlists.
+    use circuit_rust_proto::ledare::PdkCapacitor;
+    let capacitor = Device {
+        name: "C".into(),
+        kind: Some(Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: "top".into(),
+            b: "bottom".into(),
+            cell: MIM.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "cap".into(),
+        modules: vec![built(
+            "cap",
+            &["top", "bottom"],
+            vec![capacitor],
+            Vec::new(),
+            &["bottom", "top"],
+        )],
+        ..Default::default()
+    };
+    let lines = [format!("X0 top bottom {MIM_EXTRACTED}")];
+    refused_with(
+        names_of(&lines, &package, &[], &HashMap::new()),
+        &[
+            "X0 (cap_mim_2f0_m4m5_noshield on top bottom) is no schematic device: a label names \
+             the wrong net",
+            "C (cap_mim_2f0fF on top bottom) is not in the extracted netlist with these nets",
+        ],
+    );
+    assert_eq!(
+        names_of(&lines, &package, &[(MIM_EXTRACTED, MIM)], &HashMap::new()),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_diode_is_anode_then_cathode() {
+    // names_test.py's NamesTest.test_a_diode_is_anode_then_cathode, of
+    // `check`: a diode extracted the other way round is another circuit.
+    let diode = Device {
+        name: "D".into(),
+        kind: Some(Kind::PdkDiode(Box::new(PdkDiode {
+            a: "vss".into(),
+            c: "g".into(),
+            cell: NDIODE.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "diode".into(),
+        modules: vec![built(
+            "diode",
+            &["g", "vss"],
+            vec![diode],
+            Vec::new(),
+            &["g", "vss"],
+        )],
+        ..Default::default()
+    };
+    let good = [format!("D0 vss.t0 g.t0 {NDIODE} area=1p")];
+    assert_eq!(names_of(&good, &package, &[], &HashMap::new()), Ok(()));
+    let swapped = [format!("D0 g.t0 vss.t0 {NDIODE} area=1p")];
+    refused_with(
+        names_of(&swapped, &package, &[], &HashMap::new()),
+        &[
+            "D0 (diode_nd2ps_03v3 on g vss) is no schematic device: a label names the wrong net",
+            "D (diode_nd2ps_03v3 on vss g) is not in the extracted netlist with these nets",
+        ],
+    );
+}
+
+#[test]
+fn devices_in_parallel_are_one() {
+    // names_test.py's NamesTest.test_devices_in_parallel_are_one, of
+    // `check`.
+    let package = Package {
+        top: "split".into(),
+        modules: vec![built(
+            "split",
+            &["d", "g", "s"],
+            vec![
+                nmos("Ma", "d", "g", "s", "s"),
+                nmos("Mb", "d", "g", "s", "s"),
+            ],
+            Vec::new(),
+            &["d", "g", "s"],
+        )],
+        ..Default::default()
+    };
+    let lines = [
+        format!("X0 d.t0 g.t0 s.t0 s.t1 {NFET}"),
+        format!("X1 s.t2 g.t1 d.t1 s.t3 {NFET}"),
+    ];
+    assert_eq!(names_of(&lines, &package, &[], &HashMap::new()), Ok(()));
+}

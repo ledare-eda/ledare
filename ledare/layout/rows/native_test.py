@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import dataclasses
 import enum
-import functools
 import itertools
 import math
 import unittest
@@ -41,6 +40,26 @@ from ledare.signoff import measuring
 # matched group's net: its least, grown to hold a first via's cuts at the
 # PDK's figure (rows/native.rs's `rail_width`).
 MATCHED_TWO_ROWS = 700
+
+
+# What gf180mcuD's and sky130A's core rules allow each inverter row of
+# `test_what_moves_with_each_row`, at its least, from the least distance
+# up, by the steps that a wider space to an n-well reaches: gf180mcuD's
+# 15 um, which a space of 1 um within 50 um takes to 20 um, where its rows'
+# n-wells are nearer; sky130A's 6 um at any space (the crate `tech`'s
+# `tap_limits`, as tech_tests.rs holds it, of the rows' well spaces).
+_TAP_LIMITS: Mapping[tuple[str, str], tuple[int, ...]] = {
+    ("gf180mcuD", "nmos"): (15_000, 20_000),
+    ("gf180mcuD", "pmos"): (15_000, 20_000),
+    ("sky130A", "nmos"): (6_000,),
+    ("sky130A", "pmos"): (6_000,),
+}
+
+
+def _conducts(tech: Tech, layer: str) -> bool:
+    """Whether shapes on `layer` carry nets: whether a cut joins it, as the
+    crate `tech`'s `is_conductor` reads it."""
+    return any(layer in (*cut.below, cut.above) for cut in tech.rules.cuts)
 
 
 class _Nm(int):
@@ -233,7 +252,6 @@ class NativeTest(unittest.TestCase):
                 # holds, where it steps (`NativeRows.stepped`).
                 least = testing.place(tech, declarations, testing.inverter(tech.pdk))
                 drawn = distance.Drawing.of(least.shapes)
-                spaces = distance.Distances(drawn)
                 by_name = {r.declaration.name: r for r in least.rows}
                 expected = []
                 stepped = []
@@ -250,14 +268,12 @@ class NativeTest(unittest.TestCase):
                         )
                     )
                     far = alone.furthest(r.active)
-                    steps = tech.tap_limits(
-                        "core", functools.partial(spaces.well_space, r.active)
-                    )
-                    limit = steps[-1][0]
+                    limits = _TAP_LIMITS[tech.name, name]
+                    limit = limits[-1]
                     slack = math.floor(limit - far.tolerance - far.distance)
                     held = (
                         f"row {name} within its latch-up distance at every step of it"
-                        if len(steps) > 1
+                        if len(limits) > 1
                         else f"row {name} within {tech.name}'s latch-up distance, "
                         f"{limit / 1000:g} um, of tap row {tap_name}"
                     )
@@ -270,8 +286,8 @@ class NativeTest(unittest.TestCase):
                             f"{slack / 1000:g} um further apart than at their least",
                         )
                     )
-                    if len(steps) > 1:
-                        stepped.append((name, tuple(limit for limit, _ in steps)))
+                    if len(limits) > 1:
+                        stepped.append((name, limits))
                 self.assertEqual(result.reaches, tuple(expected))
                 self.assertEqual(
                     [(s.row, tuple(t.limit for t in s.steps)) for s in result.stepped],
@@ -447,7 +463,7 @@ class NativeTest(unittest.TestCase):
                     self.assertIn("contact", layers)
                     self.assertFalse(layers & {"nwell", "nplus", "pplus", "m2"})
                     self.assertTrue(
-                        all(tech.is_conductor(x) or tech.is_cut(x) for x in layers)
+                        all(_conducts(tech, x) or tech.is_cut(x) for x in layers)
                     )
                 for name in ("row.pmos", "row.nmos"):
                     self.assertTrue({"diff", "poly"} <= set(result.object_layers[name]))
