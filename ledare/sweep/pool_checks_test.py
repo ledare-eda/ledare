@@ -25,11 +25,13 @@ from ledare import arguments, units
 from ledare.pdk import answers_files
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import pool_readings, programs
+from ledare.signoff import local_pool, programs
 from ledare.signoff.diode_bias import protected
 from ledare.signoff.electromigration.testing import BiasedSpec, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.pool import Given, planned_limits
+from ledare.signoff.readings import Readings
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.sweep import pool_checks_listing, sweep
 
 # The file of a block's sweep's arguments, by its path in the runfiles.
@@ -103,24 +105,22 @@ class AnswersTest(unittest.TestCase):
         pool = answers_files.path("gf180mcuD", "pool")
         limited = planned_limits(argparse.Namespace(pool_answers=str(pool)), pdk)
         checks = {c.check: c for c in _LISTED}
+        # Their readings, simulated in process, as a sweep's, by the Rust
+        # programs that a block's actions run (local_pool.py).
+        simulated = local_pool.readings_of(spec, "//t:protected", list(_ESTIMATED))
         for name in _ESTIMATED:
             with self.subTest(check=name):
                 check = checks[name]
                 self.assertFalse(check.cells)
                 own = pool_checks_listing.ANSWERS[name]
                 self.assertTrue(own)
-                # Its readings, simulated in process, as a sweep's.
-                readings = pool_readings.in_process(
-                    spec, "//t:protected", "gf180mcuD", name, None
-                )
+                readings = Readings(PoolReadings.FromString(simulated[name]))
                 # The program as its action runs it, given the PDK's
                 # files and the set's answers file.
                 files = {
                     "circuit": spec.dut.package.SerializeToString(),
                     "descriptor": pdk.descriptor.SerializeToString(),
-                    "readings": readings.complete().SerializeToString(
-                        deterministic=True
-                    ),
+                    "readings": simulated[name],
                 }
                 signoff = []
                 if name == "diode_bias":

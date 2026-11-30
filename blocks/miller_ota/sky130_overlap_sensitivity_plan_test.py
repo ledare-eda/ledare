@@ -24,7 +24,7 @@ from blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.spec import data_run, data_spec
+from ledare.spec import data_run, data_spec, stages
 
 # The block's spec of data and its extraction on sky130A, with its LVS
 # report, by their paths in the runfiles.
@@ -34,7 +34,9 @@ _LVS = "_main/blocks/miller_ota/miller_ota_sky130A_lvs_report.binpb"
 
 
 class _Planned(Exception):
-    """Raised where the run would start simulating its first stage."""
+    """Raised where the run would start simulating its first stage, after
+    planning and merging it: in the loop of a pool's stages that the run
+    plans through (ledare/spec/stages.py)."""
 
 
 def _runfile(path: str) -> Path:
@@ -68,7 +70,7 @@ class OverlapPlanTest(unittest.TestCase):
         found = data_spec.found_of(_SPEC)
         with (
             tempfile.TemporaryDirectory() as directory,
-            patch.object(data_run, "_simulated", side_effect=_Planned),
+            patch.object(stages, "_simulated", side_effect=_Planned),
         ):
             with self.assertRaises(_Planned):
                 data_run.run(

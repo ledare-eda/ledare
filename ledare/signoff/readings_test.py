@@ -36,6 +36,7 @@ from ledare.signoff import (
     channels,
     fixture_files,
     fresh_processes,
+    local_pool,
     pool,
     pool_readings,
     pool_simulations,
@@ -62,7 +63,6 @@ from ledare.signoff.electromigration.testing import (
     lifetime,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import (
     Readings,
@@ -142,34 +142,24 @@ class RoundTripTest(unittest.TestCase):
         )
 
     def test_the_action_writes_what_a_sweep_reads(self) -> None:
-        """Each check's readings that the action writes of the pool are the
-        bytes of those that a sweep reads of it in process, and those that
-        it reads in place of the spec."""
+        """Each check's readings that the Python's action writes of the pool
+        are the bytes that a sweep reads of the same spec, which the Rust
+        programs that a block's actions run write of its own pool
+        (local_pool.py), and those that it reads in place of the spec."""
+        found = local_pool.readings_of(self.spec, TARGET, list(self.written))
+        self.assertEqual(sorted(found), sorted(pool_readings.READERS))
         for check, message in self.written.items():
             with self.subTest(check=check):
-                found = pool_readings.in_process(
-                    self.spec,
-                    TARGET,
-                    GF180.name,
-                    check,
-                    self.simulations,
-                    self.channels,
+                self.assertEqual(
+                    found[check], message.SerializeToString(deterministic=True)
                 )
                 reads = pool_readings.READERS[check]
                 if reads.channels:
                     # The hot carrier check's own readings, its pool's part
                     # beside its channels, of which it has none.
-                    assert isinstance(found, ChannelReadings)
                     assert isinstance(message, HotCarriersReadings)
-                    whole = found.whole()
                     self.assertEqual(list(message.channels), [])
                     message = message.pool
-                else:
-                    whole = found.complete()
-                self.assertEqual(
-                    whole.SerializeToString(deterministic=True),
-                    self.written[check].SerializeToString(deterministic=True),
-                )
                 assert isinstance(message, PoolReadings)
                 self.assertTrue(message.read)
                 self.assertEqual([s.name for s in message.declared.states], ["midway"])

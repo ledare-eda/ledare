@@ -6,31 +6,26 @@ a channels' deck, which saves each device's currents, and a metered
 device's channel vector; each MOSFET's channel current read of a made-up
 transient of the inverter of Ledare's electromigration tests, its static
 drain current signed by its V_DS, where its terminals' currents mislead;
-and the cycling inverter's transient, simulated in process with the
-channels' deck on both PDKs, its channels' static drain currents against
-its terminals' there. What the check holds of such channels is
+and the cycling inverter's transient, planned, simulated and read by the
+Rust programs that a block's actions run, with the channels' deck on both
+PDKs (local_pool.py), its channels' static drain currents against its
+terminals' there. What the check holds of such channels is
 hot_carriers/hot_carriers_tests.rs's."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ledare import units
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff import channels
+from ledare.signoff import channels, local_pool
 from ledare.signoff.channel_values import Channels
-from ledare.signoff.channels_pb2 import ActivityChannels
-from ledare.signoff.electromigration import simulation
-from ledare.signoff.electromigration.simulation import conditions_of
-from ledare.signoff.electromigration.simulation_pb2 import ActivityTerminals
+from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.testing import (
     BiasedSpec,
     LogicSpec,
@@ -39,19 +34,15 @@ from ledare.signoff.electromigration.testing import (
     lifetime,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.readings import Readings
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.symmetry import operating_point
 from ledare.sim import rawfile
 from ledare.sim.simulator import Result, Tran
-from ledare.spec import preparation
-from ledare.spec.bench import (
-    Bench,
-    MeasurementData,
-    Simulation,
-    measurement,
-    use,
-)
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities, dc_states
+from ledare.spec.spec import dc_states
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
@@ -191,89 +182,65 @@ class ChannelsTest(unittest.TestCase):
         self._assert_as_handed(read, 2e-5)
 
 
-class _Both(Bench):
-    """The channels' simulation of the cycling inverter, read both ways:
-    its channels' static drain currents (`channels`), and its terminals'
-    currents (`terminals`), two measurements that prepare the same request,
-    so that they read one transient."""
-
-    def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
-        self.spec = spec
-        self.condition = condition
-
-    def _built(self) -> Any:
-        return activities(type(self.spec))[0].activity(self.spec, self.condition)
-
-    def _prepare(self) -> Simulation:
-        built = self._built()
-        return channels.ChannelSimulation(
-            operating_point.metered(built.testbench, self.spec.dut),
-            self.condition,
-            (built.transient,),
-        )
-
-    @measurement(prepare=_prepare, result=ActivityChannels)
-    def channels(self, data: MeasurementData) -> ActivityChannels:
-        built = self._built()
-        return channels.channels_of(
-            built.testbench,
-            self.spec.dut,
-            data.sessions[0][0],
-            0.0,
-            built.transient.stop_s,
-        )
-
-    @measurement(prepare=_prepare, result=ActivityTerminals)
-    def terminals(self, data: MeasurementData) -> ActivityTerminals:
-        built = self._built()
-        return simulation.activity_terminals(
-            built.testbench,
-            self.spec.dut,
-            data.sessions[0][0],
-            0.0,
-            built.transient.stop_s,
-        )
-
-
 class SimulatedTest(unittest.TestCase):
     def test_the_static_drain_current_excludes_the_charges(self) -> None:
-        """The cycling inverter's transient, simulated with the channels'
-        deck on both PDKs: where each device is off, its static drain
-        current under 1 nA, its drain's terminal carries more than 1 uA at
-        some times, its capacitances' current alone; and the static current
-        is signed by its V_DS."""
+        """The cycling inverter's channels, planned by the hot carrier
+        check's Rust planner with the channels' deck, simulated by the
+        kernel and read by the readings' program on both PDKs
+        (local_pool.py), beside its terminals' currents of the same
+        transient, the electromigration check's pool's, over the activity's
+        period at the use's first condition: where each device is off, its
+        static drain current under 1 nA, its drain's terminal carries more
+        than 1 uA at some times, its capacitances' current alone; and the
+        static current is signed by its V_DS."""
         for pdk in (GF180, SKY130):
             with self.subTest(pdk=pdk.name):
                 spec = inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,), celsius=90)
-                condition = conditions_of(spec, Tech(pdk), "//t")[0]
-                found = preparation.Catalog.for_bench(
-                    use(
-                        _Both(spec, condition),
-                        _Both.channels.call(),
-                        _Both.terminals.call(),
-                    )
+                found = local_pool.readings_of(
+                    spec, "//t", ["hot_carriers", "electromigration"], max_conditions=1
                 )
-                with tempfile.TemporaryDirectory() as directory:
-                    planned, results = preparation.local(found, Path(directory))
-                    # The two measurements' one request, simulated once.
-                    self.assertEqual(len(planned.seen_requests), 1)
-                    (bench,) = found.bind(("bench", 0), planned, results)
-                    assert isinstance(bench, _Both)
-                    read = channels.channels_from(bench.channels())
-                    terminals = simulation.waveforms(bench.terminals()).currents
+                (at, read), *rest = (
+                    ChannelReadings(
+                        HotCarriersReadings.FromString(found["hot_carriers"])
+                    )
+                    .channels()
+                    .items()
+                )
+                self.assertEqual(rest, [])
+                self.assertEqual(at.state, "cycling")
+                currents = Readings(
+                    PoolReadings.FromString(found["electromigration"])
+                ).currents()
+                self.assertEqual(list(currents), [at])
+                terminals = currents[at]
+                assert isinstance(terminals, Waveforms)
+                # One transient's times, the period's, read both ways.
+                np.testing.assert_array_equal(terminals.times, read.times)
                 for flat in ("MN", "MP"):
                     static = np.abs(read.amperes[flat])
-                    # From 0 to the transient's end, the period is the
-                    # transient's own times.
-                    drain = np.abs(terminals[flat]["d"])
+                    drain = np.abs(terminals.currents[flat]["d"])
                     self.assertEqual(len(static), len(drain))
+                    # The period turns each device off once: at several of
+                    # its times there, not one alone, its capacitances'
+                    # current alone. The transient's two periods, which the
+                    # in-process reading read whole, turn it off twice, at
+                    # more than 5 times; the one period read here, at more
+                    # than half of that (SKY130's PMOS at 5).
                     charges = (static < 1e-9) & (drain > 1e-6)
-                    self.assertGreater(int(charges.sum()), 5, flat)
+                    self.assertGreater(int(charges.sum()), 2, flat)
                     vds = read.volts[flat]["d"] - read.volts[flat]["s"]
                     signed = read.amperes[flat] != 0
+                    self.assertTrue(np.any(signed), flat)
                     self.assertTrue(
                         np.all(
                             np.sign(read.amperes[flat][signed]) == np.sign(vds[signed])
+                        )
+                    )
+                    # A copy of the currents negated has the opposite signs,
+                    # which the comparison tells apart.
+                    self.assertFalse(
+                        np.any(
+                            np.sign(-read.amperes[flat][signed]) == np.sign(vds[signed])
                         )
                     )
 

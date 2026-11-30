@@ -373,6 +373,7 @@ py_test(
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
+        "//ledare/spec:stages",
         "@rules_python//python/runfiles",
     ],
 )

@@ -1178,6 +1178,12 @@ py_test(
         for name, estimate in ESTIMATES.items()
         for pdk in estimate.pdks
         for suffix in ("", "_whole")
+    ] + [
+        # The parts of the estimates of a finger's stress that hold their
+        # coefficients alone (`stress_estimates.coefficient_files`).
+        ":" + pdk + "_" + name + "_coefficients"
+        for pdk in PDKS
+        for name in estimates_of(pdk, "stress")
     ],
 )
 

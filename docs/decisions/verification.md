@@ -640,13 +640,14 @@ The report's program carries none of the block's code nor the pools' benches
 signoff/electromigration/limits.py, apart) and reads its file in place of the
 spec and the pools, so that Bazel keys the report on the file's bytes, and an
 edit of the block's code, its spec or the pools' benches that leaves a check's
-file the same reruns nothing of that check. A sweep and a test build the same
-readings in process by the same functions (`of_spec`), the pools' part read only
-where the check reads it. The seven that read the pool beside the
-electromigration check each define `measure`, their function of what they
-measure from (signoff/pool.py's `Given`), which runs their Rust program, the
-action's, as a process on the files that the action reads
-(signoff/pool_program.py), with a sweep's variant's, and share
+file the same reruns nothing of that check. A sweep and a test write the same
+readings in process by the same programs, the pools planned, simulated and read
+by the Rust programs that the actions run (signoff/local_pool.py), and a
+fixture's made-up readings are built by the Python's functions (`of_spec`). The
+seven that read the pool beside the electromigration check each define
+`measure`, their function of what they measure from (signoff/pool.py's `Given`),
+which runs their Rust program, the action's, as a process on the files that the
+action reads (signoff/pool_program.py), with a sweep's variant's, and share
 signoff/pool_measuring.py's steps of measuring and signoff/holding.rs's rule of
 tolerance; the eight tests share signoff/pool_reading.rs's verdict on an
 opt-out, which names the check by its key, as the diode bias test does.

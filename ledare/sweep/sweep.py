@@ -13,8 +13,13 @@ when --jobs is greater than one: the schematic's spec tests, then (with a
 layout) the layout, its matching, its electromigration, the
 checks that read the electromigration check's pool beside it, from the
 same simulations (`--pool-check`), and the sign-off checks of its cell and
-circuit, DRC, LVS, extraction and the spec tests on the extracted netlist;
-or, in a schematic_only sweep, of those, the checks that need no layout.
+circuit, DRC, LVS, extraction, the spec tests on the extracted netlist and
+its symmetry; or, in a schematic_only sweep, of those, the checks that need
+no layout. Its spec checks' pools are run in process by the runner's steps
+(ledare/spec/data_run.py), and its sign-off pools, the electromigration
+check's, the hot carrier check's and the symmetry check's, by the Rust
+programs that a block's actions run (ledare/signoff/local_pool.py), both
+through one loop of a pool's stages (ledare/spec/stages.py).
 The variants share their sessions' results for the run
 (ledare/sim/session_cache.py): a variant whose schematic an earlier
 one had simulates only what its layout changes. A sweep varies the
@@ -50,7 +55,7 @@ import traceback
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field
 from multiprocessing import reduction
 from pathlib import Path
@@ -74,6 +79,7 @@ from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.tech import Tech
 from ledare.pdk import (
     check_estimates,
+    descriptor_answers_pb2,
     estimate_part_pb2,
     estimated_figure_pb2,
     mismatch_estimates,
@@ -89,42 +95,34 @@ from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ledare.schematic.schematic import Block as Circuit
 from ledare.schematic.schematic import Generator
 from ledare.signoff import (
+    local_pool,
     measuring,
-    pool_measuring,
     pool_program,
-    pool_readings,
     report_pb2,
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check
 from ledare.signoff.electromigration import check as electromigration
-from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.limits import Limits, limits_of
-from ledare.signoff.electromigration.simulation import (
-    catalog,
-    conditions_of,
-    prepared,
-    simulated,
-)
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching_program
-from ledare.signoff.pool import Given, Simulations
+from ledare.signoff.pool import Given
 from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.signoff.reading_tests import shortfalls_pb2
 from ledare.signoff.readings import Readings
-from ledare.signoff.symmetry import mirror, operating_point, symmetry_program
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.symmetry import symmetry_program
 from ledare.sim import session_cache
 from ledare.spec import (
     data_run,
     data_spec,
     data_spec_pb2,
     prefixes,
-    preparation,
     spec_report_pb2,
 )
 from ledare.spec import spec as spec_lib
-from ledare.spec.conditions import Condition
 from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.reading import (
@@ -639,75 +637,99 @@ def undeclared(
 
 
 class Pool:
-    """A variant's pool: the simulations of its spec's DC states and
-    activities at the conditions of its use that the electromigration check
-    plans (`catalog`), simulated once in process into `directory`, as a
-    block's pool action simulates them, by the check (`simulate`), or, in a
-    schematic_only sweep, which runs no electromigration check, for the
-    checks that read it beside it (`plan`); each of which then reads them
-    as its action does, their plan and their results (`simulations`),
-    simulating nothing again; or, where it couldn't be simulated, reports
-    why as its error (`failure`). A variant's lasts while those checks read
-    it (`pool`)."""
+    """A variant's pools and their readings, made in process into
+    `directory` the first time that a check reads them (`read`), as a
+    block's actions make them: the electromigration check's pool, of its
+    spec's DC states and activities at the conditions of its use, and, where
+    the hot carrier check is among `checks`, its own pool of channels,
+    planned, simulated and read by the Rust programs that the actions run
+    (ledare/signoff/local_pool.py), of `block`, the variant's spec's, by
+    `answers`, the pool's answers of the PDK's limits; and each of `checks`'
+    readings of them, which every check that reads the pool then reads,
+    simulating nothing again. Where they couldn't be made, why, a traceback,
+    which each check reports as its error (`failure`); but where the hot
+    carrier check's own pool of channels alone couldn't be, what it failed
+    with is that check's error alone, as each other check reads the
+    electromigration check's pool without it (`local_pool.written`). What keeps the
+    conditions from being known, a use that states no lifetime or that the
+    limits don't cover, plans nothing, and each check's readings say it, as
+    a block's do. A variant's lasts while those checks read it (`pool`)."""
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        block: local_pool.Block,
+        answers: descriptor_answers_pb2.DescriptorAnswers,
+        checks: Sequence[str],
+    ) -> None:
         self.directory = directory
-        # The plan and the results; None where nothing simulated them.
-        self.simulations: Simulations | None = None
-        # Why the pool couldn't be simulated, a traceback; "" where it was,
-        # or nothing tried.
+        self.block = block
+        self.answers = answers
+        self.checks = list(dict.fromkeys(checks))
+        # Each check's readings, by check; None where nothing made them.
+        self.found: Mapping[str, bytes] | None = None
+        # What kept the hot carrier check's own pool of channels from being
+        # made, which that check alone reads; None where nothing did.
+        self.channels_failure: BaseException | None = None
+        # Why they couldn't be made, a traceback; "" where they were, or
+        # nothing tried.
         self.failure = ""
 
-    def simulate(
-        self, spec: spec_lib.Spec[Any, Any], conditions: Sequence[Condition]
-    ) -> dict[At, Measured]:
-        """Each DC state's currents and each activity's at each of
-        `conditions`, simulated in process, as many at once as
-        LEDARE_WORKERS allows (`preparation.local`), as
-        signoff/electromigration/simulation.py's `simulated` gives them,
-        and kept
-        for the checks that read them beside the electromigration check.
-        Where the simulation fails, it raises, and keeps why (`failure`) for
-        those checks to report rather than simulate again."""
-        found = catalog(spec, conditions)
-        if not found.entries:
-            return {}
+    def make(self) -> None:
+        """Makes the pools and the readings, where nothing has tried; where
+        they can't be made, keeps why (`failure`), and raises it."""
+        if self.found is not None:
+            return
+        if self.failure:
+            raise PoolError(self.failure)
         try:
-            planned, results = preparation.local(found, self.directory)
+            made = local_pool.written(
+                self.block, self.checks, self.directory, answers=self.answers
+            )
         except Exception:
             self.failure = traceback.format_exc()
             raise
-        self.simulations = Simulations(planned, results)
-        return prepared(spec, found.bind(("bench", 0), planned, results))
+        self.found = made.files
+        self.channels_failure = made.channels_failure
 
-    def plan(self, spec: spec_lib.Spec[Any, Any], tech: Tech, target: str) -> None:
-        """Simulates the pool at the conditions at which the
-        electromigration check would (`conditions_of`), where nothing has
-        tried. What keeps the conditions from being known, a use that states
-        no lifetime or that the PDK's limits don't cover, or a PDK without
-        them (`pool_measuring.ERRORS`), is each check's to say, which finds it
-        before it would simulate; a failure of the simulation is kept
-        (`failure`), which each check reports. Anything else is the
-        variant's error."""
-        if self.simulations is not None or self.failure:
-            return
-        try:
-            conditions = conditions_of(spec, tech, target)
-        except pool_measuring.ERRORS:
-            return
-        try:
-            self.simulate(spec, conditions)
-        except Exception:
-            if not self.failure:
-                raise
+    def read(self, check: str) -> Readings:
+        """`check`'s readings, one of `checks`, as its readings action
+        writes them: the hot carrier check's of its channels too
+        (`ChannelReadings`). Raises what made them fail, and of the hot
+        carrier check what kept its own pool of channels from being made."""
+        self.make()
+        assert self.found is not None
+        if check == HOT_CARRIERS and self.channels_failure is not None:
+            raise self.channels_failure
+        if check == HOT_CARRIERS:
+            return ChannelReadings(HotCarriersReadings.FromString(self.found[check]))
+        return Readings(PoolReadings.FromString(self.found[check]))
+
+
+class PoolError(RuntimeError):
+    """A variant's pool that couldn't be made, which a check read again:
+    the traceback of why."""
+
+
+# The check that reads the channels of its own pool beside the
+# electromigration check's (local_pool.py).
+HOT_CARRIERS = "hot_carriers"
+
+# The electromigration check's key, of the readings of its own.
+ELECTROMIGRATION = "electromigration"
 
 
 @contextmanager
-def pool() -> Iterator[Pool]:
-    """A variant's pool, in a directory of its own, which it removes as the
-    checks that read it have."""
+def pool(
+    block: local_pool.Block,
+    answers: descriptor_answers_pb2.DescriptorAnswers,
+    checks: Sequence[str],
+) -> Iterator[Pool]:
+    """A variant's pool of `block` by `answers`, read by `checks`, in a
+    directory of its own, which it removes as the checks that read it
+    have."""
     with tempfile.TemporaryDirectory(prefix="ledare-pool-") as simulations:
-        yield Pool(Path(simulations))
+        yield Pool(Path(simulations), block, answers, checks)
 
 
 def check_variant(
@@ -797,8 +819,15 @@ def _check_variant(
     # extracted fingers take, as the block's checks' do.
     stressed = stress_estimates.load(pdk)
     declined, overrides = taken(block, sweep, [*estimated, *stressed])
-    # The limits that the pool's checks hold, as the block's do.
+    # The limits that the pool's checks hold, as the block's do, and the
+    # pool's answers, of those that its planning reads, as the block's pool's
+    # actions are given them.
     filled = limits(block, pdk)
+    answers = local_pool.pool_answers(
+        pdk,
+        block.declined_estimates.get(pdk.name, ()),
+        block.estimate_overrides.get(pdk.name, {}),
+    )
     generator = child_lib.generator(block.generator, None)
     spec_class = block_spec.spec_class(block.spec)
     path = block.parameters_files[sweep.pdk]
@@ -862,17 +891,18 @@ def _check_variant(
         # of those that read the pool, all but those that read the cells,
         # which alone have the pool simulated.
         report.signoff.CopyFrom(circuit_signoff(schematic.package, pdk))
-        if reading_pool(block, cells=False):
-            with pool() as simulations:
-                simulations.plan(instance, Tech(filled.pdk), block.label)
+        reading = reading_pool(block, cells=False)
+        if reading:
+            with pool(
+                local_pool.Block.of(instance, block.label),
+                answers,
+                [found.check for found in reading],
+            ) as simulations:
+                with suppress(Exception):
+                    # Kept as each check's error (`failure`).
+                    simulations.make()
                 pool_reports(
-                    block,
-                    filled.pdk,
-                    schematic.package,
-                    None,
-                    instance,
-                    simulations,
-                    report,
+                    block, filled.pdk, schematic.package, None, simulations, report
                 )
         return
     assert block.magic and block.netgen and block.klayout
@@ -904,21 +934,22 @@ def _check_variant(
             cell, schematic.package, pdk, filled=matching_program.answers(pdk)
         )
     )
-    with pool() as simulations:
+    with pool(
+        local_pool.Block.of(instance, block.label),
+        answers,
+        [ELECTROMIGRATION, *(found.check for found in reading_pool(block, cells=True))],
+    ) as simulations:
         report.electromigration.CopyFrom(
             electromigration_report(
                 cell,
                 schematic.package,
                 filled,
-                instance,
+                lambda: simulations.read(ELECTROMIGRATION),
                 block.label,
-                simulations.simulate,
             )
         )
         # After it, as they read what it simulated.
-        pool_reports(
-            block, filled.pdk, schematic.package, cell, instance, simulations, report
-        )
+        pool_reports(block, filled.pdk, schematic.package, cell, simulations, report)
     report.signoff.CopyFrom(signoff(cell, schematic.package, pdk))
     report.drc.CopyFrom(drc_check.drc_report(pdk, gds, directory / "drc"))
     try:
@@ -948,29 +979,25 @@ def _check_variant(
     # where it draws the same cell, and the largest.
     with session_cache.alone():
         spec_report(block, checked, dut, post_layout.lvs, report.extracted, sweep.tests)
-    operating = (
-        operating_point.measure(
-            spec_class(schematic, pdk, params, requirements=requirements)
-        )
-        if mirror.needs_operating_point(schematic.package)
-        else None
-    )
-    # A group of resistors or capacitors is held to the spread of two of
-    # its units, which deal the estimates as the variant's spec checks do.
-    units = (
-        operating_point.passive_units(pdk, estimated, declined, overrides)
-        if mirror.needs_units(schematic.package)
-        else None
-    )
-    report.symmetry.CopyFrom(
-        symmetry_program.symmetry_report(
-            pdk,
+    # The symmetry check's calibration of the extracted netlist, its pool
+    # planned, simulated and read in process by the Rust programs that the
+    # block's actions run, its units dealing the estimates of a mismatch as
+    # the variant's spec checks do; and its report of them, as its action's
+    # program writes it.
+    with tempfile.TemporaryDirectory(prefix="ledare-calibration-") as calibrated:
+        readings = local_pool.symmetry(
+            local_pool.Block.of(
+                spec_class(schematic, pdk, params, requirements=requirements),
+                block.label,
+            ),
             post_layout.netlist.read_text(),
-            schematic.package,
-            operating,
-            spec_class=spec_class,
-            units=units,
+            Path(calibrated),
+            estimated=estimated,
+            declined=declined,
+            overrides=overrides,
         )
+    report.symmetry.CopyFrom(
+        symmetry_program.report_of(pdk, schematic.package, readings)
     )
 
 
@@ -978,33 +1005,24 @@ def electromigration_report(
     cell: Cell,
     package: circuit_pb2.Package,
     filled: Limits,
-    instance: spec_lib.Spec,
+    readings: Callable[[], Readings],
     target: str,
-    simulate: Callable[
-        [spec_lib.Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]
-    ] = simulated,
 ) -> verification_pb2.ElectromigrationReport:
     """The current in the wires and cuts of a variant's layout, `cell`, the
-    layout of `package`, whose spec is `instance`, against the PDK's limits
-    filled from Ledare's estimates (`filled`, `limits`), at every DC state and
-    over every activity's period that the spec declares at every condition
-    that the block's electromigration test simulates (its program, run as a
-    process: `electromigration.measure_target`), which `simulate` simulates in
-    process, as many at once as the variant's workers: by default
-    signoff/electromigration/simulation.py's `simulated`, or the variant's
-    `Pool.simulate`, which keeps them for the checks that read them beside
-    it. Without what the target lists for the
-    check, its `unchecked` and its `known_violations`, which a sweep doesn't
-    read: a spec that declares no DC state and no activity is reported as
-    unchecked, and every shortfall counts. What kept it from measuring, an
-    exception too, is its `error`, not the variant's: its other checks
-    stand."""
+    layout of `package`, against the PDK's limits filled from Ledare's
+    estimates (`filled`, `limits`), at every DC state and over every
+    activity's period that its spec declares at every condition that the
+    block's electromigration test simulates (its program, run as a process:
+    `electromigration.measure_target`), of the readings of the variant's
+    pool that `readings` gives (`Pool.read`). Without what the target lists
+    for the check, its `unchecked` and its `known_violations`, which a sweep
+    doesn't read: a spec that declares no DC state and no activity is
+    reported as unchecked, and every shortfall counts. What kept it from
+    measuring, an exception too, as its pool that couldn't be simulated, is
+    its `error`, not the variant's: its other checks stand."""
     try:
-        readings = pool_readings.of_spec(
-            instance, target, filled.pdk.name, "electromigration", currents=simulate
-        )
         report = electromigration.measure_target(
-            cell, package, Tech(filled.pdk), readings, target, filled, in_process=True
+            cell, package, Tech(filled.pdk), readings(), target, filled, in_process=True
         )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return verification_pb2.ElectromigrationReport(
@@ -1038,21 +1056,18 @@ def pool_reports(
     pdk: pdk_lib.Pdk,
     package: circuit_pb2.Package,
     cell: Cell | None,
-    instance: spec_lib.Spec[Any, Any],
     variant_pool: Pool,
     report: sweep_pb2.VariantReport,
 ) -> None:
     """The reports of the checks that read the electromigration check's pool
     beside it (`block.pool_checks`), of `package`, the variant's circuit,
-    whose spec is `instance`, each in `report`'s field named by its key: the
-    report of the check's function of what it measures from
-    (`PoolCheck.measure`), which its program's command line calls with what
-    it loads from its action's files, given what the variant has: its pool,
-    `variant_pool`, which the check reads as it reads its action's, or,
-    where nothing simulated it, as the spec declares nothing or the
-    conditions couldn't be known, none, so that it finds that itself; and
-    `cell` where the check reads the cells, as its action is given them.
-    Without what the block lists, which a sweep doesn't read. Where the pool
+    each in `report`'s field named by its key: the report of the check's
+    function of what it measures from (`PoolCheck.measure`), which its
+    program's command line calls with what it loads from its action's
+    files, given what the variant has: its readings of the variant's pool,
+    `variant_pool`, as its action reads its file (`Pool.read`); and `cell`
+    where the check reads the cells, as its action is given them. Without
+    what the block lists, which a sweep doesn't read. Where the pool
     couldn't be simulated, each check's report is that failure, as its
     error, and no check runs, so that none simulates it again. Without
     `cell`, as a schematic_only sweep draws none, those that read the cells
@@ -1071,16 +1086,9 @@ def pool_reports(
                 f"couldn't be simulated:\n{variant_pool.failure}",
             )
         return
-    # The readings of the checks that read the same of the pool and the spec
-    # (`pool_readings.READERS`), built once and given to each of them, so
-    # that the pool's part is read once, and written once for those whose
-    # programs run as processes (`pool_program.sharing`).
-    built: dict[str, Readings] = {}
     with pool_program.sharing():
         for pooled in checks:
-            _pool_report(
-                block, pdk, package, cell, instance, variant_pool, report, pooled, built
-            )
+            _pool_report(block, pdk, package, cell, variant_pool, report, pooled)
 
 
 def _pool_report(
@@ -1088,37 +1096,21 @@ def _pool_report(
     pdk: pdk_lib.Pdk,
     package: circuit_pb2.Package,
     cell: Cell | None,
-    instance: spec_lib.Spec[Any, Any],
     variant_pool: Pool,
     report: sweep_pb2.VariantReport,
     pooled: PoolCheck,
-    built: dict[str, Readings],
 ) -> None:
-    """`pool_reports`' report of `pooled`, the readings that it builds kept
-    in `built`, by what of the pool and the spec they hold, for the checks
-    that read the same."""
+    """`pool_reports`' report of `pooled`, of its readings of the variant's
+    pool, as its readings action writes them; what fails to read them is
+    the check's error too."""
     found = getattr(report, pooled.check)
-    # Its readings, built in process from the variant's pool by the
-    # functions that the readings action writes them by
-    # (signoff/pool_readings.py), the hot carrier check's channels
-    # simulated in process, as a variant has no pool of them; what fails
-    # to build them is the check's error too.
     try:
-        reads = repr(pool_readings.READERS.get(pooled.check, pooled.check))
-        if reads not in built:
-            built[reads] = pool_readings.in_process(
-                instance,
-                block.label,
-                pdk.name,
-                pooled.check,
-                variant_pool.simulations,
-            )
         given = Given(
             target=block.label,
             pdk=pdk,
             package=package,
             cell=cell if pooled.cells else None,
-            readings=built[reads],
+            readings=variant_pool.read(pooled.check),
             # A sweep fills the answers in process, through the same
             # fill as the answers actions (decisions/pdks_and_tools.md,
             # "A check's figure that the PDK leaves out is filled from

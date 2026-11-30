@@ -12,7 +12,9 @@ its interpreter's and libraries' versions and its machine at each file's
 head. Each package's recordings test simulates them again and holds each
 recording to it (recordings_held.py). A generator's module gives its cases'
 simulations (`SIMULATED`, `Simulated`), each by its case's name, of each
-PDK that its fixture is written on.
+PDK that its fixture is written on, each its readings of a spec's pool
+simulated in process by the Rust programs that a pool's actions run
+(`simulated`).
 """
 
 from __future__ import annotations
@@ -21,12 +23,16 @@ import platform
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import numpy as np
 from google.protobuf import message as message_lib
 from google.protobuf import text_format
 from python.runfiles import runfiles
+
+from ledare.pdk import pdk as pdk_lib
+from ledare.signoff import local_pool
+from ledare.spec.spec import Spec
 
 # A recording's message: a pool check's readings, or the hot carriers'.
 M = TypeVar("M", bound=message_lib.Message)
@@ -40,6 +46,29 @@ class Simulated:
 
     readings: Callable[[str], message_lib.Message]
     pdks: Sequence[str]
+
+
+def simulated(
+    spec: Callable[[pdk_lib.Pdk], Spec[Any, Any]],
+    target: str,
+    check: str,
+    kind: type[M],
+    max_conditions: int | None = None,
+) -> Callable[[str], M]:
+    """`check`'s readings, a message of `kind`, of the block of `spec`'s on
+    a PDK, by its name, which `target` names, its pool simulated in process
+    by the Rust programs that a pool's actions run, at the first
+    `max_conditions` of its use's conditions, or all, by the PDK's answers
+    of the pool's programs (local_pool.py's `readings_of`): a case's
+    simulation."""
+
+    def readings(pdk: str) -> M:
+        found = local_pool.readings_of(
+            spec(pdk_lib.load(pdk)), target, [check], max_conditions=max_conditions
+        )
+        return kind.FromString(found[check])
+
+    return readings
 
 
 def name(case: str, pdk: str) -> str:

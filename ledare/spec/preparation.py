@@ -593,6 +593,8 @@ def merge(
     directory: Path,
     output: Path,
     mismatch_output: Path | None = None,
+    *,
+    merged: Path | None = None,
 ) -> preparation_pb2.Preparation:
     """A stage's plan, in `manifest`, merged, and the solver sessions of its
     requests, in `directory`, in `output`: a request alone, or a session
@@ -602,10 +604,11 @@ def merge(
     in `mismatch_output`, whose solvers take that copy of the models,
     merged alike apart from the others; a request that sessions simulate
     with both is in both. The merge tool (ledare/spec/merge), which a
-    pool's `LedareMerge` actions run, merges them; a ValueError says why it
-    can't."""
+    pool's `LedareMerge` actions run, merges them, writing the merged plan
+    in `merged`, as a pool's merged plan is the tool's bytes, or in a
+    temporary file; a ValueError says why it can't."""
     with tempfile.TemporaryDirectory(prefix="ledare-merge-") as temporary:
-        plan = Path(temporary) / "plan.binpb"
+        plan = merged if merged is not None else Path(temporary) / "plan.binpb"
         completed = subprocess.run(
             [
                 _merge_tool(),

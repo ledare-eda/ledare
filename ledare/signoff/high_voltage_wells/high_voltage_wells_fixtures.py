@@ -39,7 +39,10 @@ Of the program's reports:
 - `no_supply_scale`: the inverter, by a rule that states no supply;
 - `decked`: the inverter, by an answer of a deck;
 - `simulated`: the inverter at its nominal supply, its readings simulated in
-  the generator's process, as a sweep reads them (`pool_readings.in_process`).
+  the generator's process, as a sweep reads them.
+
+Each simulated in process by the Rust programs that a pool's actions run
+(recordings.py's `simulated`), and read as recorded.
 
 It holds no judging code (fixture_files.py): the inverter is inverters.py's,
 apart from the electromigration check's testing.py, which holds that check's
@@ -58,7 +61,6 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
@@ -69,10 +71,6 @@ from ledare.signoff.electromigration.inverters import (
     LogicSpec,
     inverter_layout,
     inverter_spec,
-)
-from ledare.signoff.electromigration.simulation import (
-    conditions_of,
-    simulated_voltages,
 )
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.high_voltage_wells import high_voltage_wells_program
@@ -158,13 +156,6 @@ def _cycling(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageRe
     return VoltageReadings({}, periods)
 
 
-def _two_simulated(spec: Spec[Any, Any], _: Sequence[Condition]) -> VoltageReadings:
-    """The spec's activity simulated at the first two of the pool's
-    conditions, as its benches simulate it."""
-    two = conditions_of(spec, Tech(spec.pdk), _TARGET)[:2]
-    return simulated_voltages(spec, two)
-
-
 def _readings(spec: Spec[Any, Any], read: Read) -> PoolReadings:
     """`spec`'s readings, the pool's part what `read` gives, whole, as the
     pool's readings action writes them."""
@@ -246,21 +237,21 @@ def _unanswered(name: str) -> PoolFixture:
 
 
 def _drawn_inverter(
-    read: Read,
+    read: Read | None,
     spec: Callable[[], Spec[Any, Any]] = _sky130_spec,
     answer: Callable[[pdk_lib.Pdk], signoff_pb2.HighVoltageWells] | None = None,
     recorded: str = "",
 ) -> fixture_files.Case:
     """The inverter drawn on the PDK, its readings of `spec` what `read`
-    gives, or the case `recorded`'s recording of them where `read`
-    simulates (recordings.py), by the PDK's sign-off file, its answer
+    gives, or, without it, the case `recorded`'s recording of them,
+    simulated (recordings.py), by the PDK's sign-off file, its answer
     `answer`'s where given."""
 
     def case(name: str) -> PoolFixture:
         pdk = pdk_lib.load(name)
         library, package = _drawn(pdk)
         signoff = None if answer is None else _answered(pdk, answer(pdk))
-        if recorded:
+        if read is None:
             readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
         else:
             readings = _readings(spec(), read)
@@ -289,16 +280,9 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
     return inverter_spec(celsius=90, pdk=pdk, scales=(1.0,))
 
 
-def _simulated_readings(name: str) -> PoolReadings:
-    """The inverter at its nominal supply, its readings simulated in
-    process, as a sweep reads them."""
-    spec = _simulated_spec(pdk_lib.load(name))
-    return pool_readings.in_process(spec, _TARGET, name, _CHECK, None).complete()
-
-
 def _simulated(name: str) -> PoolFixture:
-    """The inverter at its nominal supply, its readings those that
-    `_simulated_readings` simulated, recorded."""
+    """The inverter at its nominal supply, its readings simulated in
+    process, as a sweep reads them, recorded."""
     pdk = pdk_lib.load(name)
     library, _ = _drawn(pdk)
     readings = recordings.read(PACKAGE, "simulated", name, PoolReadings)
@@ -327,7 +311,7 @@ CASES: Mapping[str, fixture_files.Case] = {
     "whole_pool": _drawn_inverter(_at_each_supply),
     "activities": _drawn_inverter(_cycling, lambda: _sky130_spec(LogicSpec)),
     "activity_simulated": _drawn_inverter(
-        _two_simulated, _activity_spec, recorded="activity_simulated"
+        None, _activity_spec, recorded="activity_simulated"
     ),
     "no_rule_supply": _drawn_inverter(
         _made_up(1.8), lambda: _sky130_spec(scales=(0.9, 1.083))
@@ -341,10 +325,17 @@ CASES: Mapping[str, fixture_files.Case] = {
 # reads as recorded (recordings.py): each simulation, and the PDKs that its
 # fixture is written on.
 SIMULATED: Mapping[str, recordings.Simulated] = {
+    # At the first two of the pool's conditions.
     "activity_simulated": recordings.Simulated(
-        lambda name: _readings(_activity_spec(), _two_simulated), ("sky130A",)
+        recordings.simulated(
+            lambda _: _activity_spec(), _TARGET, _CHECK, PoolReadings, 2
+        ),
+        ("sky130A",),
     ),
-    "simulated": recordings.Simulated(_simulated_readings, ("sky130A",)),
+    "simulated": recordings.Simulated(
+        recordings.simulated(_simulated_spec, _TARGET, _CHECK, PoolReadings),
+        ("sky130A",),
+    ),
 }
 
 # The check's program, which reads the PDK's sign-off file and the drawn

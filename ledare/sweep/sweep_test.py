@@ -42,8 +42,8 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import (
     hazard_fixtures,
+    local_pool,
     placed_rows,
-    pool_readings,
     programs,
     report_pb2,
     verification_pb2,
@@ -52,6 +52,7 @@ from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
+    LogicSpec,
     inverter_layout,
     lifetime,
     without_pins,
@@ -61,10 +62,11 @@ from ledare.signoff.high_voltage_wells import high_voltage_wells_report_pb2
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.pool import Given
 from ledare.signoff.reading_tests import arguments as listing_arguments
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.sim import kernel, session_cache, session_pb2
-from ledare.spec import data_spec, measurement_pb2, preparation, spec_report_pb2
+from ledare.spec import data_spec, measurement_pb2, spec_report_pb2
 from ledare.spec.spec import Spec
 from ledare.sweep import pool_checks_listing, sweep, sweep_pb2
 from ledare.units_pb2 import Length
@@ -580,11 +582,17 @@ class ElectromigrationTest(unittest.TestCase):
             without: str = "",
         ) -> verification_pb2.ElectromigrationReport:
             instance = cls(drawn.schematic, pdk, p, requirements=requirements)
+            pooled = sweep.Pool(
+                Path(tempfile.mkdtemp()),
+                local_pool.Block.of(instance, "//t:inverter"),
+                local_pool.pool_answers(pdk),
+                [sweep.ELECTROMIGRATION],
+            )
             return sweep.electromigration_report(
                 without_pins(drawn.cell, without) if without else drawn.cell,
                 drawn.schematic.package,
                 limits_of(pdk, ()),
-                instance,
+                lambda: pooled.read(sweep.ELECTROMIGRATION),
                 "//t:inverter",
             )
 
@@ -1250,12 +1258,17 @@ _READS_SIGNOFF = (
     "resistor_currents",
 )
 
-_LEFT_OUT = {"hot_carriers": "it simulates its own pool of channels"}
 _POOL_CHECKS = tuple(
-    sweep.PoolCheck.parse(argument)
-    for argument in pool_checks_listing.POOL_CHECKS
-    if argument.split("|")[0] not in _LEFT_OUT
+    sweep.PoolCheck.parse(argument) for argument in pool_checks_listing.POOL_CHECKS
 )
+
+
+def _overstressed(report: sweep_pb2.VariantReport) -> list[str]:
+    """The drains that the variant's hot carrier check finds over the
+    V_DS that stresses them, by their items."""
+    return [
+        device.drain.item for device in report.hot_carriers.devices if device.drain.over
+    ]
 
 
 def measure(given: Given) -> Message:
@@ -1263,19 +1276,16 @@ def measure(given: Given) -> Message:
     raise ValueError(f"a broken check, given {given.target}")
 
 
-def _not_again(spec: object, conditions: object) -> object:
-    raise AssertionError("a check simulated what the variant's pool holds")
-
-
 class PoolChecksTest(unittest.TestCase):
     """The checks that read the electromigration check's pool beside it,
     each run as its action runs it, by the function that its program's
-    command line calls, given the variant's pool, which the
-    electromigration check simulated, or, in a schematic_only sweep, which
-    runs none, the sweep simulated for them; those that read the cells
-    only with a layout; their reports in the variant's record, by their
-    keys, those that the command lines write of the same pool; and how many
-    shortfalls they find, as the target's known_violations keys them."""
+    command line calls, given the variant's readings of its pool, which the
+    Rust programs that a block's actions run make in process, once for
+    every check (`sweep.Pool`, ledare/signoff/local_pool.py); those that
+    read the cells only with a layout; their reports in the variant's
+    record, by their keys, those that the command lines write of the same
+    pool; and how many shortfalls they find, as the target's
+    known_violations keys them."""
 
     def setUp(self) -> None:
         self.on("gf180mcuD", Use(lifetime=lifetime()))
@@ -1283,7 +1293,7 @@ class PoolChecksTest(unittest.TestCase):
 
     def on(self, pdk: str, use: Use) -> None:
         """The inverter, 2 um wide, on `pdk`, as a block whose use is `use`,
-        and a variant's pool for it, not yet simulated."""
+        and a variant's pool for it, not yet made."""
         self.pdk = pdk_lib.load(pdk)
         self.p = units.um(2)
         self.drawn = inverter_layout.draw(self.p, self.pdk)
@@ -1310,32 +1320,29 @@ class PoolChecksTest(unittest.TestCase):
         self.instance = BiasedSpec(
             self.drawn.schematic, self.pdk, self.p, requirements=self.use
         )
-        self.pool = sweep.Pool(Path(tempfile.mkdtemp()))
+        self.pool = self.pool_of(self.instance)
 
-    @contextlib.contextmanager
-    def not_simulating(self) -> Iterator[None]:
-        """Where a check that simulates what the variant's pool holds fails,
-        and the kernel counts what anything else simulates."""
-        with (
-            patch.object(kernel, "execute", side_effect=_counted),
-            patch.object(
-                pool_readings, "_simulated_once", side_effect=lambda: _not_again(0, 0)
-            ),
-        ):
-            yield
+    def pool_of(self, instance: Spec[Any, Any]) -> sweep.Pool:
+        """The variant's pool of `instance`, read by the electromigration
+        check and every check here, as the sweep's variant's is."""
+        return sweep.Pool(
+            Path(tempfile.mkdtemp()),
+            local_pool.Block.of(instance, self.block.label),
+            local_pool.pool_answers(self.pdk),
+            [sweep.ELECTROMIGRATION, *(found.check for found in _POOL_CHECKS)],
+        )
 
     def checked(self, cell: bool) -> sweep_pb2.VariantReport:
         """The variant's report of the checks, given its pool, which none of
         them may simulate again, with its cell or, as a schematic_only
         sweep, without."""
         report = sweep_pb2.VariantReport(name="v")
-        with self.not_simulating():
+        with patch.object(kernel, "execute", side_effect=_counted):
             sweep.pool_reports(
                 self.block,
                 self.pdk,
                 self.drawn.schematic.package,
                 self.drawn.cell if cell else None,
-                self.instance,
                 self.pool,
                 report,
             )
@@ -1343,87 +1350,41 @@ class PoolChecksTest(unittest.TestCase):
 
     def written(self) -> sweep_pb2.VariantReport:
         """The reports that the checks' programs write, as their actions
-        do, simulating nothing: the readings' program given on its command
-        line the variant's circuit, parameters, requirements and pool and
-        the PDK's answers of the pool's programs, in files, which writes
-        each check's readings, the same bytes as the sweep's readings in
-        process; then each check's, given the variant's cells and circuit,
-        its readings and the PDK's answers of the pool's programs and of
-        its own."""
-        assert self.pool.simulations is not None
+        do, simulating nothing: each given the variant's cells and circuit,
+        the readings of the variant's pool in a file, as the pool's readings
+        action writes them (local_pool.py), and the PDK's answers of the
+        pool's programs and of its own."""
+        assert self.pool.found is not None
         pdk = self.pdk.name
         files = Path(tempfile.mkdtemp())
         cells = files / "cells.binpb"
         cells.write_bytes(self.drawn.cell.library(pdk).SerializeToString())
         circuit = files / "circuit.binpb"
         circuit.write_bytes(self.drawn.schematic.package.SerializeToString())
-        manifest = files / "manifest.binpb"
-        manifest.write_bytes(self.pool.simulations.planned.SerializeToString())
-        results = self.pool.simulations.results
-        # Of the checks here, and the electromigration check's; the hot
-        # carrier check's would read a pool of channels, which a variant
-        # simulates in process (`_LEFT_OUT`).
-        readings = {
-            check: files / f"{check}_readings.binpb"
-            for check in ["electromigration", *(c.check for c in _POOL_CHECKS)]
-        }
         report = sweep_pb2.VariantReport(name="v")
-        with self.not_simulating():
-            code = pool_readings.main(
-                [
-                    f"--circuit={circuit}",
-                    f"--pdk={pdk}",
-                    f"--block={self.block.label}",
-                    f"--generator={self.block.generator}",
-                    f"--spec={self.block.spec}",
-                    f"--parameters-file={self.block.parameters_files[pdk]}",
-                    f"--requirements-file={self.block.requirements_files[pdk]}",
-                    f"--pool-answers={answers_files.path(pdk, 'pool')}",
-                    f"--simulation-manifest={manifest}",
-                    *(f"--simulation-results={found}" for found in results.directories),
-                    *(
-                        f"--simulation-mismatch-results={found}"
-                        for found in results.mismatch_directories
-                    ),
-                    *(f"--readings={check}={path}" for check, path in readings.items()),
-                ]
-            )
-            self.assertEqual(code, 0)
-            for check, path in readings.items():
-                with self.subTest(readings=check):
-                    # The sweep's readings in process, the pool's part read,
-                    # are the action's file's bytes.
-                    found = pool_readings.in_process(
-                        self.instance,
-                        self.block.label,
-                        pdk,
-                        check,
-                        self.pool.simulations,
-                    )
-                    self.assertEqual(
-                        found.complete().SerializeToString(deterministic=True),
-                        path.read_bytes(),
-                    )
-            for pooled in _POOL_CHECKS:
-                out = files / f"{pooled.check}.binpb"
-                own = pool_checks_listing.ANSWERS[pooled.check]
+        with patch.object(kernel, "execute", side_effect=_counted):
+            for found_check in _POOL_CHECKS:
+                readings = files / f"{found_check.check}_readings.binpb"
+                readings.write_bytes(self.pool.found[found_check.check])
+                out = files / f"{found_check.check}.binpb"
+                own = pool_checks_listing.ANSWERS[found_check.check]
                 given = [
                     "report",
-                    *([f"--cells={cells}"] if pooled.cells else []),
+                    *([f"--cells={cells}"] if found_check.cells else []),
                     f"--circuit={circuit}",
                     f"--pdk={pdk}",
                     f"--block={self.block.label}",
-                    f"--readings={readings[pooled.check]}",
+                    f"--readings={readings}",
                     f"--pool-answers={answers_files.path(pdk, 'pool')}",
                     *([f"--answers={answers_files.path(pdk, own)}"] if own else []),
                 ]
-                module = importlib.import_module(pooled.program)
-                found = getattr(report, pooled.check)
+                module = importlib.import_module(found_check.program)
+                found = getattr(report, found_check.check)
                 if hasattr(module, "PROGRAM"):
                     # A Rust program, as its action runs it, given the
                     # PDK's files (programs.py).
                     found.ParseFromString(
-                        self.run_program(module.PROGRAM, pooled.check, pdk, given)
+                        self.run_program(module.PROGRAM, found_check.check, pdk, given)
                     )
                     continue
                 code = module.main([*given, f"--report={out}"])
@@ -1448,17 +1409,14 @@ class PoolChecksTest(unittest.TestCase):
         )
         return written["report"]
 
-    def test_they_are_the_listings_but_those_left_out_by_name(self) -> None:
-        """Each check that the build gives a sweep runs here, but those left
-        out by name, each of which the listing holds."""
+    def test_they_are_the_listings_every_one(self) -> None:
+        """Each check that the build gives a sweep runs here, the hot
+        carrier check, of its own pool of channels, among them."""
         listed = [a.split("|")[0] for a in pool_checks_listing.POOL_CHECKS]
-        self.assertLessEqual(set(_LEFT_OUT), set(listed))
-        self.assertEqual(
-            [pooled.check for pooled in _POOL_CHECKS],
-            [check for check in listed if check not in _LEFT_OUT],
-        )
+        self.assertEqual([pooled.check for pooled in _POOL_CHECKS], listed)
         self.assertEqual(set(pool_checks_listing.ANSWERS), set(listed))
         self.assertIn("diode_bias", listed)
+        self.assertIn(sweep.HOT_CARRIERS, listed)
 
     def test_they_read_what_the_electromigration_check_simulated(self) -> None:
         with patch.object(kernel, "execute", side_effect=_counted):
@@ -1466,9 +1424,8 @@ class PoolChecksTest(unittest.TestCase):
                 self.drawn.cell,
                 self.drawn.schematic.package,
                 limits_of(self.pdk, ()),
-                self.instance,
+                lambda: self.pool.read(sweep.ELECTROMIGRATION),
                 self.block.label,
-                self.pool.simulate,
             )
         self.assertEqual(electromigration.error, "")
         simulated = _SIMULATED.read_text().split()
@@ -1498,7 +1455,13 @@ class PoolChecksTest(unittest.TestCase):
         # The inverter's gates draw nothing at its DC state.
         for poly in (report.poly_currents, report.narrow_poly):
             self.assertEqual((poly.error, len(poly.nets)), ("", 0))
-        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "ok")
+        # Its hot carrier check reads its DC state, as its spec declares no
+        # activity, of which its pool of channels has none: each MOSFET,
+        # conducting at half the supply, over the estimate of a V_DS that
+        # stresses it, the two shortfalls that the `volts` column counts.
+        self.assertEqual(report.hot_carriers.error, "")
+        self.assertEqual(_overstressed(report), ["MN: V_DS", "MP: V_DS"])
+        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "2")
 
     def test_the_cells_reach_a_check_as_its_action_reads_them(self) -> None:
         """On sky130A, which marks its high-voltage wells, the drawn cell
@@ -1507,7 +1470,7 @@ class PoolChecksTest(unittest.TestCase):
         nominal supply alone, as high_voltage_wells_test's MainTest."""
         self.on("sky130A", Use(lifetime=lifetime(celsius=90, scales=(1.0,))))
         with patch.object(kernel, "execute", side_effect=_counted):
-            self.pool.plan(self.instance, Tech(self.pdk), self.block.label)
+            self.pool.make()
         _SIMULATED.unlink()
         report = self.checked(cell=True)
         self.assertEqual(report, self.written())
@@ -1519,9 +1482,9 @@ class PoolChecksTest(unittest.TestCase):
 
     def test_a_schematic_only_sweep_simulates_the_pool_for_them(self) -> None:
         """Without a layout, the checks but those that read the cells, from
-        the pool that the sweep simulates for them."""
+        the pool that the sweep makes for them."""
         with patch.object(kernel, "execute", side_effect=_counted):
-            self.pool.plan(self.instance, Tech(self.pdk), self.block.label)
+            self.pool.make()
         self.assertTrue(_SIMULATED.read_text().split())
         _SIMULATED.unlink()
         report = self.checked(cell=False)
@@ -1530,27 +1493,28 @@ class PoolChecksTest(unittest.TestCase):
         self.assertEqual(list(report.voltages.states), ["midway"])
         self.assertTrue(report.HasField("resistor_currents"))
         self.assertTrue(report.HasField("preferred_resistor_currents"))
+        self.assertEqual(_overstressed(report), ["MN: V_DS", "MP: V_DS"])
         self.assertFalse(report.HasField("high_voltage_wells"))
         self.assertFalse(report.HasField("poly_currents"))
-        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "ok")
+        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "2")
 
     def test_what_keeps_the_pool_from_simulating_is_each_checks_error(self) -> None:
-        """A use that states no lifetime: the pool simulates nothing, and
-        each check, given none, says why it can't measure."""
+        """A use that states no lifetime: the pool plans and simulates
+        nothing, and each check, whose readings say so, says why it can't
+        measure."""
         instance = BiasedSpec(
             self.drawn.schematic, self.pdk, self.p, requirements=Use()
         )
-        self.pool.plan(instance, Tech(self.pdk), self.block.label)
-        self.assertIsNone(self.pool.simulations)
+        self.pool = self.pool_of(instance)
+        with patch.object(kernel, "execute", side_effect=_counted):
+            self.pool.make()
+        self.assertFalse(_SIMULATED.exists())
+        assert self.pool.found is not None
+        self.assertEqual(self.pool.failure, "")
+        self.assertFalse(PoolReadings.FromString(self.pool.found["voltages"]).read)
         report = sweep_pb2.VariantReport(name="v")
         sweep.pool_reports(
-            self.block,
-            self.pdk,
-            self.drawn.schematic.package,
-            None,
-            instance,
-            self.pool,
-            report,
+            self.block, self.pdk, self.drawn.schematic.package, None, self.pool, report
         )
         self.assertIn("its requirements don't", report.voltages.error)
         self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "error")
@@ -1558,22 +1522,23 @@ class PoolChecksTest(unittest.TestCase):
     def test_a_pool_that_fails_is_each_checks_error(self) -> None:
         """A simulation of the pool that fails, kept, which each check
         reports as its error rather than simulate it again: whether the
-        electromigration check simulated it, whose own error it is too, or a
+        electromigration check made it, whose own error it is too, or a
         schematic_only sweep did, for them."""
-        tried: list[object] = []
 
-        def failing(*args: object, **kwargs: object) -> object:
-            tried.append(args)
+        def failing(*args: object, **kwargs: object) -> NoReturn:
             raise kernel.SimulationError("ngspice gave up")
 
-        with patch.object(preparation, "local", side_effect=failing):
+        made = Mock(wraps=local_pool.written)
+        with (
+            patch.object(kernel, "execute", side_effect=failing),
+            patch.object(sweep.local_pool, "written", made),
+        ):
             electromigration = sweep.electromigration_report(
                 self.drawn.cell,
                 self.drawn.schematic.package,
                 limits_of(self.pdk, ()),
-                self.instance,
+                lambda: self.pool.read(sweep.ELECTROMIGRATION),
                 self.block.label,
-                self.pool.simulate,
             )
             report = sweep_pb2.VariantReport(name="v")
             sweep.pool_reports(
@@ -1581,17 +1546,17 @@ class PoolChecksTest(unittest.TestCase):
                 self.pdk,
                 self.drawn.schematic.package,
                 self.drawn.cell,
-                self.instance,
                 self.pool,
                 report,
             )
-            planned = sweep.Pool(Path(tempfile.mkdtemp()))
-            planned.plan(self.instance, Tech(self.pdk), self.block.label)
-        self.assertIn("ngspice gave up", electromigration.error)
-        self.assertIn("ngspice gave up", planned.failure)
+            planned = self.pool_of(self.instance)
+            with contextlib.suppress(kernel.SimulationError):
+                planned.make()
+        self.assertIn("SimulationError: ngspice gave up", electromigration.error)
+        self.assertIn("SimulationError: ngspice gave up", planned.failure)
         # Once each, by the electromigration check and by the plan: no check
-        # simulated it again.
-        self.assertEqual(len(tried), 2)
+        # made it again.
+        self.assertEqual(made.call_count, 2)
         for check in _POOL_CHECKS:
             found = getattr(report, check.check)
             self.assertIn("couldn't be simulated", found.error)
@@ -1599,15 +1564,75 @@ class PoolChecksTest(unittest.TestCase):
             self.assertEqual(found.pdk, "gf180mcuD")
         self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "error")
 
-    def test_what_else_keeps_the_pool_from_simulating_is_the_variants(self) -> None:
-        """Not a failure of the simulation, which the plan keeps, but of
-        the sweep's own code, the variant's error."""
-        with (
-            patch.object(sweep, "catalog", side_effect=ValueError("a slip")),
-            self.assertRaisesRegex(ValueError, "a slip"),
-        ):
-            self.pool.plan(self.instance, Tech(self.pdk), self.block.label)
-        self.assertEqual(self.pool.failure, "")
+    def test_a_failure_of_the_channels_alone_is_the_hot_carrier_checks(
+        self,
+    ) -> None:
+        """Every session of the hot carrier check's own pool of channels
+        failing, its channels' deck's (`savecurrents_bsim4`), and nothing
+        else: that check reports it as its error, and the electromigration
+        check and every other check that reads the pool measure as they do
+        without it, as a sweep simulated the channels for that check
+        alone."""
+        instance = LogicSpec(
+            self.drawn.schematic, self.pdk, self.p, requirements=self.use
+        )
+        self.pool = self.pool_of(instance)
+
+        def failing(
+            request: session_pb2.SessionRequest, *args: Any, **kwargs: Any
+        ) -> session_pb2.SessionResult:
+            if "savecurrents_bsim4" in request.deck:
+                raise kernel.SimulationError("ngspice gave up on the channels")
+            return _EXECUTE(request, *args, **kwargs)
+
+        report = sweep_pb2.VariantReport(name="v")
+        with patch.object(kernel, "execute", side_effect=failing):
+            electromigration = sweep.electromigration_report(
+                self.drawn.cell,
+                self.drawn.schematic.package,
+                limits_of(self.pdk, ()),
+                lambda: self.pool.read(sweep.ELECTROMIGRATION),
+                self.block.label,
+            )
+            sweep.pool_reports(
+                self.block,
+                self.pdk,
+                self.drawn.schematic.package,
+                self.drawn.cell,
+                self.pool,
+                report,
+            )
+        self.assertEqual((electromigration.error, self.pool.failure), ("", ""))
+        self.assertTrue(electromigration.nets)
+        self.assertTrue(
+            report.hot_carriers.error.endswith(
+                "ledare.sim.kernel.SimulationError: ngspice gave up on the channels\n"
+            ),
+            report.hot_carriers.error,
+        )
+        for check in _POOL_CHECKS:
+            if check.check != sweep.HOT_CARRIERS:
+                self.assertEqual(getattr(report, check.check).error, "", check.check)
+        self.assertEqual(
+            (list(report.voltages.states), list(report.voltages.activities)),
+            ([], ["cycling"]),
+        )
+        self.assertTrue(report.voltages.transients)
+
+    def test_a_pool_that_failed_is_read_as_its_failure_again(self) -> None:
+        """What failed to make the pool, kept, which a check that reads it
+        again is given without its programs run again, its words the
+        failure's."""
+        with patch.object(
+            sweep.local_pool, "written", side_effect=ValueError("a slip")
+        ) as made:
+            with self.assertRaisesRegex(ValueError, "^a slip$"):
+                self.pool.make()
+            with self.assertRaises(sweep.PoolError) as again:
+                self.pool.read("voltages")
+        self.assertEqual(made.call_count, 1)
+        self.assertIn("ValueError: a slip", self.pool.failure)
+        self.assertEqual(str(again.exception), self.pool.failure)
 
     def test_a_variants_matching_reads_its_own_pdk(self) -> None:
         """The variant's matching program is given the descriptor of the
@@ -1654,13 +1679,7 @@ class PoolChecksTest(unittest.TestCase):
         block = dataclasses.replace(self.block, pool_checks=(broken,))
         report = sweep_pb2.VariantReport(name="v")
         sweep.pool_reports(
-            block,
-            self.pdk,
-            self.drawn.schematic.package,
-            None,
-            self.instance,
-            self.pool,
-            report,
+            block, self.pdk, self.drawn.schematic.package, None, self.pool, report
         )
         self.assertIn("ValueError: a broken check", report.voltages.error)
         self.assertEqual(

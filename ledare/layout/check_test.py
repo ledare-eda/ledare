@@ -9,7 +9,6 @@ Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation>
 from __future__ import annotations
 
 import contextlib
-import functools
 import io
 import os
 import re
@@ -26,7 +25,7 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare import block_spec, exceptions_pb2, units, units_pb2
+from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
     cell_pb2,
@@ -46,9 +45,9 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import NoParameters
+from ledare.parameters_pb2 import NoParameters, NoRequirements
+from ledare.pdk import mismatch_estimates, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.procedural.testing import schematic_script
@@ -63,6 +62,7 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import (
     hazard_fixtures,
+    local_pool,
     programs,
     verification_pb2,
 )
@@ -71,7 +71,6 @@ from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.lvs import lvs_check, lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
-    calibration,
     mirror,
     operating_point,
     read,
@@ -80,7 +79,6 @@ from ledare.signoff.symmetry import (
     symmetry_report_pb2,
 )
 from ledare.sim import spice_writer
-from ledare.spec import preparation
 from ledare.spec.conditions import Condition, nominal
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain import chain
@@ -1366,77 +1364,39 @@ ext2spice -o small.spice small
 
     def test_the_symmetry_test_at_the_specs_operating_point(self) -> None:
         """The symmetry report's program and `check symmetry` as `ledare_block`
-        runs them, with the block's generator, spec and parameters: the
-        action builds the spec, measures the typical DC state that the spec
-        declares, with a Monte Carlo of two units, without what the block
-        lists, but with what the spec declares of its DC state; and the test
-        passes if the groups' drops fall short exactly as `--known` lists
-        them, and its opt-out is `--unchecked`'s, as the spec declares a DC
-        state or none."""
+        runs them, with the block's spec and parameters: the calibration's
+        pool, planned, simulated and read by the Rust programs that the
+        block's actions run (ledare/signoff/local_pool.py), measures the
+        typical DC state that the spec declares, with a Monte Carlo of two
+        units, without what the block lists, but with what the spec declares
+        of its DC state; and the test passes if the groups' drops fall short
+        exactly as `--known` lists them, and its opt-out is `--unchecked`'s,
+        as the spec declares a DC state or none."""
         block = grouped_mirror(NoParameters(), self.pdk)
         extracted = self._mirror_extracted(block)
         circuit = self.directory / "circuit.binpb"
-        params = self.directory / "parameters.txtpb"
-        params.write_text("")
         outputs = self.directory / "outputs"
         outputs.mkdir()
-        # Fewer samples than the symmetry test's 100: on SKY130, a hundred
-        # take most of a minute.
-        fewer_samples = functools.partial(calibration.plan, samples=10)
-
         measured = self.directory / "symmetry_report.binpb"
         readings = self.directory / "symmetry_readings.binpb"
+        # Each spec's readings, planned and simulated once.
+        read: dict[str, bytes] = {}
 
         def symmetry(
-            spec: str, *listed: str, package: circuit_pb2.Package = block.package
+            spec: str, *listed: str
         ) -> tuple[int, str, verification_pb2.SymmetryReport]:
-            circuit.write_bytes(package.SerializeToString())
-            spice = extracted.read_text()
-            with mock.patch.object(calibration, "plan", fewer_samples):
-                # The calibration's pool, planned and simulated in process as
-                # the pool's actions do, which the readings' program reads.
-                instance = block_spec.built(
-                    self.pdk,
-                    package,
-                    generator=f"{__name__}:grouped_mirror",
-                    spec=fixture_specs.reference(spec),
-                    parameters_file=str(params),
-                    requirements_file=None,
-                    spec_first=True,
+            circuit.write_bytes(block.package.SerializeToString())
+            if spec not in read:
+                instance = fixture_specs.spec_class(spec)(
+                    block, self.pdk, NoParameters(), requirements=NoRequirements()
                 )
-                found = calibration.catalog(
-                    self.pdk,
-                    package,
-                    spice,
-                    instance if mirror.needs_operating_point(package) else None,
+                read[spec] = local_pool.symmetry(
+                    local_pool.Block.of(instance, "//t:grouped_mirror"),
+                    extracted.read_text(),
+                    Path(tempfile.mkdtemp(dir=self.directory)),
+                    estimated=mismatch_estimates.load(self.pdk),
                 )
-                pooled = Path(tempfile.mkdtemp(dir=self.directory))
-                planned, results = preparation.local(found, pooled)
-                manifest = pooled / "manifest.binpb"
-                manifest.write_bytes(planned.SerializeToString())
-                self.assertEqual(
-                    read.main(
-                        [
-                            f"--pdk={self.pdk.name}",
-                            f"--extracted={extracted}",
-                            f"--circuit={circuit}",
-                            f"--generator={__name__}:grouped_mirror",
-                            f"--spec={fixture_specs.reference(spec)}",
-                            f"--parameters-file={params}",
-                            f"--simulation-manifest={manifest}",
-                            *(
-                                f"--simulation-results={path}"
-                                for path in results.directories
-                            ),
-                            *(
-                                f"--simulation-mismatch-results={path}"
-                                for path in results.mismatch_directories
-                            ),
-                            f"--readings={readings}",
-                        ]
-                    ),
-                    0,
-                )
+            readings.write_bytes(read[spec])
             # The action's program, on the action's files.
             measured.write_bytes(
                 symmetry_program.report_of(
@@ -1528,16 +1488,6 @@ ext2spice -o small.spice small
         self.assertEqual(code, 0, printed)
         self.assertEqual(report.drops_unchecked, "it's clocked, $0")
         self.assertIn("same drops: unchecked: it's clocked, $0", printed)
-        # The generator must build the circuit that was laid out.
-        precise = circuit_pb2.Package()
-        precise.CopyFrom(block.package)
-        for module in precise.modules:
-            for intent in module.netlist.intents:
-                intent.match.electrical.append(
-                    circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
-                )
-        with self.assertRaisesRegex(ValueError, "doesn't build the circuit"):
-            symmetry("mirror", package=precise)
 
     def test_net_labels_change_no_parasitics(self) -> None:
         """Magic builds a net's resistor network around its labels, so the

@@ -5601,27 +5601,27 @@ variant's cell and circuit, through measuring.py, which writes their files.
 `measure`, which runs the program, the action's, as a process on the files that
 the action reads (signoff/pool_program.py): the sweep gives it the variant's
 circuit, its cells where the check reads them, and its readings of the variant's
-spec and pool, built in process by the functions by which the pool's readings
-action writes them (signoff/pool_readings.py, `in_process`), the hot carrier
-check's channels simulated in process, as a variant has no pool of them
-(signoff/pool.py's `Given`), so that the sweep builds no command line;
-ledare.bzl alone writes the action's. `Given`'s fields have no defaults, which
-is what makes each caller (the sweep, `electromigration/check.py` and the tests)
-give every field, as ty refuses a call that leaves one out
-(signoff/pool_test.py). The variant simulates its DC states and activities once,
-as a block's pool action does, and the electromigration check and each check
-read that plan and its results, so that no check simulates again and each
-measures as the block's test's action does; a pool that fails to simulate is
-each check's error, which none simulates again. ledare.bzl gives the sweep each
-check of `_POOL_CHECKS` but the one that plans the pool (`--pool-check`), whose
-report's shortfalls the tests' program counts by the check's key
-(`reading counts`, signoff/reading_tests/counts.rs, run as a process); the
-sweep's record has a field of each report, named by the check's key, with the
-report's cell, process, error and why it had nothing to measure, which the sweep
-refuses to start without; so a check that joins `_POOL_CHECKS` and the mode
-joins `volts` with no change to the sweep's code (verification.md, "The checks
-that read the electromigration check's pool, ..."). Each column counts as `em`
-does: a hazard's item for `signoff`, which the answers program's mode counts
+spec and pools, written in process by the Rust programs that the block's pools'
+and readings' actions run (signoff/local_pool.py), the hot carrier check's of
+its own pool of channels too (signoff/pool.py's `Given`), so that the sweep
+builds no check's command line; ledare.bzl alone writes the action's. `Given`'s
+fields have no defaults, which is what makes each caller (the sweep,
+`electromigration/check.py` and the tests) give every field, as ty refuses a
+call that leaves one out (signoff/pool_test.py). The variant simulates its DC
+states and activities once, as a block's pool action does, and the readings'
+program writes every check's readings of them once, which the electromigration
+check and each check read, so that no check simulates again and each measures as
+the block's test's action does; a pool that fails to simulate is each check's
+error, which none simulates again. ledare.bzl gives the sweep each check of
+`_POOL_CHECKS` but the one that plans the pool (`--pool-check`), whose report's
+shortfalls the tests' program counts by the check's key (`reading counts`,
+signoff/reading_tests/counts.rs, run as a process); the sweep's record has a
+field of each report, named by the check's key, with the report's cell, process,
+error and why it had nothing to measure, which the sweep refuses to start
+without; so a check that joins `_POOL_CHECKS` and the mode joins `volts` with no
+change to the sweep's code (verification.md, "The checks that read the
+electromigration check's pool, ..."). Each column counts as `em` does: a
+hazard's item for `signoff`, which the answers program's mode counts
 (`answers_reading counts`, signoff/answers_tests/counts.rs), as the tests'
 program's mode counts `symmetry`'s measured rules and `matching`'s rules, so
 that the sweep imports no sign-off check's judge (its spec summaries still read
@@ -5689,18 +5689,19 @@ schematic, so its variants simulate alike the spec before layout, the
 electromigration test's DC states and activities and the symmetry column's
 calibration. A run shares a directory of results between its variants' processes
 (ledare/sim/session_cache.py), each result under its request and its models
-(`session_cache.key`), which `preparation.local` and `_Simulator` read; the
-first to ask simulates a request while the others wait, and each variant takes
-its requests from where its rank among those checked at once puts it (`spread`),
-so that they simulate different ones first and read each other's. The directory
-is the run's own (`.ledare_sessions-*` in its output), removed as it ends; the
-run locks its output meanwhile, as its worker processes do, so that a second run
-into it is refused and a stopped run's directory, whose results another kernel,
-ngspice or models may have simulated, is removed as the next starts. The cache
-is bounded (`LIMIT_BYTES`, the least recently used first) and best-effort: what
-the disk refuses is simulated, so it never fails a run, and as a result read is
-the kernel's bytes, a variant's report is the same with it, which needs no flag
-to turn it off. A failure of ngspice's is kept for the run's other askers, not a
+(`session_cache.key`), which the loop of a pool's stages in process
+(ledare/spec/stages.py) and `_Simulator` read; the first to ask simulates a
+request while the others wait, and each variant takes its requests from where
+its rank among those checked at once puts it (`spread`), so that they simulate
+different ones first and read each other's. The directory is the run's own
+(`.ledare_sessions-*` in its output), removed as it ends; the run locks its
+output meanwhile, as its worker processes do, so that a second run into it is
+refused and a stopped run's directory, whose results another kernel, ngspice or
+models may have simulated, is removed as the next starts. The cache is bounded
+(`LIMIT_BYTES`, the least recently used first) and best-effort: what the disk
+refuses is simulated, so it never fails a run, and as a result read is the
+kernel's bytes, a variant's report is the same with it, which needs no flag to
+turn it off. A failure of ngspice's is kept for the run's other askers, not a
 timeout, which a busy machine may make. A variant is given its directory with
 its task (`session_cache.share`), which nothing in a Bazel action's program
 calls (a test of the sweep calls it in its own sandbox). The spec after layout
