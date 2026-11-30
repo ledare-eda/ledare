@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use buffa::MessageField;
 use circuit_rust_proto::ledare::Package;
+use pdk_rust_proto::ledare::Pdk;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_report_rust_proto::ledare::{
     GroupParasitics, MemberComparison as Member, MirrorComparison, ParasiticRule, SymmetryMismatch,
@@ -143,6 +144,20 @@ pub fn plan_calibrations(
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
     groups::compare_groups(&read, package, cells, &calibrated)?;
     Ok(collecting.requests())
+}
+
+/// The PDK's extracted cells, of its descriptor `pdk`: the cell that Magic
+/// extracts each capacitor class as, where it gives one, by the
+/// schematic's cell (eda.py's `extracted_cells`), the last of a cell named
+/// twice, as a dict kept it; which the report's program and the symmetry
+/// calibration's planner and readings' writer give `report`,
+/// `plan_calibrations` and the comparisons.
+pub fn extracted_cells(pdk: &Pdk) -> HashMap<String, String> {
+    pdk.capacitor_classes
+        .iter()
+        .filter(|capacitor| !capacitor.extracted_cell.is_empty())
+        .map(|capacitor| (capacitor.extracted_cell.clone(), capacitor.cell.clone()))
+        .collect()
 }
 
 /// The matched groups compared at the readings' calibration, or at the one

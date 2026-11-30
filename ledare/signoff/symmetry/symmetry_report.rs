@@ -42,7 +42,6 @@
 //! when the planner compared them in Python, and the symmetry intents' and
 //! the pairs' refusals are the report's.
 
-use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -177,18 +176,6 @@ fn requests(requests: &[Asked], units: bool) -> CalibrationAsked {
     }
 }
 
-/// The PDK's extracted cells, of its descriptor: the cell that Magic
-/// extracts each capacitor class as, where it gives one, by the
-/// schematic's cell (eda.py's `extracted_cells`), the last of a cell named
-/// twice, as a dict kept it.
-fn extracted_cells(pdk: &pdk_rust_proto::ledare::Pdk) -> HashMap<String, String> {
-    pdk.capacitor_classes
-        .iter()
-        .filter(|capacitor| !capacitor.extracted_cell.is_empty())
-        .map(|capacitor| (capacitor.extracted_cell.clone(), capacitor.cell.clone()))
-        .collect()
-}
-
 /// What the program failed with, as `<class>: <words>`, or the class alone.
 fn failure(class: &str, words: &str) -> String {
     if words.is_empty() {
@@ -231,7 +218,7 @@ fn report(given: &Given) -> Result<Ended, String> {
         }
         _ => None,
     };
-    let cells = extracted_cells(&pdk);
+    let cells = signoff_symmetry::report::extracted_cells(&pdk);
     let found = match &in_process {
         Some((asking, _)) if given.plan => {
             signoff_symmetry::report::planned(&package, &pdk.name, &cells, &readings, asking)

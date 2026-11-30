@@ -977,8 +977,9 @@ rust_test(
 )
 
 # ledare.pdk._estimates, an extension of its own, private to this package,
-# which only estimates.py imports, so that its importers, the spec checks'
-# block under test and the sweep among them, load no other's
+# which only estimates.py and stress_estimates.py import, so that their
+# importers, the spec checks' block under test and the sweep among them,
+# load no other's
 # (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
 # extensions, ...").
 pyo3_module(
@@ -1004,8 +1005,10 @@ py_test(
         ":estimates_extension",
         ":pdk",
         ":pdk_py_pb2",
+        ":stress_estimates",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
+        "//ledare/sim:stress",
     ],
 )
 
@@ -1126,6 +1129,7 @@ py_library(
     deps = [
         ":estimate_part_py_pb2",
         ":estimates",
+        ":estimates_extension",
         ":pdk",
         "//ledare/quantity",
         "//ledare/sim:gradient",

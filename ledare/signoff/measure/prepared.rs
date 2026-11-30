@@ -33,12 +33,10 @@ use std::path::Path;
 use buffa::{DecodeOptions, Message, MessageField, MessageName};
 use compile_rust_proto::ledare::sim as compile;
 use estimate_part_rust_proto::ledare::EstimatePart;
-use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, StressedSession, WorkflowState,
 };
-use python_format::repr;
 use session_buffa_proto::ledare::sim::SessionResult;
 use signoff_measure::extract::{Analysis, Unreadable, session_analyses};
 use signoff_readings::{Class, Failure, Raised};
@@ -165,71 +163,34 @@ pub struct Cells(pub Option<BTreeMap<String, Coefficients>>);
 
 /// The cells of `pdk`'s MOSFETs that `parts`' estimates of a finger's stress
 /// shift, by the descriptor's cell of each class and polarity, with their
-/// coefficients, each estimate's in the order of their names
-/// (stress_estimates.py's `cells`); refused where a class is no PDK's, a
-/// polarity neither, or two shift one cell.
+/// coefficients, each estimate's `stress` by its name, the last part of a
+/// name given twice whatever its kind, an estimate of another kind's empty,
+/// in the order of their names (stress_estimates.py's `coefficients` and
+/// `cells`, the crate `estimates`' `stresses` and `stress_cells`, the one
+/// lookup, which stress_estimates.py's `cells` wraps); refused where a
+/// class is no PDK's, a polarity neither, two shift one cell, or a
+/// coefficient is of another dimension.
 pub fn cells(pdk: &Pdk, parts: &[EstimatePart]) -> Result<BTreeMap<String, Coefficients>, Raised> {
-    let mut stresses = BTreeMap::new();
-    for part in parts {
-        if let Some(Fills::Stress(stress)) = &part.fills {
-            stresses.insert(part.name.clone(), stress.as_ref().clone());
-        }
-    }
-    let quantity = |q: Option<&quantity_rust_proto::ledare::Quantity>, unit: &str| {
-        quantity::value_in(&q.cloned().unwrap_or_default(), unit)
-            .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))
-    };
-    let mut found = BTreeMap::new();
-    for (name, given) in &stresses {
-        for entry in &given.classes {
-            let class = pdk
-                .device_classes
-                .iter()
-                .find(|c| c.name == entry.device_class)
-                .ok_or_else(|| {
-                    let available: Vec<&str> =
-                        pdk.device_classes.iter().map(|c| c.name.as_str()).collect();
-                    Raised::new(
-                        Class::PdkError,
-                        format!(
-                            "{} has no device class {} (it has: {})",
-                            pdk.name,
-                            repr(&entry.device_class),
-                            available.join(", ")
-                        ),
-                    )
-                })?;
-            let device = match entry.polarity.as_str() {
-                "nmos" => &class.nmos,
-                "pmos" => &class.pmos,
-                other => {
-                    return Err(Raised::new(
-                        Class::ValueError,
-                        format!("{name}: {} is no polarity, nmos or pmos", repr(other)),
-                    ));
-                }
-            };
-            let cell = device
-                .as_option()
-                .map(|d| d.cell.clone())
-                .unwrap_or_default();
-            if found.contains_key(&cell) {
-                return Err(Raised::new(
-                    Class::ValueError,
-                    format!("{name}: {cell} is shifted twice"),
-                ));
-            }
+    let found =
+        estimates::stress_cells(pdk, &estimates::stresses(parts)).map_err(|error| match error {
+            estimates::Error::Estimate(words) => Raised::new(Class::ValueError, words),
+            estimates::Error::Quantity(words) => Raised::new(Class::QuantityError, words),
+            estimates::Error::Pdk(words) => Raised::new(Class::PdkError, words),
+            estimates::Error::Decode(words) => Raised::new(Class::DecodeError, words),
+        })?;
+    Ok(found
+        .into_iter()
+        .map(|(cell, _, c)| {
             let coefficients = Coefficients {
-                kvth0: quantity(entry.kvth0.as_option(), "V*m")?,
-                ku0: quantity(entry.ku0.as_option(), "m")?,
-                wkvth0: quantity(entry.wkvth0.as_option(), "m")?,
-                wku0: quantity(entry.wku0.as_option(), "m")?,
-                reference: quantity(entry.reference.as_option(), "m")?,
+                kvth0: c.kvth0,
+                ku0: c.ku0,
+                wkvth0: c.wkvth0,
+                wku0: c.wku0,
+                reference: c.reference,
             };
-            found.insert(cell, coefficients);
-        }
-    }
-    Ok(found)
+            (cell, coefficients)
+        })
+        .collect())
 }
 
 /// Holds `session`'s read-back of what ngspice simulated of Ledare's estimate

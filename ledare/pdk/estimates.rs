@@ -13,18 +13,26 @@
 //! `resting`) (proposals/measurement_api.md, "Passive units' estimates";
 //! decisions/pdks_and_tools.md, "Estimates").
 //!
+//! It also holds what a Rust program reads of an estimate's part
+//! (`parsed`, estimates.py's), and the cells that a PDK's estimates of each
+//! finger's stress shift, with their coefficients (`stresses` and
+//! `stress_cells`, stress_estimates.py's `coefficients` and `cells`, which
+//! wraps the latter), so that the read-back of
+//! what ngspice simulated is held to one lookup, in the simulator's process,
+//! the spec checks' block under test and sign-off's planners alike.
+//!
 //! It reads an estimate as the part that programs read (estimate_part.proto)
 //! and judges nothing, so that a planner may link it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use buffa::EnumValue;
+use buffa::{DecodeOptions, EnumValue, Message};
 use estimate_part_rust_proto::ledare::estimate_part::Fills;
-use estimate_part_rust_proto::ledare::{EstimatePart, Firmness};
+use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart, Firmness};
 use pdk_rust_proto::ledare::Pdk;
 use pdk_rust_proto::ledare::mismatch_cell::Form;
-use python_format::float_repr;
+use python_format::{float_repr, repr};
 
 /// Why what a block takes of Ledare's estimates can't be dealt.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,14 +43,149 @@ pub enum Error {
     /// Of an estimate's figure, a quantity that doesn't convert to its
     /// unit: quantity.py's QuantityError.
     Quantity(String),
+    /// Of a PDK's descriptor, a device class that it doesn't have:
+    /// pdk.py's PdkError.
+    Pdk(String),
+    /// Of an estimate's part, bytes that don't decode as one: protobuf's
+    /// DecodeError.
+    Decode(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Estimate(words) | Error::Quantity(words) => f.write_str(words),
+            Error::Estimate(words)
+            | Error::Quantity(words)
+            | Error::Pdk(words)
+            | Error::Decode(words) => f.write_str(words),
         }
     }
+}
+
+/// The part of an estimate that programs read, of `bytes`, of the PDK
+/// `pdk`, as estimates.py's `parsed` reads it as an `EstimatePart`:
+/// protobuf's DecodeError where the bytes don't decode, and refused where
+/// they have a field, at any depth, that the part doesn't carry, as a
+/// hazard of the sign-off file's, which would be dropped without a word.
+/// The estimate is named by its own name, which its library's is.
+pub fn parsed(pdk: &str, bytes: &[u8]) -> Result<EstimatePart, Error> {
+    let found = EstimatePart::decode_from_slice(bytes).map_err(|_| {
+        Error::Decode("Error parsing message with type 'ledare.EstimatePart'".to_string())
+    })?;
+    // Decoded again with no unknown field allowed, as protobuf's Python
+    // compares the message with its unknown fields discarded.
+    DecodeOptions::new()
+        .with_unknown_field_limit(0)
+        .decode_from_slice::<EstimatePart>(bytes)
+        .map_err(|_| {
+            Error::Estimate(format!(
+                "{pdk}'s estimate {} has fields that a EstimatePart doesn't carry: read it as \
+                 a PdkEstimate, in a program that loads the sign-off file",
+                found.name
+            ))
+        })
+}
+
+/// A MOSFET's polarity, as an estimate of each finger's stress names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Polarity {
+    Nmos,
+    Pmos,
+}
+
+impl Polarity {
+    /// Its name, "nmos" or "pmos" (gradient.py's `Polarity`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Polarity::Nmos => "nmos",
+            Polarity::Pmos => "pmos",
+        }
+    }
+}
+
+/// BSIM4's stress coefficients of one cell, as an estimate of each
+/// finger's stress gives them (stress.py's `Coefficients`): KVTH0 in V m,
+/// and KU0, WKVTH0, WKU0 and SAREF in m.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StressCoefficients {
+    pub kvth0: f64,
+    pub ku0: f64,
+    pub wkvth0: f64,
+    pub wku0: f64,
+    pub reference: f64,
+}
+
+/// Each estimate's `stress` of `parts` by its name, as
+/// stress_estimates.py's `coefficients` gives them to `cells`
+/// (`{part.name: part.stress for part in loaded}`): a part of another kind
+/// gives an empty one, which shifts nothing, and of a name given twice the
+/// last part's, whatever its kind, replaces the first's.
+pub fn stresses(parts: &[EstimatePart]) -> BTreeMap<String, DiffusionStress> {
+    parts
+        .iter()
+        .map(|part| {
+            let stress = match &part.fills {
+                Some(Fills::Stress(given)) => given.as_ref().clone(),
+                _ => DiffusionStress::default(),
+            };
+            (part.name.clone(), stress)
+        })
+        .collect()
+}
+
+/// The cells of `pdk`'s MOSFETs that `stresses`, each an estimate's
+/// `stress` by its name, shift, as the netlists name them, each with its
+/// polarity and coefficients, in the order of the estimates' names and of
+/// each one's classes: of each class by its role, the descriptor's cell of
+/// the polarity (stress_estimates.py's `cells`). Refuses, in that order, a
+/// class that the descriptor doesn't have (PdkError), a polarity of neither
+/// MOSFET, a cell that two shift, and a coefficient of another dimension.
+pub fn stress_cells(
+    pdk: &Pdk,
+    stresses: &BTreeMap<String, DiffusionStress>,
+) -> Result<Vec<(String, Polarity, StressCoefficients)>, Error> {
+    let mut found: Vec<(String, Polarity, StressCoefficients)> = Vec::new();
+    for (name, given) in stresses {
+        for entry in &given.classes {
+            let Some(device) = pdk
+                .device_classes
+                .iter()
+                .find(|class| class.name == entry.device_class)
+            else {
+                let available: Vec<&str> =
+                    pdk.device_classes.iter().map(|c| c.name.as_str()).collect();
+                return Err(Error::Pdk(format!(
+                    "{} has no device class {} (it has: {})",
+                    pdk.name,
+                    repr(&entry.device_class),
+                    available.join(", ")
+                )));
+            };
+            let (polarity, cell) = match entry.polarity.as_str() {
+                "nmos" => (Polarity::Nmos, &device.nmos.cell),
+                "pmos" => (Polarity::Pmos, &device.pmos.cell),
+                other => {
+                    return Err(Error::Estimate(format!(
+                        "{name}: {} is no polarity, nmos or pmos",
+                        repr(other)
+                    )));
+                }
+            };
+            if found.iter().any(|(shifted, _, _)| shifted == cell) {
+                return Err(Error::Estimate(format!("{name}: {cell} is shifted twice")));
+            }
+            let value_in = |found, unit| quantity::value_in(found, unit).map_err(quantity_error);
+            let coefficients = StressCoefficients {
+                kvth0: value_in(&entry.kvth0, "V*m")?,
+                ku0: value_in(&entry.ku0, "m")?,
+                wkvth0: value_in(&entry.wkvth0, "m")?,
+                wku0: value_in(&entry.wku0, "m")?,
+                reference: value_in(&entry.reference, "m")?,
+            };
+            found.push((cell.clone(), polarity, coefficients));
+        }
+    }
+    Ok(found)
 }
 
 impl std::error::Error for Error {}

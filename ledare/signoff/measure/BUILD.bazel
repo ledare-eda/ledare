@@ -121,11 +121,9 @@ rust_library(
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":measure_rust",
-        "//ledare:python_format_rust",
         "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/quantity:quantity_rust",
-        "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff:readings_rust",
         "//ledare/sim/compile",
         "//ledare/sim/compile:compile_rust_proto",
@@ -153,6 +151,7 @@ rust_test(
     },
     deps = [
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim:raw_plot",
         "@crates//:sha2",
         "@rules_rust//rust/runfiles",
@@ -334,6 +333,121 @@ py_test(
         "//ledare/spec:data_spec",
         "@rules_python//python/runfiles",
     ],
+)
+
+# The crate `symmetry_measure` (symmetry_measure.rs): the symmetry test's
+# calibration in Rust (proposals/measurement_api.md, step 7, 7d), a
+# measurement of its pool's stages (`signoff_prepared`'s) and the readings
+# that it reduces to, which the pool's planner and readings' writer link
+# (//ledare/signoff/symmetry:plan_rust and :read_rust): a crate of its own
+# on `signoff_measure`, beside the electromigration and channels' planners
+# in it; of no solver.
+rust_library(
+    name = "symmetry_measure_rust",
+    srcs = [
+        "symmetry_measure.rs",
+        "symmetry_physics_tests.rs",
+        "symmetry_plan.rs",
+        "symmetry_plan_tests.rs",
+        "symmetry_readings.rs",
+        "symmetry_readings_tests.rs",
+        "symmetry_testing.rs",
+    ],
+    crate_name = "symmetry_measure",
+    crate_root = "symmetry_measure.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":measure_rust",
+        ":prepared_rust",
+        "//ledare:python_float_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/symmetry:calibration_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_readings_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_rust",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec:expectations_rust",
+        "//ledare/spec/runner:data_spec_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+_SYMMETRY_MEASURE_TEST_DATA = {
+    "GF180MCUD_DESCRIPTOR": "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    "GF180MCUD_ESTIMATED_RESISTOR_MISMATCH": "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+    "SKY130A_DESCRIPTOR": "//ledare/pdk:sky130A_descriptor_binpb",
+}
+
+_SYMMETRY_MEASURE_TEST_DEPS = [
+    "//ledare:parameters_rust_proto",
+    "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+    "//ledare/sim:raw_plot",
+    "//ledare/sim/compile:session_buffa_proto",
+    "@rules_rust//rust/runfiles",
+]
+
+# Of the PDKs' descriptors and gf180mcuD's estimate of its resistors'
+# mismatch, the planner's and the readings' cases, of calibration_test.py,
+# operating_point_test.py, mirror_test.py and symmetry_readings_test.py,
+# without a simulation: each stage compiled, but none simulated; the
+# simulated cases are symmetry_physics_test's.
+rust_test(
+    name = "symmetry_measure_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "--skip=physics_",
+    ],
+    crate = ":symmetry_measure_rust",
+    data = _SYMMETRY_MEASURE_TEST_DATA.values(),
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _SYMMETRY_MEASURE_TEST_DATA.items()
+    },
+    deps = _SYMMETRY_MEASURE_TEST_DEPS,
+)
+
+_SYMMETRY_PHYSICS_TEST_DATA = _SYMMETRY_MEASURE_TEST_DATA | {
+    "GF180MCUD_MISMATCH_MODELS": "//ledare/pdk:gf180mcuD_mismatch_models",
+    "GF180MCUD_STRESS_COEFFICIENTS": "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+    "KERNEL": "//ledare/sim/solver:kernel",
+    "SKY130A_MISMATCH_MODELS": "//ledare/pdk:sky130A_mismatch_models",
+}
+
+# The calibration's units simulated by the solver's kernel on each PDK's
+# copy of its models that deals mismatch, as a pool simulates them
+# (operating_point_test.py's `UnitSigmaTest` and `PassiveUnitsTest`), and a
+# session read without its stress coefficients and one that the kernel
+# fails: 25 sessions of 32 seeds, one at a time, 0.1 s each on gf180mcuD
+# and 1.5 s on sky130A, 18 s in all alone (2026-11-30); 4x 18 s > 60 s ->
+# medium (decisions/netlists_and_simulation.md).
+rust_test(
+    name = "symmetry_physics_test",
+    size = "medium",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "physics_",
+    ],
+    crate = ":symmetry_measure_rust",
+    data = _SYMMETRY_PHYSICS_TEST_DATA.values(),
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _SYMMETRY_PHYSICS_TEST_DATA.items()
+    },
+    deps = _SYMMETRY_MEASURE_TEST_DEPS,
 )
 
 # Step 7a's temporary parity scaffold, which 7h removes

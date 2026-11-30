@@ -221,11 +221,18 @@ _BUILDS_NOTHING = (
 )
 
 
-def unbound(build: Build, log: Path, events: Path, nonce: str) -> list[str]:
+def unbound(
+    build: Build,
+    log: Path,
+    events: Path,
+    nonce: str,
+    key: str = "SIGNOFF_EM_COMPARISON",
+) -> list[str]:
     """Why `build` isn't the invocation that wrote the execution log `log`
     and the events `events`, both in a directory of its own, of the
-    comparison's metadata `nonce`, which built what it was asked to: each
-    in its words; none where it is."""
+    comparison's metadata `nonce`, by its key `key` (step 7d's symmetry
+    comparison gives its own), which built what it was asked to: each in
+    its words; none where it is."""
     found: list[str] = []
     logs = [o for o in build.options if o.startswith("--execution_log_json_file=")]
     if logs != [f"--execution_log_json_file={log}"]:
@@ -235,7 +242,7 @@ def unbound(build: Build, log: Path, events: Path, nonce: str) -> list[str]:
     written = [o for o in build.options if o.startswith("--build_event_json_file=")]
     if written != [f"--build_event_json_file={events}"]:
         found.append(f"invocation {build.invocation} wrote the events {written}")
-    if build.metadata.get("SIGNOFF_EM_COMPARISON") != nonce:
+    if build.metadata.get(key) != nonce:
         found.append(
             f"invocation {build.invocation} is of the metadata {build.metadata}, "
             f"not the comparison's {nonce}"

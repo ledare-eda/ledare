@@ -74,6 +74,16 @@ pub enum Class {
     /// ledare/layout/tech.py's `TechError`, of a descriptor whose rules
     /// don't read, as the electromigration check's program reads them.
     TechError,
+    /// ledare/circuit/external_spice.py's `SpiceError`, of an extracted
+    /// netlist that doesn't parse, as the symmetry check's planner and
+    /// readings parse it.
+    SpiceError,
+    /// ledare/signoff/symmetry/mirror.py's `MirrorError`, of matched groups
+    /// that the symmetry check can't compare.
+    MirrorError,
+    /// Python's own, of a file that isn't UTF-8, as `Path.read_text` reads
+    /// an extracted netlist.
+    UnicodeDecodeError,
     /// A builtin `OSError` of the system's error of a file that a program
     /// reads or writes, by its name, "FileNotFoundError" (`pool_program`'s
     /// `os_error`).
@@ -103,6 +113,9 @@ impl Class {
             Class::RuntimeError => "RuntimeError",
             Class::SymmetryError => "SymmetryError",
             Class::TechError => "TechError",
+            Class::SpiceError => "SpiceError",
+            Class::MirrorError => "MirrorError",
+            Class::UnicodeDecodeError => "UnicodeDecodeError",
             Class::Os(name) => name,
         }
     }
@@ -121,6 +134,8 @@ impl Class {
             Class::RawFileError => "ledare.sim.rawfile.",
             Class::SymmetryError => "ledare.circuit.symmetry.",
             Class::TechError => "ledare.layout.tech.",
+            Class::SpiceError => "ledare.circuit.external_spice.",
+            Class::MirrorError => "ledare.signoff.symmetry.mirror.",
             _ => "",
         };
         format!("{module}{}", self.name())

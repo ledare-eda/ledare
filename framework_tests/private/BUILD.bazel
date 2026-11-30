@@ -3912,6 +3912,21 @@ py_test(
     ],
 )
 
+# Step 7d's temporary comparison scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): the symmetry calibration's planner
+# and readings' writer in Rust held to the Python pool and readings of every
+# live symmetry pool, whose sets it queries apart from what it compares, its
+# build held as step 7c's comparison holds its own (signoff_em_gate.py). A
+# program run by name (`bazel run`), as it runs Bazel itself, as
+# //ledare/spec/gate:pool_gate does.
+py_binary(
+    name = "signoff_symmetry_comparison",
+    testonly = True,
+    srcs = ["signoff_symmetry_comparison.py"],
+    tags = ["manual"],
+    deps = [":signoff_em_gate"],
+)
+
 # Step 7a's temporary parity scaffold, which 7h removes
 # (proposals/measurement_api.md, step 7): every symmetry pool whose
 # calibration asks for anything, 41 of the 221, as `pool_gate list` of main

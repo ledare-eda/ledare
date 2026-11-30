@@ -20,7 +20,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.pdk import estimate_part_pb2, estimates
+from ledare.pdk import _estimates, estimate_part_pb2, estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.stress_estimates_listing import ESTIMATES
 from ledare.quantity import quantity
@@ -41,31 +41,26 @@ def cells(
 ) -> dict[str, tuple[Polarity, stress.Coefficients]]:
     """The cells of `pdk`'s MOSFETs that `stresses`, each an estimate's
     `stress` by its name, shift, as the netlists name them, each with its
-    polarity and coefficients: of each estimate's classes by their roles,
-    the descriptor's cell of the polarity. Raises ValueError where two
-    shift one cell."""
+    polarity and coefficients, in the order of the estimates' names and of
+    their classes: of each estimate's classes by their roles, the
+    descriptor's cell of the polarity. Raises PdkError of a class that the
+    descriptor doesn't have, ValueError of a polarity of neither MOSFET and
+    where two shift one cell, and QuantityError of a coefficient of another
+    dimension. The crate `estimates`' (estimates.rs's `stress_cells`), the
+    one lookup, which sign-off's planners in Rust call too."""
     found: dict[str, tuple[Polarity, stress.Coefficients]] = {}
-    for name, given in sorted(stresses.items()):
-        for entry in given.classes:
-            device = pdk.device_class(entry.device_class).descriptor
-            if entry.polarity not in ("nmos", "pmos"):
-                raise ValueError(
-                    f"{name}: {entry.polarity!r} is no polarity, nmos or pmos"
-                )
-            polarity: Polarity = "nmos" if entry.polarity == "nmos" else "pmos"
-            cell = getattr(device, polarity).cell
-            if cell in found:
-                raise ValueError(f"{name}: {cell} is shifted twice")
-            found[cell] = (
-                polarity,
-                stress.Coefficients(
-                    kvth0=quantity.value_in(entry.kvth0, "V*m"),
-                    ku0=quantity.value_in(entry.ku0, "m"),
-                    wkvth0=quantity.value_in(entry.wkvth0, "m"),
-                    wku0=quantity.value_in(entry.wku0, "m"),
-                    reference=quantity.value_in(entry.reference, "m"),
-                ),
-            )
+    for cell, polarity, kvth0, ku0, wkvth0, wku0, reference in _estimates.stress_cells(
+        pdk.descriptor.SerializeToString(),
+        [(name, given.SerializeToString()) for name, given in stresses.items()],
+        pdk_lib.PdkError,
+        quantity.QuantityError,
+    ):
+        found[cell] = (
+            "nmos" if polarity == "nmos" else "pmos",
+            stress.Coefficients(
+                kvth0=kvth0, ku0=ku0, wkvth0=wkvth0, wku0=wku0, reference=reference
+            ),
+        )
     return found
 
 
