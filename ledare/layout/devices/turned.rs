@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The MIM capacitors and resistors that a layout draws turned a quarter, and
-//! what LVS and the extraction make of them, which turned.py calls through
-//! ledare.layout._core (proposals/done/layout_in_rust.md, step 3;
-//! decisions/layout_library.md, "A cell records each MIM capacitor and
-//! resistor that it turns a quarter, ..."; turned.py's docstring says why
-//! each is read so).
+//! what LVS and the extraction make of them, which dummies.rs and the extraction
+//! call, and turned.py its `by_module` through ledare.layout._core
+//! (proposals/done/layout_in_rust.md, step 3; decisions/layout_library.md, "A
+//! cell records each MIM capacitor and resistor that it turns a quarter, ...";
+//! turned.py's docstring says why each is read so).
 //!
 //! The corners are the Python's: of cells of one name, the last is read, at
 //! the first's place where it is listed; a turn's quarters are Python's

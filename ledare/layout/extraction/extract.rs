@@ -722,7 +722,7 @@ fn estimated_line(figured: &[(String, diffusions::Diffusion)], pdk: &Pdk) -> Res
 }
 
 /// `spice` with the width and the length of each MIM capacitor whose unit
-/// stands turned a quarter swapped back to its schematic's (turned.py's
+/// stands turned a quarter swapped back to its schematic's (the old turned.py's
 /// `intended`, by the crate `turned`): its KeyError where Python raised it.
 fn intended(
     spice: &Spice,

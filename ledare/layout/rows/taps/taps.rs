@@ -346,7 +346,7 @@ pub fn widest_sum(a: &Distances, b: &Distances, diffusion: &Rect) -> Result<Furt
 }
 
 /// What the PDK's rules allow a diffusion at its space to an n-well
-/// (taps.py's `limit`), in nm, and, where a rule steps by that space, the
+/// (the old taps.py's `limit`), in nm, and, where a rule steps by that space, the
 /// least space asked and its reach, the least reach of equals.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limit {

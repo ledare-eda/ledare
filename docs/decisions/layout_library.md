@@ -1652,8 +1652,8 @@ whatever their turn. So:
 - LVS compares each cell in its own frame, a placed cell on its own, so the
   reference that it compares a cell with (dummies.py's `netlist`) swaps the
   width and the length of each MIM capacitor that the cell itself turns a
-  quarter (turned.py's `swap`, by `by_module`), whatever the placements above it
-  turn it. No simulation reads that netlist.
+  quarter (the crate `turned`'s `swap`, by `by_module`), whatever the placements
+  above it turn it. No simulation reads that netlist.
 - netgen's setups take the MIM cells for black boxes, on both PDKs ("... are
   black boxes" in its report), so its verdict says nothing of their sizes. LVS
   compares them itself (signoff/lvs/lvs.rs's `unlike`), capacitor by capacitor:
@@ -1667,24 +1667,25 @@ whatever their turn. So:
 - The extraction that post-layout simulation reads is flat, in the top cell's
   frame, where a capacitor's unit stands turned a quarter if its own cell's turn
   and the placements above it, composed, turn it an odd number of quarters (a
-  mirror swaps nothing): turned.py's `standing` gives each such unit's top plate
-  there, from each cell's plates and its record's. The extraction finds each
-  extracted capacitor's plate by the device that Magic wrote its card for:
-  Magic's netlist names a card by no identity of the device's, and numbers its
-  cards in no order that follows them, but each device stands at a corner of its
-  plate in both of the cell's files, the .res.ext file giving there the nodes
-  that its card is on and the .ext file the width and length that Magic read,
-  which its card writes (extraction/readers.rs's `plate_points`). A card is the
-  device on its nodes of its width and length; two that share both are cards
-  that differ in nothing but their names, either of which stands for either
-  plate. The extraction swaps the width and length of those on a plate that
-  stands turned back to the schematic's (`intended`), so that the model reads
-  each capacitor as its schematic states it, and refuses a capacitor that it
-  finds no plate of where one stands turned, as it then can't tell which.
+  mirror swaps nothing): the crate `turned`'s `standing` gives each such unit's
+  top plate there, from each cell's plates and its record's. The extraction
+  finds each extracted capacitor's plate by the device that Magic wrote its card
+  for: Magic's netlist names a card by no identity of the device's, and numbers
+  its cards in no order that follows them, but each device stands at a corner of
+  its plate in both of the cell's files, the .res.ext file giving there the
+  nodes that its card is on and the .ext file the width and length that Magic
+  read, which its card writes (extraction/readers.rs's `plate_points`). A card
+  is the device on its nodes of its width and length; two that share both are
+  cards that differ in nothing but their names, either of which stands for
+  either plate. The extraction swaps the width and length of those on a plate
+  that stands turned back to the schematic's (`intended`), so that the model
+  reads each capacitor as its schematic states it, and refuses a capacitor that
+  it finds no plate of where one stands turned, as it then can't tell which.
 
-turned.py's functions are the crate `turned` (devices/turned.rs), which
-turned.py calls through `_core`, and the crate `dummies` swaps by its `swap`.
-They take exactly the types that turned.py's docstring states: the cells',
+turned.py's `by_module` is the crate `turned`'s (devices/turned.rs), which
+turned.py calls through `_core`; the crate `dummies` swaps by its `swap`, and
+the extraction calls its `standing` and `intended`. `_core`'s bindings of the
+four take exactly the types that they state (core_extension.rs): the cells',
 circuit's and PDK's messages, a set or frozenset of names, the extraction's
 `Spice` of `Card`s and strs, and exact dicts, lists and tuples of ints of 64
 bits; `standing`, `swap` and `intended` each message only as protobuf's

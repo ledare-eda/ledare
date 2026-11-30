@@ -19,7 +19,7 @@
 //! x in the cell's own frame, its nets named as the schematic's by the
 //! cell's labels, and as the reference states them, a capacitor that its
 //! cell turns a quarter with its width and length swapped
-//! (layout/turned.py). The two must be the same, capacitor by capacitor on
+//! (layout/devices/turned.rs). The two must be the same, capacitor by capacitor on
 //! its nets, so that two capacitors that exchange their sizes differ; and
 //! a module with MIM capacitors whose cell Magic didn't extract can't be
 //! compared, which is a difference too.

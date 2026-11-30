@@ -111,7 +111,8 @@ rust_binary(
     ],
 )
 
-# The program's arguments, each read as the system gave it.
+# The program's arguments, each read as the system gave it, and its refusals
+# of a library's turned plates, in their words.
 rust_test(
     name = "extract_program_test",
     size = "small",

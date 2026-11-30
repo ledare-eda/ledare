@@ -1797,7 +1797,7 @@ pub struct TapOptions {
 }
 
 /// A tap from x0 to x1, from y = 0, with its rows of contacts and a rail on
-/// the conductors up to "m1", as mos.py's `tap_row` says.
+/// the conductors up to "m1", as the old mos.py's `tap_row` said.
 #[allow(clippy::too_many_arguments)]
 pub fn tap_row(
     tech: &Tech,

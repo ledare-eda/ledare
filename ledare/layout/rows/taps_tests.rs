@@ -160,7 +160,7 @@ fn drawing_of(shapes: &[Shape]) -> Drawing {
 
 /// Row `name`'s furthest point from its taps in the placed rows, and what
 /// the rules allow it, as the sign-off check measures them in a cell of
-/// their shapes (taps.py's `measure`).
+/// their shapes (the old taps.py's `measure`).
 fn measured(tech: &Tech, placed: &Placement, name: &str) -> (Furthest, i64) {
     let row = placed.rows.iter().find(|r| r.name == name).unwrap();
     let distances = Distances::new(drawing_of(&placed.shapes));

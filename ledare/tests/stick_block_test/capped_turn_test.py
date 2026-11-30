@@ -16,7 +16,7 @@ comparison of them in that frame (signoff/lvs/lvs.rs's `unlike`) finds none
 unlike. Magic reads the flat extraction, which post-layout simulation
 reads, with the capacitor 8 um wide and 5 um long, its width along the
 parent's x; the extraction gives it back its own 5 by 8, as the placements
-compose its turn (layout/turned.py), so that a model that reads the two
+compose its turn (layout/devices/turned.rs), so that a model that reads the two
 apart, as sky130A's series resistance does, reads the schematic's.
 
     capped_turn_test <pdk>|<lvs report>|<parent's extracted>|<child's extracted> ...

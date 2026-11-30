@@ -3048,8 +3048,9 @@ class CellsTest(unittest.TestCase):
         library, keeps its record whole; a parent that places it turned
         another quarter stands C1 upright, its own turn and the placement's
         composed, and C2, which the leaf doesn't turn, turned, which the
-        parent's library says to the extraction (`turned.standing`) and its
-        reference, which compares the leaf in its own frame, doesn't."""
+        parent's library says to the extraction (the crate `turned`'s
+        `standing`, whose plates turned_tests.rs checks) and its reference,
+        which compares the leaf in its own frame, doesn't."""
         pdk = pdk_lib.load("gf180mcuD").descriptor
         plate = pdk.layout.capacitors[0].plate
         c1, c2 = Rect(0, 0, 8000, 5000), Rect(10_000, 0, 15_000, 8000)
@@ -3067,11 +3068,6 @@ class CellsTest(unittest.TestCase):
         parent.freeze()
         library = parent.library("gf180mcuD")
         self.assertEqual(turned.by_module(library), {"leaf": {"C1"}})
-        # C2 turned (x, y) to (-y, x), then moved 1 um along x.
-        self.assertEqual(turned.standing(library, pdk), [(-7000, 10_000, 1000, 15_000)])
-        self.assertEqual(
-            turned.standing(leaf.library("gf180mcuD"), pdk), [(0, 0, 8000, 5000)]
-        )
 
     def test_different_cells_of_one_name_deeper_down(self) -> None:
         mid = Cell("mid")

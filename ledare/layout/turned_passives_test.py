@@ -6,10 +6,11 @@ resistor, turned a quarter or a half, extracts at its own width and
 length, both for LVS, whose properties match, and with its parasitics; and
 a MIM capacitor turned a quarter, which Magic reads with its width and
 its length swapped, matches LVS's reference only where the reference
-swaps them too (`turned.swap`, by the cell's record, `Cell.turned`), as
-Ledare's own comparison of its sizes finds (signoff/lvs/lvs.rs's `unlike`),
-and has its own back in the extraction with its parasitics where the
-extraction is told of the turn (`turned.intended`).
+swaps them too (the crate `turned`'s `swap`, by the cell's record,
+`Cell.turned`), as Ledare's own comparison of its sizes finds
+(signoff/lvs/lvs.rs's `unlike`), and has its own back in the extraction
+with its parasitics where the extraction is told of the turn (the crate
+`turned`'s `intended`).
 
 Each case is a procedural layout of the passives drawn and finished through
 `script_layout` and `draw` (`placed_rows_testing.draw_script`).

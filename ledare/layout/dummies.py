@@ -15,7 +15,8 @@ the schematic's are told of them:
   schematic's, each module's netlist with the dummies of its cell added
   (`netlist`, the reference netlist that netgen reads), and each MIM
   capacitor that its cell turns a quarter with its width and length
-  swapped, as Magic reads them in the cell's frame (`turned.py`). LVS then
+  swapped, as Magic reads them in the cell's frame (the crate `turned`'s
+  `swap`, devices/turned.rs). LVS then
   checks the dummies as it checks every device, by their connections and
   sizes, in the netlist that Magic extracts, which stays as extracted.
 * The extraction's names check (`names.check`) takes an extracted device
@@ -78,9 +79,9 @@ def drawn(
     """`package` as drawn: each module's netlist with the `dummies` of its
     cell added to its devices, and the MIM capacitors that its cell turns a
     quarter (`turned`, by module, as `turned.by_module` gives them) with
-    their width and length swapped (`turned.swap`). Its modules keep their
-    names, which name the cells, so that LVS pairs each cell with its
-    subcircuit. A ValueError of dummies of a module that the circuit
+    their width and length swapped (the crate `turned`'s `swap`). Its
+    modules keep their names, which name the cells, so that LVS pairs each
+    cell with its subcircuit. A ValueError of dummies of a module that the circuit
     hasn't, by the modules' names, or of a dummy named as a device or an
     instance of its module."""
     return _core.dummies_drawn(package, dummies, turned)

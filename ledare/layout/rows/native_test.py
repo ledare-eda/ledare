@@ -313,7 +313,7 @@ class NativeTest(unittest.TestCase):
                 _, upper, lower, _ = placed.rows
                 self.assertEqual(upper.offset - lower.offset, apart.least - nearer)
                 spaces = distance.Distances(distance.Drawing.of(placed.shapes))
-                allowed, _, _ = distance.limit(tech, spaces, lower.active, "core")
+                allowed, _ = _allowed(tech, spaces, lower.active)
                 self.assertEqual(allowed, limit)
                 # The steps, measured with every gap at its least, are the
                 # same however the rows are placed.
@@ -904,12 +904,42 @@ def _placed(
     return testing.place(tech, rows, devices, gaps=gaps)
 
 
-def _measured(tech: Tech, placed: native.NativeRows, name: str) -> distance.Measured:
+@dataclasses.dataclass(frozen=True)
+class _Measured:
+    """A row's tap distance against what the PDK's rules allow at its space
+    to an n-well: its furthest point, the distance that the rules allow
+    (`Tech.tap_distance`), and, where a rule steps by it, the least space to
+    an n-well that a rule asked, else None."""
+
+    furthest: distance.Furthest
+    limit: int
+    well_space: float | None
+
+
+def _allowed(
+    tech: Tech, distances: distance.Distances, diffusion: Rect
+) -> tuple[int, float | None]:
+    """What `tech`'s rules allow `diffusion`, a core transistor's, at its
+    space to an n-well in `distances`, and the least space that a rule
+    asked, of equals the least reach, or None where no rule asks one."""
+    asked: list[tuple[float, int]] = []
+
+    def well_space(within: int) -> float:
+        space = distances.well_space(diffusion, within)
+        asked.append((space, within))
+        return space
+
+    allowed = tech.tap_distance("core", well_space)
+    return allowed, min(asked)[0] if asked else None
+
+
+def _measured(tech: Tech, placed: native.NativeRows, name: str) -> _Measured:
     """Row `name`'s tap distance in the placed rows, as the sign-off check
     measures it in a cell of their shapes."""
     (r,) = [r for r in placed.rows if r.declaration.name == name]
     distances = distance.Distances(distance.Drawing.of(placed.shapes))
-    return distance.measure(tech, distances, r.active, "core")
+    allowed, space = _allowed(tech, distances, r.active)
+    return _Measured(distances.furthest(r.active), allowed, space)
 
 
 class TapDistanceTest(unittest.TestCase):
@@ -1334,6 +1364,37 @@ class RingColumnsTest(unittest.TestCase):
                 self.assertEqual(placed.rings[0].rows, ("n",))
 
 
+# The height of the rail of each ring's tap, by PDK, whether the ring is
+# the outer (the substrate's), and the rows of contacts and the width that
+# its taps declare: generated once from `mos.tap_row`, the Python wrapper
+# of the crate `devices`' `tap_row` since deleted, as it drew a tap row
+# from x = 0 to 4 um as wide as declared, or as the PDK's second ring
+# where the ring is the outer and that is wider, with the declared rows of
+# contacts or as many as that width holds.
+_RAIL_HEIGHTS: dict[tuple[str, bool, int, int | None], int] = {
+    ("gf180mcuD", False, 1, None): 380,
+    ("gf180mcuD", False, 2, None): 700,
+    ("gf180mcuD", False, 4, None): 1730,
+    ("gf180mcuD", False, 1, 1500): 1170,
+    ("gf180mcuD", False, 1, 3000): 2730,
+    ("gf180mcuD", True, 1, None): 1730,
+    ("gf180mcuD", True, 2, None): 1730,
+    ("gf180mcuD", True, 4, None): 1730,
+    ("gf180mcuD", True, 1, 1500): 1730,
+    ("gf180mcuD", True, 1, 3000): 2730,
+    ("sky130A", False, 1, None): 320,
+    ("sky130A", False, 2, None): 320,
+    ("sky130A", False, 4, None): 950,
+    ("sky130A", False, 1, 1500): 950,
+    ("sky130A", False, 1, 3000): 2750,
+    ("sky130A", True, 1, None): 320,
+    ("sky130A", True, 2, None): 320,
+    ("sky130A", True, 4, None): 950,
+    ("sky130A", True, 1, 1500): 950,
+    ("sky130A", True, 1, 3000): 2750,
+}
+
+
 def _beside_a_wider_row(
     name: str,
     second: bool,
@@ -1350,17 +1411,9 @@ def _beside_a_wider_row(
     tech = testing.tech(name)
 
     def taps(net: str, names: tuple[str, str], outer: bool) -> tuple[Taps, Taps]:
-        least = width or 0
-        if outer and tech.rules.HasField("second_ring"):
-            least = max(least, tech.rules.second_ring.width_nm)
-        rows = contact_rows
-        if least:
-            rows = max(rows, mos.contact_rows_within(tech, least))
-        kind = "ptap" if outer else "ntap"
-        rail = mos.tap_row(tech, kind, net, 0, 4000, 0, rows, False, least).rail
-        assert rail is not None
+        height = _RAIL_HEIGHTS[(name, outer, contact_rows, width)]
         step = 2 * tech.grid
-        stated = -(-(rail.height + 400) // step) * step if wide_rail else None
+        stated = -(-(height + 400) // step) * step if wide_rail else None
         first, second = (
             tap(net, name=n, width=width, rail_width=stated)
             if width

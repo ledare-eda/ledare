@@ -18,7 +18,7 @@ compares the layout with states C1 so, and LVS matches, properties too,
 Ledare's own comparison of the MIM capacitors' sizes included
 (signoff/lvs/lvs.rs's `unlike`), which netgen, taking them for black boxes,
 doesn't compare. The extraction that post-layout simulation reads gives C1
-back its own 5 by 8 (layout/turned.py). The resistors, which Magic reads
+back its own 5 by 8 (layout/devices/turned.rs). The resistors, which Magic reads
 along their strips whatever their turn, are the schematic's in both.
 
     turned_rc_test <block>|<pdk>|<cells>|<lvs reference>|<lvs report>|<extracted> ...

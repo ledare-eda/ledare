@@ -722,3 +722,92 @@ fn a_well_that_a_path_crosses_a_widened_gap_over_and_back_breaks_it() {
     assert!(greatest(&grown) > 1.8 * by as f64);
     assert!(greatest(&grown) <= 2.0 * by as f64 + 1e-6);
 }
+
+/// The old taps_test.py's `WellSpaceTest._y`: an NMOS run `space` from an
+/// n-well's edge below it, and a PMOS run in the well, with the run and
+/// the distances of their drawing.
+fn run_below_a_well(space: i64) -> (Rect, Distances) {
+    let run = r(0, 0, 5000, 1000);
+    let well = r(-1000, run.y1 + space, 6000, run.y1 + space + 5000);
+    let pmos = r(0, well.y0 + 1000, 5000, well.y0 + 2000);
+    let mut shapes = ndiff(run);
+    shapes.push(("nwell".to_string(), well));
+    shapes.push(("diff".to_string(), pmos));
+    (run, Distances::new(drawing_of(&shapes)))
+}
+
+/// gf180mcuD's tap rules of the core devices of several steps, LU.3 and
+/// LU.4's.
+fn stepped_rules() -> Vec<TapRule> {
+    let pdk = descriptor("gf180mcuD");
+    let answer = pdk
+        .signoff
+        .as_option()
+        .and_then(|s| s.tap_distance.as_option());
+    let Some(Some(tap_distance::Answer::Limits(limits))) = answer.map(|t| t.answer.as_ref()) else {
+        panic!("gf180mcuD's tap distance is its limits");
+    };
+    (limits.rules.iter())
+        .filter(|r| r.device_class == "core" && r.steps.len() > 1)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_runs_limit_steps_by_its_space_to_a_well_on_each_side_of_1_and_2_um() {
+    // The old taps_test.py's `WellSpaceTest.test_runs_on_each_side_of_1_and_2_um`,
+    // its limits: gf180mcuD's core devices take 15 um below 1 um and DF.13
+    // and DF.14's 20 um above, and LU's table alone 15, 30 and 50 um, as
+    // `limit` asks the space of the rule within its reach; sky130A's rules
+    // are flat, and ask no space.
+    let lu = stepped_rules();
+    assert_eq!(lu.len(), 1);
+    let within = lu[0].well_space_within_nm;
+    let gf180 = tech("gf180mcuD");
+    let alone = tap_rules(lu);
+    for (space, both, table) in [
+        (900, 15_000, 15_000),
+        (1100, 20_000, 30_000),
+        (1900, 20_000, 30_000),
+        (2100, 20_000, 50_000),
+    ] {
+        let (run, distances) = run_below_a_well(space);
+        let y = space as f64;
+        assert_eq!(
+            limit(&gf180, &distances, &run, "core"),
+            Ok(Limit {
+                allowed: both,
+                space: Some((y, within)),
+            }),
+            "{space}"
+        );
+        assert_eq!(
+            limit(&alone, &distances, &run, "core"),
+            Ok(Limit {
+                allowed: table,
+                space: Some((y, within)),
+            }),
+            "{space}"
+        );
+    }
+    let (run, distances) = run_below_a_well(900);
+    assert_eq!(
+        limit(&tech("sky130A"), &distances, &run, "core"),
+        Ok(Limit {
+            allowed: 6_000,
+            space: None,
+        })
+    );
+}
+
+#[test]
+fn a_run_with_no_well_within_its_reach_takes_the_last_step() {
+    // The old taps_test.py's `WellSpaceTest.test_any_pair_within_50_um_counts`,
+    // its limit: with no n-well, the space is infinite, which gf180mcuD's
+    // last step, DF.13 and DF.14's 20 um, holds.
+    let run = r(0, 0, 5000, 1000);
+    let lonely = Distances::new(drawing_of(&ndiff(run)));
+    let found = limit(&tech("gf180mcuD"), &lonely, &run, "core").expect("a limit");
+    assert_eq!(found.allowed, 20_000);
+    assert_eq!(found.space.map(|(space, _)| space), Some(f64::INFINITY));
+}

@@ -168,7 +168,7 @@ class Row:
     # "nmos", "pmos", "ptap" or "ntap".
     kind: str
     # For tap rows: the net, the rail on "m1" that straps can reach, and
-    # how many rows of contacts the tap holds (`tap_row`).
+    # how many rows of contacts the tap holds (mos.rs's `tap_row`).
     net: str = ""
     rail: Rect | None = None
     contact_rows: int = 1
@@ -315,59 +315,3 @@ def _dummy(
         return groups[index].mosfet
     assert mosfet is not None
     return _mosfet(mosfet)
-
-
-def tap_row(
-    tech: Tech,
-    kind: str,
-    net: str,
-    x0: int,
-    x1: int,
-    rail_width: int = 0,
-    contact_rows: int = 1,
-    array_across: bool = False,
-    height: int = 0,
-) -> Row:
-    """A tap from x0 to x1, from y = 0, with `contact_rows` rows of
-    contacts along it and a rail on the conductors up to "m1": `rail_width`
-    tall, about the tap's middle, where it states one (at least the least
-    that it draws, an even number of grid steps, as a wire that continues
-    it is centred on the rail's middle), else the least that holds its
-    contacts and a via's pad either way. The contacts keep their space,
-    and their array space both ways where the PDK has an array rule
-    (GF180MCU's CO.2b) and the rows and the columns at that space are both
-    as many as it counts; where the rows are that many and the columns are
-    only at the contacts' space, the columns are one fewer, at that space,
-    no array. The tap is as tall as holds the rows so spaced and its
-    enclosure of them, or its least width where that is more. With
-    `array_across`, where the rows are as many as an array counts, the
-    contacts keep the array's space both ways, however long the tap: a
-    guard ring's column (`mos::tap_column`) keeps one geometry across along
-    all its spans, short or long, so that it is as wide in each as where it
-    stands, and its contacts, which may join its tap rows' in one array as
-    the PDK's deck reads one, keep the array's space along it too. The tap
-    is at least `height` tall, a tap of a width (`Taps.width`), its rows of
-    contacts in its middle."""
-    found = _core.tap_row(
-        tech._core,
-        tech.least_rows,
-        MosError,
-        kind,
-        net,
-        x0,
-        x1,
-        rail_width,
-        contact_rows,
-        array_across,
-        height,
-    )
-    return _row(found)
-
-
-def contact_rows_within(tech: Tech, width: int) -> int:
-    """How many rows of contacts a tap `width` wide holds, one at least: as
-    many as its enclosure of them leaves room for at the array's space,
-    where the PDK has an array rule and they are as many as it counts, so
-    that a tap row or a ring's column of them, whatever its length, is no
-    taller (`tap_row`)."""
-    return _core.contact_rows_within(tech._core, width)

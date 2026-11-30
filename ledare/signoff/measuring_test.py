@@ -213,7 +213,7 @@ class MeasuringTest(unittest.TestCase):
         """An NMOS finger on a descriptor whose tap distance answers by
         figures that hold none: the program's TechError, raised again here,
         in the words of the layout's own limit on the same rules
-        (`taps.limit`)."""
+        (`Tech.tap_distance`)."""
         broken = pdk_pb2.Pdk()
         broken.CopyFrom(GF180.descriptor)
         broken.signoff.tap_distance.Clear()
@@ -237,8 +237,9 @@ class MeasuringTest(unittest.TestCase):
         with self.assertRaises(TechError) as program:
             measuring.measure(cell.library(pdk.name), package, pdk)
         empty = taps.Distances(taps.Drawing((), (), ()))
+        run = Rect(0, 0, 1200, 1000)
         with self.assertRaises(TechError) as layout:
-            taps.limit(Tech(pdk), empty, Rect(0, 0, 1200, 1000), "core")
+            Tech(pdk).tap_distance("core", lambda within: empty.well_space(run, within))
         self.assertEqual(str(program.exception), str(layout.exception))
 
     def test_answers_filled_and_given_are_refused(self) -> None:

@@ -3965,7 +3965,8 @@ def ledare_block(
       ledare/layout/golden.proto); the netlist that LVS compares it
       with, `name_<pdk>.spice`, the schematic's with the cells' dummies
       and each MIM capacitor that its cell turns a quarter with its width
-      and length swapped (see ledare/layout/dummies.py and turned.py); and
+      and length swapped (see ledare/layout/dummies.py and
+      devices/turned.rs); and
       its circuit,
       `name_<pdk>_circuit.binpb` (a binary Package). A rule draws it from
       the diagram or the script at the parameters on the PDK, which it reads
