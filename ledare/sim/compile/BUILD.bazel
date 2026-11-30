@@ -3,13 +3,17 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The deck compiler's package (`ledare/sim/compile`, proposals/measurement_api.md,
 # Step 4): owns the compiler's input messages (`compile.proto`), buffa bindings
 # for `session.proto` (apart from `//ledare/sim:session_rust_proto`, which stays
-# prost for `//ledare/sim/solver:kernel`), and the shared probe walk (`probed`).
+# prost for `//ledare/sim/solver:kernel`), the shared probe walk (`probed`), and
+# the pure-Rust deck compiler crate (`compile`, crate `sim_compile`) with no
+# dependency on `//ledare/spec`.
 package(default_visibility = ["//ledare:users"])
 
 proto_library(
@@ -60,5 +64,133 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
         "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The pure-Rust deck compiler library (`sim_compile`), carrying no dependency
+# on `//ledare/spec`.
+rust_library(
+    name = "compile",
+    srcs = [
+        "gradient.rs",
+        "leaves_tests.rs",
+        "lib.rs",
+        "readback.rs",
+        "stress.rs",
+    ],
+    crate_name = "sim_compile",
+    crate_root = "lib.rs",
+    deps = [
+        ":compile_rust_proto",
+        ":probed",
+        ":session_buffa_proto",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "compile_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":compile",
+)
+
+# Test-only binary-proto wire format between `compare.py` and `compare_main.rs`
+# for `<name>_compile_comparison` manual test targets.
+proto_library(
+    name = "compare_proto",
+    testonly = True,
+    srcs = ["compare.proto"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":compile_proto",
+        "//ledare/pdk:pdk_proto",
+        "//ledare/sim:session_proto",
+    ],
+)
+
+py_proto_library(
+    name = "compare_py_pb2",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":compare_proto"],
+)
+
+buffa_rust_library(
+    name = "compare_rust_proto",
+    testonly = True,
+    ordered_maps = True,
+    proto = ":compare_proto",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":compile_rust_proto",
+        ":session_buffa_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# Rust worker for `<name>_compile_comparison` targets.
+rust_binary(
+    name = "compare_main",
+    testonly = True,
+    srcs = ["compare_main.rs"],
+    deps = [
+        ":compare_rust_proto",
+        ":compile",
+        "//ledare/circuit:external_spice_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# Python test driver for `<name>_compile_comparison` manual targets generated
+# by `_spec_check_report` in `ledare/ledare.bzl`.
+py_library(
+    name = "compare_lib",
+    testonly = True,
+    srcs = ["compare.py"],
+    deps = [
+        ":compare_py_pb2",
+        ":compile_py_pb2",
+        "//ledare:arguments",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:gradient",
+        "//ledare/sim:readback",
+        "//ledare/sim:simulator_lib",
+        "//ledare/sim:spice_writer",
+        "//ledare/sim:stress",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "compare_test",
+    size = "small",
+    srcs = ["compare_test.py"],
+    data = [":compare_main"],
+    deps = [
+        ":compare_lib",
+        ":compare_py_pb2",
+        ":compile_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:simulator_lib",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )
