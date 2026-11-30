@@ -42,17 +42,6 @@ def _reads(env, target, action, flag, path):
     asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
     asserts.equals(env, 1, len(_passed(action.argv, flag + "=" + prefix, path)), "%s's %s passes %s as %s" % (target.label, action.mnemonic, path, flag))
 
-def _reads_hooks(env, target, action, path):
-    """Asserts that `action` reads its hooks' file, at `path`, as the spec.
-
-    `action` is of a block whose spec is data, and `path` is a short path,
-    passed as `--spec=ledare.spec.data_spec:<its path>` (block_info.bzl,
-    `spec_arguments`).
-    """
-    inputs = [file.short_path for file in action.inputs.to_list()]
-    asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
-    asserts.equals(env, 1, len(_passed(action.argv, "--spec=ledare.spec.data_spec:", path)), "%s's %s passes %s as its spec" % (target.label, action.mnemonic, path))
-
 def _one(env, target, actions, mnemonic):
     """The one action of `actions` of `mnemonic`, or None.
 
@@ -95,23 +84,19 @@ def _spec_simulations_test_impl(ctx):
         _absent(env, target, plan, ctx.attr.absent)
         for flag, path in ctx.attr.files.items():
             _reads(env, target, plan, flag, path)
-        if ctx.attr.spec_hooks:
-            _reads_hooks(env, target, plan, ctx.attr.spec_hooks)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a pool of simulations of a sign-off
 # check's, as the symmetry test's, plans in the stages that its block's
 # schedule gives, with `arguments` and
 # `files`, a dict from flag to the short path of the file that it names,
-# and none of the flags of `absent`; of a block whose spec is data, with
-# the short path of its hooks' file, `spec_hooks`, as its spec.
+# and none of the flags of `absent`.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     attrs = {
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_dict(mandatory = True),
-        "spec_hooks": attr.string(),
         "stages": attr.int(default = 1),
     },
 )

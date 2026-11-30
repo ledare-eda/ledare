@@ -97,25 +97,25 @@ which records what the spec declares and refuses (`declared`,
 `steering_problem`), as its action finds them, from the spec's class and the
 circuit; and the symmetry test holds the drops' opt-out to its report's
 `typical_state` and `no_operating_point` (`drops_opt_out_problem`), which its
-action records from the spec's class, as its readings give it
-(`check.report_of`; signoff/symmetry/read.py). The action measures what the spec
-declares, as the pool has simulated it, also where the steered states are wrong,
-which fails the test alone. An action does take what isn't a listing but a fact
-of the build: which cells blocks' own tests check and whose code each module is
-(the matching action's `--tested`, and `--other` of its origins' action), and a
-parent's children (the electromigration action's `--child`, by which it names
-the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
-test marks `inner` where that child lists it). What a block takes of Ledare's
-estimates of a model's data, or of a figure that planning reads, is no check's
-listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
-reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
-(below), or, of a column of the electromigration limits above the PDK's hottest,
-which the pool's planning reads, that planning and the actions of the checks
-that read the pool, which find the use's temperature covered by it: the names
-that it declines and the figures that it gives in their place, as
-`--declined-estimate` and `--estimate-override` (`estimate_arguments` and
-`planned_estimate_arguments` in ledare/listing.bzl), as the samples must deal
-them so, or the pool's conditions and the check's limits follow them; their
+action records from the spec's hooks, as its readings give it
+(`check.report_of`; signoff/symmetry:read_rust). The action measures what the
+spec declares, as the pool has simulated it, also where the steered states are
+wrong, which fails the test alone. An action does take what isn't a listing but
+a fact of the build: which cells blocks' own tests check and whose code each
+module is (the matching action's `--tested`, and `--other` of its origins'
+action), and a parent's children (the electromigration action's `--child`, by
+which it names the child whose cell holds a wire over its limit,
+`WireCurrent.child`, which the test marks `inner` where that child lists it).
+What a block takes of Ledare's estimates of a model's data, or of a figure that
+planning reads, is no check's listing (blocks.md, "A block declines one of
+Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
+`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
+above the PDK's hottest, which the pool's planning reads, that planning and the
+actions of the checks that read the pool, which find the use's temperature
+covered by it: the names that it declines and the figures that it gives in their
+place, as `--declined-estimate` and `--estimate-override` (`estimate_arguments`
+and `planned_estimate_arguments` in ledare/listing.bzl), as the samples must
+deal them so, or the pool's conditions and the check's limits follow them; their
 reasons reach the tests, the tables and `name_<pdk>_signoff_data` alone
 (proposals/done/estimates.md, "A model's data" and "A check's figure"). What a
 block takes of Ledare's estimates of a check's figure is a listing as any other:
@@ -1182,41 +1182,42 @@ arguments are rules that read the block's LedareBlockInfo and its layout's.**
 `_layout_checks` in ledare.bzl makes the three checks of a block's layout on a
 process. The symmetry check's pool, `name_<pdk>_symmetry_simulations`
 (`symmetry_simulations` in ledare/spec/simulation.bzl), plans the calibration
-from the block's `name`, its generator, spec, parameter and requirement files on
-the process and the symmetry test's schedule (`symmetry_simulations`), and from
-the layout's targets: `name_<pdk>_layout`, whose LedareLayoutInfo gives the
-circuit and the process, and `name_<pdk>_extraction`, whose LedareExtractionInfo
-gives the extracted netlist and the layout that it is of. It fails to build if
-the layout is another block's, or the extraction another layout's. Its planner,
-`name_<pdk>_symmetry_plan_tool`, is signoff/symmetry/plan.py as a binary that
-imports the block's code without its layout's (`name_schematic`; blocks.md, "A
-block's layout code is apart from its other code, ...") and its PDK's
-descriptor, which the macro makes beside the test and the pool takes as its
-runner, as a spec check's pool takes its program (netlists_and_simulation.md, "A
-spec check's simulations and reports are rules that read the block's
-LedareBlockInfo, ..."); the readings, `name_<pdk>_symmetry_readings`
-(`_symmetry_readings`), take a third, `name_<pdk>_symmetry_readings_tool`,
-signoff/symmetry/read.py with the block's code, which reads the extracted
-netlist, the spec and the pool, refuses a netlist that doesn't name its nets as
-the schematic does, and writes what the report reads (SymmetryReadings in
-signoff/symmetry/symmetry_readings.proto; proposals/done/layout_in_rust.md, step
-16c): the netlist as `external_spice.parse` gives it, what the spec says of its
-typical DC state, and the calibration reduced (calibration.py's `reduce`); the
-report, `name_<pdk>_symmetry_report`, takes the check's Rust program,
+from the block's `name`, its parameter files, its spec of data's hooks' file and
+its requirement files on the process and the symmetry test's schedule
+(`symmetry_simulations`), and from the layout's targets: `name_<pdk>_layout`,
+whose LedareLayoutInfo gives the circuit and the process, and
+`name_<pdk>_extraction`, whose LedareExtractionInfo gives the extracted netlist
+and the layout that it is of. It fails to build if the layout is another
+block's, or the extraction another layout's. Its planner,
+signoff/symmetry:plan_rust, and the program of its readings,
+`name_<pdk>_symmetry_readings` (`_symmetry_readings`),
+signoff/symmetry:read_rust, are Rust programs, each one for every block and PDK,
+which carry none of the block's code (proposals/measurement_api.md, step 7): the
+rules give them the PDK's descriptor, Ledare's estimates of a mismatch on the
+process, the coefficients of its estimates of each finger's stress, against
+which they hold what each session read back, and the spec's hooks' file, whose
+hooks they build with the runner's crate `spec_fixtures` (specs.md, "The checks
+read a spec of data's DC states and activities ..."). The readings' program
+reads the extracted netlist, the spec and the pool, refuses a netlist that
+doesn't name its nets as the schematic does, and writes what the report reads
+(SymmetryReadings in signoff/symmetry/symmetry_readings.proto;
+proposals/done/layout_in_rust.md, step 16c): the netlist parsed with the PDK's
+vocabulary, what the spec says of its typical DC state, and the calibration
+reduced (symmetry_readings.rs's `reduce` in ledare/signoff/measure); the report,
+`name_<pdk>_symmetry_report`, takes the check's Rust program,
 signoff/symmetry:symmetry_report, one for every block and PDK, which the action
 gives the PDK's descriptor, which reads the readings and the circuit, the
 netlist as the readings' cards, and carries none of the block's code, the
 calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
 so that Bazel keys it on its readings' bytes (proposals/done/layout_in_rust.md,
-step 16h). The planner's calibration runs the report's program, its matched
-groups' comparison alone, its comparisons thrown away, to find which simulations
-the comparisons of the crate `signoff_symmetry` will ask for ("The symmetry
-calibration is planned by the group comparison itself, ..."), so that the
-planner carries the report's program, which no other check's planner does. The
-electromigration check's pool and the hot carrier check's
-(`electromigration_simulations` and `channel_simulations`) are planned alike,
-from the same provider and the layout's circuit, by their checks' planners, Rust
-programs, one for every block and PDK, which the rules name
+step 16h). The planner links the crate `signoff_symmetry`, the report's, whose
+comparison of the matched groups finds which simulations its comparisons will
+ask for ("The symmetry calibration is planned by the group comparison itself,
+..."), so that an edit of the crate reruns every block's symmetry planning, as
+of no other check's. The electromigration check's pool and the hot carrier
+check's (`electromigration_simulations` and `channel_simulations`) are planned
+alike, from the same provider and the layout's circuit, by their checks'
+planners, Rust programs, one for every block and PDK, which the rules name
 (`//ledare/signoff/electromigration:plan_rust` and
 `//ledare/signoff/hot_carriers:plan_rust`; signoff/measure/em_plan.rs and
 channels_plan.rs) and give the PDK's descriptor, the block's spec's hooks' file
@@ -2730,8 +2731,8 @@ capacitance is in parallel with them and adds to a bit's weight; resistors
 within the capacitances' 0.01 fF plus 1 %, as a transistor's drain's, since
 their mismatch is of resistance. The units: of the members' cell and size, of
 multiplier 1, a resistor's value by its current at 1 V, a capacitor's by a 1 V
-AC source's current at 1 MHz (signoff/symmetry/operating_point.py), planned by
-the comparison as a transistor unit is (below) and simulated in the
+AC source's current at 1 MHz (`passive_bench` in signoff/measure/transform.rs),
+planned by the comparison as a transistor unit is (below) and simulated in the
 calibration's pool, without a DC state where a capacitor's coupling alone asks;
 their samples deal Ledare's estimates as the spec checks' do, by what the block
 takes of them (`estimate_arguments`, "mismatch"), and the report names what the
@@ -2767,76 +2768,90 @@ would have no spread, and no limit); a check of their own for passives (the
 symmetry test has the networks, the calibration and the listing).
 
 **The symmetry calibration is planned by the group comparison itself, the
-check's own, and reduced only from complete populations.** Which units and
-currents per finger need a sigma (above), and which units of resistors and
-capacitors a spread, is found by running the check's program, its matched
-groups' comparison alone (`--plan`, signoff/symmetry/symmetry_program.py's
-`planned`), at the operating point's currents, its calibration asked request by
-request of callbacks that record each request and return a placeholder
-(signoff/symmetry/calibration.py's `plan`): the requests depend on the devices,
-the currents and the extracted connectivity, never on sigma, so the comparison's
-own rules for members that are off or in parallel choose them, and the planner
-asks what the report's comparison, the crate's, will ask, there being one
-comparison (proposals/done/layout_in_rust.md, Decided 16). The planner refuses
-what the groups' comparison refuses, and no more, as when it compared the groups
-in Python: the symmetry intents' refusal and the pairs' comparison's, which the
-report makes before the groups', are the report's, so that of a drain cut from
-its pin the pool simulates the spread that the groups ask for and the report
-says why the pairs can't be compared (mirror_test.py's `PlannerTest`). One
-process is run for each request; on the block that asks the most, the folded
-cascode on gf180mcuD, its seven runs take 75 ms of the stage's 1.3 s. The
-planner carries the report's program, so that an edit of the crate reruns every
-block's symmetry planning, which writes the same requests where the edit leaves
-them. `collect` checks that the plan is bound to this PDK, circuit and extracted
-netlist and that every sample of every request is there, once, before computing
-each sigma from all of them in sample order. *Rejected:* a second group selector
-(it can drift from the comparison); combining partial deviations or omitting
-samples (changes the limits); the comparison in Python
-(signoff/symmetry/mirror.py's `compare_groups`, the planner's until 16j's
-symmetry groups' second MR: two implementations of one thing, which only a gate
-run by hand held alike); the crate called through a binding (a binding is a
-scaffold, Decided 6, which 16i-15 deletes); a test that holds a Python copy to
-the crate (a copy kept to be held); a mode of the program that answers every
-request at once (seven runs cost 75 ms); the whole report at planning (the
-pairs' refusals fail the planning, where the report said why).
+check's own, which its planner links and asks in one pass, and reduced only from
+complete populations.** Which units and currents per finger need a sigma
+(above), and which units of resistors and capacitors a spread, is found by the
+crate `signoff_symmetry`'s comparison of the matched groups, which the pool's
+planner, signoff/symmetry:plan_rust, links (`report::plan_calibrations`), at the
+operating point's currents: one call collects every request that the comparison
+makes of the calibration, each once, in the order that it asks them, each
+answered with a placeholder (the crate's calibration.rs, `Collecting`;
+ledare/signoff/measure's symmetry_plan.rs, proposals/measurement_api.md, step
+7). The requests depend on the devices, the currents and the extracted
+connectivity, never on sigma, so the comparison's own rules for members that are
+off or in parallel choose them, and the planner asks what the report's
+comparison, the same crate's, will ask, there being one comparison. The planner
+refuses what the groups' comparison refuses, and no more: the symmetry intents'
+refusal and the pairs' comparison's, which the report makes before the groups',
+are the report's, so that of a drain cut from its pin the pool simulates the
+spread that the groups ask for and the report says why the pairs can't be
+compared (symmetry_plan_tests.rs's `what_the_pairs_refuse_is_the_reports`). An
+edit of the crate reruns every block's symmetry planning, which writes the same
+requests where the edit leaves them. The readings' program,
+signoff/symmetry:read_rust, checks that the plan is bound to this PDK, circuit
+and extracted netlist and that every sample of every request is there, once,
+before computing each sigma from all of them in sample order
+(symmetry_readings.rs's `reduce`). *Rejected:* a second group selector (it can
+drift from the comparison); combining partial deviations or omitting samples
+(changes the limits); the comparison in Python (signoff/symmetry/mirror.py's
+`compare_groups`, the planner's until 16j's symmetry groups' second MR: two
+implementations of one thing, which only a gate run by hand held alike); the
+check's program run by a Python planner, its comparison alone (`--plan`), its
+calibration asked request by request of Python's callbacks, as the planner was
+until step 7 (a process for each request, seven on the folded cascode on
+gf180mcuD, 75 ms of its stage's 1.3 s, and a planner that imported the block's
+code); a test that holds a Python copy to the crate (a copy kept to be held);
+the whole report at planning (the pairs' refusals fail the planning, where the
+report said why).
 
-**In-process symmetry calibrations start sessions before siblings only when
-parallel and the population fits the simulator cache; otherwise they preserve
-the prior process order, and always reduce by original sample index.**
-`operating_point._map_samples` evaluates one bench and its analyses, so each
-Monte Carlo session needs one entry. It reads the owner's capacity from
-`simulator.cache_capacity` and the context's budget from
-`parallel.worker_limit`: nested evaluations have one worker, as do configured
-serial calls. Only a parallel population of at most that many sessions stably
-sorts the process's order (`session_cache.spread`) by
-`Condition.monte_carlo_session`'s position, as PDK conformance's `_map_samples`
-does. Eight siblings submitted first leave seven workers waiting, but starting
-more sessions than the cache holds evicts their results before siblings read
-them. Serial and nested calls gain no parallelism from interleaving and retain
-the original order, so concurrent outer evaluations don't retain interleaved
-populations in the shared LRU. The fallback also retains process spreading,
-including its existing possibility of revisiting a split session after eviction
-in a large population. No seed, request, population or reduction changes.
-*Rejected:* unconditional sorting (on one worker, 520 samples simulate 520 times
-instead of 65 in the 64-entry cache); a copied cache limit (can drift); sorting
-before process spreading (can start siblings first again); reducing in
-submission order (changes floating-point reductions).
+**A symmetry calibration's populations are reduced by original sample index,
+whatever order their sessions simulated in; the calibration schedules no
+sessions of its own.** The readings' program reduces each unit's population in
+sample order, 1 to the number of samples, from the complete sessions that hold
+them (symmetry_readings.rs's `reduce`, in ledare/signoff/measure), each sample's
+difference recorded by its own index, so that each sigma, a floating-point
+reduction, has the same bits whoever simulated the sessions and in whatever
+order: the pool's solver actions, or, in a sweep, a fixtures' generator or a
+test, the loop of a pool's stages in process, which simulates a calibration's
+stage as it does any stage, each session once (netlists_and_simulation.md, "A
+pool's stages run in process through one loop, ..."). The in-process
+calibration, operating_point.py's `measure`, `unit_sigma` and `passive_spread`
+through `_map_samples`, which started a population's sessions before its
+siblings only when parallel and the population fit the simulator's cache, has no
+production caller since the pool's planner and a sweep's calibration are the
+Rust programs (proposals/measurement_api.md, step 7): those functions stay for
+the tests that still run them (operating_point_test.py) until step 8 deletes
+them. *Rejected:* reducing in submission order (changes floating-point
+reductions); a scheduling of the calibration's own in process beside the loop of
+a pool's stages (two schedulers of one pool's sessions, one of which a sweep
+would leave, which a cache's eviction made sample by sample: on one worker, 520
+samples simulated 520 times instead of 65 in the 64-entry cache unless it kept
+the process's order).
 
 **Symmetry calibration uses fixed chunks of at least 32 seeds where the PDK
 batches Monte Carlo, preserving unbatched simulation and larger PDK chunks.**
 The diode-connected MOSFET pairs and passive unit benches spend most of their
 time loading models, so their short analyses amortize that loading over more
-seeds than ordinary benches do. `operating_point.calibration_condition` applies
-the same policy to direct calibration, serial action ownership and collection,
-and the declared measurement's preparation. Each requested sample retains its
-seed, device mismatch, dimensions and position in the complete reduction; unused
-final seeds are simulated but never included. Fixed chunks let shorter later
-populations reuse cached prefixes. The PDK's ordinary session size still governs
-other benches, whose analyses may be much longer. *Rejected:* increasing it for
-every simulation (wastes long analyses on unused final seeds); chunks chosen by
-population length (changes request keys and prevents prefix reuse); independent
-policies for action ownership and simulation (can split a session across actions
-or reject valid samples); reducing fewer samples (weakens calibration).
+seeds than ordinary benches do. The calibration's planner resolves each sample's
+session, its seeds, and gives them to the deck compilation in the sample's
+condition (`Condition.session_seeds`; `session_size` and `session_seeds` in
+ledare/signoff/measure/symmetry_plan.rs): `max(32, monte_carlo_session)` seeds
+where the PDK's session is more than one seed, else one, the complete chunk that
+holds the sample, which the readings' reduction reads it from. Each requested
+sample retains its seed, device mismatch, dimensions and position in the
+complete reduction; unused final seeds are simulated but never included. Fixed
+chunks let shorter later populations reuse cached prefixes (local_pool_test.py's
+`test_a_smaller_population_simulates_a_prefix_of_the_sessions`). The PDK's
+ordinary session size still governs other benches, whose analyses may be much
+longer, and a spec's calls, which leave `session_seeds` unset (specs.md, "A
+condition crosses as every field of `Condition` ..."). *Rejected:* increasing it
+for every simulation (wastes long analyses on unused final seeds); chunks chosen
+by population length (changes request keys and prevents prefix reuse);
+independent policies for planning and simulation (can split a session across
+actions or reject valid samples); a subclass of the condition whose session size
+the simulator read, as the Python calibration had (`_session_size`; the deck
+compilation reads a condition's fields, which cross as data); reducing fewer
+samples (weakens calibration).
 
 **The symmetry test reads `symmetry` and `drops`, the drops a check of their
 own, which a target whose spec declares no DC state names in `unchecked`.** In

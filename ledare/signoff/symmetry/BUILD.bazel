@@ -327,8 +327,10 @@ py_library(
     ],
 )
 
-# The program of a block's symmetry readings action (read.py), which
-# blocks' `<block>_<pdk>_symmetry_readings_tool` runs with the block's code.
+# The program that a block's symmetry readings action ran (read.py), with
+# the block's code, before its Rust program, read_rust. No action runs it;
+# the tests that hold the Rust to it as the Python baseline do, until step
+# 8 of proposals/measurement_api.md deletes it.
 py_library(
     name = "read",
     srcs = ["read.py"],
@@ -370,16 +372,11 @@ py_library(
     ],
 )
 
-# The planner of the check's pool, a program of its own apart from the
-# report's action (proposals/done/layout_in_rust.md, step 16b): what blocks'
-# `<block>_<pdk>_symmetry_simulations` run. Its calibration runs the
-# report's program (symmetry_report.rs), the matched groups' comparison
-# alone (`--plan`, symmetry_program.py's `planned`), to find what the
-# comparisons will ask for (decisions/verification.md, "The symmetry
-# calibration is planned by the group comparison itself, ..."). So it
-# carries the report's program: an edit of the program reruns every
-# block's symmetry planning and reports, and the solver's actions keep
-# their keys wherever the planning writes the same requests' bytes.
+# The planner that blocks' `<block>_<pdk>_symmetry_simulations` ran
+# (plan.py), with the block's code, before its Rust program, plan_rust; its
+# calibration runs the report's program, the matched groups' comparison
+# alone (`--plan`, symmetry_program.py's `planned`). No action runs it;
+# step 8 of proposals/measurement_api.md deletes it, with `plan_run`.
 py_library(
     name = "plan",
     srcs = ["plan.py"],
@@ -613,18 +610,18 @@ no_dependency_test(
 )
 
 # The symmetry check's readings: the netlist and the calibration through
-# their file, what the spec declares, and a netlist's naming error refused
-# by the readings' program (symmetry_readings_test.py).
+# their file, what the spec declares, and intents refused in process before
+# the netlist is parsed (symmetry_readings_test.py). The readings' program,
+# read_rust, is held by its own tests and its crate's.
 py_test(
     name = "symmetry_readings_test",
     size = "small",
     srcs = ["symmetry_readings_test.py"],
     deps = [
-        ":calibration",
+        # The plan's messages, which a child process reads.
         ":calibration_py_pb2",
         ":mirror",
         ":operating_point",
-        ":read",
         ":symmetry_program",
         ":symmetry_readings",
         ":symmetry_readings_py_pb2",
@@ -635,7 +632,6 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/signoff:fresh_processes",
         "//ledare/spec",
-        "//ledare/spec:preparation_py_pb2",
     ],
 )
 

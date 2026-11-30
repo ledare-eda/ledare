@@ -231,9 +231,9 @@ but a plan's identity takes the scales that a spec's block and its benches'
 blocks carry, so that a plan prepared at one scale is refused at another
 (ledare/spec/preparation.py). A schematic's netlist gets none, as it gets no sa
 or sb (above). The symmetry check simulates the schematic's operating point on
-both PDKs (ledare/signoff/symmetry/operating_point.py), so it takes neither
-PDK's stress. *Rejected:* the extracted module's text rewritten, each finger's
-gate through a source in series and its instance multiplier times the mobility's
+both PDKs (ledare/signoff/measure/symmetry_plan.rs), so it takes neither PDK's
+stress. *Rejected:* the extracted module's text rewritten, each finger's gate
+through a source in series and its instance multiplier times the mobility's
 factor, as a gradient shifts a finger (the multiplier scaled the finger's
 charges and noise with its current, and each source added a node); the cards'
 own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on the
@@ -1388,24 +1388,26 @@ shards and tags, the PDK's models), the number of stages is known only at
 analysis time, and a check made in another package depends on the block's
 targets, never its sources, as a variant's do (blocks.md, "A variant is made
 from its block's target, ..."). The symmetry test's pool,
-`symmetry_simulations`, plans its calibration alike, with a planner and a
-schedule of its own (verification.md, "The symmetry and matching tests'
-simulations and arguments are rules ..."). *Rejected:* the planners in the
-provider (a cycle, testonly, and their PDKs in the closure of everything that
-depends on a block: blocks.md, "A block's name is a rule that forwards its code
-and returns LedareBlockInfo"); one such program per block there, as it needs
-only the PDK's descriptor (a cycle and testonly still, to save a binary beside a
-check that the macro makes per process anyway); the check's program with the PDK
-and Ledare's copies of its models, as the Python check's planner had them (both
-were in every planning and report action's runfiles, where planning looked the
-copy up only to replace its path by the placeholder); scipy's quantiles in the
-Python check's reports' program, imported in `sigma` and `mean`, as they were
-(scipy was in every report action's sandbox, and its import took about 0.5 s of
-each, where the core's table of them is a lookup; and a dependency for type
-checking alone, `pyi_deps`, put its sources in every planner's runfiles, as
-rules_python's binaries carry those of every dependency's PyInfo); the reports
-written by the pool, three targets per check rather than four (the sign-off
-checks' pools share `_pool` with the symmetry test's, which has no report).
+`symmetry_simulations`, plans its calibration alike, with a schedule of its own
+and its planner, one Rust program for every block and PDK, which the rule gives
+the PDK's descriptor and estimates and the spec's hooks' file (verification.md,
+"The symmetry, matching and electromigration checks' simulations, reports and
+arguments are rules ..."). *Rejected:* the planners in the provider (a cycle,
+testonly, and their PDKs in the closure of everything that depends on a block:
+blocks.md, "A block's name is a rule that forwards its code and returns
+LedareBlockInfo"); one such program per block there, as it needs only the PDK's
+descriptor (a cycle and testonly still, to save a binary beside a check that the
+macro makes per process anyway); the check's program with the PDK and Ledare's
+copies of its models, as the Python check's planner had them (both were in every
+planning and report action's runfiles, where planning looked the copy up only to
+replace its path by the placeholder); scipy's quantiles in the Python check's
+reports' program, imported in `sigma` and `mean`, as they were (scipy was in
+every report action's sandbox, and its import took about 0.5 s of each, where
+the core's table of them is a lookup; and a dependency for type checking alone,
+`pyi_deps`, put its sources in every planner's runfiles, as rules_python's
+binaries carry those of every dependency's PyInfo); the reports written by the
+pool, three targets per check rather than four (the sign-off checks' pools share
+`_pool` with the symmetry test's, which has no report).
 
 ## In-process worker budgets
 
@@ -1433,19 +1435,19 @@ without, a folded cascode sweep's workers took 47 to 78 threads each in numpy's
 and scipy's libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
 So do the binaries of a block's checks whose programs numpy or scipy reaches at
 run time, which an agent runs by hand with `bazel run`, where one took up to 31
-threads (!271): the matching and symmetry checks', those of the checks that read
-the electromigration check's pool, and the children test's. Each one's main
-module is its program's `<program>_run`, which ledare/threads.bzl's
-`threads_main` writes from one template, and a new such binary is made so; the
-program keeps its name in its usage and errors. A test that calls a program's
-`main` in its own process, as the programs' own tests in ledare do, is held by
-.bazelrc under `bazel test` alone. *Rejected:* tools' default thread counts
-(each would claim the whole machine); larger test sizes or timeouts to absorb
-oversubscription (they don't fix the accounting); the variables in a binary's
-`env` (they hold `bazel run` alone, not the binary run from `bazel-bin`); set in
-the program's `main` (numpy has loaded by then, with its threads); a
-hand-written main module for each check's program, as the sweep's (the same
-lines a dozen times).
+threads (!271): the matching check's, those of the checks that read the
+electromigration check's pool, and the children test's; the symmetry check's are
+Rust (proposals/measurement_api.md, step 7). Each one's main module is its
+program's `<program>_run`, which ledare/threads.bzl's `threads_main` writes from
+one template, and a new such binary is made so; the program keeps its name in
+its usage and errors. A test that calls a program's `main` in its own process,
+as the programs' own tests in ledare do, is held by .bazelrc under `bazel test`
+alone. *Rejected:* tools' default thread counts (each would claim the whole
+machine); larger test sizes or timeouts to absorb oversubscription (they don't
+fix the accounting); the variables in a binary's `env` (they hold `bazel run`
+alone, not the binary run from `bazel-bin`); set in the program's `main` (numpy
+has loaded by then, with its threads); a hand-written main module for each
+check's program, as the sweep's (the same lines a dozen times).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU
