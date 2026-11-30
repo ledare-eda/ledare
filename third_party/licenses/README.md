@@ -82,9 +82,9 @@ generators and rules that forward files or executables. Files and targets on
 `tools` and ordinary `deps` edges keep their own attribution, as do the
 executables listed as runfiles tools in the lint policy. An unfamiliar label
 attribute that refers to a local file or target requires classification in
-[`license_lint.py`](../lint/license_lint.py). The attribute's use determines
-whether it contributes source or names a dependency. For a source `select`,
-declare the combined attribution of its branches. Metadata itself is
+[`license_lint.py`](../../tools/lint/license_lint.py). The attribute's use
+determines whether it contributes source or names a dependency. For a source
+`select`, declare the combined attribution of its branches. Metadata itself is
 unconditional. Use the `//LICENSES:no_source` marker for rules with no direct
 local source contribution, such as platform predicates, a forwarding alias to an
 external distribution, or a report that only records build information. The

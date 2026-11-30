@@ -89,7 +89,7 @@ check_fixtures(
         ],
     },
     generator = ":resistor_routing_fixtures",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The program's reports of another net's metal over the strip, of its
     # own nets', of the same over a shorted resistor, and of diffusion under
     # it, by sky130A's answer and by poly_high held on gf180mcuD: their

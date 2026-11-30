@@ -283,11 +283,11 @@ py_test(
             "--golden=$(rlocationpath " + family + "_golden.txtpb)",
             "--source=ledare/layout/stick/cases/" + family + "_golden.txtpb",
             "--target=//ledare/layout/stick/cases:" + family + "_golden_test",
-            "--spdx-header=$(rlocationpath //third_party/lint:gpl_3_golden_spdx)",
+            "--spdx-header=$(rlocationpath //tools/lint:gpl_3_golden_spdx)",
         ] + _STICK_ARGS,
         data = [
             family + "_golden.txtpb",
-            "//third_party/lint:gpl_3_golden_spdx",
+            "//tools/lint:gpl_3_golden_spdx",
         ] + _STICK_DATA,
         main = "fixture_golden_test.py",
         shard_count = {

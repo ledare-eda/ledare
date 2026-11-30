@@ -56,7 +56,7 @@ _WHY = "a test of a block's own figure for its transients, with $ and | and ' in
 ledare_block(
     name = "kicked",
     exceptions = "kicked_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "kicked.stk",
     parameters = {"sky130A": {
         "l": {"um": 0.15},

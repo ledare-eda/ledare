@@ -23,7 +23,7 @@ and an open source toolchain.
 | `third_party/magic/`, `third_party/tcl/` | Magic, and the Tcl it runs in, built from source |
 | `tools/netgen/` | netgen LVS, built from pinned source with Tcl |
 | `third_party/pdk/` | PDKs, from pinned ciel releases |
-| `third_party/python/`, `third_party/lint/`, `tools/format/` | Type checking, linting and formatting |
+| `third_party/python/`, `tools/lint/`, `tools/format/` | Type checking, linting and formatting |
 | `tools/eda/` | Integration tests of the tools and PDKs |
 
 ## Commands
@@ -48,8 +48,8 @@ golden snapshots keep their entry-per-line form and are excluded through
 
 The lint build checks local Markdown links, images and heading anchors across
 the source tree, including documents excluded from formatting. Run just that
-check with `bazel build //third_party/lint:markdown_links`. Relative paths
-resolve from the document; `/` starts at the repository root. Markdown fragments
-use GitHub-style heading IDs (including repeated headings) or explicit HTML
-anchors. Fragments on other file types belong to their viewer and are not
-checked. External URLs are skipped, so the check needs no network access.
+check with `bazel build //tools/lint:markdown_links`. Relative paths resolve
+from the document; `/` starts at the repository root. Markdown fragments use
+GitHub-style heading IDs (including repeated headings) or explicit HTML anchors.
+Fragments on other file types belong to their viewer and are not checked.
+External URLs are skipped, so the check needs no network access.

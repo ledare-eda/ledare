@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from third_party.lint import textproto_headers
+from tools.lint import textproto_headers
 
 _HEADER = ["# proto-file: test/example.proto", "# proto-message: test.Example"]
 

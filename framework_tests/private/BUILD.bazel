@@ -23,7 +23,7 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
-_GOLDEN_SPDX = "//third_party/lint:gpl_3_golden_spdx"
+_GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
 
 # The PDKs that the golden tests draw the blocks on. A block's BUILD file
 # can't tell another package which PDKs it has, so they are stated here.
@@ -2032,7 +2032,7 @@ check_arguments_test(
         "--parameters-file=sky130A=_main/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.binpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         "--golden=_main/framework_tests/private/golden/strongarm_four_tracks_size_variants_golden.txtpb",
-        "--spdx-header=_main/third_party/lint/gpl_3_golden_spdx.header",
+        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
     ],
     files = [
         "--golden",
@@ -2052,7 +2052,7 @@ check_arguments_test(
         "--parameters-file=sky130A=_main/blocks/double_tail/double_tail_procedural_sky130A_parameters.binpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         "--golden=_main/framework_tests/private/golden/double_tail_procedural_size_variants_golden.txtpb",
-        "--spdx-header=_main/third_party/lint/gpl_3_golden_spdx.header",
+        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
     ],
     files = [
         "--golden",

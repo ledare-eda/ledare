@@ -8,7 +8,7 @@ import sys
 
 from python.runfiles import runfiles
 
-from third_party.lint.ruff_runfile import RUFF_RUNFILE
+from tools.lint.ruff_runfile import RUFF_RUNFILE
 
 
 def main() -> None:

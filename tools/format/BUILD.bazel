@@ -418,7 +418,7 @@ py_test(
     command(
         name = "spdx" + suffix,
         arguments = [mode],
-        command = "//third_party/lint:spdx_headers_tool",
+        command = "//tools/lint:spdx_headers_tool",
     )
     for suffix, mode in [
         ("", "fix"),

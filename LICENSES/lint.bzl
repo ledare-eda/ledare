@@ -26,7 +26,7 @@ def _license_check_impl(name, visibility):
         ],
         tags = ["manual"],
         testonly = True,
-        visibility = visibility + ["//third_party/lint:__pkg__"],
+        visibility = visibility + ["//tools/lint:__pkg__"],
         **metadata
     )
 

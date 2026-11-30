@@ -2646,8 +2646,8 @@ To include an SPDX notice in a layout golden, set `golden_spdx` on
 `ledare_block`, `ledare_variant` or `layout_golden_test`. The label names a
 `golden_spdx_header` target from `//ledare/layout/golden:spdx.bzl`, which takes
 `copyright_holder` and `license_identifier`. This repository uses the shared
-notices in `//third_party/lint`. With the label omitted, `--update` writes the
-golden without an SPDX notice.
+notices in `//tools/lint`. With the label omitted, `--update` writes the golden
+without an SPDX notice.
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ledare/layout/golden.proto`: every cell whole, its shapes, pins, placements and

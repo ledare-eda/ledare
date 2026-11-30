@@ -8,7 +8,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from third_party.lint.license_lint import (
+from tools.lint.license_lint import (
     NO_SOURCE,
     UNASSIGNED,
     Rule,
@@ -131,7 +131,7 @@ class LicenseLintTest(unittest.TestCase):
     def test_query_reads_private_manual_incompatible_and_finalizer_rules(self) -> None:
         files = runfiles.Create()
         assert files is not None
-        package = "third_party/lint/license_fixture"
+        package = "tools/lint/license_fixture"
         query = files.Rlocation(f"_main/{package}/license_query")
         assert query is not None
         rules = load_rules([Path(query)])

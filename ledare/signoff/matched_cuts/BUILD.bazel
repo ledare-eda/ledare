@@ -111,7 +111,7 @@ check_fixtures(
     check = "matched_cuts",
     drawn = _DRAWN,
     generator = ":matched_cuts_fixtures",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The matched cuts' records: the statements of the devices that keep
     # their least enclosures, and the judgements for the deck's comparison.
     records = [

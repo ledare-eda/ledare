@@ -1846,6 +1846,10 @@ inspect. Splitting them by authorship between `tools` and `third_party` would
 scatter one integration across both trees. The directory is not a claim that
 every file has an upstream author or the same licence.
 
+**Repository-wide lint rules, policy and the HawkEye build overlay live in
+`tools/lint`.** They are maintained together with the repository's own checks.
+`third_party/lint` holds the upstream `rules_lint` patches.
+
 **Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
 22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
 22's `ld64.lld` rejects before it can link even Rust's process wrapper or
@@ -1943,7 +1947,7 @@ escapes the canvases that stand in for it); ESLint 9, which needs no patch (its
 last release was in July 2026).
 
 **Local Markdown links and heading anchors are checked hermetically by
-`//third_party/lint:markdown_links`, including in the lint build.** The pinned
+`//tools/lint:markdown_links`, including in the lint build.** The pinned
 markdown-it-py parser reads links, reference links, images and HTML anchors,
 excluding code examples and comments. A source-only view supplies every `.md`
 file across package boundaries and an inventory of source paths: changing a
@@ -1960,17 +1964,16 @@ availability cannot define a build's result); a Git scan inside the action
 and checked by pinned HawkEye.** Files in `blocks/`, `docs/` and `tools/` use
 [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
 `ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
-[`third_party/lint/spdx_policy.bzl`](../../third_party/lint/spdx_policy.bzl)
-lists the file extensions that HawkEye checks in every first-party directory,
-including `.h.in` and `.sh.tpl` templates. A textproto's two schema lines follow
-its SPDX notice where present. Layout and sign-off report golden writers use the
-notices supplied by their Bazel declarations. Stick expansion goldens use
-`.stkexp`, which selects HawkEye's script style through the shared extension
-list. `//:format` runs HawkEye after the language formatters. `//:format.check`
-checks the notices using the same policy. Building HawkEye with Cargo would
-duplicate the binaries the upstream release already supplies for the supported
-hosts. A check for SPDX identifiers alone would miss incorrect owners and
-comment styles.
+[`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
+extensions that HawkEye checks in every first-party directory, including `.h.in`
+and `.sh.tpl` templates. A textproto's two schema lines follow its SPDX notice
+where present. Layout and sign-off report golden writers use the notices
+supplied by their Bazel declarations. Stick expansion goldens use `.stkexp`,
+which selects HawkEye's script style through the shared extension list.
+`//:format` runs HawkEye after the language formatters. `//:format.check` checks
+the notices using the same policy. Building HawkEye with Cargo would duplicate
+the binaries the upstream release already supplies for the supported hosts. A
+check for SPDX identifiers alone would miss incorrect owners and comment styles.
 
 **The lint build checks each Bazel rule's effective license and the SPDX notices
 on third-party files.** The root, `blocks/`, `docs/` and `tools/` packages use

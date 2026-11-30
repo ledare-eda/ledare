@@ -41,7 +41,7 @@ descriptor_set(
 ledare_block(
     name = "rc",
     exceptions = "rc_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "rc.stk",
     parameters = {pdk: {"size": {"um": 20}} for pdk in _PDKS},
     parameters_type = "ledare.tests.passives_fixture.RcParameters",
@@ -60,7 +60,7 @@ ledare_block(
 ledare_block(
     name = "diode",
     exceptions = "diode_exceptions.txtpb",
-    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode.stk",
     parameters = {pdk: {"size": {"um": 1}} for pdk in _PDKS},
     parameters_type = "ledare.tests.passives_fixture.DiodeParameters",
@@ -88,7 +88,7 @@ ledare_block(
         name = name,
         children = children,
         exceptions = exceptions,
-        golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
+        golden_spdx = "//tools/lint:gpl_3_golden_spdx",
         layout = name + ".stk",
         parameters = {pdk: {} for pdk in _PDKS},
         parameters_type = "ledare.tests.passives_fixture." + message,

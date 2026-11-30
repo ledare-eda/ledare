@@ -9,7 +9,7 @@ load("@aspect_rules_lint//lint:eslint.bzl", "lint_eslint_aspect")
 load("@aspect_rules_lint//lint:ruff.bzl", "lint_ruff_aspect")
 
 ruff = lint_ruff_aspect(
-    binary = Label("//third_party/lint:ruff"),
+    binary = Label("//tools/lint:ruff"),
     configs = [Label("//:pyproject.toml")],
 )
 
@@ -21,7 +21,7 @@ buildifier = lint_buildifier_aspect(
 # (//:eslint.config.mjs), every warning an error.
 eslint = lint_eslint_aspect(
     args = ["--max-warnings=0"],
-    binary = Label("//third_party/lint:eslint"),
+    binary = Label("//tools/lint:eslint"),
     configs = [Label("//:eslint_config")],
 )
 
