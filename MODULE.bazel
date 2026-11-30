@@ -74,14 +74,6 @@ source_files(
     suffix = ".md",
 )
 
-spdx_sources = use_repo_rule("//tools/lint:source_files.bzl", "spdx_sources")
-
-spdx_sources(
-    name = "spdx_sources",
-    dev_dependency = True,
-    root = "//:MODULE.bazel",
-)
-
 # Test-only external repository with generated `.proto` sources for verifying
 # `_parameters_view`'s canonical cross-repository proto import handling.
 ext_proto_fixture = use_repo_rule("//ledare/tests/parameters_view_test:ext_proto_fixture.bzl", "ext_proto_fixture")
@@ -692,8 +684,8 @@ archive_override(
 # as its reporter attached it.
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
-# HawkEye's upstream executables for the hosts that run the format and lint
-# targets. The Linux release is statically linked with musl.
+# HawkEye's upstream executables for the hosts that run the format targets.
+# The Linux release is statically linked with musl.
 http_archive(
     name = "hawkeye_linux_x86_64",
     build_file = "//tools/lint:hawkeye.BUILD.bazel",

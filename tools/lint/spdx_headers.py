@@ -1,10 +1,9 @@
-"""Run HawkEye on the working tree or on lint's sandboxed source inputs."""
+"""Run HawkEye on the working tree."""
 
 import argparse
 import os
 import subprocess
 import sys
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -14,12 +13,10 @@ from tools.lint.spdx_runfiles import CONFIG_RUNFILES, HAWKEYE_RUNFILE
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, fromfile_prefix_chars="@")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["check", "fix"])
-    parser.add_argument("--report", type=Path)
-    parser.add_argument("--source-root", type=Path)
     parser.add_argument("paths", nargs="*", type=Path)
-    args = parser.parse_intermixed_args(argv)
+    args = parser.parse_args(argv)
 
     r = runfiles.Create()
     if r is None:
@@ -35,19 +32,6 @@ def main(argv: Sequence[str]) -> int:
             parser.error(f"cannot locate {runfile} in Bazel runfiles")
         configs.append(Path(config).absolute())
 
-    if args.report is not None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for source in args.paths:
-                relative = source.relative_to(args.source_root).with_suffix("")
-                target = root / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.symlink_to(source.absolute())
-            status = run_hawkeye(hawkeye, configs, "check", root, [])
-        if status == 0:
-            args.report.touch()
-        return status
-
     root = Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
     working_directory = Path(os.environ.get("BUILD_WORKING_DIRECTORY", root))
     paths = [working_directory / path for path in args.paths]
@@ -58,7 +42,7 @@ def main(argv: Sequence[str]) -> int:
 def run_hawkeye(
     hawkeye: Path, configs: Sequence[Path], mode: str, root: Path, paths: Sequence[Path]
 ) -> int:
-    """Check or format both source trees against their respective policy."""
+    """Check or format the configured source trees against their policies."""
     return max(
         abs(
             subprocess.run(

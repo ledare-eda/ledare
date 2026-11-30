@@ -1943,11 +1943,10 @@ and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
 source formats and exceptions for upstream material, generated snapshots and
 line-sensitive fixtures. A textproto's two schema lines follow its SPDX notice
 where present. `//:format` runs HawkEye after the language formatters.
-`//:format.check` and `//tools/lint:spdx_headers` use the same policy. The lint
-action reads source inputs across package boundaries, including files no build
-target uses. Building HawkEye with Cargo would duplicate the binaries the
-upstream release already supplies for the supported hosts. A check for SPDX
-identifiers alone would miss incorrect owners and comment styles.
+`//:format.check` checks the notices using the same policy. Building HawkEye
+with Cargo would duplicate the binaries the upstream release already supplies
+for the supported hosts. A check for SPDX identifiers alone would miss incorrect
+owners and comment styles.
 
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses

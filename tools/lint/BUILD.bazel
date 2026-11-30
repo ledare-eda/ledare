@@ -4,7 +4,6 @@ load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":markdown_links.bzl", "markdown_links")
-load(":spdx_headers.bzl", "spdx_headers")
 load(":spdx_policy.bzl", "spdx_configs")
 load(":textproto_headers.bzl", "textproto_headers")
 
@@ -62,11 +61,6 @@ py_binary(
     main = "spdx_headers.py",
     visibility = ["//tools/format:__pkg__"],
     deps = ["@rules_python//python/runfiles"],
-)
-
-spdx_headers(
-    name = "spdx_headers",
-    srcs = ["@spdx_sources//:files"],
 )
 
 # The pinned ESLint (//:package.json), which linters.bzl's aspect runs.

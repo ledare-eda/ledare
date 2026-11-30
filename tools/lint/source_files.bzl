@@ -1,10 +1,11 @@
-"""Expose sources across package boundaries, including unreferenced files."""
+"""Expose the repository's files of one kind, by their suffix, across package
+boundaries, including unreferenced files: its textprotos for their headers'
+check, its protos for their quantities' dimensions', and its Markdown for its
+links' check, with an optional inventory of all source paths."""
 
-load(":spdx_policy.bzl", "SPDX_DIRECTORIES", "SPDX_STYLES")
-
-def _expose_sources(rctx, directories, suffixes, staged_suffix = ""):
+def _source_files_impl(rctx):
     root = rctx.path(rctx.attr.root).dirname
-    directories = [root.get_child(directory) for directory in directories] or [root]
+    directories = [root]
     paths = ["."]
 
     # Watch directory listings, not file contents: the symlinked sources are
@@ -19,36 +20,23 @@ def _expose_sources(rctx, directories, suffixes, staged_suffix = ""):
                 paths.append(str(path).removeprefix(str(root) + "/"))
                 if path.is_dir:
                     children.append(path)
-                elif any([path.basename.endswith(suffix) for suffix in suffixes]):
-                    rctx.symlink(path, str(path).removeprefix(str(root) + "/") + staged_suffix)
+                elif path.basename.endswith(rctx.attr.suffix):
+                    rctx.symlink(path, str(path).removeprefix(str(root) + "/"))
         directories = children
         if not directories:
             break
     if directories:
         fail("source tree is more than 100 directories deep")
-    if getattr(rctx.attr, "inventory", False):
+    if rctx.attr.inventory:
         # Only names enter the action key; checking a link to Python needn't
         # read that Python, or rerun when its contents change.
         rctx.file("paths.bzl", "PATHS = %s\n" % repr(sorted(paths)))
     rctx.file("BUILD.bazel", """filegroup(
     name = "files",
-    srcs = glob(%s, allow_empty = %s),
+    srcs = glob(["**/*%s"]),
     visibility = ["//visibility:public"],
 )
-""" % (repr(["**/*" + suffix + staged_suffix for suffix in suffixes]), repr(bool(staged_suffix))))
-
-def _source_files_impl(rctx):
-    _expose_sources(rctx, [], [rctx.attr.suffix])
-
-def _spdx_sources_impl(rctx):
-    # Give every input a trailing suffix so BUILD.bazel does not create a
-    # subpackage in this repository. The checker restores the source names.
-    _expose_sources(
-        rctx,
-        SPDX_DIRECTORIES.keys(),
-        ["." + extension for extensions in SPDX_STYLES.values() for extension in extensions],
-        staged_suffix = ".source",
-    )
+""" % rctx.attr.suffix)
 
 source_files = repository_rule(
     implementation = _source_files_impl,
@@ -58,11 +46,5 @@ source_files = repository_rule(
         # The files' suffix, ".txtpb".
         "suffix": attr.string(mandatory = True),
     },
-    local = True,
-)
-
-spdx_sources = repository_rule(
-    implementation = _spdx_sources_impl,
-    attrs = {"root": attr.label(mandatory = True, allow_single_file = True)},
     local = True,
 )
