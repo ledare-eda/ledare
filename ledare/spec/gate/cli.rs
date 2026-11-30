@@ -3,8 +3,8 @@
 
 //! Command-line interface for `pool_gate`:
 //!
-//!     pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
-//!     pool_gate compare [--allow-identity-changes=<scope>]... <before> <after>
+//!     pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+//!     pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
 //!
 //! Parsed with `lexopt`. Relative paths resolve against `BUILD_WORKING_DIRECTORY`
 //! (set by `bazel run`) or the current working directory. `list` runs `$BAZEL`
@@ -22,12 +22,15 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use buffa::{Message, MessageField};
 use gate_rust_proto::ledare::spec::gate::PoolListing;
 use lexopt::Arg;
 
 use crate::{
-    AllowIdentityChanges, DOWNLOAD_REGEX, compare_listings, format_listing, inspect_pool,
-    parse_build_events, parse_listing, parse_query_label_kind, query_expression, validate_listing,
+    AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, compare_listings, format_listing,
+    inspect_pool, inspect_pool_pairing, load_listing, parse_build_events,
+    parse_build_events_pairing, parse_execution_log, parse_query_label_kind, query_expression,
+    validate_listing,
 };
 
 /// Default finite deadline for `pool_gate list` (in seconds), matching
@@ -46,21 +49,31 @@ const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 const USAGE: &str = "\
 Usage:
-  pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
-  pool_gate compare [--allow-identity-changes=<scope>]... <before> <after>
+  pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+  pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
 
 Commands:
   list     Query and build simulation pools, then write a deterministic listing
            of each stage's decoded plan (identity apart) and request digests.
+           With --pairing, writes a binary PoolListing (.binpb) with full
+           decoded plans, authenticated mismatch member records, and a bound
+           execution log captured directly from the build (refusing any
+           caller-supplied --execution_log_* flag after '--').
            Defaults to //blocks/... + //ledare/... + //framework_tests/...;
            exclusions start with -//... . Pass Bazel build flags after '--'.
            --timeout defaults to 3600 s and stops Bazel with SIGINT.
-  compare  Compare two non-empty listings. Refuses empty listings, pools with
-           no stages, or pools whose stages disagree on identity.
+  compare  Compare two non-empty listings (.txtpb or .binpb). Refuses empty
+           listings, pools with no stages, or pools whose stages disagree on
+           identity.
            --allow-identity-changes=<scope> permits pool-wide identity changes
            only for the named pool kinds: 'spec' (spec_simulations, step 3),
            'signoff' (symmetry/electromigration/channel_simulations, step 7),
-           or a comma-separated list of rule kinds. Exits 0 on pass, 1 on diff.
+           or a comma-separated list of rule kinds.
+           --allow-dealt-mismatch=<scope> permits Decided 4 dealt-Monte Carlo
+           pairing only for 'spec' (spec_simulations) or 'symmetry'
+           (symmetry_simulations), requiring pairing (.binpb) listings and
+           verifying the after listing's bound execution log 1-to-1.
+           Exits 0 on pass, 1 on diff.
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -68,6 +81,7 @@ pub enum Action {
     Help,
     List {
         output: PathBuf,
+        pairing: bool,
         workspace: Option<PathBuf>,
         timeout_secs: u64,
         patterns: Vec<String>,
@@ -77,6 +91,7 @@ pub enum Action {
         before: PathBuf,
         after: PathBuf,
         allow_identity_changes: AllowIdentityChanges,
+        allow_dealt_mismatch: AllowDealtMismatch,
     },
 }
 
@@ -98,6 +113,16 @@ pub fn parse_args(argv: &[OsString]) -> Result<Action, String> {
     }
 }
 
+/// Checks whether a Bazel flag in `-- <bazel-options>` is an
+/// `--execution_log_*` (or `--noexecution_log_*`) flag, which `list --pairing`
+/// refuses because it captures its own bound execution log.
+fn is_execution_log_flag(arg: &OsStr) -> bool {
+    let Some(s) = arg.to_str() else {
+        return false;
+    };
+    s.starts_with("--execution_log_") || s.starts_with("--noexecution_log_")
+}
+
 fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
     let (gate_args, bazel_args) = match args.iter().position(|a| a == "--") {
         Some(idx) => (&args[..idx], args[idx + 1..].to_vec()),
@@ -106,6 +131,7 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
 
     let mut parser = lexopt::Parser::from_args(gate_args);
     let mut output: Option<PathBuf> = None;
+    let mut pairing = false;
     let mut workspace: Option<PathBuf> = None;
     let mut timeout_secs: Option<u64> = None;
     let mut patterns: Vec<String> = Vec::new();
@@ -130,6 +156,12 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
         };
         match arg {
             Arg::Long("help") | Arg::Short('h') => return Ok(Action::Help),
+            Arg::Long("pairing") => {
+                if pairing {
+                    return Err("--pairing given twice".to_string());
+                }
+                pairing = true;
+            }
             Arg::Long("output") => {
                 let val = parser.value().map_err(|err| err.to_string())?;
                 if output.replace(PathBuf::from(val)).is_some() {
@@ -182,9 +214,18 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
         }
     }
 
+    if pairing && let Some(bad) = bazel_args.iter().find(|arg| is_execution_log_flag(arg)) {
+        return Err(format!(
+            "list --pairing refuses caller-supplied execution log flag {:?} \
+             (it captures a fresh bound --execution_log_json_file directly from its own build)",
+            bad.to_string_lossy()
+        ));
+    }
+
     let output = output.ok_or_else(|| "--output=<path> is required".to_string())?;
     Ok(Action::List {
         output,
+        pairing,
         workspace,
         timeout_secs: timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS),
         patterns,
@@ -195,6 +236,7 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
 fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
     let mut parser = lexopt::Parser::from_args(args);
     let mut allow_identity_changes = AllowIdentityChanges::none();
+    let mut allow_dealt_mismatch = AllowDealtMismatch::none();
     let mut positional: Vec<PathBuf> = Vec::new();
 
     while let Some(arg) = parser
@@ -214,6 +256,16 @@ fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
                     .map_err(|_| "--allow-identity-changes scope must be valid UTF-8".to_string())?;
                 allow_identity_changes.add_scopes(&val)?;
             }
+            Arg::Long("allow-dealt-mismatch") => {
+                let val = parser
+                    .value()
+                    .map_err(|_| {
+                        "--allow-dealt-mismatch requires a scope ('spec' or 'symmetry')".to_string()
+                    })?
+                    .into_string()
+                    .map_err(|_| "--allow-dealt-mismatch scope must be valid UTF-8".to_string())?;
+                allow_dealt_mismatch.add_scopes(&val)?;
+            }
             Arg::Value(val) => positional.push(PathBuf::from(val)),
             Arg::Long(other) => return Err(format!("unknown option '--{other}'")),
             Arg::Short(ch) => return Err(format!("unknown option '-{ch}'")),
@@ -231,6 +283,7 @@ fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
         before: iter.next().expect("checked len == 2"),
         after: iter.next().expect("checked len == 2"),
         allow_identity_changes,
+        allow_dealt_mismatch,
     })
 }
 
@@ -451,6 +504,7 @@ pub fn execute(
         }
         Action::List {
             output,
+            pairing,
             workspace,
             timeout_secs,
             patterns,
@@ -472,6 +526,7 @@ pub fn execute(
                 &ctx.bazel,
                 ctx.extra_env,
                 &output_path,
+                pairing,
                 timeout_secs,
                 ctx.kill_grace,
                 &patterns,
@@ -489,10 +544,17 @@ pub fn execute(
             before,
             after,
             allow_identity_changes,
+            allow_dealt_mismatch,
         } => {
             let before_path = resolve_path(&ctx.working_dir, &before);
             let after_path = resolve_path(&ctx.working_dir, &after);
-            match run_compare(&before_path, &after_path, &allow_identity_changes, stdout) {
+            match run_compare(
+                &before_path,
+                &after_path,
+                &allow_identity_changes,
+                &allow_dealt_mismatch,
+                stdout,
+            ) {
                 Ok(true) => 0,
                 Ok(false) => 1,
                 Err(msg) => {
@@ -510,6 +572,7 @@ fn run_list(
     bazel: &OsStr,
     extra_env: &[(OsString, OsString)],
     output_path: &Path,
+    pairing: bool,
     timeout_secs: u64,
     kill_grace: Duration,
     patterns: &[String],
@@ -550,6 +613,7 @@ fn run_list(
     let tmp = TempDir::new("ledare-pool-gate")?;
     let targets_file = tmp.path().join("targets.txt");
     let events_file = tmp.path().join("events.json");
+    let exec_log_file = tmp.path().join("execution_log.json");
     fs::write(&targets_file, format!("{}\n", targets.join("\n")))
         .map_err(|err| format!("can't write {}: {err}", targets_file.display()))?;
 
@@ -558,7 +622,14 @@ fn run_list(
         .arg("build")
         .arg("--remote_download_outputs=minimal")
         .args(bazel_args)
-        .arg(format!("--remote_download_regex={DOWNLOAD_REGEX}"))
+        .arg(format!("--remote_download_regex={DOWNLOAD_REGEX}"));
+    if pairing {
+        build.arg("--output_groups=+gate_artifacts").arg(format!(
+            "--execution_log_json_file={}",
+            exec_log_file.display()
+        ));
+    }
+    build
         .arg(format!("--build_event_json_file={}", events_file.display()))
         .arg(format!("--target_pattern_file={}", targets_file.display()))
         .current_dir(workspace)
@@ -576,6 +647,61 @@ fn run_list(
             "bazel build failed (exit {:?})",
             build_status.code()
         ));
+    }
+
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("can't create {}: {err}", parent.display()))?;
+    }
+
+    if pairing {
+        let bep = parse_build_events_pairing(&events_file, &targets)?;
+        let exec_log = parse_execution_log(&exec_log_file, &bep.invocation_id, &targets)?;
+        let mut pools = Vec::with_capacity(targets.len());
+        let mut total_stages = 0usize;
+        let mut total_requests = 0usize;
+        for (target, &kind) in &pool_kinds {
+            let artifacts = bep
+                .pools
+                .get(target)
+                .ok_or_else(|| format!("{target}: missing from build events"))?;
+            let pool = inspect_pool_pairing(target, kind, artifacts)?;
+            total_stages += pool.stages.len();
+            total_requests += pool
+                .stages
+                .iter()
+                .map(|s| s.requests.len() + s.mismatch_requests.len())
+                .sum::<usize>();
+            pools.push(pool);
+        }
+        let logged_simulates = exec_log.simulate_actions.len();
+        let logged_cache_hits = exec_log
+            .simulate_actions
+            .iter()
+            .filter(|a| a.cache_hit)
+            .count();
+        let logged_executed = logged_simulates - logged_cache_hits;
+        let invocation_id = bep.invocation_id.clone();
+
+        let listing = PoolListing {
+            pools,
+            invocation_id: bep.invocation_id,
+            execution_log: MessageField::some(exec_log),
+            ..Default::default()
+        };
+        fs::write(output_path, listing.encode_to_vec())
+            .map_err(|err| format!("can't write {}: {err}", output_path.display()))?;
+        let _ = writeln!(
+            stdout,
+            "Listed {} pool(s) ({total_stages} stages, {total_requests} requests, \
+             invocation {invocation_id}, {logged_simulates} LedareSimulate: \
+             {logged_cache_hits} cache_hit, {logged_executed} executed) to {}.",
+            targets.len(),
+            output_path.display()
+        );
+        return Ok(());
     }
 
     let locations = parse_build_events(&events_file, &targets)?;
@@ -601,12 +727,6 @@ fn run_list(
         ..Default::default()
     };
     let text = format_listing(&listing);
-    if let Some(parent) = output_path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)
-            .map_err(|err| format!("can't create {}: {err}", parent.display()))?;
-    }
     fs::write(output_path, text)
         .map_err(|err| format!("can't write {}: {err}", output_path.display()))?;
     let _ = writeln!(
@@ -622,20 +742,22 @@ fn run_compare(
     before_path: &Path,
     after_path: &Path,
     allow_identity_changes: &AllowIdentityChanges,
+    allow_dealt_mismatch: &AllowDealtMismatch,
     stdout: &mut dyn Write,
 ) -> Result<bool, String> {
-    let before_text = fs::read_to_string(before_path)
-        .map_err(|err| format!("can't read {}: {err}", before_path.display()))?;
-    let after_text = fs::read_to_string(after_path)
-        .map_err(|err| format!("can't read {}: {err}", after_path.display()))?;
     let before =
-        parse_listing(&before_text).map_err(|err| format!("{}: {err}", before_path.display()))?;
+        load_listing(before_path).map_err(|err| format!("{}: {err}", before_path.display()))?;
     let after =
-        parse_listing(&after_text).map_err(|err| format!("{}: {err}", after_path.display()))?;
+        load_listing(after_path).map_err(|err| format!("{}: {err}", after_path.display()))?;
     validate_listing(&before).map_err(|err| format!("{}: {err}", before_path.display()))?;
     validate_listing(&after).map_err(|err| format!("{}: {err}", after_path.display()))?;
 
-    let comparison = compare_listings(&before, &after, allow_identity_changes)?;
+    let comparison = compare_listings(
+        &before,
+        &after,
+        allow_identity_changes,
+        allow_dealt_mismatch,
+    )?;
     let report = comparison.format_report();
     let _ = write!(stdout, "{report}");
     Ok(comparison.passed())

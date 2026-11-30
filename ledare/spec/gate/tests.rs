@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -10,18 +10,29 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use buffa::{EnumValue, Message, MessageField};
-use gate_rust_proto::ledare::spec::gate::{Pool, PoolKind, PoolListing, RequestDigest, Stage};
-use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedInvocation, PreparedSession, WorkflowState,
+use gate_rust_proto::ledare::spec::gate::{
+    ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
+use preparation_rust_proto::ledare::spec::{
+    CombinedSession, Preparation, PreparedInvocation, PreparedSession, StressedModule,
+    StressedSession, WorkflowState,
+};
+use prost::Message as ProstMessage;
+use session_buffa_proto::ledare::sim::{
+    Output as BuffaOutput, SessionRequest as BuffaSessionRequest,
+};
+use session_proto::ledare::sim::{Output as ProstOutput, SessionRequest as ProstSessionRequest};
 
 use crate::cli::{Action, Context, DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS, execute, parse_args};
 use crate::{
-    AllowIdentityChanges, DEFAULT_SCOPE, DOWNLOAD_REGEX, IdentityChange, PlanDiff, PoolKindDiff,
-    PoolLocation, RequestChange, RequestDiff, compare_listings, file_uri_to_path, format_listing,
-    inspect_pool, normalize_label, parse_build_events, parse_listing, parse_query_label_kind,
-    plan_without_identity_sha256, pool_output_prefix, query_expression, sha256_hex,
-    stage_request_names, validate_listing,
+    AllowDealtMismatch, AllowIdentityChanges, BepFile, DEFAULT_SCOPE, DOWNLOAD_REGEX,
+    IdentityChange, PairingPoolArtifacts, PlanDiff, PoolKindDiff, PoolLocation, RequestChange,
+    RequestDiff, analyze_mismatch_member, compare_listings, decode_listing_binpb, file_uri_to_path,
+    format_listing, inspect_pool, inspect_pool_pairing, load_listing, normalize_label,
+    normalize_request_arg_path, parse_build_events, parse_build_events_pairing,
+    parse_execution_log, parse_listing, parse_query_label_kind, plan_without_identity_sha256,
+    pool_output_prefix, query_expression, sha256_hex, stage_request_names,
+    unmerge_and_authenticate_combined_mismatch, validate_listing,
 };
 
 struct TestDir(PathBuf);
@@ -856,9 +867,14 @@ fn validate_and_compare_refuse_empty_listings_empty_pools_and_stage_identity_dri
             .contains("contains no pools")
     );
     assert!(
-        compare_listings(&empty, &empty, &AllowIdentityChanges::none())
-            .unwrap_err()
-            .contains("contains no pools")
+        compare_listings(
+            &empty,
+            &empty,
+            &AllowIdentityChanges::none(),
+            &AllowDealtMismatch::none(),
+        )
+        .unwrap_err()
+        .contains("contains no pools")
     );
 
     let no_stages = listing_of(vec![make_pool(
@@ -872,9 +888,14 @@ fn validate_and_compare_refuse_empty_listings_empty_pools_and_stage_identity_dri
             .contains("pool has no stages")
     );
     assert!(
-        compare_listings(&no_stages, &no_stages, &AllowIdentityChanges::none())
-            .unwrap_err()
-            .contains("pool has no stages")
+        compare_listings(
+            &no_stages,
+            &no_stages,
+            &AllowIdentityChanges::none(),
+            &AllowDealtMismatch::none(),
+        )
+        .unwrap_err()
+        .contains("pool has no stages")
     );
 
     let valid = listing_of(vec![make_pool(
@@ -896,7 +917,13 @@ fn validate_and_compare_refuse_empty_listings_empty_pools_and_stage_identity_dri
             make_stage(1, "id-old", "plan1", &[], &[]),
         ],
     )]);
-    let err = compare_listings(&valid, &single_stage_drift, &allow_scopes(&["spec"])).unwrap_err();
+    let err = compare_listings(
+        &valid,
+        &single_stage_drift,
+        &allow_scopes(&["spec"]),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap_err();
     assert!(err.contains("inconsistent identity across stages"), "{err}");
     assert!(err.contains("stage_0"), "{err}");
     assert!(err.contains("stage_1"), "{err}");
@@ -930,7 +957,13 @@ fn compare_listings_scopes_pool_wide_identity_changes_by_pool_kind() {
     ]);
 
     // Identical.
-    let same = compare_listings(&base, &base, &AllowIdentityChanges::none()).unwrap();
+    let same = compare_listings(
+        &base,
+        &base,
+        &AllowIdentityChanges::none(),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
     assert!(same.passed());
     assert_eq!(
         same.format_report(),
@@ -957,16 +990,34 @@ fn compare_listings_scopes_pool_wide_identity_changes_by_pool_kind() {
     ]);
 
     // Strict fails; --allow-identity-changes=signoff fails; --allow-identity-changes=spec passes.
-    let strict = compare_listings(&base, &spec_changed, &AllowIdentityChanges::none()).unwrap();
+    let strict = compare_listings(
+        &base,
+        &spec_changed,
+        &AllowIdentityChanges::none(),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
     assert!(!strict.passed());
     assert!(strict.format_report().contains(
         "identity changed: //blocks/ota:ota_simulations (spec_simulations): spec-old -> spec-new\n"
     ));
 
-    let wrong_scope = compare_listings(&base, &spec_changed, &allow_scopes(&["signoff"])).unwrap();
+    let wrong_scope = compare_listings(
+        &base,
+        &spec_changed,
+        &allow_scopes(&["signoff"]),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
     assert!(!wrong_scope.passed());
 
-    let right_scope = compare_listings(&base, &spec_changed, &allow_scopes(&["spec"])).unwrap();
+    let right_scope = compare_listings(
+        &base,
+        &spec_changed,
+        &allow_scopes(&["spec"]),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
     assert!(right_scope.passed());
     assert_eq!(
         right_scope.identity_changes,
@@ -997,7 +1048,13 @@ fn compare_listings_scopes_pool_wide_identity_changes_by_pool_kind() {
             ],
         ),
     ]);
-    let spec_only = compare_listings(&base, &both_changed, &allow_scopes(&["spec"])).unwrap();
+    let spec_only = compare_listings(
+        &base,
+        &both_changed,
+        &allow_scopes(&["spec"]),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
     assert!(!spec_only.passed());
     assert!(
         spec_only
@@ -1042,7 +1099,13 @@ fn compare_listings_reports_pool_kind_stage_request_and_plan_diffs() {
         ),
     ]);
 
-    let cmp = compare_listings(&base, &changed, &allow_scopes(&["spec", "signoff"])).unwrap();
+    let cmp = compare_listings(
+        &base,
+        &changed,
+        &allow_scopes(&["spec", "signoff"]),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
     assert!(!cmp.passed());
     assert_eq!(cmp.pools_added, vec!["//blocks/new:q"]);
     assert_eq!(
@@ -1127,6 +1190,7 @@ fn cli_parse_args_handles_list_compare_timeouts_scopes_and_errors() {
         .unwrap(),
         Action::List {
             output: PathBuf::from("out.txtpb"),
+            pairing: false,
             workspace: None,
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             patterns: strings(&["//blocks/...", "-//blocks/ota/..."]),
@@ -1143,6 +1207,7 @@ fn cli_parse_args_handles_list_compare_timeouts_scopes_and_errors() {
         .unwrap(),
         Action::List {
             output: PathBuf::from("out.txtpb"),
+            pairing: false,
             workspace: None,
             timeout_secs: 120,
             patterns: vec![],
@@ -1162,6 +1227,7 @@ fn cli_parse_args_handles_list_compare_timeouts_scopes_and_errors() {
             before: PathBuf::from("a.txtpb"),
             after: PathBuf::from("b.txtpb"),
             allow_identity_changes: allow_scopes(&["spec"]),
+            allow_dealt_mismatch: AllowDealtMismatch::none(),
         }
     );
 
@@ -1178,6 +1244,7 @@ fn cli_parse_args_handles_list_compare_timeouts_scopes_and_errors() {
             before: PathBuf::from("a.txtpb"),
             after: PathBuf::from("b.txtpb"),
             allow_identity_changes: allow_scopes(&["spec", "signoff"]),
+            allow_dealt_mismatch: AllowDealtMismatch::none(),
         }
     );
 
@@ -1722,4 +1789,2801 @@ wait
     let msg3 = String::from_utf8_lossy(&err3);
     assert!(msg3.contains("timed out after 1s"), "{msg3}");
     assert!(took < Duration::from_secs(5), "took {took:?}: {msg3}");
+}
+
+// ============================================================================
+// Decided 4 pairing, BEP authentication, combined re-merge, and ExecutionLog
+// ============================================================================
+
+fn allow_dealt(scopes: &[&str]) -> AllowDealtMismatch {
+    let mut allow = AllowDealtMismatch::none();
+    for scope in scopes {
+        allow.add_scopes(scope).unwrap();
+    }
+    allow
+}
+
+fn buffa_output(name: &str, plot_prefix: &str, text: bool) -> BuffaOutput {
+    BuffaOutput {
+        name: name.to_string(),
+        plot_prefix: plot_prefix.to_string(),
+        text,
+        ..Default::default()
+    }
+}
+
+/// Builds a realistic dealt-Monte Carlo request for one or two seeds with
+/// optional read-back output (`stress_<seed>.show`) and returns
+/// `(request, digest, shared, seams)`.
+fn make_dealt_mc_request(
+    source_val: &str,
+    dealt_values: &[(&str, &str)],
+    with_readback: bool,
+) -> (BuffaSessionRequest, String, u32, Vec<u32>) {
+    let mut first = String::from("* µ deck\n.param ledare_sign=1\n");
+    for (i, _) in dealt_values.iter().enumerate() {
+        first.push_str(&format!(".param ledare_mm_{i}=0\n"));
+    }
+    first.push_str(
+        "V1 in 0 0\n.control\nset filetype=binary\nsetseed 1\nalterparam ledare_sign=1\n",
+    );
+    for (i, (v1, _)) in dealt_values.iter().enumerate() {
+        first.push_str(&format!("alterparam ledare_mm_{i}={v1}\n"));
+    }
+    first.push_str("mc_source\nsave v(in)\n");
+
+    let own1 = format!("alter v1 dc = {source_val}\nop\nwrite @LEDARE_OUTPUT@/1_0.raw all\n");
+    let mut between = String::new();
+    if with_readback {
+        between.push_str("show m > @LEDARE_OUTPUT@/stress_1.show\n");
+    }
+    between.push_str("setseed 2\nalterparam ledare_sign=1\n");
+    for (i, (_, v2)) in dealt_values.iter().enumerate() {
+        between.push_str(&format!("alterparam ledare_mm_{i}={v2}\n"));
+    }
+    between.push_str("mc_source\nsave v(in)\n");
+
+    let own2 = format!("alter v1 dc = {source_val}\nop\nwrite @LEDARE_OUTPUT@/2_0.raw all\n");
+    let mut tail = String::new();
+    if with_readback {
+        tail.push_str("show m > @LEDARE_OUTPUT@/stress_2.show\n");
+    }
+    tail.push_str(".endc\n.end\n");
+
+    let deck = format!("{first}{own1}{between}{own2}{tail}");
+    let cc = |s: &str| u32::try_from(s.chars().count()).unwrap();
+    let shared = cc(&first);
+    let s0 = shared + cc(&own1);
+    let s1 = s0 + cc(&between);
+    let s2 = s1 + cc(&own2);
+    let seams = vec![s0, s1, s2];
+
+    let mut outputs = vec![
+        buffa_output("1_0.raw", "operating point", false),
+        buffa_output("2_0.raw", "operating point", false),
+    ];
+    if with_readback {
+        outputs.push(buffa_output("stress_1.show", "", true));
+        outputs.push(buffa_output("stress_2.show", "", true));
+    }
+    let req = BuffaSessionRequest {
+        deck,
+        spiceinit: vec!["set ngbehavior=hs".to_string()],
+        outputs,
+        ..Default::default()
+    };
+    let digest = sha256_hex(&req.encode_to_vec());
+    (req, digest, shared, seams)
+}
+
+fn make_normal_request(source_val: &str) -> (BuffaSessionRequest, String) {
+    let deck = format!(
+        "* normal deck\nV1 in 0 {source_val}\n.control\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\n.endc\n.end\n"
+    );
+    let req = BuffaSessionRequest {
+        deck,
+        spiceinit: vec!["set ngbehavior=hs".to_string()],
+        outputs: vec![buffa_output("0_0.raw", "operating point", false)],
+        ..Default::default()
+    };
+    let digest = sha256_hex(&req.encode_to_vec());
+    (req, digest)
+}
+
+fn buffa_to_prost(req: &BuffaSessionRequest) -> ProstSessionRequest {
+    ProstSessionRequest {
+        deck: req.deck.clone(),
+        spiceinit: req.spiceinit.clone(),
+        outputs: req
+            .outputs
+            .iter()
+            .map(|o| ProstOutput {
+                name: o.name.clone(),
+                plot_prefix: o.plot_prefix.clone(),
+                text: o.text,
+            })
+            .collect(),
+    }
+}
+
+/// Writes a file and returns its `BepFile` with exact SHA-256 digest.
+fn write_bep_file(path: &Path, bytes: &[u8]) -> BepFile {
+    write_bytes(path, bytes);
+    BepFile {
+        path: path.to_path_buf(),
+        digest: Some(sha256_hex(bytes)),
+    }
+}
+
+type MmRequestSpec<'a> = (
+    &'a str,
+    &'a BuffaSessionRequest,
+    &'a str,
+    u32,
+    &'a [u32],
+    u32,
+    bool,
+);
+
+/// Helper to build a genuine two-stage (stage 0 + final stage 1) pairing pool
+/// on disk and inspect it via `inspect_pool_pairing`.
+#[allow(clippy::too_many_arguments)]
+fn build_two_stage_pairing_pool(
+    root: &Path,
+    label: &str,
+    kind: PoolKind,
+    identity: &str,
+    normal_req: Option<(&BuffaSessionRequest, &str)>,
+    mm_requests: &[MmRequestSpec<'_>],
+    combine_mm: bool,
+    stress_scales: Option<&[f64]>,
+) -> (Pool, PairingPoolArtifacts, Option<String>) {
+    let pool_dir = root.join(label.replace(['/', ':'], "_"));
+    let mut stage_manifests = BTreeMap::new();
+    let mut requests = BTreeMap::new();
+    let mut mismatch_requests = BTreeMap::new();
+    let mut default_results = BTreeMap::new();
+    let mut default_mismatch_results = BTreeMap::new();
+
+    let mut invocations_s0 = Vec::new();
+    let mut seen_requests = Vec::new();
+    let mut seen_mismatch = BTreeSet::new();
+
+    if let Some((req, digest)) = normal_req {
+        let bytes = req.encode_to_vec();
+        let name = format!("{digest}.binpb");
+        let bf = write_bep_file(&pool_dir.join("requests_0").join(&name), &bytes);
+        requests
+            .entry(0u32)
+            .or_insert_with(BTreeMap::new)
+            .insert(name.clone(), bf);
+        default_results
+            .entry(0u32)
+            .or_insert_with(BTreeSet::new)
+            .insert(name);
+        seen_requests.push(digest.to_string());
+        invocations_s0.push(PreparedInvocation {
+            id: "nom/0/op/0".to_string(),
+            state: MessageField::some(WorkflowState {
+                type_name: "op".to_string(),
+                payload: b"nom".to_vec(),
+                ..Default::default()
+            }),
+            complete: true,
+            sessions: vec![PreparedSession {
+                digest: digest.to_string(),
+                seed: 0,
+                commands: vec!["op".to_string()],
+                plot_prefixes: vec!["operating point".to_string()],
+                mismatch_models: false,
+                ..Default::default()
+            }],
+            stages: 1,
+            ..Default::default()
+        });
+    }
+
+    let mut mm_by_digest: BTreeMap<String, (&BuffaSessionRequest, u32, Vec<u32>)> = BTreeMap::new();
+    for &(inv_id, req, digest, shared, seams, seed, _is_mc) in mm_requests {
+        seen_mismatch.insert(digest.to_string());
+        mm_by_digest.insert(digest.to_string(), (req, shared, seams.to_vec()));
+        let mut stressed = Vec::new();
+        if let Some(scales) = stress_scales {
+            stressed.push(StressedSession {
+                digest: digest.to_string(),
+                mismatch_models: true,
+                read_back: "show".to_string(),
+                mosfets: 2,
+                fingers: 2,
+                modules: vec![StressedModule {
+                    module: "DUT".to_string(),
+                    instances: 2,
+                    scaled: 2,
+                    scales: scales.to_vec(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        }
+        invocations_s0.push(PreparedInvocation {
+            id: inv_id.to_string(),
+            state: MessageField::some(WorkflowState {
+                type_name: "mc".to_string(),
+                payload: format!("state-{inv_id}").into_bytes(),
+                ..Default::default()
+            }),
+            complete: true,
+            sessions: vec![PreparedSession {
+                digest: digest.to_string(),
+                seed,
+                commands: vec!["op".to_string()],
+                plot_prefixes: vec!["operating point".to_string()],
+                mismatch_models: true,
+                shared,
+                seams: seams.to_vec(),
+                mosfets: 2,
+                fingers: 2,
+                ..Default::default()
+            }],
+            stages: 1,
+            stressed,
+            ..Default::default()
+        });
+    }
+    invocations_s0.sort_by(|a, b| a.id.cmp(&b.id));
+
+    let mut combined = Vec::new();
+    let mut combined_digest_out = None;
+    if combine_mm && mm_by_digest.len() >= 2 {
+        let members: Vec<String> = mm_by_digest.keys().cloned().collect();
+        let prost_members: Vec<preparation_merge::Member> = members
+            .iter()
+            .map(|d| {
+                let (req, shared, seams) = &mm_by_digest[d];
+                (buffa_to_prost(req), *shared, seams.clone())
+            })
+            .collect();
+        let (comb_req, shared_outputs) =
+            preparation_merge::combined_request(&prost_members).unwrap();
+        let comb_bytes = comb_req.encode_to_vec();
+        let comb_digest = sha256_hex(&comb_bytes);
+        let name = format!("{comb_digest}.binpb");
+        let bf = write_bep_file(
+            &pool_dir.join("mismatch_requests_0").join(&name),
+            &comb_bytes,
+        );
+        mismatch_requests
+            .entry(0u32)
+            .or_insert_with(BTreeMap::new)
+            .insert(name.clone(), bf);
+        default_mismatch_results
+            .entry(0u32)
+            .or_insert_with(BTreeSet::new)
+            .insert(name);
+        combined.push(CombinedSession {
+            digest: comb_digest.clone(),
+            members,
+            mismatch_models: true,
+            shared_outputs,
+            ..Default::default()
+        });
+        combined_digest_out = Some(comb_digest);
+    } else {
+        for (digest, (req, _, _)) in &mm_by_digest {
+            let bytes = req.encode_to_vec();
+            let name = format!("{digest}.binpb");
+            let bf = write_bep_file(&pool_dir.join("mismatch_requests_0").join(&name), &bytes);
+            mismatch_requests
+                .entry(0u32)
+                .or_insert_with(BTreeMap::new)
+                .insert(name.clone(), bf);
+            default_mismatch_results
+                .entry(0u32)
+                .or_insert_with(BTreeSet::new)
+                .insert(name);
+        }
+    }
+
+    let plan_s0 = Preparation {
+        identity: identity.to_string(),
+        invocations: invocations_s0.clone(),
+        seen_requests: seen_requests.clone(),
+        seen_mismatch_requests: seen_mismatch.iter().cloned().collect(),
+        combined: combined.clone(),
+        ..Default::default()
+    };
+    let plan_s1 = plan_s0.clone();
+
+    stage_manifests.insert(
+        0,
+        write_bep_file(&pool_dir.join("stage_0.binpb"), &plan_s0.encode_to_vec()),
+    );
+    stage_manifests.insert(
+        1,
+        write_bep_file(&pool_dir.join("stage_1.binpb"), &plan_s1.encode_to_vec()),
+    );
+
+    let artifacts = PairingPoolArtifacts {
+        final_stage: 1,
+        stage_manifests,
+        requests,
+        mismatch_requests,
+        default_results,
+        default_mismatch_results,
+    };
+    let pool = inspect_pool_pairing(label, kind, &artifacts).unwrap();
+    (pool, artifacts, combined_digest_out)
+}
+
+fn make_pairing_listing(
+    pools: Vec<Pool>,
+    invocation_id: &str,
+    actions: Vec<SimulateAction>,
+) -> PoolListing {
+    let mut queried_pools: Vec<String> = pools.iter().map(|p| p.label.clone()).collect();
+    queried_pools.sort();
+    PoolListing {
+        pools,
+        invocation_id: invocation_id.to_string(),
+        execution_log: MessageField::some(ExecutionLog {
+            invocation_id: invocation_id.to_string(),
+            queried_pools,
+            simulate_actions: actions,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn sim_action(request_path: &str, target_label: &str, cache_hit: bool) -> SimulateAction {
+    SimulateAction {
+        request_path: request_path.to_string(),
+        target_label: target_label.to_string(),
+        cache_hit,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn allow_dealt_mismatch_scopes_only_spec_and_symmetry() {
+    let none = AllowDealtMismatch::none();
+    assert!(none.is_empty());
+    assert!(!none.allows(PoolKind::SPEC_SIMULATIONS));
+    assert!(!none.allows(PoolKind::SYMMETRY_SIMULATIONS));
+
+    let spec = allow_dealt(&["spec"]);
+    assert!(spec.allows(PoolKind::SPEC_SIMULATIONS));
+    assert!(!spec.allows(PoolKind::SYMMETRY_SIMULATIONS));
+    assert!(!spec.allows(PoolKind::ELECTROMIGRATION_SIMULATIONS));
+    assert!(!spec.allows(PoolKind::CHANNEL_SIMULATIONS));
+
+    let sym = allow_dealt(&["symmetry"]);
+    assert!(!sym.allows(PoolKind::SPEC_SIMULATIONS));
+    assert!(sym.allows(PoolKind::SYMMETRY_SIMULATIONS));
+    assert!(!sym.allows(PoolKind::ELECTROMIGRATION_SIMULATIONS));
+    assert!(!sym.allows(PoolKind::CHANNEL_SIMULATIONS));
+
+    let both = allow_dealt(&["spec_simulations,symmetry_simulations"]);
+    assert!(both.allows(PoolKind::SPEC_SIMULATIONS));
+    assert!(both.allows(PoolKind::SYMMETRY_SIMULATIONS));
+    assert!(!both.allows(PoolKind::ELECTROMIGRATION_SIMULATIONS));
+    assert!(!both.allows(PoolKind::CHANNEL_SIMULATIONS));
+
+    for forbidden in [
+        "signoff",
+        "electromigration",
+        "electromigration_simulations",
+        "channel",
+        "channel_simulations",
+        "all",
+        "",
+        "spec,",
+    ] {
+        assert!(
+            AllowDealtMismatch::none().add_scopes(forbidden).is_err(),
+            "scope {forbidden:?} must be refused"
+        );
+    }
+
+    // CLI parsing: --pairing, --allow-dealt-mismatch, and --execution_log_* refusal.
+    assert_eq!(
+        parse_args(&os_strings(&[
+            "list",
+            "--pairing",
+            "--output=out.binpb",
+            "//blocks/ota/...",
+            "--",
+            "--jobs=6",
+        ]))
+        .unwrap(),
+        Action::List {
+            output: PathBuf::from("out.binpb"),
+            pairing: true,
+            workspace: None,
+            timeout_secs: DEFAULT_TIMEOUT_SECS,
+            patterns: strings(&["//blocks/ota/..."]),
+            bazel_args: os_strings(&["--jobs=6"]),
+        }
+    );
+    // Strict `list` still allows caller-supplied --execution_log_json_file.
+    assert!(
+        parse_args(&os_strings(&[
+            "list",
+            "--output=out.txtpb",
+            "--",
+            "--execution_log_json_file=/tmp/exec.json",
+        ]))
+        .is_ok()
+    );
+    // `list --pairing` refuses any caller-supplied --execution_log_* flag.
+    for flag in [
+        "--execution_log_json_file=/tmp/exec.json",
+        "--execution_log_binary_file=/tmp/exec.bin",
+        "--execution_log_compact_file=/tmp/exec.zst",
+        "--noexecution_log_sort",
+    ] {
+        let err = parse_args(&os_strings(&[
+            "list",
+            "--pairing",
+            "--output=out.binpb",
+            "--",
+            flag,
+        ]))
+        .unwrap_err();
+        assert!(
+            err.contains("refuses caller-supplied execution log flag"),
+            "{err}"
+        );
+    }
+    assert!(
+        parse_args(&os_strings(&[
+            "list",
+            "--pairing",
+            "--pairing",
+            "--output=a"
+        ]))
+        .is_err()
+    );
+
+    assert_eq!(
+        parse_args(&os_strings(&[
+            "compare",
+            "--allow-dealt-mismatch=spec",
+            "before.binpb",
+            "after.binpb",
+        ]))
+        .unwrap(),
+        Action::Compare {
+            before: PathBuf::from("before.binpb"),
+            after: PathBuf::from("after.binpb"),
+            allow_identity_changes: AllowIdentityChanges::none(),
+            allow_dealt_mismatch: allow_dealt(&["spec"]),
+        }
+    );
+    for forbidden in ["signoff", "electromigration", "channel"] {
+        assert!(
+            parse_args(&os_strings(&[
+                "compare",
+                &format!("--allow-dealt-mismatch={forbidden}"),
+                "a.binpb",
+                "b.binpb",
+            ]))
+            .is_err(),
+            "CLI must refuse --allow-dealt-mismatch={forbidden}"
+        );
+    }
+    assert!(
+        parse_args(&os_strings(&[
+            "compare",
+            "--allow-dealt-mismatch",
+            "a",
+            "b"
+        ]))
+        .is_err()
+    );
+}
+
+#[test]
+fn dealt_mc_eligibility_and_stripping_rules() {
+    let (req1, d1, shared1, seams1) =
+        make_dealt_mc_request("1.8", &[("0.5", "-1.25"), ("1e-05", "2.0")], true);
+    let (req2, d2, shared2, seams2) = make_dealt_mc_request(
+        "1.8",
+        &[("-0.123456789012", "0.987654321098"), ("0.0", "-3.5e+01")],
+        true,
+    );
+    assert_ne!(d1, d2);
+    assert_ne!(shared1, shared2);
+    assert_ne!(seams1, seams2);
+
+    let m1 = analyze_mismatch_member(&d1, &req1, shared1, &seams1).unwrap();
+    let m2 = analyze_mismatch_member(&d2, &req2, shared2, &seams2).unwrap();
+    assert!(m1.dealt_mc_eligible);
+    assert!(m2.dealt_mc_eligible);
+    assert_eq!(m1.dealt_values_stripped, 4);
+    assert_eq!(m2.dealt_values_stripped, 4);
+    assert_eq!(m1.normalized_request_sha256, m2.normalized_request_sha256);
+    assert_eq!(m1.normalized_shared, m2.normalized_shared);
+    assert_eq!(m1.normalized_seams, m2.normalized_seams);
+
+    // Missing `.param ledare_sign=1` -> not eligible, 0 stripped, raw digest kept.
+    let mut no_sign = req1.clone();
+    no_sign.deck = no_sign.deck.replace(".param ledare_sign=1\n", "");
+    let d_no_sign = sha256_hex(&no_sign.encode_to_vec());
+    let m_no_sign = analyze_mismatch_member(&d_no_sign, &no_sign, 0, &[]).unwrap();
+    assert!(!m_no_sign.dealt_mc_eligible);
+    assert_eq!(m_no_sign.dealt_values_stripped, 0);
+    assert_eq!(m_no_sign.normalized_request_sha256, d_no_sign);
+
+    // Undeclared `.param ledare_mm_1=0` -> not eligible.
+    let mut undeclared = req1.clone();
+    undeclared.deck = undeclared.deck.replace(".param ledare_mm_1=0\n", "");
+    let d_undec = sha256_hex(&undeclared.encode_to_vec());
+    let m_undec = analyze_mismatch_member(&d_undec, &undeclared, 0, &[]).unwrap();
+    assert!(!m_undec.dealt_mc_eligible);
+    assert_eq!(m_undec.dealt_values_stripped, 0);
+    assert_eq!(m_undec.normalized_request_sha256, d_undec);
+
+    // Invalid / non-finite numeric values -> not eligible.
+    for bad_val in ["nan", "inf", "-inf", "foo", "1.0u", " 1.0", "1.0 "] {
+        let mut bad = req1.clone();
+        bad.deck = bad.deck.replacen(
+            "alterparam ledare_mm_0=0.5",
+            &format!("alterparam ledare_mm_0={bad_val}"),
+            1,
+        );
+        let d_bad = sha256_hex(&bad.encode_to_vec());
+        let m_bad = analyze_mismatch_member(&d_bad, &bad, 0, &[]).unwrap();
+        assert!(
+            !m_bad.dealt_mc_eligible,
+            "val {bad_val:?} must not be eligible"
+        );
+        assert_eq!(m_bad.dealt_values_stripped, 0);
+        assert_eq!(m_bad.normalized_request_sha256, d_bad);
+    }
+
+    // Zero dealt lines -> dealt_values_stripped == 0, not eligible.
+    let (no_draws, d_zero, s_zero, seams_zero) = make_dealt_mc_request("1.8", &[], false);
+    let m_zero = analyze_mismatch_member(&d_zero, &no_draws, s_zero, &seams_zero).unwrap();
+    assert!(!m_zero.dealt_mc_eligible);
+    assert_eq!(m_zero.dealt_values_stripped, 0);
+    assert_eq!(m_zero.normalized_request_sha256, d_zero);
+    assert_eq!(m_zero.normalized_shared, s_zero);
+    assert_eq!(m_zero.normalized_seams, seams_zero);
+
+    // Changing `alterparam ledare_sign=1` -> `-1` breaks the seeded draw block
+    // (ineligible, 0 stripped) and changes normalized hash!
+    let mut bad_sign = req1.clone();
+    bad_sign.deck =
+        bad_sign
+            .deck
+            .replacen("alterparam ledare_sign=1", "alterparam ledare_sign=-1", 1);
+    let d_bs = sha256_hex(&bad_sign.encode_to_vec());
+    let m_bs = analyze_mismatch_member(&d_bs, &bad_sign, 0, &[]).unwrap();
+    assert!(!m_bs.dealt_mc_eligible);
+    assert_eq!(m_bs.dealt_values_stripped, 0);
+    assert_ne!(m_bs.normalized_request_sha256, m1.normalized_request_sha256);
+
+    // Changing non-dealt deck line, spiceinit, or outputs changes normalized hash!
+    let (other_src, d_os, s_os, seams_os) =
+        make_dealt_mc_request("1.9", &[("0.5", "-1.25"), ("1e-05", "2.0")], true);
+    let m_os = analyze_mismatch_member(&d_os, &other_src, s_os, &seams_os).unwrap();
+    assert_ne!(m_os.normalized_request_sha256, m1.normalized_request_sha256);
+
+    let mut other_init = req1.clone();
+    other_init.spiceinit.push("set temp=27".to_string());
+    let d_oi = sha256_hex(&other_init.encode_to_vec());
+    let m_oi = analyze_mismatch_member(&d_oi, &other_init, shared1, &seams1).unwrap();
+    assert_ne!(m_oi.normalized_request_sha256, m1.normalized_request_sha256);
+
+    let mut other_out = req1.clone();
+    other_out.outputs[0].plot_prefix = "dc".to_string();
+    let d_oo = sha256_hex(&other_out.encode_to_vec());
+    let m_oo = analyze_mismatch_member(&d_oo, &other_out, shared1, &seams1).unwrap();
+    assert_ne!(m_oo.normalized_request_sha256, m1.normalized_request_sha256);
+}
+
+#[test]
+fn pairing_changed_dealt_value_scopes_and_non_eligible_rejections() {
+    let dir = TestDir::new("pairing-scopes");
+    let (nom, nom_d) = make_normal_request("1.8");
+    let (mc_b, mc_b_d, s_b, seams_b) = make_dealt_mc_request("1.8", &[("0.123", "-0.456")], false);
+    let (mc_a, mc_a_d, s_a, seams_a) =
+        make_dealt_mc_request("1.8", &[("0.123456789012", "-0.456789012345")], false);
+
+    // 1. Spec pool with changed dealt value.
+    let (spec_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("b"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-spec",
+        Some((&nom, &nom_d)),
+        &[("mc/0/off/1", &mc_b, &mc_b_d, s_b, &seams_b, 1, true)],
+        false,
+        None,
+    );
+    let (spec_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("a"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-spec",
+        Some((&nom, &nom_d)),
+        &[("mc/0/off/1", &mc_a, &mc_a_d, s_a, &seams_a, 1, true)],
+        false,
+        None,
+    );
+    let spec_req_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{mc_a_d}.binpb");
+    let before_spec = make_pairing_listing(vec![spec_b.clone()], "inv-b", vec![]);
+    let after_spec = make_pairing_listing(
+        vec![spec_a.clone()],
+        "inv-a",
+        vec![sim_action(
+            &spec_req_path,
+            "//blocks/ota:ota_simulations",
+            false,
+        )],
+    );
+
+    // Passes with --allow-dealt-mismatch=spec.
+    let ok_spec = compare_listings(
+        &before_spec,
+        &after_spec,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(ok_spec.passed(), "{}", ok_spec.format_report());
+    assert_eq!(ok_spec.dealt_mismatch_changes.len(), 1);
+    assert_eq!(ok_spec.dealt_mismatch_changes[0].changed_pairs, 1);
+    assert_eq!(ok_spec.dealt_mismatch_changes[0].changed_request_files, 1);
+
+    // Fails without --allow-dealt-mismatch (strict).
+    let fail_strict = compare_listings(
+        &before_spec,
+        &after_spec,
+        &AllowIdentityChanges::none(),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
+    assert!(!fail_strict.passed());
+
+    // Fails with mismatched scope (--allow-dealt-mismatch=symmetry).
+    let fail_wrong = compare_listings(
+        &before_spec,
+        &after_spec,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["symmetry"]),
+    )
+    .unwrap();
+    assert!(!fail_wrong.passed());
+
+    // 2. Symmetry pool with changed dealt value.
+    let (sym_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("sb"),
+        "//blocks/ota:ota_symmetry_simulations",
+        PoolKind::SYMMETRY_SIMULATIONS,
+        "id-sym",
+        None,
+        &[("cal/0", &mc_b, &mc_b_d, s_b, &seams_b, 1, true)],
+        false,
+        None,
+    );
+    let (sym_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("sa"),
+        "//blocks/ota:ota_symmetry_simulations",
+        PoolKind::SYMMETRY_SIMULATIONS,
+        "id-sym",
+        None,
+        &[("cal/0", &mc_a, &mc_a_d, s_a, &seams_a, 1, true)],
+        false,
+        None,
+    );
+    let sym_req_path =
+        format!("blocks/ota/ota_symmetry_simulations/mismatch_requests_0/{mc_a_d}.binpb");
+    let before_sym = make_pairing_listing(vec![sym_b], "inv-sb", vec![]);
+    let after_sym = make_pairing_listing(
+        vec![sym_a],
+        "inv-sa",
+        vec![sim_action(
+            &sym_req_path,
+            "//blocks/ota:ota_symmetry_simulations",
+            true,
+        )],
+    );
+    assert!(
+        compare_listings(
+            &before_sym,
+            &after_sym,
+            &AllowIdentityChanges::none(),
+            &allow_dealt(&["symmetry"]),
+        )
+        .unwrap()
+        .passed()
+    );
+    assert!(
+        !compare_listings(
+            &before_sym,
+            &after_sym,
+            &AllowIdentityChanges::none(),
+            &allow_dealt(&["spec"]),
+        )
+        .unwrap()
+        .passed()
+    );
+
+    // 3. `mismatch_models == true` with `seed == 0` fails if digest changes.
+    let (s0_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("seed0_b"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-s0",
+        None,
+        &[("mc/0/off/0", &mc_b, &mc_b_d, s_b, &seams_b, 0, true)],
+        false,
+        None,
+    );
+    let (s0_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("seed0_a"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-s0",
+        None,
+        &[("mc/0/off/0", &mc_a, &mc_a_d, s_a, &seams_a, 0, true)],
+        false,
+        None,
+    );
+    let cmp_seed0 = compare_listings(
+        &make_pairing_listing(vec![s0_b], "ib", vec![]),
+        &make_pairing_listing(
+            vec![s0_a],
+            "ia",
+            vec![sim_action(
+                &spec_req_path,
+                "//blocks/ota:ota_simulations",
+                false,
+            )],
+        ),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_seed0.passed());
+    assert!(
+        cmp_seed0
+            .format_report()
+            .contains("non-eligible simulation changed")
+    );
+
+    // 4. `mismatch_models == true` lacking positive dealt-MC deck evidence fails if digest changes.
+    let mut no_ev_b = mc_b.clone();
+    no_ev_b.deck = no_ev_b.deck.replace(".param ledare_sign=1\n", "");
+    let no_ev_b_d = sha256_hex(&no_ev_b.encode_to_vec());
+    let mut no_ev_a = mc_a.clone();
+    no_ev_a.deck = no_ev_a.deck.replace(".param ledare_sign=1\n", "");
+    let no_ev_a_d = sha256_hex(&no_ev_a.encode_to_vec());
+    let (ne_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("ne_b"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-ne",
+        None,
+        &[("mc/0/off/1", &no_ev_b, &no_ev_b_d, 0, &[], 1, true)],
+        false,
+        None,
+    );
+    let (ne_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("ne_a"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-ne",
+        None,
+        &[("mc/0/off/1", &no_ev_a, &no_ev_a_d, 0, &[], 1, true)],
+        false,
+        None,
+    );
+    let ne_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{no_ev_a_d}.binpb");
+    let cmp_ne = compare_listings(
+        &make_pairing_listing(vec![ne_b], "ib", vec![]),
+        &make_pairing_listing(
+            vec![ne_a],
+            "ia",
+            vec![sim_action(&ne_path, "//blocks/ota:ota_simulations", false)],
+        ),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_ne.passed());
+    assert!(
+        cmp_ne
+            .format_report()
+            .contains("mismatch session without dealt values changed")
+    );
+
+    // 5. Non-MC request changed fails even with --allow-dealt-mismatch=spec.
+    let (nom2, nom2_d) = make_normal_request("1.9");
+    let (spec_nom_changed, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("nom_changed"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-spec",
+        Some((&nom2, &nom2_d)),
+        &[("mc/0/off/1", &mc_a, &mc_a_d, s_a, &seams_a, 1, true)],
+        false,
+        None,
+    );
+    let cmp_nom = compare_listings(
+        &before_spec,
+        &make_pairing_listing(
+            vec![spec_nom_changed],
+            "ia",
+            vec![sim_action(
+                &spec_req_path,
+                "//blocks/ota:ota_simulations",
+                false,
+            )],
+        ),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_nom.passed());
+    assert!(!cmp_nom.request_diffs.is_empty());
+
+    // 6. Changed `ledare_sign` and non-dealt deck line fail.
+    let mut sign_mut = mc_a.clone();
+    sign_mut.deck =
+        sign_mut
+            .deck
+            .replacen("alterparam ledare_sign=1", "alterparam ledare_sign=-1", 1);
+    let sign_mut_d = sha256_hex(&sign_mut.encode_to_vec());
+    let (spec_sign_mut, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("sign_mut"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-spec",
+        Some((&nom, &nom_d)),
+        &[("mc/0/off/1", &sign_mut, &sign_mut_d, 0, &[], 1, true)],
+        false,
+        None,
+    );
+    let cmp_sign = compare_listings(
+        &before_spec,
+        &make_pairing_listing(vec![spec_sign_mut], "ia", vec![]),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_sign.passed());
+    assert!(
+        cmp_sign
+            .format_report()
+            .contains("mismatch session without dealt values changed")
+    );
+
+    // 7. `shared` / `seams` off-by-one fails.
+    let (spec_shared_off, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("shared_off"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-spec",
+        Some((&nom, &nom_d)),
+        &[("mc/0/off/1", &mc_a, &mc_a_d, s_a + 1, &seams_a, 1, true)],
+        false,
+        None,
+    );
+    let cmp_shared_off = compare_listings(
+        &before_spec,
+        &make_pairing_listing(
+            vec![spec_shared_off],
+            "ia",
+            vec![sim_action(
+                &spec_req_path,
+                "//blocks/ota:ota_simulations",
+                false,
+            )],
+        ),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_shared_off.passed());
+    assert!(
+        cmp_shared_off
+            .format_report()
+            .contains("normalized (shared, seams) changed")
+    );
+
+    let mut seams_off = seams_a.clone();
+    seams_off[0] += 1;
+    let (spec_seams_off, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("seams_off"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-spec",
+        Some((&nom, &nom_d)),
+        &[("mc/0/off/1", &mc_a, &mc_a_d, s_a, &seams_off, 1, true)],
+        false,
+        None,
+    );
+    let cmp_seams_off = compare_listings(
+        &before_spec,
+        &make_pairing_listing(
+            vec![spec_seams_off],
+            "ia",
+            vec![sim_action(
+                &spec_req_path,
+                "//blocks/ota:ota_simulations",
+                false,
+            )],
+        ),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_seams_off.passed());
+    assert!(
+        cmp_seams_off
+            .format_report()
+            .contains("normalized (shared, seams) changed")
+    );
+
+    // 8. Non-bijective digest collapse (two distinct before digests map to one
+    //    after digest) fails.
+    let (mc_b2, mc_b2_d, s_b2, seams_b2) =
+        make_dealt_mc_request("1.8", &[("0.999", "-0.888")], false);
+    assert_ne!(mc_b_d, mc_b2_d);
+    let (col_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("col_b"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-col",
+        None,
+        &[
+            ("mc/0/off/1", &mc_b, &mc_b_d, s_b, &seams_b, 1, true),
+            ("mc/0/off/2", &mc_b2, &mc_b2_d, s_b2, &seams_b2, 2, true),
+        ],
+        false,
+        None,
+    );
+    let (col_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("col_a"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-col",
+        None,
+        &[
+            ("mc/0/off/1", &mc_a, &mc_a_d, s_a, &seams_a, 1, true),
+            ("mc/0/off/2", &mc_a, &mc_a_d, s_a, &seams_a, 2, true),
+        ],
+        false,
+        None,
+    );
+    let cmp_collapse = compare_listings(
+        &make_pairing_listing(vec![col_b], "ib", vec![]),
+        &make_pairing_listing(
+            vec![col_a],
+            "ia",
+            vec![sim_action(
+                &spec_req_path,
+                "//blocks/ota:ota_simulations",
+                false,
+            )],
+        ),
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp_collapse.passed());
+    assert!(
+        cmp_collapse
+            .format_report()
+            .contains("non-bijective digest collapse")
+    );
+}
+
+#[test]
+fn pairing_zero_mismatch_stage_and_mismatch_members_inventory() {
+    let dir = TestDir::new("zero-mm");
+    let (nom, nom_d) = make_normal_request("1.8");
+    let (pool_zero, _, _) = build_two_stage_pairing_pool(
+        dir.path(),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-z",
+        Some((&nom, &nom_d)),
+        &[],
+        false,
+        None,
+    );
+    assert!(pool_zero.stages[0].plan.as_option().is_some());
+    assert!(pool_zero.stages[0].mismatch_members.is_empty());
+    assert!(pool_zero.stages[1].plan.as_option().is_some());
+    assert!(pool_zero.stages[1].mismatch_members.is_empty());
+
+    let listing_zero = make_pairing_listing(vec![pool_zero.clone()], "inv-z", vec![]);
+    let ok = compare_listings(
+        &listing_zero,
+        &listing_zero,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(ok.passed(), "{}", ok.format_report());
+
+    // Strict listing missing Stage.plan is refused when --allow-dealt-mismatch is set.
+    let mut no_plan = listing_zero.clone();
+    for s in &mut no_plan.pools[0].stages {
+        s.plan = MessageField::none();
+    }
+    let err = compare_listings(
+        &no_plan,
+        &listing_zero,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(err.contains("not a pairing listing"), "{err}");
+
+    // Extra entry in mismatch_members fails inventory validation.
+    let mut extra_mm = listing_zero.clone();
+    extra_mm.pools[0].stages[0]
+        .mismatch_members
+        .push(MismatchMember {
+            digest: "a".repeat(64),
+            dealt_mc_eligible: false,
+            dealt_values_stripped: 0,
+            normalized_request_sha256: "a".repeat(64),
+            ..Default::default()
+        });
+    let err = compare_listings(
+        &listing_zero,
+        &extra_mm,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("mismatch_members does not match Stage.plan inventory"),
+        "{err}"
+    );
+
+    // Missing entry in mismatch_members fails inventory validation.
+    let (mc, mc_d, s, seams) = make_dealt_mc_request("1.8", &[("0.1", "0.2")], false);
+    let (pool_mc, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("with_mm"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-mm",
+        None,
+        &[("mc/0/off/1", &mc, &mc_d, s, &seams, 1, true)],
+        false,
+        None,
+    );
+    let listing_mc = make_pairing_listing(vec![pool_mc], "inv-mm", vec![]);
+    let mut missing_mm = listing_mc.clone();
+    missing_mm.pools[0].stages[0].mismatch_members.clear();
+    let err = compare_listings(
+        &listing_mc,
+        &missing_mm,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("mismatch_members does not match Stage.plan inventory"),
+        "{err}"
+    );
+}
+
+#[test]
+fn pairing_combined_reordering_remerge_auth_and_carried_forward_prefix() {
+    let dir = TestDir::new("combined-reorder");
+
+    // Pick two source values and two dealt value pairs whose resulting member
+    // SHA-256 digests reverse sort order between before and after!
+    let mut chosen = None;
+    for k in 0..200u32 {
+        let v1_b = format!("0.1{k:03}");
+        let v2_b = format!("-0.2{k:03}");
+        let v1_a = format!("0.1{k:03}00001");
+        let v2_a = format!("-0.2{k:03}00001");
+        let (r0_b, d0_b, s0_b, seams0_b) = make_dealt_mc_request("1.8", &[(&v1_b, &v2_b)], true);
+        let (r1_b, d1_b, s1_b, seams1_b) = make_dealt_mc_request("2.0", &[(&v1_b, &v2_b)], true);
+        let (r0_a, d0_a, s0_a, seams0_a) = make_dealt_mc_request("1.8", &[(&v1_a, &v2_a)], true);
+        let (r1_a, d1_a, s1_a, seams1_a) = make_dealt_mc_request("2.0", &[(&v1_a, &v2_a)], true);
+        if (d0_b < d1_b) != (d0_a < d1_a) {
+            chosen = Some((
+                (r0_b, d0_b, s0_b, seams0_b),
+                (r1_b, d1_b, s1_b, seams1_b),
+                (r0_a, d0_a, s0_a, seams0_a),
+                (r1_a, d1_a, s1_a, seams1_a),
+            ));
+            break;
+        }
+    }
+    let (
+        (r0_b, d0_b, s0_b, seams0_b),
+        (r1_b, d1_b, s1_b, seams1_b),
+        (r0_a, d0_a, s0_a, seams0_a),
+        (r1_a, d1_a, s1_a, seams1_a),
+    ) = chosen.expect("found digest-reordering dealt values");
+    assert_ne!(d0_b < d1_b, d0_a < d1_a);
+
+    let (pool_b, _, comb_b_d) = build_two_stage_pairing_pool(
+        &dir.path().join("b"),
+        "//blocks/dac:dac_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-dac",
+        None,
+        &[
+            ("mc/0/c0/1", &r0_b, &d0_b, s0_b, &seams0_b, 1, true),
+            ("mc/0/c1/1", &r1_b, &d1_b, s1_b, &seams1_b, 1, true),
+        ],
+        true,
+        Some(&[1.0]),
+    );
+    let (pool_a, artifacts_a, comb_a_d) = build_two_stage_pairing_pool(
+        &dir.path().join("a"),
+        "//blocks/dac:dac_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-dac",
+        None,
+        &[
+            ("mc/0/c0/1", &r0_a, &d0_a, s0_a, &seams0_a, 1, true),
+            ("mc/0/c1/1", &r1_a, &d1_a, s1_a, &seams1_a, 1, true),
+        ],
+        true,
+        Some(&[1.0]),
+    );
+    let comb_b_d = comb_b_d.unwrap();
+    let comb_a_d = comb_a_d.unwrap();
+    assert_ne!(comb_b_d, comb_a_d);
+    // Verify member order actually flipped in both stage 0 and carried-forward stage 1.
+    let b_members = &pool_b.stages[0].plan.as_option().unwrap().combined[0].members;
+    let a_members = &pool_a.stages[0].plan.as_option().unwrap().combined[0].members;
+    assert_eq!(b_members.len(), 2);
+    assert_eq!(a_members.len(), 2);
+    assert_eq!(b_members[0] == d0_b, a_members[0] != d0_a);
+    assert_eq!(
+        &pool_a.stages[1].plan.as_option().unwrap().combined[0],
+        &pool_a.stages[0].plan.as_option().unwrap().combined[0]
+    );
+
+    // Digest-driven member reordering passes across BOTH stage 0 and carried-forward stage 1.
+    let comb_path = format!("blocks/dac/dac_simulations/mismatch_requests_0/{comb_a_d}.binpb");
+    let listing_b = make_pairing_listing(vec![pool_b.clone()], "inv-b", vec![]);
+    let listing_a = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-a",
+        vec![sim_action(
+            &comb_path,
+            "//blocks/dac:dac_simulations",
+            false,
+        )],
+    );
+    let cmp = compare_listings(
+        &listing_b,
+        &listing_a,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(cmp.passed(), "{}", cmp.format_report());
+    assert_eq!(cmp.dealt_mismatch_changes[0].changed_pairs, 2);
+    assert_eq!(cmp.dealt_mismatch_changes[0].changed_members, 2);
+    assert_eq!(cmp.dealt_mismatch_changes[0].changed_request_files, 1);
+
+    // Adversarial 1: reordered output groups inside a combined file MUST fail
+    // re-merge authentication even if its digest/filename/BEP digest are updated!
+    let comb_file_path = &artifacts_a.mismatch_requests[&0][&format!("{comb_a_d}.binpb")].path;
+    let raw_comb = fs::read(comb_file_path).unwrap();
+    let mut tampered_comb: BuffaSessionRequest =
+        buffa::Message::decode_from_slice(&raw_comb).unwrap();
+    // Move m1_* outputs ahead of m0_* outputs!
+    let (m1_outs, rest_outs): (Vec<_>, Vec<_>) = tampered_comb
+        .outputs
+        .into_iter()
+        .partition(|o| o.name.starts_with("m1_"));
+    tampered_comb.outputs = m1_outs.into_iter().chain(rest_outs).collect();
+    let tampered_bytes = tampered_comb.encode_to_vec();
+    assert_ne!(tampered_bytes, raw_comb);
+    let tampered_digest = sha256_hex(&tampered_bytes);
+
+    let mut cs_tampered = pool_a.stages[0].plan.as_option().unwrap().combined[0].clone();
+    cs_tampered.digest = tampered_digest;
+    let mut member_layouts = BTreeMap::new();
+    member_layouts.insert(d0_a.clone(), (s0_a, seams0_a.clone()));
+    member_layouts.insert(d1_a.clone(), (s1_a, seams1_a.clone()));
+    let remerge_err = unmerge_and_authenticate_combined_mismatch(
+        &cs_tampered,
+        &tampered_comb,
+        &tampered_bytes,
+        &member_layouts,
+        "tampered",
+    )
+    .unwrap_err();
+    assert!(
+        remerge_err.contains("re-merged combined request bytes")
+            && remerge_err.contains("differ from combined file on disk"),
+        "{remerge_err}"
+    );
+
+    // Adversarial 2: mutated carried-forward `combined` prefix in stage 1 fails!
+    let mut bad_prefix = listing_a.clone();
+    let mut bad_s1_plan = bad_prefix.pools[0].stages[1]
+        .plan
+        .as_option()
+        .unwrap()
+        .clone();
+    bad_s1_plan.combined[0].shared_outputs.reverse();
+    bad_prefix.pools[0].stages[1].plan_sha256 = sha256_hex(&bad_s1_plan.encode_to_vec());
+    bad_prefix.pools[0].stages[1].plan = MessageField::some(bad_s1_plan);
+    let prefix_err = compare_listings(
+        &listing_b,
+        &bad_prefix,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(
+        prefix_err.contains("combined sessions do not extend the previous stage's prefix"),
+        "{prefix_err}"
+    );
+}
+
+#[test]
+fn pairing_deterministic_bytes_full_plan_checks() {
+    let dir = TestDir::new("det-bytes");
+    let (mc_b, mc_b_d, s_b, seams_b) = make_dealt_mc_request("1.8", &[("0.1", "0.2")], true);
+    let (mc_a, mc_a_d, s_a, seams_a) = make_dealt_mc_request("1.8", &[("0.11", "0.22")], true);
+
+    let (pool_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("b"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-det",
+        None,
+        &[("mc/0/off/1", &mc_b, &mc_b_d, s_b, &seams_b, 1, true)],
+        false,
+        Some(&[0.0f64]),
+    );
+    let (pool_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("a"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-det",
+        None,
+        &[("mc/0/off/1", &mc_a, &mc_a_d, s_a, &seams_a, 1, true)],
+        false,
+        Some(&[0.0f64]),
+    );
+    let req_path = format!("blocks/ota/ota_simulations/mismatch_requests_0/{mc_a_d}.binpb");
+    let base_b = make_pairing_listing(vec![pool_b], "inv-b", vec![]);
+    let base_a = make_pairing_listing(
+        vec![pool_a],
+        "inv-a",
+        vec![sim_action(&req_path, "//blocks/ota:ota_simulations", false)],
+    );
+    assert!(
+        compare_listings(
+            &base_b,
+            &base_a,
+            &AllowIdentityChanges::none(),
+            &allow_dealt(&["spec"]),
+        )
+        .unwrap()
+        .passed()
+    );
+
+    let mutate_stage1 = |f: &dyn Fn(&mut Preparation)| -> PoolListing {
+        let mut mutated = base_a.clone();
+        let mut plan = mutated.pools[0].stages[1].plan.as_option().unwrap().clone();
+        f(&mut plan);
+        mutated.pools[0].stages[1].plan_sha256 = sha256_hex(&plan.encode_to_vec());
+        mutated.pools[0].stages[1].plan = MessageField::some(plan);
+        mutated
+    };
+
+    // 1. Changed PreparedInvocation.state fails.
+    let bad_state = mutate_stage1(&|p| {
+        p.invocations[0].state.as_option_mut().unwrap().payload = b"tampered".to_vec();
+    });
+    let cmp = compare_listings(
+        &base_b,
+        &bad_state,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(cmp.plan_diffs.len(), 1);
+
+    // 2. Changed PreparedInvocation.complete fails.
+    let bad_complete = mutate_stage1(&|p| {
+        p.invocations[0].complete = false;
+    });
+    let cmp = compare_listings(
+        &base_b,
+        &bad_complete,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(cmp.plan_diffs.len(), 1);
+
+    // 3. Changed inactive-stage carried-forward session metadata fails.
+    let bad_meta = mutate_stage1(&|p| {
+        p.invocations[0].sessions[0].mosfets = 99;
+    });
+    let cmp = compare_listings(
+        &base_b,
+        &bad_meta,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(cmp.plan_diffs.len(), 1);
+
+    // 4. `+0.0` changed to `-0.0` in `StressedModule.scales` fails deterministic
+    //    bytes comparison even though Rust `PartialEq` treats `+0.0 == -0.0`.
+    assert_eq!(0.0f64, -0.0f64);
+    let neg_zero = mutate_stage1(&|p| {
+        p.invocations[0].stressed[0].modules[0].scales = vec![-0.0f64];
+    });
+    let cmp = compare_listings(
+        &base_b,
+        &neg_zero,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(cmp.plan_diffs.len(), 1);
+    assert_eq!(cmp.plan_diffs[0].stage, 1);
+}
+
+#[test]
+fn pairing_bep_inventory_and_manifest_digest_authentication() {
+    let dir = TestDir::new("bep-auth");
+    let (nom, nom_d) = make_normal_request("1.8");
+    let (mc, mc_d, s, seams) = make_dealt_mc_request("1.8", &[("0.1", "0.2")], false);
+    let (_, base_artifacts, _) = build_two_stage_pairing_pool(
+        dir.path(),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-auth",
+        Some((&nom, &nom_d)),
+        &[("mc/0/off/1", &mc, &mc_d, s, &seams, 1, true)],
+        false,
+        None,
+    );
+
+    // 1. Stage manifest whose bytes differ from its BEP digest fails BEFORE decoding
+    //    (write invalid protobuf bytes to prove we fail on digest, not decode).
+    let mut bad_manifest = base_artifacts.clone();
+    let corrupt_path = dir.path().join("corrupt_stage_0.binpb");
+    write_bytes(&corrupt_path, b"\xff\xff\xff\xff\xff\xff\xff\xff");
+    bad_manifest.stage_manifests.get_mut(&0).unwrap().path = corrupt_path.clone();
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &bad_manifest,
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("differ from BEP digest") && !err.contains("can't decode"),
+        "{err}"
+    );
+
+    // 2. Stage manifest that BEP gives NO digest fails BEFORE decoding.
+    let mut no_digest = base_artifacts.clone();
+    no_digest.stage_manifests.get_mut(&0).unwrap().path = corrupt_path;
+    no_digest.stage_manifests.get_mut(&0).unwrap().digest = None;
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &no_digest,
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("BEP gave no digest") && !err.contains("can't decode"),
+        "{err}"
+    );
+
+    // 3. Extra request file in BEP gate_artifacts fails inventory authentication.
+    let mut extra_req = base_artifacts.clone();
+    let extra_path = dir.path().join("extra.binpb");
+    let extra_bf = write_bep_file(&extra_path, &nom.encode_to_vec());
+    extra_req
+        .requests
+        .get_mut(&0)
+        .unwrap()
+        .insert(format!("{}.binpb", "f".repeat(64)), extra_bf);
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &extra_req,
+    )
+    .unwrap_err();
+    assert!(err.contains("BEP inventory mismatch"), "{err}");
+
+    // 4. Mismatch against default results_0 / mismatch_results_0 fails inventory authentication.
+    let mut bad_results = base_artifacts.clone();
+    bad_results
+        .default_results
+        .get_mut(&0)
+        .unwrap()
+        .insert("stray_result.binpb".to_string());
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &bad_results,
+    )
+    .unwrap_err();
+    assert!(err.contains("results_0 vs requests_0"), "{err}");
+
+    let mut bad_mm_results = base_artifacts.clone();
+    bad_mm_results
+        .default_mismatch_results
+        .get_mut(&0)
+        .unwrap()
+        .clear();
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &bad_mm_results,
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("mismatch_results_0 vs mismatch_requests_0"),
+        "{err}"
+    );
+
+    // 5. Request file with non-canonical encoding or unknown field fails.
+    let mut non_canon = nom.encode_to_vec();
+    // Append unknown varint field 99 = 1.
+    non_canon.extend_from_slice(&[0x98, 0x06, 0x01]);
+    let nc_digest = sha256_hex(&non_canon);
+    let nc_name = format!("{nc_digest}.binpb");
+    let mut nc_artifacts = base_artifacts.clone();
+    // Replace stage_0 manifest and requests_0 to point at nc_digest so inventory
+    // matches and authentication reaches unknown-field rejection.
+    let mut nc_plan = Preparation::decode_from_slice(
+        &fs::read(&base_artifacts.stage_manifests[&0].path).unwrap(),
+    )
+    .unwrap();
+    nc_plan.seen_requests = vec![nc_digest.clone()];
+    nc_plan.invocations[0].sessions[0].digest = nc_digest.clone();
+    let nc_m0 = write_bep_file(&dir.path().join("nc_s0.binpb"), &nc_plan.encode_to_vec());
+    let nc_m1 = write_bep_file(&dir.path().join("nc_s1.binpb"), &nc_plan.encode_to_vec());
+    nc_artifacts.stage_manifests.insert(0, nc_m0);
+    nc_artifacts.stage_manifests.insert(1, nc_m1);
+    nc_artifacts.requests.get_mut(&0).unwrap().clear();
+    nc_artifacts.requests.get_mut(&0).unwrap().insert(
+        nc_name.clone(),
+        write_bep_file(&dir.path().join(&nc_name), &non_canon),
+    );
+    nc_artifacts.default_results.get_mut(&0).unwrap().clear();
+    nc_artifacts
+        .default_results
+        .get_mut(&0)
+        .unwrap()
+        .insert(nc_name);
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &nc_artifacts,
+    )
+    .unwrap_err();
+    assert!(err.contains("unknown protobuf field"), "{err}");
+
+    // 7. Non-canonical protobuf encoding (zero unknown fields, e.g. explicit default
+    //    empty string for field 1 concatenated before canonical bytes) fails canonical
+    //    re-encoding check.
+    let mut non_canon_bytes = vec![0x0a, 0x00]; // field 1 (deck) = "" (explicit default)
+    non_canon_bytes.extend_from_slice(&nom.encode_to_vec());
+    let ncb_digest = sha256_hex(&non_canon_bytes);
+    let ncb_name = format!("{ncb_digest}.binpb");
+    let mut ncb_artifacts = base_artifacts.clone();
+    let mut ncb_plan = Preparation::decode_from_slice(
+        &fs::read(&base_artifacts.stage_manifests[&0].path).unwrap(),
+    )
+    .unwrap();
+    ncb_plan.seen_requests = vec![ncb_digest.clone()];
+    ncb_plan.invocations[0].sessions[0].digest = ncb_digest.clone();
+    let ncb_m0 = write_bep_file(&dir.path().join("ncb_s0.binpb"), &ncb_plan.encode_to_vec());
+    let ncb_m1 = write_bep_file(&dir.path().join("ncb_s1.binpb"), &ncb_plan.encode_to_vec());
+    ncb_artifacts.stage_manifests.insert(0, ncb_m0);
+    ncb_artifacts.stage_manifests.insert(1, ncb_m1);
+    ncb_artifacts.requests.get_mut(&0).unwrap().clear();
+    ncb_artifacts.requests.get_mut(&0).unwrap().insert(
+        ncb_name.clone(),
+        write_bep_file(&dir.path().join(&ncb_name), &non_canon_bytes),
+    );
+    ncb_artifacts.default_results.get_mut(&0).unwrap().clear();
+    ncb_artifacts
+        .default_results
+        .get_mut(&0)
+        .unwrap()
+        .insert(ncb_name);
+    let err = inspect_pool_pairing(
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        &ncb_artifacts,
+    )
+    .unwrap_err();
+    assert!(err.contains("canonical re-encoding differs"), "{err}");
+}
+
+#[test]
+fn pairing_bound_execution_log_verification() {
+    let dir = TestDir::new("exec-log");
+    let (mc_b1, d_b1, s_b1, seams_b1) = make_dealt_mc_request("1.8", &[("0.1", "0.2")], false);
+    let (mc_a1, d_a1, s_a1, seams_a1) = make_dealt_mc_request("1.8", &[("0.11", "0.22")], false);
+    let (mc_b2, d_b2, s_b2, seams_b2) = make_dealt_mc_request("2.0", &[("0.3", "0.4")], false);
+    let (mc_a2, d_a2, s_a2, seams_a2) = make_dealt_mc_request("2.0", &[("0.33", "0.44")], false);
+
+    let (pool_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("b"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-el",
+        None,
+        &[
+            ("mc/0/a/1", &mc_b1, &d_b1, s_b1, &seams_b1, 1, true),
+            ("mc/0/b/1", &mc_b2, &d_b2, s_b2, &seams_b2, 1, true),
+        ],
+        false,
+        None,
+    );
+    let (pool_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("a"),
+        "//blocks/ota:ota_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-el",
+        None,
+        &[
+            ("mc/0/a/1", &mc_a1, &d_a1, s_a1, &seams_a1, 1, true),
+            ("mc/0/b/1", &mc_a2, &d_a2, s_a2, &seams_a2, 1, true),
+        ],
+        false,
+        None,
+    );
+    let p1 = format!("blocks/ota/ota_simulations/mismatch_requests_0/{d_a1}.binpb");
+    let p2 = format!("blocks/ota/ota_simulations/mismatch_requests_0/{d_a2}.binpb");
+    let before = make_pairing_listing(vec![pool_b.clone()], "inv-before", vec![]);
+
+    // Exact 1-to-1 match separating cache_hit: true from cache_hit: false.
+    let good_after = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action(&p1, "//blocks/ota:ota_simulations", true),
+            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+        ],
+    );
+    let ok = compare_listings(
+        &before,
+        &good_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(ok.passed(), "{}", ok.format_report());
+    let log_ver = ok.execution_log.as_ref().unwrap();
+    assert_eq!(log_ver.expected_paths, 2);
+    assert_eq!(log_ver.matched_cache_hits, 1);
+    assert_eq!(log_ver.matched_executed, 1);
+    let report = ok.format_report();
+    assert!(report.contains("1 cache_hit, 1 executed"), "{report}");
+
+    // 1. Missing execution_log fails.
+    let mut missing_log = good_after.clone();
+    missing_log.execution_log = MessageField::none();
+    let err = compare_listings(
+        &before,
+        &missing_log,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(err.contains("missing embedded execution_log"), "{err}");
+
+    // 2. Mismatched queried_pools fails.
+    let mut bad_queried = good_after.clone();
+    bad_queried
+        .execution_log
+        .as_option_mut()
+        .unwrap()
+        .queried_pools
+        .push("//blocks/other:other_simulations".to_string());
+    let err = compare_listings(
+        &before,
+        &bad_queried,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(err.contains("queried_pools"), "{err}");
+
+    // 3. Copied log record from another listing (different invocation_id) fails
+    //    BOTH with non-empty paths AND with empty paths!
+    let mut copied_nonempty = good_after.clone();
+    copied_nonempty
+        .execution_log
+        .as_option_mut()
+        .unwrap()
+        .invocation_id = "other-invocation-uuid".to_string();
+    let err = compare_listings(
+        &before,
+        &copied_nonempty,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("does not match PoolListing.invocation_id"),
+        "{err}"
+    );
+
+    let mut copied_empty = before.clone();
+    copied_empty
+        .execution_log
+        .as_option_mut()
+        .unwrap()
+        .invocation_id = "other-invocation-uuid".to_string();
+    let err = compare_listings(
+        &before,
+        &copied_empty,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("does not match PoolListing.invocation_id"),
+        "{err}"
+    );
+
+    // 4. Duplicate LedareSimulate entries for the same --request path fail.
+    let dup_after = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action(&p1, "//blocks/ota:ota_simulations", true),
+            sim_action(&p1, "//blocks/ota:ota_simulations", false),
+            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+        ],
+    );
+    let cmp = compare_listings(
+        &before,
+        &dup_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(
+        cmp.execution_log.as_ref().unwrap().duplicate_paths,
+        vec![p1.clone()]
+    );
+
+    // 5. Same-basename request from another pool fails.
+    let other_pool_path =
+        format!("blocks/other/other_simulations/mismatch_requests_0/{d_a1}.binpb");
+    let wrong_pool_after = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action(&other_pool_path, "//blocks/other:other_simulations", false),
+            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+        ],
+    );
+    let cmp = compare_listings(
+        &before,
+        &wrong_pool_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(
+        cmp.execution_log.as_ref().unwrap().missing_paths,
+        vec![p1.clone()]
+    );
+    assert_eq!(
+        cmp.execution_log.as_ref().unwrap().unexpected_actions.len(),
+        1
+    );
+
+    // 6. Same-basename request from another stage fails.
+    let wrong_stage_path = format!("blocks/ota/ota_simulations/mismatch_requests_1/{d_a1}.binpb");
+    let wrong_stage_after = make_pairing_listing(
+        vec![pool_a.clone()],
+        "inv-after",
+        vec![
+            sim_action(&wrong_stage_path, "//blocks/ota:ota_simulations", false),
+            sim_action(&p2, "//blocks/ota:ota_simulations", false),
+        ],
+    );
+    let cmp = compare_listings(
+        &before,
+        &wrong_stage_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(
+        cmp.execution_log.as_ref().unwrap().missing_paths,
+        vec![p1.clone()]
+    );
+    assert_eq!(
+        cmp.execution_log.as_ref().unwrap().unexpected_actions.len(),
+        1
+    );
+
+    // 7. Missing expected path fails.
+    let missing_path_after = make_pairing_listing(
+        vec![pool_a],
+        "inv-after",
+        vec![sim_action(&p1, "//blocks/ota:ota_simulations", false)],
+    );
+    let cmp = compare_listings(
+        &before,
+        &missing_path_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(cmp.execution_log.as_ref().unwrap().missing_paths, vec![p2]);
+
+    // 8. `parse_execution_log` and `normalize_request_arg_path` unit checks.
+    assert_eq!(
+        normalize_request_arg_path(
+            "bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/abc.binpb"
+        )
+        .unwrap(),
+        "blocks/ota/ota_simulations/mismatch_requests_0/abc.binpb"
+    );
+    assert!(normalize_request_arg_path("").is_err());
+    assert!(normalize_request_arg_path("/abs/path.binpb").is_err());
+    assert!(normalize_request_arg_path("bazel-out/k8-fastbuild/no-bin/a.binpb").is_err());
+
+    let log_json = dir.path().join("exec.json");
+    fs::write(
+        &log_json,
+        r#"{
+  "mnemonic": "LedareMerge",
+  "commandArgs": ["merge"],
+  "targetLabel": "//blocks/ota:ota_simulations",
+  "inputs": [{"path": "ignored"}]
+}
+{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "bazel-out/k8-opt-exec/bin/ledare/sim/solver/kernel",
+    "--request=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/a.binpb",
+    "--output=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_results_0/a.binpb"
+  ],
+  "targetLabel": "@@//blocks/ota:ota_simulations",
+  "cacheHit": true
+}
+{
+  "mnemonic": "LedareSimulate",
+  "commandArgs": [
+    "kernel",
+    "--request=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/a.binpb"
+  ],
+  "targetLabel": "//blocks/ota:ota_simulations",
+  "cacheHit": false
+}"#,
+    )
+    .unwrap();
+    let parsed_log = parse_execution_log(
+        &log_json,
+        "uuid-1",
+        &strings(&["//blocks/ota:ota_simulations"]),
+    )
+    .unwrap();
+    assert_eq!(parsed_log.simulate_actions.len(), 2);
+    assert!(!parsed_log.simulate_actions[0].cache_hit);
+    assert!(parsed_log.simulate_actions[1].cache_hit);
+
+    // Refuses LedareSimulate lacking a single --request=<path>.
+    let bad_log = dir.path().join("bad_exec.json");
+    fs::write(
+        &bad_log,
+        r#"{"mnemonic":"LedareSimulate","commandArgs":["kernel","--output=x"],"targetLabel":"//a:p"}"#,
+    )
+    .unwrap();
+    assert!(
+        parse_execution_log(&bad_log, "u", &strings(&["//a:p"]))
+            .unwrap_err()
+            .contains("expected exactly 1 '--request=<path>'")
+    );
+}
+
+#[test]
+fn cli_end_to_end_pairing_list_and_compare() {
+    let dir = TestDir::new("cli-pairing-e2e");
+    let workspace = dir.path().join("ws");
+    let workdir = dir.path().join("cwd");
+    let out_root = dir.path().join("bazel-bin");
+    fs::create_dir_all(&workspace).unwrap();
+    fs::create_dir_all(&workdir).unwrap();
+
+    let (nom, nom_d) = make_normal_request("1.8");
+    let (mc_b, mc_b_d, s_b, seams_b) = make_dealt_mc_request("1.8", &[("0.1", "0.2")], true);
+    let (mc_a, mc_a_d, s_a, seams_a) = make_dealt_mc_request("1.8", &[("0.1234", "-0.5678")], true);
+
+    let write_pool_tree =
+        |sub: &Path, mc_req: &BuffaSessionRequest, mc_d: &str, s: u32, seams: &[u32]| {
+            let p = sub.join("blocks/ota/ota_simulations");
+            let nom_bytes = nom.encode_to_vec();
+            let mc_bytes = mc_req.encode_to_vec();
+            write_bytes(&p.join(format!("requests_0/{nom_d}.binpb")), &nom_bytes);
+            write_bytes(
+                &p.join(format!("mismatch_requests_0/{mc_d}.binpb")),
+                &mc_bytes,
+            );
+            let plan = Preparation {
+                identity: "id-ota".to_string(),
+                invocations: vec![
+                    PreparedInvocation {
+                        id: "mc/0/off/1".to_string(),
+                        complete: true,
+                        sessions: vec![PreparedSession {
+                            digest: mc_d.to_string(),
+                            seed: 1,
+                            commands: vec!["op".to_string()],
+                            plot_prefixes: vec!["operating point".to_string()],
+                            mismatch_models: true,
+                            shared: s,
+                            seams: seams.to_vec(),
+                            ..Default::default()
+                        }],
+                        stages: 1,
+                        ..Default::default()
+                    },
+                    PreparedInvocation {
+                        id: "nom/0/op/0".to_string(),
+                        complete: true,
+                        sessions: vec![PreparedSession {
+                            digest: nom_d.to_string(),
+                            seed: 0,
+                            commands: vec!["op".to_string()],
+                            plot_prefixes: vec!["operating point".to_string()],
+                            mismatch_models: false,
+                            ..Default::default()
+                        }],
+                        stages: 1,
+                        ..Default::default()
+                    },
+                ],
+                seen_requests: vec![nom_d.clone()],
+                seen_mismatch_requests: vec![mc_d.to_string()],
+                ..Default::default()
+            };
+            let pbytes = plan.encode_to_vec();
+            write_bytes(&p.join("stage_0.binpb"), &pbytes);
+            write_bytes(&p.join("stage_1.binpb"), &pbytes);
+            (
+                sha256_hex(&pbytes),
+                sha256_hex(&nom_bytes),
+                sha256_hex(&mc_bytes),
+            )
+        };
+
+    let b_root = out_root.join("before");
+    let a_root = out_root.join("after");
+    let (b_psha, b_nsha, b_msha) = write_pool_tree(&b_root, &mc_b, &mc_b_d, s_b, &seams_b);
+    let (a_psha, a_nsha, a_msha) = write_pool_tree(&a_root, &mc_a, &mc_a_d, s_a, &seams_a);
+
+    let fake_bazel = dir.path().join("fake_bazel_pairing.sh");
+    let script = format!(
+        r#"#!/bin/sh
+set -eu
+cmd="$1"
+shift
+if [ "$cmd" = "query" ]; then
+  printf '%s\n' "spec_simulations rule //blocks/ota:ota_simulations"
+  exit 0
+fi
+if [ "$cmd" = "build" ]; then
+  bep=""
+  elog=""
+  has_ga=0
+  for arg in "$@"; do
+    case "$arg" in
+      --build_event_json_file=*) bep="${{arg#*=}}" ;;
+      --execution_log_json_file=*) elog="${{arg#*=}}" ;;
+      --output_groups=+gate_artifacts) has_ga=1 ;;
+    esac
+  done
+  [ "$has_ga" = "1" ]
+  [ -n "$elog" ]
+  if [ "$PHASE" = "before" ]; then
+    root="{b_root}"
+    psha="{b_psha}"
+    nsha="{b_nsha}"
+    msha="{b_msha}"
+    mcd="{mc_b_d}"
+    uuid="uuid-before-001"
+    : > "$elog"
+  else
+    root="{a_root}"
+    psha="{a_psha}"
+    nsha="{a_nsha}"
+    msha="{a_msha}"
+    mcd="{mc_a_d}"
+    uuid="uuid-after-002"
+    cat > "$elog" <<EOF_LOG
+{{"mnemonic":"LedareSimulate","commandArgs":["kernel","--request=bazel-out/k8-fastbuild/bin/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb"],"targetLabel":"//blocks/ota:ota_simulations","cacheHit":false}}
+EOF_LOG
+  fi
+  cat > "$bep" <<EOF_BEP
+{{"id":{{"started":{{}}}},"started":{{"uuid":"$uuid"}}}}
+{{"id":{{"namedSet":{{"id":"def"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/results_0/{nom_d}.binpb"}},{{"name":"blocks/ota/ota_simulations/mismatch_results_0/$mcd.binpb"}}]}}}}{nl}{{"id":{{"namedSet":{{"id":"ga"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/ota_simulations/stage_0.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_0.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/stage_1.binpb","uri":"file://$root/blocks/ota/ota_simulations/stage_1.binpb","digest":"$psha"}},{{"name":"blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","uri":"file://$root/blocks/ota/ota_simulations/requests_0/{nom_d}.binpb","digest":"$nsha"}},{{"name":"blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","uri":"file://$root/blocks/ota/ota_simulations/mismatch_requests_0/$mcd.binpb","digest":"$msha"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:ota_simulations"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"default","fileSets":[{{"id":"def"}}]}},{{"name":"gate_artifacts","fileSets":[{{"id":"ga"}}]}}]}}}}
+EOF_BEP
+  exit 0
+fi
+exit 9
+"#,
+        b_root = b_root.display(),
+        a_root = a_root.display(),
+        nl = "\n",
+    );
+    write_executable(&fake_bazel, &script);
+
+    let env_before = [(OsString::from("PHASE"), OsString::from("before"))];
+    let ctx_before = Context {
+        workspace: Some(workspace.clone()),
+        working_dir: workdir.clone(),
+        bazel: fake_bazel.as_os_str().to_os_string(),
+        extra_env: &env_before,
+        kill_grace: Duration::from_secs(5),
+    };
+    let mut out_b = Vec::new();
+    let mut err_b = Vec::new();
+    assert_eq!(
+        execute(
+            &os_strings(&["list", "--pairing", "--output=before.binpb"]),
+            &ctx_before,
+            &mut out_b,
+            &mut err_b,
+        ),
+        0,
+        "stderr: {}",
+        String::from_utf8_lossy(&err_b)
+    );
+    assert!(
+        String::from_utf8_lossy(&out_b).contains("0 LedareSimulate"),
+        "{}",
+        String::from_utf8_lossy(&out_b)
+    );
+    // Verify binary listing round-trips through load_listing and decode_listing_binpb.
+    let loaded = load_listing(&workdir.join("before.binpb")).unwrap();
+    assert_eq!(loaded.invocation_id, "uuid-before-001");
+    assert_eq!(
+        decode_listing_binpb(&fs::read(workdir.join("before.binpb")).unwrap()).unwrap(),
+        loaded
+    );
+    // Also verify BEP pairing parser directly rejects missing started.uuid.
+    let no_uuid_bep = dir.path().join("no_uuid.json");
+    fs::write(&no_uuid_bep, "{}\n").unwrap();
+    assert!(
+        parse_build_events_pairing(&no_uuid_bep, &strings(&["//blocks/ota:ota_simulations"]))
+            .unwrap_err()
+            .contains("missing started.uuid")
+    );
+
+    let env_after = [(OsString::from("PHASE"), OsString::from("after"))];
+    let ctx_after = Context {
+        workspace: Some(workspace),
+        working_dir: workdir,
+        bazel: fake_bazel.as_os_str().to_os_string(),
+        extra_env: &env_after,
+        kill_grace: Duration::from_secs(5),
+    };
+    let mut out_a = Vec::new();
+    let mut err_a = Vec::new();
+    assert_eq!(
+        execute(
+            &os_strings(&["list", "--pairing", "--output=after.binpb"]),
+            &ctx_after,
+            &mut out_a,
+            &mut err_a,
+        ),
+        0,
+        "stderr: {}",
+        String::from_utf8_lossy(&err_a)
+    );
+    assert!(
+        String::from_utf8_lossy(&out_a).contains("1 LedareSimulate: 0 cache_hit, 1 executed"),
+        "{}",
+        String::from_utf8_lossy(&out_a)
+    );
+
+    // Strict compare on identical binary pairing listing passes.
+    assert_eq!(
+        execute(
+            &os_strings(&["compare", "before.binpb", "before.binpb"]),
+            &ctx_after,
+            &mut Vec::new(),
+            &mut Vec::new(),
+        ),
+        0
+    );
+    // Strict compare on changed dealt value fails.
+    assert_eq!(
+        execute(
+            &os_strings(&["compare", "before.binpb", "after.binpb"]),
+            &ctx_after,
+            &mut Vec::new(),
+            &mut Vec::new(),
+        ),
+        1
+    );
+    // Compare with --allow-dealt-mismatch=spec passes and reports execution log.
+    let mut cmp_out = Vec::new();
+    let mut cmp_err = Vec::new();
+    assert_eq!(
+        execute(
+            &os_strings(&[
+                "compare",
+                "--allow-dealt-mismatch=spec",
+                "before.binpb",
+                "after.binpb",
+            ]),
+            &ctx_after,
+            &mut cmp_out,
+            &mut cmp_err,
+        ),
+        0,
+        "stderr: {}",
+        String::from_utf8_lossy(&cmp_err)
+    );
+    let cmp_text = String::from_utf8_lossy(&cmp_out);
+    assert!(
+        cmp_text.contains("dealt mismatch changed (allowed)"),
+        "{cmp_text}"
+    );
+    assert!(cmp_text.contains("0 cache_hit, 1 executed"), "{cmp_text}");
+
+    // Compare with mismatched scope (=symmetry) fails.
+    assert_eq!(
+        execute(
+            &os_strings(&[
+                "compare",
+                "--allow-dealt-mismatch=symmetry",
+                "before.binpb",
+                "after.binpb",
+            ]),
+            &ctx_after,
+            &mut Vec::new(),
+            &mut Vec::new(),
+        ),
+        1
+    );
+    // Compare with forbidden scope (=signoff) exits 2 (usage error).
+    assert_eq!(
+        execute(
+            &os_strings(&[
+                "compare",
+                "--allow-dealt-mismatch=signoff",
+                "before.binpb",
+                "after.binpb",
+            ]),
+            &ctx_after,
+            &mut Vec::new(),
+            &mut Vec::new(),
+        ),
+        2
+    );
+}
+
+#[test]
+fn pairing_rejects_fixed_parameter_override_outside_seeded_draw_block() {
+    let dir = TestDir::new("fixed-override");
+    let (base_req, _, _, _) = make_dealt_mc_request("1.8", &[("0.5", "-1.25")], false);
+
+    // Helper that injects `extra_lines` right after a target needle in `base_req`.
+    let with_extra = |req: &BuffaSessionRequest, needle: &str, extra: &str| {
+        let mut r = req.clone();
+        assert!(r.deck.contains(needle));
+        r.deck = r.deck.replacen(needle, &format!("{needle}{extra}"), 1);
+        let d = sha256_hex(&r.encode_to_vec());
+        (r, d)
+    };
+
+    // Case 1: Fixed override `alterparam ledare_mm_0=0.125` + `mc_source` added
+    // after `save v(in)` (outside the seeded draw block). Changing 0.125 -> 0.250
+    // while keeping original draws identical must fail pairing!
+    let (ov_b, d_ov_b) = with_extra(
+        &base_req,
+        "mc_source\nsave v(in)\n",
+        "alterparam ledare_mm_0=0.125\nmc_source\n",
+    );
+    let (ov_a, d_ov_a) = with_extra(
+        &base_req,
+        "mc_source\nsave v(in)\n",
+        "alterparam ledare_mm_0=0.250\nmc_source\n",
+    );
+    let m_ov_b = analyze_mismatch_member(&d_ov_b, &ov_b, 0, &[]).unwrap();
+    let m_ov_a = analyze_mismatch_member(&d_ov_a, &ov_a, 0, &[]).unwrap();
+    assert!(m_ov_b.dealt_mc_eligible);
+    assert!(m_ov_a.dealt_mc_eligible);
+    // Only the 2 seeded draw values are stripped, never the fixed override.
+    assert_eq!(m_ov_b.dealt_values_stripped, 2);
+    assert_eq!(m_ov_a.dealt_values_stripped, 2);
+    assert_ne!(
+        m_ov_b.normalized_request_sha256,
+        m_ov_a.normalized_request_sha256
+    );
+
+    let (pool_ov_b, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("ov_b"),
+        "//blocks/res:res_gf180mcuD_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-res",
+        None,
+        &[("m0", &ov_b, &d_ov_b, 0, &[], 1, true)],
+        false,
+        None,
+    );
+    let (pool_ov_a, _, _) = build_two_stage_pairing_pool(
+        &dir.path().join("ov_a"),
+        "//blocks/res:res_gf180mcuD_simulations",
+        PoolKind::SPEC_SIMULATIONS,
+        "id-res",
+        None,
+        &[("m0", &ov_a, &d_ov_a, 0, &[], 1, true)],
+        false,
+        None,
+    );
+    let list_ov_b = make_pairing_listing(vec![pool_ov_b], "inv-ov-b", vec![]);
+    let list_ov_a = make_pairing_listing(
+        vec![pool_ov_a],
+        "inv-ov-a",
+        vec![sim_action(
+            &format!("blocks/res/res_gf180mcuD_simulations/mismatch_requests_0/{d_ov_a}.binpb"),
+            "//blocks/res:res_gf180mcuD_simulations",
+            false,
+        )],
+    );
+    let cmp = compare_listings(
+        &list_ov_b,
+        &list_ov_a,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(!cmp.passed(), "changed fixed override after save must fail");
+    assert!(
+        cmp.pairing_diffs
+            .iter()
+            .any(|d| d.contains("normalized request differs")),
+        "{:?}",
+        cmp.pairing_diffs
+    );
+
+    // Keeping the fixed override at 0.125 while changing only a seeded draw
+    // value passes (strictly compared fixed override matches).
+    let (changed_draw, _, _, _) = make_dealt_mc_request("1.8", &[("0.9", "-1.25")], false);
+    let (ov_same, d_ov_same) = with_extra(
+        &changed_draw,
+        "mc_source\nsave v(in)\n",
+        "alterparam ledare_mm_0=0.125\nmc_source\n",
+    );
+    let m_ov_same = analyze_mismatch_member(&d_ov_same, &ov_same, 0, &[]).unwrap();
+    assert!(m_ov_same.dealt_mc_eligible);
+    assert_eq!(m_ov_same.dealt_values_stripped, 2);
+    assert_eq!(
+        m_ov_b.normalized_request_sha256,
+        m_ov_same.normalized_request_sha256
+    );
+
+    // Case 2: Fixed override `alterparam ledare_mm_0=0.125` + `mc_source` placed
+    // directly after the seeded draw block's `mc_source` (before `save v(in)`).
+    // That breaks the compiler draw block structure (`mc_source` -> `save`), so
+    // it is not eligible and strips nothing; changing 0.125 -> 0.250 fails!
+    let (mid_b, d_mid_b) = with_extra(
+        &base_req,
+        "mc_source\n",
+        "alterparam ledare_mm_0=0.125\nmc_source\n",
+    );
+    let (mid_a, d_mid_a) = with_extra(
+        &base_req,
+        "mc_source\n",
+        "alterparam ledare_mm_0=0.250\nmc_source\n",
+    );
+    let m_mid_b = analyze_mismatch_member(&d_mid_b, &mid_b, 0, &[]).unwrap();
+    let m_mid_a = analyze_mismatch_member(&d_mid_a, &mid_a, 0, &[]).unwrap();
+    assert!(!m_mid_b.dealt_mc_eligible);
+    assert!(!m_mid_a.dealt_mc_eligible);
+    assert_eq!(m_mid_b.dealt_values_stripped, 0);
+    assert_eq!(m_mid_a.dealt_values_stripped, 0);
+    assert_ne!(
+        m_mid_b.normalized_request_sha256,
+        m_mid_a.normalized_request_sha256
+    );
+
+    // Case 3: Forged extra `setseed 99` draw block or duplicate `setseed 1`
+    // block after `save v(in)` is not eligible (0 stripped) and fails if changed.
+    let (forged_99, d_f99) = with_extra(
+        &base_req,
+        "mc_source\nsave v(in)\n",
+        "setseed 99\nalterparam ledare_sign=1\nalterparam ledare_mm_0=0.125\nmc_source\nsave v(in)\n",
+    );
+    let m_f99 = analyze_mismatch_member(&d_f99, &forged_99, 0, &[]).unwrap();
+    assert!(!m_f99.dealt_mc_eligible);
+    assert_eq!(m_f99.dealt_values_stripped, 0);
+
+    let (dup_s1, d_ds1) = with_extra(
+        &base_req,
+        "mc_source\nsave v(in)\n",
+        "setseed 1\nalterparam ledare_sign=1\nalterparam ledare_mm_0=0.125\nmc_source\nsave v(in)\n",
+    );
+    let m_ds1 = analyze_mismatch_member(&d_ds1, &dup_s1, 0, &[]).unwrap();
+    assert!(!m_ds1.dealt_mc_eligible);
+    assert_eq!(m_ds1.dealt_values_stripped, 0);
+}
+
+#[test]
+fn pairing_rejects_independent_reorder_of_combined_sessions() {
+    let dir = TestDir::new("combined-reorder");
+    // Build two separate eligible mismatch combined groups in stage 0 (different
+    // shared lines so each merges into its own CombinedSession), carried forward
+    // into stage 1.
+    let (a1, da1, sa1, seams_a1) = make_dealt_mc_request("1.0", &[("0.1", "0.2")], true);
+    let (a2, da2, sa2, seams_a2) = make_dealt_mc_request("2.0", &[("0.1", "0.2")], true);
+    let (b1, db1, sb1, seams_b1) = make_dealt_mc_request("1.0", &[("0.3", "0.4")], true);
+    let (b2, db2, sb2, seams_b2) = make_dealt_mc_request("2.0", &[("0.3", "0.4")], true);
+
+    let mut group_a_members = vec![
+        (da1.clone(), &a1, sa1, &seams_a1),
+        (da2.clone(), &a2, sa2, &seams_a2),
+    ];
+    group_a_members.sort_by(|x, y| x.0.cmp(&y.0));
+    let mut group_b_members = vec![
+        (db1.clone(), &b1, sb1, &seams_b1),
+        (db2.clone(), &b2, sb2, &seams_b2),
+    ];
+    group_b_members.sort_by(|x, y| x.0.cmp(&y.0));
+
+    let make_cs = |members: &[(String, &BuffaSessionRequest, u32, &Vec<u32>)]| {
+        let prost_members: Vec<preparation_merge::Member> = members
+            .iter()
+            .map(|(_, req, sh, sm)| (buffa_to_prost(req), *sh, (*sm).clone()))
+            .collect();
+        let (comb, shared_outputs) = preparation_merge::combined_request(&prost_members).unwrap();
+        let bytes = comb.encode_to_vec();
+        let digest = sha256_hex(&bytes);
+        let cs = CombinedSession {
+            digest: digest.clone(),
+            members: members.iter().map(|(d, _, _, _)| d.clone()).collect(),
+            mismatch_models: true,
+            shared_outputs,
+            ..Default::default()
+        };
+        (cs, bytes)
+    };
+    let (cs_a, bytes_a) = make_cs(&group_a_members);
+    let (cs_b, bytes_b) = make_cs(&group_b_members);
+
+    let mut ordered = [(cs_a, bytes_a), (cs_b, bytes_b)];
+    ordered.sort_by(|x, y| x.0.members.cmp(&y.0.members));
+
+    let build_pool =
+        |sub: &str, combined_vec: Vec<CombinedSession>, combined_files: &[(&str, &[u8])]| {
+            let root = dir.path().join(sub);
+            let mut invocations_s0 = Vec::new();
+            for (id, d, sh, sm) in [
+                ("ga0", &da1, sa1, &seams_a1),
+                ("ga1", &da2, sa2, &seams_a2),
+                ("gb0", &db1, sb1, &seams_b1),
+                ("gb1", &db2, sb2, &seams_b2),
+            ] {
+                invocations_s0.push(PreparedInvocation {
+                    id: id.to_string(),
+                    state: MessageField::some(WorkflowState {
+                        type_name: "mc".to_string(),
+                        payload: id.as_bytes().to_vec(),
+                        ..Default::default()
+                    }),
+                    complete: false,
+                    sessions: vec![PreparedSession {
+                        digest: d.clone(),
+                        seed: 1,
+                        mismatch_models: true,
+                        shared: sh,
+                        seams: sm.clone(),
+                        ..Default::default()
+                    }],
+                    stages: 1,
+                    ..Default::default()
+                });
+            }
+            invocations_s0.sort_by(|x, y| x.id.cmp(&y.id));
+            let mut seen_mm = vec![da1.clone(), da2.clone(), db1.clone(), db2.clone()];
+            seen_mm.sort();
+
+            let plan_s0 = Preparation {
+                identity: "id-dac".to_string(),
+                invocations: invocations_s0.clone(),
+                seen_mismatch_requests: seen_mm.clone(),
+                combined: combined_vec.clone(),
+                ..Default::default()
+            };
+            let mut invocations_s1 = invocations_s0;
+            for inv in &mut invocations_s1 {
+                inv.complete = true;
+            }
+            let plan_s1 = Preparation {
+                identity: "id-dac".to_string(),
+                invocations: invocations_s1,
+                seen_mismatch_requests: seen_mm,
+                combined: combined_vec,
+                ..Default::default()
+            };
+
+            let mut stage_manifests = BTreeMap::new();
+            stage_manifests.insert(
+                0,
+                write_bep_file(&root.join("stage_0.binpb"), &plan_s0.encode_to_vec()),
+            );
+            stage_manifests.insert(
+                1,
+                write_bep_file(&root.join("stage_1.binpb"), &plan_s1.encode_to_vec()),
+            );
+            let mut mm_map_0 = BTreeMap::new();
+            let mut res_mm_0 = BTreeSet::new();
+            for &(digest, bytes) in combined_files {
+                let name = format!("{digest}.binpb");
+                mm_map_0.insert(
+                    name.clone(),
+                    write_bep_file(&root.join("mm0").join(&name), bytes),
+                );
+                res_mm_0.insert(name);
+            }
+            let mut requests = BTreeMap::new();
+            requests.insert(0, BTreeMap::new());
+            requests.insert(1, BTreeMap::new());
+            let mut mismatch_requests = BTreeMap::new();
+            mismatch_requests.insert(0, mm_map_0);
+            mismatch_requests.insert(1, BTreeMap::new());
+            let mut default_results = BTreeMap::new();
+            default_results.insert(0, BTreeSet::new());
+            let mut default_mismatch_results = BTreeMap::new();
+            default_mismatch_results.insert(0, res_mm_0);
+
+            let artifacts = PairingPoolArtifacts {
+                final_stage: 1,
+                stage_manifests,
+                requests,
+                mismatch_requests,
+                default_results,
+                default_mismatch_results,
+            };
+            inspect_pool_pairing(
+                "//blocks/current_dac:current_dac_sky130A_simulations",
+                PoolKind::SPEC_SIMULATIONS,
+                &artifacts,
+            )
+            .unwrap()
+        };
+
+    let files = [
+        (ordered[0].0.digest.as_str(), ordered[0].1.as_slice()),
+        (ordered[1].0.digest.as_str(), ordered[1].1.as_slice()),
+    ];
+    let pool_ok = build_pool(
+        "ok",
+        vec![ordered[0].0.clone(), ordered[1].0.clone()],
+        &files,
+    );
+    // Swap the two eligible CombinedSession entries in stage 0 AND stage 1's
+    // carried-forward prefix while keeping every request/member digest identical.
+    let pool_swapped = build_pool(
+        "swapped",
+        vec![ordered[1].0.clone(), ordered[0].0.clone()],
+        &files,
+    );
+
+    let list_ok = make_pairing_listing(vec![pool_ok], "inv-ok", vec![]);
+    let list_swapped = make_pairing_listing(vec![pool_swapped], "inv-swapped", vec![]);
+
+    // Strict comparison reports 2 plan differences (stage 0 and stage 1).
+    let strict_cmp = compare_listings(
+        &list_ok,
+        &list_swapped,
+        &AllowIdentityChanges::none(),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
+    assert!(!strict_cmp.passed());
+    assert_eq!(strict_cmp.plan_diffs.len(), 2);
+
+    // Pairing comparison must ALSO fail because the raw slice violates
+    // `preparation_merge` order on both stage 0 and stage 1!
+    let pair_cmp = compare_listings(
+        &list_ok,
+        &list_swapped,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(
+        !pair_cmp.passed(),
+        "independent swap of two eligible CombinedSession entries must fail pairing"
+    );
+    assert!(
+        pair_cmp
+            .pairing_diffs
+            .iter()
+            .any(|d| d.contains("stage_0") && d.contains("preparation_merge order")),
+        "{:?}",
+        pair_cmp.pairing_diffs
+    );
+    assert!(
+        pair_cmp
+            .pairing_diffs
+            .iter()
+            .any(|d| d.contains("stage_1") && d.contains("preparation_merge order")),
+        "{:?}",
+        pair_cmp.pairing_diffs
+    );
+}
+
+#[test]
+fn pairing_accepts_valid_digest_driven_reorder_in_mixed_combined_slice() {
+    let dir = TestDir::new("mixed-slice-cross");
+
+    // Ineligible mismatch_models == true combined group (0 dealt draws, odd
+    // seams, like resistor_declined with shared operating points). Held
+    // byte-identical across before and after.
+    let (f1, df1, sf1, seams_f1) = make_dealt_mc_request("1.0", &[], true);
+    let (f2, df2, sf2, seams_f2) = make_dealt_mc_request("2.0", &[], true);
+    assert!(
+        !analyze_mismatch_member(&df1, &f1, sf1, &seams_f1)
+            .unwrap()
+            .dealt_mc_eligible
+    );
+    assert!(
+        !analyze_mismatch_member(&df2, &f2, sf2, &seams_f2)
+            .unwrap()
+            .dealt_mc_eligible
+    );
+    let fixed_min = std::cmp::min(df1.as_str(), df2.as_str()).to_string();
+
+    // Deterministically find two dealt-value pairs for the neighboring eligible
+    // combined group so that before's first member digest < fixed_min < after's
+    // first member digest, causing `preparation_merge` to move the fixed group
+    // from index 1 to index 0!
+    let mut before_elig = None;
+    let mut after_elig = None;
+    for i in 1u32..5000 {
+        let v1 = format!("0.{i}");
+        let v2 = format!("-0.{i}");
+        let (e1, de1, se1, seams_e1) = make_dealt_mc_request("1.0", &[(&v1, &v2)], true);
+        let (e2, de2, se2, seams_e2) = make_dealt_mc_request("2.0", &[(&v1, &v2)], true);
+        let first_d = std::cmp::min(de1.as_str(), de2.as_str()).to_string();
+        if before_elig.is_none() && first_d < fixed_min {
+            before_elig = Some((e1, de1, se1, seams_e1, e2, de2, se2, seams_e2));
+        } else if after_elig.is_none() && first_d > fixed_min {
+            after_elig = Some((e1, de1, se1, seams_e1, e2, de2, se2, seams_e2));
+        }
+        if before_elig.is_some() && after_elig.is_some() {
+            break;
+        }
+    }
+    let (eb1, deb1, seb1, seams_eb1, eb2, deb2, seb2, seams_eb2) =
+        before_elig.expect("found before eligible pair < fixed_min");
+    let (ea1, dea1, sea1, seams_ea1, ea2, dea2, sea2, seams_ea2) =
+        after_elig.expect("found after eligible pair > fixed_min");
+
+    let make_cs = |m1: (&str, &BuffaSessionRequest, u32, &Vec<u32>),
+                   m2: (&str, &BuffaSessionRequest, u32, &Vec<u32>)| {
+        let mut members = [m1, m2];
+        members.sort_by(|x, y| x.0.cmp(y.0));
+        let prost_members: Vec<preparation_merge::Member> = members
+            .iter()
+            .map(|(_, req, sh, sm)| (buffa_to_prost(req), *sh, (*sm).clone()))
+            .collect();
+        let (comb, shared_outputs) = preparation_merge::combined_request(&prost_members).unwrap();
+        let bytes = comb.encode_to_vec();
+        let digest = sha256_hex(&bytes);
+        let cs = CombinedSession {
+            digest,
+            members: members
+                .iter()
+                .map(|(d, _, _, _)| (*d).to_string())
+                .collect(),
+            mismatch_models: true,
+            shared_outputs,
+            ..Default::default()
+        };
+        (cs, bytes)
+    };
+
+    let (cs_fixed, bytes_fixed) = make_cs((&df1, &f1, sf1, &seams_f1), (&df2, &f2, sf2, &seams_f2));
+    let (cs_elig_b, bytes_elig_b) = make_cs(
+        (&deb1, &eb1, seb1, &seams_eb1),
+        (&deb2, &eb2, seb2, &seams_eb2),
+    );
+    let (cs_elig_a, bytes_elig_a) = make_cs(
+        (&dea1, &ea1, sea1, &seams_ea1),
+        (&dea2, &ea2, sea2, &seams_ea2),
+    );
+
+    // Confirm the merge-order crossing: before is [elig, fixed], after is [fixed, elig].
+    assert!(cs_elig_b.members < cs_fixed.members);
+    assert!(cs_fixed.members < cs_elig_a.members);
+
+    let build_mixed_pool =
+        |sub: &str,
+         e1_d: &str,
+         e1_sh: u32,
+         e1_sm: &[u32],
+         e2_d: &str,
+         e2_sh: u32,
+         e2_sm: &[u32],
+         f1_d: &str,
+         f1_sh: u32,
+         f1_sm: &[u32],
+         f2_d: &str,
+         f2_sh: u32,
+         f2_sm: &[u32],
+         combined_items: Vec<(CombinedSession, Vec<u8>)>| {
+            let root = dir.path().join(sub);
+            let mut combined_sorted = combined_items;
+            combined_sorted.sort_by(|x, y| x.0.members.cmp(&y.0.members));
+            let combined_vec: Vec<CombinedSession> =
+                combined_sorted.iter().map(|(cs, _)| cs.clone()).collect();
+
+            let mut invocations_s0 = Vec::new();
+            for (id, d, sh, sm) in [
+                ("e0", e1_d, e1_sh, e1_sm),
+                ("e1", e2_d, e2_sh, e2_sm),
+                ("f0", f1_d, f1_sh, f1_sm),
+                ("f1", f2_d, f2_sh, f2_sm),
+            ] {
+                invocations_s0.push(PreparedInvocation {
+                    id: id.to_string(),
+                    state: MessageField::some(WorkflowState {
+                        type_name: "mc".to_string(),
+                        payload: id.as_bytes().to_vec(),
+                        ..Default::default()
+                    }),
+                    complete: false,
+                    sessions: vec![PreparedSession {
+                        digest: d.to_string(),
+                        seed: 1,
+                        mismatch_models: true,
+                        shared: sh,
+                        seams: sm.to_vec(),
+                        ..Default::default()
+                    }],
+                    stages: 1,
+                    ..Default::default()
+                });
+            }
+            invocations_s0.sort_by(|x, y| x.id.cmp(&y.id));
+            let mut seen_mm = vec![
+                e1_d.to_string(),
+                e2_d.to_string(),
+                f1_d.to_string(),
+                f2_d.to_string(),
+            ];
+            seen_mm.sort();
+
+            let plan_s0 = Preparation {
+                identity: "id-dac".to_string(),
+                invocations: invocations_s0.clone(),
+                seen_mismatch_requests: seen_mm.clone(),
+                combined: combined_vec.clone(),
+                ..Default::default()
+            };
+            let mut invocations_s1 = invocations_s0;
+            for inv in &mut invocations_s1 {
+                inv.complete = true;
+            }
+            let plan_s1 = Preparation {
+                identity: "id-dac".to_string(),
+                invocations: invocations_s1,
+                seen_mismatch_requests: seen_mm,
+                combined: combined_vec,
+                ..Default::default()
+            };
+
+            let mut stage_manifests = BTreeMap::new();
+            stage_manifests.insert(
+                0,
+                write_bep_file(&root.join("stage_0.binpb"), &plan_s0.encode_to_vec()),
+            );
+            stage_manifests.insert(
+                1,
+                write_bep_file(&root.join("stage_1.binpb"), &plan_s1.encode_to_vec()),
+            );
+            let mut mm_map_0 = BTreeMap::new();
+            let mut res_mm_0 = BTreeSet::new();
+            for (cs, bytes) in &combined_sorted {
+                let name = format!("{}.binpb", cs.digest);
+                mm_map_0.insert(
+                    name.clone(),
+                    write_bep_file(&root.join("mm0").join(&name), bytes),
+                );
+                res_mm_0.insert(name);
+            }
+            let mut requests = BTreeMap::new();
+            requests.insert(0, BTreeMap::new());
+            requests.insert(1, BTreeMap::new());
+            let mut mismatch_requests = BTreeMap::new();
+            mismatch_requests.insert(0, mm_map_0);
+            mismatch_requests.insert(1, BTreeMap::new());
+            let mut default_results = BTreeMap::new();
+            default_results.insert(0, BTreeSet::new());
+            let mut default_mismatch_results = BTreeMap::new();
+            default_mismatch_results.insert(0, res_mm_0);
+
+            let artifacts = PairingPoolArtifacts {
+                final_stage: 1,
+                stage_manifests,
+                requests,
+                mismatch_requests,
+                default_results,
+                default_mismatch_results,
+            };
+            inspect_pool_pairing(
+                "//blocks/current_dac:current_dac_sky130A_simulations",
+                PoolKind::SPEC_SIMULATIONS,
+                &artifacts,
+            )
+            .unwrap()
+        };
+
+    let pool_before = build_mixed_pool(
+        "before",
+        &deb1,
+        seb1,
+        &seams_eb1,
+        &deb2,
+        seb2,
+        &seams_eb2,
+        &df1,
+        sf1,
+        &seams_f1,
+        &df2,
+        sf2,
+        &seams_f2,
+        vec![
+            (cs_elig_b.clone(), bytes_elig_b.clone()),
+            (cs_fixed.clone(), bytes_fixed.clone()),
+        ],
+    );
+    let pool_after = build_mixed_pool(
+        "after",
+        &dea1,
+        sea1,
+        &seams_ea1,
+        &dea2,
+        sea2,
+        &seams_ea2,
+        &df1,
+        sf1,
+        &seams_f1,
+        &df2,
+        sf2,
+        &seams_f2,
+        vec![
+            (cs_fixed.clone(), bytes_fixed.clone()),
+            (cs_elig_a.clone(), bytes_elig_a.clone()),
+        ],
+    );
+
+    let list_before = make_pairing_listing(vec![pool_before], "inv-mixed-b", vec![]);
+    let list_after = make_pairing_listing(
+        vec![pool_after],
+        "inv-mixed-a",
+        vec![sim_action(
+            &format!(
+                "blocks/current_dac/current_dac_sky130A_simulations/mismatch_requests_0/{}.binpb",
+                cs_elig_a.digest
+            ),
+            "//blocks/current_dac:current_dac_sky130A_simulations",
+            false,
+        )],
+    );
+
+    // 1. Passes with `--allow-dealt-mismatch=spec` across both stage 0 and stage 1!
+    let cmp_pair = compare_listings(
+        &list_before,
+        &list_after,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(
+        cmp_pair.passed(),
+        "valid digest-driven crossing of ineligible group must pass:\n{}",
+        cmp_pair.format_report()
+    );
+    assert_eq!(cmp_pair.dealt_mismatch_changes.len(), 1);
+    assert_eq!(cmp_pair.dealt_mismatch_changes[0].changed_request_files, 1);
+
+    // 2. Fails strictly without `--allow-dealt-mismatch`.
+    let cmp_strict = compare_listings(
+        &list_before,
+        &list_after,
+        &AllowIdentityChanges::none(),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap();
+    assert!(!cmp_strict.passed());
+    assert_eq!(cmp_strict.plan_diffs.len(), 2);
+
+    // 3. Fails even with `--allow-dealt-mismatch=spec` if the ineligible group's
+    //    bytes change!
+    let (fm1, dfm1, sfm1, seams_fm1) = make_dealt_mc_request("1.1", &[], true);
+    let (fm2, dfm2, sfm2, seams_fm2) = make_dealt_mc_request("2.0", &[], true);
+    let (cs_fixed_mut, bytes_fixed_mut) = make_cs(
+        (&dfm1, &fm1, sfm1, &seams_fm1),
+        (&dfm2, &fm2, sfm2, &seams_fm2),
+    );
+    let pool_mut = build_mixed_pool(
+        "mut",
+        &dea1,
+        sea1,
+        &seams_ea1,
+        &dea2,
+        sea2,
+        &seams_ea2,
+        &dfm1,
+        sfm1,
+        &seams_fm1,
+        &dfm2,
+        sfm2,
+        &seams_fm2,
+        vec![
+            (cs_fixed_mut.clone(), bytes_fixed_mut),
+            (cs_elig_a.clone(), bytes_elig_a),
+        ],
+    );
+    let list_mut = make_pairing_listing(
+        vec![pool_mut],
+        "inv-mixed-mut",
+        vec![
+            sim_action(
+                &format!(
+                    "blocks/current_dac/current_dac_sky130A_simulations/mismatch_requests_0/{}.binpb",
+                    cs_elig_a.digest
+                ),
+                "//blocks/current_dac:current_dac_sky130A_simulations",
+                false,
+            ),
+            sim_action(
+                &format!(
+                    "blocks/current_dac/current_dac_sky130A_simulations/mismatch_requests_0/{}.binpb",
+                    cs_fixed_mut.digest
+                ),
+                "//blocks/current_dac:current_dac_sky130A_simulations",
+                false,
+            ),
+        ],
+    );
+    let cmp_mut = compare_listings(
+        &list_before,
+        &list_mut,
+        &AllowIdentityChanges::none(),
+        &allow_dealt(&["spec"]),
+    )
+    .unwrap();
+    assert!(
+        !cmp_mut.passed(),
+        "mutated ineligible group in mixed slice must fail pairing"
+    );
 }

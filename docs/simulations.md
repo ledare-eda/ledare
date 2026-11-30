@@ -599,6 +599,88 @@ a dedicated empty `--disk_cache`, `--execution_log_json_file` records disk-cache
 hits as well as executed actions, so verify instead that every `LedareSimulate`
 record is a cache hit.
 
+#### Dealt Monte Carlo pairing and bound execution-log verification
+
+When a change legitimately alters only the dealt Monte Carlo mismatch values in
+`spec_simulations` or `symmetry_simulations` pools (Decided 4 of
+[measurement_api.md](proposals/measurement_api.md#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing)),
+use pairing mode (`list --pairing` and
+`compare --allow-dealt-mismatch=<scope>`):
+
+```sh
+# At the base commit, warming this output base's local action cache:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --pairing --timeout=7000 --output=/tmp/gate-before.binpb
+
+# At the changed commit, in the same checkout, output base and flags:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --pairing --timeout=7000 --output=/tmp/gate-after.binpb
+
+# Compare with dealt-mismatch pairing limited to spec_simulations:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  compare --allow-dealt-mismatch=spec /tmp/gate-before.binpb /tmp/gate-after.binpb
+```
+
+`list --pairing` writes a binary `ledare.spec.gate.PoolListing` (`.binpb`,
+identified by `Stage.plan` being present on every stage) and builds with
+`--output_groups=+gate_artifacts` (`ledare/spec/simulation.bzl` exposes each
+stage's `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>` in the
+`gate_artifacts` output group without adding actions). It captures a fresh
+`--execution_log_json_file` directly from its own successful build (refusing
+caller-supplied `--execution_log_*` flags) and embeds an `ExecutionLog` bound to
+the listing's `PoolListing.invocation_id` and `queried_pools`.
+
+For every pool and stage, `list --pairing`:
+
+- authenticates each `stage_<n>.binpb` manifest by verifying
+  `sha256(raw_bytes) == bep_digest` before decoding (failing where BEP reports
+  no digest or mismatched bytes);
+- reads the current build's BEP `gate_artifacts` tree inventory for
+  `requests_<n>` and `mismatch_requests_<n>` directly (never scanning
+  `bazel-bin`), requiring exact set equality against the plan-derived inventory
+  and, for `stage < final_stage`, against `default`'s `results_<n>` and
+  `mismatch_results_<n>` basenames;
+- verifies `sha256(raw_bytes) == bep_digest == stem`, zero unknown protobuf
+  fields, and canonical re-encoding equality on every request file;
+- unmerges every combined mismatch session
+  (`mismatch_requests_<n>/<combined.digest>.binpb`), verifies every
+  reconstructed member's SHA-256 against `CombinedSession.members`, re-merges
+  the members in recorded sorted order via `preparation_merge::combined_request`
+  and requires exact byte equality with the combined file on disk plus exact
+  `shared_outputs` equality;
+- records a `MismatchMember` per mismatch member with positive dealt Monte Carlo
+  eligibility (`.param ledare_sign=1` immediately followed by contiguous
+  `.param ledare_mm_0..N-1=0` before `.control`, and one exact compiler seeded
+  draw block `setseed <seed>` / `alterparam ledare_sign=1` /
+  `alterparam ledare_mm_0..N-1=<val>` / `mc_source` / `save ...` per positive
+  `<seed>_0.raw` output, with finite numeric `<val>`), stripping only those
+  seeded draw-block values (comparing any other `alterparam ledare_mm_*`
+  assignment strictly) and adjusting char-counted `shared` and `seams` offsets
+  accordingly.
+
+`compare --allow-dealt-mismatch=<scope>` accepts only `spec`
+(`spec_simulations`) or `symmetry` (`symmetry_simulations`) — never `signoff`,
+`electromigration` or `channel`. Pools outside `<scope>` are strictly compared.
+Inside `<scope>`, `compare` requires pairing listings on both sides, validates
+carried-forward `combined` prefixes on each side independently, checks that
+every raw `combined` slice on both sides is in `preparation_merge`'s exact order
+before normalizing, pairs active-stage simulations by
+`(invocation_id, stage, position)` under a strict pool-wide 1:1 digest
+bijection, normalizes every stage's full decoded `Preparation` (matching
+non-eligible `CombinedSession` entries by their exact bytes while sorting
+normalized slices canonically across carried-forward and newly added `combined`
+slices) and compares the normalized plans by deterministic encoded bytes
+(`encode_to_vec()`). Finally, it verifies `after.execution_log` against the
+exact derived set of pool+stage-qualified changed `--request` paths (including
+combined mismatch files holding a changed member) with exact 1-to-1
+multiplicity, reporting `cache_hit: true` changed-key disk-cache hits separately
+from `cache_hit: false` solver executions.
+
+To verify pairing mode on a clean tree with zero `LedareSimulate` entries, run
+two `list --pairing` passes in one output base: pass 1 warms the local action
+cache from `~/.cache/bazel-disk`, and pass 2 captures a bound `ExecutionLog`
+with 0 `LedareSimulate` entries.
+
 ## Standalone execution
 
 A sweep runs a spec's tests in its own process through the runner's crate

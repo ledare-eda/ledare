@@ -4,13 +4,24 @@
 //! Lists and compares simulation pools' merged plans and solver requests, for
 //! the solver gate (docs/simulations.md, "Measuring a pool").
 //!
-//! For each selected pool, the listing decodes every stage's merged
-//! `stage_<n>.binpb` (`ledare.spec.Preparation`), writes `Preparation.identity`
-//! on its own line apart from the SHA-256 of the decoded plan without its
-//! identity, and hashes every file in `requests_<n>` and
+//! In strict mode (`list`), for each selected pool the listing decodes every
+//! stage's merged `stage_<n>.binpb` (`ledare.spec.Preparation`), writes
+//! `Preparation.identity` on its own line apart from the SHA-256 of the decoded
+//! plan without its identity, and hashes every file in `requests_<n>` and
 //! `mismatch_requests_<n>` named by that merged plan. It never scans a
 //! directory in `bazel-bin`, so stale files left by earlier builds cannot enter
 //! the listing.
+//!
+//! In pairing mode (`list --pairing`), the listing is written as a binary
+//! `PoolListing` (`.binpb`) carrying every stage's full decoded `Preparation`
+//! (`Stage.plan`, with `identity` cleared), authenticated `MismatchMember`
+//! records for dealt Monte Carlo pairing (Decided 4 of
+//! `docs/proposals/measurement_api.md`), and a bound `ExecutionLog` captured
+//! directly from the same build invocation. Every stage manifest and request
+//! file is authenticated against the current build's BEP `gate_artifacts` tree
+//! inventory and BEP SHA-256 digests, and every combined mismatch session is
+//! unmerged and re-merged through `preparation_merge::combined_request` for
+//! exact byte equality.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write as _};
@@ -18,10 +29,17 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-use buffa::{DecodeOptions, EnumValue, Enumeration, Message};
-use gate_rust_proto::ledare::spec::gate::{Pool, PoolKind, PoolListing, RequestDigest, Stage};
-use preparation_rust_proto::ledare::spec::Preparation;
+use buffa::{DecodeOptions, EnumValue, Enumeration, Message, MessageField};
+use gate_rust_proto::ledare::spec::gate::{
+    ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
+};
+use preparation_rust_proto::ledare::spec::{CombinedSession, Preparation, PreparedInvocation};
+use prost::Message as ProstMessage;
+use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::Value;
+use session_buffa_proto::ledare::sim::SessionRequest as BuffaSessionRequest;
+use session_proto::ledare::sim::{Output as ProstOutput, SessionRequest as ProstSessionRequest};
 use sha2::{Digest, Sha256};
 
 pub mod cli;
@@ -42,6 +60,9 @@ pub const POOL_RULE_KIND: &str = "^(spec|symmetry|electromigration|channel)_simu
 /// plans (`stage_<n>.binpb`) and request directories (`requests_<n>` and
 /// `mismatch_requests_<n>`), while leaving waveform result blobs undownloaded.
 pub const DOWNLOAD_REGEX: &str = r".*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$";
+
+/// How every simulator deck ends (`ledare/spec/merge/lib.rs`).
+const DECK_END: &str = ".endc\n.end\n";
 
 /// Builds the `bazel query` expression for `patterns`: all simulation pools by
 /// rule kind in the selected scope, minus negative analysis-test targets held
@@ -229,6 +250,72 @@ impl AllowIdentityChanges {
     }
 }
 
+/// Which pool rule kinds are permitted Decided 4 dealt-Monte Carlo mismatch
+/// value changes during `compare`.
+///
+/// Only `spec` (`spec_simulations`, step 4) and `symmetry`
+/// (`symmetry_simulations`, step 7) deal Monte Carlo mismatch; `signoff`,
+/// `electromigration` and `channel` are always refused.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AllowDealtMismatch {
+    spec: bool,
+    symmetry: bool,
+}
+
+impl AllowDealtMismatch {
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    /// Adds a comma-separated list of scopes: `spec` (or `spec_simulations`)
+    /// and/or `symmetry` (or `symmetry_simulations`). Refuses `signoff`,
+    /// `electromigration`, `channel`, or any other scope.
+    pub fn add_scopes(&mut self, value: &str) -> Result<(), String> {
+        let mut added = false;
+        for token in value.split(',') {
+            let scope = token.trim();
+            if scope.is_empty() {
+                return Err(
+                    "empty --allow-dealt-mismatch scope (expected 'spec' or 'symmetry')"
+                        .to_string(),
+                );
+            }
+            match scope {
+                "spec" | "spec_simulations" => self.spec = true,
+                "symmetry" | "symmetry_simulations" => self.symmetry = true,
+                other => {
+                    return Err(format!(
+                        "unsupported --allow-dealt-mismatch scope {other:?} \
+                         (only 'spec' or 'symmetry' is allowed; electromigration and channel pools never deal Monte Carlo mismatch)"
+                    ));
+                }
+            }
+            added = true;
+        }
+        if !added {
+            return Err(
+                "empty --allow-dealt-mismatch scope (expected 'spec' or 'symmetry')".to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Whether Decided 4 dealt-Monte Carlo pairing is allowed for `kind`.
+    pub fn allows(&self, kind: PoolKind) -> bool {
+        match kind {
+            PoolKind::SPEC_SIMULATIONS => self.spec,
+            PoolKind::SYMMETRY_SIMULATIONS => self.symmetry,
+            PoolKind::ELECTROMIGRATION_SIMULATIONS
+            | PoolKind::CHANNEL_SIMULATIONS
+            | PoolKind::POOL_KIND_UNSPECIFIED => false,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.spec && !self.symmetry
+    }
+}
+
 /// Returns the expected output path prefix under `bazel-bin` for pool `label`
 /// (`//pkg:name` -> `pkg/name/`, `//:name` -> `name/`).
 pub fn pool_output_prefix(label: &str) -> Result<String, String> {
@@ -249,16 +336,32 @@ pub fn pool_output_prefix(label: &str) -> Result<String, String> {
     }
 }
 
+/// Parses a non-negative canonical stage number (`"0"` or `[1-9][0-9]*`).
+fn parse_stage_number(s: &str) -> Option<u32> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if s.len() > 1 && s.starts_with('0') {
+        return None;
+    }
+    s.parse().ok()
+}
+
 /// Parses `stage_<n>.binpb` and returns `n`, rejecting anything else.
 fn parse_stage_filename(filename: &str) -> Option<u32> {
     let middle = filename.strip_prefix("stage_")?.strip_suffix(".binpb")?;
-    if middle.is_empty() || !middle.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    if middle.len() > 1 && middle.starts_with('0') {
-        return None;
-    }
-    middle.parse().ok()
+    parse_stage_number(middle)
+}
+
+/// Parses `<prefix><n>` (e.g. `requests_0`, `mismatch_results_2`) and returns `n`.
+fn parse_stage_dir(dirname: &str, prefix: &str) -> Option<u32> {
+    let middle = dirname.strip_prefix(prefix)?;
+    parse_stage_number(middle)
+}
+
+/// Whether `s` is a valid 64-character lowercase hex SHA-256 digest.
+fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Decodes a `file://` URI into a local filesystem path, percent-decoding
@@ -511,6 +614,673 @@ pub fn parse_build_events(
     Ok(locations)
 }
 
+/// One local file reported in Bazel's BEP `namedSetOfFiles`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BepFile {
+    pub path: PathBuf,
+    pub digest: Option<String>,
+}
+
+/// Exact current-build BEP file inventory for one pool target in pairing mode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairingPoolArtifacts {
+    pub final_stage: u32,
+    pub stage_manifests: BTreeMap<u32, BepFile>,
+    pub requests: BTreeMap<u32, BTreeMap<String, BepFile>>,
+    pub mismatch_requests: BTreeMap<u32, BTreeMap<String, BepFile>>,
+    pub default_results: BTreeMap<u32, BTreeSet<String>>,
+    pub default_mismatch_results: BTreeMap<u32, BTreeSet<String>>,
+}
+
+/// Parsed BEP invocation UUID and per-pool artifact inventories for `list --pairing`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairingBuildEvents {
+    pub invocation_id: String,
+    pub pools: BTreeMap<String, PairingPoolArtifacts>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BepEvent {
+    id: Option<BepEventId>,
+    started: Option<BepStarted>,
+    named_set_of_files: Option<BepNamedSetOfFiles>,
+    completed: Option<BepCompleted>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BepEventId {
+    started: Option<IgnoredAny>,
+    named_set: Option<BepIdRef>,
+    target_completed: Option<BepTargetCompletedId>,
+}
+
+#[derive(Deserialize)]
+struct BepIdRef {
+    id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BepStarted {
+    uuid: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BepNamedSetOfFiles {
+    #[serde(default)]
+    file_sets: Vec<BepIdRef>,
+    #[serde(default)]
+    files: Vec<BepFileEntry>,
+}
+
+#[derive(Deserialize)]
+struct BepFileEntry {
+    name: Option<String>,
+    uri: Option<String>,
+    digest: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct BepTargetCompletedId {
+    label: Option<String>,
+    aspect: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BepCompleted {
+    #[serde(default)]
+    success: bool,
+    #[serde(default)]
+    output_group: Vec<BepOutputGroup>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BepOutputGroup {
+    name: Option<String>,
+    #[serde(default)]
+    file_sets: Vec<BepIdRef>,
+}
+
+struct BepRawFile {
+    name: String,
+    uri: Option<String>,
+    digest: Option<String>,
+}
+
+#[derive(Default)]
+struct PairingNamedSet {
+    child_sets: Vec<String>,
+    files: Vec<BepRawFile>,
+}
+
+struct PairingCompletedTarget {
+    success: bool,
+    default_file_sets: Vec<String>,
+    gate_file_sets: Vec<String>,
+    has_gate_artifacts_group: bool,
+}
+
+/// Whether `name` starts with any pool output prefix in `wanted_prefixes`.
+fn matches_any_pool_prefix(name: &str, wanted_prefixes: &HashSet<String>) -> bool {
+    for (idx, byte) in name.bytes().enumerate() {
+        if byte == b'/' && wanted_prefixes.contains(&name[..=idx]) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Inserts `file` into `map` at `key`, refusing conflicting path or digest.
+fn insert_bep_file<K: Ord + fmt::Display>(
+    map: &mut BTreeMap<K, BepFile>,
+    key: K,
+    file: BepFile,
+    target: &str,
+    what: &str,
+) -> Result<(), String> {
+    if let Some(existing) = map.get(&key) {
+        if existing != &file {
+            return Err(format!(
+                "{target}: {what} ({key}) resolved to conflicting BEP entries: \
+                 {} (digest {:?}) vs {} (digest {:?})",
+                existing.path.display(),
+                existing.digest,
+                file.path.display(),
+                file.digest
+            ));
+        }
+    } else {
+        map.insert(key, file);
+    }
+    Ok(())
+}
+
+/// Reads Bazel's `--build_event_json_file` for `list --pairing`: extracts
+/// `started.uuid`, the `gate_artifacts` output group's exact current-build
+/// stage manifests and `requests_<n>` / `mismatch_requests_<n>` files (with
+/// BEP URIs and digests), and the `default` output group's `stage_<N>.binpb`
+/// and `results_<n>` / `mismatch_results_<n>` child basenames.
+pub fn parse_build_events_pairing(
+    events_path: &Path,
+    targets: &[String],
+) -> Result<PairingBuildEvents, String> {
+    let wanted: HashSet<&str> = targets.iter().map(|t| normalize_label(t)).collect();
+    let mut wanted_prefixes: HashSet<String> = HashSet::with_capacity(targets.len());
+    for target in targets {
+        wanted_prefixes.insert(pool_output_prefix(target)?);
+    }
+
+    let file = File::open(events_path)
+        .map_err(|err| format!("can't open build events {}: {err}", events_path.display()))?;
+    let reader = BufReader::with_capacity(256 * 1024, file);
+
+    let mut invocation_id: Option<String> = None;
+    let mut named_sets: HashMap<String, PairingNamedSet> = HashMap::new();
+    let mut completed: HashMap<String, PairingCompletedTarget> = HashMap::new();
+
+    for (line_no, line) in reader.lines().enumerate() {
+        let line = line.map_err(|err| {
+            format!(
+                "can't read build events {} line {}: {err}",
+                events_path.display(),
+                line_no + 1
+            )
+        })?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let event: BepEvent = serde_json::from_str(trimmed).map_err(|err| {
+            format!(
+                "invalid JSON in {} line {}: {err}",
+                events_path.display(),
+                line_no + 1
+            )
+        })?;
+        let Some(id) = event.id else {
+            continue;
+        };
+        if id.started.is_some()
+            && let Some(started) = event.started
+            && let Some(uuid) = started.uuid.filter(|u| !u.is_empty())
+        {
+            if let Some(existing) = &invocation_id
+                && existing != &uuid
+            {
+                return Err(format!(
+                    "build events {} reported conflicting started.uuid values: {existing:?} vs {uuid:?}",
+                    events_path.display()
+                ));
+            }
+            invocation_id = Some(uuid);
+        }
+        if let Some(set_id) = id.named_set.and_then(|s| s.id)
+            && let Some(named) = event.named_set_of_files
+        {
+            let mut entry = PairingNamedSet::default();
+            for child in named.file_sets {
+                if let Some(child_id) = child.id {
+                    entry.child_sets.push(child_id);
+                }
+            }
+            for f in named.files {
+                let Some(name) = f.name else {
+                    continue;
+                };
+                if matches_any_pool_prefix(&name, &wanted_prefixes) {
+                    entry.files.push(BepRawFile {
+                        name,
+                        uri: f.uri,
+                        digest: f.digest.filter(|d| !d.is_empty()),
+                    });
+                }
+            }
+            named_sets.insert(set_id, entry);
+        }
+        if let Some(tc) = id.target_completed {
+            if tc.aspect.as_deref().is_some_and(|a| !a.is_empty()) {
+                continue;
+            }
+            let Some(raw_label) = tc.label else {
+                continue;
+            };
+            let label = normalize_label(&raw_label);
+            if !wanted.contains(label) {
+                continue;
+            }
+            let Some(comp) = event.completed else {
+                completed.insert(
+                    label.to_string(),
+                    PairingCompletedTarget {
+                        success: false,
+                        default_file_sets: Vec::new(),
+                        gate_file_sets: Vec::new(),
+                        has_gate_artifacts_group: false,
+                    },
+                );
+                continue;
+            };
+            let mut default_file_sets = Vec::new();
+            let mut gate_file_sets = Vec::new();
+            let mut has_gate_artifacts_group = false;
+            for group in comp.output_group {
+                match group.name.as_deref() {
+                    Some("default") => {
+                        for r in group.file_sets {
+                            if let Some(ref_id) = r.id {
+                                default_file_sets.push(ref_id);
+                            }
+                        }
+                    }
+                    Some("gate_artifacts") => {
+                        has_gate_artifacts_group = true;
+                        for r in group.file_sets {
+                            if let Some(ref_id) = r.id {
+                                gate_file_sets.push(ref_id);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            completed.insert(
+                label.to_string(),
+                PairingCompletedTarget {
+                    success: comp.success,
+                    default_file_sets,
+                    gate_file_sets,
+                    has_gate_artifacts_group,
+                },
+            );
+        }
+    }
+
+    let invocation_id = invocation_id.ok_or_else(|| {
+        format!(
+            "build events {} is missing started.uuid",
+            events_path.display()
+        )
+    })?;
+
+    let mut pools = BTreeMap::new();
+    for raw_target in targets {
+        let target = normalize_label(raw_target);
+        let Some(done) = completed.get(target) else {
+            return Err(format!("{target}: no completion event in build events"));
+        };
+        if !done.success {
+            return Err(format!("{target}: did not build successfully"));
+        }
+        if !done.has_gate_artifacts_group {
+            return Err(format!(
+                "{target}: missing 'gate_artifacts' output group in build events"
+            ));
+        }
+        let prefix = pool_output_prefix(target)?;
+
+        // Traverse `default` output group: locate final stage manifest and
+        // `results_<n>` / `mismatch_results_<n>` tree children.
+        let mut default_stages: BTreeMap<u32, BepFile> = BTreeMap::new();
+        let mut default_results: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
+        let mut default_mismatch_results: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
+        {
+            let mut pending: Vec<&str> =
+                done.default_file_sets.iter().map(String::as_str).collect();
+            let mut visited: HashSet<&str> = HashSet::new();
+            while let Some(set_id) = pending.pop() {
+                if !visited.insert(set_id) {
+                    continue;
+                }
+                let Some(set) = named_sets.get(set_id) else {
+                    return Err(format!("{target}: missing namedSetOfFiles {set_id:?}"));
+                };
+                for child in &set.child_sets {
+                    pending.push(child.as_str());
+                }
+                for f in &set.files {
+                    let Some(rest) = f.name.strip_prefix(&prefix) else {
+                        continue;
+                    };
+                    if let Some((dir, child)) = rest.split_once('/') {
+                        if child.is_empty() || child.contains('/') {
+                            return Err(format!(
+                                "{target}: unexpected nested default output {:?}",
+                                f.name
+                            ));
+                        }
+                        if let Some(n) = parse_stage_dir(dir, "results_") {
+                            default_results
+                                .entry(n)
+                                .or_default()
+                                .insert(child.to_string());
+                        } else if let Some(n) = parse_stage_dir(dir, "mismatch_results_") {
+                            default_mismatch_results
+                                .entry(n)
+                                .or_default()
+                                .insert(child.to_string());
+                        } else {
+                            return Err(format!(
+                                "{target}: unexpected default output {:?}",
+                                f.name
+                            ));
+                        }
+                    } else if let Some(stage_num) = parse_stage_filename(rest) {
+                        let Some(uri) = f.uri.as_deref() else {
+                            return Err(format!("{target}: {} has no URI in BEP", f.name));
+                        };
+                        let Some(local_path) = file_uri_to_path(uri) else {
+                            return Err(format!(
+                                "{target}: {} is not a local file output (uri: {uri})",
+                                f.name
+                            ));
+                        };
+                        insert_bep_file(
+                            &mut default_stages,
+                            stage_num,
+                            BepFile {
+                                path: local_path,
+                                digest: f.digest.clone(),
+                            },
+                            target,
+                            "default stage manifest",
+                        )?;
+                    }
+                }
+            }
+        }
+
+        if default_stages.len() != 1 {
+            return Err(format!(
+                "{target}: expected one stage_<N>.binpb in default outputs, found {}",
+                default_stages.len()
+            ));
+        }
+        let (final_stage, default_final_manifest) =
+            default_stages.into_iter().next().expect("checked len == 1");
+
+        if let Some(&bad_stage) = default_results.keys().find(|&&n| n >= final_stage) {
+            return Err(format!(
+                "{target}: unexpected results_{bad_stage} in default outputs (final_stage={final_stage})"
+            ));
+        }
+        if let Some(&bad_stage) = default_mismatch_results.keys().find(|&&n| n >= final_stage) {
+            return Err(format!(
+                "{target}: unexpected mismatch_results_{bad_stage} in default outputs (final_stage={final_stage})"
+            ));
+        }
+
+        // Traverse `gate_artifacts` output group: collect all `stage_<n>.binpb`,
+        // `requests_<n>/<file>`, and `mismatch_requests_<n>/<file>` entries.
+        let mut stage_manifests: BTreeMap<u32, BepFile> = BTreeMap::new();
+        let mut requests: BTreeMap<u32, BTreeMap<String, BepFile>> = BTreeMap::new();
+        let mut mismatch_requests: BTreeMap<u32, BTreeMap<String, BepFile>> = BTreeMap::new();
+        {
+            let mut pending: Vec<&str> = done.gate_file_sets.iter().map(String::as_str).collect();
+            let mut visited: HashSet<&str> = HashSet::new();
+            while let Some(set_id) = pending.pop() {
+                if !visited.insert(set_id) {
+                    continue;
+                }
+                let Some(set) = named_sets.get(set_id) else {
+                    return Err(format!("{target}: missing namedSetOfFiles {set_id:?}"));
+                };
+                for child in &set.child_sets {
+                    pending.push(child.as_str());
+                }
+                for f in &set.files {
+                    let Some(rest) = f.name.strip_prefix(&prefix) else {
+                        continue;
+                    };
+                    let Some(uri) = f.uri.as_deref() else {
+                        return Err(format!(
+                            "{target}: gate_artifacts file {} has no URI in BEP",
+                            f.name
+                        ));
+                    };
+                    let Some(local_path) = file_uri_to_path(uri) else {
+                        return Err(format!(
+                            "{target}: {} is not a local file output (uri: {uri})",
+                            f.name
+                        ));
+                    };
+                    let bep_file = BepFile {
+                        path: local_path,
+                        digest: f.digest.clone(),
+                    };
+                    if let Some((dir, child)) = rest.split_once('/') {
+                        if child.is_empty() || child.contains('/') {
+                            return Err(format!(
+                                "{target}: unexpected nested gate_artifacts file {:?}",
+                                f.name
+                            ));
+                        }
+                        if let Some(n) = parse_stage_dir(dir, "requests_") {
+                            insert_bep_file(
+                                requests.entry(n).or_default(),
+                                child.to_string(),
+                                bep_file,
+                                target,
+                                &format!("requests_{n}"),
+                            )?;
+                        } else if let Some(n) = parse_stage_dir(dir, "mismatch_requests_") {
+                            insert_bep_file(
+                                mismatch_requests.entry(n).or_default(),
+                                child.to_string(),
+                                bep_file,
+                                target,
+                                &format!("mismatch_requests_{n}"),
+                            )?;
+                        } else {
+                            return Err(format!(
+                                "{target}: unexpected gate_artifacts file {:?}",
+                                f.name
+                            ));
+                        }
+                    } else if let Some(stage_num) = parse_stage_filename(rest) {
+                        insert_bep_file(
+                            &mut stage_manifests,
+                            stage_num,
+                            bep_file,
+                            target,
+                            "gate_artifacts stage manifest",
+                        )?;
+                    } else {
+                        return Err(format!(
+                            "{target}: unexpected gate_artifacts file {:?}",
+                            f.name
+                        ));
+                    }
+                }
+            }
+        }
+
+        let expected_stages: Vec<u32> = (0..=final_stage).collect();
+        let actual_stages: Vec<u32> = stage_manifests.keys().copied().collect();
+        if actual_stages != expected_stages {
+            return Err(format!(
+                "{target}: gate_artifacts stage manifests {actual_stages:?} do not match expected 0..={final_stage}"
+            ));
+        }
+        if stage_manifests.get(&final_stage) != Some(&default_final_manifest) {
+            return Err(format!(
+                "{target}: gate_artifacts stage_{final_stage}.binpb differs from default output"
+            ));
+        }
+        if let Some(&bad_stage) = requests.keys().find(|&&n| n > final_stage) {
+            return Err(format!(
+                "{target}: unexpected requests_{bad_stage} in gate_artifacts (final_stage={final_stage})"
+            ));
+        }
+        if let Some(&bad_stage) = mismatch_requests.keys().find(|&&n| n > final_stage) {
+            return Err(format!(
+                "{target}: unexpected mismatch_requests_{bad_stage} in gate_artifacts (final_stage={final_stage})"
+            ));
+        }
+
+        pools.insert(
+            target.to_string(),
+            PairingPoolArtifacts {
+                final_stage,
+                stage_manifests,
+                requests,
+                mismatch_requests,
+                default_results,
+                default_mismatch_results,
+            },
+        );
+    }
+
+    Ok(PairingBuildEvents {
+        invocation_id,
+        pools,
+    })
+}
+
+/// Normalizes a `--request=<path>` argument from Bazel's execution log to a
+/// canonical path relative to `bazel-out/<cfg>/bin/`, e.g.
+/// `blocks/ota/ota_sky130A_simulations/mismatch_requests_0/<digest>.binpb`.
+pub fn normalize_request_arg_path(raw: &str) -> Result<String, String> {
+    if raw.is_empty() {
+        return Err("empty --request path".to_string());
+    }
+    let rel = if let Some(after) = raw.strip_prefix("bazel-out/") {
+        let Some((cfg, rest)) = after.split_once('/') else {
+            return Err(format!(
+                "invalid bazel-out --request path {raw:?}: missing configuration segment"
+            ));
+        };
+        if cfg.is_empty() {
+            return Err(format!(
+                "invalid bazel-out --request path {raw:?}: empty configuration segment"
+            ));
+        }
+        let Some(inner) = rest.strip_prefix("bin/") else {
+            return Err(format!(
+                "invalid bazel-out --request path {raw:?}: expected 'bazel-out/<cfg>/bin/...'"
+            ));
+        };
+        inner
+    } else {
+        raw
+    };
+    if rel.is_empty()
+        || rel.starts_with('/')
+        || rel.ends_with('/')
+        || rel.contains("//")
+        || rel
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(format!("invalid normalized --request path {raw:?}"));
+    }
+    Ok(rel.to_string())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SpawnExec {
+    #[serde(default)]
+    mnemonic: String,
+    #[serde(default)]
+    command_args: Vec<String>,
+    #[serde(default)]
+    target_label: String,
+    #[serde(default)]
+    cache_hit: bool,
+}
+
+/// Streams Bazel's `--execution_log_json_file` (pretty-printed concatenated
+/// `SpawnExec` JSON objects) and builds a bound `ExecutionLog` recording every
+/// `LedareSimulate` entry, preserving multiplicity.
+///
+/// Refuses any `LedareSimulate` action lacking a single `--request=<path>`
+/// argument or a non-empty `targetLabel`.
+pub fn parse_execution_log(
+    log_path: &Path,
+    invocation_id: &str,
+    queried_pools: &[String],
+) -> Result<ExecutionLog, String> {
+    if invocation_id.is_empty() {
+        return Err("execution log requires a non-empty invocation_id".to_string());
+    }
+    let file = File::open(log_path)
+        .map_err(|err| format!("can't open execution log {}: {err}", log_path.display()))?;
+    let reader = BufReader::with_capacity(256 * 1024, file);
+    let stream = serde_json::Deserializer::from_reader(reader).into_iter::<SpawnExec>();
+
+    let mut simulate_actions = Vec::new();
+    for (idx, item) in stream.enumerate() {
+        let exec = item.map_err(|err| {
+            format!(
+                "invalid JSON in execution log {} entry {}: {err}",
+                log_path.display(),
+                idx + 1
+            )
+        })?;
+        if exec.mnemonic != "LedareSimulate" {
+            continue;
+        }
+        if exec.target_label.is_empty() {
+            return Err(format!(
+                "LedareSimulate entry {} in {} is missing targetLabel",
+                idx + 1,
+                log_path.display()
+            ));
+        }
+        let target_label = normalize_label(&exec.target_label).to_string();
+        let mut request_args = Vec::new();
+        for arg in &exec.command_args {
+            if arg == "--request" {
+                return Err(format!(
+                    "LedareSimulate action for {target_label} passed bare '--request' without '=<path>'"
+                ));
+            }
+            if let Some(val) = arg.strip_prefix("--request=") {
+                request_args.push(val);
+            }
+        }
+        if request_args.len() != 1 {
+            return Err(format!(
+                "LedareSimulate action for {target_label} expected exactly 1 '--request=<path>' argument, found {}",
+                request_args.len()
+            ));
+        }
+        let request_path = normalize_request_arg_path(request_args[0])
+            .map_err(|err| format!("LedareSimulate action for {target_label}: {err}"))?;
+        simulate_actions.push(SimulateAction {
+            request_path,
+            target_label,
+            cache_hit: exec.cache_hit,
+            ..Default::default()
+        });
+    }
+
+    simulate_actions.sort_by(|a, b| {
+        a.request_path
+            .cmp(&b.request_path)
+            .then_with(|| a.target_label.cmp(&b.target_label))
+            .then_with(|| a.cache_hit.cmp(&b.cache_hit))
+    });
+
+    let mut normalized_pools: Vec<String> = queried_pools
+        .iter()
+        .map(|p| normalize_label(p).to_string())
+        .collect();
+    normalized_pools.sort();
+    normalized_pools.dedup();
+
+    Ok(ExecutionLog {
+        invocation_id: invocation_id.to_string(),
+        queried_pools: normalized_pools,
+        simulate_actions,
+        ..Default::default()
+    })
+}
+
 /// Computes lowercase hex SHA-256 of `bytes`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -639,6 +1409,60 @@ pub fn stage_request_names(
     Ok((normal_files, mismatch_files))
 }
 
+/// Computes the exact expected set of mismatch member digests active or
+/// introduced in `stage` (`fresh_mismatch ∪ active_mismatch`).
+pub fn expected_stage_mismatch_members(
+    previous: Option<&Preparation>,
+    current: &Preparation,
+    stage: u32,
+) -> Result<BTreeSet<String>, String> {
+    let prev_mismatch: BTreeSet<&str> = previous
+        .map(|p| {
+            p.seen_mismatch_requests
+                .iter()
+                .map(String::as_str)
+                .collect()
+        })
+        .unwrap_or_default();
+    let curr_mismatch: BTreeSet<&str> = current
+        .seen_mismatch_requests
+        .iter()
+        .map(String::as_str)
+        .collect();
+    if !prev_mismatch.is_subset(&curr_mismatch) {
+        return Err("seen_mismatch_requests shrank relative to the previous stage".to_string());
+    }
+    let mut expected: BTreeSet<String> = curr_mismatch
+        .difference(&prev_mismatch)
+        .map(|s| (*s).to_string())
+        .collect();
+    let active_stage_count = stage
+        .checked_add(1)
+        .ok_or_else(|| format!("stage index overflow for stage {stage}"))?;
+    for inv in &current.invocations {
+        if inv.stages > active_stage_count {
+            return Err(format!(
+                "invocation {:?} has stages={} in stage_{stage}",
+                inv.id, inv.stages
+            ));
+        }
+        if inv.stages == active_stage_count {
+            for sess in &inv.sessions {
+                if sess.mismatch_models {
+                    if !curr_mismatch.contains(sess.digest.as_str()) {
+                        return Err(format!(
+                            "active invocation {:?} references mismatch digest {} absent from seen_mismatch_requests",
+                            inv.id, sess.digest
+                        ));
+                    }
+                    expected.insert(sess.digest.clone());
+                }
+            }
+        }
+    }
+    Ok(expected)
+}
+
 /// Counts unknown protobuf fields across `plan` and every nested message so
 /// decoding fails loudly instead of silently dropping unrecognised fields.
 fn unknown_field_count(plan: &Preparation) -> usize {
@@ -664,21 +1488,108 @@ fn unknown_field_count(plan: &Preparation) -> usize {
     count
 }
 
-/// Decodes a binary `Preparation` plan from `path`, refusing unknown fields.
-fn decode_plan(path: &Path) -> Result<Preparation, String> {
-    let bytes = fs::read(path).map_err(|err| format!("can't read {}: {err}", path.display()))?;
+/// Counts unknown protobuf fields across a decoded `SessionRequest`.
+fn session_request_unknown_field_count(req: &BuffaSessionRequest) -> usize {
+    req.__buffa_unknown_fields.len()
+        + req
+            .outputs
+            .iter()
+            .map(|o| o.__buffa_unknown_fields.len())
+            .sum::<usize>()
+}
+
+/// Counts unknown protobuf fields across an entire decoded `PoolListing`.
+fn listing_unknown_field_count(listing: &PoolListing) -> usize {
+    let mut count = listing.__buffa_unknown_fields.len();
+    if let Some(log) = listing.execution_log.as_option() {
+        count += log.__buffa_unknown_fields.len();
+        for action in &log.simulate_actions {
+            count += action.__buffa_unknown_fields.len();
+        }
+    }
+    for pool in &listing.pools {
+        count += pool.__buffa_unknown_fields.len();
+        for stage in &pool.stages {
+            count += stage.__buffa_unknown_fields.len();
+            for req in &stage.requests {
+                count += req.__buffa_unknown_fields.len();
+            }
+            for req in &stage.mismatch_requests {
+                count += req.__buffa_unknown_fields.len();
+            }
+            if let Some(plan) = stage.plan.as_option() {
+                count += unknown_field_count(plan);
+            }
+            for member in &stage.mismatch_members {
+                count += member.__buffa_unknown_fields.len();
+            }
+        }
+    }
+    count
+}
+
+/// Decodes a binary `Preparation` plan from `bytes`, refusing unknown fields.
+fn decode_plan_bytes(bytes: &[u8], what: &str) -> Result<Preparation, String> {
     let plan: Preparation = DecodeOptions::new()
         .with_element_memory_limit(usize::MAX)
-        .decode_from_slice(&bytes)
-        .map_err(|err| format!("can't decode {}: {err}", path.display()))?;
+        .decode_from_slice(bytes)
+        .map_err(|err| format!("can't decode {what}: {err}"))?;
     let unknown = unknown_field_count(&plan);
     if unknown > 0 {
         return Err(format!(
-            "{}: contains {unknown} unknown protobuf field(s)",
-            path.display()
+            "{what}: contains {unknown} unknown protobuf field(s)"
         ));
     }
     Ok(plan)
+}
+
+/// Decodes a binary `Preparation` plan from `path`, refusing unknown fields.
+fn decode_plan(path: &Path) -> Result<Preparation, String> {
+    let bytes = fs::read(path).map_err(|err| format!("can't read {}: {err}", path.display()))?;
+    decode_plan_bytes(&bytes, &path.display().to_string())
+}
+
+/// Decodes a binary `PoolListing` (`.binpb`), refusing unknown fields anywhere
+/// in the message tree.
+pub fn decode_listing_binpb(bytes: &[u8]) -> Result<PoolListing, String> {
+    let listing: PoolListing = DecodeOptions::new()
+        .with_element_memory_limit(usize::MAX)
+        .decode_from_slice(bytes)
+        .map_err(|err| format!("can't decode binary PoolListing: {err}"))?;
+    let unknown = listing_unknown_field_count(&listing);
+    if unknown > 0 {
+        return Err(format!(
+            "binary PoolListing contains {unknown} unknown protobuf field(s)"
+        ));
+    }
+    Ok(listing)
+}
+
+/// Loads a `PoolListing` from disk, reading `.binpb` as binary protobuf,
+/// `.txtpb` as textproto, and sniffing any other extension by content.
+pub fn load_listing(path: &Path) -> Result<PoolListing, String> {
+    let raw = fs::read(path).map_err(|err| format!("can't read {}: {err}", path.display()))?;
+    let ext = path.extension().and_then(|e| e.to_str());
+    match ext {
+        Some("binpb") => decode_listing_binpb(&raw),
+        Some("txtpb") => {
+            let text = String::from_utf8(raw)
+                .map_err(|err| format!("textproto listing is not valid UTF-8: {err}"))?;
+            parse_listing(&text)
+        }
+        _ => {
+            if raw.is_empty() {
+                return Ok(PoolListing::default());
+            }
+            if let Ok(text) = std::str::from_utf8(&raw) {
+                let trimmed = text.trim_start();
+                if trimmed.starts_with('#') || trimmed.starts_with("pools") {
+                    return parse_listing(text);
+                }
+            }
+            decode_listing_binpb(&raw)
+        }
+    }
 }
 
 /// Hashes every named file in `dir`, returning sorted `RequestDigest` entries.
@@ -733,6 +1644,974 @@ pub fn inspect_pool(
             ..Default::default()
         });
         previous = Some(plan);
+    }
+
+    Ok(Pool {
+        label: label.to_string(),
+        kind: EnumValue::from(kind),
+        stages,
+        ..Default::default()
+    })
+}
+
+/// Reads `bep_file.path` and verifies `sha256_hex(raw_bytes) == bep_digest`
+/// before any protobuf decoding, refusing missing or malformed BEP digests.
+fn read_verified_bep_file<'a>(
+    bep_file: &'a BepFile,
+    what: &str,
+) -> Result<(&'a str, Vec<u8>), String> {
+    let Some(bep_digest) = bep_file.digest.as_deref() else {
+        return Err(format!("{what}: BEP gave no digest"));
+    };
+    if !is_valid_sha256_hex(bep_digest) {
+        return Err(format!(
+            "{what}: BEP digest {bep_digest:?} is not a 64-char lowercase hex SHA-256"
+        ));
+    }
+    let raw_bytes = fs::read(&bep_file.path)
+        .map_err(|err| format!("{what}: can't read {}: {err}", bep_file.path.display()))?;
+    let actual_sha = sha256_hex(&raw_bytes);
+    if actual_sha != bep_digest {
+        return Err(format!(
+            "{what}: raw bytes SHA-256 {actual_sha} differ from BEP digest {bep_digest}"
+        ));
+    }
+    Ok((bep_digest, raw_bytes))
+}
+
+/// Authenticates one request file by BEP URI and digest: verifies
+/// `sha256_hex(raw_bytes) == bep_digest == stem`, decodes `SessionRequest`
+/// refusing unknown fields, and verifies canonical re-encoding equals `raw_bytes`.
+fn read_authenticated_request(
+    bep_file: &BepFile,
+    filename: &str,
+    what: &str,
+) -> Result<(BuffaSessionRequest, Vec<u8>, String), String> {
+    let Some(stem) = filename.strip_suffix(".binpb") else {
+        return Err(format!(
+            "{what}: request filename {filename:?} does not end with '.binpb'"
+        ));
+    };
+    if !is_valid_sha256_hex(stem) {
+        return Err(format!(
+            "{what}: request filename stem {stem:?} is not a 64-char lowercase hex SHA-256"
+        ));
+    }
+    let (bep_digest, raw_bytes) = read_verified_bep_file(bep_file, what)?;
+    if bep_digest != stem {
+        return Err(format!(
+            "{what}: BEP/file SHA-256 {bep_digest} does not match filename stem {stem}"
+        ));
+    }
+    let req: BuffaSessionRequest = DecodeOptions::new()
+        .with_element_memory_limit(usize::MAX)
+        .decode_from_slice(&raw_bytes)
+        .map_err(|err| format!("{what}: can't decode SessionRequest: {err}"))?;
+    let unknown = session_request_unknown_field_count(&req);
+    if unknown > 0 {
+        return Err(format!(
+            "{what}: SessionRequest contains {unknown} unknown protobuf field(s)"
+        ));
+    }
+    if req.encode_to_vec() != raw_bytes {
+        return Err(format!(
+            "{what}: SessionRequest canonical re-encoding differs from raw bytes on disk"
+        ));
+    }
+    Ok((req, raw_bytes, stem.to_string()))
+}
+
+fn buffa_to_prost_request(req: &BuffaSessionRequest) -> ProstSessionRequest {
+    ProstSessionRequest {
+        deck: req.deck.clone(),
+        spiceinit: req.spiceinit.clone(),
+        outputs: req
+            .outputs
+            .iter()
+            .map(|o| ProstOutput {
+                name: o.name.clone(),
+                plot_prefix: o.plot_prefix.clone(),
+                text: o.text,
+            })
+            .collect(),
+    }
+}
+
+/// Consumes exactly `char_count` Unicode scalar values from `text[*cursor..]`,
+/// advancing `*cursor` and returning the slice.
+fn take_chars<'a>(text: &'a str, cursor: &mut usize, char_count: usize) -> Result<&'a str, String> {
+    let start = *cursor;
+    let slice = &text[start..];
+    if char_count == 0 {
+        return Ok("");
+    }
+    let mut iter = slice.char_indices();
+    let Some((last_idx, last_ch)) = iter.nth(char_count - 1) else {
+        return Err(format!(
+            "unexpected end of combined deck while reading {char_count} character(s)"
+        ));
+    };
+    let byte_len = last_idx + last_ch.len_utf8();
+    *cursor = start + byte_len;
+    Ok(&text[start..*cursor])
+}
+
+/// Consumes one member's `own` slice from a combined deck at `*cursor`,
+/// un-prefixing `@LEDARE_OUTPUT@/m<position>_` back to `@LEDARE_OUTPUT@/`
+/// until `target_orig_chars` original characters have been reconstructed.
+fn take_unprefixed_own(
+    deck: &str,
+    cursor: &mut usize,
+    position: usize,
+    target_orig_chars: usize,
+) -> Result<String, String> {
+    let written_to = format!("{}/", preparation_merge::OUTPUT);
+    let member_marker = format!("{written_to}m{position}_");
+    let written_to_chars = written_to.chars().count();
+
+    let mut out = String::with_capacity(target_orig_chars);
+    let mut orig_chars = 0usize;
+    let mut cur = *cursor;
+
+    while orig_chars < target_orig_chars {
+        let rem = &deck[cur..];
+        if rem.is_empty() {
+            return Err(format!(
+                "unexpected end of combined deck while unmerging member m{position}_ \
+                 (read {orig_chars}/{target_orig_chars} chars)"
+            ));
+        }
+        if rem.starts_with(&member_marker) {
+            if orig_chars + written_to_chars > target_orig_chars {
+                return Err(format!(
+                    "member m{position}_ output marker crosses seam boundary at {orig_chars}/{target_orig_chars}"
+                ));
+            }
+            out.push_str(&written_to);
+            orig_chars += written_to_chars;
+            cur += member_marker.len();
+        } else if rem.starts_with(&written_to) {
+            return Err(format!(
+                "combined deck member m{position}_ slice contains unprefixed output marker"
+            ));
+        } else {
+            let ch = rem.chars().next().expect("checked non-empty");
+            out.push(ch);
+            orig_chars += 1;
+            cur += ch.len_utf8();
+        }
+    }
+
+    if !out.ends_with('\n') {
+        return Err(format!(
+            "unmerged member m{position}_ slice does not end at a newline"
+        ));
+    }
+    *cursor = cur;
+    Ok(out)
+}
+
+/// Unmerges a combined mismatch `SessionRequest` into its member requests using
+/// `CombinedSession.{members,shared_outputs}` and each member's
+/// `PreparedSession.{shared,seams}`, verifies every reconstructed member hashes
+/// to its recorded `member_digest`, and re-merges the authenticated members via
+/// `preparation_merge::combined_request` requiring exact byte equality with
+/// `combined_raw_bytes` and exact `shared_outputs` equality.
+pub fn unmerge_and_authenticate_combined_mismatch(
+    combined_session: &CombinedSession,
+    combined_req: &BuffaSessionRequest,
+    combined_raw_bytes: &[u8],
+    member_layouts: &BTreeMap<String, (u32, Vec<u32>)>,
+    what: &str,
+) -> Result<Vec<(String, BuffaSessionRequest)>, String> {
+    if !combined_session.mismatch_models {
+        return Err(format!("{what}: expected mismatch_models == true"));
+    }
+    let member_count = combined_session.members.len();
+    if member_count < 2 {
+        return Err(format!(
+            "{what}: combined session has {member_count} member(s), expected at least 2"
+        ));
+    }
+    if !combined_session.members.windows(2).all(|w| w[0] < w[1]) {
+        return Err(format!(
+            "{what}: CombinedSession.members are not strictly sorted"
+        ));
+    }
+
+    let mut layouts: Vec<(u32, &[u32])> = Vec::with_capacity(member_count);
+    for digest in &combined_session.members {
+        let Some((shared, seams)) = member_layouts.get(digest) else {
+            return Err(format!(
+                "{what}: combined member {digest} has no PreparedSession layout in stage plan"
+            ));
+        };
+        layouts.push((*shared, seams.as_slice()));
+    }
+
+    let shared_0 = layouts[0].0;
+    let seams_len = layouts[0].1.len();
+    if shared_0 == 0 {
+        return Err(format!("{what}: combined mismatch member has shared == 0"));
+    }
+    if seams_len == 0 || seams_len.is_multiple_of(2) {
+        return Err(format!(
+            "{what}: combined mismatch member must have a non-empty odd seams list, got len={seams_len}"
+        ));
+    }
+    for (pos, &(shared, seams)) in layouts.iter().enumerate() {
+        if shared != shared_0 {
+            return Err(format!(
+                "{what}: member {pos} shared={shared} differs from member 0 shared={shared_0}"
+            ));
+        }
+        if seams.len() != seams_len {
+            return Err(format!(
+                "{what}: member {pos} seams len {} differs from member 0 len {seams_len}",
+                seams.len()
+            ));
+        }
+        let mut prev = shared;
+        for &seam in seams {
+            if seam <= prev {
+                return Err(format!(
+                    "{what}: member {pos} seams {seams:?} are not strictly increasing past shared={shared}"
+                ));
+            }
+            prev = seam;
+        }
+    }
+
+    let k = seams_len.div_ceil(2);
+    let mut shared_lens: Vec<usize> = Vec::with_capacity(k);
+    shared_lens.push(shared_0 as usize);
+    for i in 1..k {
+        let expected_len = (layouts[0].1[2 * i - 1] - layouts[0].1[2 * i - 2]) as usize;
+        for (pos, &(_, seams)) in layouts.iter().enumerate().skip(1) {
+            let actual_len = (seams[2 * i - 1] - seams[2 * i - 2]) as usize;
+            if actual_len != expected_len {
+                return Err(format!(
+                    "{what}: member {pos} shared part {i} length {actual_len} differs from member 0 length {expected_len}"
+                ));
+            }
+        }
+        shared_lens.push(expected_len);
+    }
+
+    let mut own_lens: Vec<Vec<usize>> = vec![Vec::with_capacity(k); member_count];
+    for (pos, &(shared, seams)) in layouts.iter().enumerate() {
+        own_lens[pos].push((seams[0] - shared) as usize);
+        for i in 1..k {
+            own_lens[pos].push((seams[2 * i] - seams[2 * i - 1]) as usize);
+        }
+    }
+
+    // Unmerge the combined deck.
+    let deck = combined_req.deck.as_str();
+    if !deck.ends_with(DECK_END) {
+        return Err(format!(
+            "{what}: combined deck does not end with {DECK_END:?}"
+        ));
+    }
+    let mut cursor = 0usize;
+    let mut shared_parts: Vec<&str> = Vec::with_capacity(k + 1);
+    let first_shared =
+        take_chars(deck, &mut cursor, shared_lens[0]).map_err(|err| format!("{what}: {err}"))?;
+    if !first_shared.ends_with('\n') {
+        return Err(format!("{what}: shared part 0 does not end with a newline"));
+    }
+    shared_parts.push(first_shared);
+
+    let mut member_owns: Vec<Vec<String>> = vec![Vec::with_capacity(k); member_count];
+    for i in 0..k {
+        for pos in 0..member_count {
+            let own = take_unprefixed_own(deck, &mut cursor, pos, own_lens[pos][i])
+                .map_err(|err| format!("{what}: {err}"))?;
+            member_owns[pos].push(own);
+        }
+        if i + 1 < k {
+            let next_shared = take_chars(deck, &mut cursor, shared_lens[i + 1])
+                .map_err(|err| format!("{what}: {err}"))?;
+            if !next_shared.ends_with('\n') {
+                return Err(format!(
+                    "{what}: shared part {} does not end with a newline",
+                    i + 1
+                ));
+            }
+            shared_parts.push(next_shared);
+        }
+    }
+    let tail_shared = &deck[cursor..];
+    if !tail_shared.ends_with(DECK_END) {
+        return Err(format!(
+            "{what}: combined deck tail after last member does not end with {DECK_END:?}"
+        ));
+    }
+    shared_parts.push(tail_shared);
+
+    // Unmerge outputs: bucket member-prefixed outputs and shared outputs.
+    let mut shared_out_index: HashMap<&str, usize> =
+        HashMap::with_capacity(combined_session.shared_outputs.len());
+    for (idx, name) in combined_session.shared_outputs.iter().enumerate() {
+        if shared_out_index.insert(name.as_str(), idx).is_some() {
+            return Err(format!(
+                "{what}: duplicate shared output {name:?} in CombinedSession"
+            ));
+        }
+    }
+    let mut shared_out_slots: Vec<Option<session_buffa_proto::ledare::sim::Output>> =
+        vec![None; combined_session.shared_outputs.len()];
+    let mut member_outputs: Vec<Vec<session_buffa_proto::ledare::sim::Output>> =
+        vec![Vec::new(); member_count];
+
+    for output in &combined_req.outputs {
+        if let Some(&slot) = shared_out_index.get(output.name.as_str()) {
+            if shared_out_slots[slot].replace(output.clone()).is_some() {
+                return Err(format!(
+                    "{what}: duplicate shared output {:?} in combined SessionRequest",
+                    output.name
+                ));
+            }
+            continue;
+        }
+        let mut matched_pos = None;
+        if let Some(rest) = output.name.strip_prefix('m')
+            && let Some((digits, stripped_name)) = rest.split_once('_')
+            && let Some(pos) = parse_stage_number(digits).map(|v| v as usize)
+            && pos < member_count
+            && !stripped_name.is_empty()
+        {
+            let mut unprefixed = output.clone();
+            unprefixed.name = stripped_name.to_string();
+            member_outputs[pos].push(unprefixed);
+            matched_pos = Some(pos);
+        }
+        if matched_pos.is_none() {
+            return Err(format!(
+                "{what}: combined SessionRequest output {:?} matches neither a member m<0..{member_count}>_ nor shared_outputs",
+                output.name
+            ));
+        }
+    }
+
+    let mut shared_out_objs = Vec::with_capacity(shared_out_slots.len());
+    for (idx, slot) in shared_out_slots.into_iter().enumerate() {
+        let Some(obj) = slot else {
+            return Err(format!(
+                "{what}: CombinedSession shared output {:?} is missing from combined SessionRequest",
+                combined_session.shared_outputs[idx]
+            ));
+        };
+        shared_out_objs.push(obj);
+    }
+
+    // Reconstruct every member and authenticate its SHA-256 digest.
+    let mut reconstructed: Vec<(String, BuffaSessionRequest)> = Vec::with_capacity(member_count);
+    let mut prost_members: Vec<preparation_merge::Member> = Vec::with_capacity(member_count);
+    for pos in 0..member_count {
+        let mut member_deck = String::new();
+        for i in 0..k {
+            member_deck.push_str(shared_parts[i]);
+            member_deck.push_str(&member_owns[pos][i]);
+        }
+        member_deck.push_str(shared_parts[k]);
+
+        let mut outputs = std::mem::take(&mut member_outputs[pos]);
+        outputs.extend(shared_out_objs.iter().cloned());
+
+        let member_req = BuffaSessionRequest {
+            deck: member_deck,
+            spiceinit: combined_req.spiceinit.clone(),
+            outputs,
+            ..Default::default()
+        };
+        let member_bytes = member_req.encode_to_vec();
+        let actual_digest = sha256_hex(&member_bytes);
+        let expected_digest = &combined_session.members[pos];
+        if &actual_digest != expected_digest {
+            return Err(format!(
+                "{what}: reconstructed member {pos} SHA-256 {actual_digest} does not match expected {expected_digest}"
+            ));
+        }
+        prost_members.push((
+            buffa_to_prost_request(&member_req),
+            layouts[pos].0,
+            layouts[pos].1.to_vec(),
+        ));
+        reconstructed.push((expected_digest.clone(), member_req));
+    }
+
+    // Re-merge in recorded sorted `CombinedSession.members` order via
+    // `preparation_merge::combined_request` and require exact byte equality
+    // with the combined file on disk plus exact `shared_outputs` equality.
+    let (remerged, remerged_shared_outputs) =
+        preparation_merge::combined_request(&prost_members)
+            .map_err(|err| format!("{what}: re-merge failed: {err}"))?;
+    if remerged_shared_outputs != combined_session.shared_outputs {
+        return Err(format!(
+            "{what}: re-merged shared_outputs {remerged_shared_outputs:?} differ from plan {:?}",
+            combined_session.shared_outputs
+        ));
+    }
+    let remerged_bytes = remerged.encode_to_vec();
+    if remerged_bytes != combined_raw_bytes {
+        return Err(format!(
+            "{what}: re-merged combined request bytes ({}) differ from combined file on disk ({})",
+            sha256_hex(&remerged_bytes),
+            sha256_hex(combined_raw_bytes)
+        ));
+    }
+
+    Ok(reconstructed)
+}
+
+/// Checks whether `val` is a valid finite decimal or scientific numeric literal
+/// with no leading/trailing whitespace, no SPICE unit suffix, and no NaN/Inf.
+fn is_valid_finite_numeric(val: &str) -> bool {
+    !val.is_empty()
+        && val
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E'))
+        && val.parse::<f64>().is_ok_and(f64::is_finite)
+}
+
+/// Parses `alterparam ledare_mm_<digits>=<val>`, returning `(digits, val)` for
+/// any line matching `^alterparam ledare_mm_[0-9]+=(.+)$`.
+fn parse_dealt_alterparam_line(line: &str) -> Option<(&str, &str)> {
+    let rest = line.strip_prefix("alterparam ledare_mm_")?;
+    let (digits, val) = rest.split_once('=')?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || val.is_empty() {
+        return None;
+    }
+    Some((digits, val))
+}
+
+/// Adjusts a character-counted deck offset (`shared` or a seam) by subtracting
+/// the lengths of all stripped dealt-value spans preceding `off`. Refuses any
+/// offset past the deck end or landing inside a stripped span.
+fn adjust_char_offset(
+    off: u32,
+    deck_chars: usize,
+    stripped_spans: &[(usize, usize)],
+) -> Result<u32, String> {
+    if off == 0 {
+        return Ok(0);
+    }
+    let pos = off as usize;
+    if pos > deck_chars {
+        return Err(format!(
+            "deck offset {off} exceeds deck character length {deck_chars}"
+        ));
+    }
+    let mut removed = 0usize;
+    for &(val_start, val_end) in stripped_spans {
+        if val_start < pos && pos <= val_end {
+            return Err(format!(
+                "deck offset {off} lands inside stripped dealt value span {val_start}..={val_end}"
+            ));
+        }
+        if val_end < pos {
+            removed += val_end - val_start;
+        }
+    }
+    u32::try_from(pos - removed).map_err(|_| format!("normalized offset overflow for {off}"))
+}
+
+/// Parses a canonical base-10 `u32` with no leading zeros (except `"0"`).
+fn parse_canonical_u32(s: &str) -> Option<u32> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if s.len() > 1 && s.starts_with('0') {
+        return None;
+    }
+    s.parse::<u32>().ok()
+}
+
+/// Extracts the positive Monte Carlo seed set from a member `SessionRequest`'s
+/// `<seed>_0.raw` analysis outputs. Returns `None` if `0_0.raw` is present or
+/// no positive seed output exists.
+fn parse_output_seeds(req: &BuffaSessionRequest) -> Option<BTreeSet<u32>> {
+    let mut seeds = BTreeSet::new();
+    for out in &req.outputs {
+        if let Some(prefix) = out.name.strip_suffix("_0.raw")
+            && let Some(seed) = parse_canonical_u32(prefix)
+        {
+            if seed == 0 {
+                return None;
+            }
+            seeds.insert(seed);
+        }
+    }
+    if seeds.is_empty() { None } else { Some(seeds) }
+}
+
+/// Analyzes an authenticated mismatch member `SessionRequest` for positive
+/// dealt-Monte Carlo eligibility (Decided 4).
+///
+/// Strips ONLY the numeric values inside each seed's exact compiler-emitted
+/// seeded draw block (`ledare/sim/simulator.py`), identified by structure rather
+/// than parameter name alone:
+/// - a single `.control`..`.endc` block with `set filetype=binary` first and the
+///   first `setseed <seed>` immediately after;
+/// - before `.control`, exactly one `.param ledare_sign=1` immediately followed
+///   by contiguous `.param ledare_mm_0=0` .. `.param ledare_mm_<N-1>=0`
+///   (`N >= 1`), with no other `.param ledare_sign` or `.param ledare_mm_`
+///   declarations anywhere in the deck;
+/// - positive seed outputs `<seed>_0.raw` in `req.outputs` (never `0_0.raw`),
+///   matching the exact set of `setseed <seed>` lines in `.control` with no
+///   duplicates or extras;
+/// - every `setseed <seed>` block having the exact contiguous structure:
+///   `setseed <seed>`, `alterparam ledare_sign=1`,
+///   `alterparam ledare_mm_0=<val_0>` .. `alterparam ledare_mm_<N-1>=<val_{N-1}>`
+///   (each `<val_k>` a valid finite numeric literal), `mc_source`, followed
+///   immediately by a `save ...` line.
+///
+/// Any other `alterparam ledare_mm_*` assignment anywhere in the deck (inside
+/// `.control` or outside it) is never stripped and is compared strictly.
+/// Otherwise strips zero values and keeps `normalized_request_sha256 == digest`,
+/// `normalized_shared == shared`, and `normalized_seams == seams`.
+pub fn analyze_mismatch_member(
+    digest: &str,
+    req: &BuffaSessionRequest,
+    shared: u32,
+    seams: &[u32],
+) -> Result<MismatchMember, String> {
+    struct DeckLine<'a> {
+        raw: &'a str,
+        text: &'a str,
+        has_nl: bool,
+        char_start: usize,
+    }
+
+    let ineligible = || MismatchMember {
+        digest: digest.to_string(),
+        dealt_mc_eligible: false,
+        dealt_values_stripped: 0,
+        normalized_request_sha256: digest.to_string(),
+        normalized_shared: shared,
+        normalized_seams: seams.to_vec(),
+        ..Default::default()
+    };
+
+    let Some(output_seeds) = parse_output_seeds(req) else {
+        return Ok(ineligible());
+    };
+
+    let deck = req.deck.as_str();
+    let mut lines: Vec<DeckLine<'_>> = Vec::new();
+    let mut char_pos = 0usize;
+    for raw in deck.split_inclusive('\n') {
+        let (text, has_nl) = match raw.strip_suffix('\n') {
+            Some(stripped) => (stripped, true),
+            None => (raw, false),
+        };
+        let line_chars = text.chars().count();
+        lines.push(DeckLine {
+            raw,
+            text,
+            has_nl,
+            char_start: char_pos,
+        });
+        char_pos += line_chars + usize::from(has_nl);
+    }
+    let deck_chars = char_pos;
+
+    let mut control_idx: Option<usize> = None;
+    let mut endc_idx: Option<usize> = None;
+    for (idx, dl) in lines.iter().enumerate() {
+        if dl.text == ".control" {
+            if control_idx.is_some() {
+                return Ok(ineligible());
+            }
+            control_idx = Some(idx);
+        } else if dl.text == ".endc" {
+            if endc_idx.is_some() {
+                return Ok(ineligible());
+            }
+            endc_idx = Some(idx);
+        }
+    }
+    let (Some(control_idx), Some(endc_idx)) = (control_idx, endc_idx) else {
+        return Ok(ineligible());
+    };
+    if control_idx >= endc_idx {
+        return Ok(ineligible());
+    }
+
+    // Locate the contiguous `.param ledare_sign=1` + `.param ledare_mm_0..N-1=0`
+    // declaration block before `.control`, refusing duplicates or stray `.param`
+    // declarations anywhere in the deck.
+    let mut sign_idx: Option<usize> = None;
+    for (idx, dl) in lines.iter().enumerate() {
+        if dl.text == ".param ledare_sign=1" {
+            if idx >= control_idx || sign_idx.is_some() {
+                return Ok(ineligible());
+            }
+            sign_idx = Some(idx);
+        } else if dl.text.starts_with(".param ledare_sign") {
+            return Ok(ineligible());
+        }
+    }
+    let Some(sign_idx) = sign_idx else {
+        return Ok(ineligible());
+    };
+
+    let mut declared_count = 0usize;
+    while sign_idx + 1 + declared_count < control_idx {
+        let expected = format!(".param ledare_mm_{declared_count}=0");
+        if lines[sign_idx + 1 + declared_count].text == expected {
+            declared_count += 1;
+        } else {
+            break;
+        }
+    }
+    if declared_count == 0 {
+        return Ok(ineligible());
+    }
+    let decl_start = sign_idx + 1;
+    let decl_end = decl_start + declared_count;
+    for (idx, dl) in lines.iter().enumerate() {
+        if (idx < decl_start || idx >= decl_end) && dl.text.starts_with(".param ledare_mm_") {
+            return Ok(ineligible());
+        }
+    }
+
+    // Match compiler-emitted seeded draw blocks inside `.control`..`.endc`.
+    let control = &lines[control_idx + 1..endc_idx];
+    if control.len() < 2
+        || control[0].text != "set filetype=binary"
+        || !control[1].text.starts_with("setseed ")
+    {
+        return Ok(ineligible());
+    }
+
+    let mut seen_draw_seeds: BTreeSet<u32> = BTreeSet::new();
+    let mut strip_line_prefixes: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut i = 1usize;
+    while i < control.len() {
+        let Some(raw_seed) = control[i].text.strip_prefix("setseed ") else {
+            i += 1;
+            continue;
+        };
+        let Some(seed) = parse_canonical_u32(raw_seed) else {
+            return Ok(ineligible());
+        };
+        if seed == 0 || !output_seeds.contains(&seed) || !seen_draw_seeds.insert(seed) {
+            return Ok(ineligible());
+        }
+        // Exact seeded draw block:
+        //   control[i]                 == "setseed <seed>"
+        //   control[i + 1]             == "alterparam ledare_sign=1"
+        //   control[i + 2 + k]         == "alterparam ledare_mm_<k>=<val_k>" (k = 0..N)
+        //   control[i + 2 + N]         == "mc_source"
+        //   control[i + 3 + N]         starts with "save "
+        if i + 3 + declared_count >= control.len()
+            || control[i + 1].text != "alterparam ledare_sign=1"
+            || control[i + 2 + declared_count].text != "mc_source"
+            || !control[i + 3 + declared_count].text.starts_with("save ")
+        {
+            return Ok(ineligible());
+        }
+        for k in 0..declared_count {
+            let line_text = control[i + 2 + k].text;
+            let Some((digits, val)) = parse_dealt_alterparam_line(line_text) else {
+                return Ok(ineligible());
+            };
+            if parse_canonical_u32(digits) != Some(k as u32) || !is_valid_finite_numeric(val) {
+                return Ok(ineligible());
+            }
+            let global_idx = control_idx + 1 + i + 2 + k;
+            let prefix_len = "alterparam ledare_mm_".len() + digits.len() + 1;
+            strip_line_prefixes.insert(global_idx, prefix_len);
+        }
+        i += 3 + declared_count;
+    }
+
+    if seen_draw_seeds != output_seeds || strip_line_prefixes.is_empty() {
+        return Ok(ineligible());
+    }
+
+    let mut stripped_spans: Vec<(usize, usize)> = Vec::with_capacity(strip_line_prefixes.len());
+    let mut stripped_deck = String::with_capacity(deck.len());
+    for (global_idx, dl) in lines.iter().enumerate() {
+        if let Some(&prefix_len) = strip_line_prefixes.get(&global_idx) {
+            let val = &dl.text[prefix_len..];
+            let val_start = dl.char_start + prefix_len;
+            let val_end = val_start + val.chars().count();
+            stripped_spans.push((val_start, val_end));
+            stripped_deck.push_str(&dl.text[..prefix_len]);
+            if dl.has_nl {
+                stripped_deck.push('\n');
+            }
+        } else {
+            stripped_deck.push_str(dl.raw);
+        }
+    }
+
+    if shared == 0 && !seams.is_empty() {
+        return Err(format!(
+            "mismatch member {digest} has shared=0 with non-empty seams {seams:?}"
+        ));
+    }
+    let normalized_shared = adjust_char_offset(shared, deck_chars, &stripped_spans)
+        .map_err(|err| format!("mismatch member {digest}: shared: {err}"))?;
+    let mut normalized_seams = Vec::with_capacity(seams.len());
+    for &seam in seams {
+        normalized_seams.push(
+            adjust_char_offset(seam, deck_chars, &stripped_spans)
+                .map_err(|err| format!("mismatch member {digest}: seam {seam}: {err}"))?,
+        );
+    }
+
+    let normalized_req = BuffaSessionRequest {
+        deck: stripped_deck,
+        spiceinit: req.spiceinit.clone(),
+        outputs: req.outputs.clone(),
+        ..Default::default()
+    };
+    let normalized_request_sha256 = sha256_hex(&normalized_req.encode_to_vec());
+    let dealt_values_stripped = u32::try_from(stripped_spans.len())
+        .map_err(|_| format!("mismatch member {digest}: dealt value count overflow"))?;
+
+    Ok(MismatchMember {
+        digest: digest.to_string(),
+        dealt_mc_eligible: true,
+        dealt_values_stripped,
+        normalized_request_sha256,
+        normalized_shared,
+        normalized_seams,
+        ..Default::default()
+    })
+}
+
+/// Checks exact set equality between an expected filename set and an actual
+/// BEP filename set, producing a clear diagnostic listing missing/extra entries.
+fn verify_inventory_equal(
+    expected: &BTreeSet<String>,
+    actual: &BTreeSet<String>,
+    what: &str,
+) -> Result<(), String> {
+    if expected == actual {
+        return Ok(());
+    }
+    let missing: Vec<&str> = expected.difference(actual).map(String::as_str).collect();
+    let extra: Vec<&str> = actual.difference(expected).map(String::as_str).collect();
+    Err(format!(
+        "{what}: BEP inventory mismatch (missing: {missing:?}, extra: {extra:?})"
+    ))
+}
+
+/// Inspects every stage `0..=artifacts.final_stage` of pool `label` in pairing
+/// mode (`list --pairing`), authenticating stage manifests and request files
+/// against BEP digests and tree inventories, unmerging + re-merging combined
+/// mismatch sessions, and recording full decoded plans and `MismatchMember`s.
+pub fn inspect_pool_pairing(
+    label: &str,
+    kind: PoolKind,
+    artifacts: &PairingPoolArtifacts,
+) -> Result<Pool, String> {
+    let final_stage = artifacts.final_stage;
+    let mut stages = Vec::with_capacity(final_stage as usize + 1);
+    let mut previous_plan: Option<Preparation> = None;
+    let mut pool_member_layouts: BTreeMap<String, (u32, Vec<u32>)> = BTreeMap::new();
+    let mut pool_mismatch_members: BTreeMap<String, MismatchMember> = BTreeMap::new();
+
+    for stage in 0..=final_stage {
+        let stage_tag = format!("{label} stage_{stage}");
+        let manifest_bep = artifacts
+            .stage_manifests
+            .get(&stage)
+            .ok_or_else(|| format!("{stage_tag}: missing stage_{stage}.binpb in BEP"))?;
+
+        // Authenticate raw manifest bytes against BEP digest BEFORE decoding.
+        let (_, manifest_bytes) =
+            read_verified_bep_file(manifest_bep, &format!("{stage_tag} stage_{stage}.binpb"))?;
+        let plan = decode_plan_bytes(&manifest_bytes, &format!("{stage_tag} stage_{stage}.binpb"))?;
+
+        let (normal_names, mismatch_names) = stage_request_names(previous_plan.as_ref(), &plan)
+            .map_err(|err| format!("{stage_tag}: {err}"))?;
+
+        // Authenticate exact BEP tree inventory for requests_<stage> and
+        // mismatch_requests_<stage>.
+        let empty_bep_map = BTreeMap::new();
+        let bep_norm_map = artifacts.requests.get(&stage).unwrap_or(&empty_bep_map);
+        let bep_mm_map = artifacts
+            .mismatch_requests
+            .get(&stage)
+            .unwrap_or(&empty_bep_map);
+        let bep_norm_names: BTreeSet<String> = bep_norm_map.keys().cloned().collect();
+        let bep_mm_names: BTreeSet<String> = bep_mm_map.keys().cloned().collect();
+        verify_inventory_equal(
+            &normal_names,
+            &bep_norm_names,
+            &format!("{stage_tag} requests_{stage}"),
+        )?;
+        verify_inventory_equal(
+            &mismatch_names,
+            &bep_mm_names,
+            &format!("{stage_tag} mismatch_requests_{stage}"),
+        )?;
+
+        // For every simulated stage < final_stage, require default output
+        // group's results_<stage> / mismatch_results_<stage> children to match
+        // the exact request basenames.
+        if stage < final_stage {
+            let empty_set = BTreeSet::new();
+            let def_res = artifacts.default_results.get(&stage).unwrap_or(&empty_set);
+            let def_mm_res = artifacts
+                .default_mismatch_results
+                .get(&stage)
+                .unwrap_or(&empty_set);
+            verify_inventory_equal(
+                &normal_names,
+                def_res,
+                &format!("{stage_tag} results_{stage} vs requests_{stage}"),
+            )?;
+            verify_inventory_equal(
+                &mismatch_names,
+                def_mm_res,
+                &format!("{stage_tag} mismatch_results_{stage} vs mismatch_requests_{stage}"),
+            )?;
+        }
+
+        // Collect (shared, seams) layouts for every mismatch PreparedSession
+        // in this stage, requiring consistency across invocations and stages.
+        for inv in &plan.invocations {
+            for sess in &inv.sessions {
+                if !sess.mismatch_models {
+                    continue;
+                }
+                let layout = (sess.shared, sess.seams.clone());
+                if let Some(existing) = pool_member_layouts.get(&sess.digest) {
+                    if existing != &layout {
+                        return Err(format!(
+                            "{stage_tag}: mismatch session {} has inconsistent (shared, seams): {existing:?} vs {layout:?}",
+                            sess.digest
+                        ));
+                    }
+                } else {
+                    pool_member_layouts.insert(sess.digest.clone(), layout);
+                }
+            }
+        }
+
+        // Authenticate every normal request file in requests_<stage>.
+        let mut stage_requests = Vec::with_capacity(normal_names.len());
+        for name in &normal_names {
+            let bep_file = &bep_norm_map[name];
+            let (_, _, stem) = read_authenticated_request(
+                bep_file,
+                name,
+                &format!("{stage_tag} requests_{stage}/{name}"),
+            )?;
+            stage_requests.push(RequestDigest {
+                name: name.clone(),
+                sha256: stem,
+                ..Default::default()
+            });
+        }
+
+        // Identify newly added combined mismatch sessions in this stage.
+        let prev_combined_len = previous_plan.as_ref().map_or(0, |p| p.combined.len());
+        let mut new_mm_combined: BTreeMap<&str, &CombinedSession> = BTreeMap::new();
+        for cs in &plan.combined[prev_combined_len..] {
+            if cs.mismatch_models && new_mm_combined.insert(cs.digest.as_str(), cs).is_some() {
+                return Err(format!(
+                    "{stage_tag}: duplicate combined mismatch session {}",
+                    cs.digest
+                ));
+            }
+        }
+
+        // Authenticate every mismatch request file in mismatch_requests_<stage>.
+        let mut stage_mismatch_requests = Vec::with_capacity(mismatch_names.len());
+        for name in &mismatch_names {
+            let bep_file = &bep_mm_map[name];
+            let file_what = format!("{stage_tag} mismatch_requests_{stage}/{name}");
+            let (req, raw_bytes, stem) = read_authenticated_request(bep_file, name, &file_what)?;
+            stage_mismatch_requests.push(RequestDigest {
+                name: name.clone(),
+                sha256: stem.clone(),
+                ..Default::default()
+            });
+
+            if let Some(&cs) = new_mm_combined.get(stem.as_str()) {
+                let members = unmerge_and_authenticate_combined_mismatch(
+                    cs,
+                    &req,
+                    &raw_bytes,
+                    &pool_member_layouts,
+                    &file_what,
+                )?;
+                for (member_digest, member_req) in members {
+                    let (shared, seams) =
+                        pool_member_layouts.get(&member_digest).ok_or_else(|| {
+                            format!("{file_what}: missing layout for member {member_digest}")
+                        })?;
+                    let mm = analyze_mismatch_member(&member_digest, &member_req, *shared, seams)
+                        .map_err(|err| format!("{stage_tag}: {err}"))?;
+                    if let Some(existing) = pool_mismatch_members.get(&member_digest) {
+                        if existing != &mm {
+                            return Err(format!(
+                                "{stage_tag}: inconsistent MismatchMember for {member_digest}"
+                            ));
+                        }
+                    } else {
+                        pool_mismatch_members.insert(member_digest, mm);
+                    }
+                }
+            } else {
+                let (shared, seams) = pool_member_layouts.get(&stem).ok_or_else(|| {
+                    format!(
+                        "{file_what}: mismatch request {stem} has no PreparedSession in stage plan"
+                    )
+                })?;
+                let mm = analyze_mismatch_member(&stem, &req, *shared, seams)
+                    .map_err(|err| format!("{stage_tag}: {err}"))?;
+                if let Some(existing) = pool_mismatch_members.get(&stem) {
+                    if existing != &mm {
+                        return Err(format!(
+                            "{stage_tag}: inconsistent MismatchMember for {stem}"
+                        ));
+                    }
+                } else {
+                    pool_mismatch_members.insert(stem, mm);
+                }
+            }
+        }
+
+        // Emit MismatchMember records for every mismatch member digest active
+        // or introduced in this stage.
+        let expected_members =
+            expected_stage_mismatch_members(previous_plan.as_ref(), &plan, stage)
+                .map_err(|err| format!("{stage_tag}: {err}"))?;
+        let mut stage_mismatch_members = Vec::with_capacity(expected_members.len());
+        for digest in &expected_members {
+            let mm = pool_mismatch_members.get(digest).ok_or_else(|| {
+                format!(
+                    "{stage_tag}: active/introduced mismatch member {digest} was never authenticated"
+                )
+            })?;
+            stage_mismatch_members.push(mm.clone());
+        }
+
+        let identity = plan.identity.clone();
+        let mut stripped_plan = plan.clone();
+        stripped_plan.identity.clear();
+        let plan_sha256 = sha256_hex(&stripped_plan.encode_to_vec());
+
+        stages.push(Stage {
+            stage: Some(stage),
+            identity,
+            plan_sha256,
+            requests: stage_requests,
+            mismatch_requests: stage_mismatch_requests,
+            plan: MessageField::some(stripped_plan),
+            mismatch_members: stage_mismatch_members,
+            ..Default::default()
+        });
+        previous_plan = Some(plan);
     }
 
     Ok(Pool {
@@ -1258,17 +3137,79 @@ pub struct IdentityChange {
     pub allowed: bool,
 }
 
+/// Summary of allowed Decided 4 dealt-Monte Carlo mismatch changes for one pool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DealtMismatchSummary {
+    pub pool: String,
+    pub kind: PoolKind,
+    /// Number of paired active-stage simulation slots whose raw digest changed.
+    pub changed_pairs: usize,
+    /// Number of distinct mismatch member digests that changed.
+    pub changed_members: usize,
+    /// Number of after-side mismatch request files (solo or combined) that changed.
+    pub changed_request_files: usize,
+}
+
+/// One unexpected `LedareSimulate` entry reported by `ExecutionLogVerification`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedSimulateAction {
+    pub request_path: String,
+    pub target_label: String,
+    pub cache_hit: bool,
+}
+
+/// Result of verifying the after-side listing's bound `ExecutionLog` against
+/// the derived set of changed after-side `--request` paths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecutionLogVerification {
+    pub invocation_id: String,
+    pub expected_paths: usize,
+    pub matched_cache_hits: usize,
+    pub matched_executed: usize,
+    pub unexpected_actions: Vec<LoggedSimulateAction>,
+    pub missing_paths: Vec<String>,
+    pub duplicate_paths: Vec<String>,
+    pub target_mismatches: Vec<String>,
+}
+
+impl ExecutionLogVerification {
+    pub fn passed(&self) -> bool {
+        self.unexpected_actions.is_empty()
+            && self.missing_paths.is_empty()
+            && self.duplicate_paths.is_empty()
+            && self.target_mismatches.is_empty()
+    }
+}
+
+/// Returns whether `listing` is a pairing listing (identified solely by
+/// `Stage.plan` being present on every stage of every pool, never by
+/// `mismatch_members` being non-empty).
+pub fn is_pairing_listing(listing: &PoolListing) -> bool {
+    !listing.pools.is_empty()
+        && listing
+            .pools
+            .iter()
+            .all(|p| !p.stages.is_empty() && p.stages.iter().all(|s| s.plan.as_option().is_some()))
+}
+
 /// Validates a `PoolListing` before comparison:
 /// - must contain at least one pool;
 /// - every pool must have a unique, non-empty label, a known `PoolKind`, and at
 ///   least one stage;
 /// - every stage of a pool must carry the same `Preparation.identity` (a pool's
-///   identity changes alike in every plan of the pool).
+///   identity changes alike in every plan of the pool);
+/// - `Stage.plan` must either be present on every stage (a pairing listing) or
+///   absent on every stage (a strict listing), never partially populated;
+/// - if `execution_log` is present, its `invocation_id` must match the
+///   listing's non-empty `invocation_id` and its `queried_pools` must match
+///   the listing's pool inventory.
 pub fn validate_listing(listing: &PoolListing) -> Result<(), String> {
     if listing.pools.is_empty() {
         return Err("listing contains no pools".to_string());
     }
     let mut seen_labels = BTreeSet::new();
+    let mut any_plan = false;
+    let mut any_missing_plan = false;
     for pool in &listing.pools {
         if pool.label.is_empty() {
             return Err("pool has an empty label".to_string());
@@ -1288,6 +3229,17 @@ pub fn validate_listing(listing: &PoolListing) -> Result<(), String> {
             if stages.insert(num, stage).is_some() {
                 return Err(format!("{}: duplicate stage {num}", pool.label));
             }
+            if stage.plan.as_option().is_some() {
+                any_plan = true;
+            } else {
+                any_missing_plan = true;
+            }
+            if !stage.mismatch_members.is_empty() && stage.plan.as_option().is_none() {
+                return Err(format!(
+                    "{} stage_{num}: mismatch_members present without Stage.plan",
+                    pool.label
+                ));
+            }
         }
         let (&first_num, &first_stage) = stages.iter().next().expect("checked non-empty");
         for (&stage_num, &stage) in stages.iter().skip(1) {
@@ -1299,7 +3251,280 @@ pub fn validate_listing(listing: &PoolListing) -> Result<(), String> {
             }
         }
     }
+    if any_plan && any_missing_plan {
+        return Err(
+            "listing mixes stages with and without Stage.plan (pairing listings must include Stage.plan on every stage)"
+                .to_string(),
+        );
+    }
+    if let Some(log) = listing.execution_log.as_option() {
+        if listing.invocation_id.is_empty() {
+            return Err(
+                "listing carries execution_log but PoolListing.invocation_id is empty".to_string(),
+            );
+        }
+        if log.invocation_id.is_empty() {
+            return Err("execution_log.invocation_id is empty".to_string());
+        }
+        if log.invocation_id != listing.invocation_id {
+            return Err(format!(
+                "execution_log.invocation_id ({:?}) does not match PoolListing.invocation_id ({:?})",
+                log.invocation_id, listing.invocation_id
+            ));
+        }
+        let mut queried_set = BTreeSet::new();
+        for q in &log.queried_pools {
+            let norm = normalize_label(q);
+            if !queried_set.insert(norm) {
+                return Err(format!(
+                    "execution_log.queried_pools has duplicate pool {norm:?}"
+                ));
+            }
+        }
+        if queried_set != seen_labels {
+            return Err(format!(
+                "execution_log.queried_pools ({} pool(s)) does not match listing pool inventory ({} pool(s))",
+                queried_set.len(),
+                seen_labels.len()
+            ));
+        }
+    }
     Ok(())
+}
+
+/// Validated per-pool data extracted from a pairing listing's stages.
+struct ValidatedPairingPool<'a> {
+    stages: Vec<&'a Stage>,
+    plans: Vec<&'a Preparation>,
+    members: BTreeMap<String, &'a MismatchMember>,
+    combined_slice_ends: Vec<usize>,
+}
+
+/// Validates a pairing pool's stages (`0..=final_stage`), `Stage.plan`
+/// consistency, carried-forward `combined` prefixes, request inventories, and
+/// `mismatch_members` inventories on one side independently.
+fn validate_pairing_pool<'a>(pool: &'a Pool) -> Result<ValidatedPairingPool<'a>, String> {
+    let stage_map: BTreeMap<u32, &'a Stage> = pool
+        .stages
+        .iter()
+        .map(|s| (s.stage.expect("validated"), s))
+        .collect();
+    let expected_indices: Vec<u32> = (0..stage_map.len() as u32).collect();
+    let actual_indices: Vec<u32> = stage_map.keys().copied().collect();
+    if actual_indices != expected_indices {
+        return Err(format!(
+            "{}: pairing pool stages {actual_indices:?} must be contiguous 0..={}",
+            pool.label,
+            stage_map.len() - 1
+        ));
+    }
+
+    let mut stages = Vec::with_capacity(stage_map.len());
+    let mut plans = Vec::with_capacity(stage_map.len());
+    let mut members: BTreeMap<String, &'a MismatchMember> = BTreeMap::new();
+    let mut member_layouts: BTreeMap<String, (u32, &[u32])> = BTreeMap::new();
+    let mut combined_slice_ends = Vec::with_capacity(stage_map.len());
+
+    let mut prev_plan: Option<&'a Preparation> = None;
+    for (stage_num, stage) in stage_map {
+        let stage_tag = format!("{} stage_{stage_num}", pool.label);
+        let Some(plan) = stage.plan.as_option() else {
+            return Err(format!(
+                "{stage_tag}: missing Stage.plan (required for --allow-dealt-mismatch)"
+            ));
+        };
+        if !plan.identity.is_empty() {
+            return Err(format!(
+                "{stage_tag}: embedded Stage.plan must have Preparation.identity cleared"
+            ));
+        }
+        let actual_plan_sha = sha256_hex(&plan.encode_to_vec());
+        if actual_plan_sha != stage.plan_sha256 {
+            return Err(format!(
+                "{stage_tag}: embedded Stage.plan SHA-256 {actual_plan_sha} differs from plan_sha256 {}",
+                stage.plan_sha256
+            ));
+        }
+
+        // Validate carried-forward `combined` prefix and request inventory on
+        // this side independently.
+        let (expected_normal, expected_mismatch) =
+            stage_request_names(prev_plan, plan).map_err(|err| format!("{stage_tag}: {err}"))?;
+        let actual_normal: BTreeSet<String> =
+            stage.requests.iter().map(|r| r.name.clone()).collect();
+        let actual_mismatch: BTreeSet<String> = stage
+            .mismatch_requests
+            .iter()
+            .map(|r| r.name.clone())
+            .collect();
+        if actual_normal != expected_normal {
+            return Err(format!(
+                "{stage_tag}: stage.requests does not match Stage.plan inventory"
+            ));
+        }
+        if actual_mismatch != expected_mismatch {
+            return Err(format!(
+                "{stage_tag}: stage.mismatch_requests does not match Stage.plan inventory"
+            ));
+        }
+        for req in stage.requests.iter().chain(&stage.mismatch_requests) {
+            if req.name.strip_suffix(".binpb") != Some(req.sha256.as_str()) {
+                return Err(format!(
+                    "{stage_tag}: request {:?} sha256 {:?} does not match filename stem",
+                    req.name, req.sha256
+                ));
+            }
+        }
+
+        for cs in &plan.combined {
+            if !cs.members.windows(2).all(|w| w[0] < w[1]) {
+                return Err(format!(
+                    "{stage_tag}: combined session {} members are not strictly sorted",
+                    cs.digest
+                ));
+            }
+        }
+
+        // Validate invocations and collect mismatch PreparedSession layouts.
+        let mut seen_inv_ids = BTreeSet::new();
+        for inv in &plan.invocations {
+            if !seen_inv_ids.insert(inv.id.as_str()) {
+                return Err(format!("{stage_tag}: duplicate invocation id {:?}", inv.id));
+            }
+            for sess in &inv.sessions {
+                if !sess.mismatch_models {
+                    continue;
+                }
+                let layout = (sess.shared, sess.seams.as_slice());
+                if let Some(&existing) = member_layouts.get(&sess.digest) {
+                    if existing != layout {
+                        return Err(format!(
+                            "{stage_tag}: mismatch session {} has inconsistent (shared, seams): {existing:?} vs {layout:?}",
+                            sess.digest
+                        ));
+                    }
+                } else {
+                    member_layouts.insert(sess.digest.clone(), layout);
+                }
+            }
+        }
+
+        // Validate `stage.mismatch_members` against exact expected inventory.
+        let expected_members = expected_stage_mismatch_members(prev_plan, plan, stage_num)
+            .map_err(|err| format!("{stage_tag}: {err}"))?;
+        let mut stage_member_digests = BTreeSet::new();
+        for mm in &stage.mismatch_members {
+            if mm.digest.is_empty() || mm.normalized_request_sha256.is_empty() {
+                return Err(format!(
+                    "{stage_tag}: MismatchMember has empty digest or normalized_request_sha256"
+                ));
+            }
+            if !stage_member_digests.insert(mm.digest.clone()) {
+                return Err(format!(
+                    "{stage_tag}: duplicate MismatchMember for {}",
+                    mm.digest
+                ));
+            }
+            if mm.dealt_mc_eligible {
+                if mm.dealt_values_stripped == 0 {
+                    return Err(format!(
+                        "{stage_tag}: MismatchMember {} has dealt_mc_eligible=true with dealt_values_stripped=0",
+                        mm.digest
+                    ));
+                }
+            } else {
+                if mm.dealt_values_stripped != 0 {
+                    return Err(format!(
+                        "{stage_tag}: MismatchMember {} has dealt_mc_eligible=false with dealt_values_stripped={}",
+                        mm.digest, mm.dealt_values_stripped
+                    ));
+                }
+                if mm.normalized_request_sha256 != mm.digest {
+                    return Err(format!(
+                        "{stage_tag}: non-eligible MismatchMember {} has normalized_request_sha256 != digest",
+                        mm.digest
+                    ));
+                }
+            }
+            if let Some(existing) = members.get(&mm.digest) {
+                if *existing != mm {
+                    return Err(format!(
+                        "{stage_tag}: MismatchMember {} differs across stages",
+                        mm.digest
+                    ));
+                }
+            } else {
+                members.insert(mm.digest.clone(), mm);
+            }
+        }
+        if stage_member_digests != expected_members {
+            let missing: Vec<&str> = expected_members
+                .difference(&stage_member_digests)
+                .map(String::as_str)
+                .collect();
+            let extra: Vec<&str> = stage_member_digests
+                .difference(&expected_members)
+                .map(String::as_str)
+                .collect();
+            return Err(format!(
+                "{stage_tag}: mismatch_members does not match Stage.plan inventory (missing: {missing:?}, extra: {extra:?})"
+            ));
+        }
+
+        // Cross-check MismatchMember normalized offsets against PreparedSession
+        // raw offsets.
+        for mm in &stage.mismatch_members {
+            if let Some(&(raw_shared, raw_seams)) = member_layouts.get(&mm.digest) {
+                if mm.dealt_values_stripped == 0 {
+                    if mm.normalized_shared != raw_shared || mm.normalized_seams != raw_seams {
+                        return Err(format!(
+                            "{stage_tag}: non-stripped MismatchMember {} normalized offsets differ from PreparedSession",
+                            mm.digest
+                        ));
+                    }
+                } else {
+                    if (raw_shared == 0) != (mm.normalized_shared == 0)
+                        || raw_seams.len() != mm.normalized_seams.len()
+                        || mm.normalized_shared > raw_shared
+                    {
+                        return Err(format!(
+                            "{stage_tag}: MismatchMember {} normalized offsets are inconsistent with PreparedSession",
+                            mm.digest
+                        ));
+                    }
+                    let mut prev_removed = raw_shared - mm.normalized_shared;
+                    for (&raw_seam, &norm_seam) in raw_seams.iter().zip(&mm.normalized_seams) {
+                        if norm_seam > raw_seam {
+                            return Err(format!(
+                                "{stage_tag}: MismatchMember {} normalized seam exceeds raw seam",
+                                mm.digest
+                            ));
+                        }
+                        let removed = raw_seam - norm_seam;
+                        if removed < prev_removed {
+                            return Err(format!(
+                                "{stage_tag}: MismatchMember {} stripped character count decreased across seams",
+                                mm.digest
+                            ));
+                        }
+                        prev_removed = removed;
+                    }
+                }
+            }
+        }
+
+        combined_slice_ends.push(plan.combined.len());
+        stages.push(stage);
+        plans.push(plan);
+        prev_plan = Some(plan);
+    }
+
+    Ok(ValidatedPairingPool {
+        stages,
+        plans,
+        members,
+        combined_slice_ends,
+    })
 }
 
 /// Complete comparison between two validated `PoolListing` snapshots.
@@ -1316,12 +3541,15 @@ pub struct Comparison {
     pub request_diffs: Vec<RequestDiff>,
     pub plan_diffs: Vec<PlanDiff>,
     pub identity_changes: Vec<IdentityChange>,
+    pub pairing_diffs: Vec<String>,
+    pub dealt_mismatch_changes: Vec<DealtMismatchSummary>,
+    pub execution_log: Option<ExecutionLogVerification>,
 }
 
 impl Comparison {
     /// Whether the comparison passes the solver gate: no pool, kind, stage,
-    /// request, or non-identity plan differences, and every pool-wide identity
-    /// change is permitted by the caller's `--allow-identity-changes` scope.
+    /// request, non-identity plan, pairing, or execution-log differences, and
+    /// every pool-wide identity change is permitted by `--allow-identity-changes`.
     pub fn passed(&self) -> bool {
         self.pools_removed.is_empty()
             && self.pools_added.is_empty()
@@ -1330,27 +3558,44 @@ impl Comparison {
             && self.stages_added.is_empty()
             && self.request_diffs.is_empty()
             && self.plan_diffs.is_empty()
+            && self.pairing_diffs.is_empty()
             && self.identity_changes.iter().all(|change| change.allowed)
+            && self.execution_log.as_ref().is_none_or(|log| log.passed())
     }
 
     /// Renders a human-readable comparison report, with each pool's identity
-    /// change on its own line apart from request and plan differences.
+    /// change, allowed dealt-mismatch change count, and execution-log summary
+    /// on its own line apart from request and plan differences.
     pub fn format_report(&self) -> String {
         let mut out = String::new();
-        if self.pools_removed.is_empty()
+        let clean = self.pools_removed.is_empty()
             && self.pools_added.is_empty()
             && self.kind_diffs.is_empty()
             && self.stages_removed.is_empty()
             && self.stages_added.is_empty()
             && self.request_diffs.is_empty()
             && self.plan_diffs.is_empty()
+            && self.pairing_diffs.is_empty()
             && self.identity_changes.is_empty()
-        {
+            && self.dealt_mismatch_changes.is_empty()
+            && self.execution_log.as_ref().is_none_or(|log| log.passed());
+
+        if clean {
             let _ = writeln!(
                 out,
                 "No differences ({} pools, {} stages, {} requests).",
                 self.pools_compared, self.stages_compared, self.requests_compared
             );
+            if let Some(log) = &self.execution_log {
+                let _ = writeln!(
+                    out,
+                    "Execution log ({}): {} expected LedareSimulate action(s) matched 1-to-1 ({} cache_hit, {} executed).",
+                    log.invocation_id,
+                    log.expected_paths,
+                    log.matched_cache_hits,
+                    log.matched_executed
+                );
+            }
             return out;
         }
 
@@ -1412,6 +3657,9 @@ impl Comparison {
                 diff.pool, diff.stage, diff.before, diff.after
             );
         }
+        for diff in &self.pairing_diffs {
+            let _ = writeln!(out, "pairing diff: {diff}");
+        }
         for change in &self.identity_changes {
             let tag = if change.allowed {
                 "identity changed (allowed)"
@@ -1427,6 +3675,49 @@ impl Comparison {
                 change.after
             );
         }
+        for mc in &self.dealt_mismatch_changes {
+            let _ = writeln!(
+                out,
+                "dealt mismatch changed (allowed): {} ({}): {} pair(s), {} member(s), {} request file(s)",
+                mc.pool,
+                pool_kind_rule_name(mc.kind),
+                mc.changed_pairs,
+                mc.changed_members,
+                mc.changed_request_files
+            );
+        }
+        if let Some(log) = &self.execution_log {
+            for action in &log.unexpected_actions {
+                let _ = writeln!(
+                    out,
+                    "execution log unexpected LedareSimulate: {} ({}, cache_hit={})",
+                    action.request_path, action.target_label, action.cache_hit
+                );
+            }
+            for path in &log.missing_paths {
+                let _ = writeln!(out, "execution log missing expected LedareSimulate: {path}");
+            }
+            for path in &log.duplicate_paths {
+                let _ = writeln!(out, "execution log duplicate LedareSimulate: {path}");
+            }
+            for msg in &log.target_mismatches {
+                let _ = writeln!(out, "execution log target mismatch: {msg}");
+            }
+            let _ = writeln!(
+                out,
+                "Execution log ({}): {} expected, {} matched ({} cache_hit, {} executed), {} unexpected, {} missing, {} duplicate, {} target mismatch.",
+                log.invocation_id,
+                log.expected_paths,
+                log.matched_cache_hits + log.matched_executed,
+                log.matched_cache_hits,
+                log.matched_executed,
+                log.unexpected_actions.len(),
+                log.missing_paths.len(),
+                log.duplicate_paths.len(),
+                log.target_mismatches.len()
+            );
+        }
+
         let pool_diffs = self.pools_removed.len() + self.pools_added.len();
         let stage_diffs = self.stages_removed.len() + self.stages_added.len();
         let allowed_ids = self.identity_changes.iter().filter(|c| c.allowed).count();
@@ -1436,9 +3727,25 @@ impl Comparison {
         } else {
             String::new()
         };
+        let pairing_note = if self.pairing_diffs.is_empty()
+            && self.dealt_mismatch_changes.is_empty()
+        {
+            String::new()
+        } else {
+            let total_pairs: usize = self
+                .dealt_mismatch_changes
+                .iter()
+                .map(|m| m.changed_pairs)
+                .sum();
+            format!(
+                ", {} pairing diff(s), {total_pairs} allowed dealt-MC pair change(s) across {} pool(s)",
+                self.pairing_diffs.len(),
+                self.dealt_mismatch_changes.len()
+            )
+        };
         let _ = writeln!(
             out,
-            "Summary: {pool_diffs} pool, {} kind, {stage_diffs} stage, {} request, {} plan, {} identity difference(s){id_note}.",
+            "Summary: {pool_diffs} pool, {} kind, {stage_diffs} stage, {} request, {} plan, {} identity difference(s){id_note}{pairing_note}.",
             self.kind_diffs.len(),
             self.request_diffs.len(),
             self.plan_diffs.len(),
@@ -1448,16 +3755,808 @@ impl Comparison {
     }
 }
 
+/// Inserts a pair `(before_digest, after_digest)` into the strict 1:1
+/// pool-wide bijection, refusing digest collapse or split.
+fn record_bijection(
+    b_to_a: &mut BTreeMap<String, String>,
+    a_to_b: &mut BTreeMap<String, String>,
+    before_digest: &str,
+    after_digest: &str,
+    pool: &str,
+    context: &str,
+) -> Result<(), String> {
+    if let Some(prev_a) = b_to_a.get(before_digest)
+        && prev_a != after_digest
+    {
+        return Err(format!(
+            "{pool} {context}: non-bijective digest split ({before_digest} maps to both {prev_a} and {after_digest})"
+        ));
+    }
+    if let Some(prev_b) = a_to_b.get(after_digest)
+        && prev_b != before_digest
+    {
+        return Err(format!(
+            "{pool} {context}: non-bijective digest collapse (both {prev_b} and {before_digest} map to {after_digest})"
+        ));
+    }
+    b_to_a.insert(before_digest.to_string(), after_digest.to_string());
+    a_to_b.insert(after_digest.to_string(), before_digest.to_string());
+    Ok(())
+}
+
+/// Checks that a raw stage-of-entry `combined` slice is in the exact order
+/// that `preparation_merge::merge` writes (`ledare/spec/merge/lib.rs:496-528`):
+/// each `CombinedSession` has at least two strictly ascending `members`,
+/// `mismatch_models == false` entries precede `mismatch_models == true`
+/// entries, member digests are disjoint within each `(stage, mismatch_models)`
+/// bucket, and entries are strictly ascending by `(mismatch_models, members)`.
+fn check_combined_slice_merge_order(
+    slice: &[CombinedSession],
+    context: &str,
+) -> Result<(), String> {
+    let mut seen_members: [BTreeSet<&str>; 2] = [BTreeSet::new(), BTreeSet::new()];
+    let mut prev_key: Option<(bool, &[String])> = None;
+    for (idx, cs) in slice.iter().enumerate() {
+        if cs.members.len() < 2 {
+            return Err(format!(
+                "{context}: combined[{idx}] has {} member(s), expected at least 2",
+                cs.members.len()
+            ));
+        }
+        if !cs.members.windows(2).all(|w| w[0] < w[1]) {
+            return Err(format!(
+                "{context}: combined[{idx}] ({}) members are not strictly sorted",
+                cs.digest
+            ));
+        }
+        let bucket = usize::from(cs.mismatch_models);
+        for m in &cs.members {
+            if !seen_members[bucket].insert(m.as_str()) {
+                return Err(format!(
+                    "{context}: combined[{idx}] repeats member {m} within slice"
+                ));
+            }
+        }
+        let key = (cs.mismatch_models, cs.members.as_slice());
+        if let Some(prev) = prev_key
+            && key <= prev
+        {
+            return Err(format!(
+                "{context}: combined[{idx}] ({}) violates preparation_merge order \
+                 ((mismatch_models={}, first_member={}) must follow (mismatch_models={}, first_member={}))",
+                cs.digest, cs.mismatch_models, cs.members[0], prev.0, prev.1[0],
+            ));
+        }
+        prev_key = Some(key);
+    }
+    Ok(())
+}
+
+/// Normalizes a `Preparation` for deterministic-bytes comparison across a
+/// Decided 4 pairing pool, applying ONLY permitted dealt-MC normalizations.
+///
+/// Assumes each raw `combined` slice `0..=stage_idx` has already been verified
+/// against `preparation_merge`'s order (`check_combined_slice_merge_order`).
+#[allow(clippy::too_many_arguments)]
+fn normalize_plan_for_pairing(
+    plan: &Preparation,
+    stage_idx: usize,
+    slice_ends: &[usize],
+    is_before: bool,
+    b_to_a: &BTreeMap<String, String>,
+    eligible_digests: &BTreeSet<String>,
+    members: &BTreeMap<String, &MismatchMember>,
+) -> Preparation {
+    let mut norm = plan.clone();
+    norm.identity.clear();
+
+    for inv in &mut norm.invocations {
+        for sess in &mut inv.sessions {
+            if sess.mismatch_models && sess.seed > 0 && eligible_digests.contains(&sess.digest) {
+                let orig_digest = sess.digest.clone();
+                if let Some(mm) = members.get(&orig_digest) {
+                    sess.shared = mm.normalized_shared;
+                    sess.seams = mm.normalized_seams.clone();
+                }
+                if is_before && let Some(mapped) = b_to_a.get(&orig_digest) {
+                    sess.digest = mapped.clone();
+                }
+            }
+        }
+        if is_before {
+            for stressed in &mut inv.stressed {
+                if stressed.mismatch_models
+                    && eligible_digests.contains(&stressed.digest)
+                    && let Some(mapped) = b_to_a.get(&stressed.digest)
+                {
+                    stressed.digest = mapped.clone();
+                }
+            }
+        }
+    }
+
+    if is_before {
+        for digest in &mut norm.seen_mismatch_requests {
+            if eligible_digests.contains(digest.as_str())
+                && let Some(mapped) = b_to_a.get(digest.as_str())
+            {
+                *digest = mapped.clone();
+            }
+        }
+        norm.seen_mismatch_requests.sort();
+    }
+
+    // Normalize both the carried-forward `combined` prefix slices `0..stage_idx`
+    // and the newly added slice `stage_idx`. Non-eligible CombinedSession
+    // entries keep every field (digest, members, mismatch_models,
+    // shared_outputs) bit-exact; eligible dealt-MC entries map before's members
+    // through the bijection, sort members, clear digest, and keep
+    // mismatch_models and shared_outputs exact. Sort the whole slice by
+    // `(mismatch_models, members, encoded_bytes)` so non-eligible entries match
+    // by their own bytes even when a neighboring eligible entry's changed
+    // digest shifted their merge-order slot.
+    for k in 0..=stage_idx {
+        let start = if k == 0 { 0 } else { slice_ends[k - 1] };
+        let end = slice_ends[k];
+        let slice = &mut norm.combined[start..end];
+
+        for cs in slice.iter_mut() {
+            let is_eligible_cs = cs.mismatch_models
+                && !cs.members.is_empty()
+                && cs.members.iter().all(|m| eligible_digests.contains(m));
+            if !is_eligible_cs {
+                continue;
+            }
+            cs.digest.clear();
+            if is_before {
+                for m in &mut cs.members {
+                    if let Some(mapped) = b_to_a.get(m.as_str()) {
+                        *m = mapped.clone();
+                    }
+                }
+            }
+            cs.members.sort();
+        }
+
+        slice.sort_by(|a, b| {
+            a.mismatch_models
+                .cmp(&b.mismatch_models)
+                .then_with(|| a.members.cmp(&b.members))
+                .then_with(|| a.encode_to_vec().cmp(&b.encode_to_vec()))
+        });
+    }
+
+    norm
+}
+
+/// Runs Decided 4 pairing comparison for a single pool in scope, recording any
+/// diffs into `cmp` and adding expected after-side changed `--request` paths
+/// into `expected_changed_paths`.
+fn compare_pairing_pool(
+    label: &str,
+    kind: PoolKind,
+    b_pool: &Pool,
+    a_pool: &Pool,
+    cmp: &mut Comparison,
+    expected_changed_paths: &mut BTreeMap<String, String>,
+) -> Result<(), String> {
+    let b_val = validate_pairing_pool(b_pool).map_err(|err| format!("before listing: {err}"))?;
+    let a_val = validate_pairing_pool(a_pool).map_err(|err| format!("after listing: {err}"))?;
+
+    let prefix = pool_output_prefix(label)?;
+    let num_stages = b_val.stages.len();
+    for s in 0..num_stages {
+        cmp.stages_compared += 1;
+        cmp.requests_compared +=
+            a_val.stages[s].requests.len() + a_val.stages[s].mismatch_requests.len();
+        // Zero exception on non-mismatch requests_<n>.
+        compare_request_list(
+            label,
+            s as u32,
+            false,
+            &b_val.stages[s].requests,
+            &a_val.stages[s].requests,
+            &mut cmp.request_diffs,
+        );
+    }
+
+    // Require aligned `combined` slice lengths across all stages 0..=final_stage.
+    let mut slice_mismatch = false;
+    for s in 0..num_stages {
+        if b_val.combined_slice_ends[s] != a_val.combined_slice_ends[s] {
+            cmp.pairing_diffs.push(format!(
+                "{label} stage_{s}: combined session count changed ({} -> {})",
+                b_val.combined_slice_ends[s], a_val.combined_slice_ends[s]
+            ));
+            slice_mismatch = true;
+        }
+    }
+    if slice_mismatch {
+        return Ok(());
+    }
+
+    let mut b_to_a: BTreeMap<String, String> = BTreeMap::new();
+    let mut a_to_b: BTreeMap<String, String> = BTreeMap::new();
+    let mut eligible_b_digests: BTreeSet<String> = BTreeSet::new();
+    let mut eligible_a_digests: BTreeSet<String> = BTreeSet::new();
+    let mut fixed_digests: BTreeSet<String> = BTreeSet::new();
+    let mut changed_pairs = 0usize;
+
+    let initial_pairing_diffs = cmp.pairing_diffs.len();
+
+    // Pass 1: pair every active-stage simulation by `(invocation_id, stage, position)`.
+    for s in 0..num_stages {
+        let b_plan = b_val.plans[s];
+        let a_plan = a_val.plans[s];
+        let active_stages = (s as u32) + 1;
+
+        let b_invs: BTreeMap<&str, &PreparedInvocation> = b_plan
+            .invocations
+            .iter()
+            .map(|inv| (inv.id.as_str(), inv))
+            .collect();
+        let a_invs: BTreeMap<&str, &PreparedInvocation> = a_plan
+            .invocations
+            .iter()
+            .map(|inv| (inv.id.as_str(), inv))
+            .collect();
+
+        for &id in b_invs.keys() {
+            if !a_invs.contains_key(id) {
+                cmp.pairing_diffs
+                    .push(format!("{label} stage_{s}: invocation {id:?} removed"));
+            }
+        }
+        for &id in a_invs.keys() {
+            if !b_invs.contains_key(id) {
+                cmp.pairing_diffs
+                    .push(format!("{label} stage_{s}: invocation {id:?} added"));
+            }
+        }
+
+        for (&inv_id, &b_inv) in &b_invs {
+            let Some(&a_inv) = a_invs.get(inv_id) else {
+                continue;
+            };
+            let b_active = b_inv.stages == active_stages;
+            let a_active = a_inv.stages == active_stages;
+            if !b_active && !a_active {
+                continue;
+            }
+            if b_active != a_active {
+                cmp.pairing_diffs.push(format!(
+                    "{label} stage_{s}: invocation {inv_id:?} active-stage mismatch (before stages={}, after stages={})",
+                    b_inv.stages, a_inv.stages
+                ));
+                continue;
+            }
+            if b_inv.sessions.len() != a_inv.sessions.len() {
+                cmp.pairing_diffs.push(format!(
+                    "{label} stage_{s}: invocation {inv_id:?} session count changed ({} -> {})",
+                    b_inv.sessions.len(),
+                    a_inv.sessions.len()
+                ));
+                continue;
+            }
+
+            for (pos, (b_sess, a_sess)) in b_inv.sessions.iter().zip(&a_inv.sessions).enumerate() {
+                let ctx = format!("stage_{s} {inv_id}[{pos}]");
+                let candidate_dealt = b_sess.mismatch_models
+                    && a_sess.mismatch_models
+                    && b_sess.seed > 0
+                    && a_sess.seed > 0;
+
+                if !candidate_dealt {
+                    if b_sess.mismatch_models != a_sess.mismatch_models
+                        || b_sess.seed != a_sess.seed
+                        || b_sess.digest != a_sess.digest
+                        || b_sess.shared != a_sess.shared
+                        || b_sess.seams != a_sess.seams
+                    {
+                        cmp.pairing_diffs.push(format!(
+                            "{label} {ctx}: non-eligible simulation changed \
+                             (mismatch_models {}->{}, seed {}->{}, digest {}->{}, shared {}->{})",
+                            b_sess.mismatch_models,
+                            a_sess.mismatch_models,
+                            b_sess.seed,
+                            a_sess.seed,
+                            b_sess.digest,
+                            a_sess.digest,
+                            b_sess.shared,
+                            a_sess.shared
+                        ));
+                    } else if b_sess.mismatch_models {
+                        fixed_digests.insert(b_sess.digest.clone());
+                        if let Err(err) = record_bijection(
+                            &mut b_to_a,
+                            &mut a_to_b,
+                            &b_sess.digest,
+                            &a_sess.digest,
+                            label,
+                            &ctx,
+                        ) {
+                            cmp.pairing_diffs.push(err);
+                        }
+                    }
+                    continue;
+                }
+
+                let Some(&b_mem) = b_val.members.get(&b_sess.digest) else {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: before mismatch member {} missing",
+                        b_sess.digest
+                    ));
+                    continue;
+                };
+                let Some(&a_mem) = a_val.members.get(&a_sess.digest) else {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: after mismatch member {} missing",
+                        a_sess.digest
+                    ));
+                    continue;
+                };
+
+                if b_mem.dealt_values_stripped == 0 || a_mem.dealt_values_stripped == 0 {
+                    if b_sess.digest != a_sess.digest
+                        || b_mem.dealt_values_stripped != a_mem.dealt_values_stripped
+                        || b_sess.shared != a_sess.shared
+                        || b_sess.seams != a_sess.seams
+                    {
+                        cmp.pairing_diffs.push(format!(
+                            "{label} {ctx}: mismatch session without dealt values changed \
+                             (before eligible={}, stripped={}, digest={}; after eligible={}, stripped={}, digest={})",
+                            b_mem.dealt_mc_eligible,
+                            b_mem.dealt_values_stripped,
+                            b_sess.digest,
+                            a_mem.dealt_mc_eligible,
+                            a_mem.dealt_values_stripped,
+                            a_sess.digest
+                        ));
+                    } else {
+                        fixed_digests.insert(b_sess.digest.clone());
+                        if let Err(err) = record_bijection(
+                            &mut b_to_a,
+                            &mut a_to_b,
+                            &b_sess.digest,
+                            &a_sess.digest,
+                            label,
+                            &ctx,
+                        ) {
+                            cmp.pairing_diffs.push(err);
+                        }
+                    }
+                    continue;
+                }
+
+                // Both sides have dealt_values_stripped > 0: require positive
+                // dealt_mc_eligible, equal stripped count, identical normalized
+                // request SHA-256, and identical normalized shared/seams.
+                if !b_mem.dealt_mc_eligible || !a_mem.dealt_mc_eligible {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: missing positive dealt-MC eligibility (before={}, after={})",
+                        b_mem.dealt_mc_eligible, a_mem.dealt_mc_eligible
+                    ));
+                    continue;
+                }
+                if b_mem.dealt_values_stripped != a_mem.dealt_values_stripped {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: dealt_values_stripped changed ({} -> {})",
+                        b_mem.dealt_values_stripped, a_mem.dealt_values_stripped
+                    ));
+                    continue;
+                }
+                if b_mem.normalized_request_sha256 != a_mem.normalized_request_sha256 {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: normalized request differs ({} -> {})",
+                        b_mem.normalized_request_sha256, a_mem.normalized_request_sha256
+                    ));
+                    continue;
+                }
+                if b_mem.normalized_shared != a_mem.normalized_shared
+                    || b_mem.normalized_seams != a_mem.normalized_seams
+                {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: normalized (shared, seams) changed (({}, {:?}) -> ({}, {:?}))",
+                        b_mem.normalized_shared,
+                        b_mem.normalized_seams,
+                        a_mem.normalized_shared,
+                        a_mem.normalized_seams
+                    ));
+                    continue;
+                }
+                if b_sess.digest == a_sess.digest
+                    && (b_sess.shared != a_sess.shared || b_sess.seams != a_sess.seams)
+                {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} {ctx}: unchanged digest {} changed raw (shared, seams)",
+                        b_sess.digest
+                    ));
+                    continue;
+                }
+
+                if let Err(err) = record_bijection(
+                    &mut b_to_a,
+                    &mut a_to_b,
+                    &b_sess.digest,
+                    &a_sess.digest,
+                    label,
+                    &ctx,
+                ) {
+                    cmp.pairing_diffs.push(err);
+                    continue;
+                }
+                if b_sess.digest != a_sess.digest {
+                    if fixed_digests.contains(&b_sess.digest)
+                        || fixed_digests.contains(&a_sess.digest)
+                    {
+                        cmp.pairing_diffs.push(format!(
+                            "{label} {ctx}: changed dealt-MC digest {} -> {} collides with non-eligible fixed digest",
+                            b_sess.digest, a_sess.digest
+                        ));
+                        continue;
+                    }
+                    changed_pairs += 1;
+                }
+                eligible_b_digests.insert(b_sess.digest.clone());
+                eligible_a_digests.insert(a_sess.digest.clone());
+            }
+        }
+    }
+
+    // Remove any digest that was also fixed (which could only stay unchanged).
+    for fixed in &fixed_digests {
+        eligible_b_digests.remove(fixed);
+        eligible_a_digests.remove(fixed);
+    }
+
+    // Pass 2: verify carried-forward sessions in inactive stages map cleanly
+    // through the same pool-wide bijection.
+    for s in 0..num_stages {
+        let b_plan = b_val.plans[s];
+        let a_plan = a_val.plans[s];
+        let active_stages = (s as u32) + 1;
+        let b_invs: BTreeMap<&str, &PreparedInvocation> = b_plan
+            .invocations
+            .iter()
+            .map(|inv| (inv.id.as_str(), inv))
+            .collect();
+        let a_invs: BTreeMap<&str, &PreparedInvocation> = a_plan
+            .invocations
+            .iter()
+            .map(|inv| (inv.id.as_str(), inv))
+            .collect();
+        for (&inv_id, &b_inv) in &b_invs {
+            let Some(&a_inv) = a_invs.get(inv_id) else {
+                continue;
+            };
+            if b_inv.stages == active_stages || a_inv.stages == active_stages {
+                continue;
+            }
+            if b_inv.sessions.len() != a_inv.sessions.len() {
+                cmp.pairing_diffs.push(format!(
+                    "{label} stage_{s}: carried-forward invocation {inv_id:?} session count changed ({} -> {})",
+                    b_inv.sessions.len(),
+                    a_inv.sessions.len()
+                ));
+                continue;
+            }
+            for (pos, (b_sess, a_sess)) in b_inv.sessions.iter().zip(&a_inv.sessions).enumerate() {
+                if !b_sess.mismatch_models && !a_sess.mismatch_models {
+                    continue;
+                }
+                let expected_after: Option<&str> = if b_sess.mismatch_models && b_sess.seed > 0 {
+                    b_to_a.get(&b_sess.digest).map(String::as_str)
+                } else {
+                    Some(b_sess.digest.as_str())
+                };
+                if !a_sess.mismatch_models || expected_after != Some(a_sess.digest.as_str()) {
+                    cmp.pairing_diffs.push(format!(
+                        "{label} stage_{s} {inv_id}[{pos}]: carried-forward mismatch session {} -> {} does not match pool bijection",
+                        b_sess.digest, a_sess.digest
+                    ));
+                }
+            }
+        }
+    }
+
+    // Pass 3: verify each raw `combined` slice `0..=s` (and
+    // `seen_mismatch_requests`) follows `preparation_merge`'s exact order on
+    // both sides before sorting, then normalize the full decoded `Preparation`
+    // of every stage `0..=final_stage` and compare by deterministic encoded
+    // bytes.
+    for s in 0..num_stages {
+        if !b_val.plans[s]
+            .seen_mismatch_requests
+            .windows(2)
+            .all(|w| w[0] < w[1])
+        {
+            cmp.pairing_diffs.push(format!(
+                "{label} stage_{s} before: seen_mismatch_requests is not strictly sorted"
+            ));
+        }
+        if !a_val.plans[s]
+            .seen_mismatch_requests
+            .windows(2)
+            .all(|w| w[0] < w[1])
+        {
+            cmp.pairing_diffs.push(format!(
+                "{label} stage_{s} after: seen_mismatch_requests is not strictly sorted"
+            ));
+        }
+        for k in 0..=s {
+            let start = if k == 0 {
+                0
+            } else {
+                b_val.combined_slice_ends[k - 1]
+            };
+            let end = b_val.combined_slice_ends[k];
+            if let Err(err) = check_combined_slice_merge_order(
+                &b_val.plans[s].combined[start..end],
+                &format!("{label} stage_{s} before combined slice {k}"),
+            ) {
+                cmp.pairing_diffs.push(err);
+            }
+            if let Err(err) = check_combined_slice_merge_order(
+                &a_val.plans[s].combined[start..end],
+                &format!("{label} stage_{s} after combined slice {k}"),
+            ) {
+                cmp.pairing_diffs.push(err);
+            }
+        }
+
+        let b_norm = normalize_plan_for_pairing(
+            b_val.plans[s],
+            s,
+            &b_val.combined_slice_ends,
+            true,
+            &b_to_a,
+            &eligible_b_digests,
+            &b_val.members,
+        );
+        let a_norm = normalize_plan_for_pairing(
+            a_val.plans[s],
+            s,
+            &a_val.combined_slice_ends,
+            false,
+            &b_to_a,
+            &eligible_a_digests,
+            &a_val.members,
+        );
+        let b_bytes = b_norm.encode_to_vec();
+        let a_bytes = a_norm.encode_to_vec();
+        if b_bytes != a_bytes {
+            cmp.plan_diffs.push(PlanDiff {
+                pool: label.to_string(),
+                stage: s as u32,
+                before: sha256_hex(&b_bytes),
+                after: sha256_hex(&a_bytes),
+            });
+        }
+    }
+
+    // Pass 4: verify every stage's `mismatch_requests_<stage>` files against
+    // the bijection and derive exact expected changed after-side `--request`
+    // paths (solo changed files + combined files holding any changed member).
+    let mut changed_request_files = 0usize;
+    for s in 0..num_stages {
+        let prev_comb_len = if s == 0 {
+            0
+        } else {
+            a_val.combined_slice_ends[s - 1]
+        };
+        let b_new_combined = &b_val.plans[s].combined[prev_comb_len..];
+        let a_new_combined = &a_val.plans[s].combined[prev_comb_len..];
+
+        let b_mm_combined_by_digest: BTreeMap<&str, &CombinedSession> = b_new_combined
+            .iter()
+            .filter(|cs| cs.mismatch_models)
+            .map(|cs| (cs.digest.as_str(), cs))
+            .collect();
+        let a_mm_combined_by_digest: BTreeMap<&str, &CombinedSession> = a_new_combined
+            .iter()
+            .filter(|cs| cs.mismatch_models)
+            .map(|cs| (cs.digest.as_str(), cs))
+            .collect();
+
+        for req in &a_val.stages[s].mismatch_requests {
+            let a_file_digest = &req.sha256;
+            if let Some(&a_cs) = a_mm_combined_by_digest.get(a_file_digest.as_str()) {
+                let any_member_changed = a_cs
+                    .members
+                    .iter()
+                    .any(|a_m| a_to_b.get(a_m).map(String::as_str) != Some(a_m.as_str()));
+                if any_member_changed {
+                    changed_request_files += 1;
+                    let req_path = format!("{prefix}mismatch_requests_{s}/{a_file_digest}.binpb");
+                    expected_changed_paths.insert(req_path, label.to_string());
+                } else {
+                    match b_mm_combined_by_digest.get(a_file_digest.as_str()) {
+                        Some(&b_cs)
+                            if b_cs.members == a_cs.members
+                                && b_cs.shared_outputs == a_cs.shared_outputs => {}
+                        _ => {
+                            cmp.pairing_diffs.push(format!(
+                                "{label} stage_{s}: combined mismatch session {a_file_digest} changed without any changed member"
+                            ));
+                        }
+                    }
+                }
+            } else {
+                // Solo mismatch request file.
+                match a_to_b.get(a_file_digest.as_str()) {
+                    Some(b_d) if b_d == a_file_digest => {
+                        // Unchanged solo mismatch request: must also exist in before.
+                        let b_has = b_val.stages[s]
+                            .mismatch_requests
+                            .iter()
+                            .any(|r| r.name == req.name && r.sha256 == req.sha256);
+                        if !b_has {
+                            cmp.pairing_diffs.push(format!(
+                                "{label} stage_{s}: solo mismatch request {} missing from before stage_{s}",
+                                req.name
+                            ));
+                        }
+                    }
+                    Some(_) => {
+                        changed_request_files += 1;
+                        let req_path =
+                            format!("{prefix}mismatch_requests_{s}/{a_file_digest}.binpb");
+                        expected_changed_paths.insert(req_path, label.to_string());
+                    }
+                    None => {
+                        cmp.pairing_diffs.push(format!(
+                            "{label} stage_{s}: unpaired mismatch request file {}",
+                            req.name
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    let changed_members = b_to_a.iter().filter(|(b, a)| b != a).count();
+    if cmp.pairing_diffs.len() == initial_pairing_diffs
+        && (changed_pairs > 0 || changed_members > 0 || changed_request_files > 0)
+    {
+        cmp.dealt_mismatch_changes.push(DealtMismatchSummary {
+            pool: label.to_string(),
+            kind,
+            changed_pairs,
+            changed_members,
+            changed_request_files,
+        });
+    }
+
+    Ok(())
+}
+
+/// Verifies `after`'s bound `ExecutionLog` against the exact set of expected
+/// after-side changed `--request` paths with 1-to-1 multiplicity.
+fn verify_execution_log(
+    after: &PoolListing,
+    expected_changed_paths: &BTreeMap<String, String>,
+) -> Result<ExecutionLogVerification, String> {
+    if after.invocation_id.is_empty() {
+        return Err(
+            "after listing is missing PoolListing.invocation_id (required for --allow-dealt-mismatch)"
+                .to_string(),
+        );
+    }
+    let Some(exec_log) = after.execution_log.as_option() else {
+        return Err(
+            "after listing is missing embedded execution_log (required for --allow-dealt-mismatch)"
+                .to_string(),
+        );
+    };
+    if exec_log.invocation_id != after.invocation_id {
+        return Err(format!(
+            "after execution_log.invocation_id ({:?}) does not match PoolListing.invocation_id ({:?})",
+            exec_log.invocation_id, after.invocation_id
+        ));
+    }
+
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut matched_cache_hits = 0usize;
+    let mut matched_executed = 0usize;
+    let mut unexpected_actions = Vec::new();
+    let mut duplicate_paths = BTreeSet::new();
+    let mut target_mismatches = Vec::new();
+
+    for action in &exec_log.simulate_actions {
+        if action.request_path.is_empty() {
+            unexpected_actions.push(LoggedSimulateAction {
+                request_path: action.request_path.clone(),
+                target_label: action.target_label.clone(),
+                cache_hit: action.cache_hit,
+            });
+            continue;
+        }
+        let count = counts.entry(action.request_path.as_str()).or_insert(0);
+        *count += 1;
+        if *count > 1 {
+            duplicate_paths.insert(action.request_path.clone());
+            continue;
+        }
+        match expected_changed_paths.get(&action.request_path) {
+            Some(expected_owner) => {
+                let actual_owner = normalize_label(&action.target_label);
+                if actual_owner != expected_owner.as_str() {
+                    target_mismatches.push(format!(
+                        "{}: logged under {actual_owner:?}, expected {expected_owner:?}",
+                        action.request_path
+                    ));
+                }
+                if action.cache_hit {
+                    matched_cache_hits += 1;
+                } else {
+                    matched_executed += 1;
+                }
+            }
+            None => {
+                unexpected_actions.push(LoggedSimulateAction {
+                    request_path: action.request_path.clone(),
+                    target_label: action.target_label.clone(),
+                    cache_hit: action.cache_hit,
+                });
+            }
+        }
+    }
+
+    let mut missing_paths = Vec::new();
+    for expected in expected_changed_paths.keys() {
+        if !counts.contains_key(expected.as_str()) {
+            missing_paths.push(expected.clone());
+        }
+    }
+
+    Ok(ExecutionLogVerification {
+        invocation_id: exec_log.invocation_id.clone(),
+        expected_paths: expected_changed_paths.len(),
+        matched_cache_hits,
+        matched_executed,
+        unexpected_actions,
+        missing_paths,
+        duplicate_paths: duplicate_paths.into_iter().collect(),
+        target_mismatches,
+    })
+}
+
 /// Validates and compares `before` and `after` listings deterministically.
 /// Refuses empty listings, pools with no stages, unspecified pool kinds, or
 /// pools whose stages disagree on `Preparation.identity`.
+///
+/// When `allow_dealt_mismatch` is non-empty:
+/// - both listings must be pairing listings (`Stage.plan` present on every
+///   stage);
+/// - pools outside `allow_dealt_mismatch` undergo strict comparison;
+/// - pools inside `allow_dealt_mismatch` undergo Decided 4 pairing comparison
+///   and full normalized `Preparation` deterministic-bytes comparison;
+/// - `after`'s bound `ExecutionLog` is verified against the exact derived set
+///   of changed after-side `--request` paths with 1-to-1 multiplicity.
 pub fn compare_listings(
     before: &PoolListing,
     after: &PoolListing,
     allow_identity_changes: &AllowIdentityChanges,
+    allow_dealt_mismatch: &AllowDealtMismatch,
 ) -> Result<Comparison, String> {
     validate_listing(before).map_err(|err| format!("before listing: {err}"))?;
     validate_listing(after).map_err(|err| format!("after listing: {err}"))?;
+
+    let pairing_mode = !allow_dealt_mismatch.is_empty();
+    if pairing_mode {
+        if !is_pairing_listing(before) {
+            return Err(
+                "before listing is not a pairing listing (Stage.plan must be present on every stage; re-run with `pool_gate list --pairing`)"
+                    .to_string(),
+            );
+        }
+        if !is_pairing_listing(after) {
+            return Err(
+                "after listing is not a pairing listing (Stage.plan must be present on every stage; re-run with `pool_gate list --pairing`)"
+                    .to_string(),
+            );
+        }
+    }
 
     let before_pools: BTreeMap<&str, &Pool> =
         before.pools.iter().map(|p| (p.label.as_str(), p)).collect();
@@ -1476,6 +4575,9 @@ pub fn compare_listings(
         request_diffs: Vec::new(),
         plan_diffs: Vec::new(),
         identity_changes: Vec::new(),
+        pairing_diffs: Vec::new(),
+        dealt_mismatch_changes: Vec::new(),
+        execution_log: None,
     };
 
     for &label in before_pools.keys() {
@@ -1488,6 +4590,8 @@ pub fn compare_listings(
             cmp.pools_added.push(label.to_string());
         }
     }
+
+    let mut expected_changed_paths: BTreeMap<String, String> = BTreeMap::new();
 
     for (&label, &b_pool) in &before_pools {
         let Some(&a_pool) = after_pools.get(label) else {
@@ -1516,48 +4620,66 @@ pub fn compare_listings(
             .map(|s| (s.stage.expect("validated"), s))
             .collect();
 
+        let mut stage_set_differs = false;
         for &stage_num in b_stages.keys() {
             if !a_stages.contains_key(&stage_num) {
                 cmp.stages_removed.push((label.to_string(), stage_num));
+                stage_set_differs = true;
             }
         }
         for &stage_num in a_stages.keys() {
             if !b_stages.contains_key(&stage_num) {
                 cmp.stages_added.push((label.to_string(), stage_num));
+                stage_set_differs = true;
             }
         }
 
-        for (&stage_num, &b_stage) in &b_stages {
-            let Some(&a_stage) = a_stages.get(&stage_num) else {
-                continue;
-            };
-            cmp.stages_compared += 1;
-            cmp.requests_compared += a_stage.requests.len() + a_stage.mismatch_requests.len();
-
-            compare_request_list(
+        let use_pairing = pairing_mode
+            && b_kind == a_kind
+            && allow_dealt_mismatch.allows(a_kind)
+            && !stage_set_differs;
+        if use_pairing {
+            compare_pairing_pool(
                 label,
-                stage_num,
-                false,
-                &b_stage.requests,
-                &a_stage.requests,
-                &mut cmp.request_diffs,
-            );
-            compare_request_list(
-                label,
-                stage_num,
-                true,
-                &b_stage.mismatch_requests,
-                &a_stage.mismatch_requests,
-                &mut cmp.request_diffs,
-            );
+                a_kind,
+                b_pool,
+                a_pool,
+                &mut cmp,
+                &mut expected_changed_paths,
+            )?;
+        } else {
+            for (&stage_num, &b_stage) in &b_stages {
+                let Some(&a_stage) = a_stages.get(&stage_num) else {
+                    continue;
+                };
+                cmp.stages_compared += 1;
+                cmp.requests_compared += a_stage.requests.len() + a_stage.mismatch_requests.len();
 
-            if b_stage.plan_sha256 != a_stage.plan_sha256 {
-                cmp.plan_diffs.push(PlanDiff {
-                    pool: label.to_string(),
-                    stage: stage_num,
-                    before: b_stage.plan_sha256.clone(),
-                    after: a_stage.plan_sha256.clone(),
-                });
+                compare_request_list(
+                    label,
+                    stage_num,
+                    false,
+                    &b_stage.requests,
+                    &a_stage.requests,
+                    &mut cmp.request_diffs,
+                );
+                compare_request_list(
+                    label,
+                    stage_num,
+                    true,
+                    &b_stage.mismatch_requests,
+                    &a_stage.mismatch_requests,
+                    &mut cmp.request_diffs,
+                );
+
+                if b_stage.plan_sha256 != a_stage.plan_sha256 {
+                    cmp.plan_diffs.push(PlanDiff {
+                        pool: label.to_string(),
+                        stage: stage_num,
+                        before: b_stage.plan_sha256.clone(),
+                        after: a_stage.plan_sha256.clone(),
+                    });
+                }
             }
         }
 
@@ -1581,6 +4703,10 @@ pub fn compare_listings(
                 allowed,
             });
         }
+    }
+
+    if pairing_mode {
+        cmp.execution_log = Some(verify_execution_log(after, &expected_changed_paths)?);
     }
 
     Ok(cmp)

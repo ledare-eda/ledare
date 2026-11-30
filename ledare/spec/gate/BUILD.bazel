@@ -14,11 +14,14 @@ package(default_visibility = ["//ledare:users"])
 proto_library(
     name = "gate_proto",
     srcs = ["gate.proto"],
+    deps = ["//ledare/spec:preparation_proto"],
 )
 
 buffa_rust_library(
     name = "gate_rust_proto",
+    ordered_maps = True,
     proto = ":gate_proto",
+    deps = ["//ledare/spec/runner:preparation_rust_proto"],
 )
 
 rust_library(
@@ -31,11 +34,16 @@ rust_library(
     crate_name = "pool_gate",
     deps = [
         ":gate_rust_proto",
+        "//ledare/sim:session_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/spec/merge",
         "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
         "@crates//:libc",
         "@crates//:sha2",
+        "@rrprd//:prost",
+        "@view_crates//:serde",
         "@view_crates//:serde_json",
     ],
 )
