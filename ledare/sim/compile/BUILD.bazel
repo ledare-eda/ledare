@@ -195,6 +195,66 @@ rust_test(
     crate = ":compare_main",
 )
 
+# Streaming Rust comparator for compiled `ledare.measurements.Responses` files
+# (proposals/measurement_api.md Step 4f-2): compares `:compile` and
+# `:compile_rust` outputs end-to-end with a raw-bytes fast path and Decided 4
+# structural pairing for Monte Carlo. Test-only; `:compile` keeps zero
+# `//ledare/spec` dependencies.
+rust_binary(
+    name = "compare_responses",
+    testonly = True,
+    srcs = [
+        "compare_responses.rs",
+        "compare_responses_tests.rs",
+    ],
+    crate_root = "compare_responses.rs",
+    deps = [
+        ":compile_rust_proto",
+        ":session_buffa_proto",
+        "//ledare/spec/gate:dealt_mc",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/spec/runner:protocol_rust_proto",
+        "@crates//:buffa",
+        "@crates//:lexopt",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "compare_responses_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":compare_responses",
+)
+
+py_test(
+    name = "compare_responses_cli_test",
+    size = "small",
+    srcs = ["compare_responses_cli_test.py"],
+    data = [":compare_responses"],
+    deps = [
+        ":compile_py_pb2",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Thin runfiles launcher for `<name>_compile_comparison` manual targets
+# (resolves `@argsfile` paths and execs `:compare_responses pool`).
+py_library(
+    name = "compare_e2e_lib",
+    testonly = True,
+    srcs = ["compare_e2e.py"],
+    deps = [
+        "//ledare:arguments",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Python test driver for `<name>_compile_comparison` manual targets generated
 # by `_spec_check_report` in `ledare/ledare.bzl`.
 py_library(

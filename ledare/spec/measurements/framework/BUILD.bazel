@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -96,6 +97,30 @@ py_binary(
     deps = [":compile_library"],
 )
 
+# Standalone Rust deck compiler CLI (proposals/measurement_api.md Step 4f-2),
+# implementing `:compile`'s exact CLI on top of `//ledare/sim/compile:compile`.
+rust_binary(
+    name = "compile_rust",
+    srcs = ["compile_main.rs"],
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/sim/compile",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/spec/runner:protocol_rust_proto",
+        "@crates//:buffa",
+        "@crates//:lexopt",
+    ],
+)
+
+rust_test(
+    name = "compile_main_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":compile_rust",
+)
+
 # The deck compiler takes the target PDK's compiled cell-device file
 # explicitly via `--cell-devices`, so it must not carry every PDK's
 # cell-device file in its runfiles (which would couple every PDK's
@@ -106,6 +131,17 @@ no_dependency_test(
     forbidden_targets = ["//ledare/pdk:cell_devices"],
     programs = [":compile"],
     why = "the deck compiler takes the target PDK's cell-device file via --cell-devices and may not carry //ledare/pdk:cell_devices in its runfiles",
+)
+
+no_dependency_test(
+    name = "compile_rust_cell_devices_test",
+    size = "small",
+    forbidden_targets = [
+        "//ledare/pdk:cell_devices",
+        "//tools/ngspice",
+    ],
+    programs = [":compile_rust"],
+    why = "the Rust deck compiler takes the target PDK's cell-device file via --cell-devices and may not carry //ledare/pdk:cell_devices or //tools/ngspice in its runfiles",
 )
 
 no_dependency_test(
@@ -203,6 +239,41 @@ py_test(
         "//ledare/sim:mismatch",
         "//ledare/sim:readback",
         "//ledare/sim:simulator",
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/spec:conditions",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
+    ],
+)
+
+py_test(
+    name = "compile_rust_test",
+    size = "small",
+    srcs = ["compile_rust_test.py"],
+    data = [
+        ":compile_rust",
+        "//ledare/pdk:gf180mcuD_cell_devices_binpb",
+        "//ledare/pdk:sky130A_cell_devices_binpb",
+        "//ledare/spec/measurements/library:amplifier_offset_program",
+    ],
+    deps = [
+        ":compile_library",
+        ":decode",
+        ":protocol",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:gradient",
+        "//ledare/sim:mismatch",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:measurement_py_pb2",
