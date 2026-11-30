@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # netgen LVS under Bazel
 
 `//tools/netgen` builds [R. Timothy Edwards' LVS netgen][upstream] 1.5.330 from

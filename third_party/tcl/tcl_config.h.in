@@ -1,4 +1,9 @@
-/* Tcl's configuration, for the Bazel build in //tools/tcl.
+/*
+ * SPDX-FileCopyrightText: Lumiary AB
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Tcl's configuration, for the Bazel build in //third_party/tcl.
  *
  * unix/configure passes these to the compiler as -D flags. Here autoconf_hdr
  * renders this template from the checks in tcl.BUILD.bazel, and every source

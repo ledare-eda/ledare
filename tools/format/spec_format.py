@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Format .bench and .spec files, benches and specs as data, with the format's
 own formatter, spec_fmt (docs/bench_format.md, "Formatting")."""
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Format .schi files, drawn schematics, with the format's own formatter,
 schi_fmt (docs/schematic_format.md, "Formatting")."""
 

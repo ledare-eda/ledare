@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs the Bazel-built tclsh on a script that needs its script library: clock
 # formats dates with the library's clock.tcl and time zone data.
 set -euo pipefail

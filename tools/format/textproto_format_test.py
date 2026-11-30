@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise the formatter CLI and its source discovery in a disposable repo."""
 
 import os

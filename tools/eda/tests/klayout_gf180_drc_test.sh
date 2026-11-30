@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs the GF180MCU KLayout DRC deck on a clean and on a dirty layout.
 set -eu
 # Runfiles paths are relative to the starting directory.

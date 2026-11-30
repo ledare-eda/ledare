@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise the drawn schematics' formatter's CLI in a disposable repo: it
 formats .schi files and leaves one that doesn't read as it is, failing
 either mode. The discovery that it shares with the textproto formatter is

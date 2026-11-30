@@ -32,6 +32,9 @@ text is here once, as its project ships it:
 - [ngspice-COPYING.txt](ngspice-COPYING.txt): ngspice 47's COPYING, its Modified
   BSD licence, "Copyright 1985 - 2018, Regents of the University of California
   and others", among the licences of its parts.
+- [Tcl-LICENSE.txt](Tcl-LICENSE.txt): Tcl 8.6.18's verbatim `license.terms`, for
+  upstream compile probes adapted by the
+  [Bazel overlay](../tcl/tcl.BUILD.bazel).
 
 The Rust translations live under `third_party` in packages named for their
 upstream projects. The source headers name the upstream code and copyright and

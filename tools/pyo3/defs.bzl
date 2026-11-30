@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """A Python module in Rust, a PyO3 extension that rules_rust_pyo3 builds,
 with its stubs for ty (decisions/pdks_and_tools.md, "Ledare's Rust reaches
 Python through PyO3 extensions, ...")."""

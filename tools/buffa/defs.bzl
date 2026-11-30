@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """buffa's Rust for a proto_library (decisions/pdks_and_tools.md, "Ledare's
 Rust reads and writes protobuf with buffa, ...")."""
 

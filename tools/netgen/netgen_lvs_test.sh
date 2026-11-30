@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 # Copy, rather than symlink, the runtime to prove it needs no build/install

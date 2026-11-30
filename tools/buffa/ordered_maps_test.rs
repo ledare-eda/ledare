@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! That ordered_user_rust_proto, user.proto's crate with `ordered_maps`,
 //! holds its map as a BTreeMap and encodes its entries in their keys'
 //! order, so that a message's bytes are the same in every run, and that

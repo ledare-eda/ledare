@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! `tools.pyo3._fixture`: an extension of `pyo3_module`'s own, which its
 //! tests build in the configurations that the macro must work in.
 

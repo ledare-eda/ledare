@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Simulates a gf180mcu inverter with the PDK device models. Unlike sky130,
 # gf180mcu's MOSFETs are binned .models, instantiated as M devices.
 set -eu

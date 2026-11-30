@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Simulates a sky130 inverter with the PDK device models.
 set -eu
 # Runfiles paths are relative to the starting directory.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Run Ruff import sorting and formatting as one formatter. Benches and
 specs as data, `.bench` and `.spec`, are left to their own formatter,
 spec_format."""

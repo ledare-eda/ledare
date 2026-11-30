@@ -1957,14 +1957,15 @@ availability cannot define a build's result); a Git scan inside the action
 (unavailable on remote workers).
 
 **First-party source and Markdown files carry Lumiary AB's SPDX notices, applied
-and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
+and checked by pinned HawkEye.** Files in `blocks/`, `docs/` and `tools/` use
 [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
 `ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
 [`third_party/lint/spdx_policy.bzl`](../../third_party/lint/spdx_policy.bzl)
-lists the file extensions that HawkEye checks. A textproto's two schema lines
-follow its SPDX notice where present. Layout and sign-off report golden writers
-use the notices supplied by their Bazel declarations. Stick expansion goldens
-use `.stkexp`, which selects HawkEye's script style through the shared extension
+lists the file extensions that HawkEye checks in every first-party directory,
+including `.h.in` and `.sh.tpl` templates. A textproto's two schema lines follow
+its SPDX notice where present. Layout and sign-off report golden writers use the
+notices supplied by their Bazel declarations. Stick expansion goldens use
+`.stkexp`, which selects HawkEye's script style through the shared extension
 list. `//:format` runs HawkEye after the language formatters. `//:format.check`
 checks the notices using the same policy. Building HawkEye with Cargo would
 duplicate the binaries the upstream release already supplies for the supported
@@ -2373,16 +2374,16 @@ inputs).
 results, and building it lets Ledare pin and patch the engine. Ledare only runs
 Magic in batch mode (`-dnull`), so it is built as
 `configure --without-tk --without-x` builds it: Tcl only, no X11 libraries, and
-`magicdnull` as the interpreter. Tcl is built from source too (`//tools/tcl`):
-the Bazel Central Registry has none, and Magic needs its headers and stub
-library. As for ngspice, configure's checks run against Bazel's toolchain
-(`rules_cc_autoconf`). Moving to 8.3.685 left DRC results, LVS netlists and
-resistor networks unchanged for every block on both PDKs, and took 20 to 47 %
-off coupling capacitances: the inverter's post-layout delay fell by 4 to 5 %,
-and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns. Upstream
-later retracted its sidewall normalization analysis: 8.3.703 removes an extra
-halving for micron-unit tech files. Those measured improvements do not establish
-physical calibration; the
+`magicdnull` as the interpreter. Tcl is built from source too
+(`//third_party/tcl`): the Bazel Central Registry has none, and Magic needs its
+headers and stub library. As for ngspice, configure's checks run against Bazel's
+toolchain (`rules_cc_autoconf`). Moving to 8.3.685 left DRC results, LVS
+netlists and resistor networks unchanged for every block on both PDKs, and took
+20 to 47 % off coupling capacitances: the inverter's post-layout delay fell by 4
+to 5 %, and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns.
+Upstream later retracted its sidewall normalization analysis: 8.3.703 removes an
+extra halving for micron-unit tech files. Those measured improvements do not
+establish physical calibration; the
 [8.3.703 qualification](../../third_party/magic/upgrade-8.3.703.md) separates
 engine/tech-file characterization from electrical qualification. *Rejected:*
 waiting for packaged releases (a dependency on someone else for every release,

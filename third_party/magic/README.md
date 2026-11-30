@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Magic under Bazel
 
 Bazel builds [Magic](http://opencircuitdesign.com/magic/) from its pinned source
-release, 8.3.703, with Tcl from [`//tools/tcl`](../../tools/tcl/README.md).
-Ledare uses it for LVS extraction and parasitic extraction
-(`ledare/layout/eda.py`). The DRC package can run Magic DRC decks.
+release, 8.3.703, with Tcl from [`//third_party/tcl`](../tcl/README.md). Ledare
+uses it for LVS extraction and parasitic extraction (`ledare/layout/eda.py`).
+The DRC package can run Magic DRC decks.
 
 The 8.3.703 pin is an unqualified upgrade candidate, paired with Ciel's
 `e7a6777d` SKY130 and GF180MCU releases. Their recalculated capacitance

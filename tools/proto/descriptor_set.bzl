@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """A proto_library's descriptor set, with its imports': what a program that
 reads messages by their descriptors compiles in or is given, such as a stick
 diagram's Schema (proposals/done/stick.md, "The functions") and the

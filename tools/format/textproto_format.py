@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Format .txtpb files with the repository's pinned clang-format."""
 
 import argparse

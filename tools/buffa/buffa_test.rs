@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! That buffa reads sample.proto, of edition 2023, and a message of it
 //! dynamically, as the Stick front end reads a block's parameters
 //! (proposals/done/stick.md, "The protobuf library"), and through the code that

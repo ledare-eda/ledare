@@ -1,3 +1,8 @@
+/*
+ * SPDX-FileCopyrightText: Lumiary AB
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Configuration for the native Bazel build in //tools/netgen.
  * Upstream configure passes these as -D flags. No source in the batch build
  * reads the results of its platform probes; only these build choices matter.

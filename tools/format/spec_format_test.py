@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise the formatter of benches and specs as data in a disposable repo:
 it formats .bench and .spec files, leaves one that doesn't read as it is,
 failing either mode, and Ruff's formatter leaves them alone. The discovery

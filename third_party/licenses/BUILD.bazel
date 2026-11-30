@@ -8,6 +8,7 @@ exports_files(
         "NumPy-LICENSE.txt",
         "SuperLU-License.txt",
         "SuperLU-Xerox-License.txt",
+        "Tcl-LICENSE.txt",
         "gdstk-LICENSE.txt",
     ],
     visibility = ["//third_party:__subpackages__"],

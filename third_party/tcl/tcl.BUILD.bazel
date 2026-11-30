@@ -1,4 +1,12 @@
-"""Bazel build of the Tcl 8.6 source release; see //tools/tcl.
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: The Regents of the University of California, Sun Microsystems, Inc., Scriptics Corporation, ActiveState Corporation, and other Tcl contributors
+# SPDX-License-Identifier: Apache-2.0 AND TCL
+
+# The compile probes adapted from Tcl 8.6.18's unix/tcl.m4 and
+# unix/configure.in retain the Tcl license. The other Bazel integration code
+# is Apache-2.0.
+
+"""Bazel build of the Tcl 8.6 source release; see //third_party/tcl.
 
 The interpreter as a static library, its stub library and its script library,
 built as `unix/configure --disable-shared` builds them on Linux: threaded, with
@@ -91,7 +99,7 @@ _COMPILES = [
     ),
 ]
 
-# The checks of unix/configure.ac and tcl.m4 that the sources read, in the
+# The checks of unix/configure.in and tcl.m4 that the sources read, in the
 # order they appear there.
 autoconf(
     name = "autoconf",
@@ -240,7 +248,7 @@ autoconf(
 autoconf_hdr(
     name = "tcl_config_h",
     out = "tcl_config.h",
-    template = "@@//tools/tcl:tcl_config.h.in",
+    template = "@@//third_party/tcl:tcl_config.h.in",
     deps = [":autoconf"],
 )
 

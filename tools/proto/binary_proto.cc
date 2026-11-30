@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 // Compiles a textproto to its message's deterministic binary serialization,
 // with protobuf's own text-format parser, naming the source file, line and
 // column of what doesn't parse.

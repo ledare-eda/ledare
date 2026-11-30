@@ -1,9 +1,21 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Tcl under Bazel
 
 Bazel builds [Tcl](https://www.tcl-lang.org/) 8.6 from its pinned source
-release, for [Magic](../../third_party/magic/README.md) and
-[netgen](../netgen/README.md), which run in it. The Bazel Central Registry has
-no Tcl.
+release, for [Magic](../magic/README.md) and
+[netgen](../../tools/netgen/README.md), which run in it. The Bazel Central
+Registry has no Tcl.
+
+The [overlay](tcl.BUILD.bazel) adapts compile probes from Tcl 8.6.18's
+[`unix/tcl.m4`](https://github.com/tcltk/tcl/blob/core-8-6-18/unix/tcl.m4) and
+[`unix/configure.in`](https://github.com/tcltk/tcl/blob/core-8-6-18/unix/configure.in).
+The Tcl-derived portions use the
+[upstream Tcl license](../licenses/Tcl-LICENSE.txt). Lumiary's integration code
+uses Apache-2.0.
 
 [`tcl.BUILD.bazel`](tcl.BUILD.bazel) builds the release tarball with Bazel's own
 C rules, as `unix/configure --disable-shared` builds it on Linux:

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Native, headless build of R. Timothy Edwards' LVS netgen; see //tools/netgen.
 
 The sources follow base/Makefile and tcltk/Makefile. The upstream interpreter

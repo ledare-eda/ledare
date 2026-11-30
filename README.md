@@ -20,7 +20,7 @@ and an open source toolchain.
 | `third_party/drc/` | Independent geometric DRC runner, decks and rule ledgers |
 | `framework_tests/` | Tests of Ledare on real blocks and through its public API |
 | `third_party/ngspice/` | ngspice, built from source |
-| `third_party/magic/`, `tools/tcl/` | Magic, and the Tcl it runs in, built from source |
+| `third_party/magic/`, `third_party/tcl/` | Magic, and the Tcl it runs in, built from source |
 | `tools/netgen/` | netgen LVS, built from pinned source with Tcl |
 | `third_party/pdk/` | PDKs, from pinned ciel releases |
 | `third_party/python/`, `third_party/lint/`, `tools/format/` | Type checking, linting and formatting |
