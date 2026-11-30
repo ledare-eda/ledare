@@ -4,12 +4,11 @@
 //! The row of diffusion that a PDK asks for between a large marker that
 //! keeps the diffusion fill out and a transistor's channel
 //! (decisions/rows.md, "A channel near a large fill-excluding marker needs
-//! a substrate tie row between them, ..."): GF180MCU's DCF.8b of RES_MK and
-//! DCF.11b of NDMY, "There must be at least one row of dummy COMP (or
-//! substrate tie) between" the marker "and the transistor channel active
-//! if" the marker's "both side (x and y) dimensions are greater than" 80
-//! um (`LayoutRules.intervening_rows`, `InterveningRows` in
-//! ledare/pdk/pdk.proto). The drawing program's `finish` runs it.
+//! a substrate tie row between them, ..."). GF180MCU DCF.8b and DCF.11b
+//! require a row between the channel and a RES_MK or NDMY marker whose
+//! width and height both exceed 80 µm (`LayoutRules.intervening_rows`,
+//! `InterveningRows` in ledare/pdk/pdk.proto). The drawing program's
+//! `finish` runs the check.
 //!
 //! `unprotected` holds a finished cell to the rule as the DRC package's own
 //! deck reads it (drc/gf180mcuD/sections/dummy_rows.drc), flat, whoever drew

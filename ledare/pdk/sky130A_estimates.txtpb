@@ -32,8 +32,7 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's LU.9 and LU.10"
-  citations: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10), guidelines that its "
-             "deck doesn't code (drm_16), as gf180mcuD_signoff.txtpb quotes them"
+  citations: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
   derivation: "LU.9 puts n-well taps on the highest potential and LU.10 the substrate "
               "on the lowest, a rule without a figure, which Ledare's check reads as "
               "the roles of a block's ports, SUPPLY and GROUND, the same on every PDK"
@@ -59,12 +58,10 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's LU.7"
-  citations: "GF180MCU design manual, 14.3.1 (LU.7), a guideline that its deck "
-             "doesn't code (drm_16), as gf180mcuD_signoff.txtpb quotes it"
-  derivation: "LU.7: \"Total equivalent contact area to the channel area generating "
-              "substrate current (Poly2 intersecting COMP) should be more than 3%. "
-              "This is a guideline only\"; held in each region, each n-well's and the "
-              "substrate's, as on gf180mcuD"
+  citations: "GF180MCU design manual, 14.3.1 (LU.7)"
+  derivation: "Apply LU.7's 3 % threshold to the ratio of tap contact area to channel "
+              "area. Calculate it separately for the substrate and each n-well, "
+              "as on gf180mcuD."
   spread: "the one basis found: IHP's layout rules (section 7.2) state no "
           "contacts' area, and SkyWater's own rules are under NDA"
   signoff {
@@ -90,8 +87,8 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's gate maximum to any node, and IHP's VGB_MAX"
-  citations: "GF180MCU design manual, 14.1.4.2: the gate's DC maximum to any other "
-             "node of the FET, as gf180mcuD.txtpb quotes it"
+  citations: "GF180MCU design manual, 14.1.4.2, absolute DC voltage limit between "
+             "the gate and each other node"
   citations: "IHP-Open-PDK's sg13g2_moslv_parm.lib, lines 186 and 187: \"VGS_MAX = "
              "1.6 VGD_MAX = 1.6 VGB_MAX = 1.6\", checked where SWSOA is on"
   derivation: "both hold the gate to the body by the gate's figure, V_GS's: SKY130's "
@@ -128,14 +125,11 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's MP.9"
-  citations: "GF180MCU design manual, 10.6.2 (MP.9), a guideline that its deck "
-             "doesn't code, as gf180mcuD_signoff.txtpb quotes it"
-  derivation: "MP.9: \"Minimum device dimensions (L and W) used for matched pair "
-              "shall be 2 or 3X to the minimum design rules in that technology for "
-              "those devices\"; the least of it, 2, times each class's least L and W, "
-              "the descriptor's, as on gf180mcuD: of a transistor's fingers, a "
-              "resistor's strips and a MIM's plates; res_high_po's least width is "
-              "the descriptor's one, 0.35 um, of the five that SKY130 publishes"
+  citations: "GF180MCU design manual, 10.6.2 (MP.9)"
+  derivation: "Use the lower multiplier of 2 from MP.9, as on gf180mcuD. Apply it to "
+              "the descriptor minima for transistor fingers, resistor strips and "
+              "MIM plates. For res_high_po, the descriptor uses the published "
+              "0.35 um width."
   spread: "MP.9 gives 2 to 3 times; no other PDK's figure was found"
   signoff {
     matching {
@@ -162,9 +156,7 @@ estimates {
   basis: OTHER_PDK_FIGURE
   firmness: ROUGH
   source: "GF180MCU's PL.10"
-  citations: "GF180MCU design manual, 7.7 (PL.10, tables_clear/16_Poly2_42.csv): "
-             "\"Maximum Poly2 current density\", 1 mA/um, as "
-             "gf180mcuD_signoff.txtpb quotes it"
+  citations: "GF180MCU design manual, 7.7 (PL.10, tables_clear/16_Poly2_42.csv)"
   derivation: "PL.10's 1 mA per um of a run's width, at the DC states, for "
               "SKY130's poly, whose sheet resistance, 48.2 ohms, is 6.6 times "
               "GF180MCU's salicided poly's"
@@ -192,13 +184,8 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's 5.3 item 4 and MP.9"
-  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
-             "applications where DC voltage drops are critical, avoid using "
-             "narrow poly2 or diffusion lines\", as gf180mcuD_signoff.txtpb "
-             "quotes it"
-  citations: "GF180MCU design manual, 10.6.2 (MP.9): \"2 or 3X to the minimum "
-             "design rules\", as gf180mcuD_estimates.txtpb's "
-             "`estimated_narrow_poly` reads it"
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst, line 12)"
+  citations: "GF180MCU design manual, 10.6.2 (MP.9)"
   derivation: "MP.9's least multiple, 2, of the poly layer's least width, "
               "poly.1a's 0.15 um (the descriptor's): a run of poly narrower than "
               "0.30 um whose DC drop is critical is narrow"
@@ -255,9 +242,9 @@ estimates {
   basis: OTHER_PDK_FORMULA
   firmness: ROUGH
   source: "GF180MCU's derating of its limits with temperature"
-  citations: "GF180MCU design manual, drm_14_2: \"I = I0 [e^{Ea/k(1/T-1/T0)}]^{1/n}\", "
-             "Ea \"an assumed value of 0.7eV\", n = 2, \"below 110 deg C\", T0 = "
-             "110 C"
+  citations: "GF180MCU design manual, 14.2 (drm_14_2.rst), the temperature-derating "
+             "equation below 110 C with reference temperature 110 C, Ea of "
+             "0.7 eV and n of 2"
   citations: "sky130A.txtpb's electromigration limits at 90 C, from "
              "sky130_fd_sc_hd__nom.tlef"
   derivation: "the formula's ratio of a limit at 125 C to one at 90 C, exp(Ea / (n "
@@ -387,10 +374,7 @@ estimates {
   basis: RULE_OF_THUMB
   firmness: ROUGH
   source: "a gate oxide's defect density, 0.1 a cm^2, at a yield loss of Ledare's"
-  citations: "GF180MCU design manual, 5.3 item 5: \"Since thin-gate-oxide "
-             "integrity is driven by random process defects, avoid using large "
-             "gate oxide areas as decoupling capacitors\", a guideline that "
-             "SkyWater's rules have none of"
+  citations: "GF180MCU design manual, 5.3 item 5 (drm_05_3.rst, line 14)"
   citations: "T. R. Bearda, \"Gate Oxide Evaluation by Characterisation of Oxide "
              "Breakdown\", PhD thesis, KU Leuven and IMEC, 2001, chapter 1: \"In "
              "presentday devices, the number of defect-induced gate oxide "
@@ -432,14 +416,7 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's 14.1.4.1 a, b and e"
-  citations: "GF180MCU design manual, 14.1.4.1 a (drm_14_1.rst): \"Use "
-             "minimum-channel FETs only when necessary\"; b: longer channels "
-             "\"For applications where stability of linear region drive current "
-             "or Tran conductance of an NMOSFET is critical and the very same "
-             "NMOSFET is subjected to high drain-to-source voltage\"; and e: "
-             "\"Longer than minimum channel length should be used in circuits "
-             "where NMOSFETs are used in bi-directional mode\", as "
-             "gf180mcuD_signoff.txtpb quotes them"
+  citations: "GF180MCU design manual, 14.1.4.1 a, b and e (drm_14_1.rst)"
   citations: "C. Hu et al., \"Hot-Electron-Induced MOSFET Degradation: Model, "
              "Monitor, and Improvement\", IEEE Transactions on Electron Devices "
              "32(2), 1985, 375-385, as gf180mcuD_estimates.txtpb's "
@@ -505,12 +482,9 @@ estimates {
   basis: OTHER_PDK_RULE
   firmness: ROUGH
   source: "GF180MCU's 14.1.4.1 c"
-  citations: "GF180MCU design manual, 14.1.4.1 c (drm_14_1.rst), a guideline on "
-             "hot carriers that no deck codes, as gf180mcuD_signoff.txtpb quotes it"
-  derivation: "14.1.4.1 c: \"In the event of high fanout (>10), speed-critical "
-              "circuits should preferably be partitioned so that each driver has "
-              "smaller number of fanouts\"; held on each net that a block states "
-              "speed-critical, each device once, as on gf180mcuD"
+  citations: "GF180MCU design manual, 14.1.4.1 c (drm_14_1.rst, line 41)"
+  derivation: "Use the ten-load threshold from GF180MCU 14.1.4.1 c. Count each "
+              "device once on the nets declared speed-critical, as on gf180mcuD."
   spread: "the one basis found: SkyWater's documents give no figure; the stage "
           "effort of about 4 at which logical effort makes a chain of gates "
           "fastest is a figure of delay, not of a driver's stress"

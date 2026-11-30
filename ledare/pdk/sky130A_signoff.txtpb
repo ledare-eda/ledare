@@ -56,10 +56,9 @@ well_bias {
             "soft design rules\")"
   }
 }
-# SkyWater's device details, "P+ poly precision resistors" (res_high_po),
-# among the "Operating ranges where SPICE models are valid": "Currents up
-# to 500 uA/um of width (preferred use <= 100 uA/um)", so of the kind of
-# the voltage figures. A DC current, as they don't say whether it is an
+# SkyWater's res_high_po device details give a model validity limit of
+# 500 uA per um of width, the same kind of limit as the voltage figures.
+# Ledare checks DC current because the source doesn't specify an
 # average, an RMS or a peak, so the check reports a transient's as
 # unchecked. The preferred 100 uA is a guideline, a hazard of its own
 # (preferred_resistor_currents, below). SkyWater's generic resistors
@@ -77,8 +76,8 @@ resistor_currents {
     }
   }
 }
-# The same sentence's "(preferred use <= 100 uA/um)", a guideline by its
-# word, a preference that SkyWater states without a reason, within the
+# SkyWater separately recommends staying within 100 uA per um of width,
+# without giving a reason. This is within the
 # 500 uA where its models are valid, so of a kind of its own: a resistor
 # over it fails as over a rule unless its block lists it
 # (proposals/done/signoff.md, decision 5). DC, as resistor_currents' figure. A
@@ -97,10 +96,9 @@ preferred_resistor_currents {
     }
   }
 }
-# SkyWater publishes no current limit for poly: its rules' one line on
-# electromigration, periphery rule x.4, "Electrical DR cover layout
-# guidelines for electromigration", is one that DRC doesn't check (NC),
-# with no value (docs/rules/periphery/p018-x_dotdash.csv), and its standard
+# SkyWater publishes no current limit for poly. Periphery rule x.4 refers
+# to electrical design rules without a numerical limit or deck check
+# (docs/rules/periphery/p018-x_dotdash.csv), and its standard
 # cells' tech LEF, which the descriptor's metals' and cuts' limits are, has
 # no poly layer (sky130_fd_sc_hd__nom.tlef). Nor do its rules state a
 # guideline on narrow poly whose DC drop is critical, as GF180MCU's 5.3
@@ -131,9 +129,8 @@ poly_resistance {
   high { value: 55.8 unit: "ohm" }
   low { value: 42.2 unit: "ohm" }
 }
-# The periphery rules' note on the high-voltage n-wells (table 66,
-# hvnwell; periphery.csv, lines 1240 to 1246), which no deck codes: "All
-# nwell connected to voltages greater than 1.8V must be enclosed by hvi".
+# SKY130's table 66 (hvnwell, periphery.csv lines 1240–1246) requires hvi
+# around n-wells above 1.8 V. No deck checks this directly.
 # Magic approximates it by geometry, an n-well that holds 5 V diffusion.
 # The descriptor's layout has no hvi layer, which no row draws, so a well
 # above 1.8 V falls short.
@@ -157,12 +154,11 @@ tap_contacts {
             "\"Latchup and soft design rules\")"
   }
 }
-# The periphery rules' licon.12, "Max SD width without licon", 5.7 um, and
-# li.2, "Max ratio of length to width of LI without licon or mcon", 10, each
-# flagged NC: "Rule not checked by DRC. It should be used as a guideline
-# only." Ledare's check holds each source or drain's widest stretch along
-# its gate that no licon reaches, and each stretch of li that no licon or
-# mcon reaches (ledare/signoff/contact_coverage/contact_coverage.rs).
+# SKY130's advisory values are 5.7 um of source or drain without licon
+# (licon.12), and an LI aspect ratio of at most 10 between contacts (li.2).
+# No DRC deck checks them. Ledare's check holds each source or drain's widest
+# stretch along its gate that no licon reaches, and each stretch of li that no
+# licon or mcon reaches (ledare/signoff/contact_coverage/contact_coverage.rs).
 contact_coverage {
   source: "SkyWater's periphery rules, licon.12 and li.2"
   guideline: true
@@ -183,10 +179,9 @@ contact_coverage {
     conductors { layer: "li" at_most_squares: 10 }
   }
 }
-# x.18, flagged RR, "Recommended rule at any IP level": "Use redundant mcon,
-# via, via2, via3 and via4"; "Locations where additional vias/contacts can
-# be added to existing single vias/contacts will be identified by this
-# rule". Ledare's check holds each connection by one cut, those on the
+# SKY130 x.18 recommends adding a cut where one can fit alongside a
+# single mcon or via through via4. Ledare's check holds each connection by one
+# cut, those on the
 # nets that a block states keep single cuts accepted shortfalls (decided by
 # the user, 2026-10-31; ledare/signoff/redundant_cuts/redundant_cuts.rs).
 # capm_via is drawn on via3's layer (70/44), so x.18's via3 holds it too.
@@ -196,9 +191,9 @@ redundant_cuts {
   limits { cuts: [ "mcon", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 # Each device's sizes against what its class allows, from the circuit
-# (ledare/signoff/device_sizes/device_sizes.rs). poly.X.1: "All FETs would be
-# checked for W/Ls as documented in spec 001-02735", which isn't public; the
-# check holds each finger's width and length within a bin of its cell's
+# (ledare/signoff/device_sizes/device_sizes.rs). SKY130 poly.X.1 refers
+# to the transistor dimensions in spec 001-02735, which isn't public.
+# Ledare checks every finger's width and length against a bin of its cell's
 # models, as the simulations load them (sky130A_model_bins.binpb), of every
 # class that a block names. The package's own deck checks seven classes'
 # rectangular gates against the bins' upper bounds (sections/fet_bins.drc),
@@ -224,12 +219,10 @@ device_sizes {
       model_bins: true
       source: "SkyWater's models: the bins of the cells' models"
     }
-    # res_high_po's device details (index.rst): "The resistors have 5
-    # different fixed widths" (line 18), of which the 0p35 cell's is 0.35 um
-    # (line 20), and "The fixed-width resistors may only be used in the
-    # above configurations" (line 26); rpm.1b, "Min/Max prec_resistor width
-    # xhrpoly_0p35". "Length is variable" (line 26): no rpm rule bounds it,
-    # and the details' ranges where the models are valid are of voltage and
+    # SKY130's res_high_po device page lists five fixed widths (line 18).
+    # The 0p35 cell uses 0.35 um (line 20, rpm.1b). Length may vary in the
+    # configurations listed there (line 26). No rpm rule bounds length
+    # and the model-validity ranges are for voltage and
     # current (lines 10 to 13), so the least is Magic's generator's, lmin
     # 0.50 um (sky130_fd_pr__res_high_po_0p35_defaults, sky130A.tcl, line
     # 2886). No most.
@@ -240,9 +233,9 @@ device_sizes {
               "(sky130A.tcl)"
       sizes { widths_nm: 350 min_length_nm: 500 }
     }
-    # capm.1, "Min width of capm", and capm.12, "Max area of capm (um^2)",
-    # give N/A (p036-capm_dotdash.csv, lines 2 and 13), and the device
-    # details give the MiM no size (cap_mim/index.rst), so its sizes are
+    # capm.1 names the minimum top-plate width and capm.12 the maximum
+    # area. Both list N/A (p036-capm_dotdash.csv, lines 2 and 13).
+    # The cap_mim device details give no size, so the limits are
     # Magic's generator's (sky130_fd_pr__cap_mim_m3_1_defaults, sky130A.tcl,
     # lines 1980 to 1985): wmin and lmin 2.00, wmax and lmax 30.0 um, to
     # which its cap_check clamps a request. SkyWater's least CD of the MiM's
@@ -326,8 +319,7 @@ butted_taps {
 # is an AntennaDiode's, reverse-biased by the rules' own definition, so
 # that no block declines it.
 diode_bias {
-  source: "SkyWater's antenna rules, the EGAR condition's AntennaDiode, "
-          "\"a reverse biased diode\""
+  source: "SkyWater's antenna rules, the EGAR condition and its AntennaDiode definition"
   limits { rule: "AntennaDiode" }
 }
 # Guard rings: the rows draw them where a block states one (`ring`), and
@@ -341,11 +333,10 @@ guard_rings {
             "(known_issues, \"Latchup and soft design rules\")"
   }
 }
-# docs/rules/rcx.rst: "Routing and placement of devices over or under
-# Precision resistors (xhrpoly_X_X) should be avoided", as their coupling
-# "is not included in layout RCX". The device details call res_high_po a
-# "P+ poly precision resistor", whose widths the periphery rules' rpm.1b to
-# rpm.1f give, and Ledare's `poly_high` is res_high_po_0p35, so Ledare holds
+# SKY130 docs/rules/rcx.rst advises keeping devices and wiring clear above
+# and below precision resistors because extraction omits their coupling.
+# Periphery rules rpm.1b–rpm.1f give the res_high_po widths. Ledare's
+# `poly_high` is res_high_po_0p35, so Ledare holds
 # every resistor of the class, matched or not
 # (ledare/signoff/resistor_routing/resistor_routing.rs). The DRC package's
 # guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't

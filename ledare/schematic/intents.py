@@ -52,13 +52,9 @@ class Aggressor(Intent):
 
 @dataclass(frozen=True)
 class SpeedCritical(Intent):
-    """A net whose edges the block's use needs fast, as a comparator's
-    clock, which the block's README, spec or requirements say: the
-    speed-critical fanout check holds the devices whose gates it drives,
-    its own and its placed blocks', to the PDK's figure (GF180MCU's 14.1.4.1
-    c, "In the event of high fanout (>10), speed-critical circuits should
-    preferably be partitioned"; ledare/signoff/
-    speed_critical_fanout/speed_critical_fanout.py)."""
+    """A net whose edges the block needs to be fast, as a comparator's
+    clock. The speed-critical fanout check counts driven devices in the block
+    and its children and applies the PDK's limit (GF180MCU §14.1.4.1 c)."""
 
     net: str
 
@@ -70,16 +66,12 @@ class SpeedCritical(Intent):
 
 @dataclass(frozen=True)
 class ResistanceCritical(Intent):
-    """A net whose cuts' resistance the block's use needs to vary little,
-    as a sense resistor's, a reference's or a degeneration's, which the
-    block's README, spec or requirements say: every transistor whose
-    source or drain, and every PDK resistor one of whose ends, is on it,
-    has its cuts drawn and held as a matched device's, by the PDK's figure
-    for them (GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact on
-    all sides for minimum contact resistance variation", and Vn.3iii and
-    Vn.4iii of the first Via1s; SKY130's TCONOVLP). Not a supply or ground,
-    whose every device would be; a placed block's devices are its own
-    statement's."""
+    """A net whose cut resistances need to vary little, as at a sense
+    resistor, reference or degeneration. The drawing and matching check use
+    the PDK's matched-device enclosures for connected transistor sources and
+    drains and PDK resistor terminals. See GF180MCU CO.6iii, Vn.3iii and
+    Vn.4iii for contacts and first Via1s, and SKY130 TCONOVLP for mcon.
+    Use this on signal nets. A child block declares its own critical nets."""
 
     net: str
 
@@ -98,8 +90,7 @@ class ForwardBiased(Intent):
     sources say: a node that the circuit drives beyond its supplies, as a
     pad's or a charge pump's. The layout marks the junction's diffusion by
     the PDK's layer for it (GF180MCU's Latchup_MK) and requires a guard ring
-    around its row (`ring`), as GF180MCU's 14.3 asks of a diffusion
-    "expected to be forward biased", and the voltage check holds the
+    around its row (`ring`), under GF180MCU §14.3. The voltage check holds the
     statement to the simulations: a junction past its forward-bias figure
     that isn't stated falls short, and so does a stated one that none puts
     past it (ledare/layout/latchup.py, ledare/signoff/
@@ -121,14 +112,10 @@ class ForwardBiased(Intent):
 
 @dataclass(frozen=True)
 class AgingCritical(Intent):
-    """A MOSFET of the module whose linear-region drive current or
-    transconductance the block's use needs stable, which the block's
-    README, spec or parameters say: the hot carrier check holds it, where
-    it is at its class's least length, to the figures of a high V_DS
-    (GF180MCU's 14.1.4.1 b, longer channels "For applications where
-    stability of linear region drive current or Tran conductance of an
-    NMOSFET is critical and the very same NMOSFET is subjected to high
-    drain-to-source voltage"; ledare/signoff/hot_carriers/hot_carriers.py)."""
+    """A MOSFET whose linear-region drive current or transconductance must
+    stay stable for the block's use. The hot carrier check applies the high
+    V_DS limits when the device uses its class's minimum channel length.
+    See GF180MCU §14.1.4.1 b."""
 
     device: str
 
@@ -355,76 +342,60 @@ class EqualWellEdges(GroupIntent):
 
 @dataclass(frozen=True)
 class NoUnrelatedConductors(GroupIntent):
-    """Require no other net's conductor, metal, poly or diffusion, over or
-    under the members' gates, strips and plates in the drawn layout, but 1 %
-    of their area: GF180MCU's MP.10, "There shall not be any unrelated ...
-    conductors (metal, poly or salicided diffusion), over or under the
-    matched pair devices", held on every PDK. Precise matching asks for
-    it."""
+    """Limit overlap by other nets' conductors above or below the members'
+    gates, strips and plates to 1 % of their area. Ledare applies the check
+    on both PDKs in the precise preset. See GF180MCU MP.10."""
 
     geometry = circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS
 
 
 @dataclass(frozen=True)
 class NoMimAbove(GroupIntent):
-    """Require no MIM capacitor's top plate over the members' gates in the drawn
-    layout: GF180MCU's G.MIM and G.MIMTM, "There cannot be any sensitive
-    matching analog circuitry underneath MIM" (proposals/done/signoff.md, step
-    8b-1). Moderate and precise matching ask for it."""
+    """Keep MIM top plates clear of the members' gates. The moderate and
+    precise presets apply this check. See GF180MCU G.MIM and G.MIMTM and
+    proposals/done/signoff.md, step 8b-1."""
 
     geometry = circuit_pb2.MatchGroup.NO_MIM_ABOVE
 
 
 @dataclass(frozen=True)
 class NonMinimumSize(GroupIntent):
-    """Require every finger of every member at least a multiple of its device
-    class's least width and length, which the PDK's sign-off file states:
-    GF180MCU's MP.9, "Do not use smallest design rule lines and widths.
-    Minimum device dimensions (L and W) used for matched pair shall be 2 or
-    3X to the minimum design rules in that technology for those devices",
-    twice; a PDK that states none, as SKY130, has it unchecked
-    (proposals/done/signoff.md, step 8b-4). Moderate and precise matching ask
-    for it."""
+    """In the moderate and precise presets, each finger must meet the
+    PDK's multiplier of its class's minimum width and length. Ledare
+    uses 2 for GF180MCU MP.9 and leaves the check unverified when no
+    multiplier is given. See proposals/done/signoff.md, step 8b-4."""
 
     geometry = circuit_pb2.MatchGroup.NON_MINIMUM_SIZE
 
 
 @dataclass(frozen=True)
 class SameWell(GroupIntent):
-    """Require every finger's channel and every resistor strip's body of
-    every member in one connected n-well, or every one in none, none
-    across a well's edge, in the drawn layout: GF180MCU's MP.13, "Matched
-    pair devices shall have same well (either both Nwell or both Pwell)
-    underneath", read as one well of whichever kind, held on every PDK.
-    It doesn't apply to a capacitor's plates. Every preset asks for it."""
+    """Keep the finger channels and resistor bodies of the group in one
+    connected n-well or entirely outside n-wells. No channel or body may
+    straddle a well edge. Every preset applies this check on both PDKs
+    (GF180MCU MP.13). Capacitor plates are outside its scope."""
 
     geometry = circuit_pb2.MatchGroup.SAME_WELL
 
 
 @dataclass(frozen=True)
 class EqualWiring(GroupIntent):
-    """Require each member's wiring, per unit, to each net that the
-    members share to be alike in the drawn layout: its metal's, cuts' and
-    poly's resistance to the net's node, from their widths and lengths,
-    within 10 % of the largest member's, a tolerance of Ledare's own:
-    GF180MCU's MP.6, "Metal connection width and lengths to each identical
-    node of the matched pair shall be similar", held on every PDK. Moderate
-    and precise matching ask for it."""
+    """Compare each member's resistance per unit to each shared net
+    through its drawn metal, cuts and poly. The spread must be within
+    10 % of the largest member value. Both PDKs apply Ledare's tolerance
+    in the moderate and precise presets (GF180MCU MP.6)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_WIRING
 
 
 @dataclass(frozen=True)
 class SameContactPositions(GroupIntent):
-    """Require every member's contacts to stand alike in its sources, and
-    in its drains, in the drawn layout: their number, their offsets from
-    the middle of each gate's width, the widest stretches along it without
-    one and the nearest and farthest ones' distances from the gate,
-    compared per unit. GF180MCU's DFM.10 says of
-    identical devices that one with a contact at its diffusion's corner
-    "will have higher drain resistance", so that it matches the others
-    worse; held on every PDK. It doesn't apply to a resistor's strips or
-    a capacitor's plates. Every preset asks for it."""
+    """Every preset compares the source and drain contact distributions
+    of the members per unit. It checks the counts, offsets from the
+    gate-width midpoint, widest uncovered stretch and nearest and
+    farthest distances to the gate. GF180MCU DFM.10 explains why
+    corner contacts matter for resistance matching. The check applies
+    on both PDKs to transistor contacts."""
 
     geometry = circuit_pb2.MatchGroup.SAME_CONTACT_POSITIONS
 

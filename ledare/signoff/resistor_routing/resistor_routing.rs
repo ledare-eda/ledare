@@ -9,10 +9,12 @@
 //! of cells read this package's fixtures (resistor_routing_fixtures_test.rs;
 //! proposals/done/layout_in_rust.md, step 15j).
 //!
-//! SKY130's rcx.rst says that "Routing and placement of devices over or under
-//! Precision resistors (xhrpoly_X_X) should be avoided", as their coupling "is
-//! not included in layout RCX", a guideline that no deck checks; its periphery
-//! rules' rpm.1b to rpm.1f name res_high_po's five widths so. The check reads
+//! SKY130's rcx.rst recommends keeping devices and wiring clear above and
+//! below precision resistors because its extraction omits their coupling.
+//! The foundry deck omits the guideline. The package's PRECISION_ROUTING
+//! check covers the urpm-marked case, which Ledare does not draw.
+//! Periphery rules rpm.1b–rpm.1f identify the five res_high_po widths.
+//! The check reads
 //! the cell flat, its children's shapes with its own, each resistor's strips as
 //! signoff/passive_units.py recognises them, as the matching test does, a
 //! strip's body between its heads, of every resistor of a class that the PDK's

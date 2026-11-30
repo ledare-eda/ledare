@@ -290,10 +290,8 @@ estimates {
   basis: OTHER_PDK_MODEL_RANGE
   firmness: ROUGH
   source: "SKY130's"
-  citations: "SkyWater's device details (google/skywater-pdk, docs/rules/"
-             "device-details), nfet_01v8: \"V_{BS} = +0.3 to -1.95V\"; "
-             "pfet_01v8: \"V_{BS} = -0.1 to +1.95V\"; nfet_g5v0d10v5 and "
-             "pfet_g5v0d10v5: V_BS from 0, as sky130A.txtpb quotes them"
+  citations: "SkyWater's device details (docs/rules/device-details) for nfet_01v8, "
+             "pfet_01v8, nfet_g5v0d10v5 and pfet_g5v0d10v5, V_BS model ranges"
   derivation: "the forward end of each SKY130 device's V_BS range, where its "
               "models are valid, read as a limit, for the GF180MCU class of the "
               "same role: 0.3 V for the core NMOS, 0.1 V for the core PMOS, 0 V for "
@@ -335,9 +333,8 @@ estimates {
   basis: OTHER_PDK_MODEL_RANGE
   firmness: ROUGH
   source: "SKY130's res_high_po"
-  citations: "SkyWater's device details (google/skywater-pdk, docs/rules/"
-             "device-details/res_high): |V_r0 - V_r1| 0 to 5.0 V, as sky130A.txtpb "
-             "quotes it"
+  citations: "SkyWater's res_high_po device details, model validity range of 0 to 5.0 V "
+             "across the resistor (docs/rules/device-details/res_high)"
   derivation: "res_high_po's 5.0 V across its terminals, where its models are "
               "valid, read as a limit, for each of GF180MCU's poly resistors: "
               "ppolyf_u_1k, the 1 kOhm a square high-resistance p+ poly, and "
@@ -385,11 +382,8 @@ estimates {
   firmness: ROUGH
   source: "GF180MCU's CO.4, CO.1 and CO.2a, a centred column of contacts at "
           "CO.2a's space"
-  citations: "GF180MCU design manual, 5.2 (drm_05_2.rst, lines 32 and 74, with "
-             "dmf4.png and dmf10.png): DMF.4, \"layout-C is the best\", a column "
-             "of contacts across each region, the worst a contact at its corner; "
-             "DFM.10, \"T1 will have higher drain resistance due to contact at the "
-             "active corner\""
+  citations: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10, drm_05_2.rst, lines 32 and "
+             "74, figures dmf4.png and dmf10.png)"
   citations: "GF180MCU design manual, 7.12 (21_Contact_56.csv): CO.1, a contact's "
              "size, 0.22 um; CO.2a, their space, 0.25 um; CO.4, COMP's overlap of "
              "a contact, 0.07 um, as gf180mcuD.txtpb gives them"
@@ -427,11 +421,7 @@ estimates {
         reason: "The package assigns manufacturing yield from the DFM guideline "
                 "context; this entry does not state that purpose."
       }
-      purposes {
-        purpose: matching_variation
-        source: stated
-        manual_words: "matching"
-      }
+      purposes { purpose: matching_variation source: stated }
       limits {
         # A column at CO.2a's space, past its end: CO.4's 0.07 um and half
         # of CO.1's 0.22 um and CO.2a's 0.25 um.
@@ -441,11 +431,9 @@ estimates {
   }
 }
 
-# The width below which a run of poly is narrow, where its DC drop is
-# critical, which GF180MCU's 5.3 item 4 asks to avoid "in applications where
-# DC voltage drops are critical" without giving one: twice poly's least
-# width, after MP.9's "2 or 3X", the same manual's figure for matched
-# devices' least L and W, at its lower end, as the matching test reads it
+# The width below which a run of poly is narrow where DC drop matters.
+# GF180MCU §5.3 item 4 gives no width. Ledare borrows the lower multiple
+# of 2 from MP.9's guidance on matched devices, as the matching test reads it
 # (gf180mcuD_signoff.txtpb, `matching.sizes`). The least is the
 # descriptor's, PL.1's 0.18 um for 3.3 V devices; PL.1 gives 0.20 um in
 # 5 and 6 V areas, whose twice, 0.40 um, is within MP.9's 2 to 3 times of
@@ -463,12 +451,8 @@ estimates {
   firmness: ROUGH
   source: "GF180MCU's MP.9"
   citations: "GF180MCU design manual, 10.6.2 (MP.9, tables_clear/"
-             "37_Matched_pair_layout_guidelines_97.csv): \"Minimum device "
-             "dimensions (L and W) used for matched pair shall be 2 or 3X to the "
-             "minimum design rules in that technology for those devices\""
-  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
-             "applications where DC voltage drops are critical, avoid using "
-             "narrow poly2 or diffusion lines\""
+             "37_Matched_pair_layout_guidelines_97.csv)"
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst, line 12)"
   citations: "GF180MCU design manual, 7.7 (PL.1, tables_clear/16_Poly2_42.csv): "
              "interconnect width 0.18 um for 3.3 V, 0.2 um for 5 V and 6 V"
   derivation: "MP.9's least multiple, 2, of the poly layer's least width, "
@@ -500,9 +484,7 @@ estimates {
   basis: RULE_OF_THUMB
   firmness: ROUGH
   source: "a tenth of a small matched pair's random offset"
-  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
-             "applications where DC voltage drops are critical, avoid using "
-             "narrow poly2 or diffusion lines\""
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst, line 12)"
   citations: "ledare/signoff/symmetry/mirror.py, DROPS_FRACTION: two matched members' "
              "drops may differ by a tenth of the random spread of their gate "
              "voltages' difference"
@@ -523,9 +505,8 @@ estimates {
 estimates {
   name: "estimated_mos_capacitor_area"
   phrase: "MOS capacitors' gate area"
-  missing: "GF180MCU's 5.3 item 5 asks to avoid large gate oxide areas as "
-           "decoupling capacitors, with no figure of large, and its documents "
-           "give no defect density of its gate oxide"
+  missing: "GF180MCU's 5.3 item 5 recommends limiting MOS decoupling area. "
+           "The manual gives neither an area limit nor an oxide defect density."
   basis: RULE_OF_THUMB
   firmness: ROUGH
   source: "a gate oxide's defect density, 0.1 a cm^2, at a yield loss of Ledare's"
@@ -575,9 +556,8 @@ estimates {
              "extraction methods\", Microelectronics Reliability 42 (2002), "
              "583-596: the constant-current method takes the threshold voltage "
              "at a drain current whose \"typical value\" is (W/L) x 10^-7 A"
-  citations: "GF180MCU design manual, 14.1.4 (drm_14_1.rst): the rate of hot "
-             "carriers' damage \"is a function of the drain-to-source voltage and "
-             "the fraction of time a FET conducts\""
+  citations: "GF180MCU design manual, 14.1.4 (drm_14_1.rst), dependence of hot-carrier "
+             "wear on V_DS and conduction duty cycle"
   derivation: "100 nA times the channel's width, every finger's and multiple's, "
               "over its length: a 1 um wide FET at 0.28 um conducts at 0.36 uA "
               "or more"
@@ -610,14 +590,7 @@ estimates {
   basis: RULE_OF_THUMB
   firmness: ROUGH
   source: "half of a class's most V_DS"
-  citations: "GF180MCU design manual, 14.1.4.1 (drm_14_1.rst): the degradation "
-             "rate \"is a function of the drain-to-source voltage and the "
-             "fraction of time a FET conducts and generates hot carriers\"; "
-             "\"Hot carrier effect increases strongly with voltage\"; a: \"Use "
-             "minimum-channel FETs only when necessary\"; e: \"Longer than "
-             "minimum channel length should be used in circuits where NMOSFETs "
-             "are used in bi-directional mode\", and \"When source and drain are "
-             "exchanged, as in a pass gate, the degradation is more severe\""
+  citations: "GF180MCU design manual, 14.1.4.1 a, b and e (drm_14_1.rst)"
   citations: "C. Hu, S. C. Tam, F.-C. Hsu, P.-K. Ko, T.-Y. Chan and K. W. "
              "Terrill, \"Hot-Electron-Induced MOSFET Degradation: Model, "
              "Monitor, and Improvement\", IEEE Transactions on Electron Devices "

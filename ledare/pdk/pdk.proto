@@ -680,12 +680,9 @@ message LayoutRules {
   // finished cell has room, as `relaxed_end_cap_percent`.
   optional int32 relaxed_enclosure_percent = 16;
   string relaxed_enclosure_source = 17;
-  // The layer that marks a diffusion that the circuit may forward-bias, if
-  // the PDK has one (GF180MCU's Latchup_MK, 14.3: "those diffusions must be
-  // marked by the Latchup_MK layer with zero overlap to that diffusion and
-  // follow the I/O latchup rules"), which the layout draws over each run of
-  // diffusion of a junction that the block states forward-biased
-  // (`ForwardBiased`, ledare/layout/latchup.py).
+  // Marks the full diffusion of a junction declared forward-biased
+  // (`ForwardBiased`, ledare/layout/latchup.py). See GF180MCU §14.3 for
+  // Latchup_MK and the associated I/O latch-up rules.
   string latchup_mark = 18;
   // The row of diffusion that must stand between a large marker that
   // keeps the diffusion fill out and a transistor's channel, if the PDK
@@ -728,11 +725,10 @@ message LayoutRules {
   string relaxed_step_source = 27;
 }
 
-// "At least one row of dummy COMP (or substrate tie) between" a marker and
-// "the transistor channel active" where the marker is larger than a side
-// both ways (GF180MCU's DCF.8b of RES_MK and DCF.11b of NDMY), as the DRC
-// package reads it (drc/gf180mcuD/sections/dummy_rows.drc): of a
-// channel whose diffusion is within the fill's reach of the marker, a
+// GF180MCU DCF.8b (RES_MK) and DCF.11b (NDMY) require a separating row
+// where both dimensions of the marker exceed the rule's threshold. In the
+// DRC package's interpretation (drc/gf180mcuD/sections/dummy_rows.drc), a
+// channel whose diffusion is within the fill's reach of the marker needs a
 // contacted substrate tie, outside the n-wells, across the space between
 // them, along the channel's whole side, its pieces within `gap_nm` past
 // each end and of each other. Further from the marker, the foundry's fill
@@ -834,8 +830,7 @@ message Layer {
     WIDE_STUBS_UNSPECIFIED = 0;
     // A stub's metal within `wide_space_nm` of the wide region, its halo,
     // keeps `wide_space_nm` from the layer's other metal (sky130A's m1.3a,
-    // m2.3a, m3.3c and m4.5a, "features attached to or extending from
-    // huge_metN for a distance of up to" that, the DRC package's
+    // m2.3a, m3.3c and m4.5a apply this halo to attached stubs. See
     // drc/sky130A/sections/huge_metal.drc:14 to 37).
     HALO = 1;
     // The whole piece keeps `wide_space_nm`, a short stub too (gf180mcuD's
@@ -1181,9 +1176,9 @@ message TapRule {
   int64 well_space_within_nm = 3;
 }
 
-// The most distance where y is at least `well_space_nm`, and less than the
-// next step's: GF180MCU's LU.3 and LU.4, "Minimum NWELL to (NCOMP outside
-// Nwell) space".
+// Maximum tap distance for this interval of y, the gap from an n-well
+// to n-type diffusion outside n-wells (GF180MCU LU.3 and LU.4).
+// The interval starts at `well_space_nm` and excludes the next step.
 message TapStep {
   int64 well_space_nm = 1;
   int64 distance_nm = 2;

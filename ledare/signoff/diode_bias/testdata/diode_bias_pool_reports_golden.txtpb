@@ -299,7 +299,7 @@ reports {
     pdk: "sky130A"
     declared: "the DC state midway"
     no_activity: "the inverter held midway, biased at DC"
-    source: "SkyWater\'s antenna rules, the EGAR condition\'s AntennaDiode, \"a reverse biased diode\""
+    source: "SkyWater\'s antenna rules, the EGAR condition and its AntennaDiode definition"
     kind: MODEL_VALIDITY
     figures_source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
     diodes: 2

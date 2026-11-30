@@ -10,15 +10,11 @@
 //! package's fixtures (redundant_cuts_fixtures_test.rs;
 //! proposals/done/layout_in_rust.md, step 15j).
 //!
-//! SKY130's x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
-//! redundant mcon, via, via2, via3 and via4"; "Locations where additional
-//! vias/contacts can be added to existing single vias/contacts will be
-//! identified by this rule"; "Single via under areaid.core and areaid.standarc
-//! are excluded from the single via check", markers that Ledare draws neither
-//! of. GF180MCU's contact and via pages advise the same without a rule, 7.12's
-//! note 2, "For better yield and reliability try to avoid single contacts on
-//! any layer", and 7.14's note 3, of vias. Neither states a figure. Ledare
-//! holds every connection to two cuts, as the user decided (2026-10-31), so the
+//! SKY130 x.18 recommends adding a second cut wherever there is room, from
+//! mcon through via4. Its exceptions for areaid.core and areaid.standarc
+//! do not apply to Ledare's layouts. GF180MCU §7.12 note 2 and §7.14 note 3
+//! recommend redundancy for contacts and vias without giving a count.
+//! Ledare's check requires two cuts per connection, as decided 2026-10-31, so the
 //! check reads the cell flat, its children's shapes with its own, for each cut
 //! that the PDK's answer names (`RedundantCutRules.cuts`):
 //!

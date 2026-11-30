@@ -4,10 +4,9 @@
 //! The junctions that a block states its circuit may forward-bias, as its
 //! layout draws them, which the drawing program's `finish` runs
 //! (draw/finishing_checks.rs; proposals/done/layout_in_rust.md,
-//! step 3): GF180MCU's 14.3 asks that "those diffusions must be marked by
-//! the "Latchup_MK" layer with zero overlap to that diffusion and follow
-//! the I/O latchup rules", whose IO.1 (a1) and IO.3 (a1) surround the
-//! diffusion by its region's own taps.
+//! step 3). In GF180MCU §14.3, Latchup_MK coincides with the diffusion.
+//! Rules IO.1(a1) and IO.3(a1) require the surrounding taps to be of the
+//! diffusion's own region.
 //!
 //! `finish` draws the PDK's marker over each run of diffusion that holds a
 //! stated device's fingers, every diffusion shape that joins it, so that

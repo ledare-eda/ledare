@@ -465,6 +465,14 @@ dimension checked by the compile (it would read the layout's cuts, which is
 
 ## Sign-off
 
+**Ledare cites foundry rules and describes its checks in its own words.**
+Sign-off, estimates and their comments identify the rule or document location
+and retain the published figures. The DRC ledger holds verbatim excerpts. Ledare
+tests compare guideline classifications and purposes against the cited ledger
+entries. DRC reports can still show the published wording from the DRC package.
+*Rejected:* repeating the manual in Ledare's source to make each check
+self-contained, which duplicates the source of reference.
+
 **Each PDK has a rules index that answers published guidance, every ledger
 guideline and every case its DRC ledger leaves for Ledare.** `<pdk>_rules.txtpb`
 records intent, technique, check and outcome, or a whole-row answer for the
