@@ -98,8 +98,8 @@ rust_library(
 # reads, by the names that fill_testing.rs reads them by.
 _FILL_TEST_DATA = [
     ":fill_program",
-    "//tools/klayout:strmrun",
-    "//tools/magic",
+    "//third_party/klayout:strmrun",
+    "//third_party/magic",
 ]
 
 # A block's fill by each PDK's own generator, on small fixtures: its ring,
@@ -118,8 +118,8 @@ _FILL_TEST_DATA = [
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
-            "KLAYOUT": "$(rlocationpath //tools/klayout:strmrun)",
-            "MAGIC": "$(rlocationpath //tools/magic)",
+            "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
+            "MAGIC": "$(rlocationpath //third_party/magic)",
             "PDK": pdk,
         },
         deps = [
@@ -163,8 +163,8 @@ _PDK_FILL_FILES = {
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
-            "KLAYOUT": "$(rlocationpath //tools/klayout:strmrun)",
-            "MAGIC": "$(rlocationpath //tools/magic)",
+            "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
+            "MAGIC": "$(rlocationpath //third_party/magic)",
             "PDK": pdk,
             "PDK_ROOT": "$(rlocationpath %s)" % _PDK_ROOTS[pdk],
         },
@@ -215,6 +215,6 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )

@@ -28,7 +28,7 @@
 # that scale, not the rule's zero-capacitance expectation.
 #
 # The extraction reads a copy of the tech file that
-# tools/pdk/sky130_magic_extraction.patch patches; figures cited from
+# third_party/pdk/sky130_magic_extraction.patch patches; figures cited from
 # sky130A-extract.tech are the unmodified installed file's nominal
 # ngspice figures, included by sky130A.tech.
 
@@ -50,7 +50,7 @@ rules {
   # width; the models' wires are narrower (metals) or wider (li) by their
   # bias, which is up to 28 % of a metal1 wire's least width. The
   # extraction's copy gives each its bias (`widthbias`, which
-  # tools/magic/extract_width_bias.patch adds; sky-magic-width-bias). The
+  # third_party/magic/extract_width_bias.patch adds; sky-magic-width-bias). The
   # sheets' rows below are measured on a wide wire, where the bias is under
   # a quarter of the tolerance: at the least width, the rule's sheet figure
   # and its bias can't both hold.
@@ -226,7 +226,7 @@ rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 12 .diff.1"
   # The pinned tech file gives diffusion 120 ohms a square on n+ and 197 on
   # p+ (sky130A-extract.tech, lines 100 and 101), which the extraction's copy
-  # takes to 1 mohm (tools/pdk/sky130_magic_extraction.patch), leaving it
+  # takes to 1 mohm (third_party/pdk/sky130_magic_extraction.patch), leaving it
   # to the models through nrs and nrd (SR.diff.2).
   measures {
     diffusion {
@@ -458,7 +458,7 @@ rules {
   # (`allpolynonres`, sky130A-extract.tech, line 314), at any distance
   # within its halo (sky-magic-li-gate-fringe). The extraction's copy
   # leaves out a gate within 0.055 um of li's edge (a fringe rule's least
-  # distance, which tools/magic/extract_sideoverlap_distance.patch adds);
+  # distance, which third_party/magic/extract_sideoverlap_distance.patch adds);
   # the drain's li 200 nm from the gate keeps its fringe to it.
   measures {
     local_beside_gate {
@@ -529,7 +529,7 @@ rules {
   # residues' always (sky-magic-resistor-head-capacitance). The
   # extraction's copy reads the head's poly as a type of its own,
   # xpolyhead, without capacitance, and xpc over the cut alone, which
-  # tools/magic/extresist_resistor_heads.patch makes part of the head.
+  # third_party/magic/extresist_resistor_heads.patch makes part of the head.
   measures {
     resistor_head_capacitance {
       resistor_class: "poly_high"

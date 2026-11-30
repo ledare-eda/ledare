@@ -125,7 +125,7 @@ odd-finger and larger-size boundary probes remain in the qualification sweeps.
 
 On sky130A the unity-ratio mirror draws a dummy at each end of its row
 (`dummies: 1` in its parameters there, `BUILD.bazel`). Since each extracted
-finger's mobility takes its diffusion's stress (tools/ngspice/README.md,
+finger's mobility takes its diffusion's stress (third_party/ngspice/README.md,
 "Patches"), M2's two fingers, one at each end of the row with its diffusion
 ending beside it, carried less than M1's inside it: after layout its mean
 ratio's 95 % bound was 0.899 and its ratio 0.887 at −40 °C, under the 0.9 that

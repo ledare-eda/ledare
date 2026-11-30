@@ -1555,7 +1555,7 @@ Step 6 keeps concepts.md and writing_a_block.md's account of a generator.
 
 Done when the fixture package's targets build and its tests pass,
 `bazel test //...` passes, its scripts pass `//:format.check`, and
-`//tools/lint:markdown_links` passes.
+`//third_party/lint:markdown_links` passes.
 
 ## Step 7 in detail
 

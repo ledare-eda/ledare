@@ -66,7 +66,7 @@ from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 # The families that have cases on Stick so far, in the pictures' order;
 # each MR of step 7d adds one.

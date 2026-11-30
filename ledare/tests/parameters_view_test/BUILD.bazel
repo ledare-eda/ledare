@@ -222,7 +222,7 @@ py_test(
         ":aliased_hierarchy_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare/view/parameters:parameters_view_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

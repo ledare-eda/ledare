@@ -125,7 +125,7 @@ class FoundryLvsTest(unittest.TestCase):
         self.outputs = Path(outputs) if outputs else Path(tempfile.mkdtemp())
         # The deck runs with bash alone on its PATH, for strmrun's launcher:
         # GF180MCU's pinned deck's logger ran `pmap | tail`, which
-        # tools/pdk/gf180mcu_klayout_lvs.patch replaces by KLayout's own
+        # third_party/pdk/gf180mcu_klayout_lvs.patch replaces by KLayout's own
         # figure, so that no host tool decides whether it runs.
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

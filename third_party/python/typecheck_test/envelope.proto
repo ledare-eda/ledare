@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package mic.typecheck_test;
+
+import "third_party/python/typecheck_test/message.proto";
+
+message Envelope {
+  Message message = 1;
+}

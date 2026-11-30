@@ -54,7 +54,7 @@ py_library(
     srcs = ["units.py"],
     deps = [
         "//ledare:units_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -65,7 +65,7 @@ py_test(
     deps = [
         ":units",
         "//ledare:units_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -75,7 +75,7 @@ py_test(
 py_library(
     name = "descriptor_set",
     srcs = ["descriptor_set.py"],
-    deps = ["//tools/python:protobuf"],
+    deps = ["//third_party/python:protobuf"],
 )
 
 py_test(
@@ -85,7 +85,7 @@ py_test(
     deps = [
         ":descriptor_set",
         ":parameters_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -144,7 +144,7 @@ py_library(
     deps = [
         ":descriptor_set",
         ":parameters_extension",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -205,7 +205,7 @@ py_library(
         ":parameters",
         "//ledare/schematic",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -501,7 +501,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -516,7 +516,7 @@ py_library(
         ":importing",
         ":parameters",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -538,7 +538,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/signoff/reading_tests:arguments",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -570,7 +570,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/sim:simulator",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -584,7 +584,7 @@ py_library(
         ":parameters_extension",
         ":parameters_py_pb2",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -614,7 +614,7 @@ py_test(
         ":requirements_test_py_pb2",
         "//ledare/quantity",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -724,5 +724,5 @@ py_test(
     size = "small",
     srcs = ["proto_names_test.py"],
     args = sorted(_PROTO_MODULES),
-    deps = _PROTO_MODULES.values() + ["//tools/python:protobuf"],
+    deps = _PROTO_MODULES.values() + ["//third_party/python:protobuf"],
 )

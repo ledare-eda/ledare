@@ -40,7 +40,7 @@ rust_test(
 rust_binary(
     name = "kernel",
     srcs = ["main.rs"],
-    data = ["//tools/ngspice"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":solver",
         "//ledare/sim:session_rust_proto",

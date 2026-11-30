@@ -7,7 +7,7 @@ with the lines of its files that it is made of, and a card's words.
 Ledare's copies of a PDK's models split and edit its model files
 (sections.py, stress_models.py, mismatch_models.py), and the model bins'
 extraction reads the copies (model_bins_extraction.py), through `read`: it
-runs the card reader, @ngspice//:cards (tools/ngspice/cards.c), which is
+runs the card reader, @ngspice//:cards (third_party/ngspice/cards.c), which is
 ngspice's own reading of a deck, built from the simulator's source, on a
 deck that includes the files, and reads its cards (cards.proto). The reader
 reads them as ngspice reads a file that a deck includes: each include where
@@ -69,7 +69,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from tools.ngspice import cards_pb2
+from third_party.ngspice import cards_pb2
 
 _READER = "ngspice/cards"
 # What `read` refuses of a card's text, which a reading of some kinds of

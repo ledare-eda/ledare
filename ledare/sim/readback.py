@@ -191,7 +191,7 @@ def shown(text: str, what: str) -> list[Instance]:
 class Shown:
     """ngspice's own listing of every MOSFET instance that it built: `show
     m`, after `set show_exact`, which prints each name whole and each value
-    exactly (tools/ngspice/show_exact.patch), into a text output of the
+    exactly (third_party/ngspice/show_exact.patch), into a text output of the
     session's, which `shown` reads."""
 
     name = "show"

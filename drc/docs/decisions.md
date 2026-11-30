@@ -46,16 +46,17 @@ cases they miss, until each is patched in its turn.
 
 The repository's patches remain part of those pins:
 
-- `tools/pdk/gf180mcu_klayout_drc.patch` guards the version query without Qt and
-  changes no rule.
-- `tools/pdk/gf180mcu_klayout_lvs.patch` takes the LVS deck's logged memory
-  figure from KLayout, not from the host's `pmap`, and changes only a log line.
-- `tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch` makes the GF180MCU LVS
+- `third_party/pdk/gf180mcu_klayout_drc.patch` guards the version query without
+  Qt and changes no rule.
+- `third_party/pdk/gf180mcu_klayout_lvs.patch` takes the LVS deck's logged
+  memory figure from KLayout, not from the host's `pmap`, and changes only a log
+  line.
+- `third_party/pdk/gf180mcu_klayout_lvs_resistor_m.patch` makes the GF180MCU LVS
   deck's schematic reader take a resistor's M as that many devices
   (`gf180-lvs-resistor-m`).
-- `tools/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS deck
+- `third_party/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS deck
   compare the top cell's pins (`sky130-lvs-top-pins`).
-- `tools/pdk/gf180mcu_klayout_antenna_equality.patch`,
+- `third_party/pdk/gf180mcu_klayout_antenna_equality.patch`,
   `gf180mcu_klayout_antenna_well_credit.patch`,
   `gf180mcu_klayout_antenna_mimb_stack.patch` and
   `gf180mcu_klayout_antenna_mimb_plate_short.patch`, applied in that order, make
@@ -63,15 +64,15 @@ The repository's patches remain part of those pins:
   rather than an Nwell's area, join FuseTop to Via3 on four metals alone, and
   split Via4 by FuseTop on five (`gf180-antenna-equality`, `-well-credit`,
   `-mimb-stack` and `-mimb-plate-short`).
-- `tools/pdk/gf180mcu_klayout_de3_equality.patch` lets an NDMY of exactly DE.3's
-  15000 um2 maximum pass (`gf180-de3-equality`).
-- `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top cell's mask
-  hints when copying its paint for hierarchical checks.
-- `tools/pdk/gf180mcu_magic_blockage_import.patch` and
-  `tools/pdk/sky130_magic_waffle_drop_import.patch` make the Magic tech files
-  read GF180MCU's `Metal1_BLK` to `Metal5_BLK` and SkyWater's waffle drops onto
-  the fill-block plane rather than as obstructions of the planes that devices
-  and wires are on (`gf180-magic-blockage-import`,
+- `third_party/pdk/gf180mcu_klayout_de3_equality.patch` lets an NDMY of exactly
+  DE.3's 15000 um2 maximum pass (`gf180-de3-equality`).
+- `third_party/magic/mask_hints_of_the_top_cell.patch` preserves a top cell's
+  mask hints when copying its paint for hierarchical checks.
+- `third_party/pdk/gf180mcu_magic_blockage_import.patch` and
+  `third_party/pdk/sky130_magic_waffle_drop_import.patch` make the Magic tech
+  files read GF180MCU's `Metal1_BLK` to `Metal5_BLK` and SkyWater's waffle drops
+  onto the fill-block plane rather than as obstructions of the planes that
+  devices and wires are on (`gf180-magic-blockage-import`,
   `sky130-magic-waffle-drop-import`); they change no rule's check.
 
 Calling these inputs unpatched would hide behavior needed to reproduce a check.
@@ -85,7 +86,7 @@ sky130A, whose configuration runs Magic, Magic's setup. The tests that run decks
 over a PDK's device libraries add their GDS through `:device_libraries`. Every
 DRC action and test links its runfiles, and a PDK's tree is thousands of files
 that no deck opens. A deck that reads another of a PDK's files adds that file's
-filegroup (tools/pdk/ciel.bzl). The whole tree would cost each action that
+filegroup (third_party/pdk/ciel.bzl). The whole tree would cost each action that
 linking; a host PDK path would leave the files unpinned.
 
 **Deck configurations and the data read by tests that run decks reach them as

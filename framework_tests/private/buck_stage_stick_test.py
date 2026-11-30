@@ -61,7 +61,7 @@ from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 _BLOCK = "//blocks/buck_stage:buck_stage"
 

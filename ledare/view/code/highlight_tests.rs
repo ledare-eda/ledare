@@ -61,7 +61,7 @@ fn formats_txtpb_covers_ledare_python_rust_and_starlark() {
         ("BUILD.bazel", "Starlark", Some("starlark")),
         ("ledare/view/code/BUILD.bazel", "Starlark", Some("starlark")),
         (
-            "tools/ngspice/ngspice.BUILD.bazel",
+            "third_party/ngspice/ngspice.BUILD.bazel",
             "Starlark",
             Some("starlark"),
         ),

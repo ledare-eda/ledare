@@ -289,7 +289,7 @@ uncovered diffusion resistance, at most 19 mΩ per terminal in the buffer's four
 transistors and 2.9 mΩ in the stage's two. The buffer includes three floating
 fill squares reduced through their capacitor network; the stage alone omits fill
 and wiring on m3 and m4, which it leaves open to its parent. The
-[upgrade report](../../tools/magic/upgrade-8.3.703.md) records the run.
+[upgrade report](../../third_party/magic/upgrade-8.3.703.md) records the run.
 
 The SKY130 current ratios, voltage excursions and duration fractions below are
 historical measurements at 500 MHz (2 ns), not results at the revised rate.

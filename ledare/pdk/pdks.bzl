@@ -22,7 +22,7 @@ PDKS = [
     "sky130A",
 ]
 
-# The repository of each PDK's files (tools/pdk/ciel.bzl), whose `<pdk>`
+# The repository of each PDK's files (third_party/pdk/ciel.bzl), whose `<pdk>`
 # filegroup is its tree but KLayout's technology files: for the tests that
 # hold that a program carries none of them.
 REPOSITORIES = {

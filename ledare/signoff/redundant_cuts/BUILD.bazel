@@ -102,7 +102,7 @@ check_fixtures(
         "vias_named_3": _SKY130,
     },
     generator = ":redundant_cuts_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     # The check writes the single cuts that a cell states apart.
     records = ["stated"],
     # A lowered layout whose statement names both its vias, and one of

@@ -50,8 +50,8 @@ connectivity-mismatch reports without a PDK, as well as hierarchical parameter
 overrides against explicit device sizes, a wrong override, and `--version`. It
 copies the runtime to a path containing spaces, removes host tools from `PATH`,
 tests both runfiles lookup methods and checks relative arguments as used by
-`bazel run`. `//third_party/eda/tests:magic_netgen_lvs_test` additionally checks
-an extracted SKY130 transistor against matching and mismatching references;
+`bazel run`. `//tools/eda/tests:magic_netgen_lvs_test` additionally checks an
+extracted SKY130 transistor against matching and mismatching references;
 Ledare's tests cover both PDKs.
 
 This removes a binary-package platform restriction; the repository's other

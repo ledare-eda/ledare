@@ -79,7 +79,7 @@ py_test(
         ":pdk_parameters",
         ":pdk_parameters_py_pb2",
         "//ledare/pdk",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

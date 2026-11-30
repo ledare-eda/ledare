@@ -86,9 +86,13 @@ class UpstreamBugsTest(unittest.TestCase):
                     )
                     self.assertFalse(bug.upstream_url)
         workaround = next(b for b in bugs.bugs if b.id == "gf180-no-qt-version")
-        self.assertEqual(workaround.workaround, "tools/pdk/gf180mcu_klayout_drc.patch")
+        self.assertEqual(
+            workaround.workaround, "third_party/pdk/gf180mcu_klayout_drc.patch"
+        )
         logger = next(b for b in bugs.bugs if b.id == "gf180-lvs-host-pmap")
-        self.assertEqual(logger.workaround, "tools/pdk/gf180mcu_klayout_lvs.patch")
+        self.assertEqual(
+            logger.workaround, "third_party/pdk/gf180mcu_klayout_lvs.patch"
+        )
         # The LVS comparison bugs, the DRC decks' bugs, and the fill
         # scripts' and Magic's readings of fill marks, that the repository's
         # patches fix.
@@ -109,13 +113,13 @@ class UpstreamBugsTest(unittest.TestCase):
             "sky130-magic-waffle-drop-import": "sky130_magic_waffle_drop_import.patch",
         }.items():
             fixed = next(b for b in bugs.bugs if b.id == id)
-            self.assertEqual(fixed.workaround, f"tools/pdk/{patch}")
+            self.assertEqual(fixed.workaround, f"third_party/pdk/{patch}")
             self.assertEqual(fixed.confidence, upstream_bugs_pb2.UpstreamBug.reproduced)
         perimeter = next(
             b for b in bugs.bugs if b.id == "gf180-magic-ext2spice-diode-perimeter"
         )
         self.assertEqual(
-            perimeter.workaround, "tools/magic/ext2spice_diode_perimeter.patch"
+            perimeter.workaround, "third_party/magic/ext2spice_diode_perimeter.patch"
         )
         self.assertNotIn("gf180-nplus-region", ids)
         by_id = {bug.id: bug for bug in bugs.bugs}

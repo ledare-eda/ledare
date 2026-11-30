@@ -65,7 +65,7 @@ py_binary(
     deps = [
         "//ledare/layout:golden_py_pb2",
         "//ledare/tables:table_file",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

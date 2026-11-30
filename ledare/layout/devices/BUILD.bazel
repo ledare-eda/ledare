@@ -218,7 +218,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

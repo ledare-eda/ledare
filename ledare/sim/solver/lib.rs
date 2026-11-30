@@ -427,7 +427,7 @@ impl Drop for Scratch {
 
 /// How the kernel runs ngspice.
 pub struct Solver {
-    /// The ngspice to run: //tools/ngspice's launcher.
+    /// The ngspice to run: //third_party/ngspice's launcher.
     pub ngspice: PathBuf,
     /// ngspice's environment, but for its HOME, the session's directory.
     pub environment: Vec<(OsString, OsString)>,
@@ -520,7 +520,7 @@ fn wait(child: &mut Child, end: Option<Instant>) -> io::Result<Option<ExitStatus
         let now = Instant::now();
         if now >= end {
             // The process that the kernel started is ngspice itself, as
-            // //tools/ngspice's launcher execs it.
+            // //third_party/ngspice's launcher execs it.
             child.kill()?;
             child.wait()?;
             return Ok(None);

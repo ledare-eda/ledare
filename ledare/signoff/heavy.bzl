@@ -27,7 +27,7 @@ HEAVY = [
     "//ledare/pdk:gf180mcuD_models",
     "//ledare/pdk:sky130A_mismatch_models",
     "//ledare/pdk:sky130A_models",
-    "//tools/ngspice",
+    "//third_party/ngspice",
     "@gf180mcu//:gf180mcuD",
     "@pypi//gdstk",
     "@pypi//numpy",

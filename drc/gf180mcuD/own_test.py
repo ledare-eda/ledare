@@ -12,7 +12,7 @@ import gdstk
 from drc import decks_pb2, report_pb2, runner
 from drc.gf180mcuD import fixtures as f
 from drc.resources import Resources, configuration
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 class OwnTest(unittest.TestCase):

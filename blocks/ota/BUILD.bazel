@@ -90,7 +90,7 @@ _TYPES = [
 ledare_block(
     name = "ota",
     exceptions = "ota_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "ota.stk",
     layout_golden = "golden/ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -123,7 +123,7 @@ ledare_variant(
     name = "ota_fast",
     block = ":ota",
     exceptions = "ota_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout_golden = "golden/ota_fast_layout_golden.txtpb",
     parameters_files = {
         "gf180mcuD": "parameters/ota_fast/gf180mcuD.txtpb",
@@ -146,7 +146,7 @@ _LOW_OFFSET_PARAMETERS_FILES = {
 ledare_block(
     name = "ota_low_offset",
     exceptions = "ota_low_offset_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "ota_low_offset.stk",
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
@@ -214,7 +214,7 @@ parallel_py_test(
         "//ledare/spec/dut:block",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/dut",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -364,7 +364,7 @@ py_test(
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

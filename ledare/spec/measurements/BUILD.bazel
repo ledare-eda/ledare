@@ -116,7 +116,7 @@ py_library(
         "//ledare/quantity",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )
@@ -251,7 +251,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":protocol_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -370,7 +370,7 @@ py_test(
         "//ledare/spec/measurements/framework:protocol",
         "//ledare/spec/measurements/library:amplifier_offset_library",
         "//ledare/spec/measurements/library:operating_point_library",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )

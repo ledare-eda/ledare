@@ -105,7 +105,7 @@ ledare_block(
     name = "cdac",
     srcs = [],
     exceptions = "cdac_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "cdac.stk.star",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.cdac.CdacParameters",

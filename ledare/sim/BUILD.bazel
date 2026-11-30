@@ -268,7 +268,7 @@ py_test(
     srcs = ["raw_plot_test.py"],
     data = [
         ":raw_plot_dump",
-        "//tools/ngspice",
+        "//third_party/ngspice",
     ],
     deps = [
         ":rawfile",
@@ -347,7 +347,7 @@ py_library(
     # simulate directly.
     data = [
         "//ledare/pdk:cell_devices",
-        "//tools/ngspice",
+        "//third_party/ngspice",
     ],
     deps = [":simulator_lib"],
 )
@@ -368,7 +368,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -381,7 +381,7 @@ py_test(
     name = "external_spice_ngspice_test",
     size = "small",
     srcs = ["external_spice_ngspice_test.py"],
-    data = ["//tools/ngspice"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":netlister",
         "//ledare/circuit:circuit_py_pb2",

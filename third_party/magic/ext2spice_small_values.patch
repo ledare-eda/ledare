@@ -1,0 +1,63 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985, 1990 Regents of the University of California
+SPDX-License-Identifier: HPND-UC-export-US
+
+Source: Magic 8.3.703.
+
+ext2spice writes every value to six significant digits at least.
+
+esSIvalue writes a value in a unit with an SI prefix (femto for 1e-18 up
+to 1e-13), with 5 decimals.  So a value under one of its unit lost digits:
+a capacitance of 1 to 10 aF, written as 0.001f to 0.01f, kept 3
+significant digits, and a value under 1e-18, written in its base unit, 0.
+Resistance extraction shares out a net's capacitance to the substrate over
+its network's nodes by area, so many nodes take the same small share, and
+their rounding added up instead of cancelling; a net with many nodes and
+little capacitance to the substrate lost much of it.
+
+Now a value keeps 5 decimals, but takes as many more as it needs for 6
+significant digits, and a value from 1e-21 up to 1e-18 is written in femto
+too, as those up to 1e-13 are.  A value under 1e-21 is written as 0.
+Upstream Magic 8.3.690 has the old code.
+
+--- a/ext2spice/ext2spice.c
++++ b/ext2spice/ext2spice.c
+@@ -3571,12 +3571,14 @@
+     char vstr[32];
+     char suffix = '\0';
+     float avalue;
++    int decimals;
+ 
+     avalue = fabsf(value);
+ 
+-    if (avalue < 1.0E-18)
++    if (avalue < 1.0E-21)
+     {
+-	/* Do nothing---value is probably zero */
++	/* Zero, or too small to tell from it (0.001 atto) */
++	value = 0.0;
+     }
+     else if (avalue < 0.9999E-13)
+     {
+@@ -3621,8 +3623,19 @@
+      * digits.  Using a solution provided in StackOverflow (see above).
+      */
+ 
+-    nDecimals(vstr, (double)value, 5);
+-    morphNumericString(vstr, 5);
++    /* Five decimals, but six significant digits where that takes more:
++     * a value under one of its unit keeps its digits, such as 5.05516
++     * atto, written 0.00505516f, which five decimals made 0.00506f, and
++     * a value under 1e-18, which they made 0.
++     */
++    decimals = 5;
++    if (value != 0.0)
++    {
++	int needed = 5 - (int)floor(log10(fabs((double)value)));
++	if (needed > decimals) decimals = needed;
++    }
++    nDecimals(vstr, (double)value, decimals);
++    morphNumericString(vstr, decimals);
+ 
+     if (suffix == '\0')
+ 	fprintf(file, "%s", vstr);

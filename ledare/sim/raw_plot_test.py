@@ -17,7 +17,7 @@ from python.runfiles import runfiles
 
 from ledare.sim import rawfile
 
-_NGSPICE = "_main/tools/ngspice/ngspice"
+_NGSPICE = "_main/third_party/ngspice/ngspice"
 _DUMP = "_main/ledare/sim/raw_plot_dump"
 
 _DECK = """* an RC driven by a source of every analysis

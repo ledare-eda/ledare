@@ -53,7 +53,7 @@ ledare_block(
     name = "resistor_preamp",
     srcs = [],
     exceptions = "resistor_preamp_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "resistor_preamp.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.resistor_preamp.ResistorPreampParameters",
@@ -146,7 +146,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic/procedural:testing",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

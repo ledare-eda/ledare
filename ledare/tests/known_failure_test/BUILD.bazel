@@ -49,7 +49,7 @@ py_proto_library(
 ledare_block(
     name = "unfinished",
     exceptions = "unfinished_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "unfinished.stk",
     # The shapes that its diagram doesn't draw, which break DRC's width
     # rule and the tap distance (unfinished_edit.py).
@@ -113,7 +113,7 @@ ledare_layout_edit(
         "//ledare/layout:gds",
         "//ledare/layout:golden_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//gdstk",
     ],
 )
@@ -182,7 +182,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -288,7 +288,7 @@ _MISMATCHED_PARAMETERS = pdk_parameters_files(
 ledare_block(
     name = "mismatched",
     exceptions = "mismatched_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "mismatched.stk",
     parameters_files = _MISMATCHED_PARAMETERS,
     parameters_type = "ledare.tests.MinLengthParameters",
@@ -395,7 +395,7 @@ ledare_block(
     name = "mismatched_parent",
     children = {"mismatched": ":mismatched"},
     exceptions = "mismatched_parent_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "mismatched_parent.stk",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
@@ -422,7 +422,7 @@ ledare_block(
 layout_golden_test(
     name = "mismatched_parent_drawn_golden",
     block = ":mismatched_parent",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = ["gf180mcuD"],
 )
 
@@ -827,7 +827,7 @@ layout_action_test(
     pdk = "gf180mcuD",
     target_under_test = ":mismatched_gf180mcuD_layout",
     tools = {
-        "--klayout": "tools/klayout/strmrun",
+        "--klayout": "third_party/klayout/strmrun",
         "--magic": "+http_archive+magic/magic",
     },
 )
@@ -2106,7 +2106,7 @@ check_arguments_test(
         "--cells=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_cells.binpb",
         "--circuit=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_circuit.binpb",
         "--golden=_main/ledare/tests/known_failure_test/unfinished_layout_golden.txtpb",
-        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
+        "--spdx-header=_main/third_party/lint/gpl_3_golden_spdx.header",
     ],
     files = [
         "--cells",
@@ -2131,7 +2131,7 @@ check_arguments_test(
         "--layout=stick:generator=ledare.tests.known_failure_test.unfinished:unfinished;block=//ledare/tests/known_failure_test:unfinished;diagram=_main/ledare/tests/known_failure_test/unfinished.stk;descriptors=_main/ledare/tests/known_failure_test/unfinished_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1;edited=true",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
-        "--klayout=_main/tools/klayout/strmrun",
+        "--klayout=_main/third_party/klayout/strmrun",
         # Each check that reads the electromigration check's pool beside it
         # (`_POOL_CHECKS` in ledare/ledare.bzl), which the sweep runs as
         # its action does and counts in its `volts` column: its key, its
@@ -2368,7 +2368,7 @@ check_arguments_test(
         "--layout=stick:generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent;block=//ledare/tests/known_failure_test:mismatched_parent;diagram=_main/ledare/tests/known_failure_test/mismatched_parent.stk;descriptors=_main/ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
-        "--klayout=_main/tools/klayout/strmrun",
+        "--klayout=_main/third_party/klayout/strmrun",
         # The checks that read the electromigration check's pool beside it, as
         # every block with a layout has them (unfinished_sweep_arguments_test).
         "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|",
@@ -2401,7 +2401,7 @@ ledare_variant(
     name = "mismatched_parent_kept",
     block = ":mismatched_parent",
     exceptions = ":mismatched_parent_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     parameters = {"gf180mcuD": {}},
 )
 
@@ -3081,7 +3081,7 @@ fails_to_build_test(
 ledare_block(
     name = "unfinished_file",
     exceptions = "unfinished_file_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "unfinished.stk",
     layout_edit = ":unfinished_edit",
     parameters = {
@@ -3126,7 +3126,7 @@ ledare_variant(
     name = "unfinished_file_variant",
     block = ":unfinished_file",
     exceptions = ":unfinished_file_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     parameters = {
         "gf180mcuD": {
             "antenna": {"um": 300},

@@ -43,7 +43,7 @@ def pyo3_module(name, module, srcs, deps = [], py_deps = [], visibility = None, 
     rules_rust_pyo3's stubgen writes from the library's introspection data,
     are written in the extension's configuration, optimized; ty finds a
     generated module only in the output root of the configuration that it
-    checks (tools/python/typecheck.bzl), so in another, as a fastbuild
+    checks (third_party/python/typecheck.bzl), so in another, as a fastbuild
     build's, `<name>_stubs` links them there, and they are the library's
     `pyi_srcs`.
 

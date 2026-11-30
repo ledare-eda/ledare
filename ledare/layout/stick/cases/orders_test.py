@@ -47,7 +47,7 @@ from ledare.layout.statements import Ordered
 from ledare.layout.statements_messages import message_of, statement_of_message
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.expansion import expansion_pb2
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 Change = Callable[[expansion_pb2.Expanded], None]
 

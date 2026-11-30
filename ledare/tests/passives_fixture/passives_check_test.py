@@ -405,7 +405,7 @@ class PassivesCheckTest(unittest.TestCase):
         the flat one with parasitics, and with it, flat and hierarchical, in
         the units of its `.option scale`. The flat netlist without the scale
         had a perimeter without a factor at 1e-12 of its length in microns
-        until tools/magic/ext2spice_diode_perimeter.patch."""
+        until third_party/magic/ext2spice_diode_perimeter.patch."""
         for c in self.pdk.descriptor.diode_classes:
             least_w, least_l = c.min_width_nm / 1000, c.min_length_nm / 1000
             variants = [

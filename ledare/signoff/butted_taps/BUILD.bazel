@@ -78,7 +78,7 @@ check_fixtures(
         ],
     },
     generator = ":butted_taps_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     # The check's run by each PDK's answer: gf180mcuD answers it by LU.8,
     # which the report checks; sky130A unchecked, which it lists without a
     # finding.

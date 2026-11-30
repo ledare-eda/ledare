@@ -18,7 +18,7 @@ from ledare.layout.stick.cases.fixture_goldens import (
     fixtures,
     listed_points,
 )
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 # What `stick_check` prints of a diagram that passes and lists a point
 # without an image and a free end that no statement places.

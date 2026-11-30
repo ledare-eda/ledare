@@ -23,8 +23,8 @@ from python.runfiles import runfiles
 # protobuf wheel reruns no simulation.
 _OWN = {
     "ledare/sim/solver/kernel",
-    "tools/ngspice/ngspice",
-    "tools/ngspice/scripts/spinit",
+    "third_party/ngspice/ngspice",
+    "third_party/ngspice/scripts/spinit",
 }
 
 # The external repositories of its files, by their canonical names: ngspice

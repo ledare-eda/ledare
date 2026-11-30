@@ -294,7 +294,7 @@ py_test(
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )

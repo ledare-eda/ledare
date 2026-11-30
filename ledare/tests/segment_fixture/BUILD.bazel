@@ -35,7 +35,7 @@ py_proto_library(
 ledare_block(
     name = "segments",
     exceptions = "segments_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "segments.stk",
     parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.segment_fixture.SegmentsParameters",

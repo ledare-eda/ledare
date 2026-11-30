@@ -1900,7 +1900,7 @@ unchanged and isolating per-call compilation errors in `Response.error` as clean
 Rust messages), streaming each `Response` directly to `--responses`, taking
 `--read-back` and the PDK's compiled `<pdk>_cell_devices.binpb` explicitly
 rather than reading them from process globals or runfiles (and carrying neither
-`//ledare/pdk:cell_devices` nor `//tools/ngspice` in its runfiles, which
+`//ledare/pdk:cell_devices` nor `//third_party/ngspice` in its runfiles, which
 `compile_rust_cell_devices_test` holds), so that solver actions and merging run
 as they do and deck compilation is cached apart from each type
 (proposals/measurement_api.md, steps 1, 3 and 4). In-process callers
@@ -1911,7 +1911,7 @@ byte-out PyO3 extension `:compile_extension` (`_compile`,
 (`compile_rust.py`), which resolves `<pdk>_cell_devices.binpb` lazily from
 runfiles only when `cell_devices` is omitted and
 `_compile.needs_cell_devices(plans)` finds a `Noise` analysis (keeping
-`//ledare/pdk:cell_devices` and `//tools/ngspice` out of `:compile_rust`,
+`//ledare/pdk:cell_devices` and `//third_party/ngspice` out of `:compile_rust`,
 `:compile_extension` and `:compile_rust_library`, held by
 `compile_rust_cell_devices_test` and `compile_extension_no_cell_devices_test`).
 An advance's or extraction's request holds the last stage's decoded results

@@ -39,7 +39,7 @@ from ledare.spec.measurements.framework.decode import simulation_result
 from ledare.spec.measurements.measurement_type import Fixture
 from ledare.spec.measurements.protocol import results_of, simulation_proto
 from ledare.spec.preparation_pb2 import WorkflowState
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 class _Dac:

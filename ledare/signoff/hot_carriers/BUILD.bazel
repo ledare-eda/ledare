@@ -337,7 +337,7 @@ check_fixtures(
     # The circuit whose stated devices the Rust test finds.
     circuits = {"parent": ["gf180mcuD"]},
     generator = ":hot_carriers_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     messages = {"hot_carriers": "ledare.HotCarriersReport"},
     pool_reports = {
         "hot_carriers": ["%s_gf180mcuD" % case for case in _REPORTED],
@@ -435,7 +435,7 @@ py_test(
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )
@@ -521,7 +521,7 @@ py_test(
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )

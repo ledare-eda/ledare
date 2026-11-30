@@ -230,7 +230,7 @@ py_library(
     data = [":reading"],
     deps = [
         ":listing_arguments_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -242,7 +242,7 @@ py_test(
     deps = [
         ":arguments",
         "//ledare:exceptions_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

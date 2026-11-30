@@ -40,7 +40,7 @@ py_library(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -135,7 +135,7 @@ pyo3_module(
 
 # Thin Python wrapper over `:compile_extension` with lazy Noise-only runfiles
 # resolution for `<pdk>_cell_devices.binpb` (carries neither
-# `//ledare/pdk:cell_devices` nor `//tools/ngspice`).
+# `//ledare/pdk:cell_devices` nor `//third_party/ngspice`).
 py_library(
     name = "compile_rust_library",
     srcs = ["compile_rust.py"],
@@ -158,14 +158,14 @@ no_dependency_test(
     size = "small",
     forbidden_targets = [
         "//ledare/pdk:cell_devices",
-        "//tools/ngspice",
+        "//third_party/ngspice",
     ],
     programs = [
         ":compile_extension",
         ":compile_rust",
         ":compile_rust_library",
     ],
-    why = "the Rust deck compiler CLI, PyO3 extension and wrapper may not carry //ledare/pdk:cell_devices or //tools/ngspice in their runfiles",
+    why = "the Rust deck compiler CLI, PyO3 extension and wrapper may not carry //ledare/pdk:cell_devices or //third_party/ngspice in their runfiles",
 )
 
 no_dependency_test(
@@ -278,7 +278,7 @@ py_test(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
         "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

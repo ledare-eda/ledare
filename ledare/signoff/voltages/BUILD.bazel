@@ -318,7 +318,7 @@ check_fixtures(
     # The circuit whose statements the Rust test finds.
     circuits = {"stating": ["gf180mcuD"]},
     generator = ":voltages_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     messages = {"voltages": "ledare.VoltagesReport"},
     pool_reports = {
         "voltages": [
@@ -527,7 +527,7 @@ py_test(
         "//ledare/signoff/electromigration:entering",
         "//ledare/sim:tolerances",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [
         # gf180mcuD's estimates of the voltage figures that it leaves out,

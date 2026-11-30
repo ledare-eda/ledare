@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":defs.bzl", "ngspice_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "bsim4_mulu0_stress.patch",
+    "cards.c",
+    "keep_lines.patch",
+    "ngspice.sh.tpl",
+    "show_exact.patch",
+])
+
+ngspice_binary(
+    name = "ngspice",
+    code_models = ["@ngspice//:code_models"],
+    ngspice = "@ngspice",
+    spinit = "scripts/spinit",
+
+    # Simulations use the exec-configuration build. Without this, `//...` would
+    # compile ngspice a second time for the target configuration.
+    tags = ["manual"],
+)
+
+# A regression test of show_exact.patch, which fails without it: `show`
+# prints whole names and exact values after `set show_exact`, and, without
+# it, what it printed before, to the byte.
+py_test(
+    name = "show_exact_test",
+    size = "small",
+    srcs = ["show_exact_test.py"],
+    data = [":ngspice"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# What the card reader, @ngspice//:cards (cards.c), writes.
+proto_library(
+    name = "cards_proto",
+    srcs = ["cards.proto"],
+)
+
+py_proto_library(
+    name = "cards_py_pb2",
+    deps = [":cards_proto"],
+)
+
+# The card reader on decks of its own (cards_test.py): its lines and their
+# numbers, which keep_lines.patch keeps, what it reads of include forms,
+# comments and control characters, its options and its encoding.
+py_test(
+    name = "cards_test",
+    size = "small",
+    srcs = ["cards_test.py"],
+    data = ["@ngspice//:cards"],
+    deps = [
+        ":cards_py_pb2",
+        ":include_forms",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Nine forms of an include in a library's section (include_forms.py).
+py_library(
+    name = "include_forms",
+    testonly = True,
+    srcs = ["include_forms.py"],
+)
+
+# The card reader's cards of the include forms against what ngspice simulates
+# (cards_ngspice_test.py): each form's section, with an operating point.
+py_test(
+    name = "cards_ngspice_test",
+    size = "small",
+    srcs = ["cards_ngspice_test.py"],
+    data = [
+        ":ngspice",
+        "@ngspice//:cards",
+    ],
+    deps = [
+        ":cards_py_pb2",
+        ":include_forms",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The card reader on every model file of the pinned PDKs (cards_pdks_test.py),
+# each line of each card its file's own. Medium: SKY130's 856 files take
+# about 20 s to read, its library, with every file that its sections
+# include, 7 s of them.
+py_test(
+    name = "cards_pdks_test",
+    size = "medium",
+    srcs = ["cards_pdks_test.py"],
+    data = [
+        "@gf180mcu//:gf180mcuD_simulation",
+        "@ngspice//:cards",
+        "@sky130//:sky130A_simulation",
+    ],
+    deps = [
+        ":cards_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)

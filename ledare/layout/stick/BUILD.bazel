@@ -61,7 +61,7 @@ py_library(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -93,7 +93,7 @@ py_library(
     srcs = ["diagram_choices.py"],
     deps = [
         ":choices_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

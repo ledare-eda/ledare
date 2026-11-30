@@ -126,7 +126,7 @@ check_fixtures(
         deep = _GF180,
     ),
     generator = ":source_taps_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     hazards = ["source_tap_distance"],
     # Every fixture's report but the deep chain's, by the tests' rule on
     # both PDKs, and `drawn_gap`'s by each PDK's own answer.

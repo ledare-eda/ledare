@@ -1,7 +1,0 @@
-syntax = "proto3";
-
-package mic.typecheck_test;
-
-message Message {
-  string text = 1;
-}

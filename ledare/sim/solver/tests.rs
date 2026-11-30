@@ -520,7 +520,7 @@ fn reaped(written: &Path) {
 
 #[test]
 fn a_simulation_past_its_deadline_is_killed_and_fails() {
-    // The stand-in execs its sleep, as //tools/ngspice's launcher execs
+    // The stand-in execs its sleep, as //third_party/ngspice's launcher execs
     // ngspice, so the process that the kernel kills is the one that sleeps.
     // It writes its pid after its output, and the test retries with a longer
     // deadline until it had written it in time (`past_deadline`), as on a

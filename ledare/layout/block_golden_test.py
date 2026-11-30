@@ -41,7 +41,7 @@ from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.units_pb2 import Length
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 # Both PDKs' grid.
 GRID = 5

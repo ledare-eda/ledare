@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":defs.bzl", "klayout_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "force_link.patch",
+    "klayout.BUILD.bazel",
+    "ruby.BUILD.bazel",
+    "ruby_macos.BUILD.bazel",
+    "strmrun.sh.tpl",
+    "type_traits.patch",
+])
+
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+config_setting(
+    name = "macos_aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:macos",
+    ],
+)
+
+config_setting(
+    name = "macos_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:macos",
+    ],
+)
+
+# Select for the target platform, so that the headers, library and runtime
+# always come from the same distribution, including when cross-compiling.
+_RUBY_REPOSITORIES = {
+    ":linux_x86_64": "@portable_ruby",
+    ":macos_aarch64": "@portable_ruby_macos_aarch64",
+    ":macos_x86_64": "@portable_ruby_macos_x86_64",
+}
+
+alias(
+    name = "ruby",
+    actual = select({platform: repository + "//:ruby" for platform, repository in _RUBY_REPOSITORIES.items()}),
+)
+
+alias(
+    name = "ruby_stdlib",
+    actual = select({platform: repository + "//:stdlib" for platform, repository in _RUBY_REPOSITORIES.items()}),
+)
+
+klayout_binary(
+    name = "strmrun",
+    ruby_stdlib = ":ruby_stdlib",
+    strmrun = "@klayout//:strmrun",
+)
+
+# Exercise both the standard library and a native extension through the same
+# launcher as DRC decks, with inherited Ruby paths deliberately invalid.
+sh_test(
+    name = "ruby_runtime_test",
+    size = "small",
+    srcs = ["ruby_runtime_test.sh"],
+    args = [
+        "$(rootpath :strmrun)",
+        "$(rootpath ruby_runtime_test.rb)",
+    ],
+    data = [
+        "ruby_runtime_test.rb",
+        ":strmrun",
+    ],
+)

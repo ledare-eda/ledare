@@ -13,7 +13,7 @@ from drc import report_pb2, runner
 from drc.resources import Resources, configuration
 from drc.sky130A import fixtures as f
 from drc.sky130A import fixtures_magic_assumptions as assumptions
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 class OwnTest(unittest.TestCase):

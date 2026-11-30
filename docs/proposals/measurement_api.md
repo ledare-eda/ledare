@@ -624,7 +624,7 @@ the crate, its protos and its registry.
   package, a target of the package `//ledare/quantity`, or build tooling that
   the test names one by one with its reason. `bazel query` of
   `deps(//ledare/quantity)` finds three such rules in the main repository:
-  `//tools/python:protobuf`, the alias of protobuf's runtime;
+  `//third_party/python:protobuf`, the alias of protobuf's runtime;
   `//tools/proto:binary_proto`, which compiles the registry to binary; and
   `//tools/buffa:codegen`, which writes the crate's messages. The query also
   lists two of their source files, `//tools/buffa:codegen.rs` and
@@ -1929,7 +1929,7 @@ flowchart LR
     `compile_rust_test.py` (running `compile_test.py`'s full matrix including
     all 9 pairing refusal cases and `--subset` against `:compile_rust`) and
     `compile_rust_cell_devices_test` (`no_dependency_test` forbidding
-    `//ledare/pdk:cell_devices` and `//tools/ngspice` in `:compile_rust`'s
+    `//ledare/pdk:cell_devices` and `//third_party/ngspice` in `:compile_rust`'s
     runfiles); add Rust `ledare/sim/compile/compare_responses.rs` and switch
     `<name>_compile_comparison` to run `:compile` and `:compile_rust`
     **sequentially** end-to-end on every check's real `CompileInputs` and all

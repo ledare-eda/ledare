@@ -24,7 +24,7 @@ from typing import Any
 from unittest import mock
 
 from ledare.layout import mirrored_test as cases
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 def _legacy(

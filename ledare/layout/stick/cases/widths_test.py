@@ -50,7 +50,7 @@ from ledare.layout.statements import Widened
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 _PDKS = ("gf180mcuD", "sky130A")
 

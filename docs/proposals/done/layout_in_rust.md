@@ -1147,10 +1147,10 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     fill_extraction_test.py, check_test.py, magic_coupling_test.py,
     foundry_lvs_test.py, drc_check_test.py, sweep_test.py and the subcell, stick
     block and known failure tests; the DRC package's fixtures and tests;
-    tools/pdk's fill tests; and the layout view's test data. Gate: the extracted
-    netlist of every block is the same text, as extraction already writes the
-    same netlist in every run, and every block's LVS report and verdict are the
-    same, a fixture that mismatches among them. In five:
+    third_party/pdk's fill tests; and the layout view's test data. Gate: the
+    extracted netlist of every block is the same text, as extraction already
+    writes the same netlist in every run, and every block's LVS report and
+    verdict are the same, a fixture that mismatches among them. In five:
     - **11a, done: LVS in Rust.** LVS's program (signoff/lvs/lvs_main.rs) and
       its crate `lvs`: Magic's extraction for LVS, its diodes in the netlists'
       units, netgen's comparison, by eda.rs's runners, and the MIM capacitors'
@@ -1370,7 +1370,7 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         golden.py's did, and the golden tests' flags (`parser`), and
         framework_tests' current_mirror_golden_test and stick_layouts_check_test
         and the stick cases' fixture goldens take them from it, and their shards
-        from tools/python/shard.py. The entry stays a dataclass:
+        from third_party/python/shard.py. The entry stays a dataclass:
         drawn_entries.proto's record reads an unset Drawing as an empty one.
         block_golden_test's stand-in drawer writes its Drawing of its cell
         itself and holds `failed`'s five cases, which golden_test held;
@@ -1404,9 +1404,9 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       hold Python: a module of that name hid the directory, as Python took
       `ledare.layout.golden` to be golden.py. golden.py is golden/golden.py, its
       test golden/golden_test.py, and its `Shard`, which tests shard their draws
-      by too, tools/python/shard.py; its readers import it from there and change
-      nothing else: the stick cases' fixture_golden_test, fixture_goldens and
-      fixture_goldens_test, framework_tests' current_mirror_golden_test and
+      by too, third_party/python/shard.py; its readers import it from there and
+      change nothing else: the stick cases' fixture_golden_test, fixture_goldens
+      and fixture_goldens_test, framework_tests' current_mirror_golden_test and
       stick_layouts_check_test, generate.py and generate_test, block_golden.py
       and block_golden_test, layout_test and subcells_test, and of `Shard` alone
       framework_tests' proof_soundness_test and buck_stage_stick_test. golden.py
@@ -4043,11 +4043,11 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   but 1,974 of them reach it only by an edge that puts nothing in their
   runfiles, such as a block's edge to its `<block>_requirements_check`. By
   `cquery` of each one's runfiles, in every configuration that it is built in,
-  searched for ledare/sim/solver/kernel and tools/ngspice/ngspice, 2,381 carry
-  the kernel and ngspice, 523 tests and 1,858 binaries; none carries one without
-  the other. Most are a block's or a fixture's own, one of each kind for each
-  block and process: the 272 `_children` tests, the 262 `_block_under_test` and
-  212 `_postlayout_block_under_test` binaries, and 217 each of the
+  searched for ledare/sim/solver/kernel and third_party/ngspice/ngspice, 2,381
+  carry the kernel and ngspice, 523 tests and 1,858 binaries; none carries one
+  without the other. Most are a block's or a fixture's own, one of each kind for
+  each block and process: the 272 `_children` tests, the 262 `_block_under_test`
+  and 212 `_postlayout_block_under_test` binaries, and 217 each of the
   electromigration, hot carriers and symmetry plan tools and the
   electromigration and symmetry readings tools, whose actions run for every
   block; and, besides, the 146 sweeps, the 103 `<block>_requirements_check`, 45

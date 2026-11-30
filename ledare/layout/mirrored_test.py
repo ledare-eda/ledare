@@ -80,7 +80,7 @@ from ledare.layout.statements import (
 )
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 # The methods of the marked types that make a value of its data alone,
 # without logic of Python's: no copy, and so no test.

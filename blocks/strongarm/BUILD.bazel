@@ -123,7 +123,7 @@ ledare_block(
     name = "strongarm",
     srcs = [],
     exceptions = "strongarm_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "strongarm.stk",
     layout_golden = "golden/strongarm_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -185,7 +185,7 @@ ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
     exceptions = "strongarm_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",
     parameters = {
         pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_ENCLOSURES.get(pdk, {})
@@ -241,7 +241,7 @@ parallel_py_test(
         "//ledare/spec/measurements/library:comparator_cycles_py_pb2",
         "//ledare/spec/measurements/library:regeneration_offset_library",
         "//ledare/spec/measurements/library:regeneration_offset_py_pb2",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -349,7 +349,7 @@ py_binary(
         "//ledare/spec:data_spec_py_pb2",
         "//ledare/spec/dut:block",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -541,7 +541,7 @@ py_test(
         "//ledare/spec/measurements:roles_py_pb2",
         "//ledare/spec/measurements/library:comparator_cycles_library",
         "//ledare/spec/measurements/library:comparator_cycles_py_pb2",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
 )

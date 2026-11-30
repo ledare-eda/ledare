@@ -7,7 +7,7 @@
 # The NMOS 1.3 um wide, from 0.84, brings the switching threshold back
 # inside its window, 0.35 to 0.65 of the supply, before and after layout:
 # since each extracted finger's mobility takes its diffusion's stress
-# (tools/ngspice/README.md, "Patches"), the threshold after layout stood
+# (third_party/ngspice/README.md, "Patches"), the threshold after layout stood
 # at 0.653 at sf, 125 C and 0.9 of the supply, past its window. At 1.3 um
 # it is 0.393 to 0.581 of the supply before layout and 0.432 to 0.624
 # after it, 17 % of the window's half inside its upper end and 29 %

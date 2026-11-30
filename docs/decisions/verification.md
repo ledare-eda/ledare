@@ -1368,11 +1368,11 @@ neighbours i and j, the Schur complement of the capacitance matrix, exact in any
 order of elimination, which it takes the node with fewest neighbours first, so
 that what the nodes add stays few. It writes a capacitance under 1e-21 F as 0,
 its card kept, as Ledare's patch of Magic's writer writes one, "too small to
-tell from it" (tools/magic/ext2spice_small_values.patch), so that it writes
-nothing that Magic wouldn't, and every node that the card joins stays joined,
-which the extraction's check of the pins reads: dropped, two 1e-6 fF capacitors
-in series through a floating node left their two pins unjoined. A chain of
-floating nodes divides a coupling at each, and the reduction wrote
+tell from it" (third_party/magic/ext2spice_small_values.patch), so that it
+writes nothing that Magic wouldn't, and every node that the card joins stays
+joined, which the extraction's check of the pins reads: dropped, two 1e-6 fF
+capacitors in series through a floating node left their two pins unjoined. A
+chain of floating nodes divides a coupling at each, and the reduction wrote
 `2.36293353e-100f` in the five-bit current DAC's specimen on sky130A, and
 8.5e-252 fF of a chain of 125 nodes, past the exponent of two digits that the
 SPICE grammar reads ("Ledare writes the external SPICE that ngspice reads, ..."
@@ -1484,15 +1484,15 @@ star-mesh reduction still removes internal nodes without increasing the resistor
 count; it preserves terminal DC resistance within arithmetic precision, but
 redistributes capacitance, so repeatability and capacitance conservation alone
 do not qualify its transient behavior. The upgrade's post-layout comparison is
-in tools/magic/upgrade-8.3.703.md. When Magic merges resistors under `minres`
-(default 1 ohm), it can merge a port's node into a neighbour, which keeps the
-neighbour's name and leaves the port connected to nothing. `minres 1` milliohm
-keeps that approximation small, and extraction fails if a pin of the netlist is
-unused. A test checks that a long wire adds its sheet resistance times its
-squares, within 5 %, between a pin and a transistor. *Rejected:* accepting the
-new 1 % pruning default with a version bump (it would combine tool qualification
-with a new accuracy policy); assuming exact DC reduction also preserves a
-distributed RC network's transients.
+in third_party/magic/upgrade-8.3.703.md. When Magic merges resistors under
+`minres` (default 1 ohm), it can merge a port's node into a neighbour, which
+keeps the neighbour's name and leaves the port connected to nothing. `minres 1`
+milliohm keeps that approximation small, and extraction fails if a pin of the
+netlist is unused. A test checks that a long wire adds its sheet resistance
+times its squares, within 5 %, between a pin and a transistor. *Rejected:*
+accepting the new 1 % pruning default with a version bump (it would combine tool
+qualification with a new accuracy policy); assuming exact DC reduction also
+preserves a distributed RC network's transients.
 
 **Each net keeps the capacitance Magic extracts for it, spread over its resistor
 network.** Older `extresist` spread coupling as substrate capacitance, omitted
@@ -1502,20 +1502,20 @@ network nodes share the substrate capacitance, a retained node's original
 substrate capacitance is compensated by a negative `rnode`, and a killed node's
 coupling moves to its network's largest node. The compensation is combined with
 the original node before ext2spice writes physical capacitors. The remaining
-local `tools/magic/extresist_capacitance.patch` removes a second division by
-`cscale` when writing `rnode`: values are already in `.ext` units, whose header
-supplies the scale. A test changes `cscale` from 1, which both pinned PDKs use,
-to 7 and compares physical capacitances. Another checks every net pair with and
-without networks, retained pins, a killed internal net and split straps among
-them, in the same extraction: resistance extraction fills the substrate with
-p-well, which on SKY130 gives li over each diffusion contact 1.3 aF to substrate
-that extraction without resistance leaves out. The original fix shortened the
-inverter's post-layout delay by 7 % on both PDKs and the StrongARM's decision
-time on GF180MCU by 22 %; the former Python correction spread coupling over
-network nodes, moving that decision time by another 0.2 % and doubling
-simulation time. *Rejected:* correcting Magic's undocumented `.ext` and
-`.res.ext` formats in Python; grounding coupling; labelling every net (which did
-not prevent double counting); treating a negative compensation record as a
+local `third_party/magic/extresist_capacitance.patch` removes a second division
+by `cscale` when writing `rnode`: values are already in `.ext` units, whose
+header supplies the scale. A test changes `cscale` from 1, which both pinned
+PDKs use, to 7 and compares physical capacitances. Another checks every net pair
+with and without networks, retained pins, a killed internal net and split straps
+among them, in the same extraction: resistance extraction fills the substrate
+with p-well, which on SKY130 gives li over each diffusion contact 1.3 aF to
+substrate that extraction without resistance leaves out. The original fix
+shortened the inverter's post-layout delay by 7 % on both PDKs and the
+StrongARM's decision time on GF180MCU by 22 %; the former Python correction
+spread coupling over network nodes, moving that decision time by another 0.2 %
+and doubling simulation time. *Rejected:* correcting Magic's undocumented `.ext`
+and `.res.ext` formats in Python; grounding coupling; labelling every net (which
+did not prevent double counting); treating a negative compensation record as a
 negative physical capacitor.
 
 **A pin's nodes in its net's resistor network are within their tiles.** A pin
@@ -1530,8 +1530,8 @@ up to less than none, ext2spice, which writes no capacitor that isn't above its
 threshold, left them out, and the net had that much more capacitance to the
 substrate with its network than without: the voltage divider's `vin` on
 gf180mcuD 2.02 fF to `vss` against 0.92 fF. Ledare's Magic is patched
-(`tools/magic/extresist_port_in_tile.patch`): each tile's node of a pin is at
-the point of the tile nearest the pin's corner, so that a net's capacitance
+(`third_party/magic/extresist_port_in_tile.patch`): each tile's node of a pin is
+at the point of the tile nearest the pin's corner, so that a net's capacitance
 doesn't depend on where Magic's tiles split its pin. The resistance from a pin
 to a device's terminal changes too, by up to 9.7 Ω (the mirror bank's `outb` on
 sky130A), and is kept: a node within its tile is the more faithful network, its
@@ -1556,9 +1556,9 @@ femto, and wrote one under 1 aF as 0. A resistor network shares out its net's
 capacitance to the substrate over many nodes alike, so the rounding added up
 rather than cancelling: the Miller OTA's `ibias` on sky130A had 0.096 fF to
 `vss` with its network against 0.152 fF without. Ledare's Magic is patched
-(`tools/magic/ext2spice_small_values.patch`): a value keeps 5 decimals but takes
-more where it needs them for 6 significant digits, a value from 1e-21 up to
-1e-18 is written in femto too, and a value under 1e-21 is written as 0. With
+(`third_party/magic/ext2spice_small_values.patch`): a value keeps 5 decimals but
+takes more where it needs them for 6 significant digits, a value from 1e-21 up
+to 1e-18 is written in femto too, and a value under 1e-21 is written as 0. With
 both patches, a net's capacitances with its network are those without, to the
 fifth digit. Every netlist changes, as each has capacitances under 1 fF. A test
 has ext2spice write a `.ext` file of Ledare's own with capacitances under 1 aF
@@ -1598,9 +1598,9 @@ same kind of net on a port did: in the voltage divider, the ends of resistors on
 ports had the resistance of their heads and wiring (57 ohms each on SKY130, 7 on
 GF180MCU) and the ends between resistors had none, which moved the division
 ratio by 0.7 % on SKY130 and 0.15 % on GF180MCU. Ledare's Magic is patched
-(`tools/magic/extresist_device_nets.patch`): a net with devices' sources or
-drains (a resistor's ends are those) but no driver starts its network from its
-own location. The ratio is then about 0.05 % off on both PDKs. (Extraction
+(`third_party/magic/extresist_device_nets.patch`): a net with devices' sources
+or drains (a resistor's ends are those) but no driver starts its network from
+its own location. The ratio is then about 0.05 % off on both PDKs. (Extraction
 counted the heads twice then, as the models have them; see "Extraction leaves
 resistors' heads to their models".) Nets that have a driver are unchanged: the
 extracted netlists of the inverter and the StrongARM are the same, byte for
@@ -1619,17 +1619,17 @@ same integer counted the same, the first in sort order taken. An OTA's mirror
 net `x`, between fingers 2 µm wide and long, had no network, and so no wiring
 resistance, until the patch for nets between devices started it from the net's
 own location. Ledare's Magic is patched
-(`tools/magic/extresist_driver_wl.patch`): the sum is a float. `x`'s network now
-starts from a transistor; it has the same resistors between the same terminals,
-and only its inner nodes are numbered differently. The other blocks' extracted
-netlists are the same, byte for byte. A test checks a net between narrow
-transistors, which fails with neither patch; that test does not independently
-check driver selection while the fallback patch is present. Magic still counts a
-transistor whose gate is on the net as well, such as a mirror's diode, twice,
-and a transistor with its source and drain on one net at its full W/L rather
-than half; neither is a truncation, and both only move where a network starts.
-*Rejected:* leaving it to the patch for nets between devices (narrow
-transistors' nets would still start from wherever Magic puts the node's
+(`third_party/magic/extresist_driver_wl.patch`): the sum is a float. `x`'s
+network now starts from a transistor; it has the same resistors between the same
+terminals, and only its inner nodes are numbered differently. The other blocks'
+extracted netlists are the same, byte for byte. A test checks a net between
+narrow transistors, which fails with neither patch; that test does not
+independently check driver selection while the fallback patch is present. Magic
+still counts a transistor whose gate is on the net as well, such as a mirror's
+diode, twice, and a transistor with its source and drain on one net at its full
+W/L rather than half; neither is a truncation, and both only move where a
+network starts. *Rejected:* leaving it to the patch for nets between devices
+(narrow transistors' nets would still start from wherever Magic puts the node's
 location, and close drivers would still tie); reading the true L, from the
 device's `l=` parameter or the perimeter over its number of terminals (the same
 half scales every ordinary transistor, so the largest is the same).
@@ -1647,9 +1647,9 @@ or on two, depending on the order of the net's devices and of the search, and
 one node joined its two diffusions, a path that the layout doesn't have; the
 StrongARM's dummy switches were one node on one output and two on the other, and
 its symmetry test failed on both PDKs (!386's description has the figures).
-Ledare's Magic is patched (`tools/magic/extresist_tied_terminals.patch`): a
-terminal of a MOSFET whose source and drain are one type is the source's on the
-device's left or bottom side and the drain's on its right or top side, as
+Ledare's Magic is patched (`third_party/magic/extresist_tied_terminals.patch`):
+a terminal of a MOSFET whose source and drain are one type is the source's on
+the device's left or bottom side and the drain's on its right or top side, as
 extraction writes such a device's terminals, low side first (below), so that
 each side's node has its own side's diffusion. A device with one terminal on the
 net is reached on one side only and keeps its place, as before. A test extracts
@@ -1677,8 +1677,8 @@ so mirror images differed: the StrongARM's dummy switches gave one output 0.22
 µm² more junction than the other on GF180MCU, and its extracted netlist an
 offset of 7.1 mV that the layout doesn't have (!386's description has the
 figures). Ledare's Magic is patched
-(`tools/magic/extract_tied_terminal_areas.patch`): each terminal's edges are
-recorded by the side of the gate that they are on, and a MOSFET's single
+(`third_party/magic/extract_tied_terminal_areas.patch`): each terminal's edges
+are recorded by the side of the gate that they are on, and a MOSFET's single
 terminal beside the gate on two opposite sides is split into one for each side,
 whose diffusion is found and shared with the devices beside it as any terminal's
 is, the left or bottom side's written first and kept first. A terminal on more
@@ -1709,14 +1709,14 @@ Magic gives another 39.5; on GF180MCU, 7.1 either way, 4.0 of contacts and 3.1
 of the poly between them and the body (0.3 % at 5 µm). The error depended on a
 resistor's length and orientation, so ratios of resistors of different lengths,
 or turned differently, were off too. Ledare's Magic is patched
-(`tools/magic/extresist_resistor_heads.patch`): `extresist modelheads` names the
-resistor devices whose models have their heads, and before a net's network is
-made, the tiles of a terminal type beside the body of such a device, as Magic
-extracted it, are marked as heads; contacts on them have no resistance and each
-is one node, with the head's area, so the resistor's ends join the network where
-the contacts meet the layer above. A head drawn as a rectangle is one tile,
-contacts included once Magic has dissolved them. A resistor class says whether
-its model has its heads (`heads_in_model` in the descriptor), and
+(`third_party/magic/extresist_resistor_heads.patch`): `extresist modelheads`
+names the resistor devices whose models have their heads, and before a net's
+network is made, the tiles of a terminal type beside the body of such a device,
+as Magic extracted it, are marked as heads; contacts on them have no resistance
+and each is one node, with the head's area, so the resistor's ends join the
+network where the contacts meet the layer above. A head drawn as a rectangle is
+one tile, contacts included once Magic has dissolved them. A resistor class says
+whether its model has its heads (`heads_in_model` in the descriptor), and
 `extract_parasitics` names the cells of those that do. The extracted netlists of
 the blocks without resistors are the same, byte for byte. The voltage divider's
 post-layout total resistance is 0.3 % (SKY130) and 0.15 % (GF180MCU) over the
@@ -1769,8 +1769,8 @@ that the tech file gives no factor, GF180MCU's diodes' `p=pj`, at 1e-12 of its
 length in microns rather than 1e-6 (ext2spice.c, spcWriteParams, its case 'p':
 "pj=4p" for 4 µm). LVS's netlist, also without the scale, is hierarchical, which
 ext2hier.c's spcHierWriteParams writes, at 1e-6, so it was right;
-tools/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6 too. The
-DRC package records the defect as an upstream finding,
+third_party/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6
+too. The DRC package records the defect as an upstream finding,
 gf180-magic-ext2spice-diode-perimeter, unreported while its upstream reports
 wait, with the patch as its workaround. Names' check reads D devices beside X
 and M. passives_check_test holds each class's diodes to the schematic's sizes,
@@ -1888,7 +1888,7 @@ the tile network's 2-D approximation of the current).
 **The parasitic extraction reads a copy of a PDK's Magic tech file, which no
 other tool reads, patched toward what the PDK itself publishes: its rules for
 extraction and its models' or its electrical specification's figures; DRC and
-LVS read the pinned file.** `ciel_pdk` (tools/pdk/ciel.bzl) copies each
+LVS read the pinned file.** `ciel_pdk` (third_party/pdk/ciel.bzl) copies each
 variant's tech files, including their sibling sections, and magicrc to
 `<variant>/libs.tech/magic_extraction/`, and applies the PDK's
 `extraction_patches` to the copy, which the descriptor names
@@ -1922,7 +1922,7 @@ transistor's bulk aside, which no patch touches; the names check
 (ledare/circuit/net_names.rs) compares only cells and nets with the schematic's.
 Where the tech file has no syntax for a figure, a patch to Magic's source adds
 it, and the copy gives the figure: a width bias (`widthbias`,
-tools/magic/extract_width_bias.patch) and a fringe rule's least distance
+third_party/magic/extract_width_bias.patch) and a fringe rule's least distance
 (`defaultsideoverlap ... <distance>`, extract_sideoverlap_distance.patch), each
 a proposal for upstream Magic, which a tech file without them doesn't change;
 and Ledare's patch for model heads (extresist_resistor_heads.patch) takes a
@@ -2124,12 +2124,13 @@ which moves it the same ways, by nothing at its reference
 (`test_ledares_estimate_of_a_fingers_stress`). ngspice applies SKY130's stress
 whole, its mobility's term too, since a patch of its BSIM4 code, which had set
 the mobility back to the unstressed one, so that KU0 moved nothing
-(tools/ngspice/README.md, "Patches"; `stress_bsim4_test` holds the cards to
-BSIM4's form). The current mirror's mean ratio after layout on sky130A moved by
-−5.8 %, from 2.025 to 1.908, as matching.md's probe measured; what it moved of
-every block is in [diffusion_stress.md](../proposals/done/diffusion_stress.md).
-*Rejected:* fingers.py's measure in the extraction's program (it would carry the
-cells' code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's form for
+(third_party/ngspice/README.md, "Patches"; `stress_bsim4_test` holds the cards
+to BSIM4's form). The current mirror's mean ratio after layout on sky130A moved
+by −5.8 %, from 2.025 to 1.908, as matching.md's probe measured; what it moved
+of every block is in
+[diffusion_stress.md](../proposals/done/diffusion_stress.md). *Rejected:*
+fingers.py's measure in the extraction's program (it would carry the cells'
+code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's form for
 several fingers, `nf` with `sd` (Magic's devices are fingers); the run stopping
 at a butted tap, as a finger's run of diffusion does (the isolation's edge,
 whose stress the model reads, is past the tap); BSIM4's width-weighted SA of a

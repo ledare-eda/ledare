@@ -47,7 +47,7 @@ descriptor_set(
 ledare_block(
     name = "two_bit",
     exceptions = "two_bit_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "units.stk.star",
     parameters = {
         "gf180mcuD": {
@@ -84,7 +84,7 @@ ledare_block(
 ledare_block(
     name = "turned",
     exceptions = "turned_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "units.stk.star",
     parameters = {pdk: {
         "lower": "CB CA",

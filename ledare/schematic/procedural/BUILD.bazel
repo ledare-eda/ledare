@@ -203,7 +203,7 @@ py_test(
         ":testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -244,7 +244,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -263,7 +263,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -277,7 +277,7 @@ py_library(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare:descriptor_set",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -313,7 +313,7 @@ py_library(
         "//ledare:child",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

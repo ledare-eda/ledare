@@ -99,7 +99,7 @@ fixtures {
 # side by side, each of two strips, each strip a device with heads of its
 # own on its resistor's nets. The CDL writes each resistor's strips as
 # the PDK's xschem symbols do, with M, which the deck takes as that many
-# devices (tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch; the DRC
+# devices (third_party/pdk/gf180mcu_klayout_lvs_resistor_m.patch; the DRC
 # package's upstream finding gf180-lvs-resistor-m): they match the
 # strips, and with `combine` both netlists merge them alike.
 fixtures {

@@ -190,7 +190,7 @@ py_test(
     deps = [
         ":cornered_answers",
         "//ledare/layout:cornered_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//klayout",
         "@rules_python//python/runfiles",
     ],

@@ -18,7 +18,7 @@ from drc.resources import Resources, rule_configuration, validate
 from drc.sky130A import fixtures as base
 from drc.sky130A import fixtures_magic_assumptions as assumptions
 from drc.sky130A import fixtures_magic_poly as f
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 class MagicPolyTest(unittest.TestCase):

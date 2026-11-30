@@ -1,0 +1,88 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985, 1990 Regents of the University of California
+SPDX-License-Identifier: HPND-UC-export-US
+
+Source: Magic 8.3.703.
+
+Resistance extraction gives each side of a transistor whose source and
+drain are on one net a node of its own: the left or bottom side the
+source's, the right or top side the drain's.
+
+extresist gives each terminal of a device on a net a node of the net's
+network, where the net's tiles reach the device (ResNewTermDevice).  A
+MOSFET's first terminal reached took the source's slot; another reached
+later took the source's node again if its side's neighbouring diffusion
+was marked as a source region (sourceEdge), and a node of its own, the
+drain's, otherwise.  Every device on the net marks the diffusion of its
+first terminal found as its source region, so the diffusion on a side
+of a device is often marked by its neighbour, and the side reached
+first need not be the marked one.  A device with its source and drain
+on one net, such as a dummy switch, then had its two sides on one node
+or on two, depending on the order of the net's devices and of the
+search:  where they were one, the net's network joined the device's two
+diffusions through that node, a path that the layout doesn't have, and
+mirror images of a layout were extracted differently.
+
+Now a terminal of a MOSFET whose source and drain are one type, on a
+side of it, is the source's on the left or bottom side and the drain's
+on the right or top side, as extract writes such a device's terminals
+when they are on one net, one for each side, low side first
+(extract_tied_terminal_areas.patch), so that each side's node takes its
+own side's diffusion.  A device with one terminal on the net is reached
+on one side only, and ResFixUpConnections puts that terminal where the
+.ext file says, as before.  Other devices are unchanged.
+
+diff -ruN a/resis/ResJunct.c b/resis/ResJunct.c
+--- a/resis/ResJunct.c
++++ b/resis/ResJunct.c
+@@ -59,6 +59,8 @@
+     resDevice	*resDev;
+     tElement	*tcell;
+     int		newnode;
++    int		t;
++    ExtDevice	*devptr;
+     resInfo	*ri;
+ 
+     newnode = FALSE;
+@@ -82,7 +84,40 @@
+      * and drain).
+      */
+  
+-    if (resDev->rd_terminals[2 + n] == (resNode *)NULL)
++    devptr = resDev->rd_devptr;
++    if ((n == 0) && (resDev->rd_nterms >= 4) && (direction != OTHERPLANE)
++	    && (devptr != NULL)
++	    && ((devptr->exts_deviceClass == DEV_FET)
++		|| (devptr->exts_deviceClass == DEV_MOSFET)
++		|| (devptr->exts_deviceClass == DEV_MSUBCKT))
++	    && TTMaskIsZero(&devptr->exts_deviceSDTypes[1]))
++    {
++	/* A terminal of a MOSFET whose source and drain are one type, on
++	 * a side of it:  the left or bottom side is the source, and the
++	 * right or top side the drain, as extract writes the terminals
++	 * of one whose source and drain are on one net, a terminal for
++	 * each side, low side first (extSplitTiedTerminal), so that each
++	 * side's node takes its own side's diffusion.  A device with
++	 * one terminal on the net is reached on one side only, and
++	 * ResFixUpConnections puts it where extract says.  (The test of
++	 * sourceEdge below took the source's node for a side whose
++	 * diffusion any device on the net had marked as its source
++	 * region, and for the side reached first, so that such a
++	 * device's two sides were one node or two, depending on the
++	 * order of the devices and of the search.)
++	 */
++	t = ((direction == LEFTEDGE) || (direction == BOTTOMEDGE)) ?
++		RT_SOURCE : RT_DRAIN;
++	if (resDev->rd_terminals[t] == (resNode *)NULL)
++	{
++	    resptr = (resNode *) mallocMagic((unsigned)(sizeof(resNode)));
++	    newnode = TRUE;
++	    resDev->rd_terminals[t] = resptr;
++	}
++	else
++	    resptr = resDev->rd_terminals[t];
++    }
++    else if (resDev->rd_terminals[2 + n] == (resNode *)NULL)
+     {
+ 	resptr = (resNode *) mallocMagic((unsigned)(sizeof(resNode)));
+ 	newnode = TRUE;

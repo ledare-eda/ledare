@@ -51,7 +51,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )
@@ -214,7 +214,7 @@ py_library(
         "//ledare:arguments",
         "//ledare/quantity",
         "//ledare/signoff/reading_tests:arguments",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -276,7 +276,7 @@ py_test(
         "//ledare/schematic/procedural:testing",
         "//ledare/sim:gradient",
         "//ledare/spec/dut:block",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -359,7 +359,7 @@ py_binary(
         ":reading",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -374,7 +374,7 @@ py_library(
         ":spec_report_py_pb2",
         "//ledare/signoff/reading_tests:arguments",
         "//ledare/tables:table_file",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -386,7 +386,7 @@ py_test(
         ":measurement_py_pb2",
         ":qualification",
         ":spec_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -418,7 +418,7 @@ py_test(
         "//ledare/quantity",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -741,7 +741,7 @@ py_test(
         ":spec_report_py_pb2",
         ":text_format_test_py_pb2",
         ":text_format_testing_extension",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -755,7 +755,7 @@ py_library(
     deps = [
         ":reports",
         ":spec_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -768,7 +768,7 @@ py_test(
         ":measurement_py_pb2",
         ":report_text",
         ":spec_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1024,7 +1024,7 @@ py_library(
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
         "//ledare/sim:stress",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1121,7 +1121,7 @@ py_library(
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:protocol",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1154,7 +1154,7 @@ py_library(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

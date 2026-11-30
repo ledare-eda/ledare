@@ -79,7 +79,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:declarations_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -98,7 +98,7 @@ py_test(
         "//ledare/circuit:net_images_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic/procedural:declarations_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -195,7 +195,7 @@ py_binary(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -224,7 +224,7 @@ py_binary(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -269,7 +269,7 @@ py_test(
     deps = [
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

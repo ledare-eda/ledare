@@ -29,7 +29,7 @@ from ledare.layout.routing.pins import Pins
 from ledare.layout.statements import Ordered, SingleCuts, Stated, TwoCuts
 from ledare.layout.stick.cases import choices_alone_test as cases
 from ledare.layout.stick.cases import fixture_goldens
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 Choice = tuple[str, tuple[str, ...], int | None]
 

@@ -1761,8 +1761,8 @@ exclusion is the block's DRC's to hold, at sign-off.
 A delivered block carries its fill and its marks. A chip's fill keeps off the
 block where it honours the marks: SkyWater's Magic fill style does as published,
 GF180MCU's KLayout scripts with the repository's patches
-(tools/pdk/gf180mcu_klayout_fill\_\*.patch), whose findings the DRC package
-records for upstream. After filling a chip, strip `COMP_BLK` (22/5) and
+(third_party/pdk/gf180mcu_klayout_fill\_\*.patch), whose findings the DRC
+package records for upstream. After filling a chip, strip `COMP_BLK` (22/5) and
 `Poly2_BLK` (30/5), which GF180MCU's layer table doesn't define. Two blocks'
 NDMYs nearer than 20 µm merge (DE.4). SkyWater's metal density under waffle
 drops (m1.x.1 to m4.x.1, in 700 µm windows) is the chip's to check; a block's
@@ -1770,9 +1770,9 @@ own fill is below its least on most of today's blocks.
 
 The marks need Magic's tech files patched too, as the repository's are, for its
 LVS and extraction of a delivered block:
-[sky130_magic_waffle_drop_import.patch](../tools/pdk/sky130_magic_waffle_drop_import.patch)
+[sky130_magic_waffle_drop_import.patch](../third_party/pdk/sky130_magic_waffle_drop_import.patch)
 and
-[gf180mcu_magic_blockage_import.patch](../tools/pdk/gf180mcu_magic_blockage_import.patch)
+[gf180mcu_magic_blockage_import.patch](../third_party/pdk/gf180mcu_magic_blockage_import.patch)
 read them onto Magic's fill-block plane. A stock Magic reads them as
 obstructions of the planes that devices and wires are on: on SKY130 the
 diffusion and poly waffle drops overwrite the devices under them, and on
@@ -1811,7 +1811,7 @@ recognition say (GF180MCU's truth table, 4.4). The devices that Ledare draws are
 held to them by `//ledare/signoff/lvs:foundry_lvs_test_<pdk>`, which draws each
 fixture of `<pdk>_foundry_lvs.txtpb`, an inverter, resistors or a capacitor, and
 runs the PDK's KLayout LVS deck, with the repository's patches of its comparison
-(tools/pdk/), and Ledare's LVS on it, as drawn and with a layer dropped or
+(third_party/pdk/), and Ledare's LVS on it, as drawn and with a layer dropped or
 added, each as the fixture says. A change to the layers that a device's drawing
 puts it on, a resistor's markers, say, runs it; a new device class adds a
 fixture (decisions/verification.md, "The devices that Ledare draws are held to
@@ -2646,8 +2646,8 @@ To include an SPDX notice in a layout golden, set `golden_spdx` on
 `ledare_block`, `ledare_variant` or `layout_golden_test`. The label names a
 `golden_spdx_header` target from `//ledare/layout/golden:spdx.bzl`, which takes
 `copyright_holder` and `license_identifier`. This repository uses the shared
-notices in `//tools/lint`. With the label omitted, `--update` writes the golden
-without an SPDX notice.
+notices in `//third_party/lint`. With the label omitted, `--update` writes the
+golden without an SPDX notice.
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ledare/layout/golden.proto`: every cell whole, its shapes, pins, placements and
@@ -2808,8 +2808,8 @@ diff -r scratch/before scratch/after
    (decisions/pdks_and_tools.md, "A PDK's device sizes are each class's, ...").
 2. Give the PDK's files to the programs that read them, and only to them
    (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend on the PDK's
-   files that their tools read, ..."). `ciel_pdk` (`tools/pdk/ciel.bzl`) makes
-   its repository's filegroups, of its tree and of each tool's files;
+   files that their tools read, ..."). `ciel_pdk` (`third_party/pdk/ciel.bzl`)
+   makes its repository's filegroups, of its tree and of each tool's files;
    `REPOSITORIES` in `pdks.bzl` names the repository. In
    `ledare/pdk/BUILD.bazel`, `:<pdk>_verification` carries its root and Magic's
    and netgen's setup, which the extraction and LVS read, `:<pdk>` adds Ledare's

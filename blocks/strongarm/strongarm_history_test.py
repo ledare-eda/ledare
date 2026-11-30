@@ -53,7 +53,7 @@ from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCyclesResult,
 )
 from ledare.spec.measurements.roles_pb2 import Probe
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 _ROOTS = ("M1.d", "M10.d")
 # Four sessions per test method (two signs, production and capture each),

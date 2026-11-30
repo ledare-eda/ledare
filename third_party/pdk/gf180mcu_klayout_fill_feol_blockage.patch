@@ -1,0 +1,71 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: GlobalFoundries PDK Authors
+SPDX-License-Identifier: Apache-2.0
+
+Source: gf180mcu_fd_pr 5e4be8726e2ae8be099c4131f697a353d6457874.
+
+Keeps dummy COMP and dummy poly2 out of two marks of a block placed
+with its own fill, COMP_BLK (22/5) and Poly2_BLK (30/5), which the design
+manual doesn't define and this proposes beside its Place & Route metal
+blockages (the DRC package's upstream finding gf180-fill-feol-blockage).
+fill_comp.rb and fill_poly2.rb honour only NDMY and PMNDMY, which a block
+can't draw over its own dummies (DCF.11a, DPF.18), so the chip's dummy
+COMP and poly2 are drawn over a block that carries its own. Each mark is
+taken out of its fill region where it is drawn, without a space, as the
+metal blockages are. The marks are for the fill alone: a layout strips
+them once the chip is filled.
+
+diff --git a/gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb b/gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb
+--- a/gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb
++++ b/gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb
+@@ -52,6 +52,8 @@
+ Metal3_BLK    = $ly.layer(42, 5)
+ Metal4_BLK    = $ly.layer(46, 5)
+ Metal5_BLK    = $ly.layer(81, 5)
++COMP_BLK      = $ly.layer(22, 5)
++Poly2_BLK     = $ly.layer(30, 5)
+ 
+ # chip's bbox (boundary to fill)
+ $chip = $ly.top_cell().dbbox()
+diff --git a/gf180mcuD/libs.tech/klayout/tech/scripts/fill_comp.rb b/gf180mcuD/libs.tech/klayout/tech/scripts/fill_comp.rb
+--- a/gf180mcuD/libs.tech/klayout/tech/scripts/fill_comp.rb
++++ b/gf180mcuD/libs.tech/klayout/tech/scripts/fill_comp.rb
+@@ -49,6 +49,7 @@
+ tp.input("COMP_Dummy", $ly, $top_cell.cell_index, COMP_Dummy)
+ tp.input("Poly2", $ly, $top_cell.cell_index, Poly2)
+ tp.input("NDMY", $ly, $top_cell.cell_index, NDMY)
++tp.input("COMP_BLK", $ly, $top_cell.cell_index, COMP_BLK)
+ 
+ tp.input("Nwell", $ly, $top_cell.cell_index, Nwell)
+ tp.input("DNWELL", $ly, $top_cell.cell_index, DNWELL)
+@@ -136,7 +137,8 @@
+                   - RES_MK.sized(space_to_RES_MK)
+                   - Pad.sized(space_to_Pad)
+                   - IND_MK.sized(space_to_IND_MK)
+-                  - NDMY.sized(space_to_NDMY);
++                  - NDMY.sized(space_to_NDMY)
++                  - COMP_BLK;
+ 
+ _output(to_fill, fill_region)")
+ 
+diff --git a/gf180mcuD/libs.tech/klayout/tech/scripts/fill_poly2.rb b/gf180mcuD/libs.tech/klayout/tech/scripts/fill_poly2.rb
+--- a/gf180mcuD/libs.tech/klayout/tech/scripts/fill_poly2.rb
++++ b/gf180mcuD/libs.tech/klayout/tech/scripts/fill_poly2.rb
+@@ -49,6 +49,7 @@
+ tp.input("Poly2", $ly, $top_cell.cell_index, Poly2)
+ tp.input("Poly2_Dummy", $ly, $top_cell.cell_index, Poly2_Dummy)
+ tp.input("NDMY", $ly, $top_cell.cell_index, NDMY)
++tp.input("Poly2_BLK", $ly, $top_cell.cell_index, Poly2_BLK)
+ tp.input("PMNDMY", $ly, $top_cell.cell_index, PMNDMY)
+ tp.input("MTPMK", $ly, $top_cell.cell_index, MTPMK)
+ 
+@@ -155,7 +156,8 @@
+                   - IND_MK.sized(space_to_IND_MK)
+                   - MTPMK.sized(space_to_MTPMK)
+                   - NDMY.sized(space_to_NDMY)
+-                  - PMNDMY.sized(space_to_PMNDMY);
++                  - PMNDMY.sized(space_to_PMNDMY)
++                  - Poly2_BLK;
+ 
+ _output(to_fill, fill_region)")
+ 

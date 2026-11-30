@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
+// The cards of a deck as ngspice's own reader reads them, which the card
+// reader (cards.c) writes: each card in the deck's order, with the lines that
+// it was made of. Bytes rather than strings, as the PDKs' model text needn't
+// be UTF-8 in its comments, which ngspice keeps as cards.
+
+syntax = "proto3";
+
+package ngspice;
+
+message Cards {
+  repeated Card cards = 1;
+}
+
+message Card {
+  // The card as ngspice reads it: its line and its continuation lines joined,
+  // each "+" a blank, without their end-of-line comments, in lower case but
+  // on `.lib` and `.inc...` lines. A comment begins with "*": ngspice's own,
+  // and the lines that it makes comments of, as a `.title` or an `.end` in a
+  // file that a deck includes, the two that it puts around an include's
+  // cards, and a card that begins with ";" or one of =[]?()&%$"!:, and a form
+  // feed.
+  bytes text = 1;
+  // Its line and each of its continuation lines, in order.
+  repeated Line lines = 2;
+  // Whether it is one of the two comments that ngspice puts around an
+  // include's cards, of the include's own line: before them, and after them.
+  bool include = 3;
+}
+
+message Line {
+  // The file, as ngspice names it: the path by which the deck or an include
+  // named it, joined to the including file's directory if relative.
+  bytes file = 1;
+  // The line's number in the file, from 1.
+  int32 number = 2;
+  // What ngspice kept of the line before it joined it to its card: from its
+  // first character after blanks and tabs, without an end-of-line comment, in
+  // lower case as `text`; a continuation line from its "+".
+  bytes text = 3;
+}

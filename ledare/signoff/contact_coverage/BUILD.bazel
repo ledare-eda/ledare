@@ -85,7 +85,7 @@ check_fixtures(
         "region_pinned_1290": _GF180,
     },
     generator = ":contact_coverage_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     # The inverter by each PDK's figures: sky130A's licon.12 and li.2, and
     # Ledare's estimate of DMF.4 on gf180mcuD.
     reports = [

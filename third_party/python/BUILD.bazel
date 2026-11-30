@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@protobuf//bazel/toolchains:proto_lang_toolchain.bzl", "proto_lang_toolchain")
+load("@pypi//:requirements.bzl", "requirement")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+exports_files(["typecheck.bzl"])
+
+# The PyPI protobuf wheel carries the upb backend; protobuf's own Bazel target
+# is the pure-Python implementation, which dominated campaign merge and report
+# time, and protobuf_python_visibility.patch hides it from mic. The wheel's
+# version must match the protobuf module's protoc.
+alias(
+    name = "protobuf",
+    actual = requirement("protobuf"),
+    visibility = ["//visibility:public"],
+)
+
+proto_lang_toolchain(
+    name = "protobuf_python_upb",
+    command_line = "--python_out=%s",
+    # The runtime has descriptor.proto's module, which Ledare's parameters
+    # proto imports to extend FieldOptions with (ledare.variant).
+    denylisted_protos = ["@protobuf//:descriptor_proto"],
+    progress_message = "Generating Python proto_library %{label}",
+    runtime = ":protobuf",
+)
+
+toolchain(
+    name = "python_proto_toolchain",
+    toolchain = ":protobuf_python_upb",
+    toolchain_type = "@protobuf//bazel/private:python_toolchain_type",
+)
+
+# A Bazel shard's round-robin share of a test's items (shard.py), which the
+# golden tests and the tests that shard by their draws take.
+py_library(
+    name = "shard",
+    srcs = ["shard.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "shard_test",
+    size = "small",
+    srcs = ["shard_test.py"],
+    deps = [":shard"],
+)
+
+py_library(
+    name = "sharded_unittest",
+    srcs = ["sharded_unittest.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "sharded_unittest_test",
+    size = "small",
+    srcs = ["sharded_unittest_test.py"],
+    deps = [":sharded_unittest"],
+)

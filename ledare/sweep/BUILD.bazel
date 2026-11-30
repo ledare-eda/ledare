@@ -119,7 +119,7 @@ py_library(
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/dut",
         "//ledare/spec/dut:block",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//psutil",
         "@rules_python//python/runfiles",
     ],
@@ -195,7 +195,7 @@ py_test(
         "//ledare/spec:measurement_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements/library:operating_point_library",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
         ":pool_checks_listed",
         # The programs of the checks that a sweep runs beside the
@@ -220,7 +220,7 @@ py_test(
         ":sweep_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -256,8 +256,8 @@ rules_for_tests.sweep_arguments(
     name = "drawn_sweep_arguments",
     testonly = True,
     block = "//ledare/tests/stick_block_test:drawn",
-    klayout = "//tools/klayout:strmrun",
-    magic = "//tools/magic",
+    klayout = "//third_party/klayout:strmrun",
+    magic = "//third_party/magic",
     netgen = "//tools/netgen",
     tags = ["manual"],
     visibility = ["//visibility:private"],
@@ -294,7 +294,7 @@ py_test(
         "//ledare/signoff/diode_bias:protected",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + swept_pool_check_libraries() + [
         # The estimates that the programs fill from in process, as a

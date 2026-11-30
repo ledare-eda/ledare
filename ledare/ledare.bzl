@@ -58,7 +58,7 @@ _FRAMEWORK_DEPS = [
     "//ledare:units_py_pb2",
     "//ledare/schematic",
     "//ledare/schematic:parts",
-    "//tools/python:protobuf",
+    "//third_party/python:protobuf",
     "@pypi//numpy",
 ]
 
@@ -7468,8 +7468,8 @@ _sweep_arguments = rule(
 
 # The tools that a sweep of a block with a layout runs.
 _SWEEP_TOOLS = {
-    "klayout": "//tools/klayout:strmrun",
-    "magic": "//tools/magic",
+    "klayout": "//third_party/klayout:strmrun",
+    "magic": "//third_party/magic",
     "netgen": "//tools/netgen",
 }
 

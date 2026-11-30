@@ -839,7 +839,7 @@ check_fixtures(
     },
     drawn = {case: ["gf180mcuD"] for case in _DRAWN} | {"drawn_inverter": ["sky130A"]},
     generator = ":electromigration_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     messages = {"electromigration": "ledare.ElectromigrationReport"},
     pool_reports = {
         "electromigration": [
@@ -965,7 +965,7 @@ py_test(
         "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/reading_tests:processes",
         "//ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

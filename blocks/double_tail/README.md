@@ -525,23 +525,23 @@ layout on sky130A a decision took 542.8 ps at ss, -40 °C and 0.9 of the supply,
 42.8 ps (8.6 %) over its 500 ps limit, and 546.3 ps in the authored
 construction: each extracted finger has its diffusion's stress, which SKY130's
 models read (proposals/done/diffusion_stress.md), its mobility's term too since
-ngspice's patch (tools/ngspice/README.md, "Patches"; 522.7 and 526.0 ps before
-it), and the block then listed its decision time as a shortfall after layout on
-sky130A: neither the rows' dummies, drawn, nor a wider latch or latch tail met
-both the former decision time and energy budget. That listing is removed after
-normal qualification at 3 ns (see above). The tightest margins within the former
-limits were sky130A's energy, 21 fJ (1.6 %) inside its 1.33 pJ, at sf, 125 °C
-and 1.95 V, 12 fJ (0.9 %) in the authored construction, and its precharge, 4.6 %
-inside, at ss, -40 °C and 0.9 of the supply. Layout adds 49 % to sky130A's worst
-decision, the wiring and the stress, and 27 % to gf180mcuD's, the wiring and
-Ledare's estimate of the stress: the extraction puts 4.8 fF on each output's
-nodes on gf180mcuD and 5.0 fF on sky130A, against its 5 fF load, and 3.7 and 4.3
-fF on `fn`'s and `fp`'s. Without the dummy switches, with the gaps that the
-layout stated before they were `auto`, before step 8c's metal around the matched
-contacts, in a cell 5.40 and 3.82 µm taller, it decided in 586.7 and 473.0 ps,
-and the 3-sigma offsets of 30 of ngspice's samples, drawn in the netlist's
-order, were 19.0 and 26.3 mV. The offsets before and after layout are of the
-same samples, each device's values dealt by its identity
+ngspice's patch (third_party/ngspice/README.md, "Patches"; 522.7 and 526.0 ps
+before it), and the block then listed its decision time as a shortfall after
+layout on sky130A: neither the rows' dummies, drawn, nor a wider latch or latch
+tail met both the former decision time and energy budget. That listing is
+removed after normal qualification at 3 ns (see above). The tightest margins
+within the former limits were sky130A's energy, 21 fJ (1.6 %) inside its 1.33
+pJ, at sf, 125 °C and 1.95 V, 12 fJ (0.9 %) in the authored construction, and
+its precharge, 4.6 % inside, at ss, -40 °C and 0.9 of the supply. Layout adds 49
+% to sky130A's worst decision, the wiring and the stress, and 27 % to
+gf180mcuD's, the wiring and Ledare's estimate of the stress: the extraction puts
+4.8 fF on each output's nodes on gf180mcuD and 5.0 fF on sky130A, against its 5
+fF load, and 3.7 and 4.3 fF on `fn`'s and `fp`'s. Without the dummy switches,
+with the gaps that the layout stated before they were `auto`, before step 8c's
+metal around the matched contacts, in a cell 5.40 and 3.82 µm taller, it decided
+in 586.7 and 473.0 ps, and the 3-sigma offsets of 30 of ngspice's samples, drawn
+in the netlist's order, were 19.0 and 26.3 mV. The offsets before and after
+layout are of the same samples, each device's values dealt by its identity
 (ledare/sim/mismatch.py), so layout adds what its wiring and the stress do, 8 %
 on gf180mcuD and 2 % on sky130A. The [qualification](qualification/README.md)
 gives the authored construction's results beside these.

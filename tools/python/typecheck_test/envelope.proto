@@ -1,9 +1,0 @@
-syntax = "proto3";
-
-package mic.typecheck_test;
-
-import "tools/python/typecheck_test/message.proto";
-
-message Envelope {
-  Message message = 1;
-}

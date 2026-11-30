@@ -40,7 +40,7 @@ py_test(
         ":signoff_py_pb2",
         "//drc:rules_py_pb2",
         "//ledare/quantity",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -62,7 +62,7 @@ py_library(
         ":pdk_py_pb2",
         ":rules_py_pb2",
         "//drc:rules_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -107,7 +107,7 @@ py_library(
             ":rules_index",
             ":rules_py_pb2",
             "//drc:rules_py_pb2",
-            "//tools/python:protobuf",
+            "//third_party/python:protobuf",
             "@rules_python//python/runfiles",
         ],
     )
@@ -187,7 +187,7 @@ py_library(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic:parts",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -416,7 +416,7 @@ py_test(
         "//ledare:units",
         "//ledare/quantity",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -661,7 +661,7 @@ py_test(
         ":pdk_py_pb2",
         ":signoff_py_pb2",
         "//ledare/quantity",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -909,7 +909,7 @@ py_binary(
     main = "estimate_part.py",
     deps = [
         ":estimates_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -921,7 +921,7 @@ py_test(
         ":estimate_part_tool",
         ":estimates_py_pb2",
         "//ledare/quantity",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1000,7 +1000,7 @@ py_library(
         ":estimates",
         ":pdk",
         "//ledare/quantity",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1092,7 +1092,7 @@ py_test(
         ":signoff_py_pb2",
         ":stress_estimates",
         "//ledare/quantity",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
         ":" + pdk + "_signoff"
         for pdk in PDKS
@@ -1171,7 +1171,7 @@ no_dependency_test(
 # it into a subcircuit, with the coefficients that gf180mcuD's estimate
 # takes from SKY130's core classes, against BSIM4's own, which sky130A's
 # cards have: the magnitudes, which conformance_test.py's directions don't
-# hold, and a regression test of tools/ngspice/bsim4_mulu0_stress.patch,
+# hold, and a regression test of third_party/ngspice/bsim4_mulu0_stress.patch,
 # without which ngspice drops the mobility's term from the cards
 # (stress_bsim4_test.py). Two operating points, of eight fingers each.
 py_test(
@@ -1271,7 +1271,7 @@ py_test(
     name = "stress_models_ngspice_test",
     size = "small",
     srcs = ["stress_models_ngspice_test.py"],
-    data = ["//tools/ngspice"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":estimate_part_py_pb2",
         ":model_cards",
@@ -1343,14 +1343,14 @@ py_test(
 ]
 
 # The PDKs' model text as ngspice's own reader reads it (model_cards.py): the
-# card reader that the ngspice build makes (tools/ngspice/README.md, "The card
+# card reader that the ngspice build makes (third_party/ngspice/README.md, "The card
 # reader"), which the copies of the models and the model bins' extraction run.
 py_library(
     name = "model_cards",
     srcs = ["model_cards.py"],
     data = ["@ngspice//:cards"],
     deps = [
-        "//tools/ngspice:cards_py_pb2",
+        "//third_party/ngspice:cards_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1450,7 +1450,7 @@ py_binary(
         ":section_files",
         ":sections",
         ":stress_models",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1464,7 +1464,7 @@ py_test(
         ":models_tool",
         ":pdk_py_pb2",
         "//ledare/quantity",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1546,7 +1546,7 @@ py_binary(
         ":model_cards",
         ":pdk_py_pb2",
         ":section_files",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1594,7 +1594,7 @@ py_library(
     srcs = ["figures.py"],
     deps = [
         "//ledare/layout:core_extension",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

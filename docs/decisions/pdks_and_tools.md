@@ -263,7 +263,7 @@ deck configuration and, of the PDK's files, KLayout's decks and Magic's setup,
 which the DRC package names (`//drc:resources`), while extraction and LVS read
 Ledare's descriptor and Magic's and netgen's setup, which
 `//ledare/pdk:<pdk>_verification` holds (`<variant>_magic` and
-`<variant>_netgen` in tools/pdk/ciel.bzl), with the parasitic extraction's
+`<variant>_netgen` in third_party/pdk/ciel.bzl), with the parasitic extraction's
 patched copy of the tech file (`<variant>_magic_extraction`; verification.md,
 "The parasitic extraction reads a copy of a PDK's Magic tech file, ..."); none
 reads Ledare's model copies. Magic's rc file adds the PDK's libraries' layouts
@@ -277,21 +277,22 @@ reports are rules ..."); a test that reads the PDK's own models depends on
 Ledare draws, `<pdk>_klayout_lvs` (GF180MCU's gf180mcu.lvs and SKY130's
 sky130.lvs), with bash alone on its PATH: GF180MCU's logger is patched to take
 its memory figure from KLayout, as the DRC deck does, not from the host's `pmap`
-(tools/pdk/gf180mcu_klayout_lvs.patch), and SKY130's starts no host tool. Each
-deck runs with the repository's patch of a bug in its comparison too: GF180MCU's
-reader takes a resistor's M (tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch),
-and SKY130's deck compares the top cell's pins
-(tools/pdk/sky130_klayout_lvs_top_pins.patch; verification.md, "The devices that
-Ledare draws ..."). `//ledare/layout:verification_pdk_files_test` holds that
-DRC's, LVS's and the extraction's programs carry nothing else of a PDK's tree,
-nor a copy of the models, and each block's `name_check_imports_test` that the
-programs of its checks carry no PDK file at all, both judged at analysis. The
-DRC tests read the PDK's answers from `//ledare/pdk:<pdk>_signoff` ("A sign-off
-answer is in a file that only its readers load, ..."), and `:<pdk>` adds the
-copies for what simulates, so that a change to the copies reruns no block's DRC,
-LVS or extraction, as it reran every one on both PDKs while `:<pdk>` held them
-(!253). *Rejected:* one target with the copies (every change to them reruns
-every layout's checks); the PDK's tree but KLayout's technology files, as
+(third_party/pdk/gf180mcu_klayout_lvs.patch), and SKY130's starts no host tool.
+Each deck runs with the repository's patch of a bug in its comparison too:
+GF180MCU's reader takes a resistor's M
+(third_party/pdk/gf180mcu_klayout_lvs_resistor_m.patch), and SKY130's deck
+compares the top cell's pins (third_party/pdk/sky130_klayout_lvs_top_pins.patch;
+verification.md, "The devices that Ledare draws ...").
+`//ledare/layout:verification_pdk_files_test` holds that DRC's, LVS's and the
+extraction's programs carry nothing else of a PDK's tree, nor a copy of the
+models, and each block's `name_check_imports_test` that the programs of its
+checks carry no PDK file at all, both judged at analysis. The DRC tests read the
+PDK's answers from `//ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
+that only its readers load, ..."), and `:<pdk>` adds the copies for what
+simulates, so that a change to the copies reruns no block's DRC, LVS or
+extraction, as it reran every one on both PDKs while `:<pdk>` held them (!253).
+*Rejected:* one target with the copies (every change to them reruns every
+layout's checks); the PDK's tree but KLayout's technology files, as
 `<pdk>_verification` and the DRC package held it (sky130A's 2,792 files, of
 which 45 are Magic's and netgen's setup: the rest, which none of them opens,
 xschem's symbols, the libraries' Magic layouts and LibreLane's files among them,
@@ -303,14 +304,14 @@ simulating test's runfiles).
 they misread what the PDK publishes, each patch a finding with a test that fails
 without it, until upstream takes it.** A block's own fill runs the PDK's
 generator, and its marks must keep a stock fill off the block, and leave LVS and
-extraction as they were. Each patch in tools/pdk that serves it is a finding of
-drc/upstream_bugs.txtpb, status `not_reported` until reported, with the patch as
-its `workaround` and a test of the patched file that fails on the pinned one; it
-is minimal, applies after the patches before it, and goes when upstream fixes
-the file. So GF180MCU's `fill_all.rb` takes its thread count as a number and
-leaves no unplaced fill cell as a top cell, `fill_metal.rb` keeps its fill out
-of `Metal1_BLK` to `Metal5_BLK`, and `fill_comp.rb` and `fill_poly2.rb` out of
-`COMP_BLK` and `Poly2_BLK`; GF180MCU's Magic reads `Metal*_BLK` onto its
+extraction as they were. Each patch in third_party/pdk that serves it is a
+finding of drc/upstream_bugs.txtpb, status `not_reported` until reported, with
+the patch as its `workaround` and a test of the patched file that fails on the
+pinned one; it is minimal, applies after the patches before it, and goes when
+upstream fixes the file. So GF180MCU's `fill_all.rb` takes its thread count as a
+number and leaves no unplaced fill cell as a top cell, `fill_metal.rb` keeps its
+fill out of `Metal1_BLK` to `Metal5_BLK`, and `fill_comp.rb` and `fill_poly2.rb`
+out of `COMP_BLK` and `Poly2_BLK`; GF180MCU's Magic reads `Metal*_BLK` onto its
 fill-block plane, and SkyWater's reads its waffle drops so, rather than as
 obstructions that overwrote the devices, contacts and vias under them or moved
 the extracted capacitances. Where a file is the DRC package's too, its recorded
@@ -1757,9 +1758,9 @@ finger inside a long diffusion, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30
 (blocks.md, "On gf180mcuD the folded cascode lists ..."), are as uncertain. It
 applies BSIM4's form whole, the mobility's term too, as ngspice applies it to
 SKY130's own cards since a patch of its BSIM4 code, which had set the mobility
-back to the unstressed one (tools/ngspice/README.md, "Patches"): a core NMOS
-finger 1 µm long, at 0.27 µm against 3 µm, near threshold in the linear region,
-moves by −14.7 % with SKY130's cards and by −14.8 % by the estimate
+back to the unstressed one (third_party/ngspice/README.md, "Patches"): a core
+NMOS finger 1 µm long, at 0.27 µm against 3 µm, near threshold in the linear
+region, moves by −14.7 % with SKY130's cards and by −14.8 % by the estimate
 (ledare/pdk/stress_bsim4_test.py, which wraps SKY130's cards, their KVTH0 and
 KU0 set to 0, in a subcircuit as the copy writes GF's). A block declines it, or
 gives its own scale of the coefficients, with a reason (blocks.md, "A block
@@ -1836,6 +1837,13 @@ whole file (an edit of what it doesn't read reruns it, as a new check's figure
 would rerun every planning action).
 
 ## Tools
+
+**A package in `third_party` keeps its repository-owned integration code beside
+its upstream builds, patches or translated code.** Keeping a tool's build rules,
+launchers and tests together makes its provenance and maintenance easier to
+inspect. Splitting them by authorship between `tools` and `third_party` would
+scatter one integration across both trees. The directory is not a claim that
+every file has an upstream author or the same licence.
 
 **Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
 22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
@@ -1923,18 +1931,18 @@ IIFE per view by pinned `esbuild` (`ledare/view/bundle.bzl`), whose
 platform-specific native binaries install via optional dependencies with no
 install scripts (just like `@napi-rs/canvas`). rules_lint 2.9.0's ESLint report
 needs chalk, which ESLint 10 no longer brings, so
-tools/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until a
-release has it. *Rejected:* Biome (formats and lints as one binary without Node,
-but needs Starlark of Ledare's own and runs no test); Oxlint through a newer
-rules_lint (one binary too, whose aspect loads rules_js's Starlark all the same,
-and no test); a script that no test runs (judged worse than Node in the build);
-the tests in a headless browser (the page as a reader sees it, but some hundred
-megabytes that the build must fetch and run in its sandbox: for what escapes the
-canvases that stand in for it); ESLint 9, which needs no patch (its last release
-was in July 2026).
+third_party/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until
+a release has it. *Rejected:* Biome (formats and lints as one binary without
+Node, but needs Starlark of Ledare's own and runs no test); Oxlint through a
+newer rules_lint (one binary too, whose aspect loads rules_js's Starlark all the
+same, and no test); a script that no test runs (judged worse than Node in the
+build); the tests in a headless browser (the page as a reader sees it, but some
+hundred megabytes that the build must fetch and run in its sandbox: for what
+escapes the canvases that stand in for it); ESLint 9, which needs no patch (its
+last release was in July 2026).
 
 **Local Markdown links and heading anchors are checked hermetically by
-`//tools/lint:markdown_links`, including in the lint build.** The pinned
+`//third_party/lint:markdown_links`, including in the lint build.** The pinned
 markdown-it-py parser reads links, reference links, images and HTML anchors,
 excluding code examples and comments. A source-only view supplies every `.md`
 file across package boundaries and an inventory of source paths: changing a
@@ -1951,15 +1959,16 @@ availability cannot define a build's result); a Git scan inside the action
 and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
 [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
 `ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
-[`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
-extensions that HawkEye checks. A textproto's two schema lines follow its SPDX
-notice where present. Layout and sign-off report golden writers use the notices
-supplied by their Bazel declarations. Stick expansion goldens use `.stkexp`,
-which selects HawkEye's script style through the shared extension list.
-`//:format` runs HawkEye after the language formatters. `//:format.check` checks
-the notices using the same policy. Building HawkEye with Cargo would duplicate
-the binaries the upstream release already supplies for the supported hosts. A
-check for SPDX identifiers alone would miss incorrect owners and comment styles.
+[`third_party/lint/spdx_policy.bzl`](../../third_party/lint/spdx_policy.bzl)
+lists the file extensions that HawkEye checks. A textproto's two schema lines
+follow its SPDX notice where present. Layout and sign-off report golden writers
+use the notices supplied by their Bazel declarations. Stick expansion goldens
+use `.stkexp`, which selects HawkEye's script style through the shared extension
+list. `//:format` runs HawkEye after the language formatters. `//:format.check`
+checks the notices using the same policy. Building HawkEye with Cargo would
+duplicate the binaries the upstream release already supplies for the supported
+hosts. A check for SPDX identifiers alone would miss incorrect owners and
+comment styles.
 
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses
@@ -2311,10 +2320,10 @@ remote execution. Includes KLU and OSDI.
 
 **The PDKs' model text is read by ngspice's own reader, a program that the
 ngspice build makes from the same source, which Ledare's framework tools run.**
-The card reader (`@ngspice//:cards`, tools/ngspice/README.md) runs ngspice's
-reading of a deck, before its rewrites, and gives each card with its files'
-lines; the copies of the models and the model bins' extraction run it as a
-subprocess, as they would Magic or ngspice, and block code never does. It
+The card reader (`@ngspice//:cards`, third_party/ngspice/README.md) runs
+ngspice's reading of a deck, before its rewrites, and gives each card with its
+files' lines; the copies of the models and the model bins' extraction run it as
+a subprocess, as they would Magic or ngspice, and block code never does. It
 includes ngspice's `inpcom.c` and reads its cards, both internal, so a release
 of ngspice rebuilds it and runs its tests; its patch is compiled into it alone,
 and the simulator's binaries are the same with it and without it, so that it
@@ -2362,7 +2371,7 @@ and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns. Upstream
 later retracted its sidewall normalization analysis: 8.3.703 removes an extra
 halving for micron-unit tech files. Those measured improvements do not establish
 physical calibration; the
-[8.3.703 qualification](../../tools/magic/upgrade-8.3.703.md) separates
+[8.3.703 qualification](../../third_party/magic/upgrade-8.3.703.md) separates
 engine/tech-file characterization from electrical qualification. *Rejected:*
 waiting for packaged releases (a dependency on someone else for every release,
 and no way to patch); linking against a binary Tcl runtime without headers or
@@ -2375,22 +2384,23 @@ rules_ruby uses) and runs decks with `strmrun`. Without Qt there is no
 `RBA::Application`, which GF180MCU's deck asks for KLayout's version; a patch to
 the PDK skips that check. The launcher transitions `strmrun` and its
 dependencies to Bazel's `opt` mode, so that the toolchain optimizes the whole
-DRC engine even in a `fastbuild` or `dbg` build. See `tools/klayout/README.md`.
-The portable Ruby archive, its headers and its standard library are selected for
-the target platform together, for Linux x86-64 and macOS on ARM64 and x86-64.
-The launcher discovers the architecture directory from the selected archive's
-`rbconfig.rb`; native extensions resolve Ruby's exported API against `strmrun`
-on both systems. Selecting by the host would mix architectures when
-cross-compiling, and a fixed architecture path would miss the Mac releases'
-native extensions. *Rejected:* hardcoded `-O2` on KLayout's own sources (leaves
-expat and zlib unoptimized in `fastbuild`); `-c opt` for the whole repository
-(rebuilds unrelated tools); the `klayout` pip package (built without Ruby, so it
-cannot run the decks); third-party binary packages (the available releases were
-before the 0.30.9 that the GF180MCU deck wants for parallel runs); klayout.org's
-`.deb` and `.rpm` packages (need the host's Qt 5, Ruby and Python libraries);
-Nix or container images (need Nix or a container runtime on the host); building
-Ruby from source (its build bootstraps itself through a `miniruby`, which is a
-large Bazel port for no gain over a pinned prebuilt release).
+DRC engine even in a `fastbuild` or `dbg` build. See
+`third_party/klayout/README.md`. The portable Ruby archive, its headers and its
+standard library are selected for the target platform together, for Linux x86-64
+and macOS on ARM64 and x86-64. The launcher discovers the architecture directory
+from the selected archive's `rbconfig.rb`; native extensions resolve Ruby's
+exported API against `strmrun` on both systems. Selecting by the host would mix
+architectures when cross-compiling, and a fixed architecture path would miss the
+Mac releases' native extensions. *Rejected:* hardcoded `-O2` on KLayout's own
+sources (leaves expat and zlib unoptimized in `fastbuild`); `-c opt` for the
+whole repository (rebuilds unrelated tools); the `klayout` pip package (built
+without Ruby, so it cannot run the decks); third-party binary packages (the
+available releases were before the 0.30.9 that the GF180MCU deck wants for
+parallel runs); klayout.org's `.deb` and `.rpm` packages (need the host's Qt 5,
+Ruby and Python libraries); Nix or container images (need Nix or a container
+runtime on the host); building Ruby from source (its build bootstraps itself
+through a `miniruby`, which is a large Bazel port for no gain over a pinned
+prebuilt release).
 
 **Tools get the runfiles environment, from the crate `eda` for Ledare's programs
 and from magic_testing.py for the tests that run Magic themselves.** The
@@ -2429,23 +2439,23 @@ running each binary with `bazel run`, which analyses once per binary.
 **A Python program carries the hermetic runtime's standard library and each
 third-party distribution's packages as directories, precompiled and read-only,
 and starts from rules_python's script launcher.**
-tools/python/rules_python_precompiled_directories.patch makes each entry of the
-runtime's `include`, `lib` and `share`, and each of a distribution's packages
-(`site-packages/*`), one input, a file or a directory, which a sandbox links
-once rather than file by file. Bazel tracks what a source directory holds, so an
-edit inside one reruns what carries it. A sandboxed process can't keep what it
-compiles, so each compiled every module it imported; the repository rules
-compile the standard library and the distributions when they fetch them, with
-unchecked hashes, the sources' directory written relative and a fixed hash seed,
-so that the bytes are the same in every output base, whose disk cache the
+third_party/python/rules_python_precompiled_directories.patch makes each entry
+of the runtime's `include`, `lib` and `share`, and each of a distribution's
+packages (`site-packages/*`), one input, a file or a directory, which a sandbox
+links once rather than file by file. Bazel tracks what a source directory holds,
+so an edit inside one reruns what carries it. A sandboxed process can't keep
+what it compiles, so each compiled every module it imported; the repository
+rules compile the standard library and the distributions when they fetch them,
+with unchecked hashes, the sources' directory written relative and a fixed hash
+seed, so that the bytes are the same in every output base, whose disk cache the
 worktrees share, and leave a file that doesn't compile as it is. They make them
 read-only, so that a process outside the sandbox, as `bazel run` starts, can't
 write its own into a directory that every program's key holds. The launcher is a
 shell script, where rules_python's default runs a stub with the host's `python3`
 to find the hermetic one. A distribution's library has no `srcs`, so the ty
-aspect takes its packages from its `data` (tools/python/typecheck.bzl), and
-`no_dependency_test` counts them as its own files. The merge request that made
-the change measured the runfiles and the start-up times. *Rejected:*
+aspect takes its packages from its `data` (third_party/python/typecheck.bzl),
+and `no_dependency_test` counts them as its own files. The merge request that
+made the change measured the runfiles and the start-up times. *Rejected:*
 rules_python's `precompile` for the repository's own sources (a compile action
 and a runfiles entry for each source, and a `.pyc` without its source would cost
 tracebacks their lines, for the smaller part of what a process compiles);

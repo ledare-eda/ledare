@@ -8,7 +8,7 @@ package(default_visibility = ["//visibility:public"])
 npm_link_all_packages(name = "node_modules")
 
 # ESLint's configuration, which every JavaScript file's lint reads
-# (//tools/lint:linters.bzl).
+# (//third_party/lint:linters.bzl).
 js_library(
     name = "eslint_config",
     srcs = ["eslint.config.mjs"],

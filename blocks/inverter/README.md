@@ -213,7 +213,7 @@ takes it from 79.4 % to 80.3 % of its 64.8 fJ limit; its delay there moves 0.9
 The spec holds the switching threshold between 0.35 and 0.65 of the supply at
 every corner, at −40 and 125 °C and at 0.9 and 1.1 of the supply, before and
 after layout. Since each extracted finger's mobility takes its diffusion's
-stress (tools/ngspice/README.md, "Patches"), the threshold after layout on
+stress (third_party/ngspice/README.md, "Patches"), the threshold after layout on
 sky130A rose by about 0.045 of the supply, to 0.653 at sf, 125 °C and 0.9 of the
 supply, past the window, with the NMOS 0.84 µm and the PMOS 2.1 µm wide. The
 NMOS is now 1.3 µm wide on sky130A, the narrowest of the sweep that, with the
@@ -311,7 +311,7 @@ delay was 45.360 ps against 72.125 ps and energy per cycle 51.437 fJ against
 includes it and Ledare's rough estimate of uncovered diffusion resistance, at
 most 19 mΩ per terminal in both transistors. It omits fill and wiring on m3 and
 m4, which the cell leaves open to its parent. The
-[upgrade report](../../tools/magic/upgrade-8.3.703.md) records the run.
+[upgrade report](../../third_party/magic/upgrade-8.3.703.md) records the run.
 
 The SKY130 current ratios, voltage excursions and duration fractions below are
 historical measurements at 500 MHz (2 ns), not results at the revised rate.
