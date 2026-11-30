@@ -1770,3 +1770,163 @@ fn session_request_digest_matches_python_kernel_digest_vector() {
         "bd16e75b6761735f9066669cc38275012b7c573b385aac1312f41deee1d40850"
     );
 }
+
+/// Replaces `ledare/sim/compile/compare_test.py::test_stress_dedup_distinguishes_positive_and_negative_zero_scale`
+/// (line 874): compiling two identical GF180MCU extracted fixtures with `+0.0`
+/// and `-0.0` `stress_scale` produces two distinct `SessionRequest`s (distinct
+/// decks, distinct digests, and distinct `Stressed.scales` sign bits).
+#[test]
+fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let cell = gf
+        .device_classes
+        .iter()
+        .find(|c| c.name == "core")
+        .expect("core class")
+        .nmos
+        .cell
+        .clone();
+    let spice =
+        format!(".subckt dut a y\nX0 y a a a {cell} w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n.ends\n");
+    let make_fixture = |scale: f64| {
+        let dut = Module {
+            name: "dut".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                Port {
+                    name: "a".to_string(),
+                    direction: EnumValue::Known(port::Direction::INPUT),
+                    role: EnumValue::Known(port::Role::SIGNAL),
+                    ..Default::default()
+                },
+                Port {
+                    name: "y".to_string(),
+                    direction: EnumValue::Known(port::Direction::OUTPUT),
+                    role: EnumValue::Known(port::Role::SIGNAL),
+                    ..Default::default()
+                },
+            ],
+            body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                subckt: "dut".to_string(),
+                spice: spice.clone(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let tb = Module {
+            name: "tb_000000000000".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![ground_port("gnd")],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["gnd".to_string(), "out".to_string()],
+                devices: vec![vsource("VIN", "out", "gnd", 1.0, 0.0, 0.0)],
+                instances: vec![Instance {
+                    name: "DUT".to_string(),
+                    module: "dut".to_string(),
+                    connections: vec![
+                        Connection {
+                            port: "a".to_string(),
+                            net: "gnd".to_string(),
+                            ..Default::default()
+                        },
+                        Connection {
+                            port: "y".to_string(),
+                            net: "out".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        extract_fixture(&compile::Fixture {
+            testbench: MessageField::some(Package {
+                top: "tb_000000000000".to_string(),
+                modules: vec![dut, tb],
+                ..Default::default()
+            }),
+            annotated: vec![compile::Annotated {
+                module: "dut".to_string(),
+                stress_scale: Some(scale),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .expect("extract fixture")
+    };
+
+    let cond = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 0,
+        mismatch: false,
+        process: false,
+        gradient: None,
+        estimated: Vec::new(),
+        values: Vec::new(),
+    };
+    let sim = Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        drives: Vec::new(),
+    };
+    let mut cache = SpiceCache::new();
+    let pos = compile_simulation(
+        &make_fixture(0.0),
+        &cond,
+        &sim,
+        &gf,
+        Some(readback::Source::Shown),
+        None,
+        &mut cache,
+    )
+    .expect("compile +0.0");
+    let neg = compile_simulation(
+        &make_fixture(-0.0),
+        &cond,
+        &sim,
+        &gf,
+        Some(readback::Source::Shown),
+        None,
+        &mut cache,
+    )
+    .expect("compile -0.0");
+
+    assert_ne!(pos.request, neg.request);
+    assert_ne!(pos.digest, neg.digest);
+    assert!(pos.request.deck.contains("ledare_stress=0.0\n"));
+    assert!(!pos.request.deck.contains("ledare_stress=-0.0"));
+    assert!(neg.request.deck.contains("ledare_stress=-0.0\n"));
+    assert!(!neg.request.deck.contains("ledare_stress=0.0"));
+    assert_eq!(
+        pos.request
+            .deck
+            .replace("ledare_stress=0.0", "ledare_stress=-0.0"),
+        neg.request.deck
+    );
+    assert_eq!(
+        pos.stressed,
+        vec![crate::stress::Stressed {
+            module: "dut".to_string(),
+            instances: 1,
+            scaled: 1,
+            scales: vec![0.0],
+        }]
+    );
+    assert_eq!(pos.stressed[0].scales[0].to_bits(), 0.0_f64.to_bits());
+    assert_eq!(
+        neg.stressed,
+        vec![crate::stress::Stressed {
+            module: "dut".to_string(),
+            instances: 1,
+            scaled: 1,
+            scales: vec![-0.0],
+        }]
+    );
+    assert_eq!(neg.stressed[0].scales[0].to_bits(), (-0.0_f64).to_bits());
+}

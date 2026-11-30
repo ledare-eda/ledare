@@ -29,15 +29,16 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Op
+from ledare.sim import kernel
+from ledare.sim.simulator import _ngspice
 from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
-from ledare.spec.measurements.framework.protocol import (
-    condition_of,
-    driven,
-    fixture_of,
-)
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework.compile_rust import compile_responses
+from ledare.spec.measurements.framework.decode import simulation_result
 from ledare.spec.measurements.measurement_type import Fixture
+from ledare.spec.measurements.protocol import results_of, simulation_proto
+from ledare.spec.preparation_pb2 import WorkflowState
 from tools.python import sharded_unittest
 
 
@@ -119,20 +120,46 @@ class BenchTest(unittest.TestCase):
             planned = dac.call("test_transfer", output_case=3)
             (request,) = planned.requests.requests
             (compile_call,) = planned.compile_inputs.calls
-            fixture = fixture_of(
-                planned.compile_inputs.fixtures[request.fixture],
-                planned.compile_inputs.pdk,
-            )
+            fixture_msg = planned.compile_inputs.fixtures[request.fixture]
             view = Fixture(planned.requests.views[request.fixture])
-            condition = condition_of(compile_call.condition, dac.pdk)
             parameters = data_run.parameters_of(planned, CodeTransferParameters)
             simulation = CodeTransfer().plan(parameters, view)[5]
             required = current_dac_parameters.requirements(name)
+            (compiled_resp,) = compile_responses(
+                planned.compile_inputs,
+                protocol_pb2.Responses(
+                    responses=[
+                        protocol_pb2.Response(
+                            id=request.id,
+                            planned=protocol_pb2.Planned(
+                                plans=[simulation_proto(simulation)]
+                            ),
+                        )
+                    ]
+                ),
+            ).responses
+            assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
+            (compiled_sim,) = compiled_resp.planned.simulations
+            ngspice, environment = _ngspice()
             with self.subTest(pdk=name):
-                (point,) = condition._simulator.run(
-                    driven(fixture, simulation.drives).testbench, [Op()]
+                raw = kernel.execute(
+                    compiled_sim.request,
+                    pdk_lib.models_root(dac.pdk),
+                    ngspice,
+                    environment,
+                    timeout=120,
                 )
-                vdd = condition.vdd
+                decoded = simulation_result(
+                    compiled_sim.session,
+                    raw,
+                    fixture_msg,
+                    planned.compile_inputs.pdk,
+                    compiled_sim.probes,
+                )
+                (point,) = results_of([decoded], WorkflowState()).sessions[0]
+                vdd = dac.pdk.device_class(
+                    compile_call.condition.supply_class
+                ).nominal_supply * value_in(compile_call.condition.supply_scale, "1")
                 self.assertAlmostEqual(
                     point.scalar_v("outp"),
                     value_in(required.lowest_output_per_supply, "1") * vdd,

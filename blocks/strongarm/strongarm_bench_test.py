@@ -27,8 +27,7 @@ from ledare.sim.simulator import Tran
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
-from ledare.spec.measurements.framework.compile import compile_responses
-from ledare.spec.measurements.framework.protocol import fixture_of
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 
 
 class ClkbTest(unittest.TestCase):
@@ -53,13 +52,15 @@ class ClkbTest(unittest.TestCase):
                 with self.subTest(pdk=name, test=test):
                     planned = bench_calls.call(found, block, test, condition)
                     (request,) = planned.requests.requests
-                    fixture = fixture_of(
-                        planned.compile_inputs.fixtures[request.fixture],
-                        planned.compile_inputs.pdk,
+                    testbench = planned.compile_inputs.fixtures[
+                        request.fixture
+                    ].testbench
+                    top_module = next(
+                        m for m in testbench.modules if m.name == testbench.top
                     )
                     pulses = {
                         d.name: d.voltage_source.value.pulse
-                        for d in fixture.testbench.module.netlist.devices
+                        for d in top_module.netlist.devices
                         if d.name in ("VCLK", "VCLKB")
                     }
                     clk, clkb = pulses["VCLK"], pulses["VCLKB"]

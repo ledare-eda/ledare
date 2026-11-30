@@ -15,7 +15,7 @@ use circuit_rust_proto::ledare::{
 };
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedSession, StressedSession, WorkflowState,
+    CombinedSession, Preparation, PreparedSession, StressedModule, StressedSession, WorkflowState,
 };
 use session_buffa_proto::ledare::sim::{Output, SessionRequest, SessionResult, Waveform};
 use sha2::{Digest, Sha256};
@@ -390,9 +390,13 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     assert_eq!(decoded.currents[0].name, "VDD");
     assert_eq!(decoded.currents[0].values.real, vec![-1e-3]);
     // Its second stage.
+    let s1_stressed = previous.invocations[1].stressed[0].clone();
+    let s2_sim = simulation("s2", 0);
+    let s2_stressed = s2_sim.stressed.as_option().cloned().expect("s2 stressed");
+    assert_ne!(s1_stressed.digest, s2_stressed.digest);
     let next = BTreeMap::from([(
         "t/0/s/0".to_string(),
-        planned(vec![simulation("s2", 0)], Some("test.State2")),
+        planned(vec![s2_sim], Some("test.State2")),
     )]);
     let second = gathered(Some(&previous), &first, &types(), &next, false).expect("a round");
     let scan = &second.plan.invocations[1];
@@ -400,7 +404,10 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
         (scan.stages, scan.complete, scan.sessions.len()),
         (2, false, 1)
     );
-    assert_eq!(scan.stressed.len(), 2);
+    assert_eq!(
+        scan.stressed,
+        vec![s1_stressed.clone(), s2_stressed.clone()]
+    );
     assert_eq!(second.requests.len(), 1);
     assert_eq!(second.plan.seen_requests, previous.seen_requests);
     // A third, past its type's two stages, is the runner's to refuse.
@@ -421,8 +428,114 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     )]);
     let last = gathered(Some(&merged(&second)), &first, &types(), &done, true).expect("done");
     assert!(last.plan.invocations.iter().all(|i| i.complete));
+    assert_eq!(
+        last.plan.invocations[1].stressed,
+        vec![s1_stressed, s2_stressed]
+    );
     assert!(last.requests.is_empty());
     std::fs::remove_dir_all(directory).expect("removed");
+}
+
+/// Replaces `ledare/sim/compile/compare_test.py::test_circuit_coverage_catches_missing_or_reordered_stressed_session_record`
+/// (line 3785) at the runner's `gathered` boundary: both two-stage search
+/// invocations and single-stage multi-simulation invocations preserve every
+/// `StressedSession` record with its exact identity, module metadata, and
+/// stage/simulation order (distinct from dropping, duplicating, or swapping).
+#[test]
+fn two_drive_stressed_sessions_keep_both_identities_in_order() {
+    let first = first();
+    let stressed_sim = |deck: &str| {
+        let mut sim = simulation(deck, 0);
+        let digest = sim.session.as_option().expect("session").digest.clone();
+        sim.stressed = MessageField::some(StressedSession {
+            digest,
+            mismatch_models: false,
+            modules: vec![StressedModule {
+                module: "dut".to_string(),
+                instances: 1,
+                scaled: 1,
+                scales: vec![1.0],
+                ..Default::default()
+            }],
+            read_back: "show".to_string(),
+            mosfets: 1,
+            fingers: 1,
+            ..Default::default()
+        });
+        sim
+    };
+
+    let drive_02 = stressed_sim("tran drive VIN=0.2");
+    let drive_08 = stressed_sim("tran drive VIN=0.8");
+    let expected_02 = drive_02
+        .stressed
+        .as_option()
+        .cloned()
+        .expect("stressed 0.2");
+    let expected_08 = drive_08
+        .stressed
+        .as_option()
+        .cloned()
+        .expect("stressed 0.8");
+    assert_ne!(expected_02.digest, expected_08.digest);
+
+    // Stage 1: `t/0/a/0` runs both drives in one stage; `t/0/s/0` runs drive 0.2 first.
+    let stage1 = BTreeMap::from([
+        (
+            "t/0/a/0".to_string(),
+            planned(vec![drive_02.clone(), drive_08.clone()], None),
+        ),
+        ("t/1/a/0".to_string(), planned(vec![drive_02.clone()], None)),
+        (
+            "t/0/s/0".to_string(),
+            planned(vec![drive_02], Some("test.Stage1")),
+        ),
+    ]);
+    let round1 = gathered(None, &first, &types(), &stage1, false).expect("round 1");
+    let probe0 = &round1.plan.invocations[0];
+    assert_eq!(probe0.id, "t/0/a/0");
+    assert_eq!(
+        probe0.stressed,
+        vec![expected_02.clone(), expected_08.clone()]
+    );
+    let scan1 = &round1.plan.invocations[1];
+    assert_eq!(scan1.id, "t/0/s/0");
+    assert_eq!(scan1.stressed, vec![expected_02.clone()]);
+
+    // Stage 2: `t/0/s/0` advances to drive 0.8 -> keeps [drive_02, drive_08] in order.
+    let stage2 = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        planned(vec![drive_08], Some("test.Stage2")),
+    )]);
+    let round2 =
+        gathered(Some(&merged(&round1)), &first, &types(), &stage2, false).expect("round 2");
+    let scan2 = &round2.plan.invocations[1];
+    assert_eq!(
+        scan2.stressed,
+        vec![expected_02.clone(), expected_08.clone()]
+    );
+    assert_ne!(scan2.stressed[0].digest, scan2.stressed[1].digest);
+
+    // Final `done` round keeps both records in order without dropping or reordering.
+    let done = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        protocol::Response {
+            outcome: Some(Outcome::Done(Box::new(WorkflowState {
+                type_name: "test.Done".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    )]);
+    let round3 = gathered(Some(&merged(&round2)), &first, &types(), &done, true).expect("round 3");
+    assert_eq!(
+        round3.plan.invocations[0].stressed,
+        vec![expected_02.clone(), expected_08.clone()]
+    );
+    assert_eq!(
+        round3.plan.invocations[1].stressed,
+        vec![expected_02, expected_08]
+    );
 }
 
 #[test]

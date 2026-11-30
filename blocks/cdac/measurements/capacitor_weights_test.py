@@ -33,7 +33,7 @@ from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
