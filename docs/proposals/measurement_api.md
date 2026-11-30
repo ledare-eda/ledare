@@ -6,13 +6,16 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a measurement API for measurement types, the deck compilation a step of its own, and sign-off's measuring in Rust
 
 Status: proposed on 2026-11-29; the lead answered its questions the same day
-([Decided](#decided)). Nothing is built. It plans what a measurement type's
-program reads and writes, so that a type is a Python program of data in and data
-out, on an API that uses nothing else of Ledare's; the simulator's work, the
-compilation of a plan into a deck and the reading of ngspice's plots, as steps
-of their own, which are then ported to Rust without touching a type; and the
-port to Rust of the sign-off checks' own measurements, their planners and their
-readings, which are Ledare's code and no block author's.
+([Decided](#decided)). Steps 0 to 3 are merged (main `f0c6e76d8`), and step 4 is
+detailed below
+([Step 4: the deck compiler in Rust](#step-4-the-deck-compiler-in-rust)). It
+plans what a measurement type's program reads and writes, so that a type is a
+Python program of data in and data out, on an API that uses nothing else of
+Ledare's; the simulator's work, the compilation of a plan into a deck and the
+reading of ngspice's plots, as steps of their own, which are then ported to Rust
+without touching a type; and the port to Rust of the sign-off checks' own
+measurements, their planners and their readings, which are Ledare's code and no
+block author's.
 
 The figures here were measured on 2026-11-29 at main `590dd7375`, and those of
 sign-off's measuring at `1832d75a7`
@@ -867,23 +870,32 @@ exception that Decided 4 names, for every spec check and sign-off pool of
     its outputs there; the comparison follows the pairing, not the place;
   - counts the pairs that differ, by pool, for the MR's report. A request that
     isn't a Monte Carlo sample's that deals mismatch has no exception.
-- **No solver action runs,** shown so: at the base commit, build every pool with
-  a disk cache of the run's own (`--disk_cache=<dir>`); at the changed commit,
-  build them again against that cache, from the same checkout path, with the
-  same Bazel, the same `.bazelrc` and flags, and so the same configuration and
-  output paths, with `--execution_log_json_file`; the log then holds no
-  `LedareSimulate` action that ran, each a cache hit
-  ([simulations.md, Measuring a pool](../simulations.md#measuring-a-pool)). It
-  holds only where everything else of a solver action's key is as it was, which
-  each step's MR states that it left alone: the pool's package, name and
-  directories, each request's path, the copies of the models, the kernel's
-  closure (`//ledare/sim:kernel_closure_test`) and the action's environment
-  (specs.md, "The runner's pool is the Python pool's rounds, ..."). At steps 4
-  and 7, where Decided 4 excepts a Monte Carlo request, the sessions that hold a
-  request whose pair the pairing found changed, a session of several that holds
-  one among them, do run: the log's `LedareSimulate` actions that ran are those
-  sessions' and no others, and an action that ran for any other session fails
-  the gate.
+- **No solver action runs,** shown so: run both the base commit and the changed
+  commit in **one checkout, one Bazel output base, and with the same Bazel
+  flags** (warming the base build from `~/.cache/bazel-disk`), passing
+  `--execution_log_json_file` on the changed run
+  ([simulations.md, Comparing pools across commits](../simulations.md#comparing-pools-across-commits)).
+  Because an unchanged action is satisfied by the local action cache and is
+  absent from the log, any `LedareSimulate` entry in the log — whether executed
+  or a disk-cache hit — means a solver action's key changed (or the flags
+  differed). It holds only where everything else of a solver action's key is as
+  it was, which each step's MR states that it left alone: the pool's package,
+  name and directories, each request's path, the copies of the models, the
+  kernel's closure (`//ledare/sim:kernel_closure_test`) and the action's
+  environment (specs.md, "The runner's pool is the Python pool's rounds, ...").
+  At steps 4 and 7, where Decided 4 excepts a dealt Monte Carlo request, the
+  gate itself captures a fresh `--execution_log_json_file` directly from the
+  successful after-side `list --pairing` build, embeds the parsed
+  `LedareSimulate` records in that listing tied to its Bazel invocation ID and
+  queried pool inventory, derives the exact set of changed after-side
+  `--request` paths
+  (`<pool_output_prefix>mismatch_requests_<stage>/<digest>.binpb`, including
+  every combined mismatch session that holds a changed member, never bare
+  basenames), and requires **exact one-to-one multiplicity** — exactly one
+  `LedareSimulate` entry per expected `--request` path, zero unexpected paths,
+  zero missing paths and zero duplicates — while keeping each entry's cache
+  status (`cacheHit`) so a changed key satisfied by disk cache is distinguished
+  from an actual solver execution.
 
 0. **Measure, and build the gate.** What this proposal didn't measure, on three
    pools, the OTA's, the StrongARM's and the current DAC's, before layout and
@@ -957,11 +969,12 @@ exception that Decided 4 names, for every spec check and sign-off pool of
 4. **The deck compiler in Rust.** A crate in ledare/sim, behind the deck
    compiler's files: the netlister, the SPICE writer, the deck, the mismatch
    dealing, the gradient's shifts, the stress and the read-back's commands.
-   Several MRs, detailed before it starts, as each part of layout_in_rust was:
-   the crate, part by part, each held to the Python by a comparison target for
-   each check, tagged manual, that runs both on the pool's own calls; then the
-   swap of the action's program; then `data_run`'s and measured.py's. What the
-   port must reproduce, found so far:
+   Detailed into its MRs in
+   [Step 4: the deck compiler in Rust](#step-4-the-deck-compiler-in-rust): the
+   crate, part by part, each held to the Python by a comparison target for each
+   check, tagged manual, that runs both on the pool's own calls; then the swap
+   of the action's program; then `data_run`'s and measured.py's. What the port
+   must reproduce, found so far:
 
    - a float's spelling in a deck, Python's `repr`, which `float_repr` gives
      (cpython_shaped_helpers.md, Open question 1). Decided 4's principle isn't
@@ -1134,7 +1147,966 @@ exception that Decided 4 names, for every spec check and sign-off pool of
 
 Each step that changes a guide changes it in the same MR:
 [measurement_types.md](../measurement_types.md) at steps 1 to 3, and
-[simulations.md](../simulations.md) at steps 1, 2 and 7.
+[simulations.md](../simulations.md) at steps 1, 2, 4 and 7.
+
+## Step 4: the deck compiler in Rust
+
+Detailed from main `f0c6e76d8` (after step 3, `!1728`). Where a choice had to be
+made without the lead, this section takes the conservative option and states it.
+
+### Where the deck compiler's code stands after step 3
+
+Every spec pool (`spec_simulations` in `ledare/spec/simulation.bzl`) runs
+`LedareMeasurementCompile` via `//ledare/spec/measurements/framework:compile`
+(`compile.py`), which takes `--inputs`, `--plans`, `--responses`,
+`--read-back=show`, `--cell-devices`, and `--subset` (for rounds after round 0).
+`RunnerPoolInfo` already exposes each pool's `first_inputs`
+(`<type>_compile_inputs.binpb`) and `plans` (`round_<n>/<type>_plans.binpb` for
+`stage < stages`), while `simulation.bzl:514-566` also invokes `_compiled` at
+the terminal search round `stage == stages` (where types return real `done` and
+error responses with `--subset`). In MR **4b**, `RunnerPoolInfo` exposes the
+terminal round's `final_plans` (`stage == stages`) as an additional provider
+field without altering any pool action, input, output or flag, giving every step
+4 comparison target every real `CompileInputs` and plan file across all rounds
+`0..=stages`. Because later rounds' plans (`stage > 0`) depend on earlier
+stages' solver results, running the comparison targets takes a warmed cache as
+an explicit precondition and checks `--execution_log_json_file` to prove no
+solver action executed (see
+[Budget for full-pool comparison runs](#budget-for-full-pool-comparison-runs)).
+
+The Python being ported or swapped at `f0c6e76d8`:
+
+| File | Lines | Ported in step 4 |
+| -- | -: | -- |
+| `ledare/sim/gradient.py` | 170 | whole (`Place`, `Gradient`, `Shifted`, `shifted`) |
+| `ledare/sim/stress.py` | 140 | whole (`PARAMETER`, `THRESHOLD`, `MOBILITY`, `Coefficients`, `shift`, `lines`, `fingers`) |
+| `ledare/sim/readback.py` | 502 | deck-writing side (~55 lines: `PARAMETERS`, `NEGATED`, `Shown.written`, `tags`, `named`); the reading/checking side is already Rust in `ledare/spec/runner/readback.rs` |
+| `ledare/sim/mismatch.py` | 183 | whole (`SIGN`, `unit`, `normal`, `Draw`, `Estimated`, `Dealer`, `Unit`) |
+| `ledare/sim/spice_writer.py` | 839 | whole (`module_lines`, `subcircuits`, `_stress`, `_counted`, `_shift`, diffusion geometry, `SourceValue` formatting, `_Names`, `_check_subckt`, `_check_nets`) |
+| `ledare/sim/netlister.py` | 635 | whole (`_Mismatch`, `_per_instance`, `_placed`, `circuit`, `_lines_devices`, `_flattened`, `_placements`) |
+| `ledare/sim/tolerances.py` | 64 | option constants (`STATIC_RELTOL_OPTION`, `DEFAULT_RELTOL_OPTION`, `GRADIENT_STATIC_OPTIONS`, `DEFAULT_VNTOL_OPTION`) |
+| `ledare/pdk/section_files.py` | 18 | `section_file(library, section)` |
+| `ledare/sim/simulator.py` | 1,754 | deck compilation (~950 lines: analyses' validation and commands, `_converged`, `corner_sections`, `pdk_passives`, `pdk_diodes`, `_structure`, `_sources`, `_source_commands`, `_places`, `_units`, `_stress_scales`, `_check_noise`, `_check_noise_resistors`, `_saved`, `_saves`, `_captured`, `_inner_nets`, `_nets_within`, `_spice_nodes`, `_noise_totals`, `load_cell_devices`, `_deck`, `lowered`) |
+| `ledare/spec/conditions.py` | 535 | `_simulator` mapping (~35 lines: `mismatch_params`, `process_params`, `monte_carlo_session` seed chunking) |
+| `ledare/spec/measurements/framework/protocol.py` | 563 | `condition_of`, per-field fixture annotation validation/walks, `driven`, `simulation_of`, `planned` (~300 lines) |
+| `ledare/spec/measurements/framework/compile.py` | 255 | `_paired` call-id validation, per-call error isolation, CLI and byte-in/byte-out entrypoint |
+| `ledare/spec/data_run.py` and `ledare/spec/measurements/framework/measured.py` | 626 + 258 | swapped from `compile.py` to the Rust PyO3 extension (`_compile`), lazily resolving `<pdk>_cell_devices.binpb` from runfiles only for plans containing a `Noise` analysis when `cell_devices` is omitted |
+
+### Package layout, cache-key isolation and Decided 6
+
+- **Subpackage `ledare/sim/compile/` (crate `sim_compile`).** The deck compiler
+  library lives in its own subpackage beneath `ledare/sim` (like
+  `ledare/sim/solver`), with its own `BUILD.bazel`, and carries **no dependency
+  on `//ledare/spec`**. It compiles
+  `(Fixture, Condition, Simulation, Pdk, CellDevices, ReadBack)` into a Rust
+  `Compiled` value (holding `SessionRequest`, `shared`, `seams`, `commands`,
+  `plot_prefixes`, `mismatch_models`, `estimates`, `added`, `stressed`,
+  `read_back`, `mosfets`, `fingers`), and also exposes
+  `spice_writer::subcircuits` for step 8's move of `ledare/layout/dummies.py`.
+  Step 7's sign-off planners link `//ledare/sim/compile` directly.
+- **Protocol adapter in `ledare/spec/measurements/framework/`.** The CLI binary
+  `//ledare/spec/measurements/framework:compile_rust` (`compile_main.rs`) and
+  the byte-in/byte-out PyO3 extension `:compile_extension`
+  (`compile_extension.rs`, module `_compile`, mirroring `decode_extension.rs` /
+  `_decode`) live in `framework/`, link `//ledare/sim/compile` and
+  `//ledare/spec/runner:protocol_rust_proto`, perform `_paired` call-id
+  validation, and pack each `Compiled` result into
+  `protocol::PlannedSimulation`. Per Decided 9, every new target, package, proto
+  and binary uses "compile".
+- **Zero solver-kernel invalidation.** Every solver action's key holds the
+  request's bytes, the models and the kernel (`//ledare/sim/solver:kernel`).
+  Step 4 never edits `ledare/sim/session.proto`, `ledare/sim/BUILD.bazel`'s
+  prost `session_rust_proto`, `ledare/sim/solver/*`, or `@crates`. Every MR runs
+  `//ledare/sim:kernel_closure_test` in its gate.
+- **Decided 6 — where the messages move.** Move the deck compiler's input
+  messages out of `ledare/spec/measurements/protocol.proto` into
+  `ledare/sim/compile/compile.proto` (`package ledare.sim`):
+  - *Plan:* `Simulation`, `Analysis`, `Op`, `Dc`, `Ac`, `Tran`, `Noise`,
+    `Drive`.
+  - *Fixture:* `Fixture`, `Annotated`, `Places`, `Place`, `Units`, `Unit`.
+  - *Condition:* `Condition`, `Gradient`, `Estimate`, and `Swept` at field 9
+    (`string name = 1; ledare.Quantity quantity = 2 [(ledare.dimension) = "any"];`),
+    wire-identical to `ledare.NamedQuantity` so `ledare/sim/compile` never
+    imports `ledare/spec/measurement.proto`.
+  - *What stays in `ledare/spec/measurements/protocol.proto`:* the measurement
+    protocol's envelope (`Requests`, `Request`, `Plan`, `Advance`, `Extract`,
+    `Show`, `Responses`, `Response`, `Planned`, `PlannedSimulation`,
+    `CompileInputs`, `CompileCall`, `SimulationResult`, `AnalysisResult`,
+    `Named`, `ProbedResult`, `Series`, `Packed`, `FixtureView`, `Source`,
+    `Probe`), importing `ledare/sim/compile/compile.proto`.
+  - *Wire compatibility:* protobuf binary wire encoding uses field numbers and
+    wire types, not package names, and no code inspects `DESCRIPTOR.full_name`
+    on these messages (`grep` at `f0c6e76d8` finds 0 dynamic lookups; 62 Python
+    references across 16 files and 75 Rust/proto references across 18 Rust files
+    plus `ledare/spec/dut/dut.proto`). Moving them changes **0 wire bytes**, **0
+    pool identities**, and **0 solver requests**.
+  - *Rust and public proto targets:* `//ledare/sim/compile:compile_rust_proto`
+    and `:session_buffa_proto` (`buffa_rust_library`, `ordered_maps = True`,
+    aliased or reused by `//ledare/spec/runner`, `//ledare/view/spec` and
+    `//ledare/spec/measurements/framework` so one buffa crate owns
+    `session.proto`, while `//ledare/sim:session_rust_proto` stays prost for the
+    solver kernel), plus `//ledare/pdk:cell_devices_rust_proto`. None of the
+    moved names collide with `session.proto`'s `SessionRequest`, `Output`,
+    `Waveform` or `SessionResult` in `package ledare.sim`.
+    `//ledare/sim/compile:compile_py_pb2` is `//visibility:public` (allowed by
+    rule kind under `api_allowlist_test`, without widening
+    `_API_ALLOWED_PACKAGES`, and exercised in `public_api_tests` so external
+    tests can construct or inspect `Simulation`/`Tran.Method`); `:compile_proto`
+    stays `//ledare:users` because external `.proto` files import only
+    `roles.proto` and `quantity.proto`. `protocol.proto` drops its now-unused
+    direct imports of `quantity.proto` and `measurement.proto`.
+
+### What the port reproduces
+
+1. **Float spelling (`float_repr`).** Every SPICE number (`_number` in
+   `gradient.py`, `spice_writer.py`, `simulator.py`, and `_written` in
+   `stress.py`) uses `python_format::float_repr`
+   (`//ledare:python_format_rust`); `mismatch.py`'s `scale:.6g` uses
+   `python_format::format_g`; `Draw.value`'s 12-significant-digit rounding uses
+   `python_format::format_general(x, 12)` parsed back as `f64` (preserving
+   `-0.0` as Python does). `spice_writer.py`'s `round(Fraction(n, d))` for
+   diffusion area and perimeter uses exact integer round-half-to-even in `u128`
+   (zero float rounding, no external crate). Unit tests in 4b–4d explicitly
+   cover signed zero (`-0.0` vs `0.0`), subnormals, scientific/fixed exponent
+   boundaries (`1e-5`/`1e-4`, `1e6`/`1e12`/`1e15`/`1e16`), and half-to-even
+   decimal and integer ties.
+2. **Testbench content hashes (`canonical.rs`).** Both `driven` and `_structure`
+   use `circuit::canonical::{module_hash, canonicalize}`
+   (`//ledare/circuit:circuit_rust`), hashing the top module before renaming it
+   (`<base>_<hash[:12]>`) and canonicalizing after rename in `driven` alone,
+   matching Python's exact module and device order.
+3. **Extracted netlist grammar (`external_spice.rs`).** Every module of
+   `external_spice` is parsed and emitted through
+   `external_spice::{parse, vocabulary, reserved_subcircuit, number, Spice::lines, NETLISTER}`
+   (`//ledare/circuit:external_spice_rust`). In place of Python's process-global
+   `_PARSED` cache keyed on `id(pdk)`, `sim_compile` holds a deterministic
+   per-`CompileInputs`-batch `SpiceCache` keyed by `(module_name, spice_text)`
+   for the batch's single `Pdk`, parsing each extracted subcircuit once per
+   batch rather than once per call (preserving the 100x speedup on `current_dac`
+   postlayout's 3,088 calls).
+4. **Plan lengths in characters.** `PreparedSession.shared`,
+   `PreparedSession.seams`, and `_SAVED_LONGEST` (500) count Unicode scalar
+   values (`str::chars().count()`), matching Python's `len(str)` and
+   `ledare/spec/merge/lib.rs`'s `offset`/`offsets`.
+5. **Module traversal and emission order (`netlister.py:312, 397`).** In both
+   `_per_instance` and `_placed`, Python inserts cloned modules into `written`
+   in post-order DFS traversal order of `module.netlist.instances`, then emits
+   `package.modules` in original order followed by the remaining
+   `written.values()` in dict insertion order. That order determines both the
+   `.subckt` emission order and the sequential `ledare_mm_0`, `ledare_mm_1`, ...
+   numbering in `Dealer`. Rust preserves traversal/insertion order (never
+   `BTreeMap` or `HashMap` iteration order), and 4e includes unit fixtures where
+   DFS traversal order differs from lexical order.
+6. **Single Rust probe walk (moved mechanically in 4a).** Today's `probed` walk
+   in `ledare/spec/runner/lookup.rs` feeds first-round `Requests.views`
+   (`plan.rs:295`), whose bytes feed pool identity (`rounds.rs:98`). Moving it
+   during 4f-1 would alter a live planner dependency before the swap, where a
+   regression could shift both compilers' inputs identically. Conservative
+   choice: move `Probed`, `spice_nodes`, `probed_with` and `probed` verbatim
+   into `ledare/sim/compile/probed.rs` (re-exported by `spec_decode::lookup`) in
+   **MR 4a** under 4a's strict before-and-after 1,143-pool gate (0 identity
+   diffs, 0 plan diffs, 0 request diffs, 0 `LedareSimulate`) and
+   `//framework_tests:probed_parity_test`, leaving **4b–4f-2** with zero edits
+   to live runner or planner code.
+
+### Decided 4: inverse normal, isolated BLAKE2b and `pool_gate` pairing
+
+- **BLAKE2b without touching `@crates`.** Per
+  [pdks_and_tools.md](../decisions/pdks_and_tools.md),
+  `//ledare/sim/solver:kernel` links `@crates//:sha2`, and adding a crate to
+  `@crates` can unify features (e.g. `digest`/`cpufeatures`/`libc`) and
+  invalidate every solver action. Conservative choice: pin `blake2` (RFC 7693,
+  `default_features = False`) in its own isolated `crate_universe` repository
+  (`@sim_crates`, `isolate = True`, lockfiles in `//third_party/rust/sim`),
+  leaving `@crates` and the solver kernel untouched to the bit.
+- **Inverse normal, exact sum and repository provenance.**
+  - *Inverse normal:* implement `normal_inv_cdf` independently in pure Rust from
+    the published three-region minimax rational-approximation method and
+    coefficient tables of Michael J. Wichura, "Algorithm AS 241: The Percentage
+    Points of the Normal Distribution," *Applied Statistics* 37(3), 1988, pp.
+    477–484 (`PPND16`, ~1e-16 relative accuracy across `(0, 1)`), with zero
+    third-party dependencies. **Write it directly from the published method and
+    coefficient tables — never translated from the paper's printed Fortran
+    listing and never translated from CPython's
+    `statistics.NormalDist.inv_cdf`.** Record the source in
+    `ledare/sim/compile/mismatch.rs` and add an entry for
+    `ledare/sim/compile/mismatch.rs` under **`## Not translations`** in
+    [third_party/licenses/README.md](../../third_party/licenses/README.md) in
+    **MR 4c**, as [docs/decisions.md](../decisions.md) ("Code that translates
+    another project's code keeps its notice") requires.
+  - *Exact summation:* do **not** reuse `//third_party/cpython:math`'s
+    `cpython_math::fsum`. Decided 4 keeps the exactly rounded sum because "none
+    of it needs CPython's code: an exactly rounded sum is one value"; building
+    the new deck compiler on a CPython port goes against that and against the
+    lead's principle to accept resimulation rather than carry CPython-derived
+    code forward. Instead, implement a correctly rounded exact sum independently
+    in pure Rust with zero third-party dependencies from the published algorithm
+    (Jonathan R. Shewchuk, "Adaptive Precision Floating-Point Arithmetic and
+    Fast Robust Geometric Predicates," *Discrete & Computational Geometry*
+    18(3), 1997, pp. 305–363, adaptive floating-point expansion summation with
+    exact round-to-nearest-even — never translated from CPython's `math_fsum`).
+    Record the source in `ledare/sim/compile/mismatch.rs` and list it under
+    **`## Not translations`** in
+    [third_party/licenses/README.md](../../third_party/licenses/README.md)
+    beside AS 241's entry in **MR 4c**. Parity on Ledare's real inputs is shown
+    by 4c's comparison targets (with unit tests on ill-conditioned vectors and
+    ties), and any difference falls under Decided 4's exception anyway.
+- **Which MR changes Monte Carlo requests:** **MR 4h** (swapping
+  `spec_simulations._compiler` to `compile_rust`) is the **only** MR in step 4
+  where any Monte Carlo request changes. No earlier MR touches any pool action,
+  and MR 4i (`data_run` and `measured.py`) uses the exact same Rust crate so
+  changes 0 pool requests.
+- **What step 0's `//ledare/spec/gate:pool_gate` needs added (MR 4g, as noted in
+  `!1713`):**
+  1. **Expose current-build gate artifacts and bind the execution log.** Add
+     `OutputGroupInfo(gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs))`
+     to `_pool` and `_runner_pool` in `ledare/spec/simulation.bzl` (touching
+     zero actions, inputs, outputs, flags or `DefaultInfo`, verified by strict
+     `pool_gate` across all 1,143 pools). Keep default strict `list` (`.txtpb`)
+     and strict `compare` unchanged outside an allowed scope. Add
+     `pool_gate list --pairing` (writing a binary `.binpb`
+     `ledare.spec.gate.PoolListing`, since embedded plans hold binary
+     `WorkflowState.payload` bytes) that:
+     - refuses any caller-supplied `--execution_log_*` flag in
+       `-- <bazel-options>`, passes `--output_groups=+gate_artifacts` and a
+       fresh temporary `--execution_log_json_file` directly to its own
+       `bazel build`, and only after `bazel build` and BEP parsing succeed
+       records the BEP `started.uuid` in `PoolListing.invocation_id`, a field of
+       the listing's own apart from the log record, and embeds
+       `optional ExecutionLog execution_log` in `PoolListing` (`invocation_id`
+       from the same BEP `started.uuid`, `queried_pools` matching the listing's
+       pools, and every `LedareSimulate` entry's normalized `--request` output
+       path, target label and `cache_hit` status, refusing any `LedareSimulate`
+       action lacking a single `--request=...` argument);
+     - extends `Stage` in `ledare/spec/gate/gate.proto` with:
+       - `optional ledare.spec.Preparation plan`: the **full decoded**
+         `stage_<n>.binpb` (`Preparation` with `identity` cleared, refusing
+         unknown fields) — **presence of `Stage.plan` on every stage (never
+         `mismatch_members` being non-empty) identifies a pairing listing**, so
+         no field of `Preparation` (including `PreparedInvocation.state`,
+         `complete`, `stages`, inactive-stage carried-forward `sessions`,
+         `stressed`, `seen_requests`, `seen_mismatch_requests`, `combined`, or
+         any future field) can ever be omitted;
+       - `repeated MismatchMember mismatch_members`: one authenticated record
+         per mismatch member digest active or introduced in that stage (empty
+         when a stage has none, validated against the expected inventory),
+         holding `digest`, `dealt_mc_eligible`, `dealt_values_stripped`,
+         `normalized_request_sha256`, `normalized_shared`, and
+         `normalized_seams`.
+  2. **Authenticate both the current-build artifact inventory and the bytes** in
+     `pool_gate list --pairing` without extra Bazel downloads beyond
+     `DOWNLOAD_REGEX` and without rerunning `LedarePlan`:
+     - **Current-build tree inventory vs plan inventory:** read every stage's
+       `stage_<n>.binpb` and the **actual current-build tree contents** of
+       `requests_<n>` and `mismatch_requests_<n>` directly from the current
+       build's BEP `gate_artifacts` `namedSetOfFiles` (never scanning
+       `bazel-bin` directories, so stale files left in a reused output base
+       cannot stand in for current outputs), and require **exact set equality**
+       between the plan-derived inventory (`stage_request_names`) and the
+       current build's BEP tree inventory for both `requests_<n>` and
+       `mismatch_requests_<n>` (and for every `stage < final_stage`, require
+       `default`'s `results_<n>`/`mismatch_results_<n>` tree children to carry
+       the exact same basenames as `_solve` maps one output per request child).
+     - **Stage manifests by their BEP digest:** read every stage's
+       `stage_<n>.binpb` by its BEP `uri` and verify
+       `sha256_hex(raw_bytes) == bep_digest` *before* decoding it, failing the
+       listing where BEP gives the manifest no digest, so that a stale or
+       replaced manifest with the same request inventory can't supply other
+       workflow state or session metadata to the full-plan comparison.
+     - **Raw hash vs file name and BEP digest:** read each file by its BEP
+       `uri`, verify `sha256_hex(raw_bytes) == bep_digest == stem`, decode
+       `SessionRequest` (refusing unknown fields), and verify its canonical
+       re-encoding equals `raw_bytes`.
+     - **Combined mismatch session unmerge + re-merge authentication:** for
+       every combined mismatch session
+       `mismatch_requests_<n>/<combined.digest>.binpb`, unmerge it into its
+       member requests using `CombinedSession.{members,shared_outputs}` and each
+       member's `PreparedSession.{shared,seams}` (always non-empty for shared
+       Monte Carlo mismatch decks since `seed > 0`, even for a single-seed
+       session, as `simulator.py` records `ends[1:-1]` whenever
+       `shares and _seeds != (0,)` and `merge/lib.rs` cuts every seed's `own`
+       slice and writes each output once), verify
+       `sha256_hex(reconstructed_member_bytes) == member_digest` for every
+       member, **re-merge the authenticated members in that side's recorded
+       sorted `CombinedSession.members` order** via
+       `preparation_merge::combined_request` (`merge/lib.rs:279`), and require
+       **exact byte equality with that side's combined file on disk** plus exact
+       `shared_outputs` equality. This closes the output-group reordering gap
+       while still allowing digest-driven member reordering between before and
+       after.
+  3. **Require positive dealt Monte Carlo eligibility before stripping values.**
+     Decided 4 permits only dealt Monte Carlo samples to change, never arbitrary
+     `mismatch_models == true` sessions. A mismatch member is marked
+     `dealt_mc_eligible` only when the authenticated deck carries positive
+     evidence of dealt mismatch parameters (`.param ledare_sign=1`, a declared
+     `.param ledare_mm_<i>=0` for every stripped `ledare_mm_<i>`, and valid
+     finite numeric `<val>` on lines matching
+     `^alterparam ledare_mm_[0-9]+=(.+)$`), stripping **only** those numeric
+     values `<val>` (never `ledare_sign`, other `alterparam` lines, `spiceinit`
+     or `outputs`), counting `dealt_values_stripped`, and subtracting the
+     removed character lengths preceding each offset from `shared` and `seams`.
+     Any request lacking that evidence or with `dealt_values_stripped == 0` has
+     zero values stripped and must keep its raw digest unchanged.
+  4. **Add `pool_gate compare --allow-dealt-mismatch=<scope>`:**
+     - **Allowed scopes:** only `spec` (`spec_simulations`, for step 4) or
+       `symmetry` (`symmetry_simulations`, for step 7; never a broad `signoff`
+       umbrella — `electromigration_simulations` and `channel_simulations` never
+       deal Monte Carlo mismatch and are always strictly compared).
+     - **Outside the allowed scope:** run the exact strict comparison
+       (`plan_sha256`, `requests`, `mismatch_requests`, zero relaxation).
+     - **Within the allowed scope:**
+       - identify pairing listings solely by `Stage.plan` being present on every
+         stage (refusing any listing missing `Stage.plan`), and validate every
+         stage's `mismatch_members` against the exact expected mismatch member
+         inventory derived from `Stage.plan` (which may be empty);
+       - on every stage `s > 0` of each side independently, validate the raw
+         carried-forward `combined` prefix against stage `s - 1`
+         (`stage_s.combined[..stage_{s-1}.combined.len()] == stage_{s-1}.combined[..]`,
+         matching `stage_request_names` at `gate/lib.rs:570`), and require
+         `before_stage_s.combined.len() == after_stage_s.combined.len()` so
+         stage-of-entry slice boundaries align across all stages `0..=s`;
+       - pair every active-stage simulation by
+         `(invocation_id, stage, position)` (where `inv.stages == stage + 1`),
+         refusing any missing/extra pair;
+       - require exact digest and `shared`/`seams` equality on every
+         non-eligible simulation (`!mismatch_models` or `seed == 0`) and exact
+         byte/name equality on every `requests_<n>` file (zero exception);
+       - for every paired dealt Monte Carlo session (`mismatch_models == true`
+         **and** `seed > 0` on both sides), require raw digest equality whenever
+         `dealt_values_stripped == 0`, and otherwise require positive
+         `dealt_mc_eligible == true` on both sides, equal
+         `dealt_values_stripped > 0`, and identical `normalized_request_sha256`;
+         build a strict pool-wide **1:1 digest bijection** across all paired
+         eligible digests, and verify carried-forward sessions in inactive
+         stages map cleanly through the same bijection;
+       - **normalize the full decoded `Preparation` of every stage
+         `s = 0..=final_stage`** by applying **only** the permitted
+         digest/offset normalizations: clear `identity`; map `before`'s eligible
+         `PreparedSession.digest` and `StressedSession.digest` through the
+         bijection; replace both sides' eligible
+         `PreparedSession.{shared,seams}` with their normalized counts; map and
+         sort `seen_mismatch_requests`; and normalize **both the carried-forward
+         `combined` prefix slices `0..s` and the newly added slice `s`** (within
+         each stage-of-entry slice `k = 0..=s`, leave non-eligible
+         `CombinedSession` entries untouched in exact order; for eligible
+         dealt-MC `CombinedSession` entries, map `before`'s `members` through
+         the bijection, sort `members`, clear `digest`, keep `mismatch_models`
+         and `shared_outputs` exact, and sort eligible entries within slice `k`
+         by their canonicalized `members`);
+       - **compare the full normalized plans by deterministic encoded bytes**
+         (`before_norm.encode_to_vec() == after_norm.encode_to_vec()`), never by
+         decoded Rust `PartialEq` (which would accept `+0.0` for `-0.0` in
+         `StressedModule.scales`, `preparation.proto:97`), leaving
+         `PreparedInvocation.{id, state, complete, stages}`, inactive-stage
+         carried-forward session metadata, non-eligible entries, and every
+         remaining field bit-exact;
+       - report changed Monte Carlo pair counts per pool, derive the exact set
+         of expected after-side changed `--request` paths
+         (`<pool_output_prefix>mismatch_requests_<stage>/<file_digest>.binpb`,
+         including every combined mismatch file holding a changed member, never
+         bare basenames), and verify it against the **after-side listing's own
+         embedded `ExecutionLog`** (requiring `execution_log` to be present, its
+         `invocation_id` to equal the listing's own `PoolListing.invocation_id`,
+         so that a log record copied from another listing with the same pools
+         and paths is refused, and `queried_pools` to match the compared pool
+         inventory, requiring **exact 1-to-1 multiplicity** — exactly one
+         `LedareSimulate` entry per expected `--request` path, zero extra, zero
+         missing, zero duplicate entries — under the prescribed single-checkout,
+         single-output-base, same-flags cache setup in
+         [simulations.md](../simulations.md#comparing-pools-across-commits), and
+         reporting `cache_hit: true` changed-key disk-cache hits separately from
+         `cache_hit: false` actual solver executions).
+
+### Decided 3: whether `LedareMeasurementCompile` stays its own action
+
+Step 0 (`!1713`, `sky130A`, single-CPU) established the Python baseline:
+
+- Cold Python startup eliminated once compiled by Rust: **115.3–117.1 ms CPU**
+  per non-empty planning or advance action.
+- In-process Python deck compilation + `Responses` serialization CPU (and
+  serialized response size):
+  - `ota` prelayout (6 actions, 140 sims): **110.35 + 2.52 ms** (1.11 MiB);
+    postlayout: **338.30 + 12.85 ms** (7.61 MiB).
+  - `strongarm` prelayout (9 actions, 222 sims): **396.98 + 4.12 ms** (2.33
+    MiB); postlayout: **454.72 + 15.96 ms** (9.12 MiB).
+  - `current_dac` prelayout (2 actions, 3,448 sims): **4,790.14 + 99.86 ms**
+    (35.70 MiB); postlayout: **46,736.93 + 3,582.99 ms** (**1.24 GiB**:
+    `code_transfer` 1.12 GiB / 3,088 sims, `code_transition` 123.4 MiB / 360
+    sims).
+
+**Conservative choice and when it decides:** Keep `LedareMeasurementCompile` as
+its own action throughout MRs **4a–4i** so the action swap (4h) changes one
+variable at a time and keeps the exact per-type comparison boundary. In **4h**,
+measure the Rust `compile_rust` binary on those same six `sky130A` pools (plus
+one heavy `gf180mcuD` postlayout pool with read-back/stress, under
+`SINGLE_CPU_ENV` and Bazel `--build_event_json_file` /
+`--experimental_record_metrics_for_all_mnemonics` /
+`--execution_log_json_file`):
+
+1. Per-type, per-round Rust `compile_rust` CPU time, wall time (parse, compile
+   and serialize breakdown) and **peak RSS** (comparing against Python's
+   `:compile` peak RSS on `current_dac` postlayout's 1.12 GiB `code_transfer`
+   file, where `compile.py:194-220` builds the full `Responses` in memory and
+   then serializes a second full byte buffer);
+2. Total Bazel action + I/O time of `LedareMeasurementCompile` plus `LedarePlan`
+   (`spec_runner gather` reading back `*_responses.binpb`), capturing the 1.24
+   GiB intermediate round-trip on `current_dac` postlayout and the 6–9 small
+   actions on `ota` and `strongarm`;
+3. The recompilation penalty if folded into `gather` (how long compiling
+   `current_dac` postlayout's 3,088 `code_transfer` sims takes in Rust when only
+   `code_transition`'s plan changes).
+
+After 4h's figures are reviewed, **4j** either records keeping
+`LedareMeasurementCompile` separate in [specs.md](../decisions/specs.md) (if
+per-type caching on large postlayout pools still pays off) or folds compilation
+into `spec_runner gather` in its own MR (if Rust compilation is fast enough that
+eliminating the extra actions and the 1.24 GiB intermediate file clearly wins).
+
+### Budget for full-pool comparison runs
+
+Across `//blocks/...`, `//ledare/...` and `//framework_tests/...`, `!1713`
+recorded **1,143 pools** (**476** `spec_simulations`, **221**
+`symmetry_simulations`, **223** `electromigration_simulations`, **223**
+`channel_simulations`), **3,014 stages** and **11,026 request files** (**9,510**
+`requests_<n>`, **1,516** `mismatch_requests_<n>`).
+
+- **Per-check comparison targets (`<name>_compile_comparison`, MRs 4b–4f-2):**
+  Tagged `["manual", "compile_comparison"]` so `bazel test //...` skips them.
+  Because Bazel drops `manual` targets during wildcard expansion (and positive
+  tag filters cannot add them back), every comparison run **must query the
+  comparison labels explicitly, refuse an empty query result, and pass the
+  queried labels to `bazel test`**:
+
+  ```sh
+  query_out=$(bazel query \
+    'kind(".*_test rule", attr(tags, "\bcompile_comparison\b", //blocks/... + //ledare/... + //framework_tests/...))') || exit 1
+  test -n "$query_out" || { echo "no compile_comparison targets found" >&2; exit 1; }
+  mapfile -t targets <<< "$query_out"
+  timeout -k 60 -s INT 3600 bazel test \
+    --execution_log_json_file=/tmp/compile-comparison-exec.json \
+    --jobs=<bounded-by-rss> --local_resources=cpu=16 --local_resources=memory=<bounded-by-rss> \
+    -- "${targets[@]}"
+  ```
+
+  - **Cache-reuse precondition and zero-solver proof:** Because `stage > 0`
+    plans (`round_<n>/*_plans.binpb`, including the terminal `stage == stages`
+    round exposed by `RunnerPoolInfo.final_plans`) depend on earlier stages'
+    solver results, `<name>_compile_comparison` runs **only** from a checkout
+    and output base warmed against `~/.cache/bazel-disk` with matching Bazel
+    flags. After `bazel test`, inspect `/tmp/compile-comparison-exec.json` and
+    verify **zero executed `LedareSimulate` actions** (`!cacheHit`, and zero
+    `LedareSimulate` entries in a local-action-cache-warmed output base),
+    recording the queried target count and execution-log check in the MR
+    description.
+  - **Memory bounds (`current_dac` postlayout 1.12 GiB `code_transfer`):**
+    Python's `compile.py:194-220` builds a whole `Responses` message in memory
+    and serializes it to a second buffer before writing to disk. To keep memory
+    bounded:
+    - 4b–4f-1 iterate call-by-call / simulation-by-simulation and discard each
+      result immediately (peak RAM ~1 simulation rather than 2 × 1.12 GiB);
+    - 4f-2 runs `:compile` and `:compile_rust` **sequentially** (never
+      simultaneously inside one test) and compares their output files with a
+      Rust binary (`compare_responses`) using a raw-bytes fast path and
+      per-response decoding;
+    - 4f-2 measures **peak RSS** of Python `:compile`, Rust `:compile_rust`, and
+      Rust `compare_responses` on `current_dac` postlayout's 1.12 GiB
+      `code_transfer` file and uses that peak RSS to size `current_dac`
+      postlayout's comparison target (`size = "large"`, `exclusive` if needed)
+      and bound `--jobs` / `--local_resources=memory` on full-repo runs.
+
+- **Full-repo `pool_gate` runs (1,143 pools):** Run on every MR that touches a
+  pool rule, provider, live runner/planner dependency, or `pool_gate` itself
+  (**4a**, **4b**, **4g**, **4h**, **4i**, and **4j** if taken), in one checkout
+  and output base warming from `~/.cache/bazel-disk`
+  ([simulations.md, Comparing pools across commits](../simulations.md#comparing-pools-across-commits)),
+  wrapped in `timeout -k 60 -s INT 7200` with `--timeout=7000`. In **4h**, only
+  changed spec-pool `mismatch_requests_<n>` sessions (at most a subset of the
+  1,516 mismatch requests; with AS 241's ~1e-16 accuracy before 12-digit
+  rounding, expected to be a small fraction or zero, though the timeout budgets
+  for re-simulating changed MC sessions once) may have changed keys or execute
+  `LedareSimulate`.
+
+### The MRs of step 4
+
+```mermaid
+flowchart LR
+  S3["Step 3 (!1728)"] --> M4a["4a: compile.proto + probed.rs (Decided 6)"]
+  M4a --> M4b["4b: gradient, stress, readback + final_plans + comparison rule"]
+  M4b --> M4c["4c: mismatch (Decided 4)"]
+  M4b --> M4d["4d: spice_writer"]
+  M4c --> M4e["4e: netlister"]
+  M4d --> M4e
+  M4e --> M4f1["4f-1: deck compiler library"]
+  M4f1 --> M4f2["4f-2: compile_rust binary"]
+  S0["Step 0 (!1713)"] --> M4g["4g: pool_gate MC pairing + exec log"]
+  M4f2 --> M4h["4h: swap LedareMeasurementCompile (MC requests change)"]
+  M4g --> M4h
+  M4h --> M4i["4i: swap data_run and measured.py (_compile)"]
+  M4h -. "Decided 3" .-> M4j["4j (conditional): fold into gather or record separate"]
+```
+
+| MR | Scope | Approx. size | Comparison target (`manual`) | Depends on |
+| -- | -- | -: | -- | -- |
+| **4a** | Move plan, fixture and condition messages to `ledare/sim/compile/compile.proto` (Decided 6); mechanically move `probed.rs` out of `runner/lookup.rs`; add buffa/proto targets | ~700 lines (mechanical move) | none (pure move; held by strict `pool_gate` with 0 identity diffs + `probed_parity_test`) | Step 3 |
+| **4b** | Port `gradient.rs`, `stress.rs` and `readback.rs` commands; expose `RunnerPoolInfo.final_plans` (`stage == stages`); add `<name>_compile_comparison` manual test rule | ~950–1,100 lines | `<name>_compile_comparison` (queried explicitly; leaves mode on every check's `CompileInputs` + `0..=stages` plans; strict `pool_gate` for `simulation.bzl`) | 4a |
+| **4c** | Port `mismatch.rs` (`@sim_crates` `blake2`, pure-Rust AS 241 and Shewchuk exact sum from published methods + `third_party/licenses/README.md` `Not translations` entries) | ~650–800 lines | `<name>_compile_comparison` (adds BLAKE2b bit-parity + `Dealer` exact + `Draw` tolerance/count check) | 4b |
+| **4d** | Port `spice_writer.rs` (`module_lines`, `subcircuits`, `SpiceCache`, exact `u128` rounding; natural split: schematic vs extracted) | ~1,200–1,400 lines | `<name>_compile_comparison` (adds byte-identical `module_lines` + `subcircuits` check) | 4b |
+| **4e** | Port `netlister.rs` (`_Mismatch`, `_per_instance`, `_placed` preserving traversal/insertion order, `circuit`, flattened noise devices) | ~950–1,150 lines | `<name>_compile_comparison` (adds byte-identical `netlister.circuit` + `Dealer`/`Stressed`/`Mosfets`/devices check) | 4c, 4d |
+| **4f-1** | Port `tolerances.rs` and `deck.rs` (`condition_of`, four per-field annotation walks, `driven`, `_structure`, `_deck`, `compile_simulation`, char-counted `shared`/`seams`; natural split: adaptation vs emission) | ~1,100–1,300 lines | `<name>_compile_comparison` (adds per-simulation Python vs Rust `PlannedSimulation` comparison across all rounds `0..=stages`, Decided 4 pairing for MC) | 4e |
+| **4f-2** | Add `//ledare/spec/measurements/framework:compile_rust` CLI (`_paired`, per-call errors, `compile_rust_cell_devices_test`) and Rust `compare_responses`; measure peak RSS on 1.12 GiB `code_transfer` | ~600–750 lines | `<name>_compile_comparison` (switches to sequential end-to-end `:compile` vs `:compile_rust` across `0..=stages`, including `stage == stages` `done`/error responses) | 4f-1 |
+| **4g** | Add `OutputGroupInfo(gate_artifacts)` to pools and extend `//ledare/spec/gate:pool_gate` (`list --pairing` with BEP tree-inventory authentication + bound `ExecutionLog`, raw hash + combined re-merge, positive dealt-MC eligibility, carried-forward prefix + deterministic-bytes full-plan compare, `--allow-dealt-mismatch=spec\|symmetry`) | ~950–1,150 lines | strict `pool_gate` for `simulation.bzl`; two-pass `list --pairing` + `compare` on `main` across all 1,143 pools + adversarial mutations | Step 0 (`!1713`) |
+| **4h** | Swap `spec_simulations._compiler` (`LedareMeasurementCompile`) to `compile_rust`; measure Rust vs Step 0 times and peak RSS (Decided 3); update decision docs | ~100–150 lines | Every queried `<name>_compile_comparison` target green before swap (0 `LedareSimulate`) | 4f-2, 4g |
+| **4i** | Add `_compile` PyO3 extension (`compile_extension.rs`); swap `data_run.py` and `measured.py` onto Rust (with lazy Noise-only runfiles `cell_devices`) | ~300–450 lines | `<name>_compile_comparison` / extension parity test holding `_compile.compile_bytes` byte-identical to `compile_rust` | 4h |
+| **4j** | *(Conditional on 4h's Decided 3 measurements)* Record keeping `LedareMeasurementCompile` separate in `specs.md`, or fold into `spec_runner gather` | ~30 lines (doc) or ~450 lines (fold) | none (doc) or strict `pool_gate` across all 1,143 pools (fold) | 4h (and 4i if folding) |
+
+#### Detailed per-MR plan
+
+- **4a. Move compile input messages to `ledare/sim/compile/compile.proto`
+  (Decided 6) and mechanically move `probed.rs`.**
+
+  - *Scope, files and size (~700 lines):* create
+    `ledare/sim/compile/compile.proto`, `ledare/sim/compile/probed.rs` and
+    `ledare/sim/compile/BUILD.bazel` (`compile_proto`, public `compile_py_pb2`,
+    `compile_rust_proto`, `session_buffa_proto`, `probed`); add
+    `cell_devices_rust_proto` in `ledare/pdk/BUILD.bazel`; move `Simulation`,
+    `Analysis`, `Op`, `Dc`, `Ac`, `Tran`, `Noise`, `Drive`, `Fixture`,
+    `Annotated`, `Places`, `Place`, `Units`, `Unit`, `Condition`, `Gradient`,
+    `Estimate` (and wire-identical `Swept`) out of
+    `ledare/spec/measurements/protocol.proto` into `compile.proto` and have
+    `protocol.proto` import it; mechanically move `Probed`, `spice_nodes`,
+    `probed_with` and `probed` from `ledare/spec/runner/lookup.rs` into
+    `ledare/sim/compile/probed.rs` (re-exported and called by
+    `spec_decode::lookup`, with zero logic changes); update
+    `ledare/spec/dut/dut.proto`, `ledare/spec/runner/BUILD.bazel` (aliasing or
+    reusing `session_buffa_proto` and `compile_rust_proto` across `runner`,
+    `view/spec` and `framework`),
+    `public_api_tests/{BUILD.bazel,dc_offset_test.py}` (exercising
+    `compile_py_pb2`), and the 16 Python + 18 Rust files importing the moved
+    messages.
+  - *Comparison target (`manual`):* none (pure mechanical move; no Rust
+    compilation logic yet).
+  - *Gate:* strict solver gate (`pool_gate compare`, **0 pool, 0 plan, 0
+    request, 0 identity diffs** — verifying `Requests.views` and pool identities
+    are untouched by the `probed.rs` move — and 0 `LedareSimulate` executed
+    across all 1,143 pools); `//framework_tests:probed_parity_test`,
+    `//ledare/spec/runner:decode_test`, `//ledare/sim:kernel_closure_test`,
+    `//ledare/spec/measurements:{api_allowlist_test,api_allowlist_found_test,programs_spec_test}`,
+    `//public_api_tests/...`, `//ledare/lint:every_proto`, `quantity_dimensions`
+    and `bazel test //...` pass.
+  - *Depends on:* Step 3 (`!1728`).
+
+- **4b. Leaf helpers (`gradient.rs`, `stress.rs`, `readback.rs`),
+  `RunnerPoolInfo.final_plans`, and comparison target scaffold.**
+
+  - *Scope, files and size (~950–1,100 lines):* create `ledare/sim/compile/`
+    `{lib.rs,gradient.rs,stress.rs,readback.rs,leaves_tests.rs,compare_main.rs,compare.py}`;
+    add `final_plans` (the `stage == stages` `round_<stages>/<type>_plans.binpb`
+    files) to `RunnerPoolInfo` in `ledare/spec/simulation.bzl` without changing
+    any action, input, output or flag; and add `<name>_compile_comparison`
+    (tagged `["manual", "compile_comparison"]`) in `ledare/ledare.bzl` beside
+    every `spec_simulations`, reading
+    `RunnerPoolInfo.{first_inputs,plans,final_plans}` and `cell_devices`.
+    `gradient.rs` ports `gradient.py` (`float_repr`); `stress.rs` ports
+    `stress.py` and `spice_writer.py`'s `_stress`/`_counted` over
+    `external_spice::Spice`; `readback.rs` ports `readback.py`'s `PARAMETERS`,
+    `NEGATED`, `Shown.written`, `tags` and `named`. Leaves
+    `ledare/spec/runner/readback.rs` untouched so no runner action reruns.
+  - *Comparison target (`manual`):* explicitly queried
+    `<name>_compile_comparison` labels (non-empty query result) across
+    `//blocks/...`, `//ledare/...` and `//framework_tests/...` from a warmed
+    cache with `--execution_log_json_file` proving **0 `LedareSimulate`
+    executions**, holding Rust `gradient::shifted`,
+    `stress::{apply_stress,count_mosfets}` and
+    `readback::{named("show").written,tags}` identical to Python on every
+    check's real fixtures (`places`, `stress_scale`, `external_spice`) and
+    conditions.
+  - *Gate:* every queried `<name>_compile_comparison` target passes (0 diffs, 0
+    `LedareSimulate` executions); strict solver gate (`pool_gate compare` across
+    all 1,143 pools: **0 diffs, 0 identity diffs, 0 `LedareSimulate`**, proving
+    `RunnerPoolInfo.final_plans` changed no pool action); Rust unit tests cover
+    `stress_test.py`, gradient tests (including float spelling edge cases:
+    `-0.0`, subnormals, exponent boundaries) and `readback_test.py`'s
+    command/tag/named refusals; `//ledare/sim:kernel_closure_test` and
+    `bazel test //...` pass.
+  - *Depends on:* 4a.
+
+- **4c. Monte Carlo mismatch dealing (`mismatch.rs`).**
+
+  - *Scope, files and size (~650–800 lines):* add isolated `@sim_crates`
+    (`blake2`, `default_features = False`) in `MODULE.bazel` with lockfiles in
+    `third_party/rust/sim/{BUILD.bazel,Cargo.lock,Cargo.Bazel.lock}`; port
+    `mismatch.py` in `ledare/sim/compile/{mismatch.rs,mismatch_tests.rs}` with
+    BLAKE2b-64 uniform extraction, pure-Rust AS 241 inverse normal written
+    independently from Wichura's published method and coefficient tables (not
+    from the paper's Fortran listing or CPython), an independently written
+    pure-Rust correctly rounded exact sum from Shewchuk's published expansion
+    algorithm (never reusing `//third_party/cpython:math` or translating
+    CPython's `math_fsum`, per Decided 4; both sources recorded in
+    `mismatch.rs`), 12-significant-digit rounding via
+    `python_format::format_general(x, 12)`, and `Dealer` formatting with
+    `python_format::format_g` for `scale:.6g`; add both independent
+    implementations in `ledare/sim/compile/mismatch.rs` under
+    `## Not translations` in
+    [third_party/licenses/README.md](../../third_party/licenses/README.md) per
+    [docs/decisions.md](../decisions.md); extend `compare_main.rs`/`compare.py`.
+  - *Comparison target (`manual`):* explicitly queried
+    `<name>_compile_comparison` extended on every check's real Monte Carlo calls
+    (warmed cache, 0 `LedareSimulate` executions): holds BLAKE2b uniform draws
+    bit-for-bit identical, `Dealer::deal` expressions/order/`estimates`/`added`
+    identical, and every `Draw::value(seed)` within `<= 1e-11` relative /
+    `1e-12` absolute while logging exact counts and max delta of any draws whose
+    12th significant digit differs under Decided 4 (including any difference in
+    exact-sum tie behavior, which falls under Decided 4's exception).
+  - *Gate:* every queried `<name>_compile_comparison` target passes (MR
+    description reports the queried count, 0 `LedareSimulate`, and the count and
+    max delta of any differing draws); `mismatch_tests` verify RFC 7693 BLAKE2b
+    vectors, inverse normal symmetry/monotonicity/CDF accuracy, exact-sum
+    correctness on ill-conditioned vectors and half-to-even ties, float spelling
+    edge cases (`-0.0`, subnormals, exponent boundaries and `.6g`/`.12g` decimal
+    ties), and `mismatch_test.py` properties; `//ledare/sim:kernel_closure_test`
+    proves `@sim_crates` left the solver kernel unchanged; `bazel test //...`
+    passes.
+  - *Depends on:* 4b.
+
+- **4d. SPICE writer (`spice_writer.rs`).**
+
+  - *Scope, files and size (~1,200–1,400 lines):* port `spice_writer.py` in
+    `ledare/sim/compile/{spice_writer.rs,spice_writer_tests.rs}` (`Sample`
+    trait, `Names`, `micrometers`/`length`/`area` with exact `u128`
+    round-half-to-even, `source_drain`, `source_value` using `float_repr`,
+    `spice_name` and `device_line` matching `circuit::devices::Kind`
+    exhaustively with no `_` arm, `mosfet_line`, `finger_lines`, `device_units`,
+    `subckt_names`, `module_lines` over `external_spice` with per-batch
+    `SpiceCache`, `check_subckt`, `check_nets`, `shift_external_spice`, and
+    `subcircuits`); extend `compare_main.rs`/`compare.py`. *Natural split if it
+    grows:* **4d-1** (schematic path: `Names`, diffusion geometry,
+    `SourceValue`, `device_line`/`mosfet_line`/`finger_lines`, `subcircuits`)
+    and **4d-2** (extracted SPICE path: `external_spice` + `SpiceCache`,
+    `check_subckt`, `check_nets`, `shift_external_spice`, `module_lines`).
+  - *Comparison target (`manual`):* explicitly queried
+    `<name>_compile_comparison` (warmed cache, 0 `LedareSimulate` executions)
+    extended to run both Python and Rust `spice_writer.module_lines` (with
+    gradients and stress scales) and `spice_writer.subcircuits` (on
+    manufacturable DUT modules) on every check's real fixtures, asserting **0
+    byte diffs** in SPICE lines, `Stressed` and `Mosfets`.
+  - *Gate:* every queried `<name>_compile_comparison` target passes with **0
+    byte diffs** across both PDKs, prelayout and postlayout (0 `LedareSimulate`
+    executions); Rust unit tests cover all `spice_writer` cases from
+    `netlister_test.py` and `external_spice_ngspice_test.py` (refusals,
+    `temper`/dotted-net checks, reserved subcircuits, exact half-to-even
+    diffusion rounding ties, signed zero / subnormal / exponent-boundary float
+    spelling, `SourceValue` waveforms); `//ledare/sim:kernel_closure_test` and
+    `bazel test //...` pass.
+  - *Depends on:* 4b.
+
+- **4e. Netlister (`netlister.rs`).**
+
+  - *Scope, files and size (~950–1,150 lines):* port `netlister.py` in
+    `ledare/sim/compile/{netlister.rs,netlister_tests.rs}` (`Mismatch`
+    implementing `spice_writer::Sample`, `varies`, `per_instance`
+    `<module>__<path>` cloning preserving post-order DFS traversal / dict
+    insertion order, `has_mosfets`, `placed` gradient cloning preserving
+    traversal / insertion order, `circuit`, `lines_devices`, `flattened` noise
+    devices, `placements`); extend `compare_main.rs`/`compare.py`. Because
+    `netlister::circuit` writes symbolic `{ledare_sign*ledare_mm_k}` expressions
+    rather than numeric draws, **even Monte Carlo mismatch netlists match Python
+    byte-for-byte with zero exceptions**.
+  - *Comparison target (`manual`):* explicitly queried
+    `<name>_compile_comparison` (warmed cache, 0 `LedareSimulate` executions)
+    extended to run Python and Rust `netlister.circuit` on every check's real
+    fixtures and conditions (including gradients, Monte Carlo mismatch +
+    estimates + declined estimates, stress scales and `Noise` `cell_devices`),
+    asserting **0 byte diffs** in netlist text, `Dealer` draws/estimates/added,
+    `Stressed`, `Mosfets` and flattened `devices`.
+  - *Gate:* every queried `<name>_compile_comparison` target passes with **0
+    byte diffs** (0 `LedareSimulate` executions); Rust unit tests port
+    `netlister_test.py`'s cases (per-instance cloning, gradient+mismatch
+    interaction, declined estimates, missing units or stress scale refusals,
+    flattened noise devices) **plus dedicated fixtures whose DFS traversal order
+    and lexical name order differ** (for both `_per_instance` + sequential
+    `ledare_mm_*` numbering and `_placed`); `//ledare/sim:kernel_closure_test`
+    and `bazel test //...` pass.
+  - *Depends on:* 4c and 4d.
+
+- **4f-1. Deck compiler library (`tolerances.rs`, `deck.rs`).**
+
+  - *Scope, files and size (~1,100–1,300 lines):* add `tolerances.rs` and
+    `deck.rs` (plus `deck_tests.rs`) calling `probed.rs` (already moved under
+    strict gate in **4a**, so 4f-1 edits zero live runner/planner code) and
+    porting `framework/protocol.py`'s `condition_of`/`driven`/`simulation_of`/
+    `planned`, `conditions.py`'s `_simulator` mapping, `section_files.py`, and
+    `simulator.py`'s deck compilation:
+    - **`condition_of` (`framework/protocol.py:100`):** explicit quantity
+      conversions via `value_in` (`temperature` in `"degC"`, `supply_scale` in
+      `"1"`, `gradient.threshold` in `"V/m"` or `gradient.current_factor` in
+      `"1/m"`), gradient polarity (`"nmos"`/`"pmos"`) and size presence
+      validation, `swept` preservation, and explicit presence on
+      `Estimate.scale` (distinguishing unset `None`, a declined estimate, from
+      `Some(0.0)`, an active estimate with zero scale), feeding `_simulator`
+      (`mismatch_params`, `process_params`, `monte_carlo_session` seed
+      chunking);
+    - **eager reachability validation + four independent per-field pruning
+      walks** over `Fixture.testbench` + `Fixture.annotated` (matching
+      `fixture_of` at `framework/protocol.py:243` and
+      `simulator.py:1384-1454, 1600` without constructing `Block`s):
+      1. *Eager validation of all reachable modules and annotations first:*
+         starting from non-empty `testbench.top`, traverse every reachable
+         module through `module.netlist.instances` without stopping early at
+         annotated parents, verifying every referenced `instance.module` exists
+         in `testbench.modules` and eagerly validating every reachable
+         `Annotated` entry (`places`: `polarity` ∈ `{"nmos", "pmos"}`,
+         `value_in(x, "nm")`, `value_in(y, "nm")`; `schematic`: valid top
+         module), so an invalid child annotation beneath an annotated parent
+         cannot escape;
+      2. *Four independent per-field pruning walks:* descend
+         `module.netlist.instances` from `testbench.top` independently for
+         `places` (stopping only at a module with `HasField("places")`), `units`
+         (stopping only at `HasField("units")`), `stress_scale` (stopping only
+         at `HasField("stress_scale")`), and `schematic` (stopping only at
+         `HasField("schematic")`), so a parent with `places` never masks a
+         child's `units`, `stress_scale`, or `schematic`;
+    - `driven` and `_structure` via
+      `circuit::canonical::{module_hash, canonicalize}`;
+    - `corner_sections`, `pdk_passives`, `pdk_diodes`, `soacheck`,
+      `_check_noise`, `_check_noise_resistors`, `load_cell_devices`
+      (`cell_devices_rust_proto`), `_saved`, `_saves` (`_SAVED_LONGEST` = 500
+      chars), `_captured`, `_noise_totals`, `_deck`, `shared` and `seams`
+      counted in Unicode scalar values (`chars().count()`), and SHA-256 `digest`
+      of deterministic buffa `SessionRequest` bytes;
+    - extend `compare_main.rs`/`compare.py` to compare `compile_simulation`
+      simulation-by-simulation against Python's `framework.protocol.planned`.
+    - *Natural split if it grows:* **4f-1a** (input adaptation: `condition_of`,
+      four per-field annotation walks, `driven`, `simulation_of`, `_simulator`
+      mapping) and **4f-1b** (deck emission: `tolerances`, `corner_sections`,
+      passives/diodes/soacheck/noise, `_saved`/`_saves`/`_captured`/
+      `_inner_nets`/`_deck`, char-counted `shared`/`seams`, `SessionRequest`
+      digest).
+  - *Comparison target (`manual`):* explicitly queried
+    `<name>_compile_comparison` (warmed cache, 0 `LedareSimulate` executions)
+    running Python and Rust simulation compilation call-by-call on every check's
+    real `CompileInputs` and all rounds' plans (`0..=stages`): requires
+    **byte-for-byte identical** `SessionRequest`, `PreparedSession` (`digest`,
+    `shared`, `seams`, etc.) and `StressedSession` on every non-MC-mismatch
+    call, and Decided 4 paired equality (identical stripped deck, `spiceinit`,
+    `outputs`, normalized `shared`/`seams`, `PreparedSession` metadata and
+    `StressedSession`) on every MC-mismatch call.
+  - *Gate:* every queried `<name>_compile_comparison` target passes (0
+    `LedareSimulate` executions; exact per-pool count of any differing
+    MC-mismatch simulations logged); Rust unit tests cover `simulator_test.py`'s
+    deck/validation/capture/noise/soacheck cases, `protocol_test.py`'s
+    `condition_of` (including unset vs `0.0` `Estimate.scale` and unit
+    conversions), eager validation + per-field annotation walks (including a
+    parent carrying `places` above a child carrying
+    `units`/`stress_scale`/`schematic`, and an **invalid child polarity or
+    length unit beneath an annotated parent carrying `places`**),
+    `driven`/`simulation_of` cases, and `SessionRequest` digest parity with
+    Python `kernel.digest`; `//ledare/sim:kernel_closure_test` and
+    `bazel test //...` pass.
+  - *Depends on:* 4e.
+
+- **4f-2. Deck compiler CLI binary (`compile_rust`) and end-to-end comparison.**
+
+  - *Scope, files and size (~600–750 lines):* add
+    `ledare/spec/measurements/framework/compile_main.rs` (`rust_binary`
+    `:compile_rust`, using `lexopt`), implementing `compile.py`'s exact CLI
+    (`--inputs`, `--plans`, `--responses`, `--read-back`, `--cell-devices`,
+    `[--subset]`), strict `_paired` call-id validation, per-call compilation
+    error isolation (`Response.error`, clean Rust error words without Python
+    tracebacks), and fatal exit 1 on CLI/framing/I/O errors; add
+    `compile_rust_test.py` (running `compile_test.py`'s full matrix including
+    all 9 pairing refusal cases and `--subset` against `:compile_rust`) and
+    `compile_rust_cell_devices_test` (`no_dependency_test` forbidding
+    `//ledare/pdk:cell_devices` and `//tools/ngspice` in `:compile_rust`'s
+    runfiles); add Rust `ledare/sim/compile/compare_responses.rs` and switch
+    `<name>_compile_comparison` to run `:compile` and `:compile_rust`
+    **sequentially** end-to-end on every check's real `CompileInputs` and all
+    rounds' `round_<n>/*_plans.binpb` files (`0..=stages`, including the
+    terminal `stage == stages` round's `done` and error responses with
+    `--subset`).
+  - *Comparison target (`manual`):* explicitly queried
+    `<name>_compile_comparison` (warmed cache, 0 `LedareSimulate` executions)
+    invoking `:compile` then `:compile_rust` as standalone binaries on every
+    check's real files across all rounds `0..=stages` (with `--subset` for
+    `stage > 0`) and checking them with `compare_responses` (raw-bytes fast
+    path, Decided 4 pairing for MC). Measure **peak RSS** of Python `:compile`,
+    Rust `:compile_rust`, and Rust `compare_responses` on `current_dac`
+    postlayout's 1.12 GiB `code_transfer` file and bound heavy comparison tests'
+    concurrency (`size = "large"` / `--jobs` / `--local_resources=memory`) by
+    that measurement.
+  - *Gate:* every queried `<name>_compile_comparison` target passes across
+    `//blocks/...`, `//ledare/...` and `//framework_tests/...` (0
+    `LedareSimulate` executions; MR description reports peak RSS of both CLIs
+    and `compare_responses` on `code_transfer`); `compile_rust_test` and
+    `compile_rust_cell_devices_test` pass; `//ledare/sim:kernel_closure_test`
+    and `bazel test //...` pass.
+  - *Depends on:* 4f-1.
+
+- **4g. Expose `gate_artifacts` and extend `//ledare/spec/gate:pool_gate` for
+  Decided 4 Monte Carlo pairing and bound execution-log verification.**
+
+  - *Scope, files and size (~950–1,150 lines):* add
+    `OutputGroupInfo(gate_artifacts = ...)` to `_pool` and `_runner_pool` in
+    `ledare/spec/simulation.bzl` (zero action changes); extend
+    `ledare/spec/gate/{BUILD.bazel,gate.proto,lib.rs,cli.rs,tests.rs}` with
+    `list --pairing` (`.binpb` listing identified by `Stage.plan` presence,
+    capturing a fresh `--execution_log_json_file` directly from its own
+    successful build and embedding `ExecutionLog` tied to `invocation_id` and
+    `queried_pools`, authenticating exact current-build BEP `gate_artifacts`
+    tree inventory vs plan inventory + `results_<n>`/`mismatch_results_<n>`
+    children, raw file SHA-256 == BEP digest == stem + canonical re-encoding,
+    combined-session unmerge + `preparation_merge::combined_request` re-merge
+    equality, and positive dealt-MC eligibility),
+    `--allow-dealt-mismatch=<scope>` (`spec` or `symmetry` only — never a broad
+    `signoff` scope — keeping strict comparison outside scope, validating
+    carried-forward `combined` prefixes on each side and normalizing both
+    carried-forward and newly added `combined` slices, comparing normalized full
+    `Preparation`s by deterministic encoded bytes `encode_to_vec()`, and
+    matching `after.execution_log` with exact 1-per-path multiplicity and
+    `cache_hit` reporting) as specified in
+    [Decided 4](#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing);
+    update [simulations.md](../simulations.md#comparing-pools-across-commits).
+  - *Comparison target (`manual`):* strict `pool_gate` across all 1,143 pools
+    (base vs 4g, observing unchanged plans and requests and zero logged solver
+    work under the prescribed cache set-up; an output group that only names
+    existing artifacts registers no action, by inspection); two-pass
+    `pool_gate list --pairing` in one output base on `main` (pass 1 warming the
+    local action cache from `~/.cache/bazel-disk`, pass 2 capturing a clean
+    bound `ExecutionLog` with 0 `LedareSimulate` entries) and `compare` (strict,
+    `--allow-dealt-mismatch=spec` and `--allow-dealt-mismatch=symmetry`) across
+    all 1,143 pools (verifying BEP tree-inventory equality, raw-hash
+    authentication, combined-session unmerge + re-merge byte equality and bound
+    `ExecutionLog` verification on every real pool); plus adversarial unit/CLI
+    tests:
+    - changed dealt value passes with `--allow-dealt-mismatch=spec` (and
+      `=symmetry` on a symmetry pool) and fails without it or with a mismatched
+      scope, while `--allow-dealt-mismatch=signoff` / `electromigration` /
+      `channel` are refused;
+    - a `mismatch_models == true` session with `seed == 0` or lacking positive
+      dealt-MC deck evidence (or `dealt_values_stripped == 0`) fails if its
+      digest changes;
+    - a stage with zero mismatch requests (`Stage.plan` present,
+      `mismatch_members` empty) is accepted as a valid pairing listing, while
+      missing/extra `mismatch_members` fail;
+    - an extra request file in the current build's BEP tree inventory (or a
+      mismatch against `results_<n>`/`mismatch_results_<n>`) fails inventory
+      authentication;
+    - digest-driven member reordering inside a re-merged combined session passes
+      across both stage 0 and its carried-forward prefix in stage 1, while
+      **reordered output groups inside a combined file fail re-merge
+      authentication** and a mutated carried-forward prefix fails;
+    - changed `PreparedInvocation.state`, `complete`, inactive-stage
+      carried-forward session metadata, or **`+0.0` changed to `-0.0` in
+      `StressedModule.scales`** fail deterministic-bytes full-plan comparison;
+    - changed `ledare_sign`, non-dealt deck line, `shared`/`seams` off-by-one,
+      non-MC request, or non-bijective digest collapse all fail;
+    - bound `ExecutionLog` verification rejects a missing `execution_log`,
+      mismatched `queried_pools`, duplicate `LedareSimulate` entries for the
+      same `--request` path, a same-basename request from another pool or stage,
+      or a missing expected path, and separates `cache_hit: true` from
+      `cache_hit: false`;
+    - a log record copied from another listing, with identical pools and paths
+      (empty paths included) and a different invocation id, fails against the
+      listing's own `PoolListing.invocation_id`;
+    - a stage manifest whose bytes differ from its BEP digest, or one that BEP
+      gives no digest, fails the listing before it is decoded.
+  - *Gate:* `//ledare/spec/gate:pool_gate_test` passes; strict `pool_gate` (base
+    vs 4g: 0 diffs, 0 identity diffs, 0 `LedareSimulate`) and full-repo two-pass
+    `list --pairing` + `compare` across all 1,143 pools succeed;
+    `//ledare/sim:kernel_closure_test` and `bazel test //...` pass.
+  - *Depends on:* Step 0 (`!1713`; independent of 4a–4f).
+
+- **4h. Swap `LedareMeasurementCompile` (`spec_simulations._compiler`) to Rust
+  *(the MR where Monte Carlo requests change)*.**
+
+  - *Scope, files and size (~100–150 lines):* change `_compiler` in
+    `ledare/spec/simulation.bzl` (`spec_simulations`) from
+    `//ledare/spec/measurements/framework:compile` to `:compile_rust`; update
+    [netlists_and_simulation.md](../decisions/netlists_and_simulation.md#the-simulator)
+    ("Mismatch is dealt by device: ...") for Rust's own inverse normal (Decided
+    4), [specs.md](../decisions/specs.md#the-runner) and
+    [simulations.md](../simulations.md) where they describe the deck compiler as
+    Python.
+  - *Comparison target (`manual`):* every queried `<name>_compile_comparison`
+    target green before the swap (0 `LedareSimulate` executions).
+  - *Gate:*
+    1. Full-repo `pool_gate` in one checkout, one output base, and identical
+       flags (base vs 4h): `list --pairing` at base warming the local action
+       cache from `~/.cache/bazel-disk`, then `list --pairing` at 4h (which
+       captures and embeds its own fresh `--execution_log_json_file` bound to
+       that build's `invocation_id` and `queried_pools`), then
+       `pool_gate compare --allow-dealt-mismatch=spec <before.binpb> <after.binpb>`:
+       **0 pool, 0 kind, 0 stage, 0 identity diffs** across all 1,143 pools (all
+       sign-off pools strictly 0 diffs); exact BEP tree-inventory equality on
+       every pool and stage; **0 non-MC or non-eligible request diffs**; **0
+       disallowed MC or deterministic-bytes normalized-`Preparation` diffs**
+       (across both carried-forward and new `combined` slices); **exact 1-to-1
+       multiplicity match** (exactly one `LedareSimulate` entry per derived
+       pool+stage-qualified changed `--request` path, including combined
+       sessions holding changed members, zero extras, zero missing, zero
+       duplicates), with the report listing `cache_hit: true` (changed-key
+       disk-cache hits) and `cache_hit: false` (actual solver executions)
+       separately.
+    2. Spec reports and spec views across the repo: every report/view of a pool
+       with 0 changed MC requests is byte-identical; for any pool with changed
+       MC requests, the MR description reports how many MC requests changed and
+       which reported figures moved and by how much (every check passing).
+    3. **Decided 3 measurement table** in the MR description comparing Rust
+       `:compile_rust` vs Step 0 Python `:compile` (CPU time, wall time, and
+       **peak RSS**) on the six `sky130A` pools (`ota`, `strongarm`,
+       `current_dac`, prelayout and postlayout) plus one heavy `gf180mcuD`
+       postlayout pool.
+    4. `//ledare/sim:kernel_closure_test` and `bazel test //...` pass.
+  - *Depends on:* 4f-2 and 4g.
+
+- **4i. Swap in-process callers (`data_run.py` and `measured.py`) onto Rust
+  (`_compile`).**
+
+  - *Scope, files and size (~300–450 lines):* add byte-in/byte-out PyO3
+    extension `ledare/spec/measurements/framework/compile_extension.rs`
+    (`pyo3_module` `:compile_extension`, module `_compile`, mirroring
+    `decode_extension.rs`), thin Python wrapper `compile_rust.py` whose runfiles
+    fallback for `_main/ledare/pdk/<pdk>_cell_devices.binpb` is **lazy** — only
+    resolving runfiles when `cell_devices is None` **and** the plans actually
+    contain a `Noise` analysis (e.g. via
+    `_compile.needs_cell_devices(plans_bytes)`, matching `simulator.py:906` so
+    non-Noise callers never require `//ledare/pdk:cell_devices`, while keeping
+    `//ledare/pdk:cell_devices` out of `:compile_rust`), and
+    `compile_extension_test.py` (including a test proving non-Noise calls
+    succeed without `cell_devices` in runfiles and Noise calls load it lazily);
+    switch `ledare/spec/data_run.py` (`_plan_and_compile`, `compiled`,
+    `answered_alone`) and `ledare/spec/measurements/framework/measured.py`
+    (`_call`) onto it. Leave `compile.py` and `<name>_compile_comparison` in
+    place for step 5's deletion MR so 4i stays minimal and reversible.
+  - *Comparison target (`manual`):* `<name>_compile_comparison` mode (and
+    `compile_extension_test.py`) asserting `_compile.compile_bytes` matches
+    `:compile_rust` **byte-for-byte** on real `CompileInputs`/`plans` and all 9
+    call-id pairing refusals + `--subset`.
+  - *Gate:* strict solver gate (`pool_gate compare` against 4h: **0 diffs of any
+    kind, 0 identity diffs, 0 `LedareSimulate`**); `compile_extension_test`,
+    `data_run_test`, `//ledare/sweep/...`,
+    `//ledare/spec/measurements/library/...` (all `measured.py` tests including
+    `output_noise`), block `bench_calls` tests,
+    `//ledare/spec/measurements:{api_allowlist_test,programs_spec_test}`,
+    `//ledare/sim:kernel_closure_test`, and `bazel test //...` pass.
+  - *Depends on:* 4h.
+
+- **4j *(conditional on 4h's Decided 3 measurements)*. Action granularity
+  decision.**
+
+  - *Scope, files and size:* either a docs-only MR (~30 lines in
+    [specs.md](../decisions/specs.md)) recording the decision to keep
+    `LedareMeasurementCompile` separate with 4h's measured figures, or (only if
+    4h's measurements clearly favor folding and the lead approves) one MR (~450
+    lines across `ledare/spec/runner/{BUILD.bazel,rounds.rs,main.rs}` and
+    `ledare/spec/simulation.bzl`) linking `//ledare/sim/compile` into
+    `spec_runner gather` and removing `LedareMeasurementCompile`.
+  - *Comparison target (`manual`):* none if docs-only; if folding, full-repo
+    `pool_gate` across all 1,143 pools.
+  - *Gate:* if folding, strict solver gate (**0 diffs, 0 identity diffs, 0
+    `LedareSimulate`**), before/after build timings and peak RSS on `ota`,
+    `strongarm` and `current_dac` in the MR description,
+    `//ledare/sim:kernel_closure_test`, and `bazel test //...` pass.
+  - *Depends on:* 4h (and 4i if folding).
 
 ## The audit
 
