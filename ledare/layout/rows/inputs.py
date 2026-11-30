@@ -3,7 +3,8 @@
 
 """The rows' placement's inputs beside the declarations: what a layout's
 schematic and statements give the placement, and the check of the rows'
-pairs against the schematic's symmetry, each the rows' inputs' crate's
+pairs against the schematic's symmetry (`rows_inputs::check_pairs`, which
+`place_rows` runs), each the rows' inputs' crate's
 (rows/inputs.rs), which these call through the rows' extension on
 messages: the module and the package as circuit.proto's, the statements
 as statements.proto's (statements_messages.py), the declarations as
@@ -23,10 +24,6 @@ that `Layout.state` and `Snapshot.state` keep (`least_rows`, which
 `with_least_rows` puts in the rules), and the devices whose cuts are
 enclosed as a matched device's (`matched`), which sign-off's tests read.
 
-`check_pairs` compares the rows' mirror images with the schematic's
-symmetric and mirrored pairs (`_placement.Pairs`), in the crate's words,
-which are those of the Python that it replaced.
-
 `placed_rows` places the rows that a drawer places in a tool's or a test's
 process by the build's rows step itself, of the same inputs as bytes (the
 crate `rows_step`, which place_rows runs, through `_placement.placed_rows`),
@@ -44,7 +41,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from ledare.circuit import circuit_pb2, symmetry
+from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, statements_messages, statements_pb2
 from ledare.layout.rows import (
     _placement,
@@ -60,13 +57,8 @@ from ledare.layout.rows.native import (
     Native,
     NativeRows,
 )
-from ledare.layout.rows.placed import RowsError
 from ledare.layout.statements import Stated, mosfets
 from ledare.layout.tech import Tech
-
-# The pairs' check, which raises Python's classes of its errors.
-_PAIRS = _placement.Pairs(RowsError, symmetry.SymmetryError)
-
 
 # Where a layout's statements state its rows' gaps (`StatedGap.source`):
 # each frame's, top to bottom, in its declarations' order, then those
@@ -308,42 +300,4 @@ def place(
         frames=frames,
         mosfets=mosfets(module),
         rail_widths=rail_widths,
-    )
-
-
-def check_pairs(
-    package: circuit_pb2.Package,
-    module: circuit_pb2.Module,
-    rows: Sequence[Native],
-    subcells: Sequence[placement_pb2.Subcell] = (),
-) -> None:
-    """Checks that rows with an axis mirror each of the symmetric and
-    mirrored pairs of `module`, a schematic's module in `package`, that
-    they draw, and put on the axis no device that is in one; and that the
-    schematic declares each pair of transistors, of resistors and of
-    instances that they mirror, so that their parasitics are checked as far
-    as the circuit
-    allows (`rows_inputs::check_pairs`). Pairs that are a symmetry of the
-    circuit, with the pairs of other parts that it needs, must be symmetric
-    pairs; others, such as a current mirror's, whose diode is on one side,
-    and which the layout mirrors only to match them, mirrored pairs.
-    `rows` are native placement's rows, of every frame, each mirrored
-    about its frame's axis, each with the line that declared it as its
-    source, which a problem of a row starts with, then its declaration: a
-    capacitor row's capacitor is in a row without an axis. Where no row has
-    an axis, rows of transistors aren't checked, as a common centroid row
-    is symmetric another way; but a device or an instance that the
-    schematic pairs, in a passive row or a row of cells without an axis, is
-    refused whatever the other rows, as such a row names each once and so
-    one without an axis mirrors no pair. Rows of cells that place
-    ``subcells``, the subcells of the layout's stick diagram, draw what
-    their parts own, a subcell with an axis mirroring each pair of it, and
-    one without refused where it owns one
-    (`rows_inputs::check_pairs_among`). Raises a RowsError, or the
-    circuit's `SymmetryError` where its pairs are no pairs."""
-    _PAIRS.check(
-        package.SerializeToString(),
-        module.SerializeToString(),
-        native.declarations(rows).SerializeToString(),
-        [s.SerializeToString() for s in subcells],
     )

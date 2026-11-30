@@ -88,7 +88,6 @@ py_library(
         ":placement",
         ":placement_extension",
         ":placement_py_pb2",
-        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

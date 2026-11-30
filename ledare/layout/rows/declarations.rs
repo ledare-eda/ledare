@@ -1171,7 +1171,7 @@ pub fn instances_call(names: &str, name: &Value) -> String {
     format!("instances({}, name={})", repr(names), name.repr())
 }
 
-/// The sides of `instances(names, name=..., ...)` (native.py), the row of
+/// The sides of `instances(names, name=..., ...)` (rows/testing.py), the row of
 /// cells of Stick's `cells`, or what is wrong with its string
 /// ([`halves`]).
 pub fn instances(names: &str) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {

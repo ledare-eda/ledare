@@ -1133,7 +1133,7 @@ diffusion), `building` (each row's shapes in its own coordinates, a mirrored
 row's halves `axis_clearance` from the axis where their diffusion doesn't meet),
 `stacking` (the rows' y, implants and wells), `rings`, `taps` (the tap rows that
 reach a row, and the latch-up distance once the rows are placed, by shared tap
-geometry, ledare/layout/rows/taps/taps.py), `instances` (a row of cells: the
+geometry, ledare/layout/rows/taps/taps.rs), `instances` (a row of cells: the
 cells that the children's own layouts drew, which the request carries, mirrored,
 turned and side by side; routing.md, "A row of cells places the schematic's
 instances ..."), `seams` (the spaces across a seam between two cells;
@@ -1225,11 +1225,11 @@ What stays Python's:
   declarations placed ("Native placement's problems are plain data, ...");
 - `NativeRows`, Python's values read from `Placed`, which the checks and the
   tests read and replace;
-- inputs.py's wrappers of `rows_inputs`: `place` and `check_pairs`, and
-  `least_rows`, `with_least_rows` and `matched`: until step 17, `Layout.state`
-  called `least_rows` and `Snapshot.state` called `with_least_rows` for the
-  rules that the statements keep, and sign-off's tests call `matched` for the
-  devices enclosed as matched.
+- inputs.py's wrappers of `rows_inputs`: `place`, and `least_rows`,
+  `with_least_rows` and `matched`: until step 17, `Layout.state` called
+  `least_rows` and `Snapshot.state` called `with_least_rows` for the rules that
+  the statements keep, and sign-off's tests call `matched` for the devices
+  enclosed as matched.
 
 These were the rows engine's stages, whose routing was a library beside them, so
 deleting it left placement, and what it draws, as it was: every block's golden

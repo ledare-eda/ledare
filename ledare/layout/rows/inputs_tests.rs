@@ -710,3 +710,155 @@ fn instances_that_a_row_mirrors_and_the_schematic_doesn_t_pair_are_to_be_declare
         "{words}"
     );
 }
+
+/// `a` and `b` declared a mirrored pair, as pairs_test.py's
+/// `Mirrored((a, b))` declares them.
+fn mirrored(a: &str, b: &str) -> Intent {
+    stated(
+        circuit_rust_proto::ledare::MirroredPair {
+            a: a.to_string(),
+            b: b.to_string(),
+            ..Default::default()
+        }
+        .into(),
+    )
+}
+
+/// The pairs' parasitics matched, capacitance and resistance, as
+/// pairs_test.py's `ParasiticSymmetry()` asks.
+fn parasitics() -> Intent {
+    stated(
+        circuit_rust_proto::ledare::MirrorParasitics {
+            capacitance: true,
+            resistance: true,
+            ..Default::default()
+        }
+        .into(),
+    )
+}
+
+/// pairs_test.py's `_cascoded`: a differential pair M1, M2 on tail M0,
+/// with cascodes M3, M4 and resistor loads R1, R2, and no symmetric pairs
+/// declared; M1 and M2 a mirrored pair where `mirrored_pair`.
+fn cascoded(mirrored_pair: bool) -> Module {
+    module(
+        &["inp", "inn", "bias", "x", "y", "vdd", "vss"],
+        vec![
+            mos("M0", ["t", "bias", "vss", "vss"]),
+            mos("M1", ["a", "inp", "t", "vss"]),
+            mos("M2", ["b", "inn", "t", "vss"]),
+            mos("M3", ["x", "bias", "a", "vss"]),
+            mos("M4", ["y", "bias", "b", "vss"]),
+            res("R1", "vdd", "x"),
+            res("R2", "vdd", "y"),
+        ],
+        if mirrored_pair {
+            vec![mirrored("M1", "M2"), parasitics()]
+        } else {
+            Vec::new()
+        },
+    )
+}
+
+#[test]
+fn a_mirrored_pair_that_is_a_symmetry_is_to_be_declared_symmetric() {
+    // The old pairs_test.py's `test_a_mirrored_pair_that_is_a_symmetry`: a
+    // pair declared mirrored, but which is a symmetry with the cascodes that
+    // the rows mirror and the loads drawn elsewhere, must be declared
+    // symmetric, so that validation checks it.
+    let module = cascoded(true);
+    let rows = [
+        row("line1", "M3", Some("M4"), "pairs.stk:1"),
+        row("line2", "M1", Some("M2"), "pairs.stk:2"),
+        row("line3", "M0", Some("M0"), "pairs.stk:3"),
+        tap("vss", "pairs.stk:4"),
+    ];
+    let Err(Failure::Rows(words)) = checked(&module, &rows) else {
+        panic!("a mirrored pair that is a symmetry passes");
+    };
+    assert!(
+        words.starts_with(
+            "the rows mirror (M1, M2), (M3, M4), which with (R1, R2) is a symmetry of the \
+             circuit: declare them as symmetric pairs in the schematic, not as mirrored ones"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_common_centroid_row_is_its_own_mirror_image() {
+    // The old pairs_test.py's
+    // `test_rows_without_an_axis_are_their_own_mirror_images`: the
+    // cascodes' common centroid row isn't mirrored, so they are no pairs,
+    // and neither, then, are M1 and M2 a symmetric pair: the rows mirror
+    // them only to match them, which a mirrored pair declares.
+    let rows = [
+        row("line1", "M3 M4 M4 M3", None, "pairs.stk:1"),
+        row("line2", "M1", Some("M2"), "pairs.stk:2"),
+        row("line3", "M0", Some("M0"), "pairs.stk:3"),
+        tap("vss", "pairs.stk:4"),
+    ];
+    assert_eq!(checked(&cascoded(true), &rows), Ok(()));
+    let Err(Failure::Rows(words)) = checked(&cascoded(false), &rows) else {
+        panic!("a pair that no symmetry holds and the schematic doesn't mirror passes");
+    };
+    assert!(
+        words
+            .starts_with("the rows mirror (M1, M2), which the schematic neither pairs nor mirrors"),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_subcell_beside_a_mirrored_tail_checks_its_pair_through_its_part() {
+    // The old pairs_test.py's `test_a_subcells_pairs_are_checked_through_its_part`,
+    // a populated `Subcell` as Python passed it: `_differential`'s pair M1,
+    // M2, declared symmetric, on tail M0, drawn by the subcell core in a row
+    // of cells, above M0's own mirrored row and the taps. With an axis, its
+    // pair passes; without one, it is refused.
+    let module = module(
+        &["inp", "inn", "bias", "y", "vss", "x"],
+        vec![
+            mos("M0", ["t", "bias", "vss", "vss"]),
+            mos("M1", ["x", "inp", "t", "vss"]),
+            mos("M2", ["y", "inn", "t", "vss"]),
+        ],
+        vec![sym("M1", "M2"), parasitics()],
+    );
+    let package = package(&module);
+    let core = |axis: bool| message::Subcell {
+        part: MessageField::some(Part {
+            name: "core".to_string(),
+            devices: names("M1 M2"),
+            ports: names("inn inp t vss x y"),
+            axis,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let rows = [
+        Native::Instances(rows::declarations::Instances {
+            left: names("core"),
+            right: None,
+            name: Value::from("pair"),
+            mirrored: Vec::new(),
+            turned: Vec::new(),
+            source: Some("pairs.stk:1".to_string()),
+        }),
+        row("line2", "M0", Some("M0"), "pairs.stk:2"),
+        tap("vss", "pairs.stk:3"),
+    ];
+    let declared = declarations(&rows);
+    assert_eq!(
+        check_pairs_among(&package, &module, &declared, &[core(true)]),
+        Ok(())
+    );
+    let Err(Failure::Rows(words)) = check_pairs_among(&package, &module, &declared, &[core(false)])
+    else {
+        panic!("a subcell without an axis that owns a pair passes");
+    };
+    assert!(
+        words.contains("M1 is in the subcell core, which has no axis"),
+        "{words}"
+    );
+}

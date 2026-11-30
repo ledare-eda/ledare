@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests schematic pair checks against native rows placed through the Rust
-stick pipeline (`stick_declarations`, `place_rows`, `draw --placed`) and
-`rows.inputs.check_pairs`: rows with an axis mirror the schematic's symmetric
-and mirrored pairs, the schematic declares the pairs that they mirror, and a
-problem of a row names its diagram's line and declaration (moved from
+stick pipeline (`stick_declarations`, `place_rows`, `draw --placed`): rows
+with an axis mirror the schematic's symmetric and mirrored pairs, the
+schematic declares the pairs that they mirror, and a problem of a row names
+its diagram's line and declaration (moved from
 `ledare/layout/layout_test.py`'s `PairsTest` and
-`NativeRowsTest.test_native_rows_keep_schematic_pair_checks`)."""
+`NativeRowsTest.test_native_rows_keep_schematic_pair_checks`). The check's
+own cases on rows declared directly, a subcell's among them, are the
+crate's (rows/inputs_tests.rs)."""
 
 from __future__ import annotations
 
@@ -19,9 +21,6 @@ from pathlib import Path
 from ledare import units
 from ledare.layout import placed_rows_testing
 from ledare.layout.errors import LayoutError
-from ledare.layout.model import part_pb2
-from ledare.layout.rows import inputs, native, placement_pb2, testing
-from ledare.layout.rows.declarations import RowsError
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import (
     Mirrored,
@@ -57,27 +56,6 @@ def _resistor_loaded(pdk: pdk_lib.Pdk, mirrored_bias: bool) -> Block:
         netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
     ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
     return netlist.build("loaded", [*ports, supply("vdd"), ground("vss")])
-
-
-def _cascoded(pdk: pdk_lib.Pdk, mirrored: bool) -> Block:
-    """A differential pair M1, M2 on tail M0, with cascodes M3, M4 and
-    resistor loads R1, R2, and no symmetric pairs declared; M1 and M2 a
-    mirrored pair if `mirrored`."""
-    core = pdk.device_class("core")
-    nmos = core.nmos(w=1000, l=core.min_length_nm, fingers=2)
-    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
-    netlist = Netlist()
-    netlist.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
-    netlist.add("M1", nmos, d="a", g="inp", s="t", b="vss")
-    netlist.add("M2", nmos, d="b", g="inn", s="t", b="vss")
-    netlist.add("M3", nmos, d="x", g="bias", s="a", b="vss")
-    netlist.add("M4", nmos, d="y", g="bias", s="b", b="vss")
-    netlist.add("R1", resistor, a="vdd", b="x", body="vss")
-    netlist.add("R2", resistor, a="vdd", b="y", body="vss")
-    if mirrored:
-        netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
-    ports = [inp("inp"), inp("inn"), inp("bias"), out("x"), out("y")]
-    return netlist.build("cascoded", [*ports, supply("vdd"), ground("vss")])
 
 
 def _differential(
@@ -255,39 +233,6 @@ class PairsTest(unittest.TestCase):
         ):
             _placed(block, self.pdk, "M1 | M2\nM5 | M6\ntap vss")
 
-    def test_a_mirrored_pair_that_is_a_symmetry(self) -> None:
-        """A pair declared mirrored, but which is a symmetry with the
-        cascodes that the rows mirror and the loads drawn elsewhere,
-        must be declared symmetric, so that validation checks it. (With the
-        cascodes their own mirror images, validation finds no symmetry.)"""
-        block = _cascoded(self.pdk, mirrored=True)
-        with self.assertRaisesRegex(
-            RowsError,
-            r"^the rows mirror \(M1, M2\), \(M3, M4\), which with \(R1, R2\) "
-            "is a symmetry of the circuit: declare them as symmetric pairs in "
-            "the schematic, not as mirrored ones",
-        ):
-            inputs.check_pairs(
-                block.package,
-                block.module,
-                testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss"),
-            )
-
-    def test_rows_without_an_axis_are_their_own_mirror_images(self) -> None:
-        """The cascodes' common centroid row isn't mirrored, so they are no
-        pairs, and neither, then, are M1 and M2 a symmetric pair: the
-        rows mirror them only to match them."""
-        rows = testing.rows_of("M3 M4 M4 M3\nM1 | M2\nM0 | M0\ntap vss")
-        mirrored = _cascoded(self.pdk, mirrored=True)
-        inputs.check_pairs(mirrored.package, mirrored.module, rows)
-        block = _cascoded(self.pdk, mirrored=False)
-        with self.assertRaisesRegex(
-            RowsError,
-            r"^the rows mirror \(M1, M2\), which the schematic neither "
-            "pairs nor mirrors",
-        ):
-            inputs.check_pairs(block.package, block.module, rows)
-
     def test_mirrored_for_matching_only(self) -> None:
         """A current mirror load makes the circuit asymmetric, so it can't
         declare symmetric pairs, but its layout still mirrors the load and
@@ -389,32 +334,6 @@ class PairsTest(unittest.TestCase):
             [(c.name, c.count) for c in placed.drawn],
             [("M0", 2), ("M1", 2), ("M2", 2)],
         )
-
-    def test_a_subcells_pairs_are_checked_through_its_part(self) -> None:
-        """A populated `Subcell` passed through Python `inputs.check_pairs`:
-        with an axis its owned symmetric pair passes; without one it is
-        refused."""
-        block = _differential(self.pdk, load=False, pairs=True)
-        rows = [
-            native.instances("core", name="pair"),
-            *testing.rows_of("M0 | M0\ntap vss"),
-        ]
-
-        def core(axis: bool) -> placement_pb2.Subcell:
-            return placement_pb2.Subcell(
-                part=part_pb2.Part(
-                    name="core",
-                    devices=["M1", "M2"],
-                    ports=["inn", "inp", "t", "vss", "x", "y"],
-                    axis=axis,
-                )
-            )
-
-        inputs.check_pairs(block.package, block.module, rows, [core(True)])
-        with self.assertRaisesRegex(
-            RowsError, "M1 is in the subcell core, which has no axis"
-        ):
-            inputs.check_pairs(block.package, block.module, rows, [core(False)])
 
 
 if __name__ == "__main__":

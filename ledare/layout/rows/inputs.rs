@@ -173,7 +173,7 @@ pub fn modules(package: &Package, module: &Module) -> Vec<Module> {
 }
 
 /// Why the rows' pairs can't be checked, or what is wrong with them: each
-/// the error that rows/inputs.py's `check_pairs` raised.
+/// the error that the old rows/inputs.py's `check_pairs` raised.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A `RowsError`, in its words: the rows' pairs against the
@@ -220,7 +220,7 @@ type Pictured = BTreeMap<String, (String, usize)>;
 /// declares each pair of transistors, of resistors and of instances that
 /// they mirror, so
 /// that their parasitics are checked as far as the circuit allows
-/// (rows/inputs.py's `check_pairs`). Pairs that are a symmetry of the
+/// (the old rows/inputs.py's `check_pairs`). Pairs that are a symmetry of the
 /// circuit, with the pairs of other parts that it needs, must be symmetric
 /// pairs; others, such as a current mirror's, whose diode is on one side,
 /// and which the layout mirrors only to match them, mirrored pairs.

@@ -2000,32 +2000,32 @@ that its own drawing drew, transparent, each mirrored and turned as the row
 states, side by side at the clearance between their shapes and centred on the
 axis; its cells' pins are its contacts, its bound stands for the layers that a
 cell of it doesn't leave open, and its cells' shapes are the instances', none
-the rows'.** It is declarations.proto's `Instances`, Stick's `cells` and
-Python's `instances("X1 X2", name="stages", mirrored=..., turned=...)`, which
-the crates call a row of instances, as their `CellRow` is a row of transistors
-or taps already. The request carries the children's cells, each the Library that
-a child's own layout drew, found by its `top`, the module that an instance names
-(`PlaceRequest.cells`), and the modules below the layout's (`modules`), which
-the rows' step takes from the circuit's package and `--cells`; the placement
-never draws a child again (layout_library.md, "A placed block's cell is the one
-that its own layout drew, ..."). rows/instances.rs places the row: each cell
-mirrored left to right where `mirrored` names it, then turned counterclockwise
-by `turned`'s 90, 180 or 270 degrees, which cell.proto's placement writes as a
-mirror about x with a further half turn (`Transform`, geometry.rs, which is
-geometry.py's own, through `_core`); the cells from left to right, their boxes'
-bottoms level, each as near the cells before it as `spacing::clearance` allows,
-as `Layout.side_by_side` placed blocks (layout_library.md, "Blocks side by side
-are as close as the rules between their shapes allow."), each pair of their
-shapes across the seam the largest space that any rule asks between their layers
-("At a seam between two cells, each pair of their shapes keeps the largest space
-..."), and, on a cut layer whose PDK holds an array's cuts further apart
-(GF180MCU's V\*.2b, `Cut.array_space_nm`), where the cuts that would join across
-the seam at that place make a cluster that the PDK reads as an array
-(`array_cuts` squared cuts or more, `array_extent_nm` across both ways), with
-its cuts more than the reach at which the PDK's decks join two cuts into one
-cluster (`array_reach_nm`) from the cells' before it, by a grid step, corner to
-corner too, snapped to the grid, every cut layer checked again at each place
-that this moves the cell to, until none asks for more
+the rows'.** It is declarations.proto's `Instances`, Stick's `cells` and the
+rows' tests' `instances("X1 X2", name="stages", mirrored=..., turned=...)`,
+which the crates call a row of instances, as their `CellRow` is a row of
+transistors or taps already. The request carries the children's cells, each the
+Library that a child's own layout drew, found by its `top`, the module that an
+instance names (`PlaceRequest.cells`), and the modules below the layout's
+(`modules`), which the rows' step takes from the circuit's package and
+`--cells`; the placement never draws a child again (layout_library.md, "A placed
+block's cell is the one that its own layout drew, ..."). rows/instances.rs
+places the row: each cell mirrored left to right where `mirrored` names it, then
+turned counterclockwise by `turned`'s 90, 180 or 270 degrees, which cell.proto's
+placement writes as a mirror about x with a further half turn (`Transform`,
+geometry.rs, which is geometry.py's own, through `_core`); the cells from left
+to right, their boxes' bottoms level, each as near the cells before it as
+`spacing::clearance` allows, as `Layout.side_by_side` placed blocks
+(layout_library.md, "Blocks side by side are as close as the rules between their
+shapes allow."), each pair of their shapes across the seam the largest space
+that any rule asks between their layers ("At a seam between two cells, each pair
+of their shapes keeps the largest space ..."), and, on a cut layer whose PDK
+holds an array's cuts further apart (GF180MCU's V\*.2b, `Cut.array_space_nm`),
+where the cuts that would join across the seam at that place make a cluster that
+the PDK reads as an array (`array_cuts` squared cuts or more, `array_extent_nm`
+across both ways), with its cuts more than the reach at which the PDK's decks
+join two cuts into one cluster (`array_reach_nm`) from the cells' before it, by
+a grid step, corner to corner too, snapped to the grid, every cut layer checked
+again at each place that this moves the cell to, until none asks for more
 (`stacking::clear_of_arrays`: a move widens the clusters that it doesn't part,
 as a 15 nm move that a via3 array asks for widens a 16-cut via2 cluster from
 1.81 um to 1.825, an array then, whose cuts face 375 nm apart); a cluster

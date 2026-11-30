@@ -559,7 +559,8 @@ Blocks declare rows in a stick diagram or a procedural layout (`row`, `rail`,
 [procedural_layouts.md](procedural_layouts.md)). In Python rows tests that build
 row declarations directly, `tap`, `row`, and `ring` live in
 `ledare.layout.rows.declarations`; `resistors`, `Capacitors`, `CapacitorUnits`,
-`instances`, and `frame` live in `ledare.layout.rows.native`; and the gaps
+`Instances`, and `frame` live in `ledare.layout.rows.native`, and `instances`,
+which writes a row of cells, in `ledare.layout.rows.testing`; and the gaps
 (`auto`, `at_least`) live in `ledare.layout.rows.placed`; the rows' tests also
 write corpora of rows as text, a line per row with `tap <net>` for a row of taps
 and `#` before a comment, which `rows/testing.py` reads into rows.
@@ -968,9 +969,9 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
 
 ### Rows of cells
 
-A row of cells, Stick's `cells` and Python's
+A row of cells, Stick's `cells` and the rows' tests'
 `instances("X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90})` (from
-`ledare.layout.rows.native`), names the schematic's instances, each placed as
+`ledare.layout.rows.testing`), names the schematic's instances, each placed as
 the cell that its block's own layout drew, which the placement's request carries
 (`PlaceRequest.cells`, by module, and the modules below the layout's,
 `modules`). The rows' placement puts each cell mirrored left to right where

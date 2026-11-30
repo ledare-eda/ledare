@@ -1189,8 +1189,8 @@ class DrawTest(_Expected):
         # every depth named by the layout's nets.
         children = self.cells()
         rows = [
-            native.instances("X1 X3", name="stages"),
-            native.instances("X4", name="wide"),
+            rows_testing.instances("X1 X3", name="stages"),
+            rows_testing.instances("X4", name="wide"),
         ]
         self.declare(native.declarations(rows))
         given = [f"--child-cells={c}" for c in children]
@@ -1213,7 +1213,7 @@ class DrawTest(_Expected):
             "X1 | X2": [],
         }.items():
             with self.subTest(row):
-                cells = native.instances(
+                cells = rows_testing.instances(
                     row, name="pair", mirrored=["X1"], turned={"X1": 90, "X2": 90}
                 )
                 self.declare(native.declarations([cells]))
@@ -1250,7 +1250,9 @@ class DrawTest(_Expected):
             self.assertTrue(external.external_gds.pins)
             library.cells[at].CopyFrom(external)
             path.write_bytes(library.SerializeToString())
-            self.declare(native.declarations([native.instances(row, name="cells")]))
+            self.declare(
+                native.declarations([rows_testing.instances(row, name="cells")])
+            )
             given = _words(*(f"--child-cells={c}" for c in children))
             for name, (argv, script, part) in self.forms().items():
                 if part:
@@ -1292,7 +1294,7 @@ class DrawTest(_Expected):
         self.statements()
         part = part_pb2.Part(name="inv", instances=["X0"], ports=[])
         (self.work / "inv.part").write_bytes(part.SerializeToString())
-        self.declare(native.declarations([native.instances("X0", name="chain")]))
+        self.declare(native.declarations([rows_testing.instances("X0", name="chain")]))
         return [f"//blocks/chain:chain|{path}"]
 
     def test_a_hierarchy_of_cells_is_walked_to_the_programs_limit(self) -> None:
@@ -1338,7 +1340,9 @@ class DrawTest(_Expected):
         shape = hidden.geometry.shapes[0]
         shape.rect.x0 = (1 << 63) - 1000
         shape.rect.x1 = (1 << 63) - 1
-        self.declare(native.declarations([native.instances("X3", name="overflow")]))
+        self.declare(
+            native.declarations([rows_testing.instances("X3", name="overflow")])
+        )
         argv = [*self.line(), *_words(*(f"--child-cells={c}" for c in children))]
         for moved, past in ((0, True), (-2500, False)):
             with self.subTest(past=past):
@@ -1354,7 +1358,9 @@ class DrawTest(_Expected):
 
     def test_rows_of_cells_refusals_are_alike(self) -> None:
         children = self.cells()
-        self.declare(native.declarations([native.instances("X1 X3", name="stages")]))
+        self.declare(
+            native.declarations([rows_testing.instances("X1 X3", name="stages")])
+        )
         unit = self.work / "unit_cells.binpb"
         other = cell_pb2.Library.FromString(unit.read_bytes())
         other.cells[0].geometry.shapes.add(layer="m1", net="a").rect.x1 = 2
@@ -1397,7 +1403,9 @@ class DrawTest(_Expected):
         library = cell_pb2.Library(top="b/core", pdk="sky130A")
         library.cells.add(name="b/core")
         (cells / "cells.binpb").write_bytes(library.SerializeToString())
-        self.declare(native.declarations([native.instances("core X1", name="stages")]))
+        self.declare(
+            native.declarations([rows_testing.instances("core X1", name="stages")])
+        )
         argv = self.line(
             f"--subcells={self.work / 'alone'}",
             f"--subcell-cells={self.work / 'alone_cells'}",
@@ -1684,7 +1692,7 @@ class DrawTest(_Expected):
             "empty child": ["held"],
         }[kind]
         declared = native.declarations(
-            [native.instances(row, name=f"row_{i}") for i, row in enumerate(rows)]
+            [rows_testing.instances(row, name=f"row_{i}") for i, row in enumerate(rows)]
         )
         self.declare(declared)
         # What the build's line carries besides: of a block's own drawing

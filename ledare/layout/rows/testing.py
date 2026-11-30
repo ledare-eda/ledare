@@ -15,7 +15,8 @@ A picture lists rows from the top down, a line each: device names from
 left to right, with "|" for the axis of a mirrored row, or `tap <net>`,
 and "#" before a comment. The tests keep their corpora of rows as
 pictures, which `rows_of` reads into the rows that layouts declare with
-`row` and `tap`; blocks can't import this module."""
+`row` and `tap`; and a row of cells (`instances`), as Stick's `cells`
+declares one; blocks can't import this module."""
 
 from __future__ import annotations
 
@@ -36,14 +37,17 @@ from ledare.layout.rows.declarations import (
     Sd,
     Taps,
     Transistors,
+    _caller,
     crate,
 )
 from ledare.layout.rows.native import (
     AtLeast,
     Frame,
     Gap,
+    Instances,
     Native,
     NativeRows,
+    _mirrored_wrong,
     request,
 )
 from ledare.layout.rows.native import (
@@ -461,6 +465,39 @@ def parse_row(
     row (rows/declarations.rs's `parse_row`)."""
     left, right, marks = crate.parse_row(text)
     return tuple(left), None if right is None else tuple(right), tuple(marks)
+
+
+def instances(
+    names: str,
+    *,
+    name: str,
+    mirrored: Collection[str] = (),
+    turned: Mapping[str, int] | None = None,
+) -> Instances:
+    """A row of cells for the rows' placement, as Stick's `cells` declares
+    one: ``names``, the schematic's instances, left to right, separated by
+    spaces, with ``|``, the axis, between the halves of a mirrored row;
+    ``mirrored``, those mirrored left to right; and ``turned``, each turned
+    counterclockwise after it is mirrored, by name, by 90, 180 or 270
+    degrees, so that a cell flipped top to bottom is mirrored and turned by
+    180: instances("X1 X2", name="stages"), instances("X1 X2", name="pair",
+    mirrored=("X1",), turned={"X2": 180}). It declares the row as the
+    deleted `native.instances` did, the caller's line its source: a row
+    string that isn't one, a name twice, a mirrored or turned instance that
+    isn't the row's, and a turn of none of the three, are a RowsError,
+    after that line."""
+    source = _caller()
+    left, right = crate.instances(names, name, source)
+    if isinstance(mirrored, str):
+        raise _mirrored_wrong(source, names, name, mirrored)
+    return Instances(
+        tuple(left),
+        None if right is None else tuple(right),
+        name,
+        tuple(mirrored),
+        tuple((turned or {}).items()),
+        source=source,
+    )
 
 
 def rows_of(picture: str, sd: Sd | None = None) -> tuple[CellRow, ...]:
