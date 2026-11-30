@@ -151,7 +151,7 @@ fn the_fill_closes_each_notch_or_says_why_not_as_the_old_python_did() {
                 s("m3", 300, 300, 580, 2000, "a"),
                 s("m3", -140, 2000, 580, 2300, "a"),
             ],
-            (vec![], CORNER_NOTCH),
+            (vec![], ", at a corner, which no fill of the gap closes"),
         ),
         (
             "a notch over a short run",
@@ -610,4 +610,60 @@ fn a_fills_plate_reason_comes_after_its_gate() {
             "{why}"
         );
     }
+}
+
+#[test]
+fn a_room_reads_least_rows_when_it_is_made() {
+    // LeastRowsTest.test_a_room_reads_least_rows_when_it_is_made: a poly
+    // pad 100 nm from diffusion stands nearer than the 110 nm at which the
+    // layout draws poly from it (`Tech.drawn_space`), but not than the
+    // least, where a block keeps the rows' poly at the least
+    // (`least_rows`). A room holds the least rows that it is made with
+    // (`Room.least`, which the drawing program gives each room from the
+    // layout's option), so a change after reaches no room made before it,
+    // and a room made after reads it (!1200's review).
+    let gf = gf();
+    let pad = s("poly", -210, -180, 210, 180, "a");
+    let near = near(&[
+        s("poly", -140, -1000, 140, 170, "a"),
+        s("diff", 310, -200, 600, 200, ""),
+    ]);
+    let bbox = r(-2000, -2000, 2000, 2000);
+    let before = room(bbox);
+    assert_eq!(poly_blocked(&gf, &before, pad.metal(), &near), Ok(true));
+    let least = tech::LeastRows::of(["poly"]);
+    assert_eq!(poly_blocked(&gf, &before, pad.metal(), &near), Ok(true));
+    let after = Room {
+        least,
+        ..room(bbox)
+    };
+    assert_eq!(poly_blocked(&gf, &after, pad.metal(), &near), Ok(false));
+}
+
+#[test]
+fn a_fill_that_would_stand_too_near_diffusion_isnt_drawn() {
+    // A pad on a's poly line, 220 nm from more of a's poly that the line
+    // joins below, under poly's 240: the gap is a notch, which a fill would
+    // close; but diffusion 100 nm above the fill, nearer than the 110 nm at
+    // which the layout draws poly from it, keeps the fill out, and the
+    // words say so (relaxed_rules_test.py's `WordsTest` held `FILL_COMP`'s
+    // text; !1740's review).
+    let poly = |x0, y0, x1, y1| s("poly", x0, y0, x1, y1, "a");
+    let shapes = [
+        poly(-140, -2000, 140, 2000),
+        poly(420, -2000, 700, 2000),
+        poly(-140, -2300, 700, -2000),
+        poly(-200, -200, 200, 200),
+    ];
+    let pad = shapes[3].clone();
+    let (fills, why) = fill_of(&room(BOX), std::slice::from_ref(&pad), &shapes);
+    assert!(why.is_empty(), "{why}");
+    assert!(!fills.is_empty());
+    let diff = s("diff", 250, 300, 400, 500, "");
+    let near_diff = [shapes.to_vec(), vec![diff]].concat();
+    let (fills, why) = fill_of(&room(BOX), std::slice::from_ref(&pad), &near_diff);
+    assert_eq!(
+        (fills, why.as_str()),
+        (vec![], ", whose fill would stand too near diffusion")
+    );
 }

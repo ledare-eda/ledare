@@ -1674,6 +1674,81 @@ fn g13_fills_the_notch_between_two_pads_unless_declined() {
     }
 }
 
+/// The probe row's gate of g, its free end's cap kept at the least by a
+/// `least_end_caps` statement of g, is a finding of G13's check of the
+/// finished cell, of the kind "end_cap", which the drawing program writes
+/// (draw/finishing_relaxed.rs), as the crate's finding carries no kind:
+/// relaxed_rules_test.py's
+/// `EndCapTest.test_a_decline_and_the_check_of_the_finished_cell` held it
+/// (!1740's review). Unstated, the cap is lengthened, one more relaxed
+/// strip of poly, and nothing is found.
+#[test]
+fn g13_finish_records_an_end_cap_kept_at_the_least_as_an_end_cap() {
+    let tech = tech_of("GF180MCUD");
+    let mut strips = Vec::new();
+    for stated in [false, true] {
+        let stmts = if stated {
+            vec![relaxation_stmt(
+                Relaxed::LeastEndCaps,
+                &["g"],
+                &[],
+                "measured gate load",
+            )]
+        } else {
+            Vec::new()
+        };
+        let tag = format!("end_cap_kind_{stated}");
+        let (mut drawing, mut inputs) = place_nfet_probe_row(&tech, "end_cap_kind", stmts, &tag);
+        // The probe's port p, pinned on its line, as the row's module has it.
+        let line = Rect::new(-140, PROBE_Y - 2000, 140, PROBE_Y + 2000);
+        add_block(&mut drawing, "m3", line, "p");
+        let pin = Rect::new(-140, PROBE_Y - 2000, 140, PROBE_Y - 1500);
+        add_pin(&mut drawing, "p", "m3", pin);
+        let finished = finish_cell(&mut drawing, &mut inputs, &tag);
+        let geom = top_geometry(&finished.lib);
+        let lines: Vec<(&str, &str, &str, &str, &str, i64, i64)> = geom
+            .g13_lines
+            .iter()
+            .map(|l| {
+                let s = l.line.as_option().expect("a line");
+                (
+                    l.kind.as_str(),
+                    s.layer.as_str(),
+                    s.net.as_str(),
+                    l.statement.as_str(),
+                    l.why.as_str(),
+                    l.target_width_nm,
+                    l.drawn_width_nm,
+                )
+            })
+            .collect();
+        let poly_strips = geom
+            .shapes
+            .iter()
+            .filter(|s| s.relaxed_strip && s.layer == "poly")
+            .count();
+        if stated {
+            assert_eq!(
+                lines,
+                [(
+                    "end_cap",
+                    "poly",
+                    "g",
+                    "least_end_caps",
+                    "measured gate load",
+                    245,
+                    220
+                )],
+                "{tag}"
+            );
+        } else {
+            assert_eq!(lines, [], "{tag}");
+        }
+        strips.push(poly_strips);
+    }
+    assert_eq!(strips[1] + 1, strips[0], "{strips:?}");
+}
+
 #[test]
 fn g13_finish_records_only_stated_available_width() {
     let tech = tech_of("GF180MCUD");

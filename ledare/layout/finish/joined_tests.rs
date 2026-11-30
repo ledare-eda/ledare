@@ -116,3 +116,29 @@ fn the_object_that_stands_is_the_one_that_the_union_find_chose() {
         (b, Token::Given(2))
     );
 }
+
+#[test]
+fn the_joined_shape_that_the_pieces_chose_stands() {
+    // relaxed_rules_test.py's
+    // PiecesTest.test_the_joined_shape_that_the_pieces_chose_stands: `b`,
+    // the newest of the two that touch, stands for them both. A shape
+    // equal to `b`, which Python's `Shape` made another object by its
+    // source alone, is `b` here: its piece's shape is itself, which the
+    // binding gave back as the object asked of. With `d` drawn, `d` stands
+    // for them all.
+    let mut joined = Joined::default();
+    let (a, b, d) = (
+        shape("m1", 10, 20, "n"),
+        shape("m1", 0, 10, "n"),
+        shape("m1", 20, 30, "n"),
+    );
+    joined.add(a.clone(), true);
+    joined.add(b.clone(), true);
+    assert_eq!(joined.piece(&a), Some(1));
+    let alias = b.clone();
+    let root = joined.piece(&alias).expect("its piece");
+    assert_eq!(joined.shape(root), &alias);
+    joined.add(d.clone(), true);
+    assert_eq!(joined.piece(&a), Some(2));
+    assert_eq!(joined.shape(2), &d);
+}

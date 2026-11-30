@@ -142,7 +142,7 @@ fn a_poly_crosses_its_channel_by_the_channel() {
 
 /// PL.4's 220 nm, 10 % more rounded up to the grid, is 245 nm: the bottom
 /// end takes 25 nm of poly; the top end, which the head meets, takes none
-/// (`test_a_free_end_is_lengthened_and_the_head_end_is_not`).
+/// (`EndCapTest.test_a_free_end_is_lengthened_and_the_head_end_is_not`).
 #[test]
 fn a_free_end_is_lengthened_and_the_head_end_is_not() {
     assert_eq!(gf().relaxed_end_cap(), Ok(Some(245)));
@@ -159,26 +159,35 @@ fn a_free_end_is_lengthened_and_the_head_end_is_not() {
 
 /// Other poly 240 nm below the end leaves no room for 25 nm more; 265 nm
 /// below, it does; the other implant over the strip leaves none
-/// (`test_a_cap_keeps_other_nets_poly_and_the_other_implant`).
+/// (`EndCapTest.test_a_cap_keeps_other_nets_poly_and_the_other_implant`).
 #[test]
 fn a_cap_keeps_other_nets_poly_and_the_other_implant() {
     let near = s("poly", -140, -740, 140, -460, "z");
     let found = caps(&with(&gate("a", 0), &[near]), &[], &[]);
-    assert_eq!((found[0].2, found[0].3.as_str()), (None, SPACING));
-    let apart = s("poly", -140, -765, 140, -485, "z");
-    assert!(
-        caps(&with(&gate("a", 0), &[apart]), &[], &[])[0]
-            .2
-            .is_some()
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        (found[0].2, found[0].3.as_str()),
+        (None, "poly or cut spacing, or abutment")
     );
+    let apart = s("poly", -140, -765, 140, -485, "z");
+    let found = caps(&with(&gate("a", 0), &[apart]), &[], &[]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].2.is_some());
     let other = s("pplus", -800, -1000, 800, -235, "");
     let found = caps(&with(&gate("a", 0), &[other]), &[], &[]);
-    assert_eq!((found[0].2, found[0].3.as_str()), (None, OTHER_IMPLANT));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        (found[0].2, found[0].3.as_str()),
+        (
+            None,
+            "the other implant, which may not touch a gate's poly near it"
+        )
+    );
 }
 
 /// Gates of p and q, mirror images: both lengthened, mirrored; poly
 /// crowding q's end alone keeps both at the least
-/// (`test_mirrored_gates_alike_or_not_at_all_in_a_mirrored_cell`).
+/// (`EndCapTest.test_mirrored_gates_alike_or_not_at_all_in_a_mirrored_cell`).
 #[test]
 fn mirrored_gates_alike_or_not_at_all() {
     let images = [("p", "q"), ("q", "p")];
@@ -205,11 +214,17 @@ fn mirrored_gates_alike_or_not_at_all() {
         .into_iter()
         .map(|(.., why)| why)
         .collect();
-    assert_eq!(whys, [IMAGE_CAP_BLOCKED, SPACING]);
+    assert_eq!(
+        whys,
+        [
+            "its mirror image's end cap has no room",
+            "poly or cut spacing, or abutment"
+        ]
+    );
 }
 
 /// Gates of a matched group's two members: both lengthened, or, where poly
-/// crowds one, neither (`test_a_matched_groups_caps_all_or_none`).
+/// crowds one, neither (`EndCapTest.test_a_matched_groups_caps_all_or_none`).
 #[test]
 fn a_matched_groups_caps_all_or_none() {
     let shapes = with(&gate("a", -1500), &gate("b", 1500));
@@ -228,8 +243,11 @@ fn a_matched_groups_caps_all_or_none() {
     assert_eq!(
         whys(&with(&shapes, &[crowd])),
         [
-            ("a".into(), MATCHED_CAP.into()),
-            ("b".into(), SPACING.into())
+            (
+                "a".into(),
+                "its matched group's end caps aren't lengthened alike".into()
+            ),
+            ("b".into(), "poly or cut spacing, or abutment".into())
         ]
     );
 }
@@ -403,7 +421,8 @@ fn placed(shapes: &[(&str, Kept)], shared: &[(usize, usize)]) -> Vec<Placed> {
 /// Two nets' m3 nearer than the relaxed space, 310 nm, though no nearer
 /// than the least, 280, is a finding, its space the one it stands at; at
 /// 310 it isn't; a statement that covers either net explains it
-/// (`SpaceTest`).
+/// (`SpaceTest.test_a_pair_nearer_than_the_relaxed_space_is_found` and
+/// `SpaceTest.test_a_statement_explains_it`).
 #[test]
 fn a_pair_nearer_than_the_relaxed_space_is_found() {
     let gf = gf();
@@ -432,17 +451,20 @@ fn a_pair_nearer_than_the_relaxed_space_is_found() {
         at: vec![],
     };
     let stated = found(280, vec![pinned(&["b"])]);
+    assert_eq!(stated.len(), 1, "{stated:?}");
     assert_eq!(
         (stated[0].statement, stated[0].why.as_str()),
-        (STATED_SPACES, "pinned")
+        ("least_spaces", "pinned")
     );
-    assert_eq!(found(280, vec![pinned(&["c"])])[0].statement, "");
+    let other = found(280, vec![pinned(&["c"])]);
+    assert_eq!(other.len(), 1, "{other:?}");
+    assert_eq!(other[0].statement, "");
 }
 
 /// The parent's check finds a pair of two children's shapes, and one of its
 /// own against a child's, but not two of one child's; and a shape placed
-/// twice, one object, is one shape (`test_two_children_s_pairs_are_the_
-/// parent_s`; Python's `id`).
+/// twice, one object, is one shape (Python's `id`)
+/// (`SpaceTest.test_two_children_s_pairs_are_the_parent_s`).
 #[test]
 fn two_childrens_pairs_are_the_parents() {
     let gf = gf();
@@ -540,4 +562,455 @@ fn a_candidate_holds_each_group_once() {
     let caps = matched_caps(&gates, &found, &matched);
     assert_eq!(caps[0].len(), 1000);
     assert_eq!(GROUPS_HELD.with(std::cell::Cell::get), 1000);
+}
+
+// relaxed_rules_test.py's `EndCapTest`, ported (E-1b): G13's longer end
+// caps, as DMF.6 asks: a gate's free end at the least end cap past the
+// diffusion lengthened by the relaxed figure, where room allows, mirrored
+// and matched gates alike, a decline honoured, and the check of the
+// finished cell.
+
+/// relaxed_rules_test.py's `_gate` without its head (`head=False`), which
+/// leaves both its ends free.
+fn headless_gate(net: &str, x: i64) -> Vec<Kept> {
+    let mut shapes = gate(net, x);
+    shapes.pop();
+    shapes
+}
+
+/// relaxed_rules_test.py's `_mirrored`: `shapes` mirrored about the box's
+/// vertical centre line, x = 0.
+fn mirrored(shapes: &[Kept]) -> Vec<Kept> {
+    (shapes.iter())
+        .map(|k| Kept {
+            rect: r(-k.rect.x1, k.rect.y0, -k.rect.x0, k.rect.y1),
+            ..k.clone()
+        })
+        .collect()
+}
+
+/// relaxed_rules_test.py's `_flipped`: `shapes` mirrored about y = 0, then
+/// moved up by `dy`.
+fn flipped(shapes: &[Kept], dy: i64) -> Vec<Kept> {
+    (shapes.iter())
+        .map(|k| Kept {
+            rect: r(k.rect.x0, dy - k.rect.y1, k.rect.x1, dy - k.rect.y0),
+            ..k.clone()
+        })
+        .collect()
+}
+
+/// relaxed_rules_test.py's `_moved`: `shapes` moved up by `dy`.
+fn moved(shapes: &[Kept], dy: i64) -> Vec<Kept> {
+    (shapes.iter())
+        .map(|k| Kept {
+            rect: r(k.rect.x0, k.rect.y0 + dy, k.rect.x1, k.rect.y1 + dy),
+            ..k.clone()
+        })
+        .collect()
+}
+
+/// relaxed_rules_test.py's `_long_gate`: a gate of `net` at the origin, its
+/// channel `length` along x and `width` along y, from y = 0, its poly the
+/// least end cap past it at each end, with a head on its top end: a long
+/// channel's poly, as wide as its length, is wider than tall.
+fn long_gate(net: &str, length: i64, width: i64) -> Vec<Kept> {
+    let half = length / 2;
+    vec![
+        s("poly", -half, -220, half, width + 220, net),
+        s("diff", -half, 0, half, width, ""),
+        s("diff", -half - 440, 0, -half, width, "s"),
+        s("diff", half, 0, half + 440, width, "d"),
+        s("nplus", -half - 660, -400, half + 660, width + 400, ""),
+        s("poly", -half, width + 220, half, width + 600, net),
+    ]
+}
+
+/// relaxed_rules_test.py's `_ITSELF`: a net that is its own mirror image,
+/// as a block that states its symmetry gives the finishing it
+/// (`Layout._relax`), which pairs no pads or caps as mirror images where it
+/// states none.
+const ITSELF: [(&str, &str); 1] = [("a", "a")];
+
+/// A `least_end_caps` statement of `nets`, every layer, for `why`.
+fn least_end_caps(nets: &[&str], why: &str) -> Relaxation {
+    Relaxation {
+        kind: statements::Relaxed::LeastEndCaps,
+        nets: nets.iter().map(|n| n.to_string()).collect(),
+        layers: vec![],
+        why: why.into(),
+        at: vec![],
+    }
+}
+
+/// The caps of `gates` among `obstacles` in `room`, as relaxed_rules.py's
+/// `end_caps` gave them.
+fn caps_in(
+    room: &Room,
+    gates: &[Kept],
+    obstacles: &[Kept],
+    images: &[(&str, &str)],
+    matched: &[Vec<Rect>],
+    stated: &[Relaxation],
+) -> Vec<EndCap> {
+    let gf = gf();
+    let images: HashMap<String, String> = (images.iter())
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    end_caps(&gf, &gf, room, gates, obstacles, &images, matched, stated).expect("an answer")
+}
+
+/// relaxed_rules_test.py's `_caps`'s gates: `shapes`' poly taller than the
+/// channel.
+fn gates_of(shapes: &[Kept]) -> Vec<Kept> {
+    (shapes.iter())
+        .filter(|s| s.layer == "poly" && s.rect.spans().1 > 1000)
+        .cloned()
+        .collect()
+}
+
+/// G13's check of the finished cell `finished` (relaxed_rules.py's
+/// `end_cap_findings`, which took it in `_in_order`'s order), with each of
+/// `caps`, of `gates`, an outcome: each finding's gate, what explains it and
+/// why.
+fn cap_findings(
+    room: &Room,
+    gates: &[Kept],
+    finished: &[Kept],
+    caps: &[EndCap],
+    stated: &[Relaxation],
+) -> Vec<(Kept, &'static str, String)> {
+    let gf = gf();
+    let mut finished = finished.to_vec();
+    finished.sort_by(|a, b| {
+        let key = |k: &Kept| {
+            let q = k.rect;
+            (
+                k.layer.clone(),
+                q.x0,
+                q.y0,
+                q.x1,
+                q.y1,
+                k.net.clone(),
+                k.relaxed_strip,
+            )
+        };
+        key(a).cmp(&key(b))
+    });
+    let outcomes: Vec<(Kept, String, String)> = (caps.iter())
+        .map(|cap| {
+            (
+                gates[cap.gate].clone(),
+                cap.end.to_string(),
+                cap.why.clone(),
+            )
+        })
+        .collect();
+    (end_cap_findings(&gf, &gf, room, gates, &finished, &outcomes, stated)
+        .expect("an answer")
+        .into_iter())
+    .map(|f| (gates[f.shape].clone(), f.statement, f.why))
+    .collect()
+}
+
+#[test]
+fn a_cap_past_64_bits_names_its_edge() {
+    // EndCapTest.test_a_cap_past_64_bits_names_its_edge: a free end at the
+    // most that a Rect holds: its cap's strip passes 64 bits, the failure
+    // that names its edge, top + 25. The bindings and the drawing program
+    // (draw/finishing_relaxed.rs's `room_stop`) give it as the Python's
+    // OverflowError, "{edge}: an edge past the 64 bits that a Rect holds",
+    // which draw/finishing_tests.rs's
+    // `an_end_caps_strip_past_64_bits_is_pythons_overflow_error` checks.
+    let top = i64::MAX;
+    let gate = s("poly", -140, top - 1440, 140, top, "a");
+    let diff = s("diff", -140, top - 1220, 140, top - 220, "");
+    assert_eq!(
+        end_cap_candidates(&gf(), std::slice::from_ref(&gate), &[gate.clone(), diff]),
+        Err(Failure::Edge(i128::from(top) + 25))
+    );
+}
+
+#[test]
+fn a_cap_that_two_mirror_is_withheld_in_either_mirror() {
+    // EndCapTest.test_a_cap_that_two_mirror_is_withheld_in_either_mirror:
+    // three gates of one net at three corners of a rectangle, the lower
+    // right one the lower left's mirror image about x = 0 and the upper
+    // left one its mirror image about y = 0, other poly crowding the upper
+    // left cap: the three aren't closed under the two mirrors, as the
+    // fourth corner is empty, so all three go without, in the cell and in
+    // its mirror image, rather than the pair that the order would choose,
+    // which drew one cap as drawn and two mirrored. The net is its own
+    // image, as a block that states its symmetry gives it.
+    let lower = moved(&gate("a", -1500), -2000);
+    let mut corners = lower.clone();
+    corners.extend(mirrored(&lower));
+    corners.extend(flipped(&lower, 0));
+    corners.push(s("poly", -1640, 2460, -1360, 2740, "z"));
+    for shapes in [corners.clone(), mirrored(&corners)] {
+        let gates = gates_of(&shapes);
+        let caps = caps_in(&room(vec![]), &gates, &shapes, &ITSELF, &[], &[]);
+        let whys: Vec<&str> = caps.iter().map(|c| c.why.as_str()).collect();
+        assert_eq!(
+            whys,
+            ["its mirror images aren't closed under the cell's mirrors"; 3]
+        );
+        assert!(caps.iter().all(|c| c.strip.is_none()));
+        // Each has room for its cap alone, a finding that the pass's
+        // outcome explains.
+        let findings = cap_findings(&room(vec![]), &gates, &shapes, &caps, &[]);
+        assert_eq!(findings.len(), 2);
+        assert!(
+            findings
+                .iter()
+                .all(|f| f.2 == "its mirror images aren't closed under the cell's mirrors")
+        );
+    }
+}
+
+/// A view of the cell: its shapes as drawn, or mirrored.
+type View = fn(&[Kept]) -> Vec<Kept>;
+
+#[test]
+fn four_mirrored_caps_all_or_none_in_every_mirror() {
+    // EndCapTest.test_four_mirrored_caps_all_or_none_in_every_mirror: four
+    // gates of one net at the corners of a rectangle, each the others'
+    // images under the two mirrors, as a mirror bank's: all four caps are
+    // drawn, each the image of the others; with other poly crowding one,
+    // none is, the crowded one for its blocker and the rest for it; the
+    // cell as drawn and mirrored about either axis gives the same. The net
+    // is its own image, as a block that states its symmetry gives it; where
+    // none is stated, the crowded one alone goes without.
+    let lower = moved(&gate("a", -1500), -2000);
+    let upper = flipped(&lower, 0);
+    let corners: Vec<Kept> = [
+        lower.clone(),
+        mirrored(&lower),
+        upper.clone(),
+        mirrored(&upper),
+    ]
+    .concat();
+    let crowd = s("poly", -1640, 2460, -1360, 2740, "z");
+    let crowded = with(&corners, &[crowd]);
+    let views: [(&str, View); 3] = [
+        ("drawn", |shapes| shapes.to_vec()),
+        ("mirrored about x = 0", mirrored),
+        ("mirrored about y = 0", |shapes| flipped(shapes, 0)),
+    ];
+    let caps = |shapes: &[Kept], images: &[(&str, &str)]| {
+        caps_in(&room(vec![]), &gates_of(shapes), shapes, images, &[], &[])
+    };
+    let sorted_whys = |caps: &[EndCap]| {
+        let mut whys: Vec<String> = caps.iter().map(|c| c.why.clone()).collect();
+        whys.sort();
+        whys
+    };
+    for (name, view) in views {
+        let found = caps(&view(&corners), &ITSELF);
+        let whys: Vec<&str> = found.iter().map(|c| c.why.as_str()).collect();
+        assert_eq!(whys, [""; 4], "{name}");
+        let strips: BTreeSet<(i64, i64, i64, i64)> = (found.iter())
+            .filter_map(|c| {
+                c.strip
+                    .as_ref()
+                    .map(|k| (k.rect.x0, k.rect.y0, k.rect.x1, k.rect.y1))
+            })
+            .collect();
+        assert_eq!(
+            strips,
+            BTreeSet::from([
+                (-1640, -2245, -1360, -2220),
+                (1360, -2245, 1640, -2220),
+                (-1640, 2220, -1360, 2245),
+                (1360, 2220, 1640, 2245),
+            ]),
+            "{name}"
+        );
+        let found = caps(&view(&crowded), &ITSELF);
+        assert!(found.iter().all(|c| c.strip.is_none()), "{name}");
+        let mut expected = vec!["its mirror image's end cap has no room".to_string(); 3];
+        expected.push("poly or cut spacing, or abutment".to_string());
+        expected.sort();
+        assert_eq!(sorted_whys(&found), expected, "{name}");
+        assert_eq!(
+            sorted_whys(&caps(&view(&crowded), &[])),
+            ["", "", "", "poly or cut spacing, or abutment"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_long_channels_cap_is_read_along_the_channel() {
+    // EndCapTest.test_a_long_channels_cap_is_read_along_the_channel: a
+    // channel 2 um long and 0.44 um wide, its poly 2 um wide and 0.88 um
+    // tall, and a square poly's, 0.88 um each way: each gate's free bottom
+    // end takes the 25 nm that its channel asks for, across the poly's
+    // whole length; other poly crowding it leaves a finding that the
+    // pass's outcome explains, none that nothing does.
+    for length in [2000, 880] {
+        let shapes = long_gate("a", length, 440);
+        let gate = shapes[0].clone();
+        let half = length / 2;
+        let found = caps_in(
+            &room(vec![]),
+            std::slice::from_ref(&gate),
+            &shapes,
+            &[],
+            &[],
+            &[],
+        );
+        assert_eq!(found.len(), 1, "{length}");
+        let strip = found[0].strip.as_ref().map(|k| k.rect);
+        assert_eq!(strip, Some(r(-half, -245, half, -220)), "{length}");
+        let crowd = s("poly", -half, -740, half, -460, "z");
+        let found = caps_in(
+            &room(vec![]),
+            std::slice::from_ref(&gate),
+            &with(&shapes, &[crowd]),
+            &[],
+            &[],
+            &[],
+        );
+        let strips: Vec<Option<&Kept>> = found.iter().map(|c| c.strip.as_ref()).collect();
+        assert_eq!(strips, [None], "{length}");
+        // Another net's poly that leaves the cap room, 265 nm below, and a
+        // matched partner crowded instead: the cap is left out for its
+        // group, which the check names.
+        let apart = s("poly", -half, -765, half, -485, "z");
+        let partner = moved(&long_gate("b", length, 440), 3000);
+        let mut crowded = with(&shapes, &[apart]);
+        crowded.extend(partner.iter().cloned());
+        crowded.push(s("poly", -half, 2260, half, 2540, "z"));
+        let gates = vec![gate.clone(), partner[0].clone()];
+        let group = vec![vec![shapes[1].rect, partner[1].rect]];
+        // A box that holds both.
+        let room = Room {
+            bbox: r(-6000, -6000, 6000, 6000),
+            ..room(vec![])
+        };
+        let caps = caps_in(&room, &gates, &crowded, &[], &group, &[]);
+        assert_eq!(
+            cap_findings(&room, &gates, &crowded, &caps, &[]),
+            [(
+                gate.clone(),
+                "outcome",
+                "its matched group's end caps aren't lengthened alike".to_string()
+            )],
+            "{length}"
+        );
+    }
+}
+
+#[test]
+fn a_decline_and_the_check_of_the_finished_cell() {
+    // EndCapTest.test_a_decline_and_the_check_of_the_finished_cell: a
+    // `least_end_caps` statement keeps the cap at the least, which the
+    // check finds with the statement's reason; a cap left out for its
+    // neighbour's is the check's finding with the pass's outcome; one that
+    // the pass never judged is unexplained. (The Python's findings' kind,
+    // "end_cap", is the check's: `end_cap_findings` finds only end caps.)
+    let stated = vec![least_end_caps(&["a"], "measured gate load")];
+    let shapes = gate("a", 0);
+    let gates = vec![shapes[0].clone()];
+    assert_eq!(gates, gates_of(&shapes));
+    let caps = caps_in(&room(vec![]), &gates, &shapes, &[], &[], &stated);
+    let whys: Vec<&str> = caps.iter().map(|c| c.why.as_str()).collect();
+    assert_eq!(whys, ["least_end_caps"]);
+    let found = cap_findings(&room(vec![]), &gates, &shapes, &caps, &stated);
+    let explained: Vec<(&str, &str)> = found.iter().map(|f| (f.1, f.2.as_str())).collect();
+    assert_eq!(explained, [("least_end_caps", "measured gate load")]);
+    let found = cap_findings(&room(vec![]), &gates, &shapes, &[], &[]);
+    let explained: Vec<(&str, &str)> = found.iter().map(|f| (f.1, f.2.as_str())).collect();
+    assert_eq!(explained, [("", "")]);
+    // Two gates' free ends facing each other 280 nm apart: each cap alone
+    // keeps PL.3a's 240 nm, but not both.
+    let facing = with(
+        &headless_gate("a", 0),
+        &[
+            s("poly", -140, -1745, 140, -500, "b"),
+            s("diff", -140, -1525, 140, -720, ""),
+        ],
+    );
+    let gates = gates_of(&facing);
+    let caps = caps_in(&room(vec![]), &gates, &facing, &[], &[], &[]);
+    assert!(
+        caps.iter()
+            .any(|c| c.why == "a neighbouring end cap wants the same room, and neither takes it")
+    );
+    let finished = with(
+        &facing,
+        &caps
+            .iter()
+            .filter_map(|c| c.strip.clone())
+            .collect::<Vec<_>>(),
+    );
+    let checked = vec![facing[0].clone(), facing[facing.len() - 2].clone()];
+    assert_eq!(checked, gates);
+    let findings = cap_findings(&room(vec![]), &checked, &finished, &caps, &[]);
+    assert!(!findings.is_empty());
+    assert!(findings.iter().all(|f| f.1 == "outcome"));
+}
+
+#[test]
+fn a_mirrored_nets_gate_without_its_image_is_capped_alike_or_not_at_all() {
+    // A gate of p, whose net's mirror image is q, with no gate of q: its
+    // cap goes without, as no gate of q is capped alike, and the words say
+    // so (relaxed_rules_test.py's `WordsTest` held `NO_IMAGE_CAP`'s text;
+    // !1740's review).
+    assert_eq!(
+        caps(&gate("p", 0), &[("p", "q"), ("q", "p")], &[]),
+        [(
+            "p".into(),
+            "low",
+            None,
+            "its net's mirror image has no gate end capped alike".into()
+        )]
+    );
+}
+
+#[test]
+fn a_cap_that_would_leave_a_notch_in_its_nets_poly_goes_without() {
+    // More of a's poly 155 nm below where the cap would end, apart from it,
+    // under poly's 240: the cap would leave a notch in a's poly, so it goes
+    // without, and the words say so (relaxed_rules_test.py's `WordsTest`
+    // held `CAP_NOTCH`'s text; !1740's review).
+    let near = s("poly", -140, -500, 140, -400, "a");
+    let found = caps(&with(&gate("a", 0), &[near]), &[], &[]);
+    let got: Vec<(Option<Rect>, &str)> = found.iter().map(|c| (c.2, c.3.as_str())).collect();
+    assert_eq!(got, [(None, "a notch in its net's poly")]);
+}
+
+#[test]
+fn the_fills_and_the_caps_words_are_spelled_out() {
+    // Six words that relaxed_rules_test.py's `WordsTest` alone held to
+    // their text, each against it, so that none is left unchecked once the
+    // Python goes (!1740's review). The scenes above and in
+    // relaxed_fill_tests.rs reach four of them through their passes too;
+    // `FILL_NOTCH` and `FILL_NECK` no scene reaches.
+    for (constant, text) in [
+        (
+            relaxed_fill::CORNER_NOTCH,
+            ", at a corner, which no fill of the gap closes",
+        ),
+        (
+            relaxed_fill::FILL_NOTCH,
+            ", whose fill would leave notches of its own",
+        ),
+        (
+            relaxed_fill::FILL_NECK,
+            ", whose fill would make a narrow corner",
+        ),
+        (
+            relaxed_fill::FILL_COMP,
+            ", whose fill would stand too near diffusion",
+        ),
+        (
+            NO_IMAGE_CAP,
+            "its net's mirror image has no gate end capped alike",
+        ),
+        (CAP_NOTCH, "a notch in its net's poly"),
+    ] {
+        assert_eq!(constant, text);
+    }
 }
