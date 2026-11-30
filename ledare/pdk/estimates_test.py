@@ -26,6 +26,7 @@ import math
 import re
 import sys
 import unittest
+from unittest import mock
 
 from ledare.pdk import (
     check_estimates,
@@ -275,6 +276,61 @@ class EstimatesTest(unittest.TestCase):
                 for name, entry in self.listed.items()
                 if entry.fills == "stress"
             },
+        )
+
+    def test_the_coefficients_files_are_each_stress_estimates_coefficients(
+        self,
+    ) -> None:
+        """Of each PDK, the files of the parts of its estimates of a finger's
+        stress that hold their coefficients alone, in their names' order,
+        each its estimate's name and stress and nothing else; none of a PDK
+        that has none; and a file that the runfiles lack, named with its
+        library."""
+        for pdk in PDKS:
+            with self.subTest(pdk=pdk):
+                expected = [
+                    name
+                    for name, entry in sorted(self.listed.items())
+                    if entry.fills == "stress" and pdk in entry.pdks
+                ]
+                files = stress_estimates.coefficient_files(pdk)
+                self.assertEqual(
+                    [path.name for path in files],
+                    [f"{pdk}_{name}_coefficients.binpb" for name in expected],
+                )
+                whole = {found.name: found for found in self.loaded(pdk)}
+                for path, name in zip(files, expected, strict=True):
+                    part = estimate_part_pb2.EstimatePart.FromString(path.read_bytes())
+                    self.assertEqual(
+                        part,
+                        estimate_part_pb2.EstimatePart(
+                            name=name,
+                            stress=estimate_part_pb2.DiffusionStress.FromString(
+                                whole[name].stress.SerializeToString()
+                            ),
+                        ),
+                    )
+        self.assertEqual(stress_estimates.coefficient_files("no_pdk"), [])
+        stressed = sorted(
+            (pdk, name)
+            for name, entry in self.listed.items()
+            if entry.fills == "stress"
+            for pdk in entry.pdks
+        )
+        pdk, name = stressed[0]
+        lacking = mock.Mock()
+        lacking.Rlocation.return_value = None
+        with (
+            mock.patch.object(
+                stress_estimates.runfiles, "Create", return_value=lacking
+            ),
+            self.assertRaises(FileNotFoundError) as raised,
+        ):
+            stress_estimates.coefficient_files(pdk)
+        self.assertEqual(
+            str(raised.exception),
+            f"_main/ledare/pdk/{pdk}_{name}_coefficients.binpb is not in the "
+            f"runfiles: depend on //ledare/pdk:{pdk}_{name}_coefficients",
         )
 
     def test_a_stress_is_of_classes_whose_models_leave_it_out(self) -> None:

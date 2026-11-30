@@ -34,7 +34,7 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ledare.signoff import pool, pool_program, pool_readings, programs
+from ledare.signoff import local_pool, pool, pool_program, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.testing import (
@@ -450,14 +450,11 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
     spec = inverter_spec(celsius=90, pdk=GF180, scales=(1.0,))
     drawn = inverter_layout.draw(units.um(2), GF180)
     with tempfile.TemporaryDirectory() as directory:
-        # Its readings, simulated in process, as a sweep reads them,
+        # Its readings, simulated in process by the Rust programs that a
+        # block's actions run, as a sweep reads them (local_pool.py),
         # written where its action would read them.
         readings = Path(directory) / "readings.binpb"
-        readings.write_bytes(
-            pool_readings.in_process(spec, "//t", "gf180mcuD", hazard, None)
-            .complete()
-            .SerializeToString(deterministic=True)
-        )
+        readings.write_bytes(local_pool.readings_of(spec, "//t", [hazard])[hazard])
         written = programs.run(
             PROGRAMS[hazard],
             [

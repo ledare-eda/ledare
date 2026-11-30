@@ -259,6 +259,21 @@ class DataSpecTest(unittest.TestCase):
         self.assertIs(parameters_type(made), Length)
         self.assertIs(requirements_type(made), Use)
 
+    def test_its_class_gives_the_spec_that_it_is_of(self) -> None:
+        """The spec of data that a class was made of, each class its own, as
+        given it; none of a class that `made` didn't make."""
+        whole = data_spec.bundled(_files())
+        other = data_spec.bundled(_files())
+        made, again = data_spec.made(whole), data_spec.made(other)
+        self.assertIs(data_spec.data_of(made), whole)
+        self.assertIs(data_spec.data_of(again), other)
+
+        class Python(Spec[Length, Use], no_operating_point="a", no_activity="b"):
+            pass
+
+        self.assertIsNone(data_spec.data_of(Spec))
+        self.assertIsNone(data_spec.data_of(Python))
+
     def test_a_state_is_the_testbench_that_python_draws_around_its_own_block(
         self,
     ) -> None:

@@ -20,7 +20,8 @@ exiting with status 2. `run` raises what a program failed with, of its
 class and with its words, as its Python raised it, so that a caller that
 met the error in process meets it here (`raised`); where it failed
 otherwise, a ProgramError with what it wrote and its exit status, which a
-program may give a meaning of its own. The directory is the test's
+program may give a meaning of its own. `ran` runs one with its arguments as
+they are, of files that its caller writes and reads, and raises alike. The directory is the test's
 temporary one where a test runs it (`TEST_TMPDIR`), else one of
 `tempfile`'s, and is removed after."""
 
@@ -258,16 +259,22 @@ def run(
             paths[name].write_bytes(data)
         for name in outputs:
             paths[name] = root / name
-        command = [
-            str(located(program)),
-            *(argument.format(**paths) for argument in arguments),
-        ]
-        done = subprocess.run(command, capture_output=True, check=False)
-        written = done.stderr.decode("utf-8", errors="replace")
-        if done.returncode == 1:
-            raise raised(written)
-        if done.returncode != 0:
-            raise ProgramError(
-                f"{program} exited with {done.returncode}:\n{written}", done.returncode
-            )
+        ran(program, [argument.format(**paths) for argument in arguments])
         return {name: paths[name].read_bytes() for name in outputs}
+
+
+def ran(program: str, arguments: Sequence[str]) -> None:
+    """Runs `program`, a path in the runfiles, with `arguments` as they are,
+    as a caller that writes and reads its files itself runs it. Raises what
+    the program failed with, of its class and words, or a ProgramError
+    where it failed otherwise, as `run` does."""
+    done = subprocess.run(
+        [str(located(program)), *arguments], capture_output=True, check=False
+    )
+    written = done.stderr.decode("utf-8", errors="replace")
+    if done.returncode == 1:
+        raise raised(written)
+    if done.returncode != 0:
+        raise ProgramError(
+            f"{program} exited with {done.returncode}:\n{written}", done.returncode
+        )

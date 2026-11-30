@@ -80,8 +80,13 @@ def coefficients(
     return {cell: found for cell, (_, found) in cells(pdk, stresses).items()}
 
 
-@functools.cache
-def _coefficients(name: str) -> tuple[estimate_part_pb2.EstimatePart, ...]:
+def coefficient_files(name: str) -> list[Path]:
+    """The files of the parts of the PDK `name`'s estimates of a finger's
+    stress that hold their coefficients alone, in their estimates' names'
+    order, from their libraries (`//ledare/pdk:<pdk>_<name>_coefficients`),
+    which must be in the runfiles: what a pool's action gives sign-off's
+    planners and readers (`--stress-coefficients`), as a program in process
+    gives them too (ledare/signoff/local_pool.py)."""
     found = []
     files = runfiles.Create()
     for estimate, listed in sorted(LISTED.items()):
@@ -94,7 +99,13 @@ def _coefficients(name: str) -> tuple[estimate_part_pb2.EstimatePart, ...]:
                 f"{path} is not in the runfiles: depend on "
                 f"//ledare/pdk:{name}_{estimate}_coefficients"
             )
-        found.append(
-            estimate_part_pb2.EstimatePart.FromString(Path(located).read_bytes())
-        )
-    return tuple(found)
+        found.append(Path(located))
+    return found
+
+
+@functools.cache
+def _coefficients(name: str) -> tuple[estimate_part_pb2.EstimatePart, ...]:
+    return tuple(
+        estimate_part_pb2.EstimatePart.FromString(path.read_bytes())
+        for path in coefficient_files(name)
+    )

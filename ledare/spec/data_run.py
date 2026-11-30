@@ -11,12 +11,12 @@ by `program.respond`, which its program's `serve` calls, a fresh instance of
 its class for each round's calls, as its program answers each file of calls
 with an instance of its own (decisions/specs.md, "A measurement type holds no
 state between calls, ..."), and each planning or advance round's plans
-compiled through the Rust deck compiler's `compile_bytes`; each round's
-plan merged by the pool's merge tool, as `preparation.local` merges a
-Python pool's; and each session simulated through the run's session cache
-(`session_cache.execute`), so that a sweep's variants share their results,
-a Python spec's among them. So a variant's report is the report that the
-spec check of its block, parameters and layout writes.
+compiled through the Rust deck compiler's `compile_bytes`; and each round's
+plan merged and its sessions simulated by the loop of a pool's stages in
+process (stages.py), which a sweep's sign-off pools run too, through the
+run's session cache (`session_cache.execute`), so that a sweep's variants
+share their results. So a variant's report is the report that the spec
+check of its block, parameters and layout writes.
 
 A round whose previous plan has every invocation complete is copied, as the
 pool's planning tool copies it, without the runner's gathering; and a
@@ -34,14 +34,13 @@ from typing import Any, TypeVar
 
 from google.protobuf.message import Message
 
-from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.quantity.quantity import value_in
-from ledare.sim import session_cache, session_pb2
+from ledare.sim import session_cache
 from ledare.sim.compile import compile_pb2
 from ledare.sim.simulator import _ngspice
-from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
+from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2, stages
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
@@ -520,32 +519,6 @@ def measured(
     return unpack(response.result, kind)
 
 
-def _simulated(
-    sessions: Path,
-    out: Path,
-    root: Path,
-    ngspice: str,
-    environment: Mapping[str, str],
-    timeout: int,
-) -> None:
-    """Each session of a merged round in `sessions` simulated with the
-    models in `root`, its result in `out` under its request's name, as a
-    pool's solver actions write them; through the run's session cache, in
-    the order of this process's (`session_cache.spread`), as many at once
-    as LEDARE_WORKERS allows."""
-    out.mkdir()
-    names = sorted(path.name for path in sessions.iterdir())
-
-    def simulate(name: str) -> None:
-        request = session_pb2.SessionRequest.FromString((sessions / name).read_bytes())
-        result = session_cache.execute(
-            request, root, ngspice, environment, timeout=timeout
-        )
-        (out / name).write_bytes(result.SerializeToString(deterministic=True))
-
-    map_conditions(simulate, session_cache.spread(names))
-
-
 def run(
     found: data_spec_pb2.DataSpec,
     types: Mapping[str, Made],
@@ -565,63 +538,47 @@ def run(
     block, a call can't be made or a round can't be gathered, as a check's
     actions fail; and kernel.SimulationError where a session fails."""
     runner = _runner_of(found, block, tests)
-    stages = runner.stages()
     first, first_inputs = runner.plan()
-    calls: Mapping[str, bytes] = first
-    ngspice, environment = _ngspice()
-    roots = {False: pdk_lib.models_root(pdk), True: pdk_lib.mismatch_root(pdk)}
-    results: dict[bool, list[str]] = {False: [], True: []}
     stage_plans: list[tuple[int, bytes]] = []
-    previous: bytes | None = None
-    for stage in range(stages + 1):
+
+    def planning(stage: stages.Stage) -> None:
+        # The first stage's calls, then a search's advances of its last
+        # stage.
+        previous = stage.previous.read_bytes() if stage.previous else None
+        calls: Mapping[str, bytes] = first
         if previous is not None:
-            # A search's advances of its last stage.
             calls = runner.advance(
                 previous,
                 first,
                 first_inputs,
-                results[False],
-                results[True],
-                [(s, b) for s, b in stage_plans if s == stage],
+                [str(path) for path in stage.results],
+                [str(path) for path in stage.mismatch_results],
+                [(s, b) for s, b in stage_plans if s == stage.number],
             )
         round_plans, round_compiled = _plan_and_compile(
-            types, calls, first_inputs, subset=stage > 0
+            types, calls, first_inputs, subset=stage.number > 0
         )
-        if stage < stages:
-            stage_plans.extend((stage + 1, b) for b in round_plans)
+        if not stage.last:
+            stage_plans.extend((stage.number + 1, b) for b in round_plans)
         plan, requests = runner.gather(
-            first, first_inputs, round_compiled, previous, stage == stages
+            first, first_inputs, round_compiled, previous, stage.last
         )
-        manifest = directory / f"stage_{stage}_plan.binpb"
-        manifest.write_bytes(plan)
-        request_dir = directory / f"stage_{stage}_plan_requests"
-        request_dir.mkdir()
+        stage.plan.write_bytes(plan)
         for digest, request in requests.items():
-            (request_dir / f"{digest}.binpb").write_bytes(request)
-        sessions = {
-            False: directory / f"requests_{stage}",
-            True: directory / f"mismatch_requests_{stage}",
-        }
-        previous = preparation.merge(
-            manifest, request_dir, sessions[False], sessions[True]
-        ).SerializeToString(deterministic=True)
-        if stage == stages:
-            break
-        for dealt, name in ((False, "results"), (True, "mismatch_results")):
-            out = directory / f"{name}_{stage}"
-            _simulated(
-                sessions[dealt], out, roots[dealt], ngspice, environment, timeout
-            )
-            results[dealt].append(str(out))
-    assert previous is not None
+            (stage.requests / f"{digest}.binpb").write_bytes(request)
+
+    pool = stages.run(directory, runner.stages(), planning, pdk, timeout=timeout)
+    previous = pool.manifest.read_bytes()
+    results = [str(path) for path in pool.results]
+    mismatch_results = [str(path) for path in pool.mismatch_results]
     extractions, refused = runner.extract(
-        previous, first, first_inputs, results[False], results[True], stage_plans
+        previous, first, first_inputs, results, mismatch_results, stage_plans
     )
     return spec_report_pb2.SpecReport.FromString(
         runner.report(
             previous,
-            results[False],
-            results[True],
+            results,
+            mismatch_results,
             [*answered(types, extractions), refused],
         )
     )

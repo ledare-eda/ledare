@@ -347,7 +347,23 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
     made_class = types.new_class(
         name, (base,), keywords, lambda body: body.update(namespace)
     )
+    _MADE[made_class] = found
     return cast(type[Spec[Any, Any]], made_class)
+
+
+# The spec of data that each class that `made` made is of.
+_MADE: weakref.WeakKeyDictionary[type, data_spec_pb2.DataSpec] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def data_of(spec_class: type[Spec[Any, Any]]) -> data_spec_pb2.DataSpec | None:
+    """The spec of data that `made` made `spec_class` of, as given it, which
+    a program that plans a check's pool in process gives sign-off's
+    planners, as a pool's action gives them its file
+    (ledare/signoff/local_pool.py); None for a class that `made` didn't
+    make."""
+    return _MADE.get(spec_class)
 
 
 def spec_class(files: Files) -> type[Spec[Any, Any]]:

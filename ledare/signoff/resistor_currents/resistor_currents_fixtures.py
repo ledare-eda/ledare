@@ -28,8 +28,9 @@ Each is read by the target "//t".
 - `decked`: the same, by a guideline answered by a deck;
 - `no_lifetime`: the same, its use stating no lifetime;
 - `simulated`: the loaded inverter at its nominal supply, its readings
-  simulated in the generator's process, as a sweep reads them
-  (`pool_readings.in_process`), by the PDK's own file.
+  simulated in the generator's process by the Rust programs that a pool's
+  actions run, as a sweep reads them (recordings.py's `simulated`), by the
+  PDK's own file.
 
 It holds no judging code (fixture_files.py), so it builds the inverter of
 no resistor itself (`unloaded`), as the electromigration check's testing.py,
@@ -191,16 +192,9 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
     return loaded_spec(pdk, scales=(1.0,))
 
 
-def _simulated_readings(name: str) -> PoolReadings:
-    """The loaded inverter at its nominal supply, its readings simulated in
-    process, as a sweep reads them."""
-    spec = _simulated_spec(pdk_lib.load(name))
-    return pool_readings.in_process(spec, _TARGET, name, _CHECK, None).complete()
-
-
 def _simulated(name: str) -> PoolFixture:
-    """The loaded inverter at its nominal supply, its readings those that
-    `_simulated_readings` simulated, recorded."""
+    """The loaded inverter at its nominal supply, its readings simulated in
+    process, as a sweep reads them, recorded."""
     pdk = pdk_lib.load(name)
     readings = recordings.read(PACKAGE, "simulated", name, PoolReadings)
     return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
@@ -230,7 +224,10 @@ CASES: Mapping[str, fixture_files.Case] = {
 # reads as recorded (recordings.py): its simulation, and the PDKs that its
 # fixture is written on.
 SIMULATED: Mapping[str, recordings.Simulated] = {
-    "simulated": recordings.Simulated(_simulated_readings, ("gf180mcuD",)),
+    "simulated": recordings.Simulated(
+        recordings.simulated(_simulated_spec, _TARGET, _CHECK, PoolReadings),
+        ("gf180mcuD",),
+    ),
 }
 
 # The checks' programs, each of its hazard, which read the PDK's sign-off

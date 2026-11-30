@@ -1034,6 +1034,24 @@ py_library(
     ],
 )
 
+# A pool's stages run in process, as a pool's actions run them: the loop of
+# planning, merging and simulating that a sweep's spec check (data_run.py)
+# and sign-off's pools (ledare/signoff/local_pool.py) share.
+py_library(
+    name = "stages",
+    srcs = ["stages.py"],
+    deps = [
+        ":preparation",
+        ":preparation_py_pb2",
+        "//ledare:parallel",
+        "//ledare/pdk",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_cache",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+    ],
+)
+
 py_test(
     name = "preparation_test",
     size = "small",
@@ -1045,6 +1063,7 @@ py_test(
         ":reading",
         ":spec",
         ":spec_report_py_pb2",
+        ":stages",
         "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -1145,12 +1164,11 @@ py_library(
         ":preparation_py_pb2",
         ":runner_extension",
         ":spec_report_py_pb2",
-        "//ledare:parallel",
+        ":stages",
         "//ledare/pdk",
         "//ledare/pdk:stress_estimates",
         "//ledare/quantity",
         "//ledare/sim:session_cache",
-        "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/dut:dut_py_pb2",

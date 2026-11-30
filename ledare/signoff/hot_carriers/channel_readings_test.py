@@ -8,8 +8,8 @@ reading raised; a pool of channels that can't be read, its manifest or a
 result that doesn't parse, as each malformation fails the hot carrier
 check's reading of its channels of its class and in its words, and leaves
 every other check's readings the same bytes; anything else failing the
-readings action; and the electromigration check's pool bound once for both
-the currents and the voltages that the check reads in process."""
+readings action; and both pools read once for every check, by the Rust
+programs that a sweep runs in process (local_pool.py)."""
 
 from __future__ import annotations
 
@@ -29,9 +29,11 @@ from ledare.pdk import answers_files
 from ledare.signoff import (
     channels,
     fresh_processes,
+    local_pool,
     pool,
     pool_readings,
     pool_simulations,
+    programs,
 )
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
@@ -325,25 +327,37 @@ class CommandLineTest(unittest.TestCase):
 
 
 class InProcessTest(unittest.TestCase):
-    def test_the_pool_bound_once(self) -> None:
+    def test_the_pools_read_once_for_every_check(self) -> None:
         """A sweep's hot carrier check reads the electromigration check's
-        pool's currents and voltages of one binding, as the readings action
-        binds it once."""
+        pool's currents and voltages, and its own pool's channels, of one
+        run of the readings' program beside every other check's, as the
+        readings action writes them once, after each pool's stages are
+        planned (local_pool.py): of the inverter's activity alone, no DC
+        state's, and its channels over its period at each condition of its
+        use."""
         spec, conditions = _logic()
-        empty = pool.Simulations(preparation_pb2.Preparation(), preparation.Results())
-        with (
-            mock.patch.object(pool_simulations, "bound", return_value=[]) as bound,
-            mock.patch.object(channels, "bound", return_value={}),
-        ):
-            readings = pool_readings.in_process(
-                spec, TARGET, GF180.name, "hot_carriers", empty, empty
-            )
-            assert isinstance(readings, ChannelReadings)
-            readings.currents()
-            readings.voltages()
-            readings.channels()
-        self.assertEqual(bound.call_count, 1)
-        self.assertEqual(conditions, bound.call_args.args[2])
+        ran = mock.Mock(wraps=programs.ran)
+        with mock.patch.object(programs, "ran", ran):
+            found = local_pool.readings_of(spec, TARGET, ["hot_carriers", "voltages"])
+        self.assertEqual(
+            [call.args[0] for call in ran.call_args_list],
+            [local_pool.PLANNING] * 5 + [local_pool.READINGS],
+        )
+        self.assertEqual(
+            [Path(call.args[1][0]).parent.name for call in ran.call_args_list[:5]],
+            ["electromigration"] * 3 + ["hot_carriers"] * 2,
+        )
+        readings = ChannelReadings(
+            HotCarriersReadings.FromString(found["hot_carriers"])
+        )
+        self.assertEqual(readings.currents(), {})
+        self.assertEqual(readings.voltages(), VoltageReadings({}, {}))
+        channels_read = readings.channels()
+        self.assertEqual(
+            list(channels_read), [At("cycling", c.describe()) for c in conditions]
+        )
+        for period in channels_read.values():
+            self.assertEqual(sorted(period.amperes), ["MN", "MP"])
 
 
 # A child process's code: an activity's channels read of a channel result's

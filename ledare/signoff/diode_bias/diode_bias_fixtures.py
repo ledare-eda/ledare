@@ -40,7 +40,10 @@ supply, and an activity, its input cycling (`BothSpec`), but where named:
   alone, simulated in the generator's process at the pool's first
   condition;
 - `action`: of the DC state at the nominal supply, simulated in process, as
-  a sweep reads it (`pool_readings.in_process`).
+  a sweep reads it.
+
+Each simulated in process by the Rust programs that a pool's actions run
+(recordings.py's `simulated`), and read as recorded.
 
 It holds no judging code (fixture_files.py): the inverter's specs are of
 data (ledare/signoff/fixture_specs), as are the electromigration check's
@@ -59,7 +62,6 @@ from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.layout import names
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
@@ -80,7 +82,6 @@ from ledare.signoff.electromigration.inverters import (
     inverter_spec,
     lifetime,
 )
-from ledare.signoff.electromigration.simulation import conditions_of, simulated_voltages
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_files import PoolFixture, Program
 from ledare.signoff.fixture_specs import fixture_specs
@@ -214,43 +215,27 @@ def _swinging(kick: float = 0.0) -> Nets:
     return nets
 
 
-def _first_simulated(spec: Spec[Any, Any], _: Sequence[Condition]) -> VoltageReadings:
-    """The spec's DC states and activities simulated at the pool's first
-    condition, as its benches simulate them."""
-    conditions = conditions_of(spec, Tech(spec.pdk), TARGET)[:1]
-    return simulated_voltages(spec, conditions)
-
-
 def _whole(spec: Spec[Any, Any], read: Read) -> PoolReadings:
     found = pool_readings.of_spec(spec, TARGET, spec.pdk.name, _CHECK, voltages=read)
     return found.complete()
 
 
-def _readings_of(
-    read: Read, spec: Callable[[Pdk], Spec[Any, Any]] = _spec
-) -> Callable[[str], PoolReadings]:
-    """The readings of `spec`'s block on a PDK, by its name, what `read`
-    gives, whole."""
-    return lambda name: _whole(spec(pdk_lib.load(name)), read)
-
-
 def _measured(
-    read: Read,
+    read: Read | None,
     spec: Callable[[Pdk], Spec[Any, Any]] = _spec,
     descriptor: Callable[[pdk_pb2.Pdk], None] | None = None,
     answer: signoff_pb2.DiodeBias | None = None,
     recorded: str = "",
 ) -> fixture_files.Case:
-    """The block of `spec`'s, its readings what `read` gives, or the case
-    `recorded`'s recording of them where `read` simulates
-    (recordings.py), by the PDK's
-    descriptor, as `descriptor` changes it where given, and its sign-off
-    file, its answer to the hazard `answer` where given."""
+    """The block of `spec`'s, its readings what `read` gives, or, without
+    it, the case `recorded`'s recording of them, simulated (recordings.py),
+    by the PDK's descriptor, as `descriptor` changes it where given, and its
+    sign-off file, its answer to the hazard `answer` where given."""
 
     def case(name: str) -> PoolFixture:
         pdk = pdk_lib.load(name)
         made = spec(pdk)
-        if recorded:
+        if read is None:
             readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
         else:
             readings = _whole(made, read)
@@ -302,16 +287,9 @@ def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
     return spec
 
 
-def _action_readings(name: str) -> PoolReadings:
-    """The protected inverter's DC state at the nominal supply, its
-    readings simulated in process, as a sweep reads them."""
-    spec = _action_spec(pdk_lib.load(name))
-    return pool_readings.in_process(spec, TARGET, name, _CHECK, None).complete()
-
-
 def _action(name: str) -> PoolFixture:
     """The protected inverter's DC state at the nominal supply, its
-    readings those that `_action_readings` simulated, recorded."""
+    readings simulated in process, as a sweep reads them, recorded."""
     pdk = pdk_lib.load(name)
     readings = recordings.read(PACKAGE, "action", name, PoolReadings)
     return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
@@ -358,10 +336,8 @@ CASES: Mapping[str, fixture_files.Case] = {
         _readings(_midway),
         answer=signoff_pb2.DiodeBias(unchecked=pdk_pb2.Unchecked(reason="no rule")),
     ),
-    "simulated_dc": _measured(_first_simulated, _biased, recorded="simulated_dc"),
-    "simulated_cycling": _measured(
-        _first_simulated, _logic, recorded="simulated_cycling"
-    ),
+    "simulated_dc": _measured(None, _biased, recorded="simulated_dc"),
+    "simulated_cycling": _measured(None, _logic, recorded="simulated_cycling"),
     "action": _action,
 }
 
@@ -370,12 +346,15 @@ CASES: Mapping[str, fixture_files.Case] = {
 # fixture is written on.
 SIMULATED: Mapping[str, recordings.Simulated] = {
     "simulated_dc": recordings.Simulated(
-        _readings_of(_first_simulated, _biased), ("gf180mcuD",)
+        recordings.simulated(_biased, TARGET, _CHECK, PoolReadings, 1), ("gf180mcuD",)
     ),
     "simulated_cycling": recordings.Simulated(
-        _readings_of(_first_simulated, _logic), ("gf180mcuD",)
+        recordings.simulated(_logic, TARGET, _CHECK, PoolReadings, 1), ("gf180mcuD",)
     ),
-    "action": recordings.Simulated(_action_readings, ("gf180mcuD",)),
+    "action": recordings.Simulated(
+        recordings.simulated(_action_spec, TARGET, _CHECK, PoolReadings),
+        ("gf180mcuD",),
+    ),
 }
 
 # The diode bias's program, which reads the PDK's sign-off file and the

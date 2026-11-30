@@ -253,9 +253,6 @@ py_library(
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        # The pool's benches, which the simulated inverter's readings are
-        # simulated by in the generator's process, as a sweep reads them.
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
     ],

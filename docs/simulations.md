@@ -404,8 +404,10 @@ values by `alter` after the lines that they share, each seed's after
 `mc_source`, alone or not, so a request's results are the same, to the bit,
 whatever shares its session, which the plans name with its requests, so that a
 reader reads each request's part of it. A sweep merges each round with the
-pool's own merge tool, a spec's rounds through `data_run` and a check's through
-`preparation.local`, so it combines them alike
+pool's own merge tool, a spec's rounds and a sign-off check's stages through one
+loop of a pool's stages (`ledare/spec/stages.py`), a spec's planned by the
+runner's steps (`data_run`) and a check's by its Rust planner
+(`ledare/signoff/local_pool.py`), so it combines them alike
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "Requests that differ only in their testbenches' own sources' DC values ...").
 So a deck of operating points and AC analyses, alone too, shows its testbench's
@@ -425,10 +427,10 @@ Failed or missing analyses fail their action; no error becomes a successful
 sample. A session of several requests that fails fails each of them: the stage's
 merged plan (`stage_<n>.binpb`, its `combined`) lists the session's requests in
 their order, the one at position k writing its outputs as
-`m<k>_<seed>_<index>.raw`, so that a missing `m3_0_0.raw` names the fourth;
-`preparation.local` names their invocations in its error. Post-layout spec
-planning still requires verified extraction: for a layout that doesn't pass LVS
-it fails, and so does the check.
+`m<k>_<seed>_<index>.raw`, so that a missing `m3_0_0.raw` names the fourth; the
+loop of a pool's stages in process names their invocations in its error.
+Post-layout spec planning still requires verified extraction: for a layout that
+doesn't pass LVS it fails, and so does the check.
 
 Each block/PDK has one schematic check and, with a layout, one post-layout
 check. A check is a build action per shard, `<check>_report`, which holds the
@@ -690,12 +692,15 @@ A sweep runs a spec's tests in its own process through the runner's crate
 script measures its bench's instances one call at a time (`data_run.calls` and
 `data_run.answered_alone`; [measurement_types.md](measurement_types.md)), each
 under its explicit worker budget and through the same protocol as a check, with
-no testbench of its own. A sign-off check's measurements run alone through
-`preparation.local`, or `prepare(use(...))` in a tool or a test, a sweep's
-checks among them. Each solver session there has a finite 3600-second deadline,
-which allows the existing slow extracted DC sweeps, and each of them takes
-`timeout=...` to change it; the actions of Bazel's pools and spec checks'
-reports have none (see decisions/netlists_and_simulation.md, "A simulation
-pool's actions and a spec check's report actions have no deadline of their
-own"). Framework numerical conformance tests can exercise the private solver
-directly to validate the kernel and model behavior.
+no testbench of its own. A sign-off check's pool runs in process by the Rust
+programs that its actions run (`ledare/signoff/local_pool.py`), a sweep's, a
+fixtures' generator's and a test's, through the loop of a pool's stages that a
+sweep's spec runs too (`ledare/spec/stages.py`); a Python bench's measurements
+run alone through `prepare(use(...))` in a tool or a test (`preparation.local`).
+Each solver session there has a finite 3600-second deadline, which allows the
+existing slow extracted DC sweeps, and each of them takes `timeout=...` to
+change it; the actions of Bazel's pools and spec checks' reports have none (see
+decisions/netlists_and_simulation.md, "A simulation pool's actions and a spec
+check's report actions have no deadline of their own"). Framework numerical
+conformance tests can exercise the private solver directly to validate the
+kernel and model behavior.

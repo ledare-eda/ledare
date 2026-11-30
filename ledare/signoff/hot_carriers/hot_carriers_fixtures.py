@@ -34,8 +34,9 @@ but where named:
 - `unfilled`: by the PDK's own answer, unfilled, which leaves each figure
   unchecked;
 - `simulated`: the inverter at its nominal supply, its readings, the DC
-  states' and the channels, simulated in the generator's process, as a
-  sweep reads them (`pool_readings.in_process`).
+  states' and the channels, simulated in the generator's process by the
+  Rust programs that a pool's actions run, as a sweep reads them
+  (recordings.py's `simulated`).
 
 It holds no judging code (fixture_files.py): the inverter is inverters.py's,
 apart from the electromigration check's testing.py, which holds that check's
@@ -231,19 +232,10 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
     return inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,))
 
 
-def _simulated_readings(name: str) -> HotCarriersReadings:
-    """The cycling inverter at its nominal supply, its readings, the DC
-    states' and the channels, simulated in process, as a sweep reads
-    them."""
-    spec = _simulated_spec(pdk_lib.load(name))
-    found = pool_readings.in_process(spec, _TARGET, name, _CHECK, None)
-    assert isinstance(found, ChannelReadings)
-    return found.whole()
-
-
 def _simulated(name: str) -> PoolFixture:
-    """The cycling inverter at its nominal supply, its readings those that
-    `_simulated_readings` simulated, recorded."""
+    """The cycling inverter at its nominal supply, its readings, the DC
+    states' and the channels, simulated in process, as a sweep reads them,
+    recorded."""
     pdk = pdk_lib.load(name)
     readings = recordings.read(PACKAGE, "simulated", name, HotCarriersReadings)
     return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
@@ -268,7 +260,10 @@ CASES: Mapping[str, fixture_files.Case] = {
 # reads as recorded (recordings.py): its simulation, and the PDKs that its
 # fixture is written on.
 SIMULATED: Mapping[str, recordings.Simulated] = {
-    "simulated": recordings.Simulated(_simulated_readings, ("gf180mcuD",)),
+    "simulated": recordings.Simulated(
+        recordings.simulated(_simulated_spec, _TARGET, _CHECK, HotCarriersReadings),
+        ("gf180mcuD",),
+    ),
 }
 
 # The check's program, which reads the check's own answers file and its

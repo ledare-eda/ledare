@@ -13,24 +13,28 @@ comparison uses (calibration.py's `plan`). Its test,
 `:<block>_<pdk>_symmetry`, is ledare/signoff/reading.py's `symmetry`, whose
 verdict the program doesn't contain.
 
-A sweep and a test build the readings in process (symmetry_readings.py's
-`in_process`), their operating point and units simulated when the matched
-groups' comparison asks for them, as check.py's comparison asked them in
-process. The program asks them: it runs on the readings and the answers
-so far (calibration_asked.proto), and where the comparison asks past them,
-it stops, writes that request and exits 3. It is answered here, one call,
+A sweep reads the readings that its block's pool writes, its calibration
+planned, simulated and read in process by the Rust programs that the
+pool's actions run (ledare/signoff/local_pool.py's `symmetry`), and gives
+them to `report_of`, as the report's action gives its program the pool's
+file.
+
+A test that holds the comparison to an operating point and units of its
+own, and the Python planner until step 8 deletes it (`planned`), build the
+readings in process instead (symmetry_readings.py's `in_process`), and
+answer the spreads as the matched groups' comparison asks for them. The
+program asks them: it runs on the readings and the answers so far
+(calibration_asked.proto), and where the comparison asks past them, it
+stops, writes that request and exits 3. It is answered here, one call,
 and the program runs again with it, until it writes the report: a run for
 each request, some 10 ms each. So each request is asked where the
-comparison asked it in process, in its order, and no other; no simulation
-starts before the comparison asks for it, after the pairs' comparison and
-every refusal before it; and what a simulation raises is raised as it
-was, the error itself.
+comparison asks it, in its order, and no other; no call is made before
+the comparison asks for it, after the pairs' comparison and every refusal
+before it; and what a call raises is raised as it was, the error itself.
 
 The callables' contract: a call answers its request and changes nothing
 of what the comparison reads, the operating point's currents and voltages
-among them, which the program read before the call, in another process.
-The sweep's (operating_point.py's `measure` and `passive_units`) simulate
-and keep what they found, and change nothing else."""
+among them, which the program read before the call, in another process."""
 
 from __future__ import annotations
 
@@ -149,7 +153,7 @@ def symmetry_report(
 ) -> symmetry_report_pb2.SymmetryReport:
     """The report of `spice`, the extracted netlist of `schematic`'s top
     module on `pdk`, at `operating`, the operating point, its passive units'
-    spreads `units`, as a sweep and a test measure it: of its readings
+    spreads `units`, as a test measures it: of its readings
     built in process (symmetry_readings.py's `in_process`), the netlist
     parsed with the PDK's vocabulary, `spec_class` the block's spec's class
     (None for a block without one), the spreads that the comparison asks

@@ -180,9 +180,6 @@ py_library(
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:inverters",
-        # The pool's benches, which the simulated inverter's readings are
-        # simulated by in the generator's process, as a sweep reads them.
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/spec",
         "@pypi//numpy",
     ],
