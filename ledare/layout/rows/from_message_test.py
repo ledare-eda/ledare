@@ -315,7 +315,7 @@ class PythonDecoderTest(unittest.TestCase):
         (stages,) = found.rows
         self.assertEqual(
             stages,
-            native.instances(
+            testing.instances(
                 "X1 X2", name="stages", mirrored=("X2",), turned={"X2": 180}
             ),
         )

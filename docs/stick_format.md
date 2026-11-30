@@ -1122,9 +1122,9 @@ the cell that its block's own target drew
 instances only, each once; an instance stands in one row of cells at most in a
 variant. Or it is a subcell's call, `cells(name())`, which places the subcell
 alone (see [Subcells](#subcells)). The rows' declaration that it writes is
-declarations.proto's `Instances`, Python's `instances(...)`: the crates call it
-a row of instances, as their `CellRow` names a row of transistors or of taps
-already, and only Stick's word is `cells`.
+declarations.proto's `Instances`, the rows' tests' `instances(...)`: the crates
+call it a row of instances, as their `CellRow` names a row of transistors or of
+taps already, and only Stick's word is `cells`.
 
 `mirrored` lists the instances mirrored left to right, each about its cell's own
 y axis, and `turned` turns an instance counterclockwise about its cell's origin,

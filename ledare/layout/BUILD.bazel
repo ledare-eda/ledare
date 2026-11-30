@@ -1495,8 +1495,9 @@ py_test(
 )
 
 # Schematic symmetric and mirrored pair checks against rows placed through the
-# Rust stick pipeline (`stick_declarations`, `place_rows`, `draw --placed`) and
-# `rows.inputs.check_pairs` (moved from `layout_test.py`).
+# Rust stick pipeline (`stick_declarations`, `place_rows`, `draw --placed`),
+# moved from `layout_test.py`; `check_pairs`'s own cases are in
+# rows/inputs_tests.rs.
 py_test(
     name = "pairs_test",
     size = "small",
@@ -1506,11 +1507,6 @@ py_test(
         ":errors",
         ":placed_rows_testing",
         "//ledare:units",
-        "//ledare/layout/model:part_py_pb2",
-        "//ledare/layout/rows:inputs",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_py_pb2",
-        "//ledare/layout/rows:testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",

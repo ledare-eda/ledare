@@ -541,6 +541,24 @@ fn a_row_of_cells_names_its_instances_and_how_each_stands() {
         instances_call("X1  X2", &Value::Int(3)),
         "instances('X1  X2', name=3)"
     );
+    // The old instance_rows_test.py's
+    // `DeclarationTest.test_a_row_names_instances_and_how_each_stands`, of
+    // the deleted `native.instances`: a row of two, X1 mirrored and X2
+    // turned a quarter, and its code; a mirrored row of one a side; and a
+    // row of none, which its check refuses
+    // (`test_a_row_that_isnt_one_is_refused_after_its_line`).
+    assert_eq!(instances("X1 X2"), Ok((strs(&["X1", "X2"]), None)));
+    let stages = row(&["X1", "X2"], &["X1"], &[("X2", 90)]);
+    assert_eq!(check_instances(&stages), Ok(()));
+    assert_eq!(
+        instances_repr(&stages),
+        "instances('X1 X2', name='stages', mirrored=('X1',), turned={'X2': 90})"
+    );
+    assert_eq!(
+        instances("X1 | X2"),
+        Ok((strs(&["X1"]), Some(strs(&["X2"]))))
+    );
+    assert_eq!(instances(""), Ok((Vec::new(), None)));
 }
 
 #[test]

@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Rows of cells in native placement (`native.instances`, Stick's `cells`):
+"""Rows of cells in native placement (`Instances`, Stick's `cells`, which the
+tests declare by rows/testing.py's `instances`):
 what the declaration refuses and writes as its code; the cells that their
 blocks' own layouts drew (testdata/cells.txtpb, latch.txtpb and half.txtpb,
 of testdata/cells_circuit.txtpb's modules) placed side by side, each
@@ -15,8 +16,8 @@ layout's request of them, which carries its children's cells and the
 modules below its own (inputs.py); and a subcell of the layout's stick
 diagram, alone in its row (testdata/subcell_chain.txtpb), which the request
 carries. Reading a row of cells from a message (`from_message_test.py`,
-`rows/from_message_tests.rs`), checking a subcell's pairs (`pairs_test.py`,
-`rows/inputs_tests.rs`), and recording placed blocks' matched groups and
+`rows/from_message_tests.rs`), checking a subcell's pairs
+(`rows/inputs_tests.rs`), and recording placed blocks' matched groups and
 channels (`rows/matched_tests.rs`, `rows/matched_cell_test.rs`) are tested
 beside them."""
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import os
 import unittest
 from collections.abc import Sequence
+from typing import Any, cast
 
 from google.protobuf import text_format
 
@@ -120,44 +122,56 @@ def _meet(net: str, half: declarations_pb2.PinSet.Half) -> declarations_pb2.Meet
 
 
 class DeclarationTest(unittest.TestCase):
-    def test_a_row_names_instances_and_how_each_stands(self) -> None:
-        stages = native.instances(
-            "X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90}
-        )
-        self.assertEqual(
-            (stages.names, stages.right, stages.mirrored, stages.turned),
-            (("X1", "X2"), None, ("X1",), (("X2", 90),)),
-        )
-        self.assertEqual(
-            repr(stages),
-            "instances('X1 X2', name='stages', mirrored=('X1',), turned={'X2': 90})",
-        )
-        self.assertEqual(native.instances("X1 | X2", name="pair").right, ("X2",))
-
     def test_a_row_that_isnt_one_is_refused_after_its_line(self) -> None:
-        for names, mirrored, turned, message in (
-            ("", (), {}, "names no instances"),
-            ("X1 | X2 | X3", (), {}, "2 axes"),
-            ("X1 X1", (), {}, "names X1 more than once"),
-            ("X1", ("X2",), {}, "mirrors X2, which it doesn't name"),
+        """A row of cells that isn't one is refused after the line that
+        declared it, in the crate's words; how a row's string is read, and
+        the code that a row writes, are the crate's
+        (rows/declarations_tests.rs,
+        `a_row_of_cells_names_its_instances_and_how_each_stands`)."""
+        for left, mirrored, turned, message in (
+            ((), (), (), "names no instances"),
+            (("X1", "X1"), (), (), "names X1 more than once"),
+            (("X1",), ("X2",), (), "mirrors X2, which it doesn't name"),
             (
+                ("X1",),
                 "X1",
-                "X1",
-                {},
+                (),
                 r"mirrored is 'X1'; it names instances, as mirrored=\('X1',\)",
             ),
-            ("X1", (), {"X1": 45}, "turns X1 45 degrees"),
-            ("X1", (), {"X2": 90}, "turns X2, which it doesn't name"),
+            (("X1",), (), (("X1", 45),), "turns X1 45 degrees"),
+            (("X1",), (), (("X2", 90),), "turns X2, which it doesn't name"),
         ):
-            with self.subTest(names=names, mirrored=mirrored, turned=turned):
+            with self.subTest(left=left, mirrored=mirrored, turned=turned):
                 with self.assertRaisesRegex(
                     RowsError, f"instance_rows_test.py:\\d+: .*{message}"
                 ):
-                    native.instances(names, name="r", mirrored=mirrored, turned=turned)
+                    native.Instances(
+                        left, None, "r", mirrored=cast(Any, mirrored), turned=turned
+                    )
         with self.assertRaisesRegex(
             RowsError, "turned is .*it gives instances their turns"
         ):
             native.Instances(("X1",), None, "r", turned=(("X1", True),))
+
+    def test_the_tests_row_of_cells_is_refused_after_its_callers_line(
+        self,
+    ) -> None:
+        """rows/testing.py's `instances` reads the row's string through the
+        crate with the caller's line as its source, and refuses a str of
+        ``mirrored`` before it is taken for its letters."""
+        for names, mirrored, message in (
+            ("X1 | X2 | X3", (), "2 axes"),
+            (
+                "X1",
+                "X1",
+                r"mirrored is 'X1'; it names instances, as mirrored=\('X1',\)",
+            ),
+        ):
+            with self.subTest(names=names, mirrored=mirrored):
+                with self.assertRaisesRegex(
+                    RowsError, f"instance_rows_test.py:\\d+: .*{message}"
+                ):
+                    testing.instances(names, name="r", mirrored=mirrored)
 
 
 class PlacementTest(unittest.TestCase):
@@ -167,7 +181,7 @@ class PlacementTest(unittest.TestCase):
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
-                stages = native.instances("X1 X2", name="stages")
+                stages = testing.instances("X1 X2", name="stages")
                 found = _place(tech, (stages,))
                 placed = found.row(stages)
                 self.assertEqual(found.shapes, ())
@@ -247,7 +261,7 @@ class PlacementTest(unittest.TestCase):
         ):
             with self.subTest(mirrored=mirrored, turn=turn):
                 turned = {"X1": turn} if turn else {}
-                stage = native.instances(
+                stage = testing.instances(
                     "X1", name="stage", mirrored=mirrored, turned=turned
                 )
                 placed = _place(tech, (stage,)).row(stage)
@@ -283,7 +297,7 @@ class PlacementTest(unittest.TestCase):
     def test_a_row_of_cells_stacks_among_the_rows_outside_wells(self) -> None:
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
-                stages = native.instances("X1 X3", name="stages")
+                stages = testing.instances("X1 X3", name="stages")
                 found = _place(
                     testing.tech(pdk),
                     (
@@ -325,7 +339,7 @@ class PlacementTest(unittest.TestCase):
         # rule's space of its own, and its via3, between the layers that it
         # leaves open, is an object of that layer.
         tech = testing.tech("sky130A")
-        stages = native.instances("X4", name="stages")
+        stages = testing.instances("X4", name="stages")
         found = _place(tech, (stages,))
         placed = found.row(stages)
         self.assertEqual(
@@ -378,7 +392,7 @@ class PlacementTest(unittest.TestCase):
         wide.geometry.shapes.add(
             layer="capm", net="y", rect=cell_pb2.Rect(x0=1400, y0=900, x1=2400, y1=1900)
         )
-        stages = native.instances("X4", name="stages")
+        stages = testing.instances("X4", name="stages")
         placed = _place(tech, (stages,), cells).row(stages)
         self.assertEqual(
             [(c.name, [cut for cut, _ in c.no_cuts]) for c in placed.contacts],
@@ -404,7 +418,7 @@ class PlacementTest(unittest.TestCase):
         opened = unit.geometry.open_layers[0].layers
         del opened[:]
         opened.extend(layer.name for layer in tech.pdk.descriptor.layout.layers)
-        stages = native.instances("X1", name="stages")
+        stages = testing.instances("X1", name="stages")
         found = _place(tech, (stages,), cells)
         self.assertEqual(found.no_layers, frozenset({"row.stages"}))
         self.assertEqual(found.object_layers.get("row.stages", ()), ())
@@ -422,7 +436,7 @@ class PlacementTest(unittest.TestCase):
         kept = [layer for layer in opened if layer != "m3"]
         del opened[:]
         opened.extend(kept)
-        stages = native.instances("X1 X4", name="stages")
+        stages = testing.instances("X1 X4", name="stages")
         found = _place(tech, (stages,), cells)
         self.assertIn("m3", found.object_layers["row.stages"])
         by_instance = {i: layers for i, _, layers in found.object_cells["row.stages"]}
@@ -432,7 +446,7 @@ class PlacementTest(unittest.TestCase):
     def test_a_mirrored_rows_halves_are_mirror_images_about_the_axis(self) -> None:
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
-                arrays = native.instances(
+                arrays = testing.instances(
                     "XP | XN",
                     name="arrays",
                     mirrored=("XP",),
@@ -461,7 +475,7 @@ class PlacementTest(unittest.TestCase):
         # over the box of their stated areas, they keep none, and stand as
         # the rules between their other shapes allow.
         tech = testing.tech("gf180mcuD")
-        arrays = native.instances("XP | XN", name="arrays", mirrored=("XP",))
+        arrays = testing.instances("XP | XN", name="arrays", mirrored=("XP",))
 
         def apart(
             stated: cell_pb2.Rect, groups: Sequence[declarations_pb2.FillGroup]
@@ -490,7 +504,7 @@ class PlacementTest(unittest.TestCase):
 
     def test_a_lone_cell_with_an_axis_of_its_own_stands_on_it(self) -> None:
         tech = testing.tech("sky130A")
-        comparator = native.instances("XC", name="comparator")
+        comparator = testing.instances("XC", name="comparator")
         placed = _place(tech, (comparator,), module="dac").row(comparator)
         (placement,) = placed.placements
         # Its x = 0 on the axis, its box not centred.
@@ -500,8 +514,8 @@ class PlacementTest(unittest.TestCase):
     def test_rows_that_meet_stand_edge_to_edge_their_pins_touching(self) -> None:
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
-                comparator = native.instances("XC", name="comparator")
-                arrays = native.instances("XP | XN", name="arrays", mirrored=("XP",))
+                comparator = testing.instances("XC", name="comparator")
+                arrays = testing.instances("XP | XN", name="arrays", mirrored=("XP",))
                 found = _place(
                     testing.tech(pdk),
                     (comparator, arrays),
@@ -540,18 +554,18 @@ class PlacementTest(unittest.TestCase):
         tech = testing.tech("sky130A")
         for rows, message in (
             (
-                (native.instances("X1 X9", name="stages"),),
+                (testing.instances("X1 X9", name="stages"),),
                 r"instances\('X1 X9', name='stages'\): X9 is no instance of the "
                 "schematic",
             ),
             (
-                (native.instances("X1 | X2", name="stages"),),
+                (testing.instances("X1 | X2", name="stages"),),
                 "X1 and X2 stand at mirrored places, but neither is mirrored",
             ),
             (
                 (
-                    native.instances("X1", name="a"),
-                    native.instances("X2 X1", name="b"),
+                    testing.instances("X1", name="a"),
+                    testing.instances("X2 X1", name="b"),
                 ),
                 "place_rows places X1 in two rows of cells; an instance is placed once",
             ),
@@ -575,7 +589,7 @@ class LayoutsRequestTest(unittest.TestCase):
 
     def test_a_layouts_placement_places_its_cells_as_given(self) -> None:
         tech = testing.tech("sky130A")
-        stages = native.instances("X1 X3", name="stages", turned={"X3": 270})
+        stages = testing.instances("X1 X3", name="stages", turned={"X3": 270})
         package = _package()
         top = _modules()["top"]
         found = inputs.place(
@@ -599,7 +613,7 @@ class LayoutsRequestTest(unittest.TestCase):
         # the rows placed, byte for byte; two different of a module that a
         # row places are refused.
         tech = testing.tech("sky130A")
-        stages = native.instances("X1 X2", name="stages")
+        stages = testing.instances("X1 X2", name="stages")
         package = _package()
         top = _modules()["top"]
         double, unit, wide = _libraries(tech.pdk.name)[:3]
@@ -669,8 +683,8 @@ class SubcellTest(unittest.TestCase):
         # instance of the schematic.
         tech = testing.tech("sky130A")
         rows = (
-            native.instances("chain", name="cells"),
-            native.instances("X4", name="wide"),
+            testing.instances("chain", name="cells"),
+            testing.instances("X4", name="wide"),
         )
         package = _package()
         top = _modules()["top"]
@@ -719,7 +733,7 @@ class SubcellTest(unittest.TestCase):
             top,
             (),
             rows=(
-                native.instances(
+                testing.instances(
                     name, name="cells", mirrored=list(mirrored), turned=turned or {}
                 ),
             ),

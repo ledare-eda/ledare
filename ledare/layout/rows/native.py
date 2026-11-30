@@ -18,7 +18,7 @@ capacitor's on its bottom plate's layer
 or a diode row's tap's rail, are named contacts as a row's are. Tap rows among passive rows
 alone, or rows of cells, are substrate ties, which span them.
 
-A row of cells (`instances`) places the schematic's instances as the
+A row of cells (`Instances`) places the schematic's instances as the
 cells that their blocks' own layouts drew, which a request carries
 (`PlaceRequest.cells`): side by side, each mirrored and turned as the row
 says, centred on the axis, a lone cell with an axis of its own on it, a
@@ -281,7 +281,7 @@ class Instances(_Statement):
     """A row of cells (Stick's `cells`): the schematic's instances, each
     placed as the cell that its block's own layout drew, which the rows'
     placement is given as data (`PlaceRequest.cells`, by its module), as
-    the item `instances` writes it, and where it was written (`source`):
+    Stick's `cells` writes it, and where it was written (`source`):
     ``left``, the whole row or the left half of a mirrored one, and
     ``right``, a mirrored row's right half, as many as ``left`` (None if the
     row isn't mirrored), each instance named once; ``mirrored``, the
@@ -348,38 +348,6 @@ def _mirrored_wrong(
             f"instances({names!r}, name={name!r}): mirrored is {mirrored!r}; it "
             f"names instances, as mirrored={example!r}",
         )
-    )
-
-
-def instances(
-    names: str,
-    *,
-    name: str,
-    mirrored: Collection[str] = (),
-    turned: Mapping[str, int] | None = None,
-) -> Instances:
-    """A row of cells for the rows' placement, as an item among its rows
-    (Stick's `cells`): ``names``, the schematic's instances, left to right,
-    separated by spaces, with ``|``, the axis, between the halves of a
-    mirrored row; ``mirrored``, those mirrored left to right; and
-    ``turned``, each turned counterclockwise after it is mirrored, by name,
-    by 90, 180 or 270 degrees, so that a cell flipped top to bottom is
-    mirrored and turned by 180: instances("X1 X2", name="stages"),
-    instances("X1 X2", name="pair", mirrored=("X1",), turned={"X2": 180}).
-    A row string that isn't one, a name twice, a mirrored or turned
-    instance that isn't the row's, and a turn of none of the three, are a
-    RowsError, after this call's line."""
-    source = _caller()
-    left, right = crate.instances(names, name, source)
-    if isinstance(mirrored, str):
-        raise _mirrored_wrong(source, names, name, mirrored)
-    return Instances(
-        tuple(left),
-        None if right is None else tuple(right),
-        name,
-        tuple(mirrored),
-        tuple((turned or {}).items()),
-        source=source,
     )
 
 
@@ -924,7 +892,7 @@ def declared(
 def declarations(rows: Sequence[object]) -> declarations_pb2.Declarations:
     """``rows`` as one frame of no name, as their message, each
     declaration as given, which no placement requests: as the rows' pairs'
-    check reads them (rows/inputs.py's `check_pairs`)."""
+    check reads them (rows/inputs.rs's `check_pairs`)."""
     return placement_pb2.PlaceRequest.FromString(
         _REQUESTS.request(rows, None, [], None, {})
     ).declarations
