@@ -746,8 +746,6 @@ fn a_path_is_resolved_as_pythons_resolve_resolves_it() {
     link("d", "dir");
     link("loopb", "loopa");
     link("loopa", "loopb");
-    let bad_loop = OsStr::from_bytes(b"loop-\xff");
-    std::os::unix::fs::symlink(bad_loop, root.join(bad_loop)).unwrap();
     let at = |path: &str| resolve(&root.join(path));
     assert_eq!(at("dangling"), Ok(root.join("missing")));
     assert_eq!(at("dir/../dangling"), Ok(root.join("missing")));
@@ -766,14 +764,19 @@ fn a_path_is_resolved_as_pythons_resolve_resolves_it() {
             })
         );
     }
-    assert_eq!(
-        resolve(&root.join(bad_loop)),
-        Err(Raised {
-            class: "RuntimeError",
-            words: format!(
-                "Symlink loop from {:?}",
-                format!("{}/loop-\u{fffd}", root.display())
-            ),
-        })
-    );
+    #[cfg(not(target_os = "macos"))]
+    {
+        let bad_loop = OsStr::from_bytes(b"loop-\xff");
+        std::os::unix::fs::symlink(bad_loop, root.join(bad_loop)).unwrap();
+        assert_eq!(
+            resolve(&root.join(bad_loop)),
+            Err(Raised {
+                class: "RuntimeError",
+                words: format!(
+                    "Symlink loop from {:?}",
+                    format!("{}/loop-\u{fffd}", root.display())
+                ),
+            })
+        );
+    }
 }

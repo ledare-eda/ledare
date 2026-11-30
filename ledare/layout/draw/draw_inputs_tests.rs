@@ -326,13 +326,16 @@ fn non_utf8_child_target_and_data_flags_are_refused() {
             "--child-cells target is not UTF-8".to_string()
         ))
     );
-    // A valid target with a non-UTF-8 file path opens directly by `OsStr`.
-    let odd_path = at.join(OsStr::from_bytes(b"odd_\xff.binpb"));
-    std::fs::write(&odd_path, library("inv")).expect("written");
-    let mut odd_child = b"//b:inv|".to_vec();
-    odd_child.extend_from_slice(odd_path.as_os_str().as_bytes());
-    let children = children_of(&[OsString::from_vec(odd_child)]).expect("read");
-    assert_eq!(children.len(), 1);
+    #[cfg(not(target_os = "macos"))]
+    {
+        // A valid target with a non-UTF-8 file path opens directly by `OsStr`.
+        let odd_path = at.join(OsStr::from_bytes(b"odd_\xff.binpb"));
+        std::fs::write(&odd_path, library("inv")).expect("written");
+        let mut odd_child = b"//b:inv|".to_vec();
+        odd_child.extend_from_slice(odd_path.as_os_str().as_bytes());
+        let children = children_of(&[OsString::from_vec(odd_child)]).expect("read");
+        assert_eq!(children.len(), 1);
+    }
 }
 
 /// A file named `name` that imports `imports`.

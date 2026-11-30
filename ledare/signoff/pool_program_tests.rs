@@ -505,17 +505,21 @@ fn file_errors_use_rust_wording_and_open_paths_as_given() {
             format!("{dir_text}/missing-\u{fffd}.binpb: No such file or directory (os error 2)")
         )
     );
-    // Distinct fixtures at the raw non-UTF-8 path and its U+FFFD lossy twin
-    // prove `read` and `write` open paths by raw OsStr rather than lossy text.
-    let raw = dir.join(OsStr::from_bytes(b"bad-\xff.binpb"));
-    let lossy = dir.join("bad-\u{fffd}.binpb");
-    std::fs::write(&raw, b"raw bytes").unwrap();
-    std::fs::write(&lossy, b"lossy bytes").unwrap();
-    assert_eq!(read(&raw), Ok(b"raw bytes".to_vec()));
-    assert_eq!(read(&lossy), Ok(b"lossy bytes".to_vec()));
-    write(&raw, b"updated raw").unwrap();
-    assert_eq!(std::fs::read(&raw).unwrap(), b"updated raw");
-    assert_eq!(std::fs::read(&lossy).unwrap(), b"lossy bytes");
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Distinct fixtures at the raw non-UTF-8 path and its U+FFFD lossy twin
+        // prove `read` and `write` open paths by raw OsStr rather than lossy text.
+        let raw = dir.join(OsStr::from_bytes(b"bad-\xff.binpb"));
+        let lossy = dir.join("bad-\u{fffd}.binpb");
+        std::fs::write(&raw, b"raw bytes").unwrap();
+        std::fs::write(&lossy, b"lossy bytes").unwrap();
+        assert_eq!(read(&raw), Ok(b"raw bytes".to_vec()));
+        assert_eq!(read(&lossy), Ok(b"lossy bytes".to_vec()));
+        write(&raw, b"updated raw").unwrap();
+        assert_eq!(std::fs::read(&raw).unwrap(), b"updated raw");
+        assert_eq!(std::fs::read(&lossy).unwrap(), b"lossy bytes");
+    }
+
     assert_eq!(
         write(&dir, b"").unwrap_err(),
         Raised::new(

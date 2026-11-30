@@ -7,6 +7,7 @@
 
 use super::*;
 use buffa::Message;
+#[cfg(not(target_os = "macos"))]
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 
@@ -270,9 +271,9 @@ fn what_the_step_reads_is_refused_with_paths_as_given_and_rust_utf8_errors() {
             &format!("{} has no `# proto-message:` header", bare.display())
         )
     );
-    // Parameters containing invalid UTF-8: Rust's `Utf8Error` wording, keeping
-    // the file's name (with lossy U+FFFD if the filename itself isn't UTF-8).
-    let bad_utf8 = at.join(OsStr::from_bytes(b"bad_\xff.txtpb"));
+    // Invalid UTF-8 contents are supported on every filesystem. The separate
+    // raw-path test covers non-UTF-8 filenames where the filesystem permits them.
+    let bad_utf8 = at.join("bad_utf8.txtpb");
     let bad_bytes = [b'a', 0xff, b'b'];
     std::fs::write(&bad_utf8, bad_bytes).expect("written");
     let mut argv = line(&at, "expand", &[]);
@@ -409,8 +410,10 @@ fn file_error_quoting_escapes_quotes_and_newlines() {
     assert_eq!(err.matches("missing\\nfile.txtpb\"").count(), 2, "{err}");
 }
 
+// macOS filesystems reject the non-UTF-8 filenames this test creates.
+#[cfg(not(target_os = "macos"))]
 #[test]
-fn non_utf8_files_open_by_os_str_and_non_utf8_data_arguments_are_refused() {
+fn non_utf8_files_open_by_os_str() {
     let at = directory("non_utf8");
     let program = stand_in(&at, 0, b"ok\n", b"");
     // A valid parameters file whose filename contains a non-UTF-8 byte opens
@@ -472,7 +475,12 @@ fn non_utf8_files_open_by_os_str_and_non_utf8_data_arguments_are_refused() {
         "expected lossy U+FFFD in message: {err}"
     );
     assert!(!err.contains("\\udcff"), "{err}");
+}
 
+#[test]
+fn non_utf8_data_arguments_are_refused_before_reading_files() {
+    let at = directory("non_utf8_data");
+    let program = stand_in(&at, 0, b"ok\n", b"");
     // Non-UTF-8 data arguments (labels/names written into outputs) are refused
     // as parsed (exit status 2), both alone and when followed by a later valid
     // value so a valid repeat cannot mask an invalid occurrence.
@@ -778,6 +786,8 @@ fn non_ascii_output_is_always_read_as_utf8_regardless_of_locale() {
     }
 }
 
+// macOS filesystems reject the non-UTF-8 directory names used for this ordering.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn parts_are_copied_in_os_str_file_name_order() {
     // On Unix, `OsStr` orders raw bytes: `\x80` (0x80) comes before `"é"`
@@ -923,6 +933,8 @@ fn stick_s_program_reads_the_steps_stdin() {
     assert_eq!(output.stdout, b"from stdin\n");
 }
 
+// /dev/full is Linux's device; the injected Full writer below runs on every host.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_stdout_that_cant_be_written_exits_one_without_python_shutdown() {
     let at = directory("full");

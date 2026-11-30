@@ -214,6 +214,8 @@ fn the_current_directorys_derived_source_keeps_the_given_prefix() {
     assert_eq!(found, Ok(PathBuf::from("./layout")));
 }
 
+// macOS filesystems reject the non-UTF-8 filenames this test creates.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn non_utf8_paths_open_directly_and_format_with_lossy_fffd() {
     let at = directory("non_utf8");

@@ -4,10 +4,11 @@
 //! The Rust held to what extraction.py and floating.py gave of each input
 //! that their tests and the parities' fixtures fed them, recorded from the
 //! live Python before step 11d-2b deleted it (testdata/python_cases.txtpb,
-//! whose header says where and how): every figure to its bits, every netlist to its
-//! text, every flat copy to its bytes' SHA-256, and what Python raised to
-//! its class and its words. Each test lists every case that differs, by the
-//! Python test that fed it.
+//! whose header says where and how): every figure to its bits (apart from
+//! macOS's two-ULP allowance for the diffusion squares' platform exp), every
+//! netlist to its text, every flat copy to its bytes' SHA-256, and what Python
+//! raised to its class and its words. Each test lists every case that differs,
+//! by the Python test that fed it.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -118,6 +119,35 @@ fn whole(v: f64) -> i64 {
     rounded as i64
 }
 
+/// macOS's exp rounds differently from the recording, changing a weighted feed
+/// from 780.0 to 780.0000000000001 in the cuts-past-the-channel fixture, leaving
+/// its nrs two ULPs above the recording. Allow only that rounding scale for
+/// positive, finite diffusion squares on macOS; all other hosts stay exact.
+fn same_squares(actual: f64, expected: f64) -> bool {
+    actual.to_bits() == expected.to_bits()
+        || (cfg!(target_os = "macos")
+            && actual.is_finite()
+            && expected.is_finite()
+            && actual > 0.0
+            && expected > 0.0
+            && actual.to_bits().abs_diff(expected.to_bits()) <= 2)
+}
+
+#[test]
+fn the_squares_allowance_is_bounded_and_platform_specific() {
+    let bits = 1.0_f64.to_bits();
+    assert!(same_squares(1.0, 1.0));
+    assert_eq!(
+        same_squares(f64::from_bits(bits + 2), 1.0),
+        cfg!(target_os = "macos")
+    );
+    assert!(!same_squares(f64::from_bits(bits + 3), 1.0));
+    assert!(!same_squares(f64::from_bits(1), 0.0));
+    assert!(!same_squares(-0.0, 0.0));
+    assert!(!same_squares(f64::INFINITY, f64::MAX));
+    assert!(!same_squares(f64::NAN, 1.0));
+}
+
 #[test]
 fn the_diffusions_are_pythons() {
     let mut problems = Problems::default();
@@ -143,6 +173,16 @@ fn the_diffusions_are_pythons() {
             did_raise(&case.raised),
         ) {
             (Ok(figured), false) => {
+                let same = figured.len() == case.figures.len()
+                    && figured.iter().zip(&case.figures).all(|((name, d), f)| {
+                        name == &f.name
+                            && same_squares(d.nrd, f.nrd)
+                            && same_squares(d.nrs, f.nrs)
+                            && d.sa_nm == f.sa_nm
+                            && d.sb_nm == f.sb_nm
+                            && d.estimated == f.estimated
+                            && d.beyond.to_bits() == f.beyond.to_bits()
+                    });
                 let given: Vec<String> = (figured.iter())
                     .map(|(name, d)| {
                         format!(
@@ -170,7 +210,7 @@ fn the_diffusions_are_pythons() {
                         )
                     })
                     .collect();
-                (given != expected).then(|| format!("figures {given:?}, Python's {expected:?}"))
+                (!same).then(|| format!("figures {given:?}, Python's {expected:?}"))
             }
             (Err(Failure::Tool(words)), true) => {
                 raised_problem(&case.raised, ("ToolError", &words))
