@@ -26,6 +26,7 @@ rust_library(
         "flat_tests.rs",
         "floating.rs",
         "marks.rs",
+        "marks_tests.rs",
         "named.rs",
         "python_cases_tests.rs",
         "readers.rs",

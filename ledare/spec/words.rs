@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
 use measurement_rust_proto::ledare::{Condition, Limit, Measurement};
 use pdk_rust_proto::ledare::voltage_figures;
@@ -219,24 +220,29 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
 /// mismatch, in place of Ledare's estimate", "without Ledare's estimated
 /// resistor mismatch", or of Ledare's reading of the PDK's documented
 /// matching, "with the `mim` mismatch that Ledare reads from the PDK's
-/// documented matching".
+/// documented matching": the phrases of the crate `estimates`, which the
+/// symmetry check's passive units give too.
 pub fn resting(chosen: &ChosenMismatch) -> String {
-    if chosen.estimate.is_empty() {
-        return format!(
-            "with the `{}` mismatch that Ledare reads from the PDK's documented matching",
-            chosen.device_class
-        );
-    }
-    if chosen.declined {
-        return format!("without {} {}", chosen.estimated, chosen.phrase);
-    }
-    if chosen.own_percent_um != 0.0 {
-        return format!(
-            "with the block's own {}, in place of {}",
-            chosen.phrase, chosen.firmness
-        );
-    }
-    format!("with {} {}", chosen.estimated, chosen.phrase)
+    estimates::resting_words(if chosen.estimate.is_empty() {
+        Resting::Documented {
+            device_class: &chosen.device_class,
+        }
+    } else if chosen.declined {
+        Resting::Declined {
+            estimated: &chosen.estimated,
+            phrase: &chosen.phrase,
+        }
+    } else if chosen.own_percent_um != 0.0 {
+        Resting::Own {
+            phrase: &chosen.phrase,
+            firmness: &chosen.firmness,
+        }
+    } else {
+        Resting::Dealt {
+            estimated: &chosen.estimated,
+            phrase: &chosen.phrase,
+        }
+    })
 }
 
 /// Whose call an estimate's decline or override is, a sweep's file's or

@@ -28,7 +28,7 @@ message CalibrationPlan {
   // resistor or a capacitor (`passive`, mirror.py's `unit_of`), whose
   // samples deal Ledare's estimates of a mismatch, as the block takes them,
   // and where the spread rests on a mismatch of Ledare's choosing, in its
-  // words (`resting`; operating_point.py's `resting`).
+  // words (`resting`; ledare/pdk/estimates.py's `resting`).
   message Calibration {
     Mosfet unit = 1;
     double amperes = 2;

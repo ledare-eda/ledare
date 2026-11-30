@@ -3,8 +3,8 @@
 
 //! Tests of `lookup.rs` and `results.rs`: the probe walk (including dotted
 //! nets and multi-level extracted SPICE blocks), ground handling, missing
-//! vector refusal, Noise spectra decoding, complex AC decoding, and
-//! `StagePlans`.
+//! vector refusal, Noise spectra decoding, complex AC decoding,
+//! `StagePlans`, and `Results`' uncached reader.
 
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
@@ -838,4 +838,160 @@ fn fixture_view_refuses_invalid_probe_or_missing_ground() {
     no_ground.modules.last_mut().expect("top").ports.clear();
     let err = base_fixture_view(&fixture_of(no_ground)).expect_err("no ground");
     assert!(err.contains("must have one GROUND port"), "{err}");
+}
+
+fn session_result(digest: &str, outputs: &[&str]) -> SessionResult {
+    SessionResult {
+        request_digest: digest.to_string(),
+        waveforms: outputs
+            .iter()
+            .map(|name| Waveform {
+                name: (*name).to_string(),
+                raw: format!("{digest}:{name}").into_bytes(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The uncached reader of a pool's results, as sign-off's readers of long
+/// transients read them: a session's own result kept by no read, and of
+/// sessions of several, the last alone, which any other read drops first;
+/// each as `result` gives it, and why one isn't given apart, of the data or
+/// of the machine.
+#[test]
+fn uncached_reads_keep_no_result_but_the_last_session_of_severals() {
+    use buffa::Message;
+    use preparation_rust_proto::ledare::spec::CombinedSession;
+
+    use crate::results::{RawAnalysis, Results, Unread, member_result};
+
+    let directory =
+        std::env::temp_dir().join(format!("decode_tests_uncached_{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    let write = |result: &SessionResult, name: &str| {
+        std::fs::write(
+            directory.join(format!("{name}.binpb")),
+            result.encode_to_vec(),
+        )
+        .expect("written");
+    };
+    let own = session_result("t", &["0_0.raw", "0_1.raw"]);
+    let several = session_result("s", &["m0_0_0.raw", "m1_0_0.raw", "shared.show"]);
+    let other = session_result("u", &["m0_0_0.raw"]);
+    write(&own, "t");
+    write(&several, "s");
+    write(&other, "u");
+    write(&session_result("z", &[]), "y");
+    std::fs::write(directory.join("x.binpb"), b"\xff").expect("written");
+    std::fs::create_dir_all(directory.join("d.binpb")).expect("a directory in its place");
+    let combined = [
+        CombinedSession {
+            digest: "s".to_string(),
+            members: vec!["a".to_string(), "b".to_string()],
+            shared_outputs: vec!["shared.show".to_string()],
+            ..Default::default()
+        },
+        CombinedSession {
+            digest: "u".to_string(),
+            members: vec!["c".to_string()],
+            ..Default::default()
+        },
+    ];
+    let mut found = Results::new(vec![directory.clone()], Vec::new(), &combined);
+    let shared = ["shared.show".to_string()];
+
+    // A session's own result, kept nowhere.
+    assert_eq!(found.result_uncached("t", false), Ok(own.clone()));
+    assert_eq!(found.kept(), (true, 0));
+    // A member of a session of several, whose session is kept, and read
+    // once for its members: gone from the disk, its other member is given.
+    assert_eq!(
+        found.result_uncached("a", false),
+        Ok(member_result(&several, 0, "a", &shared))
+    );
+    assert_eq!(found.kept(), (true, 1));
+    std::fs::remove_file(directory.join("s.binpb")).expect("removed");
+    assert_eq!(
+        found.result_uncached("b", false),
+        Ok(member_result(&several, 1, "b", &shared))
+    );
+    assert_eq!(found.kept(), (true, 1));
+    // Another session of several drops it first, so that it is read again.
+    assert_eq!(
+        found.result_uncached("c", false),
+        Ok(member_result(&other, 0, "c", &[]))
+    );
+    assert_eq!(found.kept(), (true, 1));
+    assert_eq!(
+        found.result_uncached("a", false),
+        Err(Unread::Data("missing simulation result s".to_string()))
+    );
+    assert_eq!(found.kept(), (true, 0));
+    // As does a session's own.
+    found.result_uncached("c", false).expect("read again");
+    assert_eq!(found.kept(), (true, 1));
+    assert_eq!(found.result_uncached("t", false), Ok(own.clone()));
+    assert_eq!(found.kept(), (true, 0));
+
+    // Why one isn't given, as `result` says it.
+    assert_eq!(
+        found.result_uncached("t", true),
+        Err(Unread::Data(
+            "missing simulation result t with the models that deal mismatch".to_string()
+        ))
+    );
+    assert_eq!(
+        found.result_uncached("y", false),
+        Err(Unread::Data("result identity mismatch for y".to_string()))
+    );
+    assert!(matches!(
+        found.result_uncached("x", false),
+        Err(Unread::Data(why)) if why.starts_with(&format!("{}: ", directory.join("x.binpb").display()))
+    ));
+    assert!(matches!(
+        found.result_uncached("d", false),
+        Err(Unread::Io(_))
+    ));
+    assert_eq!(found.kept(), (true, 0));
+
+    // Each analysis's raw plot of a planned session, as `raw_analyses`
+    // gives it.
+    let session = PreparedSession {
+        digest: "t".to_string(),
+        seed: 0,
+        commands: vec!["op".to_string(), "ac dec 1 1 10".to_string()],
+        plot_prefixes: vec!["operating point".to_string(), "ac analysis".to_string()],
+        ..Default::default()
+    };
+    assert_eq!(
+        found.raw_analyses_uncached(&session),
+        Ok(vec![
+            RawAnalysis {
+                command: "op".to_string(),
+                plot_prefix: "operating point".to_string(),
+                raw: b"t:0_0.raw".to_vec(),
+            },
+            RawAnalysis {
+                command: "ac dec 1 1 10".to_string(),
+                plot_prefix: "ac analysis".to_string(),
+                raw: b"t:0_1.raw".to_vec(),
+            },
+        ])
+    );
+    let unsaved = PreparedSession {
+        seed: 3,
+        ..session.clone()
+    };
+    assert_eq!(
+        found.raw_analyses_uncached(&unsaved),
+        Err(Unread::Data("t has no output 3_0.raw".to_string()))
+    );
+    assert_eq!(found.kept(), (true, 0));
+
+    // `result` keeps what it reads, as before.
+    assert_eq!(found.result("t", false), Ok(own));
+    assert_eq!(found.kept(), (false, 0));
+    std::fs::remove_dir_all(directory).expect("removed");
 }

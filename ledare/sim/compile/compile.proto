@@ -23,6 +23,13 @@ message Simulation {
   // Sources of the fixture that this simulation drives otherwise, each
   // source once.
   repeated Drive drives = 3;
+  // Whether the deck saves every BSIM4 device's currents too, as the hot
+  // carrier check's channels read them (ledare/signoff/channels.py):
+  // `.options savecurrents_bsim4`, the line before the deck's control
+  // section. Such a simulation shares no session. Sign-off's own
+  // measurements' (proposals/measurement_api.md, "Sign-off's own
+  // measurements"); a spec's calls leave it unset.
+  bool device_currents = 5;
 }
 
 message Analysis {
@@ -177,6 +184,13 @@ message Condition {
   // Ledare's estimates of a mismatch that the PDK's models don't draw,
   // which a sample that deals mismatch deals too (`Condition.estimated`).
   repeated Estimate estimated = 11;
+  // For a Monte Carlo sample, the seeds of the session that simulates it,
+  // in their order, `sample` among them, each once and above 0, as whoever
+  // plans resolves them: the symmetry calibration's chunks of at least 32
+  // (ledare/signoff/symmetry/operating_point.py, `_CalibrationCondition`).
+  // Empty, as a spec's calls leave it, for the session of the PDK's size
+  // (`Simulation.monte_carlo_session` in pdk.proto) that holds the sample.
+  repeated uint32 session_seeds = 12;
 }
 
 // As `ledare.sim.gradient.Gradient`: the parameter is the size's field.

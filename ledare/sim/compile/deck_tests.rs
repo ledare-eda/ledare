@@ -445,6 +445,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             &sim,
             &[Analysis::Op],
             &[],
+            false,
             Some(pdk),
             rb,
             None,
@@ -530,6 +531,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         &default_sim(),
         &[Analysis::Op],
         &[],
+        false,
         Some(&gf),
         Some(readback::Source::Shown),
         None,
@@ -581,6 +583,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
                 &default_sim(),
                 &[Analysis::Op],
                 &[],
+                false,
                 Some(&bad_pdk),
                 Some(readback::Source::Shown),
                 None,
@@ -603,6 +606,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             &default_sim(),
             &[Analysis::Op],
             &[],
+            false,
             Some(&non_matching_pdk),
             Some(readback::Source::Shown),
             None,
@@ -632,6 +636,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &default_sim(),
         &analyses,
         &[],
+        false,
         None,
         None,
         None,
@@ -643,6 +648,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &default_sim(),
         &analyses,
         &[],
+        false,
         None,
         None,
         None,
@@ -669,8 +675,30 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         session_seeds: vec![1, 2],
         ..default_sim()
     };
-    let mc1 = lowered(&fix1, &mc_sim, &analyses, &[], None, None, None, &mut cache).unwrap();
-    let mc2 = lowered(&fix2, &mc_sim, &analyses, &[], None, None, None, &mut cache).unwrap();
+    let mc1 = lowered(
+        &fix1,
+        &mc_sim,
+        &analyses,
+        &[],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    let mc2 = lowered(
+        &fix2,
+        &mc_sim,
+        &analyses,
+        &[],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
     assert_eq!(mc1.seams.len(), 3);
     let slice_chars = |s: &str, cuts: &[usize]| -> Vec<String> {
         let chars: Vec<char> = s.chars().collect();
@@ -718,6 +746,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &default_sim(),
         &[Analysis::Op],
         &[],
+        false,
         None,
         None,
         None,
@@ -759,6 +788,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
             &default_sim(),
             &non_shared,
             &[],
+            false,
             None,
             None,
             None,
@@ -798,6 +828,7 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
         &default_sim(),
         std::slice::from_ref(&noise),
         &[],
+        false,
         "/out",
         ".",
         None,
@@ -1248,6 +1279,7 @@ fn capture_500_char_limit_chunking_and_extracted_inner_nets() {
             points_per_decade: 2,
         }],
         &[],
+        false,
         None,
         None,
         None,
@@ -1343,6 +1375,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &grad_sim,
             &[Analysis::Op],
             &[],
+            false,
             None,
             None,
             None,
@@ -1448,6 +1481,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &default_sim(),
             &[Analysis::Op],
             &[],
+            false,
             Some(&gf),
             None,
             None,
@@ -1462,6 +1496,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         &default_sim(),
         &[Analysis::Op],
         &[],
+        false,
         Some(&sky),
         None,
         None,
@@ -1490,6 +1525,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &undealt_sim,
             &[Analysis::Op],
             &[],
+            false,
             Some(&gf),
             Some(readback::Source::Shown),
             None,
@@ -1526,6 +1562,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             },
         ],
         &[],
+        false,
         Some(&gf),
         Some(readback::Source::Shown),
         None,
@@ -1568,6 +1605,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         values: vec![],
         gradient: None,
         estimated: vec![],
+        session_seeds: vec![],
     };
     let sim_plan = Simulation {
         analyses: vec![Analysis::Op],
@@ -1579,6 +1617,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
                 ..Default::default()
             },
         }],
+        device_currents: false,
     };
     let compiled = compile_simulation(
         &gf_pair,
@@ -1648,6 +1687,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
                 ..Default::default()
             },
         }],
+        device_currents: false,
     };
     let noise_compiled = compile_simulation(
         &gf_pair,
@@ -1686,6 +1726,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &default_sim(),
             &[Analysis::Op],
             &[],
+            false,
             None,
             None,
             None,
@@ -1700,6 +1741,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &default_sim(),
             &[],
             &[],
+            false,
             None,
             None,
             None,
@@ -1869,11 +1911,13 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         gradient: None,
         estimated: Vec::new(),
         values: Vec::new(),
+        session_seeds: Vec::new(),
     };
     let sim = Simulation {
         analyses: vec![Analysis::Op],
         probes: Vec::new(),
         drives: Vec::new(),
+        device_currents: false,
     };
     let mut cache = SpiceCache::new();
     let pos = compile_simulation(
@@ -1929,4 +1973,166 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         }]
     );
     assert_eq!(neg.stressed[0].scales[0].to_bits(), (-0.0_f64).to_bits());
+}
+
+/// A simulation that saves its devices' currents: its deck is the plain one
+/// that `channels.py`'s `channel_deck` edits, the option the line before the
+/// one control section, and all else the same; one whose analyses share a
+/// session is refused (replaces channels_test.py's
+/// `test_a_channels_deck_saves_each_devices_currents`, of which the deck
+/// compiler writes the option itself, and holds `ChannelSimulation.lowered`'s
+/// refusal).
+#[test]
+fn device_currents_save_the_option_before_the_control_section_and_share_no_session() {
+    let mut cache = SpiceCache::new();
+    let tran = [Analysis::Tran {
+        step_s: 1e-9,
+        stop_s: 2e-9,
+        max_step_s: None,
+        method: IntegrationMethod::Trapezoidal,
+    }];
+    let plain = lowered(
+        &rc_fixture(),
+        &default_sim(),
+        &tran,
+        &[],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    let saving = lowered(
+        &rc_fixture(),
+        &default_sim(),
+        &tran,
+        &[],
+        true,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert_eq!(plain.request.deck.matches("\n.control\n").count(), 1);
+    assert!(!plain.request.deck.contains("savecurrents"));
+    let mut edited = plain.clone();
+    edited.request.deck = plain
+        .request
+        .deck
+        .replace("\n.control\n", "\n.options savecurrents_bsim4\n.control\n");
+    assert_eq!(saving, edited);
+    assert_eq!(saving.shared, 0);
+    assert_ne!(
+        request_digest(&saving.request),
+        request_digest(&plain.request)
+    );
+
+    for shared in [
+        vec![Analysis::Op],
+        vec![
+            Analysis::Op,
+            Analysis::Ac {
+                start_hz: 1.0,
+                stop_hz: 10.0,
+                points_per_decade: 20,
+            },
+        ],
+    ] {
+        assert!(shares(&shared));
+        assert_eq!(
+            lowered(
+                &rc_fixture(),
+                &default_sim(),
+                &shared,
+                &[],
+                true,
+                None,
+                None,
+                None,
+                &mut cache,
+            )
+            .unwrap_err(),
+            "a channels' simulation shares no session"
+        );
+    }
+}
+
+/// A condition's own session seeds, as the symmetry calibration's planner
+/// resolves its chunks of 32: the deck runs each, in their order, and writes
+/// each one's results, whatever the PDK's session (holds what
+/// operating_point_test.py's `test_respects_unbatched_and_larger_pdk_sessions`
+/// sizes, through the condition's message).
+#[test]
+fn a_conditions_own_session_seeds_are_the_decks() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    assert_eq!(gf.simulation.monte_carlo_session, 8);
+    let given: Vec<u32> = (33..=64).collect();
+    let condition = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 34,
+        mismatch: false,
+        process: true,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: given.clone(),
+    };
+    let tran = [Analysis::Tran {
+        step_s: 1e-9,
+        stop_s: 2e-9,
+        max_step_s: None,
+        method: IntegrationMethod::Trapezoidal,
+    }];
+    let mut cache = SpiceCache::new();
+    let mut seeds_of = |condition: &Condition| -> (Vec<String>, Vec<String>) {
+        let low = lowered(
+            &rc_fixture(),
+            &condition.simulator_config(&gf).unwrap(),
+            &tran,
+            &[],
+            false,
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap();
+        let set = low
+            .request
+            .deck
+            .lines()
+            .filter(|line| line.starts_with("setseed "))
+            .map(str::to_string)
+            .collect();
+        let raw = low
+            .request
+            .outputs
+            .iter()
+            .map(|output| output.name.clone())
+            .filter(|name| name.ends_with("_0.raw"))
+            .collect();
+        (set, raw)
+    };
+    let expected = |seeds: &[u32]| -> (Vec<String>, Vec<String>) {
+        (
+            seeds.iter().map(|seed| format!("setseed {seed}")).collect(),
+            seeds.iter().map(|seed| format!("{seed}_0.raw")).collect(),
+        )
+    };
+    assert_eq!(seeds_of(&condition), expected(&given));
+    // Unset, the PDK's session of 8 that holds sample 34.
+    let pdk_session = Condition {
+        session_seeds: Vec::new(),
+        ..condition.clone()
+    };
+    assert_eq!(
+        seeds_of(&pdk_session),
+        expected(&(33..=40).collect::<Vec<u32>>())
+    );
 }

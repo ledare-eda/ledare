@@ -6,7 +6,9 @@
 //! `units_of`, `drops_unchecked`): the operating point at which the drops
 //! of matched groups are compared, each MOSFET unit's spread looked up by
 //! its serialization and its current, and each passive unit's by its
-//! device's serialization.
+//! device's serialization; or, in process, asked request by request
+//! (`Asking`), or collected in one pass, as the planner finds what the
+//! comparison asks for (`Collecting`).
 //!
 //! A unit is looked up by its bytes, as Python's dict looked it up by
 //! `SerializeToString(deterministic=True)`'s: buffa's encoding of the same
@@ -19,7 +21,7 @@
 //! NaN finds nothing.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use buffa::Message;
@@ -69,12 +71,14 @@ pub struct OperatingPoint {
 }
 
 /// Where the units' spreads come from: the readings' calibration, keyed as
-/// the action's readings key it; or a calibration asked in process
-/// (`Asking`), answered request by request.
+/// the action's readings key it; a calibration asked in process
+/// (`Asking`), answered request by request; or one that the planner
+/// collects in one pass (`Collecting`).
 #[derive(Clone, Debug)]
 enum Spreads<K> {
     Keyed(K),
     Asked(Rc<Asking>),
+    Collecting(Rc<Collecting>),
 }
 
 impl<K: Default> Default for Spreads<K> {
@@ -184,6 +188,69 @@ pub struct InProcess {
     pub units: bool,
 }
 
+/// A request of the calibration that the comparison asks for, as the
+/// planner records it (calibration.py's `plan`): a MOSFET unit's spread at a
+/// current, the unit by its serialization, or a passive unit's, by its
+/// device's.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    Sigma { unit: Vec<u8>, amperes: f64 },
+    Unit { device: Vec<u8> },
+}
+
+/// The spread that a request collected answers, which chooses no request:
+/// which the comparison asks for depends on the currents and the circuit
+/// alone (calibration.py's `plan`, whose `request` answered 1.0).
+const COLLECTED_SIGMA: f64 = 1.0;
+
+/// A calibration that the planner collects in one pass of the comparison
+/// (`groups::compare_groups`), in process, as calibration.py's `plan`
+/// collected it through the program's `--plan`, a run for each request:
+/// each request, the first time that the comparison asks it, in its order,
+/// answered by a sigma of 1.0 and a unit of spread and value 1.0 resting on
+/// nothing, as `plan`'s `request` and `request_units` answered. A MOSFET
+/// unit's request is its first at a current equal to the asked one, as
+/// Python's set of keys found it: -0.0 finds 0.0, and a NaN current
+/// nothing, so that each is a request of its own.
+#[derive(Debug, Default)]
+pub struct Collecting {
+    requests: RefCell<Vec<Request>>,
+    sigmas: RefCell<HashSet<(Vec<u8>, u64)>>,
+    devices: RefCell<HashSet<Vec<u8>>>,
+}
+
+impl Collecting {
+    /// The requests collected, in the order that the comparison first
+    /// asked each.
+    pub fn requests(&self) -> Vec<Request> {
+        self.requests.borrow().clone()
+    }
+
+    fn sigma(&self, unit: Vec<u8>, amperes: f64) -> f64 {
+        let new = match current_key(amperes) {
+            Some(at) => self.sigmas.borrow_mut().insert((unit.clone(), at)),
+            None => true,
+        };
+        if new {
+            self.requests
+                .borrow_mut()
+                .push(Request::Sigma { unit, amperes });
+        }
+        COLLECTED_SIGMA
+    }
+
+    fn unit(&self, device: Vec<u8>) -> PassiveUnit {
+        if self.devices.borrow_mut().insert(device.clone()) {
+            self.requests.borrow_mut().push(Request::Unit { device });
+        }
+        PassiveUnit {
+            spread: 1.0,
+            value: 1.0,
+            resting: String::new(),
+        }
+    }
+}
+
 /// A current as a sigma's key holds it, which equals another where the
 /// floats are equal: its bits, but 0.0's for -0.0, which equals 0.0; None
 /// of NaN, which equals nothing.
@@ -237,6 +304,7 @@ impl OperatingPoint {
                     Asked::Unit { .. } => unreachable!("an answer of the request's kind"),
                 };
             }
+            Spreads::Collecting(collecting) => return Ok(collecting.sigma(key, amperes)),
         };
         current_key(amperes)
             .and_then(|at| sigmas.get(&(key.clone(), at)).copied())
@@ -288,6 +356,7 @@ impl Units {
                     Asked::Sigma { .. } => unreachable!("an answer of the request's kind"),
                 };
             }
+            Spreads::Collecting(collecting) => return Ok(collecting.unit(device)),
         };
         units.get(&device).cloned().ok_or_else(|| {
             Raised::new(
@@ -357,6 +426,31 @@ pub fn asked(readings: &SymmetryReadings, given: &InProcess) -> Result<Calibrate
     Ok(Calibrated {
         operating,
         units,
+        without,
+    })
+}
+
+/// The calibration of `readings` as the planner collects it in one pass
+/// (`Collecting`): its operating point of the readings' currents and
+/// voltages where they hold one, its spreads and its units collected; each
+/// refusal as `asked`'s.
+pub fn collecting(
+    readings: &SymmetryReadings,
+    collecting: &Rc<Collecting>,
+) -> Result<Calibrated, Raised> {
+    let without = drops_unchecked(readings.spec, readings.no_operating_point.as_deref());
+    let currents = mapping(&readings.currents)?;
+    let voltages = mapping(&readings.voltages)?;
+    let operating = readings.has_operating_point.then(|| OperatingPoint {
+        currents,
+        voltages,
+        sigmas: Spreads::Collecting(Rc::clone(collecting)),
+    });
+    Ok(Calibrated {
+        operating,
+        units: Some(Units {
+            units: Spreads::Collecting(Rc::clone(collecting)),
+        }),
         without,
     })
 }

@@ -19,8 +19,8 @@ use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::adapt::{
-    Analysis, Condition, Drive, IntegrationMethod, NOISE_MAX_HZ, NOISE_MIN_HZ, condition_of,
-    driven, extract_fixture, simulation_of,
+    Analysis, Condition, Drive, IntegrationMethod, NOISE_MAX_HZ, NOISE_MIN_HZ, Simulation,
+    condition_of, driven, extract_fixture, simulation_of,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Estimated, Unit};
@@ -362,6 +362,7 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
                 parallel: "m".to_string(),
                 scale: Some(1.0),
             }],
+            session_seeds: vec![],
         };
         assert_eq!(nom.monte_carlo_session(&pdk).unwrap(), (0, 0));
         let cfg = nom.simulator_config(&pdk).unwrap();
@@ -447,6 +448,64 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
         .get_or_insert_default()
         .monte_carlo_session = -2;
     assert!(cond.simulator_config(&custom_pdk).is_err());
+}
+
+/// A condition's own session seeds, which whoever plans resolves (the
+/// symmetry calibration's chunks of 32, operating_point.py's
+/// `_CalibrationCondition`), are its sample's session whatever the PDK's
+/// size, in their order; unset, the PDK's chunk; and each refusal: seeds
+/// without a sample, a sample outside them, a seed twice, a seed 0.
+#[test]
+fn a_conditions_own_session_seeds_are_its_samples_session() {
+    let pdk = load_pdk("GF180MCUD_PDK");
+    assert_eq!(pdk.simulation.monte_carlo_session, 8);
+    let given: Vec<u32> = (33..=64).rev().collect();
+    let cond = condition_of(&compile::Condition {
+        sample: 34,
+        mismatch: true,
+        session_seeds: given.clone(),
+        ..nominal_condition_proto()
+    })
+    .unwrap();
+    assert_eq!(cond.session_seeds, given);
+    let cfg = cond.simulator_config(&pdk).unwrap();
+    assert_eq!(cfg.seed, 34);
+    assert_eq!(cfg.session_seeds, given);
+    assert_eq!(cfg.seeds().unwrap(), given);
+    assert!(cfg.mismatch_models);
+    let unset = Condition {
+        session_seeds: Vec::new(),
+        ..cond.clone()
+    };
+    assert_eq!(
+        unset.simulator_config(&pdk).unwrap(),
+        crate::adapt::SimulatorConfig {
+            session_seeds: (33..=40).collect(),
+            ..cfg.clone()
+        }
+    );
+
+    let refused = |sample: u32, session_seeds: Vec<u32>| {
+        condition_of(&compile::Condition {
+            sample,
+            mismatch: true,
+            session_seeds,
+            ..nominal_condition_proto()
+        })
+        .unwrap()
+        .simulator_config(&pdk)
+        .unwrap_err()
+    };
+    assert_eq!(
+        refused(0, vec![1, 2]),
+        "a condition's session seeds are a Monte Carlo sample's, and it has no sample"
+    );
+    assert_eq!(refused(2, given.clone()), "seed 2 is not in its session");
+    assert_eq!(refused(1, vec![1, 2, 2]), "seed 2 is in its session twice");
+    assert_eq!(
+        refused(1, vec![0, 1]),
+        "a session's seed 0 is no Monte Carlo sample's"
+    );
 }
 
 #[test]
@@ -1256,6 +1315,22 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
     assert_eq!(sim.drives.len(), 1);
     assert_eq!(sim.drives[0].source, "VIN");
     assert_eq!(sim.drives[0].value.dc, 0.5);
+    assert!(!sim.device_currents);
+
+    // A simulation that saves its devices' currents is the same one, saving
+    // them.
+    let saving = simulation_of(&compile::Simulation {
+        device_currents: true,
+        ..sim_proto.clone()
+    })
+    .expect("valid simulation saving currents");
+    assert_eq!(
+        saving,
+        Simulation {
+            device_currents: true,
+            ..sim.clone()
+        }
+    );
 
     // Refusals.
     assert_eq!(

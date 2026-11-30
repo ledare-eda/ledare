@@ -2265,16 +2265,17 @@ optimized itself, an extension adds `<module>.so` and its stub to a program's
 runfiles, and nothing else. Each piece brought its crate when it moved, and its
 Python calls it (layout_library.md, "A ported piece's Python holds its Rust
 value and keeps its API, ..."); rows.md's "The rows' placement is a package of
-its own, ..." lists the crates and what each extension links. Six extensions, as
-the Bazel targets are kept apart (proposals/done/rows_in_rust.md, "The
-extension"; proposals/done/units.md, "The library";
-proposals/done/measurements.md, step 3): `ledare.layout._core`
-(//ledare/layout:core_extension), which the lowering's records and conversions
-(`routing/lowering:lowering`) may import — the extension links the Rust crates
-behind its Python bindings, including the layout model, devices, statements,
-finishing checks, placed rows, intervening rows, taps, subcell flattening and
-PDK figures, while the Rust programs use the crates they need
-(proposals/done/lowering_in_rust.md, "Helpers outside the package"); and
+its own, ..." lists the crates and what each extension links. The extensions are
+kept apart as Bazel targets, so that each program loads only those that it
+imports (proposals/done/rows_in_rust.md, "The extension";
+proposals/done/units.md, "The library"; proposals/done/measurements.md, step 3;
+proposals/measurement_api.md, step 7), as these examples show:
+`ledare.layout._core` (//ledare/layout:core_extension), which the lowering's
+records and conversions (`routing/lowering:lowering`) may import — the extension
+links the Rust crates behind its Python bindings, including the layout model,
+devices, statements, finishing checks, placed rows, intervening rows, taps,
+subcell flattening and PDK figures, while the Rust programs use the crates they
+need (proposals/done/lowering_in_rust.md, "Helpers outside the package"); and
 `ledare.layout.rows._placement` (//ledare/layout/rows:placement_extension), the
 placement's stages and its entry, `place`, which they may not: they depend on no
 module of the rows but rows:placed; and `ledare.quantity._quantity`
@@ -2288,10 +2289,20 @@ the layout's nor units', so that checks don't import the layout's `_core`, and
 which links its own copy of the crate `quantity`, whose units a statistic's
 samples convert in, as `_core` does, and of the layout's crates `python_format`
 alone, Python's formats, one crate, which the layout's crates and the spec
-framework's read; `ledare.spec._reports` (//ledare/spec:reports_extension), the
-expectation core's part of a report, its summaries and its text, which
-reports.py imports, an extension of its own so that what carries spec.py carries
-none of spec_report.proto's messages, which it links with pdk.proto's and
+framework's read; `ledare.pdk._estimates` (//ledare/pdk:estimates_extension),
+what a block takes of Ledare's estimates, how a Monte Carlo sample's netlist
+deals them and the words in which a passive unit's spread rests on one, the
+crate `estimates`, their one implementation, which the spec checks' words share
+and sign-off's Rust planner is to link directly, so that a spec check's pool and
+the symmetry calibration can't take a block's choices differently, an extension
+of its own, private to its package, which only ledare/pdk/estimates.py imports,
+so that its importers, the spec checks' block under test and the sweep among
+them, load no other's, and which links the part of an estimate that programs
+read alone (proposals/measurement_api.md, "Passive units' estimates");
+`ledare.spec._reports` (//ledare/spec:reports_extension), the expectation core's
+part of a report, its summaries and its text, which reports.py imports, an
+extension of its own so that what carries spec.py carries none of
+spec_report.proto's messages, which it links with pdk.proto's and
 lvs_report.proto's, and their descriptors, of which buffa-descriptor's
 reflection writes the text, with its own copy of `python_format` (a test's own,
 `ledare.spec._text_format_testing`, writes the text of any descriptors'

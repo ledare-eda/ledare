@@ -71,6 +71,11 @@ pub const NOISE_TOTALS: &str = "integrated noise";
 /// Terminal lines of every deck (`simulator.py`'s `_END`).
 pub const DECK_END: &str = ".endc\n.end\n";
 
+/// The option by which a deck saves every BSIM4 device's currents, the
+/// line before its control section where a simulation asks for them
+/// (`Simulation.device_currents`; `channels.py`'s `_OPTION`).
+pub const DEVICE_CURRENTS_OPTION: &str = ".options savecurrents_bsim4";
+
 /// The file that holds `section` of `library` in Ledare's model copies
 /// (`ledare/pdk/section_files.py`'s `section_file`).
 pub fn section_file(library: &str, section: &str) -> String {
@@ -889,13 +894,17 @@ pub struct EmittedDeck {
 
 /// Emits an ngspice deck and its metadata for `fixture` under `sim`, targeting
 /// `directory` for output files and `root` for model includes (`simulator.py`'s
-/// `_Simulator._deck`).
+/// `_Simulator._deck`). With `device_currents`, the deck saves every BSIM4
+/// device's currents too, its option the line before the control section, as
+/// `channels.py`'s `channel_deck` edits it; [`lowered`] refuses such a deck
+/// whose analyses share a session.
 #[allow(clippy::too_many_arguments)]
 pub fn emit_deck(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
     probes: &[String],
+    device_currents: bool,
     directory: &str,
     root: &str,
     pdk: Option<&Pdk>,
@@ -1055,6 +1064,9 @@ pub fn emit_deck(
     }
     lines.push(String::new());
     lines.push(circuit);
+    if device_currents {
+        lines.push(DEVICE_CURRENTS_OPTION.to_string());
+    }
     lines.push(".control".to_string());
     lines.push("set filetype=binary".to_string());
 
@@ -1246,13 +1258,17 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 }
 
 /// Lowers `fixture` and `analyses` under `sim` into a canonical
-/// [`SessionRequest`] and its metadata (`simulator.py`'s `_Simulator.lowered`).
+/// [`SessionRequest`] and its metadata (`simulator.py`'s `_Simulator.lowered`),
+/// saving every BSIM4 device's currents too with `device_currents`, which
+/// refuses analyses that share a session (`channels.py`'s
+/// `ChannelSimulation.lowered`).
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
     probes: &[String],
+    device_currents: bool,
     pdk: Option<&Pdk>,
     read_back: Option<readback::Source>,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
@@ -1282,6 +1298,7 @@ pub fn lowered(
         sim,
         analyses,
         probes,
+        device_currents,
         OUTPUT_PLACEHOLDER,
         MODELS_PLACEHOLDER,
         pdk,
@@ -1340,6 +1357,11 @@ pub fn lowered(
         ),
         None => (Vec::new(), Vec::new()),
     };
+    // After every other refusal of the lowering, as `ChannelSimulation`
+    // refuses what its `super().lowered()` lowered.
+    if device_currents && deck.shared > 0 {
+        return Err("a channels' simulation shares no session".to_string());
+    }
 
     Ok(Lowered {
         request,
@@ -1396,6 +1418,7 @@ pub fn compile_simulation(
         &sim_cfg,
         &simulation.analyses,
         &simulation.probes,
+        simulation.device_currents,
         Some(pdk),
         read_back,
         cell_devices,

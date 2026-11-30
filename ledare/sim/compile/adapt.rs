@@ -52,6 +52,10 @@ pub struct Condition {
     pub values: Vec<(String, f64, String)>,
     pub gradient: Option<Gradient>,
     pub estimated: Vec<Estimated>,
+    /// The seeds of the session that simulates a Monte Carlo sample, as
+    /// whoever plans resolves them (`Condition.session_seeds`); empty for
+    /// the session of the PDK's size that holds the sample.
+    pub session_seeds: Vec<u32>,
 }
 
 /// Simulator parameters derived from a [`Condition`] and PDK descriptor
@@ -133,6 +137,7 @@ impl Condition {
             values,
             gradient,
             estimated,
+            session_seeds: message.session_seeds.clone(),
         })
     }
 
@@ -159,7 +164,10 @@ impl Condition {
     }
 
     /// Maps this condition on `pdk` to its [`SimulatorConfig`]
-    /// (`conditions.py`'s `Condition._simulator`).
+    /// (`conditions.py`'s `Condition._simulator`): a Monte Carlo sample's
+    /// session is its `session_seeds` where the condition gives them, as
+    /// the symmetry calibration's `_CalibrationCondition` sizes its own, and
+    /// otherwise the PDK's chunk that holds the sample.
     pub fn simulator_config(&self, pdk: &Pdk) -> Result<SimulatorConfig, String> {
         let simulation = &pdk.simulation;
         let mut params = Vec::new();
@@ -180,6 +188,12 @@ impl Condition {
             );
         }
         if self.sample == 0 {
+            if !self.session_seeds.is_empty() {
+                return Err(
+                    "a condition's session seeds are a Monte Carlo sample's, and it has no sample"
+                        .to_string(),
+                );
+            }
             return Ok(SimulatorConfig {
                 corner: self.corner.clone(),
                 passive_corner: self.passive_corner.clone(),
@@ -193,6 +207,47 @@ impl Condition {
                 mismatch_models: false,
             });
         }
+        let session_seeds = if self.session_seeds.is_empty() {
+            self.pdk_session_seeds(pdk)?
+        } else {
+            self.given_session_seeds()?
+        };
+        Ok(SimulatorConfig {
+            corner: self.corner.clone(),
+            passive_corner: self.passive_corner.clone(),
+            temperature_c: self.temperature_c,
+            params,
+            seed: self.sample,
+            session_seeds,
+            gradient: self.gradient,
+            mismatch: self.mismatch,
+            estimated: self.estimated.clone(),
+            mismatch_models: self.mismatch && self.sample > 0,
+        })
+    }
+
+    /// The seeds that the condition gives its sample's session, which hold
+    /// the sample, each once and none 0, as no seed's lines or outputs may
+    /// be another's.
+    fn given_session_seeds(&self) -> Result<Vec<u32>, String> {
+        let mut seen = HashSet::new();
+        for &seed in &self.session_seeds {
+            if seed == 0 {
+                return Err("a session's seed 0 is no Monte Carlo sample's".to_string());
+            }
+            if !seen.insert(seed) {
+                return Err(format!("seed {seed} is in its session twice"));
+            }
+        }
+        if !seen.contains(&self.sample) {
+            return Err(format!("seed {} is not in its session", self.sample));
+        }
+        Ok(self.session_seeds.clone())
+    }
+
+    /// The seeds of the session of the PDK's size that holds the sample
+    /// (`conditions.py`'s `Condition._simulator`).
+    fn pdk_session_seeds(&self, pdk: &Pdk) -> Result<Vec<u32>, String> {
         let size = u64::from(Self::session_size(pdk)?);
         let (session, _) = self.monte_carlo_session(pdk)?;
         let session = u64::from(session);
@@ -217,19 +272,7 @@ impl Condition {
                 self.sample
             ));
         }
-        let session_seeds = (start..=end).map(|seed| seed as u32).collect();
-        Ok(SimulatorConfig {
-            corner: self.corner.clone(),
-            passive_corner: self.passive_corner.clone(),
-            temperature_c: self.temperature_c,
-            params,
-            seed: self.sample,
-            session_seeds,
-            gradient: self.gradient,
-            mismatch: self.mismatch,
-            estimated: self.estimated.clone(),
-            mismatch_models: self.mismatch && self.sample > 0,
-        })
+        Ok((start..=end).map(|seed| seed as u32).collect())
     }
 }
 
@@ -798,6 +841,9 @@ pub struct Simulation {
     pub analyses: Vec<Analysis>,
     pub probes: Vec<String>,
     pub drives: Vec<Drive>,
+    /// Whether the deck saves every BSIM4 device's currents too
+    /// (`Simulation.device_currents`, `channels.py`'s `ChannelSimulation`).
+    pub device_currents: bool,
 }
 
 fn is_source_name(name: &str) -> bool {
@@ -951,5 +997,6 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
         analyses,
         probes: message.probes.clone(),
         drives,
+        device_currents: message.device_currents,
     })
 }

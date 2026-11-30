@@ -2184,13 +2184,19 @@ and its supply's scale as quantities, its supply's class, a Monte Carlo sample's
 number and what varies, its swept dimensions, a gradient, whose size is its
 parameter's field (in V/m of the threshold, in 1/m of the current factor), and
 Ledare's estimates; through its message a condition is the one given, to the
-last bit (ledare/spec/measurements/protocol_test.py). The PDK's descriptor is in
-`CompileInputs`, once, as a pool is of one PDK, so that neither a type's program
-nor the deck compiler carries any PDK's descriptor files. *Rejected:* a report's
-`ledare.Condition` (its supply in volts, not the scale that the simulator reads,
-and nothing of a sample's what varies nor of a gradient); a PDK by its name,
-loaded from the program's runfiles (every type's program would depend on every
-PDK, and a block's type on one added later).
+last bit (ledare/spec/measurements/protocol_test.py). A Monte Carlo sample's
+session is the PDK's chunk of `monte_carlo_session` seeds that holds it, unless
+the condition gives its own, `session_seeds`, which is for sign-off's own
+measurements (the symmetry calibration's chunks of 32), as a simulation's
+`device_currents` is; a spec's calls leave both unset, so that their decks are
+the PDK's sessions' (proposals/measurement_api.md, "Sign-off's own
+measurements"). The PDK's descriptor is in `CompileInputs`, once, as a pool is
+of one PDK, so that neither a type's program nor the deck compiler carries any
+PDK's descriptor files. *Rejected:* a report's `ledare.Condition` (its supply in
+volts, not the scale that the simulator reads, and nothing of a sample's what
+varies nor of a gradient); a PDK by its name, loaded from the program's runfiles
+(every type's program would depend on every PDK, and a block's type on one added
+later).
 
 ## The format of benches and specs
 

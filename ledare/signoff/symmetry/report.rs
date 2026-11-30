@@ -8,6 +8,7 @@
 //! calibration, with what the spec declares of its typical DC state.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use buffa::MessageField;
 use circuit_rust_proto::ledare::Package;
@@ -18,7 +19,7 @@ use symmetry_report_rust_proto::ledare::{
 };
 
 use crate::Raised;
-use crate::calibration::InProcess;
+use crate::calibration::{Collecting, InProcess, Request};
 use crate::groups::MemberComparison;
 use crate::{calibration, cards, compare, groups};
 
@@ -121,6 +122,27 @@ pub fn planned(
         groups: compared_groups(&read, package, cells, readings, Some(given))?,
         ..Default::default()
     })
+}
+
+/// The requests of the calibration that the matched groups' comparison asks
+/// for, each once, in the order that it first asks them, as the symmetry
+/// planner finds them (calibration.py's `plan`, of `planned` through the
+/// program's `--plan`, a run for each request): of `readings` built in
+/// process, in one pass of the comparison (`groups::compare_groups`), its
+/// calibration collected (`calibration::collecting`), with what it refuses,
+/// and no more, as `planned` refuses: the symmetry intents' refusal and the
+/// pairs' comparison's are the report's.
+pub fn plan_calibrations(
+    package: &Package,
+    cells: &HashMap<String, String>,
+    readings: &SymmetryReadings,
+) -> Result<Vec<Request>, Raised> {
+    let collecting = Rc::new(Collecting::default());
+    let calibrated = calibration::collecting(readings, &collecting)?;
+    let empty = Default::default();
+    let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
+    groups::compare_groups(&read, package, cells, &calibrated)?;
+    Ok(collecting.requests())
 }
 
 /// The matched groups compared at the readings' calibration, or at the one

@@ -266,3 +266,280 @@ fn refusals_come_in_check_py_s_order() {
         "StopIteration"
     );
 }
+
+/// The requests that the planner collected through the program's `--plan`,
+/// a run for each (symmetry_program.py's `planned`, calibration.py's
+/// `plan`): `planned` asked of the answers so far until it asks for none,
+/// each request answered as `plan` answered it, and kept the first time,
+/// by the key of `plan`'s sets: a unit and a current equal to it (-0.0 is
+/// 0.0, and a NaN is no other's), or a device.
+fn asked_one_by_one(
+    package: &Package,
+    readings: &SymmetryReadings,
+) -> Result<Vec<calibration::Request>, Raised> {
+    use calibration::{ASKED, Asked, Asking, PassiveUnit, Request};
+    let mut answers: Vec<Asked> = Vec::new();
+    let mut found: Vec<Request> = Vec::new();
+    loop {
+        let given = InProcess {
+            asking: Rc::new(Asking::new(answers.clone())),
+            units: true,
+        };
+        match planned(package, "gf180mcuD", &HashMap::new(), readings, &given) {
+            Ok(_) => return Ok(found),
+            Err(raised) if raised.class == ASKED => {}
+            Err(raised) => return Err(raised),
+        }
+        let asked = given.asking.asked().expect("a request past the answers");
+        let (request, answer) = match asked {
+            Asked::Sigma { unit, amperes, .. } => (
+                Request::Sigma {
+                    unit: unit.clone(),
+                    amperes,
+                },
+                Asked::Sigma {
+                    unit,
+                    amperes,
+                    sigma: 1.0,
+                },
+            ),
+            Asked::Unit { device, .. } => (
+                Request::Unit {
+                    device: device.clone(),
+                },
+                Asked::Unit {
+                    device,
+                    unit: PassiveUnit {
+                        spread: 1.0,
+                        value: 1.0,
+                        resting: String::new(),
+                    },
+                },
+            ),
+        };
+        let seen = found.iter().any(|kept| match (kept, &request) {
+            (
+                Request::Sigma { unit, amperes },
+                Request::Sigma {
+                    unit: asked,
+                    amperes: at,
+                },
+            ) => unit == asked && amperes == at,
+            (a, b) => a == b,
+        });
+        if !seen {
+            found.push(request);
+        }
+        answers.push(answer);
+    }
+}
+
+/// The readings of a matched group's extracted netlist at an operating
+/// point of each member's drain current, as the planner builds them.
+fn group_readings(netlist: Netlist, currents: &[(&str, f64)]) -> SymmetryReadings {
+    SymmetryReadings {
+        spec: true,
+        typical_state: Some("fed".to_string()),
+        has_operating_point: true,
+        currents: currents
+            .iter()
+            .map(|&(member, amperes)| Terminals {
+                device: member.to_string(),
+                terminals: vec!["d".into()],
+                values: vec![amperes],
+                ..Default::default()
+            })
+            .collect(),
+        netlist: MessageField::some(netlist),
+        ..Default::default()
+    }
+}
+
+/// `package`'s matched groups made `groups`, each asking for the same
+/// drops, in their order.
+fn regrouped(mut package: Package, groups: &[&[&str]]) -> Package {
+    use circuit_rust_proto::ledare::{Intent, MatchGroup, intent, match_group, module};
+    let Some(module::Body::Netlist(circuit)) = &mut package.modules[0].body else {
+        panic!("the group's netlist");
+    };
+    circuit.intents = groups
+        .iter()
+        .map(|members| Intent {
+            kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                members: members.iter().map(|m| m.to_string()).collect(),
+                electrical: vec![match_group::Electrical::WIRING_DROP_MATCH.into()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
+        .collect();
+    package
+}
+
+/// Replaces the planner's requests through symmetry_program.py's `planned`
+/// (calibration.py's `plan`): one pass collects the requests that the
+/// program's `--plan` asked one by one, each once, in their order: of
+/// three groups of members of one unit, two of them at the same current
+/// per finger; and of the pair, whose drains' wiring the pairs'
+/// comparison refuses, as `planned` doesn't.
+#[test]
+fn one_pass_collects_the_requests_that_the_planner_asked_one_by_one() {
+    let (package, netlist) =
+        crate::groups::tests::group(&[("M1", 1, 1), ("M2", 1, 1), ("M3", 1, 1), ("M4", 2, 1)]);
+    let package = regrouped(package, &[&["M3", "M4"], &["M1", "M2"], &["M1", "M3"]]);
+    let readings = group_readings(
+        netlist,
+        &[("M1", 1e-3), ("M2", 1e-3), ("M3", 1e-3), ("M4", 4e-3)],
+    );
+    let collected = plan_calibrations(&package, &HashMap::new(), &readings).unwrap();
+    assert_eq!(collected, asked_one_by_one(&package, &readings).unwrap());
+    // Two requests of the one unit: M3 and M4's current per finger, and
+    // M1 and M2's, which M1 and M3's repeats.
+    assert_eq!(collected.len(), 2, "{collected:?}");
+    let units: Vec<_> = collected.iter().map(unit_of).collect();
+    assert_eq!(units[0], units[1]);
+    assert_eq!((units[0].fingers, units[0].multiplier), (1, 1));
+    assert!(matches!(
+        collected[1],
+        calibration::Request::Sigma { amperes, .. } if amperes == 1e-3
+    ));
+    // The pair: its drains' wiring the report's to refuse, not the plan's.
+    let mut pair_readings = readings_of_pair();
+    pair_readings.has_operating_point = true;
+    pair_readings.currents = ["M1", "M2"]
+        .iter()
+        .map(|m| Terminals {
+            device: m.to_string(),
+            terminals: vec!["d".into(), "s".into()],
+            values: vec![1e-3, -1e-3],
+            ..Default::default()
+        })
+        .collect();
+    let package = pair(&[&["M1", "M2"]]);
+    let planned = plan_calibrations(&package, &HashMap::new(), &pair_readings);
+    assert_eq!(planned, asked_one_by_one(&package, &pair_readings));
+    assert_eq!(planned.map(|found| found.len()), Ok(1));
+}
+
+fn readings_of_pair() -> SymmetryReadings {
+    readings(Some("fed"))
+}
+
+/// A collected calibration answers as calibration.py's `plan` answered,
+/// keeps each request once, the first asked, by the unit and a current
+/// equal to it (-0.0 is 0.0, a NaN no other's), or by the device, and
+/// refuses as `asked` refuses.
+#[test]
+fn a_collected_calibration_answers_as_the_planner_did() {
+    use calibration::{Collecting, PassiveUnit, Request};
+    let collecting = Rc::new(Collecting::default());
+    let mut given = readings(Some("fed"));
+    given.has_operating_point = true;
+    let calibrated = calibration::collecting(&given, &collecting).unwrap();
+    let operating = calibrated.operating.as_ref().unwrap();
+    let units = calibrated.units.as_ref().unwrap();
+    let unit = circuit_rust_proto::ledare::Mosfet {
+        cell: "nfet".into(),
+        fingers: 1,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let other = circuit_rust_proto::ledare::Mosfet {
+        cell: "pfet".into(),
+        ..unit.clone()
+    };
+    let device = circuit_rust_proto::ledare::Device {
+        name: "R1".into(),
+        ..Default::default()
+    };
+    for (asked, amperes) in [
+        (&unit, -0.0),
+        (&unit, 0.0),
+        (&other, 0.0),
+        (&unit, f64::NAN),
+        (&unit, f64::NAN),
+        (&unit, 1e-3),
+        (&unit, -0.0),
+    ] {
+        assert_eq!(operating.unit_sigma(asked, amperes), Ok(1.0));
+    }
+    for _ in 0..2 {
+        assert_eq!(
+            units.of(&device),
+            Ok(PassiveUnit {
+                spread: 1.0,
+                value: 1.0,
+                resting: String::new(),
+            })
+        );
+    }
+    let key = |mosfet: &circuit_rust_proto::ledare::Mosfet| buffa::Message::encode_to_vec(mosfet);
+    let found = collecting.requests();
+    assert_eq!(found.len(), 6);
+    assert_eq!(
+        found[0],
+        Request::Sigma {
+            unit: key(&unit),
+            amperes: -0.0
+        }
+    );
+    assert!(matches!(&found[0], Request::Sigma { amperes, .. } if amperes.is_sign_negative()));
+    assert_eq!(
+        found[1],
+        Request::Sigma {
+            unit: key(&other),
+            amperes: 0.0
+        }
+    );
+    // Each NaN its own request, of the unit asked, the fixture's MOSFET.
+    let asked = key(&unit);
+    for nan in &found[2..4] {
+        assert!(
+            matches!(nan, Request::Sigma { unit, amperes } if *unit == asked && amperes.is_nan()),
+            "{nan:?}"
+        );
+    }
+    assert_eq!(
+        found[4..],
+        [
+            Request::Sigma {
+                unit: key(&unit),
+                amperes: 1e-3
+            },
+            Request::Unit {
+                device: buffa::Message::encode_to_vec(&device)
+            },
+        ]
+    );
+    // Its refusals are `asked`'s: a device's terminals and values unpaired.
+    let mut unpaired = given.clone();
+    unpaired.currents = vec![Terminals {
+        device: "M1".into(),
+        terminals: vec!["d".into()],
+        ..Default::default()
+    }];
+    assert_eq!(
+        calibration::collecting(&unpaired, &collecting).err(),
+        Some(Raised::new(
+            "ValueError",
+            "zip() argument 2 is shorter than argument 1"
+        ))
+    );
+    assert_eq!(
+        plan_calibrations(&pair(&[&["M1", "M2"]]), &HashMap::new(), &unpaired),
+        Err(Raised::new(
+            "ValueError",
+            "zip() argument 2 is shorter than argument 1"
+        ))
+    );
+}
+
+/// The unit that a collected sigma request is of.
+fn unit_of(request: &calibration::Request) -> circuit_rust_proto::ledare::Mosfet {
+    match request {
+        calibration::Request::Sigma { unit, .. } => {
+            buffa::Message::decode_from_slice(unit).expect("a unit's bytes")
+        }
+        calibration::Request::Unit { .. } => panic!("a sigma's request"),
+    }
+}
