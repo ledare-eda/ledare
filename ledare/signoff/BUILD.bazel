@@ -583,7 +583,7 @@ rust_library(
     },
     tags = ["judges"],
     deps = [
-        "//drc:decks_rust_proto",
+        "//third_party/drc:decks_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         # The catalogue's messages, by which its tests write catalogues.
         "//ledare/pdk:signoff_rust_proto",
@@ -617,7 +617,7 @@ rust_test(
         "//ledare/pdk:%s_%s_binpb" % (pdk, kind)
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
-    ] + ["//drc/%s:decks" % pdk for pdk in PDKS],
+    ] + ["//third_party/drc/%s:decks" % pdk for pdk in PDKS],
     env = {
         "DECK_KEYS": " ".join([
             check
@@ -630,14 +630,14 @@ rust_test(
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
     } | {
-        pdk.upper() + "_DECKS": "$(rlocationpath //drc/%s:decks)" % pdk
+        pdk.upper() + "_DECKS": "$(rlocationpath //third_party/drc/%s:decks)" % pdk
         for pdk in PDKS
     },
     deps = [
         ":catalogue_rust",
-        "//drc:decks_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
+        "//third_party/drc:decks_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],

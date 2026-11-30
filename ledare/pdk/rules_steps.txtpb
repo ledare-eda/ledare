@@ -184,7 +184,7 @@ steps {
 }
 steps {
   id: "G16"
-  work: "Fill exclusion where needed, Ledare's, as its check reads a block's statement: a block's stated fill-sensitive areas, PMNDMY in gf180mcuD's layout, and a check that NDMY covers every MIM's bottom plate and the stated areas, and PMNDMY the stated areas, each alone. The package has no MIM-only NDMY rule, as no published requirement asks for one (drc/gf180mcuD/own_rules.md, \"MIM fill exclusion reading\")."
+  work: "Fill exclusion where needed, Ledare's, as its check reads a block's statement: a block's stated fill-sensitive areas, PMNDMY in gf180mcuD's layout, and a check that NDMY covers every MIM's bottom plate and the stated areas, and PMNDMY the stated areas, each alone. The package has no MIM-only NDMY rule, as no published requirement asks for one (third_party/drc/gf180mcuD/own_rules.md, \"MIM fill exclusion reading\")."
   owner: "ledare"
   check_built: true
   built_parts {

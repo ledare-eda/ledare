@@ -24,7 +24,7 @@ import "ledare/pdk/high_voltage_well_rule.proto";
 import "ledare/pdk/pdk.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/spec/holds.proto";
-import "drc/rules.proto";
+import "third_party/drc/rules.proto";
 
 // What sign-off checks that a block's own layout or circuit can break, a
 // field for each hazard (docs/proposals/done/signoff.md, "A

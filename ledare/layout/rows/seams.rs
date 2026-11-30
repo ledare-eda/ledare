@@ -21,7 +21,7 @@
 //! read as `spacing::capacitor_spaces` reads a plate, [`apart`], [`reach`]).
 //! [`extras`] gives what the decks ask beyond those,
 //! each with the rules that ask it, read from the decks and the rule
-//! ledgers (drc/sky130A/rules.txtpb, drc/gf180mcuD/rules.txtpb). A rule
+//! ledgers (third_party/drc/sky130A/rules.txtpb, third_party/drc/gf180mcuD/rules.txtpb). A rule
 //! that measures a shape within a layer, as a gate within poly or a poly
 //! contact within its contact, is held between that layer and the other:
 //! a shape within a layer stands at least as far from another as the layer
@@ -85,7 +85,7 @@ const fn extra(
     }
 }
 
-/// sky130A's: the periphery rules (drc/sky130A/rules.txtpb) and the manual's
+/// sky130A's: the periphery rules (third_party/drc/sky130A/rules.txtpb) and the manual's
 /// assumptions, by their table names.
 const SKY130A: &[Extra] = &[
     extra("capm", "m3", 500, &[], &["capm.11"]),
@@ -123,7 +123,7 @@ const SKY130A: &[Extra] = &[
 ];
 
 /// gf180mcuD's: its rules outside Dualgate, the LV column, as the descriptor
-/// draws no Dualgate (drc/gf180mcuD/rules.txtpb).
+/// draws no Dualgate (third_party/drc/gf180mcuD/rules.txtpb).
 const GF180MCUD: &[Extra] = &[
     extra("contact", "poly", 150, &[], &["CO.7"]),
     extra(
@@ -205,7 +205,7 @@ pub struct PlateCut {
 }
 
 /// gf180mcuD's: its own deck's coding of MIMTM.10, Via3 on Metal4 that
-/// touches FuseTop, outside FuseTop (drc/gf180mcuD/sections/metal.drc), as
+/// touches FuseTop, outside FuseTop (third_party/drc/gf180mcuD/sections/metal.drc), as
 /// the manual says that the plate is reached through Via4 alone.
 const GF180MCUD_PLATE_CUTS: &[PlateCut] = &[PlateCut {
     bottom: "m4",

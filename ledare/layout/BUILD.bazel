@@ -1236,7 +1236,7 @@ no_dependency_test(
     allowed = _VERIFICATION_ALLOWED,
     forbidden_targets = _NOT_VERIFICATION,
     programs = [
-        "//drc:check",
+        "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
         "//ledare/layout/extraction:extract_program",
         "//ledare/signoff/lvs:lvs_program",
@@ -1267,8 +1267,8 @@ no_dependency_test(
 # extraction's neither the SPICE writer nor the cells' code. And what carries
 # them, so that the tests can tell.
 _NOT_DRC = [
-    "drc/gf180mcuD/rules.binpb",
-    "drc/sky130A/rules.binpb",
+    "third_party/drc/gf180mcuD/rules.binpb",
+    "third_party/drc/sky130A/rules.binpb",
 ]
 
 _NOT_EXTRACT = [
@@ -1290,10 +1290,10 @@ no_dependency_test(
         "@pypi//numpy",
     ],
     programs = [
-        "//drc:check",
+        "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
     ],
-    why = "DRC's programs, the DRC package's run of its decks and Ledare's adapter, find the top cell through the DRC package, without gdstk, and the DRC package reads its outputs' classifications from a table compiled from the ledger (drc/docs/decisions.md, \"The runner reads each output's classification from a table ...\")",
+    why = "DRC's programs, the DRC package's run of its decks and Ledare's adapter, find the top cell through the DRC package, without gdstk, and the DRC package reads its outputs' classifications from a table compiled from the ledger (third_party/drc/docs/decisions.md, \"The runner reads each output's classification from a table ...\")",
 )
 
 no_dependency_test(
@@ -1333,7 +1333,7 @@ no_dependency_test(
     programs = [
         ":gds",
         ":verified",
-        "//drc:coverage_lib",
+        "//third_party/drc:coverage_lib",
     ],
 )
 
@@ -2078,10 +2078,6 @@ _CHECK_SCRIPTS = [
             ":names",
             ":placed_rows_testing",
             ":places",
-            "//drc:check",
-            "//drc:report_py_pb2",
-            "//drc:resources",
-            "//drc:rules_py_pb2",
             "//ledare:block_spec",
             "//ledare:exceptions_py_pb2",
             "//ledare:parameters_py_pb2",
@@ -2102,6 +2098,10 @@ _CHECK_SCRIPTS = [
             "//ledare/signoff/symmetry:symmetry_readings",
             "//ledare/signoff/symmetry:symmetry_report_py_pb2",
             "//ledare/spec:preparation",
+            "//third_party/drc:check",
+            "//third_party/drc:report_py_pb2",
+            "//third_party/drc:resources",
+            "//third_party/drc:rules_py_pb2",
             "//ledare/pdk:" + pdk,
             "//ledare/pdk:" + pdk + "_signoff",
             ":verified",

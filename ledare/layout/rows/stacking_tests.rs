@@ -1411,7 +1411,7 @@ fn facing_cuts_keep_an_array_s_reach_across_a_row_of_cells_seam() {
         found[1] - 2000
     };
     // The decks join two vias into one cluster where, each grown by 0.20 um,
-    // they touch (drc/gf180mcuD/sections/cuts.drc, `missed_via_array_space`):
+    // they touch (third_party/drc/gf180mcuD/sections/cuts.drc, `missed_via_array_space`):
     // 400 nm apart or nearer, which the descriptor gives as the reach. So the
     // rows stand a grid step past it, 405 nm, where via2's own space is 260.
     assert_eq!((cut.array_reach_nm, tech.grid(), space), (400, 5, 260));
@@ -1864,7 +1864,7 @@ fn rows_of_cells_of_an_exclude_fill_group_keep_no_fill_markers_space() {
 
 /// The space that gf180mcuD's m5 keeps across a seam between two cells'
 /// shapes, whatever their widths: MT.2b's 0.600 um for wide metal
-/// (drc/gf180mcuD/sections/metal.drc), more than MT.2a's 0.460.
+/// (third_party/drc/gf180mcuD/sections/metal.drc), more than MT.2a's 0.460.
 fn m5_at_a_seam(tech: &Tech) -> i64 {
     let space =
         seams::space(tech, LeastRows::default(), "m5", "m5", &["m5"].into()).expect("m5's space");

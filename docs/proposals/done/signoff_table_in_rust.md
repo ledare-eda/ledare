@@ -955,7 +955,7 @@ What the mock shows, or would, that the reports can't give today:
    has `MatchingGroup.members`, and the table places every matching item by
    them.
 4. **A DRC rule's places.** The DRC package's report has each violation's places
-   (drc/report.proto:46-66); Ledare's adapter keeps the count alone
+   (third_party/drc/report.proto:46-66); Ledare's adapter keeps the count alone
    (drc_report.proto:69-78). Adding them reruns the adapter's actions alone
    (verification.md, 15i: "an edit of the adapter reruns the adapter alone").
    The mock shows none; leave it until the view wants it. **Closed on

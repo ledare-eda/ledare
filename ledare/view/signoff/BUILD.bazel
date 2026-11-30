@@ -145,11 +145,9 @@ rust_binary(
     name = "fixture_page",
     testonly = True,
     srcs = ["fixture_page.rs"],
-    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     deps = [
         ":signoff_view_library",
-        "//drc:report_rust_proto",
-        "//drc:rules_rust_proto",
         "//ledare:listing_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
@@ -165,6 +163,8 @@ rust_binary(
         "//ledare/signoff/table:signoff_table_rust",
         "//ledare/signoff/table:signoff_table_rust_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//third_party/drc:report_rust_proto",
+        "//third_party/drc:rules_rust_proto",
         "@crates//:buffa",
     ],
 )

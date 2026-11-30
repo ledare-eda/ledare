@@ -72,13 +72,13 @@ py_library(
     data = [":drc_adapt_program"],
     deps = [
         ":drc_report_py_pb2",
-        "//drc:report_py_pb2",
-        "//drc:resources",
-        "//drc:runner",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/signoff:programs",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
     ],
 )
 
@@ -89,11 +89,11 @@ py_test(
     deps = [
         ":drc_check",
         ":klayout_report",
-        "//drc:check",
-        "//drc:report_py_pb2",
-        "//drc:rules_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:programs",
+        "//third_party/drc:check",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:rules_py_pb2",
         "@pypi//gdstk",
     ],
 )
@@ -154,9 +154,9 @@ proto_library(
     name = "drc_report_proto",
     srcs = ["drc_report.proto"],
     deps = [
-        "//drc:report_proto",
         "//ledare/layout:cell_proto",
         "//ledare/pdk:pdk_proto",
+        "//third_party/drc:report_proto",
     ],
 )
 
@@ -170,9 +170,9 @@ buffa_rust_library(
     name = "drc_report_rust_proto",
     proto = ":drc_report_proto",
     deps = [
-        "//drc:report_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//third_party/drc:report_rust_proto",
     ],
 )
 
@@ -190,13 +190,13 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":drc_report_rust_proto",
-        "//drc:decks_rust_proto",
-        "//drc:report_rust_proto",
-        "//drc:rules_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//third_party/drc:decks_rust_proto",
+        "//third_party/drc:report_rust_proto",
+        "//third_party/drc:rules_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -218,10 +218,10 @@ rust_binary(
     srcs = ["adapt.rs"],
     deps = [
         ":adapter_rust",
-        "//drc:report_rust_proto",
         "//ledare:os_error_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/signoff/command",
+        "//third_party/drc:report_rust_proto",
         "@crates//:buffa",
     ],
 )

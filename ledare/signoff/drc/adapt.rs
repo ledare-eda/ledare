@@ -8,7 +8,7 @@
 //!     drc_adapt --report=<path> [--cells=<path>] --drc=<path>
 //!         [--run-files=<dir> --files=<dir>]
 //!
-//! It reads the DRC package's report of the run of its decks (`//drc:check`'s
+//! It reads the DRC package's report of the run of its decks (`//third_party/drc:check`'s
 //! `--report`) and, where given, the layout's cells, and writes Ledare's
 //! DrcReport, binary, as drc_check.py's `adapt` made it (adapter.rs). With
 //! `--run-files` and `--files`, it publishes the run's native KLayout

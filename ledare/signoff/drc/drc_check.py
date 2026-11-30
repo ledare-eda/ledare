@@ -6,18 +6,18 @@ DRC package's configured decks run in process (`runner.check`), then the
 run's report adapted for Ledare by the action's own adapter, the Rust
 program `drc_adapt` (adapter.rs, proposals/done/layout_in_rust.md, step 15i), run
 as a process on files (programs.py). The action itself runs the package's
-program, `//drc:check`, and the adapter (layout.bzl's `layout_drc`)."""
+program, `//third_party/drc:check`, and the adapter (layout.bzl's `layout_drc`)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from drc import report_pb2, runner
-from drc.resources import Resources, configuration
 from ledare.layout import cell, cell_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import programs
 from ledare.signoff.drc import drc_report_pb2
+from third_party.drc import report_pb2, runner
+from third_party.drc.resources import Resources, configuration
 
 # The adapter, as the action builds it, in the runfiles of what depends on
 # this module.

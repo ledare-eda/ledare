@@ -148,9 +148,9 @@ for every other. Their verdicts are their judges' crates'
 crates' DRC's and the sign-off checks', each other check's `*_reading` crate's,
 and signoff/pool_reading.rs's, which the tests of the checks that read the
 electromigration check's pool share), crates that no action's program depends
-on: DRC's actions run the DRC package's `//drc:check` and the adapter
-signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off checks' Rust
-program signoff/program, the symmetry check's
+on: DRC's actions run the DRC package's `//third_party/drc:check` and the
+adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, the sign-off
+checks' Rust program signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
@@ -495,22 +495,22 @@ framed in that cell, which a view shows at each of its placements. Counts are
 the hierarchical run's: a violation in a child's cell counts once for each
 variant that the deck reports it in, and a marker that the parent's shapes cause
 near a child may count twice, in the top and in the child's variant, as
-`gf180mcu.drc` writes one (drc/docs/decisions.md, "A KLayout place names the GDS
-cell of its marker's frame ..."). *Rejected:* checking flattened, so that every
-marker is in the top cell at each placement where it applies (it checks a cell
-once per placement and reports its markers per placement, giving up the work
-that the hierarchy saves at scale; it changes what a violation counts; and it
-defeats a deck's selection of cells by name, a sky130A fuse cell having no
-`791_m1.4` finding deep and four flattened in a review's probe; "Hierarchical
-DRC is really not a bad thing, it can avoid a lot of work", the owner); a flat
-run as a fallback for placing alone, where a report has a marker in a variant
-(machinery for a case that hasn't occurred: no layout's report has one); no box,
-with words alone (a failing rule with no place on the layout, where the report
-gives one); the box framed in the variant's base cell (a view would show it at
-the placements of the cell's other variants, where nothing is wrong). The
-sign-off table, the conformance suite and step 2d match a hazard to the rules of
-the deck that ran it exactly. The electromigration report says the spec's
-reasons for declaring no DC state or no activity (`no_operating_point`,
+`gf180mcu.drc` writes one (third_party/drc/docs/decisions.md, "A KLayout place
+names the GDS cell of its marker's frame ..."). *Rejected:* checking flattened,
+so that every marker is in the top cell at each placement where it applies (it
+checks a cell once per placement and reports its markers per placement, giving
+up the work that the hierarchy saves at scale; it changes what a violation
+counts; and it defeats a deck's selection of cells by name, a sky130A fuse cell
+having no `791_m1.4` finding deep and four flattened in a review's probe;
+"Hierarchical DRC is really not a bad thing, it can avoid a lot of work", the
+owner); a flat run as a fallback for placing alone, where a report has a marker
+in a variant (machinery for a case that hasn't occurred: no layout's report has
+one); no box, with words alone (a failing rule with no place on the layout,
+where the report gives one); the box framed in the variant's base cell (a view
+would show it at the placements of the cell's other variants, where nothing is
+wrong). The sign-off table, the conformance suite and step 2d match a hazard to
+the rules of the deck that ran it exactly. The electromigration report says the
+spec's reasons for declaring no DC state or no activity (`no_operating_point`,
 `no_activity`), and the symmetry report the typical DC state at which it took
 the groups' drops, or the spec's reason for declaring none (`typical_state`,
 `no_operating_point`). The decks' string (`deck`) stays as it was, for people.
@@ -548,7 +548,7 @@ limit is measurement.proto's, which spec_report.proto imports, so that a field
 of the report, as `ChosenMismatch`'s, reruns no layout and no check of one
 (!322), and block code carries neither, as it carries no spec library. Each
 check's program loads its own report alone and holds no other check's code:
-DRC's actions run the DRC package's `//drc:check` and the adapter
+DRC's actions run the DRC package's `//third_party/drc:check` and the adapter
 signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
 signoff/lvs/lvs.rs, the symmetry check's signoff/symmetry/symmetry_report.rs,
 the matching check's signoff/matching/matching_report.rs, the electromigration
@@ -958,19 +958,19 @@ layout, including their own PDK-specific readings of rules missing from the
 supplied decks.
 
 **DRC of a layout is two actions: the DRC package's run of its decks
-(`//drc:check`), and Ledare's adapting of its report with the cells
+(`//third_party/drc:check`), and Ledare's adapting of its report with the cells
 (`drc_adapt`, signoff/drc/adapter.rs).** The run is the package's own program,
-its top the GDS's one (drc/docs/decisions.md), so its native databases keep the
-package's names, `klayout_drc.lyrdb`; the adapter writes Ledare's DrcReport, as
-drc_check.py's `adapt` did (proposals/done/layout_in_rust.md, step 15i), and
-publishes the databases in Ledare's names, `drc.lyrdb`, which the DRC test and
-the table read. An edit of the adapter reruns it alone, never the decks. A sweep
-and the tests run the decks in process and the adapter as a process
-(drc_check.py's `drc_report`). *Rejected:* one action, which reran every block's
-decks on any edit of Ledare's reading of their report; a run program of Ledare's
-calling the package's runner, which kept Ledare's Python in the build's path;
-the layout's top written to a file for the package's rule to read, glue for
-nothing.
+its top the GDS's one (third_party/drc/docs/decisions.md), so its native
+databases keep the package's names, `klayout_drc.lyrdb`; the adapter writes
+Ledare's DrcReport, as drc_check.py's `adapt` did
+(proposals/done/layout_in_rust.md, step 15i), and publishes the databases in
+Ledare's names, `drc.lyrdb`, which the DRC test and the table read. An edit of
+the adapter reruns it alone, never the decks. A sweep and the tests run the
+decks in process and the adapter as a process (drc_check.py's `drc_report`).
+*Rejected:* one action, which reran every block's decks on any edit of Ledare's
+reading of their report; a run program of Ledare's calling the package's runner,
+which kept Ledare's Python in the build's path; the layout's top written to a
+file for the package's rule to read, glue for nothing.
 
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
@@ -985,7 +985,7 @@ that the hierarchical run reports it in, however often the cell is placed ("A
 report says what ran and what it left out, ..."). The DRC package's program
 checks the GDS's one top cell, which Ledare doesn't name, as its rule's
 attributes can't hold the name that the layout action makes, and refuses a GDS
-of none or several (drc/docs/decisions.md).
+of none or several (third_party/drc/docs/decisions.md).
 
 **SKY130's antenna hazard is checked by the package's own KLayout Table Ig
 deck.** It measures each connected gate at the process stage that makes a
@@ -1134,33 +1134,34 @@ test's from what the block lists for the checks that it reads (`--listed` and
 in their runfiles; the tests, which run the answers program
 (signoff/answers_tests) and the tests' program (signoff/reading_tests), get
 `@<its path in the runfiles>`. The tools that the actions run (the DRC package's
-`//drc:check`, signoff/drc/adapt.rs's `drc_adapt`, signoff/lvs/lvs_main.rs,
-layout/extraction/extract_main.rs, Magic, KLayout, netgen) are the rules' own
-attributes, alike on every process, and carry the files of the PDKs that they
-read, so no PDK's files come with the block or reach what depends on it. What is
-chosen when BUILD files load stays there: whether the block has a layout, which
-decides whether these targets exist; the targets' names and their outputs',
-which other targets name as files (the spec check after layout and the render;
-the symmetry check names the layout and the extraction, below); the tests' sizes
-and dependencies, the DRC test's PDK's descriptor among them ("The DRC test
-reads `drc` and each hazard that a deck answers, ..."); and the processes that
-the target states in `unfinished`, which `name_<pdk>_gds` fails with, naming its
-exceptions file, and which tags it manual. So a block's layout targets can be
-made in any package from the block's target alone, as a variant's are
-(blocks.md, "A variant is made from its block's target, ..."), at the cost of a
-target of arguments per test. *Rejected:* genrules whose commands the macro
-formats, as they were (a variant's would name its block's layout generator, a
-target private to the block's package, and its entry point, which only the
-block's sources say); the layout's files in LedareBlockInfo (the block's `name`
-would draw its layouts with its own provider's generator, and a variant's `name`
-would have to draw its own); checks that take the block and the process and find
-the layout's files by their names (each would repeat what the layout states, and
-could name another process's files); outputs that the rules declare from their
-own names (the targets that name the files as labels, the spec check after
-layout and the render, would have to read them from the providers instead); the
-DRC and LVS tests' arguments in their `args`, from the files' labels (they would
-name the layout's files by the macro's names for them rather than by the layout
-that they check, and a block's checks would get their arguments two ways).
+`//third_party/drc:check`, signoff/drc/adapt.rs's `drc_adapt`,
+signoff/lvs/lvs_main.rs, layout/extraction/extract_main.rs, Magic, KLayout,
+netgen) are the rules' own attributes, alike on every process, and carry the
+files of the PDKs that they read, so no PDK's files come with the block or reach
+what depends on it. What is chosen when BUILD files load stays there: whether
+the block has a layout, which decides whether these targets exist; the targets'
+names and their outputs', which other targets name as files (the spec check
+after layout and the render; the symmetry check names the layout and the
+extraction, below); the tests' sizes and dependencies, the DRC test's PDK's
+descriptor among them ("The DRC test reads `drc` and each hazard that a deck
+answers, ..."); and the processes that the target states in `unfinished`, which
+`name_<pdk>_gds` fails with, naming its exceptions file, and which tags it
+manual. So a block's layout targets can be made in any package from the block's
+target alone, as a variant's are (blocks.md, "A variant is made from its block's
+target, ..."), at the cost of a target of arguments per test. *Rejected:*
+genrules whose commands the macro formats, as they were (a variant's would name
+its block's layout generator, a target private to the block's package, and its
+entry point, which only the block's sources say); the layout's files in
+LedareBlockInfo (the block's `name` would draw its layouts with its own
+provider's generator, and a variant's `name` would have to draw its own); checks
+that take the block and the process and find the layout's files by their names
+(each would repeat what the layout states, and could name another process's
+files); outputs that the rules declare from their own names (the targets that
+name the files as labels, the spec check after layout and the render, would have
+to read them from the providers instead); the DRC and LVS tests' arguments in
+their `args`, from the files' labels (they would name the layout's files by the
+macro's names for them rather than by the layout that they check, and a block's
+checks would get their arguments two ways).
 
 **The symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules that read the block's LedareBlockInfo and its layout's.**

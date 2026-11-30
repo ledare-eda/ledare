@@ -6,7 +6,7 @@
 #
 # SkyWater's rules for parasitic extraction (docs/rules/rcx/
 # resistance-rules.csv and capacitance-rules.csv, google/skywater-pdk at
-# the commit that drc/sources.bzl pins), each held to its figures by
+# the commit that third_party/drc/sources.bzl pins), each held to its figures by
 # the fixtures of extraction_rules_test.py. The rules index
 # (ledare/pdk/sky130A_rules.txtpb) answers each rule here, and the rules
 # that no fixture can hold, as they ask of what Ledare doesn't draw. A
@@ -21,7 +21,7 @@
 # mcon) and Magic's tech file, which agree exactly on the mcon and differ
 # on a licon (152 ohms on poly), so the contacts' figures are the
 # models', and the page's are listed as disagreeing
-# (drc/upstream_bugs.txtpb, "sky-rcx-contact-resistances").
+# (third_party/drc/upstream_bugs.txtpb, "sky-rcx-contact-resistances").
 # Where a rule predicts none of something, a figure of what the fixture
 # would extract gives the tolerance its scale: the tech file's, which is
 # what the extraction would read. Updating those coefficients changes

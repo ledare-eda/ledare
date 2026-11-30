@@ -76,14 +76,14 @@ rust_test(
     size = "small",
     # DRC's report's crate, as the guidelines' crate names it, apart from
     # the sign-off report's of the same name.
-    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":answers_program_rust",
     deps = [
-        "//drc:report_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
+        "//third_party/drc:report_rust_proto",
     ],
 )
 

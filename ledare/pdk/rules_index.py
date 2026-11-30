@@ -10,9 +10,9 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from drc import rules_pb2 as drc
 from ledare.pdk import pdk_pb2
 from ledare.pdk import rules_pb2 as ledare
+from third_party.drc import rules_pb2 as drc
 
 
 def inventory_ids(

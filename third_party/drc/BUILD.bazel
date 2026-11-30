@@ -1,0 +1,556 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":defs.bzl", "drc_check")
+load(":defs_test.bzl", "top_test")
+
+package(default_visibility = ["//visibility:public"])
+
+py_library(
+    name = "isolated_klayout",
+    testonly = True,
+    srcs = ["isolated_klayout.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":report_py_pb2",
+        ":resources",
+        ":runner",
+    ],
+)
+
+py_test(
+    name = "isolated_klayout_test",
+    # Real decks exercise process globals, deep/source/connection isolation.
+    size = "medium",
+    srcs = ["isolated_klayout_test.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":isolated_klayout",
+        ":resources",
+        ":runner",
+        "@pypi//gdstk",
+    ],
+)
+
+exports_files([
+    "defs.bzl",
+    "needs_names_test.py",
+    "rules_test.py",
+    "sources_test.py",
+])
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["**"]) + [
+        "//third_party/drc/%s:package_files" % subpackage
+        for subpackage in subpackages(include = ["**"])
+    ],
+)
+
+proto_library(
+    name = "decks_proto",
+    srcs = ["decks.proto"],
+)
+
+py_proto_library(
+    name = "decks_py_pb2",
+    deps = [":decks_proto"],
+)
+
+binary_proto(
+    name = "upstream_bugs_binpb",
+    src = "upstream_bugs.txtpb",
+    out = "upstream_bugs.binpb",
+    message = "drc.UpstreamBugs",
+    proto = ":upstream_bugs_proto",
+)
+
+proto_library(
+    name = "report_proto",
+    srcs = ["report.proto"],
+    deps = [
+        ":decks_proto",
+        ":rules_proto",
+    ],
+)
+
+py_proto_library(
+    name = "report_py_pb2",
+    deps = [":report_proto"],
+)
+
+proto_library(
+    name = "upstream_bugs_proto",
+    srcs = ["upstream_bugs.proto"],
+)
+
+py_proto_library(
+    name = "upstream_bugs_py_pb2",
+    deps = [":upstream_bugs_proto"],
+)
+
+proto_library(
+    name = "rules_proto",
+    srcs = ["rules.proto"],
+    deps = [
+        ":decks_proto",
+        ":upstream_bugs_proto",
+    ],
+)
+
+# The rules' messages in Rust, for users whose messages import them, as
+# their Python's.
+buffa_rust_library(
+    name = "decks_rust_proto",
+    proto = ":decks_proto",
+)
+
+buffa_rust_library(
+    name = "upstream_bugs_rust_proto",
+    proto = ":upstream_bugs_proto",
+)
+
+buffa_rust_library(
+    name = "rules_rust_proto",
+    proto = ":rules_proto",
+    deps = [
+        ":decks_rust_proto",
+        ":upstream_bugs_rust_proto",
+    ],
+)
+
+# A run's report in Rust, for users that read it in Rust, as their Python's.
+buffa_rust_library(
+    name = "report_rust_proto",
+    proto = ":report_proto",
+    deps = [
+        ":decks_rust_proto",
+        ":rules_rust_proto",
+    ],
+)
+
+py_proto_library(
+    name = "rules_py_pb2",
+    deps = [":rules_proto"],
+)
+
+proto_library(
+    name = "output_kinds_proto",
+    srcs = ["output_kinds.proto"],
+    deps = [":rules_proto"],
+)
+
+py_proto_library(
+    name = "output_kinds_py_pb2",
+    deps = [":output_kinds_proto"],
+)
+
+# Compiles a PDK's ledger to the table of output kinds that the runner
+# reads (`//third_party/drc/<pdk>:output_kinds`), so that an edit of the ledger that
+# changes no output's kind, purposes, title or guideline ID writes the same
+# bytes and reruns no check.
+py_library(
+    name = "output_kinds_lib",
+    srcs = ["output_kinds.py"],
+    deps = [
+        ":output_kinds_py_pb2",
+        ":rules_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "output_kinds",
+    srcs = ["output_kinds.py"],
+    deps = [":output_kinds_lib"],
+)
+
+py_test(
+    name = "output_kinds_test",
+    size = "small",
+    srcs = ["output_kinds_test.py"],
+    deps = [
+        ":output_kinds_lib",
+        ":output_kinds_py_pb2",
+        ":rules_py_pb2",
+    ],
+)
+
+proto_library(
+    name = "magic_retirement_proto",
+    srcs = ["magic_retirement.proto"],
+)
+
+py_proto_library(
+    name = "magic_retirement_py_pb2",
+    deps = [":magic_retirement_proto"],
+)
+
+proto_library(
+    name = "sweep_proto",
+    srcs = ["sweep.proto"],
+)
+
+py_proto_library(
+    name = "sweep_py_pb2",
+    deps = [":sweep_proto"],
+)
+
+py_library(
+    name = "source_rows",
+    srcs = ["source_rows.py"],
+)
+
+py_library(
+    name = "published_sources",
+    srcs = [
+        "gf_sources.py",
+        "sky_sources.py",
+    ],
+    deps = [":source_rows"],
+)
+
+# Ask Bazel for apparent-repository runfile paths instead of guessing the
+# canonical names of the external repositories.
+genrule(
+    name = "resources_paths",
+    srcs = [
+        "//third_party/drc/gf180mcuD:decks",
+        "//third_party/drc/gf180mcuD:own.drc",
+        "//third_party/drc/sky130A:decks",
+        "//third_party/drc/sky130A:own.drc",
+        "@gf180mcu//:PDK_ROOT",
+        "@sky130//:PDK_ROOT",
+    ],
+    outs = ["resources_paths.py"],
+    cmd = """cat > $@ <<'PY'
+PATHS = {
+    'sky130A_root': '$(rlocationpath @sky130//:PDK_ROOT)',
+    'gf180mcuD_root': '$(rlocationpath @gf180mcu//:PDK_ROOT)',
+    'sky130A_config': '$(rlocationpath //third_party/drc/sky130A:decks)',
+    'sky130A_own': '$(rlocationpath //third_party/drc/sky130A:own.drc)',
+    'gf180mcuD_config': '$(rlocationpath //third_party/drc/gf180mcuD:decks)',
+    'gf180mcuD_own': '$(rlocationpath //third_party/drc/gf180mcuD:own.drc)',
+    'magic': '$(rlocationpath //third_party/magic)',
+    'klayout': '$(rlocationpath //third_party/klayout:strmrun)',
+}
+PY
+""",
+    tools = [
+        "//third_party/klayout:strmrun",
+        "//third_party/magic",
+    ],
+)
+
+# The PDKs' device libraries as GDS, which the tests that run the decks over
+# them read beside the resources, and the resources, which DRC's actions
+# carry, don't.
+py_library(
+    name = "device_libraries",
+    testonly = True,
+    data = [
+        "@gf180mcu//:gf180mcuD_gds",
+        "@sky130//:sky130A_gds",
+    ],
+    deps = [":resources"],
+)
+
+py_library(
+    name = "resources",
+    srcs = [
+        "resources.py",
+        ":resources_paths",
+    ],
+    data = [
+        "//third_party/drc/gf180mcuD:decks",
+        "//third_party/drc/gf180mcuD:output_kinds",
+        "//third_party/drc/gf180mcuD:own",
+        "//third_party/drc/sky130A:decks",
+        "//third_party/drc/sky130A:output_kinds",
+        "//third_party/drc/sky130A:own",
+        "//third_party/klayout:strmrun",
+        "//third_party/magic",
+        # Of the PDKs' files, the roots and what the decks read: KLayout's
+        # decks and Magic's setup (`validate` in resources.py), which only
+        # sky130A's configuration runs.
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_drc",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_klayout_drc",
+        "@sky130//:sky130A_magic",
+    ],
+    deps = [
+        ":decks_py_pb2",
+        ":rules_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_library(
+    name = "runner",
+    srcs = [
+        "magic_rules.py",
+        "runner.py",
+    ],
+    deps = [
+        ":decks_py_pb2",
+        ":output_kinds_py_pb2",
+        ":report_py_pb2",
+        ":resources",
+        ":rules_py_pb2",
+        "@pypi//klayout",
+    ],
+)
+
+py_binary(
+    name = "check",
+    srcs = ["check.py"],
+    deps = [
+        ":resources",
+        ":runner",
+    ],
+)
+
+py_test(
+    name = "independence_test",
+    size = "small",
+    srcs = ["independence_test.py"],
+    args = ["$(rlocationpaths :package_files)"],
+    data = [":package_files"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "config_test",
+    size = "small",
+    srcs = ["config_test.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":resources",
+    ],
+)
+
+py_test(
+    name = "fake_tools_test",
+    size = "small",
+    srcs = ["fake_tools_test.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":report_py_pb2",
+        ":resources",
+        ":runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "independence_unit_test",
+    size = "small",
+    srcs = [
+        "independence_test.py",
+        "independence_unit_test.py",
+    ],
+    main = "independence_unit_test.py",
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "upstream_bugs_test",
+    size = "small",
+    srcs = ["upstream_bugs_test.py"],
+    args = ["$(rlocationpath :upstream_bugs.txtpb)"],
+    data = [
+        "upstream_bugs.txtpb",
+        "@gf180mcu//:gf180mcuD_klayout_diode_pcells",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+        "@gf180mcu//:gf180mcuD_klayout_lvs",
+        "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_simulation",
+        "@sky130//:sky130A_klayout_lvs",
+    ],
+    deps = [
+        ":resources",
+        ":upstream_bugs_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "parsing_test",
+    size = "small",
+    srcs = ["parsing_test.py"],
+    deps = [
+        ":report_py_pb2",
+        ":runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_binary(
+    name = "action_fixture",
+    testonly = True,
+    srcs = ["action_fixture.py"],
+    deps = ["@pypi//gdstk"],
+)
+
+genrule(
+    name = "action_gds",
+    testonly = True,
+    outs = ["action.gds"],
+    cmd = "$(execpath :action_fixture) $@",
+    tools = [":action_fixture"],
+)
+
+drc_check(
+    name = "action_report",
+    testonly = True,
+    gds = ":action_gds",
+    pdk = "sky130A",
+    top = "metal",
+)
+
+py_test(
+    name = "action_test",
+    size = "small",
+    srcs = ["action_test.py"],
+    args = ["$(rlocationpath :action_report)"],
+    data = [":action_report"],
+    deps = [
+        ":report_py_pb2",
+        ":resources",
+    ],
+)
+
+# The action without its top, the GDS's one top cell checked.
+drc_check(
+    name = "action_report_of_its_top",
+    testonly = True,
+    gds = ":action_gds",
+    pdk = "sky130A",
+)
+
+py_test(
+    name = "action_of_its_top_test",
+    size = "small",
+    srcs = ["action_test.py"],
+    args = ["$(rlocationpath :action_report_of_its_top)"],
+    data = [":action_report_of_its_top"],
+    main = "action_test.py",
+    deps = [
+        ":report_py_pb2",
+        ":resources",
+    ],
+)
+
+# A named top passed as given, "" too, which the program refuses, as its
+# rule's callers named it before `top` was optional; and none where it names
+# none. Manual, as its run fails.
+drc_check(
+    name = "action_report_of_an_empty_top",
+    testonly = True,
+    gds = ":action_gds",
+    pdk = "sky130A",
+    tags = ["manual"],
+    top = "",
+)
+
+top_test(
+    name = "named_top_test",
+    target_under_test = ":action_report",
+    tops = ["metal"],
+)
+
+top_test(
+    name = "empty_top_test",
+    target_under_test = ":action_report_of_an_empty_top",
+    tops = [""],
+)
+
+top_test(
+    name = "inferred_top_test",
+    target_under_test = ":action_report_of_its_top",
+    tops = [],
+)
+
+# The command line's cell: the GDS's one top cell where none is named, the
+# decks' run stood in for; and a GDS of none or several refused, a named top
+# among several by the runner itself.
+py_test(
+    name = "check_test",
+    size = "small",
+    srcs = ["check_test.py"],
+    deps = [
+        ":check",
+        ":report_py_pb2",
+        "@pypi//gdstk",
+    ],
+)
+
+[
+    py_test(
+        name = pdk + "_runner_test",
+        # Each test runs both fixtures through all of its PDK's real tools.
+        size = "medium",
+        srcs = ["runner_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath :check)",
+        ],
+        data = [":check"],
+        main = "runner_test.py",
+        deps = [
+            ":decks_py_pb2",
+            ":report_py_pb2",
+            ":resources",
+            ":rules_py_pb2",
+            ":runner",
+            "@pypi//gdstk",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
+py_library(
+    name = "coverage_lib",
+    srcs = ["coverage.py"],
+    data = [
+        "//third_party/drc/gf180mcuD:not_yet_read_binpb",
+        "//third_party/drc/gf180mcuD:rules_binpb",
+        "//third_party/drc/sky130A:not_yet_read_binpb",
+        "//third_party/drc/sky130A:rules_binpb",
+    ],
+    deps = [
+        ":resources",
+        ":rules_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "coverage",
+    srcs = ["coverage.py"],
+    deps = [":coverage_lib"],
+)
+
+py_library(
+    name = "ledger",
+    srcs = ["ledger.py"],
+    deps = [
+        ":decks_py_pb2",
+        ":rules_py_pb2",
+        ":runner",
+        "//third_party/python:protobuf",
+    ],
+)

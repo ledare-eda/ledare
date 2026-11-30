@@ -144,8 +144,8 @@ SkyWater's likewise. The symmetry, matching and electromigration checks read the
 filled extraction, as every spec.
 
 **The patches.** Each fixes a PDK file that Ledare runs, is a finding in
-drc/upstream_bugs.txtpb with the patch as its workaround and a test that fails
-without it, and goes when upstream takes it:
+third_party/drc/upstream_bugs.txtpb with the patch as its workaround and a test
+that fails without it, and goes when upstream takes it:
 
 - `gf180mcu_klayout_fill_threads.patch`: `fill_all.rb` takes its thread count
   from the command line as a string, which KLayout's tiling processor refuses.

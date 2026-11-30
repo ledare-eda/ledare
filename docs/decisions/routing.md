@@ -2079,48 +2079,49 @@ layer with a wide-metal rule, its shapes that touch or overlap, corner to corner
 too, is wide where its box spans the descriptor's `wide_width_nm` or more both
 ways (`stacking::wide_metal`), the least width that the sign-off decks hold
 wide, on sky130A from 3.000 um, inclusive, as the DRC package's own deck holds
-the manual's HugeM (drc/sky130A/sections/magic_metal.drc), so that a stub of a
-wide plate is wide metal, as gf180mcuD's MT.2b holds it; an L of narrow wires
-whose box spans that much is wide too, more than the decks ask, never less; and
-each shape of a MIM capacitor's bottom plate metal in a cell that draws the top
-plate keeps the capacitor's space, a strip beside the plate too. `spacing` sizes
-each rectangle by its own width, as before, for its other callers. None of the
-cells' shapes is among the rows' (`Rows.shapes`) or owned by the row: they are
-the instances', which the drawing step places from the row's placements
-(`PlacedRow.placements`, cell.proto's `Placement`, where the rows stand), each
-found among the layout's children by its module's name (layout_library.md, "A
-placed block's cell is the one that its own layout drew, ..."), and moved with
-the rows that a lowering places again. The lowering's own rows hold them all the
-same (draw/lowering_request.rs's `request_rows`, from the cells' shapes), each
-among their shapes and owned by its row, so that a pass that moves the rows, the
-single-cut pass's or the decision's, moves a cell's metal with its pins, which a
-native access on a pin, whose window is that metal, needs. Not placed yet, each
-refused where a row states it: a row of cells in frames side by side, whose
-facing reads the rows' shapes, and a meet there; a row of cells or a passive row
-between a guard ring's tap rows, an outer ring's of a ring around a ring among
-them, after the row's own source (rows.md, under "What a ring surrounds"). A
-meet that a declarations' message holds reaches the placement's request beside
-the rows in the drawing program too (draw/draw_rows.rs), so that it places a
-diagram's rows as `place_rows` does, byte for byte, and again with the rows that
-a lowering moves. Two cells stand edge to edge where both abut there ("Two cells
-of a row of cells stand edge to edge where both abut there, ..."). A row of
-cells places a subcell of the layout's own stick diagram too, alone in its row
-(stick_format.md, "Subcells"). The request carries each subcell, sorted by name,
-with its part, the cut of the circuit that the front end found, and the Library
-that its own drawing drew (`PlaceRequest.subcells`). The rows' step reads them
-from `stick_declarations`' directory and from the subcells' drawings'
-(`place_rows --subcells`, `--subcell-cells`), and the drawing program from what
-it is given (`draw --subcells`, `--subcell-cells`). The two send one request,
-byte for byte, where they list the children's cells in one order; in another,
-the request's bytes differ but the rows' don't, as the placement finds each
-child's cells by its top and the seams and indices follow the placed rows, and
-the rows' bytes are what the drawing step holds to `place_rows`' (the drawing
-program's draw_rows.rs), so neither canonicalizes the order. A subcell with an
-axis of its own, or one that draws a member of a pair of the schematic's, stands
-alone in its row, refused among other cells before the placement, by the rows'
-crate (`instances::Subcell::alone`): the row's centring would move its own axis
-off the row's, or decide silently its place against the block's axis, on which
-the pair's symmetry rests, where its pair's other member another cut draws. Any
+the manual's HugeM (third_party/drc/sky130A/sections/magic_metal.drc), so that a
+stub of a wide plate is wide metal, as gf180mcuD's MT.2b holds it; an L of
+narrow wires whose box spans that much is wide too, more than the decks ask,
+never less; and each shape of a MIM capacitor's bottom plate metal in a cell
+that draws the top plate keeps the capacitor's space, a strip beside the plate
+too. `spacing` sizes each rectangle by its own width, as before, for its other
+callers. None of the cells' shapes is among the rows' (`Rows.shapes`) or owned
+by the row: they are the instances', which the drawing step places from the
+row's placements (`PlacedRow.placements`, cell.proto's `Placement`, where the
+rows stand), each found among the layout's children by its module's name
+(layout_library.md, "A placed block's cell is the one that its own layout drew,
+..."), and moved with the rows that a lowering places again. The lowering's own
+rows hold them all the same (draw/lowering_request.rs's `request_rows`, from the
+cells' shapes), each among their shapes and owned by its row, so that a pass
+that moves the rows, the single-cut pass's or the decision's, moves a cell's
+metal with its pins, which a native access on a pin, whose window is that metal,
+needs. Not placed yet, each refused where a row states it: a row of cells in
+frames side by side, whose facing reads the rows' shapes, and a meet there; a
+row of cells or a passive row between a guard ring's tap rows, an outer ring's
+of a ring around a ring among them, after the row's own source (rows.md, under
+"What a ring surrounds"). A meet that a declarations' message holds reaches the
+placement's request beside the rows in the drawing program too
+(draw/draw_rows.rs), so that it places a diagram's rows as `place_rows` does,
+byte for byte, and again with the rows that a lowering moves. Two cells stand
+edge to edge where both abut there ("Two cells of a row of cells stand edge to
+edge where both abut there, ..."). A row of cells places a subcell of the
+layout's own stick diagram too, alone in its row (stick_format.md, "Subcells").
+The request carries each subcell, sorted by name, with its part, the cut of the
+circuit that the front end found, and the Library that its own drawing drew
+(`PlaceRequest.subcells`). The rows' step reads them from `stick_declarations`'
+directory and from the subcells' drawings' (`place_rows --subcells`,
+`--subcell-cells`), and the drawing program from what it is given
+(`draw --subcells`, `--subcell-cells`). The two send one request, byte for byte,
+where they list the children's cells in one order; in another, the request's
+bytes differ but the rows' don't, as the placement finds each child's cells by
+its top and the seams and indices follow the placed rows, and the rows' bytes
+are what the drawing step holds to `place_rows`' (the drawing program's
+draw_rows.rs), so neither canonicalizes the order. A subcell with an axis of its
+own, or one that draws a member of a pair of the schematic's, stands alone in
+its row, refused among other cells before the placement, by the rows' crate
+(`instances::Subcell::alone`): the row's centring would move its own axis off
+the row's, or decide silently its place against the block's axis, on which the
+pair's symmetry rests, where its pair's other member another cut draws. Any
 other stands among a row's cells as a child block's cell does, as a script's
 array of subcells does (procedural_layouts.md, "Subcells"); a diagram's front
 end still places a subcell alone in its row, whatever it draws. One that draws
@@ -2367,85 +2368,85 @@ that tightens it: gf180mcuD's PP.5d II, a P+ implant within 0.43 um of an n-well
 extending 0.16 um past its COMP, holds nwell 0.43 um from pplus; NP.11 and
 PP.11, no butted implant within 0.43 um of an n-well edge, and NP.3c, whose 0.16
 um space selects PCOMP outside an n-well within 0.43 um of it
-(drc/gf180mcuD/sections/implants.drc), hold by nwell's 0.43 um from COMP; NP.5d
-and PP.3c measure within a cell's own well, which nwell's space keeps from
-another's; sky130A has none that reaches across a seam. The via arrays' reach is
-the cuts' fixed point on top ("A row of cells places the schematic's instances
-..."). An over-spaced pair is safe; cells that must stand tight against each
-other state it, edge to edge (`abut`: "Two cells of a row of cells stand edge to
-edge where both abut there, ..."). The rules held, audited from both decks' rule
-ledgers (drc/sky130A/rules.txtpb, drc/gf180mcuD/rules.txtpb) and the decks
-themselves for the figures that the manuals give as N/A, each at its figure, and
-held so by seams_tests.rs: on sky130A, nwell.2a, difftap.3, .7, .9, .11, poly.2,
-.4, .5, .6, .9, rpm.2, .6, .7, varac.4, .6, n/psd.2, .7, npc.2, .4, licon.2,
-.2b, .2c, .2d, .5b, .9, .10, .11, .13, .14, ct.2, li.3, capm.2a, .2b, .2b_a, .5,
-.8, .11, m1.2, .3a, .3b, via.2, m2.2, .3a, .3b, via2.2, m3.2, .3c, .3d, via3.2,
-m4.2, .5a, .5b, m5.2, via4.2, and of the manual's assumptions FOMCDSP, NWMCDSP,
-RPMCDSP, P1G, P1MCDSP, NPCMCDSP, PSDMCDSP, NSDMCDSP, LICM1SLCDSP, LI1MCDSP,
-CTM1CDSP, MM1CDSP, VIMCDSP, CAPMCDSP, MM2CDSP, VIM2CDSP, MM3CDSP, VIM3CDSP,
-MM4CDSP, VIM4CDSP, MM5CDSP, PFDSE, PFTSE, NPNWLU, NWPTS, DPTS and PNPTS; on
-gf180mcuD, at its LV figures (the descriptor draws no Dualgate), NW.2a, NW.2b,
-DF.3a, DF.16, DF.17, PL.3a, PL.5a, PL.5b, NP.2, NP.3a, NP.3c, NP.4a, NP.4b,
-NP.7, PP.2, PP.3a, PP.3c, PP.4a, PP.4b, PP.7, SB.2, SB.3, SB.4, SB.5a, SB.5b,
-SB.14a, SB.14b, SB.15a, SB.15b, CO.2a, CO.2b, CO.7, CO.8, Mn.2a, Mn.2b, Vn.2a,
-Vn.2b, MT.2a, MT.2b, PRES.2, .3, .4, .7, .9b, LRES.2, .3, .4, .7, .9b, HRES.1,
-.3, .5, .6, .8, .12b (RES_MK 20 um from RES_MK, whatever its size, as the pinned
-deck reads a large one by its area and edge length alone), PP.5d, NP.11, PP.11,
-MIMTM.1, .5, .6, .9, DE.4 and LPW.2b. Set aside, of the ledgers' spacing
-entries: those of a layer that the descriptor doesn't draw, which no layout of
-Ledare's has (deep nwell, sky130A's hvi, uhvi and vhvi and their devices, hvtp,
-hvtr, lvtn, ncm, tunm, hvntm, pwbm, pwde, nsm, the areaid markers, pads,
-redistribution and polyimide, fuses, vpp capacitors, photodiodes, blockages,
-fill and mask layers; gf180mcuD's DNWELL, Dualgate's MV figures, LDMOS, MVSD and
-MVPSD, NAT, ESD, OTP, YMTP, SRAM, EEPROM, Schottky and BJT markers, fuses, guard
-ring markers, pads, fill and slots); those that set no least space between two
-shapes (maxima, a minimum and maximum, centres, enclosures and extensions,
-notches, latch-up tap distances, extraction distances, merging notes); a
-relaxation within named cells or areas (sky130A's licon.11a to .11d, li.3a, the
-core figures), which the rule it relaxes holds; another back end's figure
-(sky130A's assumptions for TNV, S8TM and TLM, past its configured via2 and m3);
-and one that neither a deck nor the manual gives a figure (sky130A's x.20, of
-pins). What no table of pairs holds, and the checks that catch it: DCF.8b and
-DCF.11b, a row of dummy COMP or a tie between a large RES_MK or NDMY and
-transistor channels, which another cell's transistors beside the marker can
-need, and the notches that a parent's wires bridging two cells' shapes make, the
-block's DRC of the composed cell; gf180mcuD's LU.3 and LU.4, whose most distant
-tap shortens from 50 um to 30 and to 15 um as an n-well comes within 2 and 1 um
-of NCOMP outside it, which another cell's well or a pair within it can do to
-cells clean alone, Ledare's own flat tap-distance check of the finished cell
-(`tap_distance`; verification.md, "The tap distance is the furthest point's,
-..."), not DRC; and gf180mcuD's density, which a window of several cells sets,
-the whole die's verification, as the block's DRC runs the PDK's deck without it
-(drc/gf180mcuD/decks.txtpb, `decks=all,-density`). A seam floor for LU.3 and
-LU.4, nwell 2 um from COMP, wouldn't hold them: a pair within another cell, an
-n-well 0.8 um from NCOMP, still enters a device's 50 um window. *Rejected:*
-fixing each seam case as a review found it (five rounds: arrays, wide metal at a
-threshold and at a stub, a MIM bottom plate's strip, a poly contact beside
-another cell's implant), which `spacing`'s readings per shape miss: its wide
-metal by each rectangle's width, its capacitor space only from what overlaps the
-top plate, and no rule between an implant and a contact; the extras as the
-descriptor's `rules` (every other reader of them, the lowering, the rows'
-stacking and then `Layout.side_by_side` among them, would keep them, and their
-layouts and goldens would move); the decks' derived layers read exactly (a
-reading of its own per rule, which could fall short where it read one
-otherwise); a marker's rules always (poly 0.48 um from poly at every seam on
-sky130A, 0.6 um on gf180mcuD); a MIM capacitor's bottom plate's space for every
-shape of its layer where either side draws a top plate (above: the DAC
-comparator's arrays); a fill marker's space between every two cells (the DAC
-comparator's arrays, 20 um apart on gf180mcuD, where `exclude_fill(arrays)`
-merges their NDMY over the gap); none between every two markers of a group's
-cells (the statement draws no box where its members' stated areas stand 20 um
-apart or more, and covers only their box: two cells' own MIM NDMY facing across
-1 um, their stated areas further back, would have been placed so and failed
-DE.4, Sol's review of !947); the waiver wherever a group's markers are covered,
-whatever the box that it then draws stands near (Sol's first case above, Sol's
-re-check of !947); a box held from the cells' markers alone (Sol's second case);
-a marker that touches the box taken as merged and so clear (the merged outline
-can hold a notch); a mirrored row's waiver read from its right half's groups
-alone (its images, of other groups, would stand as near unmerged, Sol's mirrored
-case); the rows' placement reading `exclude_fill` from the drawing (it places
-the rows before the drawing states it, and the build's rows step reads only the
-declarations).
+(third_party/drc/gf180mcuD/sections/implants.drc), hold by nwell's 0.43 um from
+COMP; NP.5d and PP.3c measure within a cell's own well, which nwell's space
+keeps from another's; sky130A has none that reaches across a seam. The via
+arrays' reach is the cuts' fixed point on top ("A row of cells places the
+schematic's instances ..."). An over-spaced pair is safe; cells that must stand
+tight against each other state it, edge to edge (`abut`: "Two cells of a row of
+cells stand edge to edge where both abut there, ..."). The rules held, audited
+from both decks' rule ledgers (third_party/drc/sky130A/rules.txtpb,
+third_party/drc/gf180mcuD/rules.txtpb) and the decks themselves for the figures
+that the manuals give as N/A, each at its figure, and held so by seams_tests.rs:
+on sky130A, nwell.2a, difftap.3, .7, .9, .11, poly.2, .4, .5, .6, .9, rpm.2, .6,
+.7, varac.4, .6, n/psd.2, .7, npc.2, .4, licon.2, .2b, .2c, .2d, .5b, .9, .10,
+.11, .13, .14, ct.2, li.3, capm.2a, .2b, .2b_a, .5, .8, .11, m1.2, .3a, .3b,
+via.2, m2.2, .3a, .3b, via2.2, m3.2, .3c, .3d, via3.2, m4.2, .5a, .5b, m5.2,
+via4.2, and of the manual's assumptions FOMCDSP, NWMCDSP, RPMCDSP, P1G, P1MCDSP,
+NPCMCDSP, PSDMCDSP, NSDMCDSP, LICM1SLCDSP, LI1MCDSP, CTM1CDSP, MM1CDSP, VIMCDSP,
+CAPMCDSP, MM2CDSP, VIM2CDSP, MM3CDSP, VIM3CDSP, MM4CDSP, VIM4CDSP, MM5CDSP,
+PFDSE, PFTSE, NPNWLU, NWPTS, DPTS and PNPTS; on gf180mcuD, at its LV figures
+(the descriptor draws no Dualgate), NW.2a, NW.2b, DF.3a, DF.16, DF.17, PL.3a,
+PL.5a, PL.5b, NP.2, NP.3a, NP.3c, NP.4a, NP.4b, NP.7, PP.2, PP.3a, PP.3c, PP.4a,
+PP.4b, PP.7, SB.2, SB.3, SB.4, SB.5a, SB.5b, SB.14a, SB.14b, SB.15a, SB.15b,
+CO.2a, CO.2b, CO.7, CO.8, Mn.2a, Mn.2b, Vn.2a, Vn.2b, MT.2a, MT.2b, PRES.2, .3,
+.4, .7, .9b, LRES.2, .3, .4, .7, .9b, HRES.1, .3, .5, .6, .8, .12b (RES_MK 20 um
+from RES_MK, whatever its size, as the pinned deck reads a large one by its area
+and edge length alone), PP.5d, NP.11, PP.11, MIMTM.1, .5, .6, .9, DE.4 and
+LPW.2b. Set aside, of the ledgers' spacing entries: those of a layer that the
+descriptor doesn't draw, which no layout of Ledare's has (deep nwell, sky130A's
+hvi, uhvi and vhvi and their devices, hvtp, hvtr, lvtn, ncm, tunm, hvntm, pwbm,
+pwde, nsm, the areaid markers, pads, redistribution and polyimide, fuses, vpp
+capacitors, photodiodes, blockages, fill and mask layers; gf180mcuD's DNWELL,
+Dualgate's MV figures, LDMOS, MVSD and MVPSD, NAT, ESD, OTP, YMTP, SRAM, EEPROM,
+Schottky and BJT markers, fuses, guard ring markers, pads, fill and slots);
+those that set no least space between two shapes (maxima, a minimum and maximum,
+centres, enclosures and extensions, notches, latch-up tap distances, extraction
+distances, merging notes); a relaxation within named cells or areas (sky130A's
+licon.11a to .11d, li.3a, the core figures), which the rule it relaxes holds;
+another back end's figure (sky130A's assumptions for TNV, S8TM and TLM, past its
+configured via2 and m3); and one that neither a deck nor the manual gives a
+figure (sky130A's x.20, of pins). What no table of pairs holds, and the checks
+that catch it: DCF.8b and DCF.11b, a row of dummy COMP or a tie between a large
+RES_MK or NDMY and transistor channels, which another cell's transistors beside
+the marker can need, and the notches that a parent's wires bridging two cells'
+shapes make, the block's DRC of the composed cell; gf180mcuD's LU.3 and LU.4,
+whose most distant tap shortens from 50 um to 30 and to 15 um as an n-well comes
+within 2 and 1 um of NCOMP outside it, which another cell's well or a pair
+within it can do to cells clean alone, Ledare's own flat tap-distance check of
+the finished cell (`tap_distance`; verification.md, "The tap distance is the
+furthest point's, ..."), not DRC; and gf180mcuD's density, which a window of
+several cells sets, the whole die's verification, as the block's DRC runs the
+PDK's deck without it (third_party/drc/gf180mcuD/decks.txtpb,
+`decks=all,-density`). A seam floor for LU.3 and LU.4, nwell 2 um from COMP,
+wouldn't hold them: a pair within another cell, an n-well 0.8 um from NCOMP,
+still enters a device's 50 um window. *Rejected:* fixing each seam case as a
+review found it (five rounds: arrays, wide metal at a threshold and at a stub, a
+MIM bottom plate's strip, a poly contact beside another cell's implant), which
+`spacing`'s readings per shape miss: its wide metal by each rectangle's width,
+its capacitor space only from what overlaps the top plate, and no rule between
+an implant and a contact; the extras as the descriptor's `rules` (every other
+reader of them, the lowering, the rows' stacking and then `Layout.side_by_side`
+among them, would keep them, and their layouts and goldens would move); the
+decks' derived layers read exactly (a reading of its own per rule, which could
+fall short where it read one otherwise); a marker's rules always (poly 0.48 um
+from poly at every seam on sky130A, 0.6 um on gf180mcuD); a MIM capacitor's
+bottom plate's space for every shape of its layer where either side draws a top
+plate (above: the DAC comparator's arrays); a fill marker's space between every
+two cells (the DAC comparator's arrays, 20 um apart on gf180mcuD, where
+`exclude_fill(arrays)` merges their NDMY over the gap); none between every two
+markers of a group's cells (the statement draws no box where its members' stated
+areas stand 20 um apart or more, and covers only their box: two cells' own MIM
+NDMY facing across 1 um, their stated areas further back, would have been placed
+so and failed DE.4, Sol's review of !947); the waiver wherever a group's markers
+are covered, whatever the box that it then draws stands near (Sol's first case
+above, Sol's re-check of !947); a box held from the cells' markers alone (Sol's
+second case); a marker that touches the box taken as merged and so clear (the
+merged outline can hold a notch); a mirrored row's waiver read from its right
+half's groups alone (its images, of other groups, would stand as near unmerged,
+Sol's mirrored case); the rows' placement reading `exclude_fill` from the
+drawing (it places the rows before the drawing states it, and the build's rows
+step reads only the declarations).
 
 **A mirrored row of cells' halves are mirror images about the axis, each two
 cells at mirrored places one cell, one of them mirrored and each turned the
@@ -4875,12 +4876,12 @@ MIM capacitor's bottom plate metal (`seams::plate_cuts`), where the pin is on
 the plate's layer and its piece of the row's metal there touches the top plate:
 gf180mcuD's via3, as its deck reads the bottom plate as the Metal4 that
 interacts with FuseTop and flags Via3 on it outside FuseTop (MIMTM.10,
-drc/gf180mcuD/sections/metal.drc), the manual reaching the plate through Via4
-alone. The lowering refuses, in its reading's checks, a via that draws such a
-cut where it joins the pin's metal on the pin's layer, at the pin or on the
-routing's metal of that layer joined to it through the segments of that layer,
-the vias at their ends and at junctions of that layer, the landings on its
-tracks and the accesses' landings, from node to node
+third_party/drc/gf180mcuD/sections/metal.drc), the manual reaching the plate
+through Via4 alone. The lowering refuses, in its reading's checks, a via that
+draws such a cut where it joins the pin's metal on the pin's layer, at the pin
+or on the routing's metal of that layer joined to it through the segments of
+that layer, the vias at their ends and at junctions of that layer, the landings
+on its tracks and the accesses' landings, from node to node
 (`proofs::no_cuts_checked`), in the words of the via, the cut, the pin and the
 contact's why: at the route's source, before any solve, and a stack through the
 pin's layer draws each cut between its ends. A pin that a meet joins to another,

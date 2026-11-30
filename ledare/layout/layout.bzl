@@ -1302,7 +1302,7 @@ def _layout_drc_impl(ctx):
     report = ctx.outputs.report
     files = ctx.actions.declare_directory(ctx.attr.files)
 
-    # The run of the decks, the DRC package's own (`//drc:check`), its top the
+    # The run of the decks, the DRC package's own (`//third_party/drc:check`), its top the
     # GDS's one; its report and its native databases, as the package names
     # them, which the adapting step reads.
     run = ctx.actions.declare_file(ctx.label.name + "_run.binpb")
@@ -1351,7 +1351,7 @@ def _layout_drc_impl(ctx):
 
 # DRC of a layout with the decks that drc configures,
 # `name_<pdk>_drc_report`: two build actions, the DRC package's run of its
-# decks (`//drc:check`), and the adapting of its report for Ledare
+# decks (`//third_party/drc:check`), and the adapting of its report for Ledare
 # (ledare/signoff/drc's `drc_adapt`), which writes the report whether or not
 # the layout passes; the run fails, with the decks' logs, where a deck does.
 # The DRC test reads the report, and so can any other target. On one CPU, as
@@ -1367,7 +1367,7 @@ layout_drc = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
         "_adapt": attr.label(default = "//ledare/signoff/drc:drc_adapt", executable = True, cfg = "exec"),
-        "_check": attr.label(default = "//drc:check", executable = True, cfg = "exec"),
+        "_check": attr.label(default = "//third_party/drc:check", executable = True, cfg = "exec"),
     },
 )
 

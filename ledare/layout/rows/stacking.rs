@@ -184,7 +184,7 @@ pub(crate) fn pieces(rects: &[Rect]) -> Vec<usize> {
 /// box of a piece spans at least as much as any part of the merged metal
 /// that the decks measure, so that a piece that holds a wide part is wide,
 /// a stub of it too, as gf180mcuD's MT.2b holds a wide plate wide where a
-/// short stub leaves it (drc/gf180mcuD/sections/metal.drc), though
+/// short stub leaves it (third_party/drc/gf180mcuD/sections/metal.drc), though
 /// `spacing::obstacles_of` sizes each rectangle by its own width; and a
 /// piece that holds none, an L of narrow wires, is taken for wide metal
 /// too where its box spans so much: more than the decks ask, never less.
@@ -222,7 +222,7 @@ pub(crate) fn wide_metal(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> {
 /// least width that the sign-off decks hold wide, as the lowering's orders
 /// and its proof read it (`Tech::wide_space`): on sky130A 3.000 um,
 /// inclusive, as the DRC package's own deck reads the manual's HugeM
-/// (drc/sky130A/sections/magic_metal.drc), and on gf180mcuD 10.005 um, the
+/// (third_party/drc/sky130A/sections/magic_metal.drc), and on gf180mcuD 10.005 um, the
 /// least on the grid past its "wider than 10 um". None for a layer that
 /// isn't metal or has no wide-metal rule.
 pub(crate) fn wide_from(tech: &Tech, layer: &str) -> Result<Option<i64>> {
@@ -1497,7 +1497,7 @@ pub fn array_pass(
 /// Whether cuts of `cut`'s layer, `left`'s and `right`'s as they stand, join
 /// across the seam between two cells, side by side or one above the other,
 /// into a cluster that the PDK reads as an array, as its decks read cuts
-/// (pdk.proto's `Cut`; drc/gf180mcuD/sections/cuts.drc): two cuts join
+/// (pdk.proto's `Cut`; third_party/drc/gf180mcuD/sections/cuts.drc): two cuts join
 /// where they stand at most the reach apart along x and along y, which
 /// joins diagonal neighbours that the decks join only where other cuts fill
 /// between them too, so that it errs towards an array; and a

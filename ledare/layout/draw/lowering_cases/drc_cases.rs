@@ -6,7 +6,7 @@
 //! checked it with drc_check.py's `drc_report`: the case's cells written as
 //! a GDS by the layout's own writer (`cell_gds::write`), or the GDS that the
 //! drawing wrote of a cell that it finished, checked by the DRC package's
-//! program (`//drc:check`), its report adapted for Ledare as drc_check.py's
+//! program (`//third_party/drc:check`), its report adapted for Ledare as drc_check.py's
 //! `adapt` adapted it (`drc_adapter::adapt`). A test's library, which no
 //! action's program links.
 

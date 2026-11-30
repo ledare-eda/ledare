@@ -21,10 +21,10 @@ from pathlib import Path
 import gdstk
 from google.protobuf.message import DecodeError
 
-from drc import check, report_pb2, rules_pb2
 from ledare.layout import cell_pb2
 from ledare.signoff import programs
 from ledare.signoff.drc import drc_check, klayout_report
+from third_party.drc import check, report_pb2, rules_pb2
 
 
 def _landing(x1: int = 260) -> report_pb2.Violation:

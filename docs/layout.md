@@ -2768,16 +2768,16 @@ diff -r scratch/before scratch/after
    reads at each cut in the cut's `end_pad_layers`; G13 draws nothing on a PDK
    that leaves both out (see
    [G13: wider lines and end pads](#g13-wider-lines-and-end-pads)). Configure
-   the DRC decks in `drc/<pdk>/decks.txtpb`; Ledare's `Verification` keeps only
-   Magic's extraction setup and netgen's LVS setup. Its `tap_distance` gives
-   each device class's latch-up distance, each rule a table of steps by the
-   space from an n-well to n-diffusion, which the rows keep to and the sign-off
-   test holds a layout to: as figures, as the rows refuse a descriptor that
-   answers it by a deck or as unchecked (decisions/rows.md, "A row's taps hold
-   it within its devices' tap distance ..."). Its `electromigration` gives the
-   limits (`ElectromigrationRules`) from its sources' limits and its
-   extraction's resistances, with each source in a comment: a column of limits
-   for each temperature that a source tabulates,
+   the DRC decks in `third_party/drc/<pdk>/decks.txtpb`; Ledare's `Verification`
+   keeps only Magic's extraction setup and netgen's LVS setup. Its
+   `tap_distance` gives each device class's latch-up distance, each rule a table
+   of steps by the space from an n-well to n-diffusion, which the rows keep to
+   and the sign-off test holds a layout to: as figures, as the rows refuse a
+   descriptor that answers it by a deck or as unchecked (decisions/rows.md, "A
+   row's taps hold it within its devices' tap distance ..."). Its
+   `electromigration` gives the limits (`ElectromigrationRules`) from its
+   sources' limits and its extraction's resistances, with each source in a
+   comment: a column of limits for each temperature that a source tabulates,
    `temperature { value: 125 unit: "degC" }`, each wire's per µm of its width,
    `unidirectional { value: 0.67 unit: "mA/um" }`, and each cut's per cut,
    `{ value: 0.18 unit: "mA" }`, which `Tech` holds to its layer's kind; the

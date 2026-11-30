@@ -1,0 +1,1174 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "rules.txtpb",
+    "sweep.txtpb",
+    "not_yet_read.txtpb",
+    "magic_retirement.txtpb",
+    "own.drc",
+])
+
+# Programs carry only the binary, so editing a comment reruns no DRC check.
+exports_files(
+    ["decks.txtpb"],
+    visibility = ["//visibility:private"],
+)
+
+binary_proto(
+    name = "decks",
+    src = "decks.txtpb",
+    out = "decks.binpb",
+    message = "drc.Decks",
+    proto = "//third_party/drc:decks_proto",
+)
+
+binary_proto(
+    name = "rules_binpb",
+    src = "rules.txtpb",
+    out = "rules.binpb",
+    message = "drc.RuleLedger",
+    proto = "//third_party/drc:rules_proto",
+)
+
+binary_proto(
+    name = "not_yet_read_binpb",
+    src = "not_yet_read.txtpb",
+    out = "not_yet_read.binpb",
+    message = "drc.NotYetRead",
+    proto = "//third_party/drc:rules_proto",
+)
+
+binary_proto(
+    name = "magic_retirement_binpb",
+    src = "magic_retirement.txtpb",
+    out = "magic_retirement.binpb",
+    message = "drc.MagicRetirement",
+    proto = "//third_party/drc:magic_retirement_proto",
+)
+
+# What the runner reads of the ledger: each output's kind, purposes, title
+# and guideline ID (//third_party/drc:output_kinds), which an edit of anything else
+# in the ledger leaves the same.
+genrule(
+    name = "output_kinds",
+    srcs = ["rules.txtpb"],
+    outs = ["output_kinds.binpb"],
+    cmd = "$(execpath //third_party/drc:output_kinds) $< $@",
+    tools = ["//third_party/drc:output_kinds"],
+)
+
+filegroup(
+    name = "own",
+    srcs = glob([
+        "*.drc",
+        "guideline_sections/*.drc",
+        "sections/*.drc",
+    ]),
+)
+
+filegroup(
+    name = "package_files",
+    srcs = glob(["**"]),
+)
+
+py_test(
+    name = "magic_retirement_test",
+    size = "medium",
+    srcs = ["magic_retirement_test.py"],
+    data = [":magic_retirement_binpb"],
+    deps = [
+        ":fixtures",
+        ":fixtures_antenna",
+        "//third_party/drc:decks_py_pb2",
+        "//third_party/drc:magic_retirement_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "//third_party/python:protobuf",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "needs_names_test",
+    size = "small",
+    srcs = ["//third_party/drc:needs_names_test.py"],
+    args = [
+        "sky130A",
+        "$(rlocationpath @skywater_rules//:docs/known_issues.rst)",
+        "$(rlocationpath @sky130//:PDK_ROOT)",
+        "$(rlocationpath :rules.txtpb)",
+    ],
+    data = [
+        "rules.txtpb",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A",
+        "@sky130//:sky130A_klayout_layers",
+        "@skywater_rules//:docs/known_issues.rst",
+        "@skywater_rules//:docs/rules/layers/table-f2a-lvs.tsv",
+        "@skywater_rules//:sources",
+    ],
+    main = "//third_party/drc:needs_names_test.py",
+    deps = [
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/drc:runner",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "sources_test",
+    size = "medium",
+    srcs = ["//third_party/drc:sources_test.py"],
+    args = [
+        "sky130A",
+        "$(rlocationpath @skywater_rules//:docs/known_issues.rst)",
+        "$(rlocationpath :rules.txtpb)",
+        "$(rlocationpath :sweep.txtpb)",
+    ],
+    data = [
+        "rules.txtpb",
+        "sweep.txtpb",
+        "@skywater_rules//:docs/known_issues.rst",
+        "@skywater_rules//:sources",
+    ],
+    main = "//third_party/drc:sources_test.py",
+    deps = [
+        "//third_party/drc:published_sources",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/drc:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "rules_test",
+    # Runs the configured decks; GF also needs a wrong-DBU inventory fixture.
+    size = "medium",
+    srcs = ["//third_party/drc:rules_test.py"],
+    args = ["sky130A"],
+    data = [
+        "antenna_test.py",
+        "coverage.md",
+        "criteria_test.py",
+        "deck_beol_test.py",
+        "deck_feol_test.py",
+        "guideline_test.py",
+        "own_magic_assumptions_test.py",
+        "own_magic_cap2m_test.py",
+        "own_magic_capm_test.py",
+        "own_magic_criteria_test.py",
+        "own_magic_denmos_test.py",
+        "own_magic_depmos_test.py",
+        "own_magic_difftap_test.py",
+        "own_magic_dnwell_test.py",
+        "own_magic_extra_test.py",
+        "own_magic_hvdifftap_test.py",
+        "own_magic_hvi_test.py",
+        "own_magic_hvpoly_test.py",
+        "own_magic_hvtp_test.py",
+        "own_magic_latchup_test.py",
+        "own_magic_li_test.py",
+        "own_magic_licon_test.py",
+        "own_magic_lvtn_test.py",
+        "own_magic_metal_test.py",
+        "own_magic_nsd_test.py",
+        "own_magic_nwell_test.py",
+        "own_magic_photo_test.py",
+        "own_magic_poly_test.py",
+        "own_magic_psd_test.py",
+        "own_magic_pwres_test.py",
+        "own_magic_res_high_test.py",
+        "own_magic_rpm_test.py",
+        "own_magic_varac_test.py",
+        "own_magic_x_test.py",
+        "own_test.py",
+        "//third_party/drc:upstream_bugs_binpb",
+    ],
+    main = "//third_party/drc:rules_test.py",
+    deps = [
+        "//third_party/drc:coverage_lib",
+        "//third_party/drc:ledger",
+        "//third_party/drc:resources",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/drc:runner",
+        "//third_party/drc:upstream_bugs_py_pb2",
+        "//third_party/python:protobuf",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures",
+    testonly = True,
+    srcs = ["fixtures.py"],
+    deps = ["@pypi//gdstk"],
+)
+
+py_library(
+    name = "fixtures_antenna",
+    testonly = True,
+    srcs = ["fixtures_antenna.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "antenna_test",
+    size = "medium",
+    srcs = ["antenna_test.py"],
+    deps = [
+        ":fixtures_antenna",
+        ":magic_test_support",
+    ],
+)
+
+py_test(
+    name = "guideline_test",
+    size = "medium",
+    srcs = ["guideline_test.py"],
+    deps = [
+        ":fixtures",
+        "//third_party/drc:decks_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_deck_feol",
+    testonly = True,
+    srcs = ["fixtures_deck_feol.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "deck_feol_test",
+    # About 85 full-deck GDS runs take 42 s on a warm local worker.
+    size = "medium",
+    srcs = ["deck_feol_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_deck_feol",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_deck_beol",
+    testonly = True,
+    srcs = ["fixtures_deck_beol.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "deck_beol_test",
+    # Deal 52 independent method batches (222 cases) to four one-CPU shards.
+    # Both complete decks run once per batch; retain cold-run timeout margin.
+    size = "large",
+    srcs = ["deck_beol_test.py"],
+    shard_count = 4,
+    deps = [
+        ":beol_batch",
+        ":fixtures_deck_beol",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "//third_party/python:sharded_unittest",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "beol_batch",
+    testonly = True,
+    srcs = ["beol_batch.py"],
+    deps = [
+        "//third_party/drc:report_py_pb2",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "beol_batch_test",
+    # Compares real-deck batches and preserves the five spacing groups' geometry.
+    size = "medium",
+    srcs = [
+        "beol_batch_test.py",
+        "deck_beol_test.py",
+        "own_magic_metal_test.py",
+    ],
+    main = "beol_batch_test.py",
+    deps = [
+        ":beol_batch",
+        ":fixtures",
+        ":fixtures_deck_beol",
+        ":fixtures_magic_metal",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "//third_party/python:sharded_unittest",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_latchup",
+    testonly = True,
+    srcs = ["fixtures_magic_latchup.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_latchup_test",
+    size = "large",
+    srcs = ["own_magic_latchup_test.py"],
+    deps = [
+        ":fixtures_magic_latchup",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_cap2m",
+    testonly = True,
+    srcs = ["fixtures_magic_cap2m.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_extra",
+    testonly = True,
+    srcs = ["fixtures_magic_extra.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_extra_test",
+    size = "medium",
+    srcs = ["own_magic_extra_test.py"],
+    deps = [
+        ":fixtures_magic_extra",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_cap2m_test",
+    # Five shape/contact boundary fixtures; the shared PR scan keeps the
+    # strict zero-finding library guard in library_checks.py.
+    size = "small",
+    srcs = ["own_magic_cap2m_test.py"],
+    deps = [
+        ":fixtures_magic_cap2m",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+    ],
+)
+
+py_library(
+    name = "magic_test_support",
+    testonly = True,
+    srcs = ["magic_test_support.py"],
+    deps = [
+        ":fixtures",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_nwell",
+    testonly = True,
+    srcs = ["fixtures_magic_nwell.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_nwell_test",
+    size = "large",
+    srcs = ["own_magic_nwell_test.py"],
+    deps = [
+        ":fixtures_magic_nwell",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_nsd",
+    testonly = True,
+    srcs = ["fixtures_magic_nsd.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_nsd_test",
+    size = "large",
+    srcs = ["own_magic_nsd_test.py"],
+    deps = [
+        ":fixtures_magic_nsd",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_photo",
+    testonly = True,
+    srcs = ["fixtures_magic_photo.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_photo_test",
+    size = "large",
+    srcs = ["own_magic_photo_test.py"],
+    deps = [
+        ":fixtures_magic_photo",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_psd",
+    testonly = True,
+    srcs = ["fixtures_magic_psd.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_psd_test",
+    size = "large",
+    srcs = ["own_magic_psd_test.py"],
+    deps = [
+        ":fixtures_magic_psd",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_x",
+    testonly = True,
+    srcs = ["fixtures_magic_x.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_x_test",
+    size = "large",
+    srcs = ["own_magic_x_test.py"],
+    deps = [
+        ":fixtures_magic_x",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_difftap",
+    testonly = True,
+    srcs = ["fixtures_magic_difftap.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_criteria",
+    testonly = True,
+    srcs = ["fixtures_criteria.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "criteria_test",
+    size = "large",
+    srcs = ["criteria_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_criteria",
+        ":fixtures_deck_feol",
+        ":magic_test_support",
+        "//third_party/drc:report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "own_magic_difftap_test",
+    size = "large",
+    srcs = ["own_magic_difftap_test.py"],
+    deps = [
+        ":fixtures_magic_difftap",
+        ":magic_test_support",
+    ],
+)
+
+# Rule cases run all three configured decks sequentially. Unsharded, its
+# 65 cases took 304 s alone at a load near 23, of which capm10 23 s
+# (2026-11-06). Dealt one by one to five shards of 13 cases, they took 50
+# to 72 s, four at a time at a load near 25 (2026-11-06).
+py_test(
+    name = "own_test",
+    size = "large",
+    srcs = ["own_test.py"],
+    shard_count = 5,
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_assumptions",
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "//third_party/python:sharded_unittest",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_dnwell_test",
+    size = "large",
+    srcs = ["own_magic_dnwell_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_dnwell",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_dnwell",
+    testonly = True,
+    srcs = ["fixtures_magic_dnwell.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvi_test",
+    size = "large",
+    srcs = ["own_magic_hvi_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvi",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvi",
+    testonly = True,
+    srcs = ["fixtures_magic_hvi.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_varac_test",
+    size = "large",
+    srcs = ["own_magic_varac_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_varac",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_varac",
+    testonly = True,
+    srcs = ["fixtures_magic_varac.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvtp_test",
+    size = "large",
+    srcs = ["own_magic_hvtp_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvtp",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvtp",
+    testonly = True,
+    srcs = ["fixtures_magic_hvtp.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_lvtn_test",
+    size = "large",
+    srcs = ["own_magic_lvtn_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_lvtn",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_lvtn",
+    testonly = True,
+    srcs = ["fixtures_magic_lvtn.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvpoly_test",
+    size = "large",
+    srcs = ["own_magic_hvpoly_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvpoly",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvpoly",
+    testonly = True,
+    srcs = ["fixtures_magic_hvpoly.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_hvdifftap_test",
+    size = "large",
+    srcs = ["own_magic_hvdifftap_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_hvdifftap",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_hvdifftap",
+    testonly = True,
+    srcs = ["fixtures_magic_hvdifftap.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_denmos_test",
+    size = "large",
+    srcs = ["own_magic_denmos_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_denmos",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_denmos",
+    testonly = True,
+    srcs = ["fixtures_magic_denmos.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_depmos_test",
+    size = "large",
+    srcs = ["own_magic_depmos_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_depmos",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_depmos",
+    testonly = True,
+    srcs = ["fixtures_magic_depmos.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_criteria_test",
+    size = "large",
+    srcs = ["own_magic_criteria_test.py"],
+    deps = [
+        ":fixtures_magic_criteria",
+        ":magic_test_support",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_criteria",
+    testonly = True,
+    srcs = ["fixtures_magic_criteria.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_assumptions_test",
+    size = "large",
+    srcs = ["own_magic_assumptions_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_assumptions",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_assumptions",
+    testonly = True,
+    srcs = ["fixtures_magic_assumptions.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_pwres_test",
+    size = "large",
+    srcs = ["own_magic_pwres_test.py"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_pwres",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_pwres",
+    testonly = True,
+    srcs = ["fixtures_magic_pwres.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_capm",
+    testonly = True,
+    srcs = ["fixtures_magic_capm.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_capm_test",
+    size = "large",
+    srcs = ["own_magic_capm_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_capm",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_rpm",
+    testonly = True,
+    srcs = ["fixtures_magic_rpm.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_rpm_test",
+    size = "large",
+    srcs = ["own_magic_rpm_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_rpm",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_metal",
+    testonly = True,
+    srcs = ["fixtures_magic_metal.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_metal_test",
+    # Two method batches retain all 42 synthetic boundary contexts and both
+    # decks. The 266 library tops run once in sky130_fd_pr_test.
+    size = "medium",
+    srcs = ["own_magic_metal_test.py"],
+    data = [":own"],
+    deps = [
+        ":beol_batch",
+        ":fixtures_magic_metal",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_licon",
+    testonly = True,
+    srcs = ["fixtures_magic_licon.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_licon_test",
+    size = "large",
+    srcs = ["own_magic_licon_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_licon",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_li",
+    testonly = True,
+    srcs = ["fixtures_magic_li.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_li_test",
+    size = "large",
+    srcs = ["own_magic_li_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_li",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_poly",
+    testonly = True,
+    srcs = ["fixtures_magic_poly.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_poly_test",
+    # 15 serial process batches keep all 117 separate GDS/deck contexts. The
+    # 266 library tops and their exact poly guard share sky130_fd_pr_test.
+    # Four whole-method shards: at most 39 contexts, 7.6s warm; retain cold/load
+    # margin. Each shard runs only one deck child at a time (one CPU).
+    size = "medium",
+    srcs = ["own_magic_poly_test.py"],
+    data = [":own"],
+    shard_count = 4,
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_assumptions",
+        ":fixtures_magic_poly",
+        "//third_party/drc:isolated_klayout",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "//third_party/python:sharded_unittest",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "fixtures_magic_res_high",
+    testonly = True,
+    srcs = ["fixtures_magic_res_high.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "own_magic_res_high_test",
+    size = "large",
+    srcs = ["own_magic_res_high_test.py"],
+    data = [":own"],
+    deps = [
+        ":fixtures",
+        ":fixtures_magic_res_high",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+        "@pypi//klayout",
+    ],
+)
+
+proto_library(
+    name = "library_findings_proto",
+    srcs = ["library_findings.proto"],
+)
+
+py_proto_library(
+    name = "library_findings_py_pb2",
+    deps = [":library_findings_proto"],
+)
+
+py_binary(
+    name = "library_refresh",
+    srcs = ["library_refresh.py"],
+    data = [
+        "sky130_fd_pr_findings.txtpb",
+        "sky130_fd_sc_hd_findings.txtpb",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":library_findings_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "//third_party/python:protobuf",
+        "@pypi//klayout",
+    ],
+)
+
+py_binary(
+    name = "block_refresh",
+    srcs = ["block_refresh.py"],
+    tags = ["manual"],
+    deps = [
+        "//third_party/drc:report_py_pb2",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+        "@pypi//gdstk",
+    ],
+)
+
+py_library(
+    name = "library_checks",
+    testonly = True,
+    srcs = ["library_checks.py"],
+    deps = ["//third_party/drc:report_py_pb2"],
+)
+
+py_test(
+    name = "library_checks_test",
+    size = "small",
+    srcs = ["library_checks_test.py"],
+    deps = [
+        ":library_checks",
+        "//third_party/drc:report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "library_execution_test",
+    # Retain ordinary runner coverage for both complete decks and libraries.
+    size = "medium",
+    srcs = ["library_execution_test.py"],
+    data = ["@sky130_hd_cells//:sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"],
+    deps = [
+        ":library_checks",
+        "//third_party/drc:device_libraries",
+        "//third_party/drc:isolated_klayout",
+        "//third_party/drc:resources",
+        "//third_party/drc:runner",
+    ],
+)
+
+[
+    py_test(
+        name = library + "_test",
+        # Each top independently runs the own and guideline decks. Each shard
+        # shares one native startup, forking serial fresh engines and layouts.
+        # Deal 442/266 HD/PR tops round-robin to eight shards. Startup reuse
+        # took 16.5 to 21.7 s per shard at four jobs (2026-11-18); retain
+        # medium for headroom under full-suite load.
+        size = "medium",
+        srcs = ["library_test.py"],
+        args = [
+            library,
+            "$(rlocationpath :%s_findings_binpb)" % library,
+        ] + (["--gds=$(rlocationpath %s)" % gds] if gds else []),
+        data = [
+            ":" + library + "_findings_binpb",
+        ] + ([gds] if gds else []),
+        main = "library_test.py",
+        shard_count = 8,
+        deps = [
+            ":library_checks",
+            ":library_findings_py_pb2",
+            "//third_party/drc:device_libraries",
+            "//third_party/drc:isolated_klayout",
+            "//third_party/drc:resources",
+            "//third_party/python:protobuf",
+        ],
+    )
+    for library, gds in [
+        ("sky130_fd_pr", ""),
+        ("sky130_fd_sc_hd", "@sky130_hd_cells//:sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"),
+    ]
+]
+
+[
+    binary_proto(
+        name = name + "_binpb",
+        src = name + ".txtpb",
+        out = name + ".binpb",
+        message = "drc.sky130.LibraryFindings",
+        proto = ":library_findings_proto",
+    )
+    for name in [
+        "sky130_fd_pr_findings",
+        "sky130_fd_sc_hd_findings",
+    ]
+]

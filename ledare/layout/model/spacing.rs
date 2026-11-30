@@ -833,10 +833,10 @@ fn outside(edge: &Edge, rects: &[Rect]) -> Vec<Edge> {
 /// metal where its merged metal has a wide region, the metal that a square
 /// `wide_width_nm` across reaches inside it (`opening`), however it is
 /// drawn in pieces. Held within a halo (sky130A's m1.3a, m2.3a, m3.3c and
-/// m4.5a, drc/sky130A/sections/huge_metal.drc), its merged metal's edges,
+/// m4.5a, third_party/drc/sky130A/sections/huge_metal.drc), its merged metal's edges,
 /// but the wide region's, within the space of the wide region, as the deck
 /// clips the attached features' edges, not a shape's rectangle; held whole
-/// (gf180mcuD's MT.2b, drc/gf180mcuD/sections/metal.drc), every such edge.
+/// (gf180mcuD's MT.2b, third_party/drc/gf180mcuD/sections/metal.drc), every such edge.
 fn wide_reading(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<(Read, i64, WideStubs)>, Error> {
     let mut found = Vec::new();
     let mut layers: Vec<&str> = Vec::new();
@@ -926,8 +926,8 @@ fn shared(a: &Rect, b: &Rect) -> Option<Rect> {
 /// Of `shapes`, each one's piece of wide metal, None where it is of none,
 /// on each layer whose sign-off decks hold a stub of wide metal to the
 /// wide metal's space (`Tech::wide_stubs`: within a halo, as sky130A's
-/// m1.3a, m2.3a, m3.3c and m4.5a, drc/sky130A/sections/huge_metal.drc; or
-/// whole, as gf180mcuD's MT.2b, drc/gf180mcuD/sections/metal.drc): a piece
+/// m1.3a, m2.3a, m3.3c and m4.5a, third_party/drc/sky130A/sections/huge_metal.drc; or
+/// whole, as gf180mcuD's MT.2b, third_party/drc/gf180mcuD/sections/metal.drc): a piece
 /// is one net's shapes on the layer that touch, and it is wide metal where
 /// its merged metal has a wide region, as the decks open the merged layer,
 /// however it is drawn in pieces (`wide_reading`). The one reading of it

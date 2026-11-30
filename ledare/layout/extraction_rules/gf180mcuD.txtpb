@@ -7,10 +7,10 @@
 # GF180MCU publishes no rules for its parasitic extraction, but its
 # electrical specification gives figures that the extraction can be held
 # to (docs/analog/spice/elec_specs, google/gf180mcu-pdk at the commit that
-# drc/sources.bzl pins): each here is `published`, which no row of the
-# rules index answers. One that the extraction doesn't hold is an upstream
-# finding (drc/upstream_bugs.txtpb). The extraction reads a copy of the
-# tech file that third_party/pdk/gf180mcu_magic_extraction.patch patches;
+# third_party/drc/sources.bzl pins): each here is `published`, which no row of
+# the rules index answers. One that the extraction doesn't hold is an upstream
+# finding (third_party/drc/upstream_bugs.txtpb). The extraction reads a copy of
+# the tech file that third_party/pdk/gf180mcu_magic_extraction.patch patches;
 # figures cited from gf180mcuD-extract.tech are the unmodified installed
 # file's nominal ngspice figures, included by gf180mcuD.tech.
 

@@ -19,17 +19,17 @@ rust_library(
         "guidelines_tests.rs",
         "python_casing.rs",
     ],
-    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     crate_name = "guidelines",
     crate_root = "guidelines.rs",
     tags = ["judges"],
     deps = [
-        "//drc:report_rust_proto",
         "//ledare:exceptions_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
+        "//third_party/drc:report_rust_proto",
     ],
 )
 
@@ -139,16 +139,16 @@ rust_test(
     srcs = ["end_pads_fixtures_test.rs"],
     # DRC's report's crate, as the crate names it, apart from the sign-off
     # report's.
-    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [":fixtures"],
     deps = [
         ":guidelines_rust",
-        "//drc:report_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
         "//ledare/signoff:report_rust_proto",
+        "//third_party/drc:report_rust_proto",
     ],
 )

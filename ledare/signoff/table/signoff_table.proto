@@ -851,7 +851,7 @@ message Place {
   // the top cell: of G13's findings, which the sign-off report records once
   // for each cell, in its frame, at its first placement
   // (`G13LineFinding.cell`), and of a guideline deck's findings, whose
-  // places KLayout gives in their cell (drc/report.proto's `Place.cell`).
+  // places KLayout gives in their cell (third_party/drc/report.proto's `Place.cell`).
   // "" where the box is in the top cell's frame: where the report names the
   // top cell (`SignoffReport.cell`, `DrcReport.cell`), as it does of most
   // of them, and of every other family's boxes. The report gives no
@@ -868,7 +868,7 @@ message Place {
   // its line (`G13LineFinding.scope`).
   string drawing = 11;
   // Of a deck's marker that a hierarchical run reported in a variant of a
-  // cell (drc/report.proto's `Place.variant`), placed at the one placement
+  // cell (third_party/drc/report.proto's `Place.variant`), placed at the one placement
   // of the variant that the deck's report lists (`Place.first_placement`):
   // the name of the GDS cell (`variant_cell`, "cdac") and the variant as the
   // report writes it (`variant`, "r90", "m45", or a number of KLayout's own,

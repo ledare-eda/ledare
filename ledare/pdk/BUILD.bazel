@@ -30,16 +30,16 @@ py_test(
         "sky130A.txtpb",
         "sky130A_estimates.txtpb",
         "sky130A_signoff.txtpb",
-        "//drc/gf180mcuD:rules.txtpb",
-        "//drc/sky130A:rules.txtpb",
         "//ledare:listing.bzl",
+        "//third_party/drc/gf180mcuD:rules.txtpb",
+        "//third_party/drc/sky130A:rules.txtpb",
     ],
     deps = [
         ":estimates_py_pb2",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
-        "//drc:rules_py_pb2",
         "//ledare/quantity",
+        "//third_party/drc:rules_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -61,7 +61,7 @@ py_library(
     deps = [
         ":pdk_py_pb2",
         ":rules_py_pb2",
-        "//drc:rules_py_pb2",
+        "//third_party/drc:rules_py_pb2",
         "//third_party/python:protobuf",
     ],
 )
@@ -74,7 +74,7 @@ py_library(
         args = [
             pdk,
             "$(rlocationpath :%s_rules.txtpb)" % pdk,
-            "$(rlocationpath //drc/%s:rules.txtpb)" % pdk,
+            "$(rlocationpath //third_party/drc/%s:rules.txtpb)" % pdk,
             "$(rlocationpath :%s_descriptor_binpb)" % pdk,
             "$(rlocationpath :rules_steps.txtpb)",
             "$(rlocationpath //ledare:listing.bzl)",
@@ -84,7 +84,7 @@ py_library(
             pdk + "_rules.txtpb",
             "rules_steps.txtpb",
             ":%s_descriptor_binpb" % pdk,
-            "//drc/%s:rules.txtpb" % pdk,
+            "//third_party/drc/%s:rules.txtpb" % pdk,
             "//docs:layout_coverage.md",
             "//docs:proposals/done/pdk_rules.md",
             "//ledare:listing.bzl",
@@ -106,7 +106,7 @@ py_library(
             ":pdk_py_pb2",
             ":rules_index",
             ":rules_py_pb2",
-            "//drc:rules_py_pb2",
+            "//third_party/drc:rules_py_pb2",
             "//third_party/python:protobuf",
             "@rules_python//python/runfiles",
         ],
@@ -202,7 +202,7 @@ py_library(
 # models, depend on <variant>_verification, so that a change to the copies
 # doesn't rerun them, which holds Magic's and netgen's setup alone of the
 # PDK's files. DRC's decks reach DRC from the DRC package
-# (//drc:resources), and tests that read the PDK's own models depend on
+# (//third_party/drc:resources), and tests that read the PDK's own models depend on
 # <variant>_model_sources. The checks and tests that read its answers to
 # what sign-off checks beyond the descriptor's depend on <variant>_signoff
 # too, which nothing else does. The descriptor and the sign-off file reach
@@ -513,9 +513,9 @@ proto_library(
     deps = [
         ":high_voltage_well_rule_proto",
         ":pdk_proto",
-        "//drc:rules_proto",
         "//ledare/quantity:quantity_proto",
         "//ledare/spec:holds_proto",
+        "//third_party/drc:rules_proto",
     ],
 )
 
@@ -527,9 +527,9 @@ buffa_rust_library(
     deps = [
         ":high_voltage_well_rule_rust_proto",
         ":pdk_rust_proto",
-        "//drc:rules_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/spec:holds_rust_proto",
+        "//third_party/drc:rules_rust_proto",
     ],
 )
 
@@ -570,7 +570,7 @@ no_dependency_test(
     programs = [
         ":models_tool",
         ":pdk",
-        "//drc:check",
+        "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
         "//ledare/layout/extraction:extract_program",
         "//ledare/signoff/lvs:lvs_program",
@@ -1119,7 +1119,7 @@ no_dependency_test(
         ":signoff",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:script_drawer",
-        "//drc:check",
+        "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
         "//ledare/layout/extraction:extract_program",
         "//ledare/signoff/lvs:lvs_program",
