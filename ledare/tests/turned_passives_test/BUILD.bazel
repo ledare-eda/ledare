@@ -7,9 +7,13 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 load(":spec_view_analysis_test.bzl", "spec_view_actions_test")
 
-package(default_testonly = True)
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
 
 exports_files(
     ["spec_view_analysis_test.bzl"],
@@ -269,3 +273,5 @@ spec_view_actions_test(
     expect_saved_curves = False,
     target_under_test = ":turned_rc_drawn_sky130A_bench_view",
 )
+
+license_check(name = "license_query")

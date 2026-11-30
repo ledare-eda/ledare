@@ -8,9 +8,13 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The descriptors of the reports that the program writes as textproto, of
 # their files and of those that they import, which it compiles in
@@ -270,3 +274,5 @@ py_test(
         "//ledare/signoff:verification_py_pb2",
     ],
 )
+
+license_check(name = "license_query")

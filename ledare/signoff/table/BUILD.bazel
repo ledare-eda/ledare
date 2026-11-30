@@ -3,9 +3,13 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The sign-off table's lines of a process as data (signoff_table.proto),
 # which the crate composes and its binary renders as markdown, and which a
@@ -262,3 +266,5 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":consistency",
 )
+
+license_check(name = "license_query")

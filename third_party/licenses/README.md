@@ -46,9 +46,12 @@ Apache-licensed and Xerox-noticed files say at their heads too.
 
 ## SPDX annotations
 
-Lumiary-owned files written for this repository use Apache-2.0, including the
-tests, build files and documentation. Translations and patches use the licenses
-of their upstream sources.
+Lumiary-owned files under `third_party/` use Apache-2.0, including the tests,
+build files and documentation. Translations and patches use the licenses of
+their upstream sources. The
+[first-party SPDX policy](../../docs/decisions/pdks_and_tools.md) specifies the
+licenses for the rest of the repository, including GPL-3.0-only for `ledare/`
+and `framework_tests/`.
 
 Patches carry the upstream and local SPDX attributions before the first diff.
 OR-Tools' patch context comes from its
@@ -61,6 +64,52 @@ The Starlark query uses the MIT identifier from the
 Generated Cargo lockfiles and the verbatim license texts listed above are exempt
 from per-file SPDX annotations. Each dependency's licensing information comes
 from that dependency.
+
+The lint build reads leading notices and validates the expression against the
+pinned SPDX license and exception lists. The two local identifiers
+`LicenseRef-SuperLU-Xerox` and `LicenseRef-BSIM4-Legacy` have their own
+[Xerox notice](SuperLU-Xerox-License.txt) and
+[legacy BSIM4 terms](BSIM4-Legacy-Terms.txt). An external repository's Bazel
+overlay (a `*.BUILD.bazel` file) carries the notice for the overlay's own text.
+The fetched source, binary distributions and lockfile dependencies retain their
+upstream licensing. The pinned OR-Tools issue attachments are fetched fixtures
+whose redistribution terms remain unverified, as noted by their declarations in
+`MODULE.bazel`.
+
+A third-party Bazel rule declares the licenses and holders of its direct local
+sources and data. Lint follows source attributes through aliases, filegroups,
+generators and rules that forward files or executables. Files and targets on
+`tools` and ordinary `deps` edges keep their own attribution, as do the
+executables listed as runfiles tools in the lint policy. An unfamiliar label
+attribute that refers to a local file or target requires classification in
+[`license_lint.py`](../lint/license_lint.py). The attribute's use determines
+whether it contributes source or names a dependency. For a source `select`,
+declare the combined attribution of its branches. Metadata itself is
+unconditional. Use the `//LICENSES:no_source` marker for rules with no direct
+local source contribution, such as platform predicates, a forwarding alias to an
+external distribution, or a report that only records build information. The
+marker supplies no license and makes no claim about upstream software.
+
+The checker compares the SPDX terms and holders in source notices with the
+target's evaluated Bazel license declarations. Each declaration names the
+applicable license text. The holder comparison ignores the copyright prefix,
+punctuation at the end of the notice and conventional rights-reserved wording. A
+single-term notice associates its holders with that term. For a mixed notice,
+the SPDX header supplies separate sets of terms and holders, and the checker
+compares both sets. Custom terms come from Bazel `license_kind` declarations.
+The `verbatim_license_texts` filegroup identifies the license texts that retain
+their original contents. Where an upstream excerpt's holder remains unnamed,
+preserve the source's wording and attach its known terms separately. The pinned
+mpw_precheck SKY130 deck states GPLv3 and gives no holder for its changes to the
+earlier deck. The DRC metadata records the named holder of the earlier material
+and the terms for the unnamed material separately. See the source notes in
+[the coverage ledger](../drc/sky130A/rules.txtpb) and
+[the selector](../drc/sky130A/sections/magic_poly.drc).
+
+File annotations may use SPDX alternatives and exceptions. A flat list of
+`rules_license` kinds cannot preserve `OR` choices, `WITH` exceptions or `+`
+terms. A rule consuming such a source needs a reviewed representation before
+lint will accept its metadata.
 
 ## Translations
 

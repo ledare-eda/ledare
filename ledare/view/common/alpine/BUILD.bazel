@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//LICENSES:lint.bzl", "license_check")
 
 # Alpine, which a viewer's page under ledare/view holds for its interaction
 # (decisions/schematics.md, "The schematic view is a fragment that its host
@@ -9,7 +10,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 # decisions/layout_library.md places them together, "A GDS file is shown by
 # Ledare's unified layout viewer, ...". The schematic view's page is the
 # first to hold it.
-package(default_visibility = ["//ledare/view:__subpackages__"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/view:__subpackages__"],
+)
 
 # Alpine's build for a page, `dist/cdn.min.js`, at the version that
 # package.json pins and pnpm-lock.yaml checks by its integrity.
@@ -31,3 +35,5 @@ rust_library(
     crate_name = "alpine_js",
     rustc_env = {"ALPINE": "$(execpath :alpine_min_js)"},
 )
+
+license_check(name = "license_query")

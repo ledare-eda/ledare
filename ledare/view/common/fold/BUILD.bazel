@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//LICENSES:lint.bzl", "license_check")
 
 # Shared stylesheet for collapsible `.inspector` disclosures, animated height
 # wrappers (`.fwrap`, `.dwrap`), and expanding-table-row disclosure chevrons
@@ -9,7 +10,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 # from `chrome.css` so views that use none of these (layout, schematic) carry
 # none of their CSS. Floating hover tooltips (`.tip`) live in
 # `//ledare/view/common:view_common` (`TIP_CSS`).
-package(default_visibility = ["//ledare/view:__subpackages__"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/view:__subpackages__"],
+)
 
 # The crate `view_fold`: the stylesheet's text, `FOLD_CSS`.
 rust_library(
@@ -18,3 +22,5 @@ rust_library(
     compile_data = ["fold.css"],
     crate_name = "view_fold",
 )
+
+license_check(name = "license_query")

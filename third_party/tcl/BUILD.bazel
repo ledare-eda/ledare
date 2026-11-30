@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 exports_files(["tcl_config.h.in"])
 
@@ -20,3 +23,5 @@ sh_test(
         "@tcl//:tclsh",
     ],
 )
+
+license_check(name = "license_query")

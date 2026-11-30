@@ -6,9 +6,13 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "ledare_block")
+load("//LICENSES:lint.bzl", "license_check")
 load(":lowered.bzl", "lowered")
 
-package(default_testonly = True)
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -98,3 +102,5 @@ py_binary(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

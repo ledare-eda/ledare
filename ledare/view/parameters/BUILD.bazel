@@ -6,6 +6,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # Interactive HTML Parameters & Requirements view
@@ -17,7 +18,10 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # self-contained Declarative Shadow DOM page or composable fragment with
 # optional PDK nominal-supply and schematic enrichment. Invokes no Python
 # interpreter and links no judging crate.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 proto_library(
     name = "collect_manifest_proto",
@@ -235,3 +239,5 @@ js_test(
         "--test-isolation=none",
     ],
 )
+
+license_check(name = "license_query")

@@ -3,9 +3,13 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load(":stick.bzl", "descriptor_set")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # Stick's front end: reads a stick diagram and prints one, evaluates its
 # formulas in a variant, and checks it there (proposals/done/stick.md, "The
@@ -713,3 +717,5 @@ rust_test(
     use_libtest_harness = False,
     deps = ["@rules_rust//rust/runfiles"],
 )
+
+license_check(name = "license_query")

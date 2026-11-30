@@ -6,11 +6,15 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":rust.bzl", "rust_binary", "rust_library", "rust_test")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The lowering's results and rows as records (rows.py, results.py,
 # metric.py's records, failures.py) and their conversions to and from
@@ -730,3 +734,5 @@ py_test(
         "//ledare/layout/routing:graph_py_pb2",
     ],
 )
+
+license_check(name = "license_query")

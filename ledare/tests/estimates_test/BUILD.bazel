@@ -10,9 +10,13 @@ load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_sim
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
+load("//LICENSES:lint.bzl", "license_check")
 load(":pool_estimates.bzl", "pool_estimates_tests")
 
-package(default_testonly = True)
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
 
 _REPORT_TEST_DEPS = [
     "//ledare/pdk",
@@ -473,3 +477,5 @@ descriptor_set(
         "//ledare/spec:measurement_proto",
     ],
 )
+
+license_check(name = "license_query")

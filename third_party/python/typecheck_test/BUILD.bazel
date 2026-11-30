@@ -5,6 +5,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 proto_library(
     name = "message_proto",
@@ -59,3 +62,5 @@ py_library(
     srcs = ["untyped.py"],
     tags = ["no-typecheck"],
 )
+
+license_check(name = "license_query")

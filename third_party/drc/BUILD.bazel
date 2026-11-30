@@ -3,15 +3,58 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_license//rules:license.bzl", "license")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":defs.bzl", "drc_check")
 load(":defs_test.bzl", "top_test")
+load(":licenses.bzl", "APACHE", "GF_DECK", "GF_LEDGER", "MAGIC", "SKY130_DECK", "SKY130_LEDGER", "UPSTREAM_BUGS")
 
-package(default_visibility = ["//visibility:public"])
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//visibility:public"],
+)
+
+[
+    license(
+        name = name,
+        copyright_notice = notice,
+        license_kinds = ["@rules_license//licenses/spdx:Apache-2.0"],
+        license_text = "//LICENSES:Apache-2.0.txt",
+    )
+    for name, notice in [
+        ("efabless_corporation_2022", "2022 Efabless Corporation"),
+        ("efabless_inc_2022", "2022 Efabless, Inc."),
+        ("gf_2022", "2022 GlobalFoundries PDK Authors"),
+        ("gf_2023", "2023 GlobalFoundries PDK Authors"),
+        ("gf_2025", "2025 GlobalFoundries PDK Authors"),
+        ("gf_2026", "2026 GlobalFoundries PDK Authors"),
+        ("magic_2020", "2020 R. Timothy Edwards"),
+        ("skywater_2020", "2020 SkyWater PDK Authors"),
+    ]
+]
+
+license(
+    name = "laurentc2_gpl",
+    copyright_notice = "2020 laurentc2",
+    license_kinds = ["@rules_license//licenses/spdx:GPL-3.0-only"],
+    license_text = "//LICENSES:GPL-3.0-only.txt",
+    package_url = "https://github.com/laurentc2/SKY130_for_KLayout/tree/b981bcdd6256d581a49f1e81bd3898d8674894c6",
+)
+
+# The pinned deck states GPLv3 and names no holder for its changes.
+license(
+    name = "mpw_precheck_gpl",
+    license_kinds = ["@rules_license//licenses/spdx:GPL-3.0-only"],
+    license_text = "//LICENSES:GPL-3.0-only.txt",
+    package_url = "https://github.com/fossi-foundation/mpw_precheck/blob/86b7362dacd931bf1fd957c84501bfbe7955fa7c/checks/tech-files/sky130A_mr.drc",
+)
+
+_ALL_SOURCES = UPSTREAM_BUGS + [":efabless_corporation_2022"] + GF_DECK[len(GF_LEDGER):]
 
 py_library(
     name = "isolated_klayout",
@@ -52,6 +95,7 @@ filegroup(
         "//third_party/drc/%s:package_files" % subpackage
         for subpackage in subpackages(include = ["**"])
     ],
+    package_metadata = _ALL_SOURCES,
 )
 
 proto_library(
@@ -69,6 +113,7 @@ binary_proto(
     src = "upstream_bugs.txtpb",
     out = "upstream_bugs.binpb",
     message = "drc.UpstreamBugs",
+    package_metadata = UPSTREAM_BUGS,
     proto = ":upstream_bugs_proto",
 )
 
@@ -243,6 +288,7 @@ PATHS = {
 }
 PY
 """,
+    package_metadata = APACHE + [":laurentc2_gpl"],
     tools = [
         "//third_party/klayout:strmrun",
         "//third_party/magic",
@@ -259,6 +305,7 @@ py_library(
         "@gf180mcu//:gf180mcuD_gds",
         "@sky130//:sky130A_gds",
     ],
+    package_metadata = ["//LICENSES:no_source"],
     deps = [":resources"],
 )
 
@@ -286,6 +333,7 @@ py_library(
         "@sky130//:sky130A_klayout_drc",
         "@sky130//:sky130A_magic",
     ],
+    package_metadata = SKY130_DECK + GF_DECK[1:] + [":magic_2020"],
     deps = [
         ":decks_py_pb2",
         ":rules_py_pb2",
@@ -325,6 +373,7 @@ py_test(
     srcs = ["independence_test.py"],
     args = ["$(rlocationpaths :package_files)"],
     data = [":package_files"],
+    package_metadata = _ALL_SOURCES,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -377,6 +426,7 @@ py_test(
         "@gf180mcu//:gf180mcuD_simulation",
         "@sky130//:sky130A_klayout_lvs",
     ],
+    package_metadata = UPSTREAM_BUGS,
     deps = [
         ":resources",
         ":upstream_bugs_py_pb2",
@@ -388,6 +438,7 @@ py_test(
     name = "parsing_test",
     size = "small",
     srcs = ["parsing_test.py"],
+    package_metadata = MAGIC,
     deps = [
         ":report_py_pb2",
         ":runner",
@@ -407,6 +458,7 @@ genrule(
     testonly = True,
     outs = ["action.gds"],
     cmd = "$(execpath :action_fixture) $@",
+    package_metadata = ["//LICENSES:no_source"],
     tools = [":action_fixture"],
 )
 
@@ -414,6 +466,7 @@ drc_check(
     name = "action_report",
     testonly = True,
     gds = ":action_gds",
+    package_metadata = ["//LICENSES:no_source"],
     pdk = "sky130A",
     top = "metal",
 )
@@ -435,6 +488,7 @@ drc_check(
     name = "action_report_of_its_top",
     testonly = True,
     gds = ":action_gds",
+    package_metadata = ["//LICENSES:no_source"],
     pdk = "sky130A",
 )
 
@@ -458,6 +512,7 @@ drc_check(
     name = "action_report_of_an_empty_top",
     testonly = True,
     gds = ":action_gds",
+    package_metadata = ["//LICENSES:no_source"],
     pdk = "sky130A",
     tags = ["manual"],
     top = "",
@@ -465,18 +520,21 @@ drc_check(
 
 top_test(
     name = "named_top_test",
+    package_metadata = ["//LICENSES:no_source"],
     target_under_test = ":action_report",
     tops = ["metal"],
 )
 
 top_test(
     name = "empty_top_test",
+    package_metadata = ["//LICENSES:no_source"],
     target_under_test = ":action_report_of_an_empty_top",
     tops = [""],
 )
 
 top_test(
     name = "inferred_top_test",
+    package_metadata = ["//LICENSES:no_source"],
     target_under_test = ":action_report_of_its_top",
     tops = [],
 )
@@ -507,6 +565,7 @@ py_test(
         ],
         data = [":check"],
         main = "runner_test.py",
+        package_metadata = MAGIC,
         deps = [
             ":decks_py_pb2",
             ":report_py_pb2",
@@ -531,6 +590,7 @@ py_library(
         "//third_party/drc/sky130A:not_yet_read_binpb",
         "//third_party/drc/sky130A:rules_binpb",
     ],
+    package_metadata = SKY130_LEDGER + GF_LEDGER[1:],
     deps = [
         ":resources",
         ":rules_py_pb2",
@@ -554,3 +614,5 @@ py_library(
         "//third_party/python:protobuf",
     ],
 )
+
+license_check(name = "license_query")

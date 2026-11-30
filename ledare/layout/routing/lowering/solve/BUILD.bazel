@@ -4,6 +4,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_test")
 
 # The lowering's solves, third of its directories (directories.bzl;
@@ -11,7 +12,10 @@ load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clip
 # metric solve, the differences, the constraints and the traces, and the
 # tools that replay a trace and update the metric's expectations, which the
 # passes and the program read.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 # The metric solve's solver, CP-SAT behind a native boundary
 # (decisions/routing.md, "The metric solve runs CP-SAT, ..."): C++
@@ -449,6 +453,8 @@ native_clippy(
     testonly = True,
     crate = ":traces_rust_unit_test",
 )
+
+license_check(name = "license_query")
 
 # The lowering's fixtures that the metric's and CP-SAT's tests read.
 lowering_directory(allow = [

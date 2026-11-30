@@ -11,6 +11,7 @@ load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare/circuit:crates.bzl", "circuit_crates")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The circuit parity test: what the circuit's library answers in Python and
@@ -18,7 +19,10 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # `name_circuit_parity_test` (ledare/ledare.bzl), and on a corpus of cases
 # (proposals/done/procedural_schematics.md, "The parity"; decisions/schematics.md,
 # "The circuit's library is Python's and Rust's, ...").
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # For //ledare/circuit:crates_listed_test, which reads it.
 exports_files(["BUILD.bazel"])
@@ -306,3 +310,5 @@ no_target_test(
     programs = circuit_crates(),
     why = "ledare/circuit is below ledare/layout and ledare/signoff, which read it (proposals/done/layout_in_rust.md, \"Where today's files go\")",
 )
+
+license_check(name = "license_query")

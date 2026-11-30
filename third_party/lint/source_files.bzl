@@ -1,15 +1,18 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Expose the repository's files of one kind, by their suffix, across package
-boundaries, including unreferenced files: its textprotos for their headers'
-check, its protos for their quantities' dimensions', and its Markdown for its
-links' check, with an optional inventory of all source paths."""
+"""Expose source files across package boundaries, including unreferenced files.
+
+Callers select by suffix, filename, or top-level directory. The optional
+inventory includes both the selected files and all paths in the source tree.
+"""
 
 def _source_files_impl(rctx):
     root = rctx.path(rctx.attr.root).dirname
     directories = [root]
     paths = ["."]
+    sources = []
+    rename = rctx.attr.rename
 
     # Watch directory listings, not file contents: the symlinked sources are
     # ordinary action inputs. Do not follow Bazel's output symlinks.
@@ -18,13 +21,17 @@ def _source_files_impl(rctx):
         for directory in directories:
             for path in directory.readdir(watch = "yes"):
                 if (path.basename in [".git", "__pycache__", ".ruff_cache"] or
-                    (directory == root and (path.basename == "scratch" or path.basename.startswith("bazel-")))):
+                    (directory == root and (path.basename in ["scratch", "node_modules"] or path.basename.startswith("bazel-")))):
                     continue
-                paths.append(str(path).removeprefix(str(root) + "/"))
+                relative = str(path).removeprefix(str(root) + "/")
+                paths.append(relative)
                 if path.is_dir:
                     children.append(path)
-                elif path.basename.endswith(rctx.attr.suffix):
-                    rctx.symlink(path, str(path).removeprefix(str(root) + "/"))
+                elif ((rctx.attr.suffix and path.basename.endswith(rctx.attr.suffix)) or
+                      path.basename in rctx.attr.filenames or
+                      relative.split("/", 1)[0] in rctx.attr.trees):
+                    sources.append(relative)
+                    rctx.symlink(path, relative + rename)
         directories = children
         if not directories:
             break
@@ -33,21 +40,25 @@ def _source_files_impl(rctx):
     if rctx.attr.inventory:
         # Only names enter the action key; checking a link to Python needn't
         # read that Python, or rerun when its contents change.
-        rctx.file("paths.bzl", "PATHS = %s\n" % repr(sorted(paths)))
+        rctx.file("paths.bzl", "PATHS = %s\nSOURCE_PATHS = %s\n" % (repr(sorted(paths)), repr(sorted(sources))))
     rctx.file("BUILD.bazel", """filegroup(
     name = "files",
     srcs = glob(["**/*%s"]),
     visibility = ["//visibility:public"],
 )
-""" % rctx.attr.suffix)
+""" % (rename or rctx.attr.suffix))
 
 source_files = repository_rule(
     implementation = _source_files_impl,
     attrs = {
+        "filenames": attr.string_list(),
         "inventory": attr.bool(default = False),
+        # A suffix for each exposed file, to keep BUILD files from creating packages.
+        "rename": attr.string(),
         "root": attr.label(mandatory = True, allow_single_file = True),
         # The files' suffix, ".txtpb".
-        "suffix": attr.string(mandatory = True),
+        "suffix": attr.string(),
+        "trees": attr.string_list(),
     },
     local = True,
 )

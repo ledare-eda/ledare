@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 # GF180MCU's LVS reader of the schematic as
 # gf180mcu_klayout_lvs_resistor_m.patch patches it. Small: its 12 reads
@@ -71,3 +74,5 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

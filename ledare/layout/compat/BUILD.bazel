@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # Python's hashes of ints, bools and tuples, by which `_core`'s value types
 # hash as their dataclasses did: the crate `python_hash`.
@@ -33,3 +37,5 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":mirrored_rust",
 )
+
+license_check(name = "license_query")

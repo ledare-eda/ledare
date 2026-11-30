@@ -5,12 +5,16 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # Stick's search for a better track order, which the designer runs, never a
 # build (proposals/done/stick_blocks.md, step 6b). It never depends on a block:
 # the draws are framework_tests' program's, whose reports it reads.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The draw report (draw_report.proto), which framework_tests'
 # stick_draw_report writes of each lowering and the search reads.
@@ -189,3 +193,5 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")

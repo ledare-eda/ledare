@@ -6,10 +6,14 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 
 # rows/' own, as the rows' (rows/BUILD.bazel, `users`): the directories
 # before rows/ in the proposal's order may not depend on it.
-package(default_visibility = ["//ledare/layout/rows:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/layout/rows:users"],
+)
 
 # Ledare's packages that may use the test-only PDKs at another tap distance
 # (`tap_distance_testing`): Ledare's own, so that no block's test draws at
@@ -113,6 +117,8 @@ py_library(
         "//ledare/pdk:sky130A_descriptor",
     ],
 )
+
+license_check(name = "license_query")
 
 # rows/' guard of the proposal's order (dependencies.bzl), the file's last
 # statement: rows/taps/ is rows/', after model/, devices/ and statements/.

@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The sign-off checks read of the cells' message as a tree (cells.rs): the
 # checks on their crates, which the sign-off program calls, and the checks'
@@ -103,3 +107,5 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")

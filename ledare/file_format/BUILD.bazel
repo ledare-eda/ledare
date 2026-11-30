@@ -4,8 +4,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The crate `file_format`: what the front ends of Ledare's formats share, a
 # message's fields as its descriptor declares them, a `ledare.Length` in nm,
@@ -64,3 +68,5 @@ rust_test(
     env = {"FILE_FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :file_format_test_descriptors)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
+
+license_check(name = "license_query")

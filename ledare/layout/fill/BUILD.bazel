@@ -4,8 +4,12 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # Each block's own fill, from its PDK's generator, and the marks that keep a
 # chip's fill off it (fill.rs, mirrored.rs): a drawn GDS filled through the
@@ -218,3 +222,5 @@ py_test(
         "//third_party/python:protobuf",
     ],
 )
+
+license_check(name = "license_query")

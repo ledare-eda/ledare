@@ -4,6 +4,7 @@
 load("@rules_license//rules:license.bzl", "license")
 load("@rules_license//rules:license_kind.bzl", "license_kind")
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = [
@@ -42,3 +43,5 @@ rust_library(
     srcs = ["column_order.rs"],
     crate_name = "superlu_order",
 )
+
+license_check(name = "license_query")

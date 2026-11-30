@@ -3,6 +3,7 @@
 
 load("@rules_license//rules:license.bzl", "license")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = [":license"],
@@ -50,6 +51,10 @@ rust_library(
         "python_hash_tests.rs",
     ],
     crate_root = "python_hash.rs",
+    package_metadata = [
+        ":license",
+        "//LICENSES:apache_2_0",
+    ],
 )
 
 rust_library(
@@ -68,6 +73,7 @@ rust_library(
     package_metadata = [
         ":license",
         ":mt19937_license",
+        "//LICENSES:apache_2_0",
     ],
     rustc_flags = ["-Coverflow-checks=on"],
 )
@@ -93,7 +99,10 @@ rust_library(
     name = "textwrap",
     srcs = ["textwrap.rs"],
     crate_name = "cpython_textwrap",
-    package_metadata = [":textwrap_license"],
+    package_metadata = [
+        ":license",
+        ":textwrap_license",
+    ],
 )
 
 rust_library(
@@ -104,6 +113,10 @@ rust_library(
     ],
     crate_name = "cpython_shutil",
     crate_root = "shutil.rs",
+    package_metadata = [
+        ":license",
+        "//LICENSES:apache_2_0",
+    ],
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:os_error_rust",
@@ -116,4 +129,10 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":shutil",
+    package_metadata = [
+        ":license",
+        "//LICENSES:apache_2_0",
+    ],
 )
+
+license_check(name = "license_query")

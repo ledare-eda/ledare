@@ -3,8 +3,12 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The crate `sparse`: a grounded Laplacian factored and solved by faer, from
 # crates.io, which only this crate names, on one thread and by its
@@ -50,3 +54,5 @@ py_binary(
     tags = ["manual"],
     visibility = ["//visibility:private"],
 )
+
+license_check(name = "license_query")

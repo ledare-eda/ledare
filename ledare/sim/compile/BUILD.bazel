@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The deck compiler's package (`ledare/sim/compile`, proposals/measurement_api.md,
@@ -12,7 +13,10 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # prost for `//ledare/sim/solver:kernel`), the shared probe walk (`probed`), and
 # the pure-Rust deck compiler crate (`compile`, crate `sim_compile`) with no
 # dependency on `//ledare/spec`.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 proto_library(
     name = "compile_proto",
@@ -128,3 +132,5 @@ rust_test(
     },
     deps = ["@rules_rust//rust/runfiles"],
 )
+
+license_check(name = "license_query")

@@ -8,9 +8,13 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("//LICENSES:lint.bzl", "license_check")
 load(":tool_files.bzl", "tool_files")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 proto_library(
     name = "session_proto",
@@ -460,3 +464,5 @@ py_test(
         "@pypi//numpy",
     ],
 )
+
+license_check(name = "license_query")

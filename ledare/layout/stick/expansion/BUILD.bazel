@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # Stick's expansion: compiles a checked `Variant` of the front end
@@ -23,7 +24,10 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # text's are visible to the procedural layouts' host too, each by its own
 # `visibility`: the host writes an `Expanded` and links no other target
 # here.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 package_group(
     name = "users",
@@ -843,3 +847,5 @@ filegroup(
     ],
     visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
 )
+
+license_check(name = "license_query")

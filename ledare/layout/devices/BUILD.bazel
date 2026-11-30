@@ -5,8 +5,12 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The devices' drawing from a PDK's rules: the primitives (arrays of cuts,
 # the metal around them and stacks of vias), rows of transistors and of
@@ -236,6 +240,8 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
     ],
 )
+
+license_check(name = "license_query")
 
 # Every dependency of devices/' crates and their tests, each a rule of this
 # package (`existing_rules`, so that a crate or test added is queried too),

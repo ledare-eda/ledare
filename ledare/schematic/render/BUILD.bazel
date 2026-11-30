@@ -3,8 +3,12 @@
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # Deterministic Scene -> SVG renderer (`schematic_svg`;
 # proposals/done/schematic_geometry.md, "The SVG" and step 2). Links no rasterizer
@@ -226,3 +230,5 @@ rust_binary(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")

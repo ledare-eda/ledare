@@ -9,9 +9,13 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # Who may take stick/'s crates of stick_layout's command line and failures
 # (`stick_arguments`, `stick_failures`): stick/ and the directories after it,
@@ -482,3 +486,5 @@ no_dependency_test(
         "//ledare/spec",
     ],
 )
+
+license_check(name = "license_query")

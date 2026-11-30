@@ -3,6 +3,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//LICENSES:lint.bzl", "license_check")
 
 # The figure renderer: a figure drawn from a plain-data description
 # (js/figure.mjs), its panels (js/plot.mjs) and where their labels go
@@ -11,7 +12,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 # are drawn by the shared renderer from a plain-data description"). It
 # builds on the views' shared modules (//ledare/view/common), which know
 # nothing of it.
-package(default_visibility = ["//ledare/view:__subpackages__"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/view:__subpackages__"],
+)
 
 # The crate `view_figure`: the stylesheet's text, `FIGURE_CSS`.
 rust_library(
@@ -59,3 +63,5 @@ js_library(
         "range_test.mjs",
     ]
 ]
+
+license_check(name = "license_query")

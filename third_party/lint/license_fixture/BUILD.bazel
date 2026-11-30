@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("//LICENSES:lint.bzl", "license_check")
+load(":fixture.bzl", "fixture", "fixture_finalizer")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
+
+exports_files(["fixture.bzl"])
+
+fixture(name = "probe")
+
+license_check(name = "license_query")
+
+fixture_finalizer(name = "finalized")

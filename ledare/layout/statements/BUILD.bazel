@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
 # The statements' crates (proposals/done/layout_in_rust.md, "The directory
 # structure"): the statements' checks and `Layout.state`'s, each a function
@@ -19,7 +20,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # it depends on none of the directories after it, nor on the package root's
 # `Layout` or extension, which `dependencies_test` holds, on a query of its
 # crates' dependencies.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 package_group(
     name = "users",
@@ -103,6 +107,8 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")
 
 # Every dependency of statements/' crates and their tests, each a rule of
 # this package (`existing_rules`, so that a crate or test added is queried

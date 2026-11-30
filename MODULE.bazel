@@ -77,6 +77,19 @@ source_files(
     suffix = ".md",
 )
 
+source_files(
+    name = "license_sources",
+    dev_dependency = True,
+    filenames = [
+        "BUILD",
+        "BUILD.bazel",
+    ],
+    inventory = True,
+    rename = ".source",
+    root = "//:MODULE.bazel",
+    trees = ["third_party"],
+)
+
 # Test-only external repository with generated `.proto` sources for verifying
 # `_parameters_view`'s canonical cross-repository proto import handling.
 ext_proto_fixture = use_repo_rule("//ledare/tests/parameters_view_test:ext_proto_fixture.bzl", "ext_proto_fixture")
@@ -717,6 +730,21 @@ http_archive(
 )
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+# The SPDX project's canonical identifiers and exceptions for notice lint.
+http_file(
+    name = "spdx_license_ids",
+    dev_dependency = True,
+    sha256 = "1a220bf78a5e9de811e1f45efba0bdf0f72454ac05ef84c035e2dbb540496d80",
+    urls = ["https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/json/licenses.json"],
+)
+
+http_file(
+    name = "spdx_exception_ids",
+    dev_dependency = True,
+    sha256 = "0e087a8e8a525cc09239f1a839225f8183d052c8905730be7a1d73199f2339f8",
+    urls = ["https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/json/exceptions.json"],
+)
 
 http_file(
     name = "ortools_issue_5293",

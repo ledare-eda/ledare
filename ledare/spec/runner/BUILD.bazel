@@ -4,13 +4,17 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The runner of benches and specs as data (proposals/done/measurements.md, "Where
 # the code lives"; decisions/specs.md, "The runner"): Rust, which plans and
 # reports every spec check. ledare/spec/simulation.bzl and report.bzl
 # declare a spec check's actions, and runner.bzl a block's spec of data.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The runner's crates of the protos that it reads and writes, each with
 # BTreeMaps, which encode in their keys' order, so that what an action of
@@ -323,3 +327,5 @@ _FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formu
         ),
     ]
 ]
+
+license_check(name = "license_query")

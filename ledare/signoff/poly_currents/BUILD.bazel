@@ -9,9 +9,13 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The poly checks' report, in a file of its own, which only the checks'
 # programs and the readers of reports load.
@@ -298,3 +302,5 @@ py_test(
         "@pypi//numpy",
     ],
 )
+
+license_check(name = "license_query")
