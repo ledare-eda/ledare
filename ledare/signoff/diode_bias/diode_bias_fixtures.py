@@ -42,9 +42,10 @@ supply, and an activity, its input cycling (`BothSpec`), but where named:
 - `action`: of the DC state at the nominal supply, simulated in process, as
   a sweep reads it (`pool_readings.in_process`).
 
-It holds no judging code (fixture_files.py): the inverter's specs are the
-electromigration check's inverters.py's, apart from its testing.py, which
-holds that check's verdict.
+It holds no judging code (fixture_files.py): the inverter's specs are of
+data (ledare/signoff/fixture_specs), as are the electromigration check's
+inverters.py's, apart from its testing.py, which holds that check's
+verdict.
 """
 
 from __future__ import annotations
@@ -78,18 +79,16 @@ from ledare.signoff.electromigration.inverters import (
     LogicSpec,
     inverter_spec,
     lifetime,
-    midway_bench,
-    toggling,
 )
 from ledare.signoff.electromigration.simulation import conditions_of, simulated_voltages
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_files import PoolFixture, Program
+from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.voltages import voltages_program
-from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Activity, Spec
+from ledare.spec.spec import Spec
 
 # The check that the readings are of, which the voltage check's program
 # reads alike.
@@ -99,23 +98,12 @@ _CHECK = "diode_bias"
 TARGET = "//t:protected"
 
 
-class BothSpec(Spec[units_pb2.Length, Use]):
-    """The protected inverter's spec, which declares a DC state, its input
-    at half the supply, and an activity, its input cycling."""
-
-    @spec_lib.operating_point(typical=True)
-    def midway(self, condition: Condition) -> Block:
-        return midway_bench(self.dut, condition)
-
-    @spec_lib.activity
-    def cycling(self, condition: Condition) -> Activity:
-        return toggling(self.dut, condition)
-
-
-class IdleSpec(
-    Spec[units_pb2.Length, Use], no_operating_point="idle", no_activity="idle"
-):
-    """A spec that declares no DC state and no activity."""
+# The protected inverter's specs, of data (ledare/signoff/fixture_specs, on
+# its inverter.bench): one that declares a DC state, `midway`, its input at
+# half the supply, and an activity, `cycling`, its input cycling; and one
+# that declares neither.
+BothSpec = fixture_specs.spec_class("diode_both")
+IdleSpec = fixture_specs.spec_class("diode_idle")
 
 
 def _spec(

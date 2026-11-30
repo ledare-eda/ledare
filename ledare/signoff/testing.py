@@ -3,9 +3,11 @@
 
 """A block of Ledare's own for the tests of the checks that read the
 electromigration check's pool beside the voltage check: an inverter with a
-poly resistor for its load (`loaded`), and its spec, which declares one DC
-state, its input at half the supply, so that its load carries current
-(`LoadedSpec`), at a use's lifetime (`loaded_spec`). It holds no test's
+poly resistor for its load (`loaded`), and its spec, of data, which
+declares one DC state, its input at half the supply, so that its load
+carries current (`LoadedSpec`), at a use's lifetime (`loaded_spec`), and
+that state's testbench as Python draws it (`_midway`), which the spec of
+data's is held to (ledare/spec/data_spec_test.py). It holds no test's
 verdict, as the electromigration check's testing.py does, so that a
 fixtures' generator, an action's program, may build it
 (signoff/resistor_currents/resistor_currents_fixtures.py)."""
@@ -20,7 +22,7 @@ from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.spec import spec as spec_lib
+from ledare.signoff.fixture_specs import fixture_specs
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
@@ -52,21 +54,16 @@ def _midway(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-class LoadedSpec(
-    Spec[units_pb2.Length, Use],
-    no_activity="the inverter held midway, biased at DC",
-):
-    """The loaded inverter's spec, which declares one DC state, `midway`,
-    its input at half the supply."""
-
-    @spec_lib.operating_point(typical=True)
-    def midway(self, condition: Condition) -> Block:
-        return _midway(self.dut, condition)
+# The loaded inverter's spec, of data (ledare/signoff/fixture_specs), which
+# declares one DC state, `midway`, its input at half the supply, as
+# `_midway` holds it: the inverter's own (inverter_biased.spec), which
+# states the same of any block of its ports.
+LoadedSpec = fixture_specs.spec_class("inverter_biased")
 
 
 def loaded_spec(
     pdk: pdk_lib.Pdk, scales: tuple[float, ...] = (0.9, 1.0, 1.1)
-) -> LoadedSpec:
+) -> Spec[units_pb2.Length, Use]:
     """The loaded inverter's spec, 2 um wide, at its use's lifetime at
     90 C, which both PDKs' electromigration limits cover, and its supplies
     at `scales` of nominal, as the electromigration check's testing.py's

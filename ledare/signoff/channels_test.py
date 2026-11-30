@@ -32,11 +32,13 @@ from ledare.signoff.electromigration import simulation
 from ledare.signoff.electromigration.simulation import conditions_of
 from ledare.signoff.electromigration.simulation_pb2 import ActivityTerminals
 from ledare.signoff.electromigration.testing import (
+    BiasedSpec,
     LogicSpec,
     inverter,
     inverter_spec,
-    midway_bench,
+    lifetime,
 )
+from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.symmetry import operating_point
 from ledare.sim import rawfile
 from ledare.sim.simulator import Result, Tran
@@ -49,7 +51,7 @@ from ledare.spec.bench import (
     use,
 )
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Spec, activities
+from ledare.spec.spec import Spec, activities, dc_states
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
@@ -93,8 +95,11 @@ def _inverter_result(
     0 V, the currents into its drain and its source, `terminals`, and its
     static drain current, `static`, by device, each at its place in the
     metered copy (`operating_point.metered`)."""
-    dut = inverter(units.um(1), GF180)
-    bench = midway_bench(dut, Condition(GF180))
+    p = units.um(1)
+    dut = inverter(p, GF180)
+    spec = BiasedSpec(dut, GF180, p, requirements=Use(lifetime=lifetime()))
+    (midway,) = dc_states(BiasedSpec)
+    bench = midway.testbench(spec, Condition(GF180))
     vectors: dict[str, Any] = {"time": np.array([0.0, 1e-9, 2e-9])}
     for k, (name, _, _) in enumerate(operating_point.flat_devices(dut)):
         vectors[f"v(metered{k}_d)"] = np.array(vds[name], dtype=np.float64)

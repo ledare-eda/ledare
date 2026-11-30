@@ -1,0 +1,161 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Sign-off's test fixtures' benches and specs as data (docs/bench_format.md),
+# which the fixtures' generators and the sign-off checks' tests run their
+# blocks under, as a block's spec of data (decisions/specs.md, "A block's
+# bench and spec are data, ..."; proposals/measurement_api.md, Decided 8):
+# the inverter's DC state and activity, the diode bias check's of both, a
+# differential pair's steered states, and a current mirror's DC state, each
+# spec's hooks written as a block's are (`hooks_spec`), whose class
+# fixture_specs.py gives by the spec's name.
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/spec/runner:runner.bzl", "hooks_spec", "spec_data", "spec_of_data")
+load("//LICENSES:lint.bzl", "license_check")
+
+# Of the tests' fixtures alone, as testing.proto's `Use` is.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+exports_files(
+    glob([
+        "*.bench",
+        "*.spec",
+    ]),
+    visibility = ["//ledare/signoff:__subpackages__"],
+)
+
+# Of the inverters' and the pair's messages, a width (`ledare.Length`) and a
+# use's lifetime (testing.proto's `Use`), and of the mirror's, none, with
+# the condition's.
+descriptor_set(
+    name = "inverter_descriptors",
+    deps = [
+        "//ledare:units_proto",
+        "//ledare/signoff/electromigration:testing_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+descriptor_set(
+    name = "mirror_descriptors",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Each spec by its file's name: its bench, and its descriptors and its
+# messages' full names, the parameters' and the requirements'. No spec
+# measures anything, so no bench instantiates a type.
+_INVERTER = (":inverter_descriptors", "ledare.Length", "ledare.electromigration.testing.Use")
+
+_MIRROR = (":mirror_descriptors", "ledare.NoParameters", "ledare.NoRequirements")
+
+_SPECS = {
+    "diode_both": ("inverter.bench", _INVERTER),
+    "diode_idle": ("inverter.bench", _INVERTER),
+    "inverter_biased": ("inverter.bench", _INVERTER),
+    "inverter_idle": ("inverter.bench", _INVERTER),
+    "inverter_logic": ("inverter.bench", _INVERTER),
+    "mirror": ("mirror.bench", _MIRROR),
+    "mirror_unbiased": ("mirror.bench", _MIRROR),
+    "pair_balanced": ("pair.bench", _INVERTER),
+    "pair_one_way": ("pair.bench", _INVERTER),
+    "pair_slewing": ("pair.bench", _INVERTER),
+    "pair_steered": ("pair.bench", _INVERTER),
+    "pair_wrong": ("pair.bench", _INVERTER),
+}
+
+[
+    spec_data(
+        name = name + "_data",
+        data = spec_of_data(
+            bench = bench,
+            descriptors = messages[0],
+            parameters_type = messages[1],
+            requirements_type = messages[2],
+            spec = name + ".spec",
+            types = [],
+        ),
+    )
+    for name, (bench, messages) in _SPECS.items()
+]
+
+[
+    hooks_spec(
+        name = name + "_hooks",
+        data = ":" + name + "_data",
+    )
+    for name in _SPECS
+]
+
+py_library(
+    name = "fixture_specs",
+    srcs = ["fixture_specs.py"],
+    data = [":" + name + "_hooks" for name in _SPECS],
+    visibility = [
+        "//framework_tests:__subpackages__",
+        "//ledare/layout:__pkg__",
+        "//ledare/signoff:__subpackages__",
+        "//ledare/sweep:__pkg__",
+    ],
+    deps = [
+        # The messages that the specs' classes are generic in, which
+        # data_spec.py finds by their names where they are imported.
+        "//ledare:parameters_py_pb2",
+        "//ledare:units_py_pb2",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/spec",
+        "//ledare/spec:data_spec",
+    ],
+)
+
+# Every bench and spec of the package, which the test requires to be the
+# files that it checks, each once.
+filegroup(
+    name = "files",
+    srcs = glob([
+        "*.bench",
+        "*.spec",
+    ]),
+)
+
+# Each bench and spec its canonical text, and checked as a block's are
+# against the descriptors, no type and its blocks' ports, which only a
+# block's circuit has: written out in the test, of the schematics that the
+# fixtures place; and every file of the package one that it checks. Small:
+# it reads 15 files.
+rust_test(
+    name = "fixture_specs_test",
+    size = "small",
+    srcs = ["fixture_specs_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":files",
+        ":inverter_descriptors",
+        ":mirror_descriptors",
+    ],
+    env = {
+        # Every bench and spec of the package, by their paths in the
+        # runfiles, apart with spaces.
+        "FILES": "$(rlocationpaths :files)",
+        "INVERTER_DESCRIPTORS": "$(rlocationpath :inverter_descriptors)",
+        "MIRROR_DESCRIPTORS": "$(rlocationpath :mirror_descriptors)",
+    },
+    deps = [
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

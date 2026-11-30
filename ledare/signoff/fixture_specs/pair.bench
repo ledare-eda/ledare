@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+held = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+    },
+    labels = [
+        label("inp", at = "DUT.inp", side = "left"),
+        label("inn", at = "DUT.inn", side = "left"),
+        label("tail", at = "DUT.tail", side = "left"),
+        label("outp", at = "DUT.outp", side = "right"),
+        label("outn", at = "DUT.outn", side = "right"),
+        label("vss", at = "DUT.vss"),
+    ],
+    doc = """
+        The pair, its ports labelled alone: the states and activities of its specs are what the
+        checks read of them, whose currents the tests give, and none is simulated.
+    """,
+)
+
+bench(
+    measurements = {},
+)

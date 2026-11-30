@@ -1523,6 +1523,7 @@ py_test(
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:simulation_py_pb2",
         "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/sim:rawfile",
         "//ledare/sim:simulator",
@@ -1684,6 +1685,7 @@ py_library(
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/fixture_specs",
         "//ledare/spec",
     ],
 )

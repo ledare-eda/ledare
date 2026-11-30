@@ -49,8 +49,6 @@ from ledare.signoff.electromigration.simulation import (
 )
 from ledare.signoff.electromigration.testing import (
     GF180,
-    LOAD_F,
-    PERIOD_S,
     TECH,
     BiasedSpec,
     IdleSpec,
@@ -66,6 +64,12 @@ from ledare.signoff.readings import described
 from ledare.signoff.symmetry import operating_point
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, dc_states
+
+# The period of the inverter's input in its activity, and the load that it
+# drives there, as its bench states them (ledare/signoff/fixture_specs,
+# inverter.bench and inverter_logic.spec).
+PERIOD_S = 2e-9
+LOAD_F = 20e-15
 
 
 def _limit(

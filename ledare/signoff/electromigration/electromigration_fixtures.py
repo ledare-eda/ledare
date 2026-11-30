@@ -102,7 +102,7 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Block, Netlist, inout, inp
+from ledare.schematic.schematic import Block, Netlist, inout
 from ledare.signoff import fixture_files, placed_rows, pool_readings
 from ledare.signoff.electromigration import check, electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
@@ -128,10 +128,11 @@ from ledare.signoff.electromigration.inverters import (
 from ledare.signoff.electromigration.limits import Limits, limits_of
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
+from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
-from ledare.spec.spec import Activity, Spec, activity, operating_point
+from ledare.spec.spec import Spec
 
 # The check that the readings are of, and its hazard.
 _CHECK = "electromigration"
@@ -439,75 +440,18 @@ def placed_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     """
 
 
-def _held(dut: Block) -> Block:
-    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    netlist.net("a")
-    return netlist.build("held", [inp("a")])
-
-
-class _Steered(Spec[units_pb2.Length, Use], no_activity="a fixture"):
-    """Each input of the pair held above the other in a DC state."""
-
-    @operating_point(typical=True)
-    def balanced(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-    @operating_point(steered="inp")
-    def high_inp(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-    @operating_point(steered="inn")
-    def high_inn(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-
-class _Slewing(Spec[units_pb2.Length, Use]):
-    """Both inputs of the pair held above the other in turn, in one
-    activity."""
-
-    @operating_point(typical=True)
-    def balanced(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-    @activity(steered=("inn", "inp"))
-    def slewing(self, condition: Condition) -> Activity:
-        raise AssertionError("checking the marks builds nothing")
-
-
-class _OneWay(Spec[units_pb2.Length, Use], no_activity="a fixture"):
-    """inp held above inn, and nothing the other way."""
-
-    @operating_point(typical=True)
-    def balanced(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-    @operating_point(steered="inp")
-    def high_inp(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-
-class _Wrong(Spec[units_pb2.Length, Use], no_activity="a fixture"):
-    """A mark on a port that no pair maps to another input."""
-
-    @operating_point(typical=True)
-    def balanced(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-    @operating_point(steered="tail")
-    def held_high(self, condition: Condition) -> Block:
-        return _held(self.dut)
-
-
-class _Balanced(
-    Spec[units_pb2.Length, Use],
-    no_activity="a fixture",
-    no_steering="a follower of a DC level",
-):
-    """No input held apart, and why."""
-
-    @operating_point(typical=True)
-    def balanced(self, condition: Condition) -> Block:
-        return _held(self.dut)
+# The pair's specs, of data (ledare/signoff/fixture_specs, on pair.bench),
+# whose states and activities the check reads and whose currents the cases
+# give, none simulated: each input of the pair held above the other in a DC
+# state (`_Steered`); both in turn, in one activity (`_Slewing`); inp above
+# inn, and nothing the other way (`_OneWay`); a mark on a port that no pair
+# maps to another input (`_Wrong`); and no input held apart, and why
+# (`_Balanced`).
+_Steered = fixture_specs.spec_class("pair_steered")
+_Slewing = fixture_specs.spec_class("pair_slewing")
+_OneWay = fixture_specs.spec_class("pair_one_way")
+_Wrong = fixture_specs.spec_class("pair_wrong")
+_Balanced = fixture_specs.spec_class("pair_balanced")
 
 
 def _split(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> dict[At, Measured]:

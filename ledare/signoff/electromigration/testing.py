@@ -18,8 +18,6 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.inverters import GF180 as GF180
-from ledare.signoff.electromigration.inverters import LOAD_F as LOAD_F
-from ledare.signoff.electromigration.inverters import PERIOD_S as PERIOD_S
 from ledare.signoff.electromigration.inverters import BiasedSpec as BiasedSpec
 from ledare.signoff.electromigration.inverters import Chain as Chain
 from ledare.signoff.electromigration.inverters import IdleSpec as IdleSpec
@@ -40,14 +38,12 @@ from ledare.signoff.electromigration.inverters import inverter as inverter
 from ledare.signoff.electromigration.inverters import inverter_layout as inverter_layout
 from ledare.signoff.electromigration.inverters import inverter_spec as inverter_spec
 from ledare.signoff.electromigration.inverters import lifetime as lifetime
-from ledare.signoff.electromigration.inverters import midway_bench as midway_bench
 from ledare.signoff.electromigration.inverters import (
     through_chain as through_chain,
 )
 from ledare.signoff.electromigration.inverters import (
     through_inverter as through_inverter,
 )
-from ledare.signoff.electromigration.inverters import toggling as toggling
 from ledare.signoff.electromigration.inverters import (
     two_capacitors as two_capacitors,
 )

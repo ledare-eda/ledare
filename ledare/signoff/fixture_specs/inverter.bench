@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+half = condition().vdd / 2
+cycle = q("2e-9 s")
+edge = q("20e-12 s")
+
+midway = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(half, at = (4, 16)),
+    },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+    doc = "Its input held at half the supply.",
+)
+
+toggling = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = cycle / 4,
+                rise = edge,
+                fall = edge,
+                width = cycle / 2 - edge,
+                period = cycle,
+            ),
+            at = (4, 16),
+        ),
+        "CL": capacitor(q("20e-15 F"), at = (28, 14), doc = "The load that its output drives."),
+    },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("y", at = "CL.a", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = """
+        Its input cycling every cycle, rising a quarter into each period and falling three quarters
+        in, each edge the formula edge, its output into a load of 20 fF.
+    """,
+)
+
+bench(
+    measurements = {},
+)

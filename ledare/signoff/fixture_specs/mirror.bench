@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+fed = fixture(
+    ground = "gnd",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IIN": isource(q("10e-6 A"), at = (12, 4)),
+        "VOUT": vsource(condition().vdd / 2, at = (30, 16)),
+        "DUT": dut(at = (20, 10)),
+    },
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "IIN.p"),
+        label("iin", at = "IIN.n", side = "right"),
+        label("iin", at = "DUT.iin", side = "left"),
+        label("iout", at = "VOUT.p", side = "top"),
+        label("iout", at = "DUT.iout", side = "right"),
+        label("gnd", at = "VDD.n"),
+        label("gnd", at = "VOUT.n"),
+        label("gnd", at = "DUT.vss"),
+    ],
+    doc = """
+        A current mirror at 10 uA into its diode's input, its output at half the supply, each
+        element in the order in which ledare/layout/check_test.py's `_mirror_bench` adds it.
+    """,
+)
+
+bench(
+    measurements = {},
+)

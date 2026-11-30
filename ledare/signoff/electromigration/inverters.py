@@ -3,10 +3,11 @@
 
 """An inverter of Ledare's own for the tests of the checks that read the
 electromigration check's pool: its schematic and its layout, drawn from its
-stick diagram (ledare/signoff/testdata/inverter.stk), a spec that declares
-a DC state, its input at half the supply so that both MOSFETs conduct, a
-spec that declares an activity, its input cycling into a load, and one
-that refuses both, and a use's lifetime (testing.proto); and a chain of two
+stick diagram (ledare/signoff/testdata/inverter.stk), its specs, of data
+(ledare/signoff/fixture_specs): one that declares a DC state, its input at
+half the supply so that both MOSFETs conduct, one that declares an
+activity, its input cycling into a load, and one that refuses both, and a
+use's lifetime (testing.proto); and a chain of two
 of them, a block of blocks, with its cell, the inverter's placed and
 joined; the currents through them, a copy of a cell without a net's pins,
 two capacitors on one bottom plate, drawn, and estimates of Ledare's own
@@ -34,23 +35,15 @@ from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
-from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import GROUND, Block, Netlist, ground
+from ledare.schematic.schematic import Block
 from ledare.signoff import placed_rows
 from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.sim.simulator import Tran
-from ledare.spec import spec as spec_lib
-from ledare.spec.conditions import Condition
-from ledare.spec.spec import Activity, Spec
+from ledare.signoff.fixture_specs import fixture_specs
+from ledare.spec.spec import Spec
 
 # The tests' PDK.
 GF180 = pdk_lib.load("gf180mcuD")
-
-# The period of the inverter's input in its activity, and the load that it
-# drives there.
-PERIOD_S = 2e-9
-LOAD_F = 20e-15
 
 
 @schematic_script(parameters=units_pb2.Length)
@@ -174,77 +167,14 @@ def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Chain:
     return Chain(cell, block)
 
 
-def midway_bench(dut: Block, condition: Condition) -> Block:
-    """The inverter's input at half the supply, so that both conduct."""
-    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
-    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
-    netlist.add("VA", parts.vsource(condition.vdd / 2), p="a", n=GROUND)
-    return netlist.build("testbench", [ground(GROUND)])
-
-
-def toggling(dut: Block, condition: Condition) -> Activity:
-    """The inverter's input cycling, rising a quarter into each period and
-    falling three quarters in, in 20 ps, with the output into `LOAD_F`:
-    two periods, the second measured."""
-    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
-    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
-    edge = 20e-12
-    netlist.add(
-        "VA",
-        parts.vsource(
-            0,
-            transient=parts.pulse(
-                0,
-                condition.vdd,
-                delay_s=PERIOD_S / 4,
-                rise_s=edge,
-                fall_s=edge,
-                width_s=PERIOD_S / 2 - edge,
-                period_s=PERIOD_S,
-            ),
-        ),
-        p="a",
-        n=GROUND,
-    )
-    netlist.add("CL", parts.capacitor(LOAD_F), a="y", b=GROUND)
-    return Activity(
-        netlist.build("testbench", [ground(GROUND)]),
-        Tran(1e-12, 2 * PERIOD_S, max_step_s=5e-12),
-        PERIOD_S,
-    )
-
-
-class BiasedSpec(
-    Spec[units_pb2.Length, Use],
-    no_activity="the inverter held midway, biased at DC",
-):
-    """The inverter's spec, which declares one DC state, `midway`."""
-
-    @spec_lib.operating_point(typical=True)
-    def midway(self, condition: Condition) -> Block:
-        return midway_bench(self.dut, condition)
-
-
-class LogicSpec(
-    Spec[units_pb2.Length, Use],
-    no_operating_point="CMOS logic: no current at rest but leakage",
-):
-    """The inverter's spec, which refuses DC states and declares an
-    activity, `cycling`."""
-
-    @spec_lib.activity
-    def cycling(self, condition: Condition) -> Activity:
-        return toggling(self.dut, condition)
-
-
-class IdleSpec(
-    Spec[units_pb2.Length, Use],
-    no_operating_point="CMOS logic: no current at rest but leakage",
-    no_activity="a fixture whose input nothing drives",
-):
-    """The inverter's spec, which refuses DC states and activities."""
+# The inverter's specs, of data (ledare/signoff/fixture_specs, on
+# inverter.bench): one that declares a DC state, `midway`, its input at half
+# the supply so that both MOSFETs conduct; one that declares an activity,
+# `cycling`, its input cycling every 2 ns into 20 fF; and one that refuses
+# both.
+BiasedSpec = fixture_specs.spec_class("inverter_biased")
+LogicSpec = fixture_specs.spec_class("inverter_logic")
+IdleSpec = fixture_specs.spec_class("inverter_idle")
 
 
 def lifetime(
