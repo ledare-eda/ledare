@@ -25,6 +25,12 @@ buffa_rust_library(
 )
 
 rust_library(
+    name = "dealt_mc",
+    srcs = ["dealt_mc.rs"],
+    deps = ["//ledare/sim/compile:session_buffa_proto"],
+)
+
+rust_library(
     name = "pool_gate_lib",
     srcs = [
         "cli.rs",
@@ -33,6 +39,7 @@ rust_library(
     ],
     crate_name = "pool_gate",
     deps = [
+        ":dealt_mc",
         ":gate_rust_proto",
         "//ledare/sim:session_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",

@@ -3382,24 +3382,39 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         testonly = True,
         pool = ":" + pool,
         cell_devices = "//ledare/pdk:" + pdk + "_cell_devices_binpb",
-        compare_rust = "//ledare/sim/compile:compare_main",
+        compile_python = "//ledare/spec/measurements/framework:compile",
+        compile_rust = "//ledare/spec/measurements/framework:compile_rust",
+        compare_responses = "//ledare/sim/compile:compare_responses",
         tags = ["manual"],
     )
 
     # Test sizes hold 4x low-load runtime (decisions/netlists_and_simulation.md,
-    # "Test sizes"): slowest pre-layout is current_dac_sky130A (4.4 s, 4x =
-    # 17.6 s <= 60 s -> small); slowest post-layout is
-    # current_dac_sky130A_postlayout (42.8 s in a full 476-target run, 49.15 s
-    # standalone, peak RSS ~115 MiB on 1.33 GB of request bytes, 4x <= 300 s ->
-    # medium).
+    # "Test sizes"), and `resources:memory:<MB>` reserves the measured worst-case
+    # peak RSS in Bazel 9's local scheduler (Bazel budgets only 20 MB for `small`
+    # and 300 MB for `large`):
+    # - Pre-layout: slowest is current_dac_sky130A (7.5 s in a 476-target run,
+    #   4x = 30.0 s <= 60 s -> small; Python :compile peaks at 256.1 MiB ->
+    #   resources:memory:300).
+    # - Post-layout: slowest is current_dac_sky130A_postlayout (66.6 s
+    #   standalone / 73.6 s in a 476-target run on 1.33 GB of request bytes,
+    #   4x near/above 300 s -> large). On its 1.12 GiB code_transfer file,
+    #   Python :compile peaks at 6.59 GiB RSS (6,905,868 KiB, 41.4 s), Rust
+    #   :compile_rust at 42.5 MiB (19.7 s), and Rust :compare_responses at
+    #   20.9 MiB (0.93 s) -> resources:memory:7168 so two heavy post-layout
+    #   comparisons cannot overlap under `--local_resources=memory=8192` (use
+    #   `--local_test_jobs=1` as a fallback; docs/simulations.md).
     py_test(
         name = name + "_compile_comparison",
-        size = "medium" if extracted else "small",
-        main_module = "ledare.sim.compile.compare",
+        size = "large" if extracted else "small",
+        main_module = "ledare.sim.compile.compare_e2e",
         args = ["@$(rlocationpath :" + comparison_args + ")"],
         data = [":" + comparison_args],
-        deps = ["//ledare/sim/compile:compare_lib"],
-        tags = ["manual", "compile_comparison"],
+        deps = ["//ledare/sim/compile:compare_e2e_lib"],
+        tags = [
+            "manual",
+            "compile_comparison",
+            "resources:memory:7168" if extracted else "resources:memory:300",
+        ],
     )
     report = name + "_report"
     spec_report(
@@ -3460,7 +3475,9 @@ def _compile_comparison_arguments_impl(ctx):
     pool = ctx.attr.pool[RunnerPoolInfo]
     manifest = ctx.attr.pool[SimulationsInfo].manifest
     cell_devices = ctx.file.cell_devices
-    compare_rust = ctx.executable.compare_rust
+    compile_python = ctx.executable.compile_python
+    compile_rust = ctx.executable.compile_rust
+    compare_responses = ctx.executable.compare_responses
     types = sorted(pool.first_inputs)
     stages = len(pool.plans)
     if stages < 1:
@@ -3472,12 +3489,14 @@ def _compile_comparison_arguments_impl(ctx):
         )
 
     args = [
-        "--compare-rust=" + _rlocationpath(ctx, compare_rust),
+        "--compare-responses=" + _rlocationpath(ctx, compare_responses),
+        "--compile-python=" + _rlocationpath(ctx, compile_python),
+        "--compile-rust=" + _rlocationpath(ctx, compile_rust),
         "--cell-devices=" + _rlocationpath(ctx, cell_devices),
         "--manifest=" + _rlocationpath(ctx, manifest),
         "--stages=%d" % stages,
     ]
-    files = [cell_devices, manifest, compare_rust]
+    files = [cell_devices, manifest, compare_responses, compile_python, compile_rust]
     if not types:
         args.append("--empty-pool")
     else:
@@ -3525,21 +3544,25 @@ def _compile_comparison_arguments_impl(ctx):
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files).merge(
-            ctx.attr.compare_rust[DefaultInfo].default_runfiles,
-        ),
+        runfiles = ctx.runfiles(files = [out] + files).merge_all([
+            ctx.attr.compile_python[DefaultInfo].default_runfiles,
+            ctx.attr.compile_rust[DefaultInfo].default_runfiles,
+            ctx.attr.compare_responses[DefaultInfo].default_runfiles,
+        ]),
     )]
 
 # Arguments file for `<name>_compile_comparison` (proposals/measurement_api.md,
-# Step 4b): binds a spec pool's `SimulationsInfo.manifest`,
+# Step 4f-2): binds a spec pool's `SimulationsInfo.manifest`,
 # `RunnerPoolInfo.{first_inputs, plans, final_plans}`, the PDK's compiled
-# cell-devices file, and the exec-built Rust comparison worker in runfiles
-# without changing any pool action.
+# cell-devices file, and the exec-built Python/Rust deck compilers and Rust
+# `compare_responses` comparator in runfiles without changing any pool action.
 _compile_comparison_arguments = rule(
     implementation = _compile_comparison_arguments_impl,
     attrs = {
         "cell_devices": attr.label(allow_single_file = [".binpb"], mandatory = True),
-        "compare_rust": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "compare_responses": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "compile_python": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "compile_rust": attr.label(cfg = "exec", executable = True, mandatory = True),
         "pool": attr.label(mandatory = True, providers = [RunnerPoolInfo, SimulationsInfo]),
     },
 )
