@@ -138,7 +138,7 @@ no shift where `sa` or `sb` is 0 or `nf` isn't 1, as BSIM4 takes the stress
 (ledare/sim/stress.py, ledare/pdk/stress_models.py); its default, 0, serves a
 schematic's instances alone, whose `sa` and `sb` are 0. ngspice adds `delvto` to
 a card's Vth0 of either polarity as BSIM4 adds its stress's, and multiplies
-`mulu0` into the mobility alone (tools/ngspice/README.md, "Patches"), so a
+`mulu0` into the mobility alone (third_party/ngspice/README.md, "Patches"), so a
 finger's charges and noise are those of the device so moved; the estimate leaves
 out KVSAT's own factor on the saturation velocity, as neither gives it. The copy
 matches the PDK's cards strictly, as ngspice reads them (the entry "Ledare reads
@@ -190,16 +190,16 @@ instance: every BSIM4 instance that ngspice built, by its flattened name, with
 its model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by
 ngspice's own listing of them, `show m`, which a patch of ngspice's makes print
 each name whole and each value exactly after `set show_exact`
-(tools/ngspice/README.md, "Patches"; `readback.Shown`, ledare/sim/readback.py),
-so that the list is ngspice's, not Ledare's reading of the text, and of a Monte
-Carlo sample that deals mismatch, then its circuit with every dealt value
-negated (`ledare_sign`, the entry "Mismatch is dealt by device: ..."), as the
-subcircuits add each finger's mismatch to the same delvto and mulu0, so that the
-mean of the two is the stress alone, to rounding, by no mapping of names to
-fingers and no coefficient of the PDK's. A reader holds each instance to
-`stress.shift` for its own w, l, sa and sb at the scale that its session's
-netlist carries, (0, 1) where sa or sb isn't above 0 or nf isn't 1, as the
-subcircuit takes it, within 1e-14 of the size of the terms that give it, as
+(third_party/ngspice/README.md, "Patches"; `readback.Shown`,
+ledare/sim/readback.py), so that the list is ngspice's, not Ledare's reading of
+the text, and of a Monte Carlo sample that deals mismatch, then its circuit with
+every dealt value negated (`ledare_sign`, the entry "Mismatch is dealt by
+device: ..."), as the subcircuits add each finger's mismatch to the same delvto
+and mulu0, so that the mean of the two is the stress alone, to rounding, by no
+mapping of names to fingers and no coefficient of the PDK's. A reader holds each
+instance to `stress.shift` for its own w, l, sa and sb at the scale that its
+session's netlist carries, (0, 1) where sa or sb isn't above 0 or nf isn't 1, as
+the subcircuit takes it, within 1e-14 of the size of the terms that give it, as
 ngspice passes each `.param` on as 16 digits of text, which put the buck stage's
 256 extracted fingers within 2.2e-16 of it; it refuses an instance that isn't
 BSIM4's or of a MOSFET class's cell's model, by the model's name without
@@ -384,34 +384,34 @@ from ngspice's source, and refuses what it doesn't expect as a card that it
 refuses, not by a model of ngspice's reading.** The copies of the models'
 sections, their edits of the stress and of the mismatch, and the model bins'
 extraction read their cards from the card reader, `@ngspice//:cards`
-(tools/ngspice/README.md, "The card reader"; ledare/pdk/model_cards.py):
+(third_party/ngspice/README.md, "The card reader"; ledare/pdk/model_cards.py):
 `inp_read`, called as ngspice reads a file that a deck includes, at a call depth
 of 1, and its syntax checks, which stop before `inp_readall`'s rewrites, keep
 every card, and leave each `.lib` reference a card; with each card's lines, each
 with its file and its number, which a patch compiled into the reader alone keeps
-(tools/ngspice/keep_lines.patch). It reads at depth 1, rather than as a deck, so
-that the references that the copy rewrites stay cards: of the 857 model files of
-the pinned PDKs without `.lib` lines, its cards were ngspice's deck reading's,
-and of the 171 sections of their 7 libraries, ngspice's `.lib` loading's
-(2026-11-10). Ledare finds what ngspice kept of each line in the file, case
-aside, from the line's first character after blanks, so that an edit lands where
-ngspice reads it: of the PDKs' 1.78 million lines of cards, each was there (868
-up to an end-of-line comment). It refuses, as cards: a second character "#",
-which ngspice runs as a command where the first is "\*", or a later step that
-comments the card out would; `.control`, `*ng_script`, `.macro`; a continuation
-of nothing; a card of lines of two files; a line of a card that ngspice reads
-otherwise than as it stands (two backslashes, a carriage return within it,
-`.incpslt`'s rewrites) or that holds a control character; and, where a caller
-must know every card of a part of a file, a card of another file there, or a
-comment that ngspice made of another line, as of an include's. The include
+(third_party/ngspice/keep_lines.patch). It reads at depth 1, rather than as a
+deck, so that the references that the copy rewrites stay cards: of the 857 model
+files of the pinned PDKs without `.lib` lines, its cards were ngspice's deck
+reading's, and of the 171 sections of their 7 libraries, ngspice's `.lib`
+loading's (2026-11-10). Ledare finds what ngspice kept of each line in the file,
+case aside, from the line's first character after blanks, so that an edit lands
+where ngspice reads it: of the PDKs' 1.78 million lines of cards, each was there
+(868 up to an end-of-line comment). It refuses, as cards: a second character
+"#", which ngspice runs as a command where the first is "\*", or a later step
+that comments the card out would; `.control`, `*ng_script`, `.macro`; a
+continuation of nothing; a card of lines of two files; a line of a card that
+ngspice reads otherwise than as it stands (two backslashes, a carriage return
+within it, `.incpslt`'s rewrites) or that holds a control character; and, where
+a caller must know every card of a part of a file, a card of another file there,
+or a comment that ngspice made of another line, as of an include's. The include
 forms' test holds the cards to what ngspice simulates
-(tools/ngspice/cards_ngspice_test.py), and the stress forms' test the stress
-copy's edit (ledare/pdk/stress_models_ngspice_test.py). A card's words are
-Ledare's own reading (`model_cards.element`), which ngspice splits in a later
-step, bounded by its refusals and by the read-back of what ngspice simulated of
-the stress copy's edit. *Rejected:* a port of ngspice's reading rules
-(ledare/sim/spice_cards.py, until 2026-11): every review of !470 found another
-place where ngspice gives a meaning to text that the port took as inert
+(third_party/ngspice/cards_ngspice_test.py), and the stress forms' test the
+stress copy's edit (ledare/pdk/stress_models_ngspice_test.py). A card's words
+are Ledare's own reading (`model_cards.element`), which ngspice splits in a
+later step, bounded by its refusals and by the read-back of what ngspice
+simulated of the stress copy's edit. *Rejected:* a port of ngspice's reading
+rules (ledare/sim/spice_cards.py, until 2026-11): every review of !470 found
+another place where ngspice gives a meaning to text that the port took as inert
 (continuations across comments, an include folded into a dropped card, command
 comments, `.title *ng_script`, includes in ";" lines), so that it refused each
 case that was known and still rested on an imitation; ngspice's `listing`, which

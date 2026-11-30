@@ -296,7 +296,7 @@ check_fixtures(
     name = "fixtures",
     check = "diode_bias",
     generator = ":diode_bias_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     messages = {
         "diode_bias": "ledare.DiodeBiasReport",
         "voltages": "ledare.VoltagesReport",
@@ -373,7 +373,7 @@ py_test(
         "//ledare/signoff/reading_tests:processes",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [
         # Each PDK's estimates of the voltage figures that it leaves out,

@@ -46,7 +46,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.diagram import DiagramError
 from ledare.layout.stick.expansion import expansion_pb2
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 _PDKS = ("gf180mcuD", "sky130A")
 _PLACE_ROWS = "_main/ledare/layout/rows/place_rows"

@@ -34,7 +34,7 @@ py_proto_library(
 ledare_block(
     name = "assisted_pair",
     exceptions = "assisted_pair_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "assisted_pair.stk",
     parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.assisted_pair.AssistedPairParameters",
@@ -70,7 +70,7 @@ py_test(
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -94,7 +94,7 @@ py_binary(
         "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

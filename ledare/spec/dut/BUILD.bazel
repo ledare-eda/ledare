@@ -61,7 +61,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/sim:stress",
         "//ledare/spec:spec_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -149,7 +149,7 @@ py_library(
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:protocol",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -168,7 +168,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ] + [
         "//ledare/pdk:%s_%s" % (pdk, name)
         for pdk in ("gf180mcuD", "sky130A")

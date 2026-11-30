@@ -82,7 +82,7 @@ from ledare.sim.tolerances import (
     STATIC_RELTOL_OPTION,
 )
 
-_NGSPICE = "_main/tools/ngspice/ngspice"
+_NGSPICE = "_main/third_party/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _NET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\[\]]*")
 _NOISE_VECTORS = (
@@ -621,7 +621,7 @@ def _ngspice() -> tuple[str, dict[str, str]]:
     path = files.Rlocation(_NGSPICE) if files is not None else None
     if files is None or path is None or not Path(path).exists():
         raise SimulationError(
-            "ngspice is not in the runfiles; depend on //tools/ngspice"
+            "ngspice is not in the runfiles; depend on //third_party/ngspice"
         )
     return path, files.EnvVars()
 

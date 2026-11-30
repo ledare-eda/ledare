@@ -63,7 +63,7 @@ py_library(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -85,7 +85,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -110,7 +110,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -131,7 +131,7 @@ py_library(
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

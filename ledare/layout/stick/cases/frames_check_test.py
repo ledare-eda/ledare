@@ -36,7 +36,7 @@ from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 PDK = MAGIC = NETGEN = ""
 

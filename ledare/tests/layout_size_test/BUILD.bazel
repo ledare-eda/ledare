@@ -18,7 +18,7 @@ package(default_testonly = True)
 ledare_block(
     name = "measured",
     exceptions = "measured_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "measured.stk",
     parameters_files = pdk_parameters_files(
         name = "measured_pdk_parameters",
@@ -69,7 +69,7 @@ py_test(
     deps = [
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

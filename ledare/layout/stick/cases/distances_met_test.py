@@ -47,7 +47,7 @@ from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.expansion import expansion_pb2
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 # The cases, by family and name, whose solve leaves choices open: rooms of
 # their vias' cuts, open orders and, but the landings' track and the

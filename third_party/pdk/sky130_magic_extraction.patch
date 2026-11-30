@@ -1,0 +1,189 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+SPDX-License-Identifier: Apache-2.0
+
+Source: the generated Magic technology from open_pdks e7a6777d157a9d94c7ac757457b9e4309e9e9000.
+
+Brings the copy of SKY130's Magic tech file that the parasitic extraction
+reads, and no other tool, toward SkyWater's rcx rules and the PDK's models
+(the DRC package's upstream findings sky-magic-contact-resistances,
+sky-magic-diffusion-resistance, sky-magic-width-bias,
+sky-magic-li-gate-fringe and sky-magic-resistor-head-capacitance). In the
+nominal extraction style: diffusion has 1 mohm a square, its resistance
+the models' through each transistor's nrs and nrd (SR.diff.1, SR.diff.2);
+contacts have the models' resistances (CT.licon.1, CT.licon.3); li and
+the metals have the models' width biases (SR.X); li within 0.055 um of a
+gate has no fringe to it (mos.2); and a precision resistor's head is poly
+of a type of its own, without capacitance, with xpc over its cut alone
+(res.6 to res.8). The width biases and the fringe's least distance are
+syntax that third_party/magic/extract_width_bias.patch and
+extract_sideoverlap_distance.patch add, and the head's contacts part of
+it by third_party/magic/extresist_resistor_heads.patch. DRC and LVS read the
+pinned file.
+
+diff --git a/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech b/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech
+--- a/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech
++++ b/sky130A/libs.tech/magic_extraction/sky130A-cifin.tech
+@@ -742 +742,6 @@
+- layer xpc xpolyterm
++ # rcx res.6 to res.8: the head's poly is xpolyhead, which has no
++ # capacitance, and xpc, its contact to li, is over the cut alone.
++ layer xpolyhead xpolyterm
++
++ layer xpc CONT
++ and xpolyterm
+diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech/magic_extraction/sky130A.tech
+--- a/sky130A/libs.tech/magic_extraction/sky130A.tech
++++ b/sky130A/libs.tech/magic_extraction/sky130A.tech
+@@ -202,6 +202,8 @@
+   active poly,p,polysilicon
+   active polycont,pc,pcontact,polycut,polyc
+   active xpolycontact,xpolyc,xpc
++# rcx res.6 to res.8: a precision resistor's head, without capacitance
++  active xpolyhead,xph
+  -active polyfill
+ 
+ # Resistors
+@@ -493,6 +495,7 @@
+   npolyres  polysilicon    silicide_block nselect2
+   ppolyres  polysilicon    silicide_block pselect2
+   xpc	    polysilicon	   pselect2  metal1  contact_X'es
++  xpolyhead polysilicon pselect2
+   rmp	    polysilicon	   poly_resist_stripes
+ 
+   pdiode    pdiffusion     pselect2
+@@ -680,7 +683,7 @@
+   *mimcap2    *mimcap2
+    allnactivenonfet	allnactivenonfet
+    allpactivenonfet	allpactivenonfet
+-  *poly,xpc,allfets,polyfill	*poly,xpc,allfets,polyfill
++  *poly,xpc,xpolyhead,allfets,polyfill	*poly,xpc,xpolyhead,allfets,polyfill
+   # RDL connects to m5 through glass cut
+   *mrdl			*mrdl
+   glass			metrdl
+diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
+--- a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
++++ b/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
+@@ -97,10 +97,14 @@
+  resist (dnwell)/dwell          2200000
+  resist (nwell)/well             950000
+  resist (rpw)/well              3050000 0.5
+- resist (*ndiff,nsd)/active 	 120000
+- resist (*pdiff,*psd)/active	 197000
+- resist (*mvndiff,mvnsd)/active  114000
+- resist (*mvpdiff,*mvpsd)/active 191000
++ # rcx SR.diff.1: no parasitic resistance of diffusion, which the
++ # models have by each transistor's nrs and nrd (SR.diff.2); 1 mohm a
++ # square where 120000 was, as for the three below (197000, 114000,
++ # 191000).
++ resist (*ndiff,nsd)/active 	 1
++ resist (*pdiff,*psd)/active	 1
++ resist (*mvndiff,mvnsd)/active  1
++ resist (*mvpdiff,*mvpsd)/active 1
+ 
+  resist ndiffres/active 	120000 0.5
+  resist pdiffres/active 	197000 0.5
+@@ -112,6 +116,8 @@
+ 
+  resist (allpolynonres)/active   48200
+  resist rmp/active   		 48200
++ # A precision resistor's head (rcx res.6 to res.8), as xpc's poly.
++ resist xpolyhead/active	 48200
+ 
+  resist (allli)/locali		 12800
+  resist (allm1)/metal1		   125
+@@ -121,13 +127,25 @@
+  resist (allm5)/metal5  	    29
+  resist mrdl/metali		     5
+ 
+- contact ndc,nsc		185000
++ # rcx SR.X: a wire's resistance a square is of its width as made,
++ # the drawn width plus the models' bias (r+c.model.spice: li_dw,
++ # m1_dw to m5_dw).
++ widthbias (allli)/locali	 0.017
++ widthbias (allm1)/metal1	-0.039
++ widthbias (allm2)/metal2	-0.039
++ widthbias (allm3)/metal3	-0.025
++ widthbias (allm4)/metal4	-0.025
++ widthbias (allm5)/metal5	-0.09
++
++ # The models' contacts (r+c/res_typical__cap_typical.spice: rcn 182,
++ # rcp 600, rcp1 145.28) where 185, 585 and 152 were.
++ contact ndc,nsc		182000
+  contact ndic,ndilvtc,nndic	185000
+- contact pdc,psc		585000
++ contact pdc,psc		600000
+  contact pdic,pdilvtc,pdihvtc	585000
+  contact mvndc,mvnsc,mvndic	185000
+  contact mvpdc,mvpsc,mvpdic  	585000
+- contact pc,xpc			152000
++ contact pc,xpc			145280
+  contact mcon			  9300
+  contact m2c			  4500
+  contact m3c			  3410
+@@ -311,7 +329,11 @@
+ 
+ #locali->poly
+  defaultoverlap     allli locali allpolynonres active 92.869
+- defaultsideoverlap allli locali allpolynonres active 45.141
++ # rcx mos.2: li within 0.055 um of a gate has no fringe to it, which
++ # the models have; li's fringe to a gate beyond it, and to other
++ # poly, stays.
++ defaultsideoverlap allli locali *poly,xpc active 45.141
++ defaultsideoverlap allli locali allfets active 45.141 0.055
+  defaultsideoverlap *poly active allli locali 24.427
+ 
+ #metal1
+@@ -1028,29 +1050,29 @@
+ 	photo pwell,space/w error a=area
+ 
+  device rsubcircuit sky130_fd_pr__res_high_po	    xhrpoly \
+-	xpc nwell,pwell,space/w error l=l+0.16 w=w
++	xpolyhead nwell,pwell,space/w error l=l+0.16 w=w
+  device rsubcircuit sky130_fd_pr__res_high_po_0p35 xhrpoly \
+-	xpc nwell,pwell,space/w error w>0.34 w<0.36 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>0.34 w<0.36 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_high_po_0p69  xhrpoly \
+-	xpc nwell,pwell,space/w error w>0.68 w<0.70 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>0.68 w<0.70 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_high_po_1p41  xhrpoly \
+-	xpc nwell,pwell,space/w error w>1.40 w<1.42 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>1.40 w<1.42 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_high_po_2p85  xhrpoly \
+-	xpc nwell,pwell,space/w error w>2.84 w<2.86 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>2.84 w<2.86 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_high_po_5p73  xhrpoly \
+-	xpc nwell,pwell,space/w error w>5.72 w<5.74 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>5.72 w<5.74 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_xhigh_po	     uhrpoly \
+-	xpc nwell,pwell,space/w error l=l+0.16 w=w
++	xpolyhead nwell,pwell,space/w error l=l+0.16 w=w
+  device rsubcircuit sky130_fd_pr__res_xhigh_po_0p35  uhrpoly \
+-	xpc nwell,pwell,space/w error w>0.34 w<0.36 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>0.34 w<0.36 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_xhigh_po_0p69  uhrpoly \
+-	xpc nwell,pwell,space/w error w>0.68 w<0.70 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>0.68 w<0.70 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_xhigh_po_1p41  uhrpoly \
+-	xpc nwell,pwell,space/w error w>1.40 w<1.42 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>1.40 w<1.42 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_xhigh_po_2p85  uhrpoly \
+-	xpc nwell,pwell,space/w error w>2.84 w<2.86 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>2.84 w<2.86 l=l+0.16
+  device rsubcircuit sky130_fd_pr__res_xhigh_po_5p73  uhrpoly \
+-	xpc nwell,pwell,space/w error w>5.72 w<5.74 l=l+0.16
++	xpolyhead nwell,pwell,space/w error w>5.72 w<5.74 l=l+0.16
+ 
+  device rsubcircuit sky130_fd_pr__res_generic_nd     ndiffres \
+ 	*ndiff pwell,space/w  error l=l w=w
+@@ -1126,8 +1148,8 @@
+  device resistor sky130_fd_pr__res_generic_m4 rm4 *m4
+  device resistor sky130_fd_pr__res_generic_m5 rm5 *m5
+ 
+- device resistor sky130_fd_pr__res_high_po xhrpoly xpc 
+- device resistor sky130_fd_pr__res_xhigh_po uhrpoly xpc 
++ device resistor sky130_fd_pr__res_high_po xhrpoly xpolyhead 
++ device resistor sky130_fd_pr__res_xhigh_po uhrpoly xpolyhead 
+  device resistor sky130_fd_pr__res_generic_po  mrp1     *poly 
+  device resistor sky130_fd_pr__res_generic_nd  ndiffres *ndiff 
+  device resistor sky130_fd_pr__res_generic_pd  pdiffres *pdiff 

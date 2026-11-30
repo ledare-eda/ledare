@@ -284,25 +284,25 @@ clear errors; what holds the estimate is what ngspice simulated of it. Every
 gf180mcuD deck reads back, after each seed's analyses, every BSIM4 instance that
 ngspice built, from its state, by ngspice's `show`, which a second patch of
 ngspice's makes print each name whole and each value exactly
-(tools/ngspice/show_exact.patch), and a Monte Carlo sample once more with every
-dealt value negated, by `ledare_sign`, as GF's subcircuits add each finger's
-mismatch to the same `delvto` and `mulu0`, so that the mean of the two is the
-stress alone. Each instance is held to the estimate for its own geometry at its
-block's scale, and ngspice's counts of instances and of the fingers that the
-stress applies to, to the netlist's; a session that ngspice simulated otherwise
-fails, and the spec test after layout holds what every stage's sessions read
-back to the block's choice (ledare/sim/readback.py; netlists_and_simulation.md's
-entry above). It leaves out KVSAT's own factor on the saturation velocity, and
-the finger's charges and noise are those of the device so moved. The spec checks
-and the sweeps give the extracted block the scale that its choice gives, 1, 0
-where it declines the estimate or its own, which the netlister writes on each
-finger after layout; before layout none, as on sky130A, and the Spec line says
-so: "before layout, without Ledare's rough estimate of the diffusion's stress;
-after layout, with ... and with Ledare's rough estimate of the diffusion's
-stress, from SKY130's coefficients". The decisions are in
-[decisions/](../../decisions): "gf180mcuD's diffusion's stress is Ledare's rough
-estimate, ..." in pdks_and_tools.md, "Ledare's estimate of a PDK's diffusion's
-stress is written into the PDK's MOSFET subcircuits ..." in
+(third_party/ngspice/show_exact.patch), and a Monte Carlo sample once more with
+every dealt value negated, by `ledare_sign`, as GF's subcircuits add each
+finger's mismatch to the same `delvto` and `mulu0`, so that the mean of the two
+is the stress alone. Each instance is held to the estimate for its own geometry
+at its block's scale, and ngspice's counts of instances and of the fingers that
+the stress applies to, to the netlist's; a session that ngspice simulated
+otherwise fails, and the spec test after layout holds what every stage's
+sessions read back to the block's choice (ledare/sim/readback.py;
+netlists_and_simulation.md's entry above). It leaves out KVSAT's own factor on
+the saturation velocity, and the finger's charges and noise are those of the
+device so moved. The spec checks and the sweeps give the extracted block the
+scale that its choice gives, 1, 0 where it declines the estimate or its own,
+which the netlister writes on each finger after layout; before layout none, as
+on sky130A, and the Spec line says so: "before layout, without Ledare's rough
+estimate of the diffusion's stress; after layout, with ... and with Ledare's
+rough estimate of the diffusion's stress, from SKY130's coefficients". The
+decisions are in [decisions/](../../decisions): "gf180mcuD's diffusion's stress
+is Ledare's rough estimate, ..." in pdks_and_tools.md, "Ledare's estimate of a
+PDK's diffusion's stress is written into the PDK's MOSFET subcircuits ..." in
 netlists_and_simulation.md, the Spec line's words in verification.md's "The
 spec's line names what its results rest on ...", and in blocks.md "Every row of
 the Miller OTA has a dummy at each end, ..." and "On gf180mcuD the folded
@@ -470,15 +470,15 @@ unstressed mobility times the instance's `mulu0`, which overwrites both, where
 two lines above it adds `delvto` to the threshold. BSIM4's manual multiplies the
 stress into the mobility (its eq. 14.5), and `mulu0` is an instance parameter of
 ngspice's own. A patch of the pinned ngspice 47
-(tools/ngspice/bsim4_mulu0_stress.patch, which MODULE.bazel applies) multiplies
-`mulu0` into the stressed mobility instead, a line in each version;
-tools/ngspice/README.md, "Patches", records the finding, its evidence and that
-no report of it was found upstream. `stress_bsim4_test`, which fails without the
-patch, holds SKY130's own cards to stress.py's whole form, the threshold's and
-the mobility's terms, at SA 0.27 and 20 µm against 3 µm, on each polarity: a
-core NMOS finger 1 µm long, near threshold in the linear region, moves by −14.7
-% at 0.27 µm with the cards, against −14.8 % by the form, and moved by −9.8 %
-without the patch, by its threshold's term alone.
+(third_party/ngspice/bsim4_mulu0_stress.patch, which MODULE.bazel applies)
+multiplies `mulu0` into the stressed mobility instead, a line in each version;
+third_party/ngspice/README.md, "Patches", records the finding, its evidence and
+that no report of it was found upstream. `stress_bsim4_test`, which fails
+without the patch, holds SKY130's own cards to stress.py's whole form, the
+threshold's and the mobility's terms, at SA 0.27 and 20 µm against 3 µm, on each
+polarity: a core NMOS finger 1 µm long, near threshold in the linear region,
+moves by −14.7 % at 0.27 µm with the cards, against −14.8 % by the form, and
+moved by −9.8 % without the patch, by its threshold's term alone.
 
 ### What it moved
 

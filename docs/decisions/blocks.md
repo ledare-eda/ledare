@@ -2521,21 +2521,21 @@ row, under a second `vss` tap row, with `vss` a column over the cell's height
 beside it that their gates join, as without them its ratio falls under its limit
 after layout; its other variants, the block and gf180mcuD, which meet theirs,
 keep the row without dummies.** Since each extracted finger's mobility takes its
-diffusion's stress (tools/ngspice/README.md, "Patches"), M2's two fingers, one
-at each end of the row with its diffusion ending beside it, carry less than M1's
-inside it, and the unity mirror's mean ratio's bound after layout fell to 0.899
-and its ratio to 0.887 at −40 °C, under the 0.9 that its requirements allow; the
-ratio-2 mirrors stay within theirs, by 16 % at least. Its row ends on `iout`, so
-the dummies' gates, on `vss`, need joining: strapped down to the tap row below,
-they cross `iout`'s collector, which the lowering can't order. With them, drawn,
-its mean ratio's bound is 0.979 and its ratio 0.988 at worst, in 38.4 µm² from
-20.5 (37.0 µm² as its diagram draws it), within 45.75 µm²; the parameters'
-`dummies` chooses the construction (the diagram's `dummied`), whose dummies'
-gates join `vss`'s column by an m2 wire over the row, as a diagram's rail takes
-no gate straps. *Rejected:* listing the shortfall (a dummy at each end passes
-with margin within the area); the dummies on every variant and PDK (the others
-pass without them, and gf180mcuD's models leave the stress out); their gates
-strapped down to the tap row below (above).
+diffusion's stress (third_party/ngspice/README.md, "Patches"), M2's two fingers,
+one at each end of the row with its diffusion ending beside it, carry less than
+M1's inside it, and the unity mirror's mean ratio's bound after layout fell to
+0.899 and its ratio to 0.887 at −40 °C, under the 0.9 that its requirements
+allow; the ratio-2 mirrors stay within theirs, by 16 % at least. Its row ends on
+`iout`, so the dummies' gates, on `vss`, need joining: strapped down to the tap
+row below, they cross `iout`'s collector, which the lowering can't order. With
+them, drawn, its mean ratio's bound is 0.979 and its ratio 0.988 at worst, in
+38.4 µm² from 20.5 (37.0 µm² as its diagram draws it), within 45.75 µm²; the
+parameters' `dummies` chooses the construction (the diagram's `dummied`), whose
+dummies' gates join `vss`'s column by an m2 wire over the row, as a diagram's
+rail takes no gate straps. *Rejected:* listing the shortfall (a dummy at each
+end passes with margin within the area); the dummies on every variant and PDK
+(the others pass without them, and gf180mcuD's models leave the stress out);
+their gates strapped down to the tap row below (above).
 
 **The current mirror's layout is its stick diagram, which states equal metal
 over M1's and M2's gates.** `current_mirror.stk`, which its BUILD names
@@ -3429,24 +3429,25 @@ lowering stood them (the symmetry test fails).
 12.5 % of its bias's, and `SAR_ADC`'s sky130A preamplifier may draw 507 µA, the
 least that leaves 1 % of each bound beyond its worst after layout, as each
 extracted finger's mobility takes its diffusion's stress, which took it past
-both.** Since a patch of ngspice's BSIM4 applies it (tools/ngspice/README.md,
-"Patches"), the tail, eight copies of the reference M5, carries more than eight
-times its current: the supply current after layout reaches 501 µA at tt, −40 °C
-and 0.9 of the supply, where it was 493 µA, above its window, 10 % about 450 µA,
-at 6 of 45 conditions, and over its 500 µA budget at 1. Each limit is relaxed by
-the least that leaves 1 % of its bound beyond that, the window's top to 506.25
-µA, 2.3 % above 495, and the budget 1.4 %; the power switch's load on sky130A,
-which sums the budget with the stage's, follows, to 1067 µA. The preamplifier on
-gf180mcuD keeps its 10 %, a copy in its own spec, and its 184.8 µA. Measured
-through the block's sweep first: a bias current of 48 µA, from 50, put it at 483
-µA, inside the budget but above its window, which scales with it, 389 to 475 µA,
-at 6 conditions; bias devices 4.6 and 5 µm wide, from 4.8, which scale M5 and
-the tail alike, at 500 and 502 µA, above the window at 4 and 6; and a second
-dummy at each end of the reference's row, to set M5's fingers as the tail's are
-set, didn't fit the picture, column B standing between that row and the tail's
-collector. *Rejected:* a trim of the bias current or the bias devices (neither
-moves the tail's ratio to the reference); listing both limits after layout as
-shortfalls (the block unfinished, for 1.2 and 0.2 % over them).
+both.** Since a patch of ngspice's BSIM4 applies it
+(third_party/ngspice/README.md, "Patches"), the tail, eight copies of the
+reference M5, carries more than eight times its current: the supply current
+after layout reaches 501 µA at tt, −40 °C and 0.9 of the supply, where it was
+493 µA, above its window, 10 % about 450 µA, at 6 of 45 conditions, and over its
+500 µA budget at 1. Each limit is relaxed by the least that leaves 1 % of its
+bound beyond that, the window's top to 506.25 µA, 2.3 % above 495, and the
+budget 1.4 %; the power switch's load on sky130A, which sums the budget with the
+stage's, follows, to 1067 µA. The preamplifier on gf180mcuD keeps its 10 %, a
+copy in its own spec, and its 184.8 µA. Measured through the block's sweep
+first: a bias current of 48 µA, from 50, put it at 483 µA, inside the budget but
+above its window, which scales with it, 389 to 475 µA, at 6 conditions; bias
+devices 4.6 and 5 µm wide, from 4.8, which scale M5 and the tail alike, at 500
+and 502 µA, above the window at 4 and 6; and a second dummy at each end of the
+reference's row, to set M5's fingers as the tail's are set, didn't fit the
+picture, column B standing between that row and the tail's collector.
+*Rejected:* a trim of the bias current or the bias devices (neither moves the
+tail's ratio to the reference); listing both limits after layout as shortfalls
+(the block unfinished, for 1.2 and 0.2 % over them).
 
 ## Capacitor array
 
@@ -3791,22 +3792,22 @@ narrowest NMOS of its sweep that leaves its switching threshold more than 15 %
 of its window's half inside both ends, before layout and after, as the stress on
 the mobility took it past the window's top; gf180mcuD's widths stay, as its
 threshold didn't move.** Since each extracted finger's mobility takes its
-diffusion's stress (tools/ngspice/README.md, "Patches"), the threshold after
-layout on sky130A rose by about 0.045 of the supply, to 0.653 at sf, 125 °C and
-0.9 of the supply, past the window's 0.65, with the NMOS 0.84 µm wide; the
-buffer, whose first stage it is, followed, at 0.655. The window's lower end, at
-fs, −40 °C and 0.9 of the supply, where the inverter switches near its threshold
-voltages, hardly moves with the widths, 0.397 to 0.393 of the supply before
-layout, so the widths buy the upper end: at 1.3 µm the threshold is 0.393 to
-0.581 before layout and 0.432 to 0.624 after, 17.1 % of the window's half inside
-its upper end and 28.6 % inside its lower, the delay after layout 43.6 ps, from
-51.9, and the cell 22.3 µm², from 21.0, of 30.5. The buffer's threshold is 0.393
-to 0.580 and 0.431 to 0.623; `inverter_x3`, at its own widths, three times the
-earlier ones, passes as it is, 14.9 % inside. gf180mcuD's models leave the
-stress out, so its threshold after layout didn't move. *Rejected:* an NMOS a few
-percent wider (1.0 µm leaves 5.5 %); a wider one (1.4 µm leaves 21.1 %, a larger
-change of the qualified widths); a narrower PMOS alone (2.0 and 1.9 µm leave
-0.646 and 0.648 after layout), or with the NMOS 1.2 µm (16.9 %, two widths
+diffusion's stress (third_party/ngspice/README.md, "Patches"), the threshold
+after layout on sky130A rose by about 0.045 of the supply, to 0.653 at sf, 125
+°C and 0.9 of the supply, past the window's 0.65, with the NMOS 0.84 µm wide;
+the buffer, whose first stage it is, followed, at 0.655. The window's lower end,
+at fs, −40 °C and 0.9 of the supply, where the inverter switches near its
+threshold voltages, hardly moves with the widths, 0.397 to 0.393 of the supply
+before layout, so the widths buy the upper end: at 1.3 µm the threshold is 0.393
+to 0.581 before layout and 0.432 to 0.624 after, 17.1 % of the window's half
+inside its upper end and 28.6 % inside its lower, the delay after layout 43.6
+ps, from 51.9, and the cell 22.3 µm², from 21.0, of 30.5. The buffer's threshold
+is 0.393 to 0.580 and 0.431 to 0.623; `inverter_x3`, at its own widths, three
+times the earlier ones, passes as it is, 14.9 % inside. gf180mcuD's models leave
+the stress out, so its threshold after layout didn't move. *Rejected:* an NMOS a
+few percent wider (1.0 µm leaves 5.5 %); a wider one (1.4 µm leaves 21.1 %, a
+larger change of the qualified widths); a narrower PMOS alone (2.0 and 1.9 µm
+leave 0.646 and 0.648 after layout), or with the NMOS 1.2 µm (16.9 %, two widths
 changed); moving the window (the use's).
 
 **The inverter's signal pins reach its top edge, with `vdd`'s strap between

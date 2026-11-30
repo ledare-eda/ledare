@@ -388,7 +388,7 @@ class Block:
     requirements_files: dict[str, Path]
     magic: Path | None
     netgen: Path | None
-    # //tools/klayout:strmrun, for PDKs with a KLayout DRC deck.
+    # //third_party/klayout:strmrun, for PDKs with a KLayout DRC deck.
     klayout: Path | None
     # Each process's children, `<field>|<target>|<module:function>|<path>`,
     # their parameter files' paths in the runfiles, or absolute, and the

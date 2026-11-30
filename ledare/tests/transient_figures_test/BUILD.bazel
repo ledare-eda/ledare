@@ -52,7 +52,7 @@ _WHY = "a test of a block's own figure for its transients, with $ and | and ' in
 ledare_block(
     name = "kicked",
     exceptions = "kicked_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "kicked.stk",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
@@ -121,7 +121,7 @@ check_arguments_test(
         "--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=_main/ledare/tests/transient_figures_test/kicked.stk;descriptors=_main/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
-        "--klayout=_main/tools/klayout/strmrun",
+        "--klayout=_main/third_party/klayout/strmrun",
         "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|",
         "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|cells",
         "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_program|",
@@ -161,7 +161,7 @@ py_test(
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

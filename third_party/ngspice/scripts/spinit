@@ -1,0 +1,23 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-FileCopyrightText: 1985-2018 Regents of the University of California and others
+* SPDX-License-Identifier: BSD-3-Clause
+* Adapted from ngspice 47's src/spinit.in for the Bazel runtime.
+
+* ngspice init file for the Bazel-built simulator.
+*
+* The spinit that ngspice installs names its XSPICE code models by the absolute
+* install prefix, and a Bazel build has none. //third_party/ngspice:ngspice points
+* SPICE_SCRIPTS at this directory instead and exports NGSPICE_CODEMODEL_DIR;
+* ngspice resolves a variable it does not know from the environment.
+alias exit quit
+alias acct rusage all
+
+if $?xspice_enabled
+ codemodel $NGSPICE_CODEMODEL_DIR/spice2poly.so
+ codemodel $NGSPICE_CODEMODEL_DIR/analog.so
+ codemodel $NGSPICE_CODEMODEL_DIR/digital.so
+ codemodel $NGSPICE_CODEMODEL_DIR/xtradev.so
+ codemodel $NGSPICE_CODEMODEL_DIR/xtraevt.so
+ codemodel $NGSPICE_CODEMODEL_DIR/table.so
+ codemodel $NGSPICE_CODEMODEL_DIR/tlines.so
+end

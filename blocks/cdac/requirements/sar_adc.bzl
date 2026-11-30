@@ -257,7 +257,7 @@ visibility(USERS)
 # allocation from an ADC power budget (blocks/resistor_preamp,
 # "Specification"), so the power switch's load there is provisional too:
 # 507 uA, from 500, since each extracted finger's mobility takes its
-# diffusion's stress (tools/ngspice/README.md, "Patches"), which put the
+# diffusion's stress (third_party/ngspice/README.md, "Patches"), which put the
 # preamplifier at 501 uA after layout, 1 % of the ceiling within it
 # (blocks/resistor_preamp, "Supply current after layout").
 #

@@ -85,7 +85,7 @@ from ledare.layout.routing.derived_gaps import (
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 @dataclass(frozen=True)

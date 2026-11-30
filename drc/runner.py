@@ -1,7 +1,7 @@
 """Run decks and tools as the repository pins them; add no package patch.
 
-The GF180MCU deck's tools/pdk/gf180mcu_klayout_drc.patch guards its version
-query without Qt. Magic's tools/magic/mask_hints_of_the_top_cell.patch keeps
+The GF180MCU deck's third_party/pdk/gf180mcu_klayout_drc.patch guards its version
+query without Qt. Magic's third_party/magic/mask_hints_of_the_top_cell.patch keeps
 the top cell's mask hints. The optional Magic antenna runner remains
 available to configurations that request it.
 """

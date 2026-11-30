@@ -91,7 +91,7 @@ py_test(
     deps = [
         "//drc:rules_py_pb2",
         "//drc:runner",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -117,7 +117,7 @@ py_test(
         "//drc:published_sources",
         "//drc:rules_py_pb2",
         "//drc:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -143,7 +143,7 @@ py_test(
         "//drc:rules_py_pb2",
         "//drc:runner",
         "//drc:upstream_bugs_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//gdstk",
     ],
 )
@@ -173,7 +173,7 @@ py_test(
         "//drc:report_py_pb2",
         "//drc:resources",
         "//drc:runner",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@pypi//gdstk",
     ],
 )
@@ -213,7 +213,7 @@ py_test(
         "//drc:device_libraries",
         "//drc:resources",
         "//drc:runner",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//klayout",
     ],
 )
@@ -231,7 +231,7 @@ py_test(
         "//drc:device_libraries",
         "//drc:resources",
         "//drc:runner",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//klayout",
     ],
 )
@@ -245,7 +245,7 @@ py_binary(
         ":library_findings_py_pb2",
         "//drc:resources",
         "//drc:runner",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -278,7 +278,7 @@ py_test(
         "//drc:report_py_pb2",
         "//drc:resources",
         "//drc:runner",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@pypi//gdstk",
     ],
 )

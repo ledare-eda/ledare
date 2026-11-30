@@ -13,7 +13,7 @@ from drc import runner
 from drc.resources import Resources, rule_configuration
 from drc.sky130A import beol_batch
 from drc.sky130A import fixtures_deck_beol as f
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 class DeckBeolTest(unittest.TestCase):

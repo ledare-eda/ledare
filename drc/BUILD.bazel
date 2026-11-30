@@ -159,7 +159,7 @@ py_library(
     deps = [
         ":output_kinds_py_pb2",
         ":rules_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -235,14 +235,14 @@ PATHS = {
     'sky130A_own': '$(rlocationpath //drc/sky130A:own.drc)',
     'gf180mcuD_config': '$(rlocationpath //drc/gf180mcuD:decks)',
     'gf180mcuD_own': '$(rlocationpath //drc/gf180mcuD:own.drc)',
-    'magic': '$(rlocationpath //tools/magic)',
-    'klayout': '$(rlocationpath //tools/klayout:strmrun)',
+    'magic': '$(rlocationpath //third_party/magic)',
+    'klayout': '$(rlocationpath //third_party/klayout:strmrun)',
 }
 PY
 """,
     tools = [
-        "//tools/klayout:strmrun",
-        "//tools/magic",
+        "//third_party/klayout:strmrun",
+        "//third_party/magic",
     ],
 )
 
@@ -272,8 +272,8 @@ py_library(
         "//drc/sky130A:decks",
         "//drc/sky130A:output_kinds",
         "//drc/sky130A:own",
-        "//tools/klayout:strmrun",
-        "//tools/magic",
+        "//third_party/klayout:strmrun",
+        "//third_party/magic",
         # Of the PDKs' files, the roots and what the decks read: KLayout's
         # decks and Magic's setup (`validate` in resources.py), which only
         # sky130A's configuration runs.
@@ -286,7 +286,7 @@ py_library(
     deps = [
         ":decks_py_pb2",
         ":rules_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -377,7 +377,7 @@ py_test(
     deps = [
         ":resources",
         ":upstream_bugs_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -531,7 +531,7 @@ py_library(
     deps = [
         ":resources",
         ":rules_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -548,6 +548,6 @@ py_library(
         ":decks_py_pb2",
         ":rules_py_pb2",
         ":runner",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )

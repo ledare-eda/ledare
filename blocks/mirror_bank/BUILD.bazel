@@ -201,7 +201,7 @@ ledare_block(
     name = "mirror_bank",
     srcs = [],
     exceptions = "mirror_bank_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "mirror_bank.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.mirror_bank.MirrorBankParameters",
@@ -294,7 +294,7 @@ py_test(
         "//ledare/spec/dut",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements:analysis",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )

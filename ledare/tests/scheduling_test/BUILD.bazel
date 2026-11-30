@@ -196,8 +196,8 @@ fails_to_build_test(
 rules_for_tests.sweep_arguments(
     name = "no_layout_sweep_arguments",
     block = ":scheduled",
-    klayout = "//tools/klayout:strmrun",
-    magic = "//tools/magic",
+    klayout = "//third_party/klayout:strmrun",
+    magic = "//third_party/magic",
     netgen = "//tools/netgen",
     tags = ["manual"],
 )

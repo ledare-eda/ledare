@@ -58,7 +58,7 @@ ledare_block(
     name = "miller_ota",
     srcs = [],
     exceptions = "miller_ota_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "miller_ota.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",
@@ -219,7 +219,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -240,7 +240,7 @@ py_library(
         "//ledare/pdk:sky130A",
         "//ledare/spec:data_spec",
         "//ledare/sweep",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -293,7 +293,7 @@ py_test(
         "//ledare:threads",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -323,7 +323,7 @@ py_binary(
         "//ledare/spec/dut",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -339,7 +339,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

@@ -15,11 +15,11 @@ estimate takes from SKY130's core classes, against that other length as
 its reference. So a form, a unit or a coefficient wrong by any factor
 fails, where conformance_test.py's holds only the directions.
 
-It is a regression test of tools/ngspice/bsim4_mulu0_stress.patch too:
+It is a regression test of third_party/ngspice/bsim4_mulu0_stress.patch too:
 without it, ngspice dropped BSIM4's stress from the cards' mobility,
 setting it back to the unstressed one times the instance's `mulu0`, so
 the cards moved a finger by the threshold's term alone, by up to half as
-much again less than the estimate (tools/ngspice/README.md, "Patches").
+much again less than the estimate (third_party/ngspice/README.md, "Patches").
 
 The two differ by what the estimate leaves out, KVSAT's factor on the
 saturation velocity, which the bias, the linear region near threshold on

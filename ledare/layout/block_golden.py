@@ -107,7 +107,7 @@ from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.golden import drawn_entries_pb2
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 
 @dataclass(frozen=True)

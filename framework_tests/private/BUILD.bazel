@@ -19,7 +19,7 @@ load(":pool_first.bzl", "pool_first_plans", "pool_first_requests")
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
 package(default_visibility = ["//visibility:private"])
 
-_GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
+_GOLDEN_SPDX = "//third_party/lint:gpl_3_golden_spdx"
 
 # The PDKs that the golden tests draw the blocks on. A block's BUILD file
 # can't tell another package which PDKs it has, so they are stated here.
@@ -183,7 +183,7 @@ rust_test(
         srcs = ["extraction_determinism_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //blocks/strongarm:strongarm_diagram)",
             "$(rlocationpath :strongarm_code_descriptors)",
             "$(rlocationpath //ledare/layout/stick:stick_declarations)",
@@ -198,7 +198,7 @@ rust_test(
             "//ledare/layout/stick:stick_declarations",
             "//ledare/layout/stick:stick_expand",
             "//ledare/layout/stick/frontend:pdk_descriptors",
-            "//tools/magic",
+            "//third_party/magic",
         ],
         main = "extraction_determinism_test.py",
         deps = [
@@ -321,7 +321,7 @@ py_test(
         srcs = ["current_mirror_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + [
             "--diagram=$(rlocationpath //blocks/current_mirror:current_mirror_diagram)",
@@ -332,7 +332,7 @@ py_test(
             "--draw=$(rlocationpath //ledare/layout/draw:draw)",
         ],
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + [
             ":current_mirror_code_descriptors",
@@ -522,7 +522,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:shard",
+        "//third_party/python:shard",
         "@rules_python//python/runfiles",
     ],
 )
@@ -862,7 +862,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/sim:mismatch",
         "//ledare/sim:netlister",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1134,8 +1134,8 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//tools/python:protobuf",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:protobuf",
+        "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1448,7 +1448,7 @@ py_test(
         srcs = ["double_tail_procedural_variants_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
             "$(rlocationpath //blocks/double_tail:double_tail_procedural_script)",
             "$(rlocationpath :double_tail_code_descriptors)",
@@ -1457,7 +1457,7 @@ py_test(
         ],
         data = _DOUBLE_TAIL_SCRIPT + [
             "//ledare/layout/draw",
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ],
         main = "double_tail_procedural_variants_check_test.py",
@@ -1734,7 +1734,7 @@ _PROOF_SOUNDNESS_DEPS = [
     "//ledare/layout:cell_py_pb2",
     "//ledare/layout:cells",
     "//ledare/layout:draw_failure_py_pb2",
-    "//tools/python:shard",
+    "//third_party/python:shard",
     "//ledare/layout:references",
     "//ledare/layout:statements",
     "//ledare/layout/drawers:diagram_drawer",
@@ -1745,7 +1745,7 @@ _PROOF_SOUNDNESS_DEPS = [
     "//ledare/layout/routing/lowering:lowering_py_pb2",
     "//ledare/layout/stick:diagram",
     "//ledare/pdk",
-    "//tools/python:protobuf",
+    "//third_party/python:protobuf",
     "@rules_python//python/runfiles",
 ]
 
@@ -2028,7 +2028,7 @@ check_arguments_test(
         "--parameters-file=sky130A=_main/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.binpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         "--golden=_main/framework_tests/private/golden/strongarm_four_tracks_size_variants_golden.txtpb",
-        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
+        "--spdx-header=_main/third_party/lint/gpl_3_golden_spdx.header",
     ],
     files = [
         "--golden",
@@ -2048,7 +2048,7 @@ check_arguments_test(
         "--parameters-file=sky130A=_main/blocks/double_tail/double_tail_procedural_sky130A_parameters.binpb",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         "--golden=_main/framework_tests/private/golden/double_tail_procedural_size_variants_golden.txtpb",
-        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
+        "--spdx-header=_main/third_party/lint/gpl_3_golden_spdx.header",
     ],
     files = [
         "--golden",
@@ -2067,14 +2067,14 @@ py_test(
     size = "medium",
     srcs = ["sweep_inverter_test.py"],
     args = [
-        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath //third_party/magic)",
         "$(rlocationpath //tools/netgen)",
-        "$(rlocationpath //tools/klayout:strmrun)",
+        "$(rlocationpath //third_party/klayout:strmrun)",
     ],
     data = [
         "//blocks/inverter:inverter_sweep",
-        "//tools/klayout:strmrun",
-        "//tools/magic",
+        "//third_party/klayout:strmrun",
+        "//third_party/magic",
         "//tools/netgen",
     ],
     # Two variant processes, each running one simulation at a time.
@@ -2094,7 +2094,7 @@ py_test(
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -2128,7 +2128,7 @@ py_test(
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -2246,7 +2246,7 @@ py_test(
     deps = [
         "//ledare/signoff/reading_tests:processes",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -2623,7 +2623,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/signoff/drc:drc_check",
         "//ledare/signoff/lvs:lvs_check",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -2761,7 +2761,7 @@ _STICK_CHECK_SIZES = {
             "--stick_expand=$(rlocationpath //ledare/layout/stick/expansion:stick_expand)",
             "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
             "--draw=$(rlocationpath //ledare/layout/draw)",
-            "--magic=$(rlocationpath //tools/magic)",
+            "--magic=$(rlocationpath //third_party/magic)",
             "--netgen=$(rlocationpath //tools/netgen)",
             "--diagram=%s:$(rlocationpath %s):$(rlocationpath :%s_parameters_descriptors):%s:%s" % (
                 block,
@@ -2790,7 +2790,7 @@ _STICK_CHECK_SIZES = {
             "//ledare/layout/draw",
             "//ledare/layout/stick/expansion:stick_expand",
             "//ledare/layout/stick/frontend:pdk_descriptors",
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + depset([
             f
@@ -3038,7 +3038,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/layout/stick/search:draw_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + depset([d for deps in _STICK_BLOCK_DEPS.values() for d in deps]).to_list(),
 )
@@ -3051,11 +3051,11 @@ py_binary(
     testonly = True,
     srcs = ["stick_draw_report.py"],
     args = [
-        "--magic=$(rlocationpath //tools/magic)",
+        "--magic=$(rlocationpath //third_party/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
-        "//tools/magic",
+        "//third_party/magic",
         "//tools/netgen",
     ],
     deps = [
@@ -3126,7 +3126,7 @@ py_test(
         "--choices=_main/blocks/voltage_divider/voltage_divider_gf180mcuD_choices.txtpb",
         "--preamp=$(rlocationpath //blocks/preamp:preamp_diagram)",
         "--strongarm=$(rlocationpath //blocks/strongarm:strongarm_diagram)",
-        "--magic=$(rlocationpath //tools/magic)",
+        "--magic=$(rlocationpath //third_party/magic)",
         "--netgen=$(rlocationpath //tools/netgen)",
     ],
     data = [
@@ -3136,7 +3136,7 @@ py_test(
         "//blocks/voltage_divider:voltage_divider_diagram",
         "//blocks/voltage_divider:voltage_divider_gf180mcuD_choices",
         "//ledare/layout/draw",
-        "//tools/magic",
+        "//third_party/magic",
         "//tools/netgen",
     ],
     deps = [
@@ -3153,7 +3153,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/search:draw_report_py_pb2",
         "//ledare/pdk",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + _STICK_BLOCK_DEPS["preamp"] + _STICK_BLOCK_DEPS["strongarm"],
 )
@@ -3166,7 +3166,7 @@ py_library(
     deps = [
         ":stick_draw_report_library",
         "//ledare/layout/stick/search:search_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -3233,7 +3233,7 @@ py_test(
     ],
     deps = [
         "//ledare/layout/stick/search:search_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -3511,7 +3511,7 @@ py_test(
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/view/spec:bench_view_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -3863,7 +3863,7 @@ py_test(
         "//ledare/spec/measurements/library:propagation_delay_py_pb2",
         "//ledare/spec/measurements/library:regeneration_offset_py_pb2",
         "//ledare/spec/measurements/library:swept_offset_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

@@ -590,12 +590,13 @@ simulation {
 
 verification {
   magicrc: "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
-  # The copy that tools/pdk's extraction patch brings to the PDK's figures.
+  # The copy that third_party/pdk's extraction patch brings to the PDK's
+  # figures.
   extraction_magicrc: "gf180mcuD/libs.tech/magic_extraction/gf180mcuD.magicrc"
   netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
   # The PDK's KLayout fill scripts, filling to the block's box: without
   # `no_scribe_line` they leave the 26 um of a scribe line empty at its
-  # edges. tools/pdk patches them to take their thread count as a number
+  # edges. third_party/pdk patches them to take their thread count as a number
   # and to leave no unplaced fill cell, and to keep out of the blockages
   # below (proposals/done/block_fill.md).
   fill {
@@ -1857,7 +1858,8 @@ signoff {
       # On poly, GF's M1-Poly (salicided) contact, 5.9 ohms, at most 15
       # (analog electrical specification, General Specification 2), which
       # the parasitic extraction's copy of the tech file has
-      # (tools/pdk/gf180mcu_magic_extraction.patch), where the pinned file's
+      # (third_party/pdk/gf180mcu_magic_extraction.patch), where the pinned
+      # file's
       # was 8.0.
       resistances {
         layer: "contact"

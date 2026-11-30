@@ -13,7 +13,7 @@ from drc import report_pb2, runner
 from drc.gf180mcuD import deck_fixtures as f
 from drc.gf180mcuD import fixtures as cells
 from drc.resources import Resources, rule_configuration
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 
 class DeckTest(unittest.TestCase):

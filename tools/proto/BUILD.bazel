@@ -82,7 +82,7 @@ py_test(
     },
     deps = [
         ":binary_proto_test_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

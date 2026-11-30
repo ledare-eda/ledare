@@ -62,7 +62,7 @@ _SHOWN = (
 )
 
 # Writes its output, then a line to $REACHED, then execs its sleep, as
-# //tools/ngspice's launcher execs ngspice.
+# //third_party/ngspice's launcher execs ngspice.
 _SLEEPING = (
     '#!/bin/sh\necho started\necho "and more" >&2\necho reached > "$REACHED"\n'
     "exec sleep 60\n"
@@ -608,7 +608,8 @@ class KernelTest(unittest.TestCase):
             request, None, {}, 60, own={**environment, "RUNFILES_DIR": str(empty)}
         )
         self.assertEqual(
-            found, (4, "ngspice is not in the runfiles (_main/tools/ngspice/ngspice)")
+            found,
+            (4, "ngspice is not in the runfiles (_main/third_party/ngspice/ngspice)"),
         )
         manifest = self.directory / "MANIFEST"
         manifest.write_text("")
@@ -624,7 +625,7 @@ class KernelTest(unittest.TestCase):
             (
                 4,
                 "ngspice is not in the runfiles: RUNFILES_MANIFEST_FILE names a "
-                "manifest, and ngspice's launcher (_main/tools/ngspice/ngspice) "
+                "manifest, and ngspice's launcher (_main/third_party/ngspice/ngspice) "
                 "needs a directory of runfiles; give the kernel --ngspice",
             ),
         )

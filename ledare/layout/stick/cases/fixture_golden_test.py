@@ -10,7 +10,7 @@ import sys
 
 from ledare.layout import block_golden
 from ledare.layout.stick.cases import fixture_goldens
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 
 def main() -> None:

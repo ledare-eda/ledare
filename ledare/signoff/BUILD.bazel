@@ -163,7 +163,7 @@ py_binary(
         ":report_text_cases_py_pb2",
         ":verification_py_pb2",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -765,7 +765,7 @@ py_library(
 py_library(
     name = "messages",
     srcs = ["messages.py"],
-    deps = ["//tools/python:protobuf"],
+    deps = ["//third_party/python:protobuf"],
 )
 
 # How every check of a hazard names a device in its items, "M3", "X1:M3", in
@@ -934,7 +934,7 @@ py_test(
         "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD",
         "//ledare/signoff/voltages:voltages_program",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -969,7 +969,7 @@ py_test(
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [
         # The estimates that the programs fill from in process, as a
@@ -1178,7 +1178,7 @@ py_library(
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )
@@ -1313,7 +1313,7 @@ py_test(
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ] + [
         # The estimates that the programs fill from in process, as a
@@ -1707,7 +1707,7 @@ py_library(
         "//ledare/layout:placed_rows_testing",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1787,7 +1787,7 @@ py_library(
         "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1886,7 +1886,7 @@ py_library(
     testonly = True,
     srcs = ["recordings.py"],
     deps = [
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
         "@pypi//scipy",
         "@rules_python//python/runfiles",
@@ -1912,7 +1912,7 @@ py_library(
     tags = ["judges"],
     deps = [
         ":recordings",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1946,7 +1946,7 @@ py_library(
         ":report_golden_py_pb2",
         ":report_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1969,7 +1969,7 @@ py_test(
         ":report_py_pb2",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
         "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -2082,7 +2082,7 @@ check_fixtures(
     check = "conformance",
     drawn = {case: PDKS for case in _CONFORMANCE_CASES},
     generator = ":conformance_fixtures",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     hazards = _CONFORMANCE_HAZARDS,
     # The resistor currents' fixture, beyond the figures of each PDK's answer
     # to them, and the guideline's, beyond the current that the PDK prefers,

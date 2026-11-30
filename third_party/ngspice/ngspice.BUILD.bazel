@@ -1,0 +1,580 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+"""Bazel build of the ngspice source release; see //third_party/ngspice.
+
+This follows ngspice's own autotools build with its default feature set: KLU,
+OSDI and XSPICE with its code models are in, CIDER and the experimental
+analyses are out. Of the optional libraries only FFTW is used, from its Bazel
+module. X11, OpenMP, libsndfile and libsamplerate are left out, and so is
+readline: the registry's readline needs its ncurses, which copies the host's
+terminfo database and defines a `trace` function that collides with ngspice's.
+Only line editing at the interactive prompt is lost.
+
+The release tarball ships the Bison and Flex output next to the grammars, so
+neither tool is needed.
+"""
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros")
+
+package(default_visibility = ["//visibility:private"])
+
+VERSION = "47"
+
+# configure.ac asks for -std=gnu11 and -O2; without the latter, a build in
+# Bazel's default fastbuild mode would be unoptimised. The warnings are
+# upstream's to fix.
+COPTS = [
+    "-O2",
+    "-std=gnu11",
+    "-w",
+]
+
+# ---------------------------------------------------------------------------
+# config.h
+# ---------------------------------------------------------------------------
+
+# The checks of configure.ac, run against Bazel's C toolchain instead of by a
+# configure script, in the order they appear there. Checks whose result no
+# source file reads are left out, as are those for features this build does not
+# enable; config.h.in leaves their macros undefined.
+autoconf(
+    name = "autoconf",
+    checks = macros.AC_CHECK_HEADERS([
+        "arpa/inet.h",
+        "ctype.h",
+        "dirent.h",
+        "fcntl.h",
+        "float.h",
+        "getopt.h",
+        "ieeefp.h",
+        "libintl.h",
+        "limits.h",
+        "malloc.h",
+        "netdb.h",
+        "netinet/in.h",
+        "pwd.h",
+        "stddef.h",
+        "strings.h",
+        "stropts.h",
+        "sys/file.h",
+        "sys/io.h",
+        "sys/ioctl.h",
+        "sys/param.h",
+        "sys/socket.h",
+        "sys/sysctl.h",
+        "sys/time.h",
+        "sys/timeb.h",
+        "sys/types.h",
+        "sys/wait.h",
+        "termios.h",
+        "unistd.h",
+        "values.h",
+        "vfork.h",
+    ]) + macros.AC_CHECK_FUNCS([
+        "access",
+        "clock_gettime",
+        "dirname",
+        "dup2",
+        "endpwent",
+        "fork",
+        "ftime",
+        "getcwd",
+        "gethostbyname",
+        "getopt_long",
+        "getrlimit",
+        "getrusage",
+        "gettimeofday",
+        "isatty",
+        "localtime",
+        "memset",
+        "popen",
+        "qsort",
+        "select",
+        "snprintf",
+        "socket",
+        "strchr",
+        "strdup",
+        "strerror",
+        "strncasecmp",
+        "strrchr",
+        "strstr",
+        "strtol",
+        "tcgetattr",
+        "tcsetattr",
+        "tdestroy",
+        "time",
+        "times",
+        "tsearch",
+        "utimes",
+        "vfork",
+    ]) + [
+        # configure.ac has -lm in LIBS by the time it looks for these.
+        checks.AC_CHECK_FUNC(
+            function,
+            define = "HAVE_" + function.upper(),
+            linkopts = ["-lm"],
+        )
+        for function in [
+            "acosh",
+            "asinh",
+            "atanh",
+            "erfc",
+            "finite",
+            "logb",
+            "modf",
+            "scalb",
+            "scalbn",
+        ]
+    ] + macros.AC_CHECK_DECLS(
+        [
+            "isinf",
+            "isnan",
+        ],
+        includes = ["#include <math.h>"],
+    ) + macros.AC_CHECK_TYPES(
+        [
+            "sighandler_t",
+            "sig_t",
+            "__sighandler_t",
+        ],
+        includes = [
+            "#include <sys/types.h>",
+            "#include <signal.h>",
+        ],
+    ) + [
+        # sigsetjmp() may be a macro, which a plain function check misses.
+        checks.AC_TRY_LINK(
+            name = "ngspice_cv_func_sigsetjmp",
+            code = """\
+#include <setjmp.h>
+int main(void) {
+    jmp_buf env;
+    sigsetjmp(env, 1);
+    return 0;
+}
+""",
+            define = "HAVE_SIGSETJMP",
+        ),
+        checks.AC_DEFINE("HAVE_LIBM"),
+        checks.AC_DEFINE("STDC_HEADERS"),
+
+        # Features.
+        checks.AC_DEFINE("KLU"),
+        checks.AC_DEFINE("OSDI"),
+        checks.AC_DEFINE("RFSPICE"),
+        checks.AC_DEFINE("XSPICE"),
+        checks.AC_DEFINE("IPC_UNIX_SOCKETS"),
+        checks.AC_DEFINE("NOINTHELP"),
+        checks.AC_DEFINE("X_DISPLAY_MISSING"),
+
+        # @fftw is a dependency of this build, not something to probe for.
+        checks.AC_DEFINE("HAVE_LIBFFTW3"),
+
+        # AC_INIT.
+        checks.AC_DEFINE("PACKAGE", '"ngspice"'),
+        checks.AC_DEFINE("PACKAGE_BUGREPORT", '"http://ngspice.sourceforge.net/bugrep.html"'),
+        checks.AC_DEFINE("PACKAGE_NAME", '"ngspice"'),
+        checks.AC_DEFINE("PACKAGE_STRING", '"ngspice %s"' % VERSION),
+        checks.AC_DEFINE("PACKAGE_TARNAME", '"ngspice"'),
+        checks.AC_DEFINE("PACKAGE_URL", '""'),
+        checks.AC_DEFINE("PACKAGE_VERSION", '"%s"' % VERSION),
+        checks.AC_DEFINE("VERSION", '"%s"' % VERSION),
+
+        # A build date would make the binary differ from one build to the next.
+        checks.AC_DEFINE("NGSPICEBUILDDATE", '"built by Bazel"'),
+
+        # ngspice looks for spinit and the code models under its install
+        # prefix. A Bazel build has none, and the launcher in //third_party/ngspice
+        # hands the real locations over through the environment. These are
+        # only what a bare binary falls back to, so they name nothing that can
+        # exist rather than a place where a host installation might be found.
+        checks.AC_DEFINE("NGSPICEBINDIR", '"/nonexistent/ngspice/bin"'),
+        checks.AC_DEFINE("NGSPICEDATADIR", '"/nonexistent/ngspice/share"'),
+        checks.AC_DEFINE("NGSPICELIBDIR", '"/nonexistent/ngspice/lib"'),
+    ] + select({
+        "@platforms//os:linux": [
+            checks.AC_DEFINE("OS_COMPILED", "6"),
+
+            # configure.ac finds this with AC_CHECK_HEADERS([/proc/meminfo]),
+            # which only works because its autoconf stops at the preprocessor.
+            checks.AC_DEFINE("HAVE__PROC_MEMINFO"),
+        ],
+        "@platforms//os:macos": [
+            checks.AC_DEFINE("OS_COMPILED", "7"),
+        ],
+        "//conditions:default": [
+            checks.AC_DEFINE("OS_COMPILED", "0"),
+        ],
+    }),
+)
+
+autoconf_hdr(
+    name = "config_h",
+    out = "src/include/ngspice/config.h",
+    template = "src/include/ngspice/config.h.in",
+    deps = [":autoconf"],
+)
+
+# ---------------------------------------------------------------------------
+# Simulator
+# ---------------------------------------------------------------------------
+
+# What a code model sees: the include path its makefile passes. Headers there
+# reach out of it by relative path, so every header has to be present.
+cc_library(
+    name = "public_headers",
+    hdrs = glob([
+        "src/**/*.h",
+        "src/**/*.hpp",
+        "src/include/cppduals/duals/dual",
+    ]) + [":config_h"],
+    includes = ["src/include"],
+)
+
+# The simulator's own sources also include from these directories, which each
+# subdirectory's Makefile.am adds for itself.
+cc_library(
+    name = "headers",
+    includes = [
+        "src",
+        "src/frontend",
+        "src/frontend/plotting",
+        "src/maths/KLU",
+        "src/maths/poly",
+        "src/spicelib/devices",
+        "src/spicelib/parser",
+    ],
+    deps = [":public_headers"],
+)
+
+# The KLU sources that are built a second time for complex matrices.
+KLU_COMPLEX_SRCS = [
+    "src/maths/KLU/klu.c",
+    "src/maths/KLU/klu_diagnostics.c",
+    "src/maths/KLU/klu_dump.c",
+    "src/maths/KLU/klu_extract.c",
+    "src/maths/KLU/klu_factor.c",
+    "src/maths/KLU/klu_free_numeric.c",
+    "src/maths/KLU/klu_kernel.c",
+    "src/maths/KLU/klu_multiply.c",
+    "src/maths/KLU/klu_refactor.c",
+    "src/maths/KLU/klu_scale.c",
+    "src/maths/KLU/klu_solve.c",
+    "src/maths/KLU/klu_sort.c",
+    "src/maths/KLU/klu_tsolve.c",
+    "src/maths/KLU/klu_utils.c",
+]
+
+cc_library(
+    name = "klu_complex",
+    srcs = KLU_COMPLEX_SRCS,
+    copts = COPTS,
+    local_defines = [
+        "COMPLEX",
+        "HAVE_CONFIG_H",
+    ],
+    deps = [":headers"],
+)
+
+# The one device model written in C++, on a bundled dual-number library.
+cc_library(
+    name = "hicum2_cxx",
+    srcs = glob(["src/spicelib/devices/hicum2/*.cpp"]),
+    copts = [
+        "-O2",
+        "-std=c++11",
+        "-w",
+    ],
+    includes = ["src/include/cppduals"],
+    local_defines = ["HAVE_CONFIG_H"],
+    deps = [":headers"],
+)
+
+cc_library(
+    name = "libngspice",
+    srcs = glob(
+        ["src/**/*.c"],
+        exclude = [
+            # Programs of their own, and the three files of the ngspice
+            # executable itself.
+            "src/*.c",
+
+            # Features that are off: CIDER, the old help system, X11, periodic
+            # steady state analysis and the network device.
+            "src/ciderlib/**",
+            "src/frontend/help/**",
+            "src/frontend/plotting/x11.c",
+            "src/spicelib/analysis/dcpss.c",
+            "src/spicelib/analysis/pss*.c",
+            "src/spicelib/devices/nbjt/**",
+            "src/spicelib/devices/nbjt2/**",
+            "src/spicelib/devices/ndev/**",
+            "src/spicelib/devices/numd/**",
+            "src/spicelib/devices/numd2/**",
+            "src/spicelib/devices/numos/**",
+
+            # Replaced by KLU's own interface when KLU is on.
+            "src/maths/sparse/spsmp.c",
+
+            # Test programs.
+            "src/frontend/testcommands.c",
+            "src/maths/cmaths/test_*.c",
+            "src/maths/misc/test_accuracy.c",
+
+            # XSPICE: the code model preprocessor and the code models are
+            # separate targets below, the HDL co-simulation shims need Icarus
+            # Verilog or GHDL, and upstream distributes xspice.c without
+            # building it.
+            "src/xspice/*.c",
+            "src/xspice/cmpp/**",
+            "src/xspice/icm/**",
+            "src/xspice/tlines/**",
+            "src/xspice/verilog/**",
+            "src/xspice/vhdl/**",
+        ],
+    ),
+    copts = COPTS,
+    linkopts = ["-lm"] + select({
+        "@platforms//os:linux": ["-ldl"],
+        "//conditions:default": [],
+    }),
+    local_defines = ["HAVE_CONFIG_H"],
+    deps = [
+        ":headers",
+        ":hicum2_cxx",
+        ":klu_complex",
+        "@fftw",
+    ],
+)
+
+cc_binary(
+    name = "ngspice",
+    srcs = [
+        "src/conf.c",
+        "src/main.c",
+        "src/ngspice.c",
+    ],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":headers",
+        ":libngspice",
+    ],
+)
+
+# ---------------------------------------------------------------------------
+# The card reader
+# ---------------------------------------------------------------------------
+
+# ngspice's own reader of a deck's cards (//third_party/ngspice:cards.c, README.md,
+# "The card reader"). It includes inpcom.c as text, compiled with
+# INP_KEEP_LINES (keep_lines.patch), to call its static reading steps, and
+# links the rest of libngspice, whose own inpcom object the linker leaves out,
+# as the reader's object defines every symbol of it. Linking libngspice whole,
+# with alwayslink or as a whole archive, would define those symbols twice and
+# fail the link; cards_test holds the reader to one inp_read.
+cc_library(
+    name = "inpcom_text",
+    textual_hdrs = ["src/frontend/inpcom.c"],
+)
+
+# The executable's own files, which define what libngspice reads of its front
+# end (its globals, SIMinit), with `main` renamed, so that the reader's is the
+# program's.
+cc_library(
+    name = "executable_files",
+    srcs = [
+        "src/conf.c",
+        "src/main.c",
+        "src/ngspice.c",
+    ],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+        "main=ngspice_main",
+    ],
+    deps = [
+        ":headers",
+        ":libngspice",
+    ],
+)
+
+cc_binary(
+    name = "cards",
+    srcs = ["@@//third_party/ngspice:cards.c"],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":executable_files",
+        ":headers",
+        ":inpcom_text",
+        ":libngspice",
+    ],
+)
+
+# ---------------------------------------------------------------------------
+# XSPICE code models
+# ---------------------------------------------------------------------------
+
+cc_binary(
+    name = "cmpp",
+    srcs = glob([
+        "src/xspice/cmpp/*.c",
+        "src/xspice/cmpp/*.h",
+    ]),
+    copts = COPTS,
+)
+
+ICM = "src/xspice/icm/"
+
+# The libraries src/xspice/icm/GNUmakefile.in builds. Each holds the models
+# named in its modpath.lst and the node types named in its udnpath.lst, which
+# are exactly its subdirectories with an ifspec.ifs or a udnfunc.c.
+CODE_MODEL_LIBRARIES = {
+    library: {
+        "models": sorted([
+            path[len(ICM + library) + 1:-len("/ifspec.ifs")]
+            for path in glob([ICM + library + "/*/ifspec.ifs"])
+        ]),
+        "node_types": sorted([
+            path[len(ICM + library) + 1:-len("/udnfunc.c")]
+            for path in glob(
+                [ICM + library + "/*/udnfunc.c"],
+                allow_empty = True,
+            )
+        ]),
+    }
+    for library in [
+        "analog",
+        "digital",
+        "spice2poly",
+        "table",
+        "tlines",
+        "xtradev",
+        "xtraevt",
+    ]
+}
+
+# cmpp turns each model's interface specification and its .mod source into C,
+# and writes the tables dlmain.c includes to enumerate the library's contents.
+# It takes its input and output directories from the environment.
+[
+    genrule(
+        name = library + "_cmpp",
+        srcs = glob([ICM + library + "/**"]),
+        outs = [
+            ICM + library + "/" + header
+            for header in [
+                "cmextrn.h",
+                "cminfo.h",
+                "cminfo2.h",
+                "udnextrn.h",
+                "udninfo.h",
+                "udninfo2.h",
+            ]
+        ] + [
+            ICM + library + "/" + model + "/" + source
+            for model in contents["models"]
+            for source in [
+                "cfunc.c",
+                "ifspec.c",
+            ]
+        ],
+        cmd = """\
+in="$$(dirname $(execpath {icm}{library}/modpath.lst))"
+out="$(RULEDIR)/{icm}{library}"
+CMPP_IDIR="$$in" CMPP_ODIR="$$out" $(execpath :cmpp) -lst
+for model in {models}; do
+    CMPP_IDIR="$$in/$$model" CMPP_ODIR="$$out/$$model" $(execpath :cmpp) -ifs
+    CMPP_IDIR="$$in/$$model" CMPP_ODIR="$$out/$$model" $(execpath :cmpp) -mod
+done
+""".format(
+            icm = ICM,
+            library = library,
+            models = " ".join(contents["models"]),
+        ),
+        tools = [":cmpp"],
+    )
+    for library, contents in CODE_MODEL_LIBRARIES.items()
+]
+
+# table3D includes its helpers as source text rather than linking them, by
+# paths relative to its own source directory. Its remaining files are listed so
+# that the directory exists where the compiler runs.
+cc_library(
+    name = "table_helpers",
+    textual_hdrs = glob([
+        ICM + "table/mada/*.c",
+        ICM + "table/support/*.c",
+        ICM + "table/table3D/*",
+    ]),
+)
+
+# ngspice loads a code model library with dlopen(), by the file name given to
+# the `codemodel` command in spinit.
+[
+    cc_binary(
+        name = "codemodels/" + library + ".so",
+        srcs = [
+            ":" + library + "_cmpp",
+            ICM + "dlmain.c",
+            "src/misc/dstring.c",
+            "src/xspice/tlines/msline_common.c",
+            "src/xspice/tlines/tline_common.c",
+        ] + [
+            ICM + library + "/" + node_type + "/udnfunc.c"
+            for node_type in contents["node_types"]
+        ] + glob(
+            [
+                ICM + "*.h",
+                ICM + library + "/**/*.h",
+                "src/xspice/tlines/*.h",
+            ],
+            allow_empty = True,
+        ),
+        copts = COPTS + [
+            "-fvisibility=hidden",
+        ],
+        includes = [
+            ICM + library,
+            "src/xspice/tlines",
+        ] + [
+            ICM + library + "/" + directory
+            for directory in contents["models"] + contents["node_types"]
+        ],
+        linkopts = ["-lm"] + select({
+            # As upstream links them on Darwin: what a model does not define
+            # itself is resolved against the simulator when it is loaded.
+            "@platforms//os:macos": ["-Wl,-undefined,dynamic_lookup"],
+            "//conditions:default": [],
+        }),
+        linkshared = True,
+        deps = [":public_headers"] + (
+            [":table_helpers"] if library == "table" else []
+        ),
+    )
+    for library, contents in CODE_MODEL_LIBRARIES.items()
+]
+
+filegroup(
+    name = "code_models",
+    srcs = [
+        ":codemodels/" + library + ".so"
+        for library in CODE_MODEL_LIBRARIES
+    ],
+    visibility = ["//visibility:public"],
+)

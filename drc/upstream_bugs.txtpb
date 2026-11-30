@@ -857,7 +857,7 @@ bugs {
   code_location: "gf180mcu.drc, version check before opts.topcell"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_drc.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_drc.patch"
 }
 bugs {
   id: "gf180-lvs-host-pmap"
@@ -873,7 +873,7 @@ bugs {
   code_location: "gf180mcu.lvs, the logger\'s formatter after Logger.new"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_lvs.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_lvs.patch"
 }
 bugs {
   id: "gf180-lvs-resistor-m"
@@ -893,7 +893,7 @@ bugs {
   code_location: "custom_classes.lvs, SubcircuitModelsReader#apply_resistor_params; gf180_xschem_klayout_spice_convert.py, the R rename rule"
   confidence: reproduced
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_lvs_resistor_m.patch"
 }
 bugs {
   id: "gf180-magic-ext2spice-diode-perimeter"
@@ -909,7 +909,7 @@ bugs {
   code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams (the flat writer), case 'p': esSIvalue(..., 1.0E-12 * (parmval + plist->parm_offset) * scale * esScale); gf180mcuD-extract.tech:927-932, the diodes' p=pj without a factor"
   confidence: reproduced
   status: not_reported
-  workaround: "tools/magic/ext2spice_diode_perimeter.patch"
+  workaround: "third_party/magic/ext2spice_diode_perimeter.patch"
 }
 bugs {
   id: "gf180-nd2ps-pcell-without-lvpwell"
@@ -949,7 +949,7 @@ bugs {
   code_location: "sky130.lvs, the comparison section after align"
   confidence: reproduced
   status: not_reported
-  workaround: "tools/pdk/sky130_klayout_lvs_top_pins.patch"
+  workaround: "third_party/pdk/sky130_klayout_lvs_top_pins.patch"
 }
 bugs {
   id: "gf180-butted-implant-scope"
@@ -1063,7 +1063,7 @@ bugs {
   confidence: reproduced
   reproducer: "//drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_antenna_well_credit --test_arg=DeckTest.test_gf180_antenna_well_credit_mim --test_arg=DeckTest.test_gf180_antenna_well_credit_thick_gate --test_arg=DeckTest.test_gf180_antenna_well_credit_junction --test_arg=DeckTest.test_gf180_antenna_well_credit_resistor_tap --test_arg=DeckTest.test_gf180_antenna_well_credit_schottky --test_arg=DeckTest.test_gf180_antenna_well_credit_hierarchy"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_antenna_well_credit.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_antenna_well_credit.patch"
   deck_outputs: "ANT.16_i_ANT.10"
   deck_outputs: "ANT.16_i_ANT.11"
   deck_outputs: "ANT.16_i_ANT.12"
@@ -1099,7 +1099,7 @@ bugs {
   confidence: reproduced
   reproducer: "//drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_antenna_mimb_stack"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_antenna_mimb_stack.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_antenna_mimb_stack.patch"
   deck_outputs: "ANT.16_i_ANT.11"
   deck_outputs: "ANT.16_ii_ANT.11"
   deck_outputs: "ANT.16_iii_ANT.15_V3_MIMB"
@@ -1126,7 +1126,7 @@ bugs {
   confidence: reproduced
   reproducer: "//drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_antenna_mimb_plate_short --test_arg=DeckTest.test_gf180_antenna_mimb_plate_short_wrong_plate"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_antenna_mimb_plate_short.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_antenna_mimb_plate_short.patch"
   deck_outputs: "ANT.16_i_ANT.6"
   deck_outputs: "ANT.16_ii_ANT.6"
   deck_outputs: "ANT.16_iii_ANT.14_M5_MIMB"
@@ -2399,7 +2399,7 @@ bugs {
   confidence: reproduced
   reproducer: "//drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_de3_equality"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_de3_equality.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_de3_equality.patch"
   deck_outputs: "DE.3"
 }
 
@@ -2418,7 +2418,7 @@ bugs {
   confidence: reproduced
   reproducer: "//drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_antenna_equality"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_antenna_equality.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_antenna_equality.patch"
   deck_outputs: "ANT.16_i_ANT.2"
   deck_outputs: "ANT.16_i_ANT.3"
   deck_outputs: "ANT.16_i_ANT.4"
@@ -2511,7 +2511,7 @@ bugs {
   code_location: "sky130A-extract.tech:124,126,130, contact ndc,nsc 185000, pdc,psc 585000 and pc,xpc 152000, nominal variants (),(orig),(si); libs.tech/ngspice/r+c/res_typical__cap_typical.spice:15,16,30, rcn, rcp and rcp1 of the same pin"
   confidence: medium
   status: not_reported
-  workaround: "tools/pdk/sky130_magic_extraction.patch"
+  workaround: "third_party/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "sky-rcx-contact-resistances"
@@ -2546,7 +2546,7 @@ bugs {
   code_location: "sky130A-extract.tech:100-103, resist (*ndiff,nsd)/active 120000, (*pdiff,*psd)/active 197000 and medium-voltage lines, nominal variants (),(orig),(si); sky130A.tech, diffusion aliases"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/sky130_magic_extraction.patch"
+  workaround: "third_party/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "sky-magic-width-bias"
@@ -2562,11 +2562,11 @@ bugs {
   }
   rule: "SR.X"
   rule_text: "Calibre now extracts deltaW by bucketing the sheet rho based on different widths. The accuracy of each bucket must be within 2% of the Sheet Rho Calc using deltaW."
-  finding: "The extraction gives each layer one resistance a square, of a wire's drawn width, where the models' wires are wider or narrower by their width bias (sky130_fd_pr__model__r+c.model.spice: li_dw 0.017u, m1_dw and m2_dw -0.039u, m3_dw and m4_dw -0.025u, m5_dw -0.09u), so that a least-width metal1 wire, 0.14 um, has 28 % less resistance than its 0.101 um as made. Magic's extract section has no width bias; tools/magic/extract_width_bias.patch adds one, which divides each tile's resistance by its width across the current plus the bias: exact for a straight wire, approximate where a wire's tiles are cut along it, at pads and branches."
+  finding: "The extraction gives each layer one resistance a square, of a wire's drawn width, where the models' wires are wider or narrower by their width bias (sky130_fd_pr__model__r+c.model.spice: li_dw 0.017u, m1_dw and m2_dw -0.039u, m3_dw and m4_dw -0.025u, m5_dw -0.09u), so that a least-width metal1 wire, 0.14 um, has 28 % less resistance than its 0.101 um as made. Magic's extract section has no width bias; third_party/magic/extract_width_bias.patch adds one, which divides each tile's resistance by its width across the current plus the bias: exact for a straight wire, approximate where a wire's tiles are cut along it, at pads and branches."
   code_location: "sky130A-extract.tech:116-121, resist (allli)/locali 12800 through (allm5)/metal5 29, nominal variants (),(orig),(si), without widthbias; sky130A.tech, conductor aliases"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/sky130_magic_extraction.patch"
+  workaround: "third_party/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "sky-magic-li-gate-fringe"
@@ -2582,11 +2582,11 @@ bugs {
   }
   rule: "mos.2"
   rule_text: "li within .055um will not have fringing capacitance (npcon.4 = 0.055 for S8)"
-  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, which the rule leaves to the models. The current nominal fringe coefficient is 45.141, replacing the old pin's 51.85; this changes its magnitude without excluding nearby gates. A sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a least distance for the rule, which tools/magic/extract_sideoverlap_distance.patch adds to Magic."
+  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, which the rule leaves to the models. The current nominal fringe coefficient is 45.141, replacing the old pin's 51.85; this changes its magnitude without excluding nearby gates. A sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a least distance for the rule, which third_party/magic/extract_sideoverlap_distance.patch adds to Magic."
   code_location: "sky130A-extract.tech:314, defaultsideoverlap allli locali allpolynonres active 45.141, nominal variants (),(orig),(si); sky130A.tech:395, allpolynonres includes allfets"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/sky130_magic_extraction.patch"
+  workaround: "third_party/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "sky-magic-resistor-head-capacitance"
@@ -2610,7 +2610,7 @@ bugs {
   code_location: "sky130A-cifin.tech:735-742, templayer xpolyterm and layer xpc xpolyterm; sky130A.tech, xpc contact type; sky130A-extract.tech, poly and li capacitance declarations"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/sky130_magic_extraction.patch"
+  workaround: "third_party/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "gf180-magic-poly-contact"
@@ -2626,7 +2626,7 @@ bugs {
   code_location: "gf180mcuD-extract.tech:107, contact pc 8000, nominal variant ()"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
+  workaround: "third_party/pdk/gf180mcu_magic_extraction.patch"
 }
 bugs {
   id: "gf180-magic-diffusion-resistance"
@@ -2646,7 +2646,7 @@ bugs {
   code_location: "gf180mcuD-extract.tech:72-75, resist (*sramndiff,*ndiff,nsd)/active 6300 and p+/medium-voltage lines, nominal variant (); gf180mcuD.tech, diffusion aliases"
   confidence: interpretation
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
+  workaround: "third_party/pdk/gf180mcu_magic_extraction.patch"
 }
 bugs {
   id: "gf180-model-diffusion-sheet"
@@ -2681,7 +2681,7 @@ bugs {
   code_location: "gf180mcuD-extract.tech:77, resist (allpolynonres)/active 7300, nominal variant (); gf180mcuD.tech, allpolynonres includes n-channel gates"
   confidence: confirmed_by_source
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
+  workaround: "third_party/pdk/gf180mcu_magic_extraction.patch"
 }
 bugs {
   id: "gf180-manual-parasitic-capacitance"
@@ -2712,9 +2712,9 @@ bugs {
   finding: "A thread count given on the command line, KLayout's -rd threads=1, reaches the script as the string \"1\", which TilingProcessor#threads= refuses with a TypeError, so the script runs only on as many threads as the host has CPUs. The repository's patch takes a number given so as that many threads; unset, the count stays the host's."
   code_location: "fill_all.rb:55-60: $threads"
   confidence: reproduced
-  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_runs_with_its_threads_from_the_command_line"
+  reproducer: "//third_party/pdk:gf180mcu_fill_test --test_arg=FillTest.test_runs_with_its_threads_from_the_command_line"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_fill_threads.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_fill_threads.patch"
 }
 
 bugs {
@@ -2730,9 +2730,9 @@ bugs {
   finding: "Each fill script makes a cell of its dummy shape whether or not it places one, so a layer without fill leaves its cell unplaced, a second top cell, which tools that read a layout's one top cell refuse, as a cell 4 um square, too small for any fill, comes out. The repository's patch deletes the fill cells that got no instance before the layout is written."
   code_location: "fill_all.rb:105-108: $ly.write($output)"
   confidence: reproduced
-  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_one_top_cell"
+  reproducer: "//third_party/pdk:gf180mcu_fill_test --test_arg=FillTest.test_one_top_cell"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_fill_unused_cells.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_fill_unused_cells.patch"
 }
 
 bugs {
@@ -2752,9 +2752,9 @@ bugs {
   finding: "fill_metal.rb reads no blockage layer, so it fills dummy metal over Metal1_BLK to Metal5_BLK as over empty field, and a block that carries its own fill, marked with them, gets a second fill over it from the chip's run: every metal of a 200 um cell's blocked half was filled. The repository's patch reads each metal's blockage and subtracts it from that metal's fill region."
   code_location: "fill_all.rb:47-51 (the layers); fill_metal.rb:92-100, 138-147, 196-206 and 215-226 (the inputs and the two fill regions)"
   confidence: reproduced
-  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_no_dummy_over_its_blockage"
+  reproducer: "//third_party/pdk:gf180mcu_fill_test --test_arg=FillTest.test_no_dummy_over_its_blockage"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_fill_metal_blockage.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_fill_metal_blockage.patch"
 }
 
 bugs {
@@ -2778,9 +2778,9 @@ bugs {
   finding: "The PDK defines no layer that keeps dummy COMP and dummy poly2 out of an area other than NDMY and PMNDMY, which DCF.11a and DPF.18 forbid over dummies, so a filled block can't keep a chip's diffusion and poly fill off its own: dummy COMP and poly2 filled a 200 um cell's half under the two layers below. The repository's patch reads COMP_BLK 22/5 and Poly2_BLK 30/5, after the manual's datatype-5 blockages, which its layer table doesn't define, and subtracts them from the COMP and poly2 fill regions; it proposes the two layers, or another way to the same end."
   code_location: "fill_all.rb:52-53 (the layers); fill_comp.rb:49-51 and 136-140; fill_poly2.rb:51-53 and 136-141"
   confidence: interpretation
-  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_no_dummy_over_its_blockage"
+  reproducer: "//third_party/pdk:gf180mcu_fill_test --test_arg=FillTest.test_no_dummy_over_its_blockage"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_klayout_fill_feol_blockage.patch"
+  workaround: "third_party/pdk/gf180mcu_klayout_fill_feol_blockage.patch"
 }
 
 bugs {
@@ -2800,9 +2800,9 @@ bugs {
   finding: "The import style reads each blockage as its metal plane's obstruction type, obsm1 to obsm5, over its whole area, where nothing is drawn too, whose paint rules spare plain metal but not the contacts and vias: over a filled OTA, LVS failed to match the pins under Metal1_BLK and Metal2_BLK, and extraction lost nets. An and-not with the metal kept LVS but moved a fixture's capacitance from 38.8 fF to 24.1 fF, as Magic extracts the obstructions as material between wires. The repository's patch reads them onto the fill-block plane, as the file reads PMNDMY, where no device or wire is."
   code_location: "gf180mcuD-cifin.tech:1073, patched layer fillblock FILLOBS2,M1BLOCK,M2BLOCK,M3BLOCK,M4BLOCK,M5BLOCK replaces the upstream obsm1-to-obsm5 imports; gf180mcuD.tech, fill-block and obstruction types"
   confidence: reproduced
-  reproducer: "//tools/pdk:magic_fill_marks_test"
+  reproducer: "//third_party/pdk:magic_fill_marks_test"
   status: not_reported
-  workaround: "tools/pdk/gf180mcu_magic_blockage_import.patch"
+  workaround: "third_party/pdk/gf180mcu_magic_blockage_import.patch"
 }
 
 bugs {
@@ -2822,7 +2822,7 @@ bugs {
   finding: "The import style reads the waffle drops as the obstruction types of the diffusion, poly and metal planes, obsactive, obspoly and obsm1 to obsm5, over their whole areas: the diffusion and poly drops, on the plane that diffusion and poly share, overwrote the devices under them and broke LVS and extraction over a block's transistors, and the metal drops moved an OTA's extracted capacitance from 36.2 fF to 23.9 fF, its tail's to vss by 80 %. The repository's patch reads them onto the fill-block plane, where no device or wire is."
   code_location: "sky130A-cifin.tech:1553-1555, patched fillblock import from FILLOBSFOM,FILLOBSPOLY,FILLOBSM1 through FILLOBSM5 replaces upstream obsactive/obspoly/obsm1-to-obsm5 imports; sky130A.tech, fill-block and obstruction types"
   confidence: reproduced
-  reproducer: "//tools/pdk:magic_fill_marks_test"
+  reproducer: "//third_party/pdk:magic_fill_marks_test"
   status: not_reported
-  workaround: "tools/pdk/sky130_magic_waffle_drop_import.patch"
+  workaround: "third_party/pdk/sky130_magic_waffle_drop_import.patch"
 }

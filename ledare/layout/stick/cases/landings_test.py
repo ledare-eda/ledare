@@ -45,7 +45,7 @@ from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 _PDKS = ("gf180mcuD", "sky130A")
 

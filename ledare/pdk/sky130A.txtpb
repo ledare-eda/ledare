@@ -386,7 +386,8 @@ simulation {
 
 verification {
   magicrc: "sky130A/libs.tech/magic/sky130A.magicrc"
-  # The copy that tools/pdk's extraction patch brings to the PDK's figures.
+  # The copy that third_party/pdk's extraction patch brings to the PDK's
+  # figures.
   extraction_magicrc: "sky130A/libs.tech/magic_extraction/sky130A.magicrc"
   netgen_setup: "sky130A/libs.tech/netgen/sky130A_setup.tcl"
   # Open_PDKs' Magic fill style, of the tech file that reads every layout
@@ -1313,7 +1314,7 @@ signoff {
       # p-taps (pdc, psc), and on poly (pc), to li: the models' (rcn, rcp and
       # rcp1 in r+c/res_typical__cap_typical.spice, res_high__cap_high.spice
       # and res_low__cap_low.spice), which the parasitic extraction's copy of
-      # the tech file has (tools/pdk/sky130_magic_extraction.patch), where
+      # the tech file has (third_party/pdk/sky130_magic_extraction.patch), where
       # the pinned file's were 185, 585 and 152 typical.
       resistances {
         layer: "contact"

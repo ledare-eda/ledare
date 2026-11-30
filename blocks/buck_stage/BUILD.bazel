@@ -154,7 +154,7 @@ ledare_block(
     name = "buck_stage",
     srcs = [],
     exceptions = "buck_stage_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "buck_stage.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.buck_stage.BuckStageParameters",

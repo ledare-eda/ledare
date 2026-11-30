@@ -826,7 +826,7 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

@@ -50,7 +50,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 # A few cases whose drawings, every request's, go both ways: two of the
 # widths', whose wires and pads are of many widths, the landings' track,

@@ -225,7 +225,7 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout/rows:placed",
         "//ledare/layout/rows:placed_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -403,7 +403,7 @@ py_test(
         "//ledare/layout:statements",
         "//ledare/layout/routing:ir",
         "//ledare/layout/rows:placed",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 

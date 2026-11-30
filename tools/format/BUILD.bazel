@@ -175,7 +175,7 @@ py_test(
     srcs = ["textproto_format_test.py"],
     data = [":textproto_format"],
     deps = [
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -411,7 +411,7 @@ py_test(
     command(
         name = "spdx" + suffix,
         arguments = [mode],
-        command = "//tools/lint:spdx_headers_tool",
+        command = "//third_party/lint:spdx_headers_tool",
     )
     for suffix, mode in [
         ("", "fix"),

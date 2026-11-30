@@ -49,7 +49,7 @@ from ledare.spec.measurements.library.regeneration_offset_pb2 import (
 from ledare.spec.measurements.protocol import ProtocolError, pack
 from ledare.spec.measurements.roles_pb2 import Probe
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 _PDKS = double_tail_parameters.PROCESSES
 

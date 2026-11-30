@@ -159,7 +159,7 @@ py_library(
     deps = [
         ":quantity_extension",
         ":quantity_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -186,6 +186,6 @@ py_test(
         ":quantity",
         ":quantity_py_pb2",
         ":quantity_test_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )

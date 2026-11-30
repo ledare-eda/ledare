@@ -132,7 +132,7 @@ includes it, Ledare's rough estimate of uncovered diffusion resistance (at most
 reduced through their capacitor network. The stated 1.1-times supply is capped
 at the models' 1.95 V limit. These results retain the
 [model coverage](#model-coverage) limits. The
-[upgrade report](../../tools/magic/upgrade-8.3.703.md) records this run.
+[upgrade report](../../third_party/magic/upgrade-8.3.703.md) records this run.
 
 Drawn from its stick diagram since November 21, 2026 ("Layout"), the cell passes
 all 22 expectations before and after layout as before, with the same listings:
@@ -190,8 +190,8 @@ decline and the resistor and cut listings remain. That sizing change enlarged no
 requirement or accepted failure bound. The 56/0.16 µm pair with 5 µm loads still
 missed the then-required bandwidth (727.823 MHz); 60/0.18 µm with 4.9 µm loads
 also failed bias compliance. The
-[upgrade report](../../tools/magic/upgrade-8.3.703.md) retains the comparison
-with the fixed-layout engine/PDK update.
+[upgrade report](../../third_party/magic/upgrade-8.3.703.md) retains the
+comparison with the fixed-layout engine/PDK update.
 
 ### Earlier replica results
 
@@ -287,9 +287,9 @@ field went with that layout.
 ### Supply current after layout
 
 Since each extracted finger's mobility takes its diffusion's stress
-(tools/ngspice/README.md, "Patches"), the supply current after layout on sky130A
-reaches 501 µA at tt, −40 °C and 0.9 of the supply, where it was 493 µA: the
-tail, eight copies of the reference, M5, carries more than eight times its
+(third_party/ngspice/README.md, "Patches"), the supply current after layout on
+sky130A reaches 501 µA at tt, −40 °C and 0.9 of the supply, where it was 493 µA:
+the tail, eight copies of the reference, M5, carries more than eight times its
 current, as their fingers stand otherwise in their rows. That was above its
 window, 10 % about 450 µA, 405 to 495 µA, at 6 of the 45 conditions, and over
 its 500 µA budget at one. Both limits are relaxed on sky130A, the only PDK that

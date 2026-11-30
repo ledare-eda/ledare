@@ -60,20 +60,21 @@ fixture shows the patched deck right where the pinned one is wrong, and the
 patch is dropped when upstream fixes the bug. It runs the decks and tools as the
 repository pins them, including these patches:
 
-- `tools/pdk/gf180mcu_klayout_drc.patch` guards the GF180MCU version query for
-  KLayout without Qt. It changes no rule.
-- `tools/pdk/gf180mcu_klayout_lvs.patch` takes the GF180MCU LVS deck's logged
-  memory figure from KLayout, as its DRC deck does, not from the host's `pmap`.
-  It changes only a log line; the package runs no LVS.
-- `tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch` makes the GF180MCU LVS
+- `third_party/pdk/gf180mcu_klayout_drc.patch` guards the GF180MCU version query
+  for KLayout without Qt. It changes no rule.
+- `third_party/pdk/gf180mcu_klayout_lvs.patch` takes the GF180MCU LVS deck's
+  logged memory figure from KLayout, as its DRC deck does, not from the host's
+  `pmap`. It changes only a log line; the package runs no LVS.
+- `third_party/pdk/gf180mcu_klayout_lvs_resistor_m.patch` makes the GF180MCU LVS
   deck's schematic reader take a resistor's M as that many parallel devices, as
   the deck extracts a layout's strips (`gf180-lvs-resistor-m`).
-- `tools/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS deck
+- `third_party/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS deck
   compare the top cell's pins after the netlists, as the GF180MCU deck does
   (`sky130-lvs-top-pins`).
 - Four patches of the GF180MCU antenna deck, `antenna.rb`, applied in order,
-  each a finding's fix: `tools/pdk/gf180mcu_klayout_antenna_equality.patch` lets
-  a ratio at its limit pass (`gf180-antenna-equality`);
+  each a finding's fix:
+  `third_party/pdk/gf180mcu_klayout_antenna_equality.patch` lets a ratio at its
+  limit pass (`gf180-antenna-equality`);
   `gf180mcu_klayout_antenna_well_credit.patch` credits the COMP that a node's
   contacts land on, whatever its implant, and not an Nwell's area
   (`gf180-antenna-well-credit`); `gf180mcu_klayout_antenna_mimb_stack.patch`
@@ -81,10 +82,10 @@ repository pins them, including these patches:
   `gf180mcu_klayout_antenna_mimb_plate_short.patch` splits Via4 by FuseTop on
   five metals, as the LVS deck does, so that the MIM's plates are separate nodes
   (`gf180-antenna-mimb-plate-short`).
-- `tools/pdk/gf180mcu_klayout_de3_equality.patch` lets an NDMY of exactly DE.3's
-  15000 um2 maximum pass (`gf180-de3-equality`).
-- `tools/magic/mask_hints_of_the_top_cell.patch` preserves the top cell's mask
-  hints when its paint is copied for hierarchical checks.
+- `third_party/pdk/gf180mcu_klayout_de3_equality.patch` lets an NDMY of exactly
+  DE.3's 15000 um2 maximum pass (`gf180-de3-equality`).
+- `third_party/magic/mask_hints_of_the_top_cell.patch` preserves the top cell's
+  mask hints when its paint is copied for hierarchical checks.
 
 The deck-file hashes in `upstream_bugs.txtpb` identify files as pinned, with the
 repository's patch applied where there is one. Manual defects cite the manual's
@@ -135,8 +136,8 @@ hashes in `upstream_bugs.txtpb` only after checking the finding against the new
 source, then run:
 
 ```sh
-timeout -k 60 -s INT 3600 bazel test //drc/... //tools/pdk/... \
-  //third_party/eda/tests:ngspice_gf180_inverter_test
+timeout -k 60 -s INT 3600 bazel test //drc/... //third_party/pdk/... \
+  //tools/eda/tests:ngspice_gf180_inverter_test
 ```
 
 At this pin, the four primitive fill-script workarounds remain necessary:

@@ -67,7 +67,7 @@ ledare_block(
     name = "cut",
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
     exceptions = "cut_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut.stk",
     # Two fingers, each as wide as stick_block_test's transistors: twice
     # gf180mcuD's least channel length, and sky130A's least width of a core
@@ -104,7 +104,7 @@ ledare_block(
 ledare_block(
     name = "cut_paired",
     exceptions = "cut_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut_paired.stk",
     # Two fingers, each wide enough for two cuts across its contacts.
     parameters = {
@@ -138,7 +138,7 @@ ledare_block(
 ledare_block(
     name = "cut_turned",
     exceptions = "cut_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut_turned.stk",
     # Two fingers, each as wide as cut's.
     parameters = {
@@ -173,7 +173,7 @@ ledare_block(
 ledare_block(
     name = "cut_upright",
     exceptions = "cut_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut_upright.stk",
     # One finger, as wide as each of cut_turned's.
     parameters = {
@@ -200,7 +200,7 @@ ledare_block(
 layout_golden_test(
     name = "cut_upright_drawn_golden",
     block = ":cut_upright",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -237,7 +237,7 @@ py_test(
 layout_golden_test(
     name = "cut_turned_drawn_golden",
     block = ":cut_turned",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -260,7 +260,7 @@ py_test(
     main = "cut_goldens_alike_test.py",
     deps = [
         "//ledare/layout:golden_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -347,7 +347,7 @@ py_test(
 layout_golden_test(
     name = "cut_paired_drawn_golden",
     block = ":cut_paired",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -402,7 +402,7 @@ py_test(
 layout_golden_test(
     name = "cut_drawn_golden",
     block = ":cut",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -429,7 +429,7 @@ layout_golden_test(
         main = "cut_goldens_alike_test.py",
         deps = [
             "//ledare/layout:golden_py_pb2",
-            "//tools/python:protobuf",
+            "//third_party/python:protobuf",
             "@rules_python//python/runfiles",
         ],
     )
@@ -675,7 +675,7 @@ py_test(
             "//ledare/layout/stick:diagram_choices",
             "//ledare/pdk",
             "//ledare/pdk:gf180mcuD_descriptor",
-            "//tools/python:protobuf",
+            "//third_party/python:protobuf",
             "@rules_python//python/runfiles",
         ],
     )
@@ -695,7 +695,7 @@ ledare_block(
     name = "cut_nested",
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
     exceptions = "cut_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut_nested.stk",
     # cut's.
     parameters = {
@@ -729,7 +729,7 @@ ledare_block(
 ledare_block(
     name = "cut_paired_nested",
     exceptions = "cut_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut_paired_nested.stk",
     # cut_paired's.
     parameters = {
@@ -757,7 +757,7 @@ ledare_block(
 layout_golden_test(
     name = "cut_paired_nested_drawn_golden",
     block = ":cut_paired_nested",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -805,7 +805,7 @@ py_test(
 layout_golden_test(
     name = "cut_nested_drawn_golden",
     block = ":cut_nested",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -871,7 +871,7 @@ fails_to_build_test(
 ledare_block(
     name = "cut_turned_passives",
     exceptions = "cut_turned_passives_exceptions.txtpb",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     layout = "cut_turned_passives.stk",
     parameters = {pdk: {
         "c_length": {"um": 8},
@@ -897,7 +897,7 @@ ledare_block(
 layout_golden_test(
     name = "cut_turned_passives_drawn_golden",
     block = ":cut_turned_passives",
-    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    golden_spdx = "//third_party/lint:gpl_3_golden_spdx",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -920,7 +920,7 @@ py_test(
     main = "cut_goldens_alike_test.py",
     deps = [
         "//ledare/layout:golden_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

@@ -48,7 +48,7 @@ from ledare.spec.measurements.library.regeneration_offset_pb2 import (
     RegenerationOffsetResult,
 )
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 _PDKS = strongarm_parameters.PROCESSES
 

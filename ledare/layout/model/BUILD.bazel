@@ -262,7 +262,7 @@ py_test(
         "//ledare/layout:errors",
         "//ledare/layout:names",
         "//ledare/pdk",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )

@@ -59,7 +59,7 @@ py_test(
         "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/reading_tests:processes",
         "//ledare/spec",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -188,7 +188,7 @@ py_test(
     srcs = ["unit_keys_test.py"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -386,7 +386,7 @@ parallel_py_test(
         "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:sampling_error",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@pypi//numpy",
     ],
 )

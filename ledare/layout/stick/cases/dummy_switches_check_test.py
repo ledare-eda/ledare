@@ -11,7 +11,7 @@ test doesn't hold; and their extraction gives each side of
 the dummy switch a node of its own and that side's diffusion, as drawn and
 as the layout's mirror image, turned a quarter and both, while a transistor
 whose sides one diffusion joins, or whose gate bends between its source
-and drain, keeps one terminal (tools/magic's extresist_tied_terminals.patch
+and drain, keeps one terminal (third_party/magic's extresist_tied_terminals.patch
 and extract_tied_terminal_areas.patch).
 
 As the pictures' dummy_switches_check_test.py holds their pictures, which
@@ -363,7 +363,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
         layout. Magic's extresist made them one node where MD1 shares y's
         region with M1, stepped between their widths, on both PDKs, and so
         joined y's two regions through it
-        (tools/magic/extresist_tied_terminals.patch)."""
+        (third_party/magic/extresist_tied_terminals.patch)."""
         for name in cases():
             for how in TRANSFORMS:
                 with self.subTest(case=name, layout=how):
@@ -381,10 +381,10 @@ class DummySwitchesCheckTest(unittest.TestCase):
         end the diffusion between its gate and the end, as drawn, as the
         layout's mirror image and turned a quarter. Magic's extraction gave
         such a transistor one side's share as its drain's and none as its
-        source's (tools/magic/extract_tied_terminal_areas.patch), and with
+        source's (third_party/magic/extract_tied_terminal_areas.patch), and with
         each side's share, put them on the other side's nodes where the
         side reached first was the right or top one
-        (tools/magic/extresist_tied_terminals.patch)."""
+        (third_party/magic/extresist_tied_terminals.patch)."""
         for name in cases():
             outer = outer_area(name)
             for how in TRANSFORMS:

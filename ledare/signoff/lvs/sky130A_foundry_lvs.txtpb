@@ -37,7 +37,7 @@ fixtures {
 # via2.X.1 again: a resistor whose terminals reach their pins through
 # via2. Without it both LVS fail. The deck matches its devices and nets,
 # but not the top cell's pins, which it compares as the repository
-# patches it (tools/pdk/sky130_klayout_lvs_top_pins.patch; the DRC
+# patches it (third_party/pdk/sky130_klayout_lvs_top_pins.patch; the DRC
 # package's upstream finding sky130-lvs-top-pins).
 fixtures {
   name: "poly_high"

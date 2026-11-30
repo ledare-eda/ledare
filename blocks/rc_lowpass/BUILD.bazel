@@ -96,7 +96,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "rc_lowpass",
     exceptions = "rc_lowpass_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "rc_lowpass.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",

@@ -34,7 +34,7 @@ py_library(
         "//ledare:parameters",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -217,7 +217,7 @@ py_library(
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -257,7 +257,7 @@ py_library(
         ":statements_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -346,7 +346,7 @@ py_test(
         "//ledare:parameters_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -525,7 +525,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -548,7 +548,7 @@ py_test(
     srcs = ["mirrored_sharding_test.py"],
     deps = [
         ":mirrored_cases",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -627,7 +627,7 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/quantity",
         "//ledare/signoff:hazards",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -729,8 +729,8 @@ py_library(
         "//ledare:units",
         "//ledare/layout/golden:drawn_entries_py_pb2",
         "//ledare/pdk",
-        "//tools/python:protobuf",
-        "//tools/python:shard",
+        "//third_party/python:protobuf",
+        "//third_party/python:shard",
         "@rules_python//python/runfiles",
     ],
 )
@@ -806,8 +806,8 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic/procedural:testing",
-        "//tools/python:protobuf",
-        "//tools/python:shard",
+        "//third_party/python:protobuf",
+        "//third_party/python:shard",
         "@rules_python//python/runfiles",
     ],
 )
@@ -922,7 +922,7 @@ py_test(
         "//ledare/tests/stick_block_test:drawn_py_pb2",
         "//ledare/tests/stick_block_test:matched_parameters",
         "//ledare/tests/stick_block_test:matched_testing",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -986,9 +986,9 @@ rust_test(
         srcs = ["fill_extraction_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
         ],
-        data = ["//tools/magic"],
+        data = ["//third_party/magic"],
         main = "fill_extraction_test.py",
         deps = [
             ":extracted_marks",
@@ -1009,10 +1009,10 @@ py_test(
     name = "extract_program_test",
     size = "small",
     srcs = ["extract_program_test.py"],
-    args = ["$(rlocationpath //tools/magic)"],
+    args = ["$(rlocationpath //third_party/magic)"],
     data = [
         "//ledare/layout/extraction:extract_program",
-        "//tools/magic",
+        "//third_party/magic",
     ],
     deps = [
         ":cell_py_pb2",
@@ -1433,7 +1433,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1641,7 +1641,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1692,7 +1692,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1785,12 +1785,12 @@ py_test(
         srcs = ["turned_passives_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ],
         data = [
             "//ledare/layout/stick/cases:cases_descriptors",
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ],
         main = "turned_passives_test.py",
@@ -1897,11 +1897,11 @@ py_test(
         srcs = ["extraction_devices_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
         ],
         data = [
             "//ledare/layout/stick/cases:cases_descriptors",
-            "//tools/magic",
+            "//third_party/magic",
         ],
         main = "extraction_devices_test.py",
         deps = [
@@ -1967,7 +1967,7 @@ _EXTRACTION_RULE_SOURCES = {
         srcs = ["extraction_rules_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath extraction_rules/%s.txtpb)" % pdk,
             "$(rlocationpath //ledare/pdk:%s_rules.txtpb)" % pdk,
         ] + ["$(rlocationpath %s)" % source for source in sources],
@@ -1977,7 +1977,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/layout/procedural:script_layout",
             "//ledare/layout/stick/cases:cases_descriptors",
             "//ledare/pdk:%s_rules.txtpb" % pdk,
-            "//tools/magic",
+            "//third_party/magic",
         ] + sources,
         env = {
             "DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/cases:cases_descriptors)",
@@ -2003,7 +2003,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/pdk:rules_index",
             "//ledare/pdk:rules_py_pb2",
             "//ledare/schematic",
-            "//tools/python:protobuf",
+            "//third_party/python:protobuf",
             "@pypi//numpy",
             "@rules_python//python/runfiles",
         ],
@@ -2019,9 +2019,9 @@ _EXTRACTION_RULE_SOURCES = {
         srcs = ["magic_coupling_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
         ],
-        data = ["//tools/magic"],
+        data = ["//third_party/magic"],
         main = "magic_coupling_test.py",
         deps = [
             ":magic_testing",
@@ -2055,13 +2055,13 @@ _CHECK_SCRIPTS = [
         srcs = ["check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ],
         data = _CHECK_SCRIPTS + [
             "//ledare/layout/draw:finish_placed",
             "//ledare/layout/stick/cases:cases_descriptors",
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ],
         main = "check_test.py",
@@ -2118,7 +2118,7 @@ _CHECK_SCRIPTS = [
             "//ledare/tests/chain_fixture:chain",
             "//ledare/tests/chain_fixture:stage",
             "//ledare/tests/chain_fixture:testing",
-            "//tools/python:protobuf",
+            "//third_party/python:protobuf",
             "@pypi//gdstk",
             "@pypi//numpy",
             "@rules_python//python/runfiles",

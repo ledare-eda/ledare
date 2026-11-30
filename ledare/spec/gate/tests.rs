@@ -292,7 +292,7 @@ fn parse_build_events_resolves_nested_sets_and_skips_aspects() {
         // A different output group's set that must be ignored.
         r#"{"id":{"namedSet":{"id":"3"}},"namedSetOfFiles":{"files":[{"name":"blocks/ota/ota_simulations/stage_99.binpb","uri":"file:///out/blocks/ota/ota_simulations/stage_99.binpb"}]}}"#,
         // Aspect completion for the same target must be skipped.
-        r#"{"id":{"targetCompleted":{"label":"@@//blocks/ota:ota_simulations","aspect":"//tools/lint:ty.bzl%ty_aspect"}},"completed":{"success":false}}"#,
+        r#"{"id":{"targetCompleted":{"label":"@@//blocks/ota:ota_simulations","aspect":"//third_party/lint:ty.bzl%ty_aspect"}},"completed":{"success":false}}"#,
         // Real target completion with canonical @@// label.
         r#"{"id":{"targetCompleted":{"label":"@@//blocks/ota:ota_simulations"}},"completed":{"success":true,"outputGroup":[{"name":"_validation","fileSets":[{"id":"3"}]},{"name":"default","fileSets":[{"id":"2"}]}]}}"#,
     ]

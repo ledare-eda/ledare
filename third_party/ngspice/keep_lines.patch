@@ -1,0 +1,166 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+Lets a reader of ngspice's cards keep, of each card, the lines that it was
+made of, each with its file and its number there, and know the comments that
+mark an include, when inpcom.c is compiled with INP_KEEP_LINES: the card
+reader (cards.c) defines it, and the simulator's build doesn't, whose code
+this leaves as it was, to the byte.
+
+inp_stitch_continuation_lines joins each card's continuation lines to it
+and frees them; with INP_KEEP_LINES it hands each to inp_keep_line, which
+the reader defines, in order, after the card's own, and inp_read tells it
+when it has put an included file's cards in the deck
+(inp_keep_lines_included), so that it may keep less. inp_read marks the two
+comments that it puts around an included file's cards with a compmod of -1,
+which the reader reads, and no step of its reading, and which an include of
+the file that holds them keeps. And four line
+numbers that ngspice gets wrong, which only its messages read, become right:
+the last card of each included file, which takes 1; each card of a library
+that `.lib` loads, which takes its index among the library's cards; each
+line after a `.hdl` or `.biaschk` line, which takes one less for each; and
+the comment card that marks an include, which takes the file and line of the
+card before it, rather than the include's own.
+
+--- a/src/frontend/inpcom.c
++++ b/src/frontend/inpcom.c
+@@ -599,8 +599,11 @@
+ 
+         struct card* tmpdeck;
+         int cnumber = 1;
++#ifndef INP_KEEP_LINES
+         for (tmpdeck = lib->deck; tmpdeck; tmpdeck = tmpdeck->nextcard)
+             tmpdeck->linenum_orig = cnumber++;
++#endif /* each card keeps its line's number in its file, not its index among
++          the library's cards */
+ 
+         fclose(newfp);
+     }
+@@ -664,6 +667,20 @@
+ #endif
+ 
+ 
++#ifdef INP_KEEP_LINES
++/* Keeps `line`, which is joined to `card`, as a line that `card` is made of,
++   after those that it keeps of it already; `card` itself, as its first, unless
++   it keeps lines of it already, as when the reading of a file that the deck
++   includes joined lines to it. */
++static void inp_keep_line(const struct card *card, const struct card *line);
++/* Tells that the cards of an included file, from `first` to `last`, are in
++   the deck, where only the last that holds lines joined to it may be joined
++   more to. A program that defines INP_KEEP_LINES defines both, after it
++   includes this file. */
++static void inp_keep_lines_included(const struct card *first,
++        const struct card *last);
++#endif
++
+ /* line1
+    + line2
+    ---->
+@@ -721,8 +738,14 @@
+             if (firsttime) {
+                 sadd(&newline, prev->line);
+                 firsttime = FALSE;
++#ifdef INP_KEEP_LINES
++                inp_keep_line(prev, prev);
++#endif
+             }
+             else {
++#ifdef INP_KEEP_LINES
++                inp_keep_line(prev, working);
++#endif
+                 /* replace '+' by space */
+                 *s = ' ';
+                 sadd(&newline, s);
+@@ -1342,6 +1365,12 @@
+     static int is_control = 0; /* We are reading from a .control section */
+ 
+     bool found_end = FALSE, shell_eol_continuation = FALSE;
++#ifdef INP_KEEP_LINES
++    /* Whether the line is an include, whose comment after its cards is
++       marked: compmod, which no step of the reader's reading reads, is -1 on
++       the two comments that ngspice puts around an include's cards. */
++    bool included = FALSE;
++#endif
+     static bool biaswarn = FALSE;
+     static bool hdlwarn = FALSE;
+     bool first = TRUE;
+@@ -1477,6 +1506,9 @@
+                 fprintf(cp_err, "    This message will be posted only once!\n\n");
+                 hdlwarn = TRUE;
+             }
++#ifdef INP_KEEP_LINES
++            line_number_orig++; /* the lines after it keep their numbers */
++#endif
+             tfree(buffer);
+             continue;
+         }
+@@ -1486,6 +1518,9 @@
+                 fprintf(cp_err, "    This message will be posted only once!\n\n");
+                 biaswarn = TRUE;
+             }
++#ifdef INP_KEEP_LINES
++            line_number_orig++; /* the lines after it keep their numbers */
++#endif
+             tfree(buffer);
+             continue;
+         }
+@@ -1619,12 +1654,20 @@
+ 
+             /* append `buffer' to the (cc, end) chain of decks */
+             {
++#ifdef INP_KEEP_LINES
++                /* the include's own file and line, not the card's before */
++                end = insert_new_line(
++                        end, copy(buffer), line_number, line_number_orig, sourcelineinfo);
++                end->compmod = -1;
++                included = TRUE;
++#else
+                 if (end)
+                     end = insert_new_line(
+                             end, copy(buffer), line_number, end->linenum_orig, end->linesource);
+                 else
+                     end = insert_new_line(
+                             end, copy(buffer), line_number, 1, (char *)file_name);
++#endif
+ 
+                 if (!cc)
+                     cc = end;
+@@ -1637,6 +1680,10 @@
+ 
+             /*  Set the compatibility mode flag to 1, if pslt is read. */
+             for (tmpcard = newcard; tmpcard; tmpcard = tmpcard->nextcard) {
++#ifdef INP_KEEP_LINES
++                if (tmpcard->compmod < 0)
++                    continue; /* the mark of an include in the file */
++#endif
+                 if (compset)
+                     tmpcard->compmod = 1;
+                 else
+@@ -1657,7 +1704,11 @@
+                     end->linenum = line_number++;
+                 }
+                 end->linenum = line_number++; /* SJB - renumber last line */
++#ifndef INP_KEEP_LINES
+                 end->linenum_orig = line_number_inc++;
++#else /* the included file's last card keeps its number, not 1 */
++                inp_keep_lines_included(newcard, end);
++#endif
+                 /* renumber the last line */
+             }
+ 
+@@ -1898,6 +1949,11 @@
+                     end, copy(buffer), line_number++, line_number_orig++, sourcelineinfo);
+             if (!cc)
+                 cc = end;
++#ifdef INP_KEEP_LINES
++            if (included)
++                end->compmod = -1;
++            included = FALSE;
++#endif
+         }
+ 
+         tfree(buffer);

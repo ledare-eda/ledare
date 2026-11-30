@@ -112,7 +112,7 @@ py_library(
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec/dut",
         "//ledare/spec/dut:dut_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -159,7 +159,7 @@ py_test(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@pypi//numpy",
     ],
 )
@@ -304,7 +304,7 @@ py_binary(
         "//ledare/spec:data_spec",
         "//ledare/spec/dut:block",
         "//ledare/sweep:sweep_py_pb2",
-        "//tools/python:protobuf",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )
@@ -347,7 +347,7 @@ ledare_block(
     name = "current_dac",
     srcs = [],
     exceptions = "current_dac_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "current_dac.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.current_dac.CurrentDacParameters",

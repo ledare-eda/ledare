@@ -216,7 +216,7 @@ with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
 - `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy, rustfmt,
   ESLint and the textproto header and local Markdown link checks. Run just the
   Markdown links and anchors check with
-  `bazel build //tools/lint:markdown_links`.
+  `bazel build //third_party/lint:markdown_links`.
 - `bazel run //:format.check` checks formatting; `bazel run //:format` fixes it.
   Append `-- path/to/file ...` to limit either to some files. JavaScript and
   JSON are formatted by Prettier, in its default style. Stick diagrams, `.stk`

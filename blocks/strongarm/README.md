@@ -508,17 +508,18 @@ M10's width on sky130A, widened it to 150 µV and decided no sooner (428 and 450
 ps).
 
 At the former 2 ns period, once each extracted finger's mobility on sky130A took
-its diffusion's stress (tools/ngspice/README.md, "Patches"), the bracket after
-layout was 137.5 µV half-wide at worst on three levels, from 87.5 µV, and 219 µV
-on the four tracks, from 134 µV, past the guard's 150 µV, which the variant then
-listed after layout on sky130A; the decisions took 3.3 and 5.0 % longer. That
-listing is now removed after normal qualification at the 3 ns requirements (see
-above). With a dummy at each row's end, or two, measured through the variant's
-sweep by lengthening the end fingers' diffusion as they would, the four tracks'
-bracket was 103 and 84 µV half-wide, but drawn, the pictures leave the dummies'
-gates of three rows unjoined, the PMOS row's on `vdd` and the latch's and the
-input pair's on `vss`, and the rows, 1.01 µm wider, would stand the cell at
-about 191 of its 193.8 µm² before anything joins them.
+its diffusion's stress (third_party/ngspice/README.md, "Patches"), the bracket
+after layout was 137.5 µV half-wide at worst on three levels, from 87.5 µV, and
+219 µV on the four tracks, from 134 µV, past the guard's 150 µV, which the
+variant then listed after layout on sky130A; the decisions took 3.3 and 5.0 %
+longer. That listing is now removed after normal qualification at the 3 ns
+requirements (see above). With a dummy at each row's end, or two, measured
+through the variant's sweep by lengthening the end fingers' diffusion as they
+would, the four tracks' bracket was 103 and 84 µV half-wide, but drawn, the
+pictures leave the dummies' gates of three rows unjoined, the PMOS row's on
+`vdd` and the latch's and the input pair's on `vss`, and the rows, 1.01 µm
+wider, would stand the cell at about 191 of its 193.8 µm² before anything joins
+them.
 
 The bench integrates its transients by the trapezoidal rule, as before. With the
 dummies, `clk` and `clkb` switch at once, ideally, on both sides of a node, and
@@ -2237,8 +2238,9 @@ energy margin. Initial three-level screens at 3.5 and 3 µm took 1.87686 and
 1.85191 pJ. The selected 2 µm tail retains 35% and 30% timing margin in the two
 layouts and 6.4% and 3.4% energy margin. No GF180MCU listing or requirement was
 relaxed in that sizing change. The separate SKY130 timing relaxation above
-changes no geometry. The [upgrade report](../../tools/magic/upgrade-8.3.703.md)
-keeps the fixed-layout comparisons separate from these sizing changes.
+changes no geometry. The
+[upgrade report](../../third_party/magic/upgrade-8.3.703.md) keeps the
+fixed-layout comparisons separate from these sizing changes.
 
 The comparisons below record the earlier `auto` layout and the experiments that
 led to it.

@@ -238,7 +238,7 @@ py_library(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//tools/python:shard",
+        "//third_party/python:shard",
         "@rules_python//python/runfiles",
     ],
 )
@@ -251,7 +251,7 @@ py_test(
     srcs = ["fixture_goldens_test.py"],
     deps = [
         ":fixture_goldens",
-        "//tools/python:shard",
+        "//third_party/python:shard",
     ],
 )
 
@@ -281,11 +281,11 @@ py_test(
             "--golden=$(rlocationpath " + family + "_golden.txtpb)",
             "--source=ledare/layout/stick/cases/" + family + "_golden.txtpb",
             "--target=//ledare/layout/stick/cases:" + family + "_golden_test",
-            "--spdx-header=$(rlocationpath //tools/lint:gpl_3_golden_spdx)",
+            "--spdx-header=$(rlocationpath //third_party/lint:gpl_3_golden_spdx)",
         ] + _STICK_ARGS,
         data = [
             family + "_golden.txtpb",
-            "//tools/lint:gpl_3_golden_spdx",
+            "//third_party/lint:gpl_3_golden_spdx",
         ] + _STICK_DATA,
         main = "fixture_golden_test.py",
         shard_count = {
@@ -298,7 +298,7 @@ py_test(
             "//ledare/layout:block_golden",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
-            "//tools/python:shard",
+            "//third_party/python:shard",
         ],
     )
     for family in [
@@ -329,11 +329,11 @@ py_test(
         srcs = ["dummies_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "dummies_check_test.py",
@@ -381,7 +381,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -414,7 +414,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -481,11 +481,11 @@ py_test(
         srcs = ["dummy_switches_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "dummy_switches_check_test.py",
@@ -525,11 +525,11 @@ py_test(
         srcs = ["resistors_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "resistors_check_test.py",
@@ -563,11 +563,11 @@ py_test(
         srcs = ["diodes_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "diodes_check_test.py",
@@ -610,11 +610,11 @@ py_test(
         srcs = ["landings_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "landings_check_test.py",
@@ -655,13 +655,13 @@ py_test(
         srcs = ["capacitors_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
             "--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)",
         ] + _STICK_ARGS,
         data = [
             "//ledare/layout/rows:place_rows",
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "capacitors_check_test.py",
@@ -684,7 +684,7 @@ py_test(
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//tools/python:sharded_unittest",
+            "//third_party/python:sharded_unittest",
             "@rules_python//python/runfiles",
         ],
     )
@@ -709,7 +709,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -745,7 +745,7 @@ py_library(
             "//ledare/layout/stick:diagram",
             "//ledare/pdk:gf180mcuD",
             "//ledare/pdk:sky130A",
-            "//tools/python:sharded_unittest",
+            "//third_party/python:sharded_unittest",
         ],
     )
     for target, family, case, shards, size in [
@@ -774,7 +774,7 @@ py_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing:pins",
         "//ledare/layout/stick:diagram",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -794,11 +794,11 @@ py_test(
         srcs = ["widths_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "widths_check_test.py",
@@ -811,7 +811,7 @@ py_test(
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//tools/python:sharded_unittest",
+            "//third_party/python:sharded_unittest",
             "@rules_python//python/runfiles",
         ],
     )
@@ -839,11 +839,11 @@ py_test(
         srcs = ["rings_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "rings_check_test.py",
@@ -856,7 +856,7 @@ py_test(
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//tools/python:sharded_unittest",
+            "//third_party/python:sharded_unittest",
             "@rules_python//python/runfiles",
         ],
     )
@@ -885,11 +885,11 @@ py_test(
         srcs = ["crossings_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "crossings_check_test.py",
@@ -905,7 +905,7 @@ py_test(
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/symmetry:symmetry_program",
-            "//tools/python:sharded_unittest",
+            "//third_party/python:sharded_unittest",
             "@rules_python//python/runfiles",
         ],
     )
@@ -931,11 +931,11 @@ py_test(
         srcs = ["frames_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //third_party/magic)",
             "$(rlocationpath //tools/netgen)",
         ] + _STICK_ARGS,
         data = [
-            "//tools/magic",
+            "//third_party/magic",
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "frames_check_test.py",
@@ -948,7 +948,7 @@ py_test(
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//tools/python:sharded_unittest",
+            "//third_party/python:sharded_unittest",
             "@rules_python//python/runfiles",
         ],
     )
@@ -992,7 +992,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -1048,7 +1048,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1083,7 +1083,7 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -1113,7 +1113,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1143,7 +1143,7 @@ py_test(
         "//ledare/layout/stick:diagram_choices",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -1208,7 +1208,7 @@ py_test(
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
         "//ledare/signoff:measuring",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1240,7 +1240,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 
@@ -1278,7 +1278,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
-        "//tools/python:sharded_unittest",
+        "//third_party/python:sharded_unittest",
     ],
 )
 

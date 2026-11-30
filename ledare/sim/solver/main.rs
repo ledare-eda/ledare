@@ -20,8 +20,8 @@ use prost::Message;
 use session_proto::ledare::sim::SessionRequest;
 use solver_kernel::{Error, Solver};
 
-/// //tools/ngspice's launcher, in the kernel's runfiles.
-const NGSPICE: &str = "_main/tools/ngspice/ngspice";
+/// //third_party/ngspice's launcher, in the kernel's runfiles.
+const NGSPICE: &str = "_main/third_party/ngspice/ngspice";
 
 /// The exit status where the session failed: ngspice failed, or what it
 /// wrote is wrong.

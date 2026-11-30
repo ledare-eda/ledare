@@ -87,7 +87,7 @@ from ledare.layout.statements import LeastSpaces
 from ledare.layout.stick.diagram import DiagramError
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from tools.python.shard import Shard
+from third_party.python.shard import Shard
 
 # The solve's preferences perturbed: each choice's tie takes the relations
 # that the completion's rule offers the other way round.

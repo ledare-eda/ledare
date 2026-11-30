@@ -21,7 +21,7 @@ OD_ref its value at the reference, SA = SB = SAREF (b4v5temp.c):
 BSIM4 adds the first to a PMOS card's Vth0, which is negative, so that it
 lowers a PMOS finger's |Vth| as it raises an NMOS finger's; ngspice adds an
 instance's `delvto` to the card's Vth0 alike, of either polarity, and
-multiplies its mobility by its `mulu0` (tools/ngspice/README.md, "Patches"),
+multiplies its mobility by its `mulu0` (third_party/ngspice/README.md, "Patches"),
 so the subcircuit adds the first to the `delvto` and multiplies the second
 into the `mulu0` that it gives its model, and its charges and noise follow
 from the device so moved. The estimate leaves out the saturation velocity's

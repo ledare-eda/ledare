@@ -934,7 +934,7 @@ ext2spice -o {netlist}
         strap from the cell's bottom edge to its top is where a via's pad or
         a branch splits it (STAGE's g's, s's and y's), gets a
         node of its net's resistor network in each, within the tile (Magic
-        is patched for this: extresist_port_in_tile.patch in tools/magic).
+        is patched for this: extresist_port_in_tile.patch in third_party/magic).
         Unpatched, all of them were at the pin's lower left corner, outside
         every tile that doesn't hold it, where a node could take a negative
         share of its tile's area, and so of the net's capacitance to the
@@ -1055,7 +1055,7 @@ extract all
         0.00506f. A resistor network shares out its net's capacitance to the
         substrate over its nodes, many of them alike, and their rounding
         added up (Magic is patched for this: ext2spice_small_values.patch in
-        tools/magic). A .ext file of Ledare's own, of two nodes with 0.45 aF
+        third_party/magic). A .ext file of Ledare's own, of two nodes with 0.45 aF
         and 5.05516 aF to the substrate and 0.3 aF between them, which
         ext2spice reads alone."""
         workdir = self.directory / "small_values"

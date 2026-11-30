@@ -10,7 +10,7 @@
 # drc/sources.bzl pins): each here is `published`, which no row of the
 # rules index answers. One that the extraction doesn't hold is an upstream
 # finding (drc/upstream_bugs.txtpb). The extraction reads a copy of the
-# tech file that tools/pdk/gf180mcu_magic_extraction.patch patches;
+# tech file that third_party/pdk/gf180mcu_magic_extraction.patch patches;
 # figures cited from gf180mcuD-extract.tech are the unmodified installed
 # file's nominal ngspice figures, included by gf180mcuD.tech.
 

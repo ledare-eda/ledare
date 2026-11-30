@@ -56,7 +56,7 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import netlister
 
-_NGSPICE = "_main/tools/ngspice/ngspice"
+_NGSPICE = "_main/third_party/ngspice/ngspice"
 # The characters of a name and of a node, but for their first, by the case
 # of their letters.
 _NAMES = {

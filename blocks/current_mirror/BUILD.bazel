@@ -47,7 +47,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "current_mirror",
     exceptions = "current_mirror_exceptions.txtpb",
-    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    golden_spdx = "//third_party/lint:apache_2_golden_spdx",
     layout = "current_mirror.stk",
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -67,7 +67,7 @@ ledare_block(
 # The unity-ratio mirror draws a dummy at each of its row's ends on
 # sky130A, under a second tap row that their gates strap up to
 # (current_mirror.stk, where `dummied`): since each extracted finger's
-# mobility takes its diffusion's stress (tools/ngspice/README.md, "Patches"),
+# mobility takes its diffusion's stress (third_party/ngspice/README.md, "Patches"),
 # M2's fingers at the row's ends, their diffusion ending beside them, made
 # its mean ratio 0.899 and its ratio 0.887 at -40 C, under the 0.9 that its
 # requirements allow, which one dummy at each end brings to 0.979 and
@@ -96,7 +96,7 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
         name = "current_mirror_" + variant,
         block = ":current_mirror",
         exceptions = "current_mirror_exceptions.txtpb",
-        golden_spdx = "//tools/lint:apache_2_golden_spdx",
+        golden_spdx = "//third_party/lint:apache_2_golden_spdx",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",
         parameters = {
             pdk: values | ({"dummies": 1} if pdk in _DUMMIED.get(variant, []) else {})

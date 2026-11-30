@@ -66,7 +66,7 @@ from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.signoff import measuring
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 Change = Callable[[expansion_pb2.Expanded], None]
 Placing = Callable[[Declarations], None]

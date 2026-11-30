@@ -141,7 +141,7 @@ class KernelTest(unittest.TestCase):
         """Given a deadline, as a sweep gives it (preparation.local), the
         kernel bounds ngspice's time: past it, ngspice is killed, and
         `execute` raises SimulationTimeout with what ngspice wrote. (The
-        stand-in execs its sleep, as //tools/ngspice's launcher execs
+        stand-in execs its sleep, as //third_party/ngspice's launcher execs
         ngspice.) The stand-in writes its pid after its output, and the test
         retries with a longer deadline (`_DEADLINES`) until it had written
         it in time, as on a loaded machine the stand-in may not have written

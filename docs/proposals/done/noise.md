@@ -471,6 +471,6 @@ dependencies:
 - **Each resistor class**, a resistor from an AC source to a 1 pF capacitor, its
   resistance from an operating point of a second copy across 0.1 V.
 
-Before these, three decks run by hand through `//tools/ngspice` showed KLU's
-refusal, the save list's, the two plots and their names, and the solver switched
-within a session.
+Before these, three decks run by hand through `//third_party/ngspice` showed
+KLU's refusal, the save list's, the two plots and their names, and the solver
+switched within a session.

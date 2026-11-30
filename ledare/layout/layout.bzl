@@ -1278,8 +1278,8 @@ block_layout = rule(
         # _script_actions).
         "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "exec"),
         "_fill": attr.label(default = "//ledare/layout/fill:fill_program", executable = True, cfg = "exec"),
-        "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
-        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
+        "_klayout": attr.label(default = "//third_party/klayout:strmrun", executable = True, cfg = "exec"),
+        "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
         # Stick's programs and the actions' own (_stick_actions).
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
         "_place_rows": attr.label(default = "//ledare/layout/rows:place_rows", executable = True, cfg = "exec"),
@@ -1460,7 +1460,7 @@ layout_lvs = rule(
         "netgen_report": attr.output(mandatory = True),
         "report": attr.output(mandatory = True),
         "_lvs": attr.label(default = "//ledare/signoff/lvs:lvs_program", executable = True, cfg = "exec"),
-        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
+        "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
         "_netgen": attr.label(default = "//tools/netgen", executable = True, cfg = "exec"),
     },
 )
@@ -1507,7 +1507,7 @@ layout_extraction = rule(
             executable = True,
             cfg = "exec",
         ),
-        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
+        "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
     },
 )
 

@@ -50,7 +50,7 @@ from ledare.layout.stick.choices_testing import (
     occurrence,
 )
 from ledare.layout.stick.diagram_choices import EXISTING, LABEL
-from tools.python import sharded_unittest
+from third_party.python import sharded_unittest
 
 # The PDK that the frames' cases are drawn on.
 _PDK = "gf180mcuD"

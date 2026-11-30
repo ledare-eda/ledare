@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+"""The portable Ruby release that KLayout embeds; see //third_party/klayout.
+
+The release is built without a shared libruby: its C extensions (such as
+`etc.so`) are left with Ruby's API undefined, to be resolved against the
+executable that loads them. The whole of `libruby-static.a` is therefore linked
+in, and the executable exports its symbols.
+"""
+
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_import(
+    name = "libruby_static",
+    alwayslink = True,
+    static_library = "lib/libruby-static.a",
+)
+
+# libxcrypt, which Ruby's String#crypt calls; the release links it statically.
+cc_import(
+    name = "libcrypt",
+    static_library = "lib/libcrypt.a",
+)
+
+cc_library(
+    name = "ruby",
+    hdrs = glob(["include/ruby-3.4.0/**/*.h*"]),
+    includes = [
+        "include/ruby-3.4.0",
+        "include/ruby-3.4.0/x86_64-linux",
+    ],
+    # RbConfig::CONFIG["MAINLIBS"], less libcrypt.
+    linkopts = [
+        "-ldl",
+        "-lm",
+        "-lpthread",
+        "-lrt",
+    ],
+    deps = [
+        ":libcrypt",
+        ":libruby_static",
+    ],
+)
+
+# The standard library, including its C extensions. Gems are left out: KLayout
+# runs Ruby with them disabled.
+filegroup(
+    name = "stdlib",
+    srcs = glob(["lib/ruby/3.4.0/**"]),
+)

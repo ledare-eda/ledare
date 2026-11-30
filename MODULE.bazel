@@ -9,17 +9,17 @@ bazel_dep(name = "rules_python", version = "1.7.0")
 single_version_override(
     module_name = "rules_python",
     patch_strip = 1,
-    patches = ["//tools/python:rules_python_precompiled_directories.patch"],
+    patches = ["//third_party/python:rules_python_precompiled_directories.patch"],
     version = "1.7.0",
 )
 
 bazel_dep(name = "protobuf", version = "33.4")
 
-# Hides protobuf's pure-Python runtime; see //tools/python:protobuf.
+# Hides protobuf's pure-Python runtime; see //third_party/python:protobuf.
 single_version_override(
     module_name = "protobuf",
     patch_strip = 1,
-    patches = ["//tools/python:protobuf_python_visibility.patch"],
+    patches = ["//third_party/python:protobuf_python_visibility.patch"],
     version = "33.4",
 )
 
@@ -38,8 +38,8 @@ single_version_override(
     module_name = "aspect_rules_lint",
     patch_strip = 1,
     patches = [
-        "//tools/lint:rules_lint_absolute_paths.patch",
-        "//tools/lint:rules_lint_eslint_10.patch",
+        "//third_party/lint:rules_lint_absolute_paths.patch",
+        "//third_party/lint:rules_lint_eslint_10.patch",
     ],
     version = "2.9.0",
 )
@@ -50,7 +50,7 @@ bazel_dep(name = "rules_multirun", version = "0.9.0", dev_dependency = True)
 # Source-only views across BUILD package boundaries: the textprotos, standalone
 # sweeps and golden files included, and the protos, those that no target builds
 # included. Directory watches discover new files too.
-source_files = use_repo_rule("//tools/lint:source_files.bzl", "source_files")
+source_files = use_repo_rule("//third_party/lint:source_files.bzl", "source_files")
 
 source_files(
     name = "textproto_sources",
@@ -91,15 +91,15 @@ bazel_dep(name = "bazel_skylib", version = "1.9.0", dev_dependency = True)
 bazel_dep(name = "rules_go", version = "0.63.0", dev_dependency = True)
 
 # ngspice is built from its pinned source release with native C rules, and
-# these are what that build needs; see //tools/ngspice.
+# these are what that build needs; see //third_party/ngspice.
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "rules_cc_autoconf", version = "0.24.0")
 bazel_dep(name = "fftw", version = "3.3.10")
 
-# KLayout is built from its source release the same way; see //tools/klayout.
+# KLayout is built from its source release the same way; see //third_party/klayout.
 bazel_dep(name = "libexpat", version = "2.8.3")
 
-# Tcl and Magic are built the same way; see //tools/tcl and //tools/magic.
+# Tcl and Magic are built the same way; see //tools/tcl and //third_party/magic.
 bazel_dep(name = "zlib", version = "1.3.1.bcr.5")
 
 # ---------------------------------------------------------------------------
@@ -159,13 +159,13 @@ use_repo(uv, "uv")
 
 register_toolchains("@uv//:all")
 
-# Registered before protobuf's pure-Python default; see //tools/python:protobuf.
-register_toolchains("//tools/python:python_proto_toolchain")
+# Registered before protobuf's pure-Python default; see //third_party/python:protobuf.
+register_toolchains("//third_party/python:python_proto_toolchain")
 
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 
 # ty ships as a native executable among the wheel's scripts, which rules_python
-# leaves out of the package; //tools/python:typecheck.bzl runs it from there.
+# leaves out of the package; //third_party/python:typecheck.bzl runs it from there.
 pip.whl_mods(
     data = ["bin/ty"],
     hub_name = "pypi_mods",
@@ -688,7 +688,7 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 # The Linux release is statically linked with musl.
 http_archive(
     name = "hawkeye_linux_x86_64",
-    build_file = "//tools/lint:hawkeye.BUILD.bazel",
+    build_file = "//third_party/lint:hawkeye.BUILD.bazel",
     dev_dependency = True,
     sha256 = "b353991dc911bcd83ec57b2fc786d2440bef16b926961442db461b43e212c18d",
     strip_prefix = "hawkeye-x86_64-unknown-linux-musl",
@@ -697,7 +697,7 @@ http_archive(
 
 http_archive(
     name = "hawkeye_macos_aarch64",
-    build_file = "//tools/lint:hawkeye.BUILD.bazel",
+    build_file = "//third_party/lint:hawkeye.BUILD.bazel",
     dev_dependency = True,
     sha256 = "24fb4412ef7f176d4c8ece75f15365076d1d051e39770e7a79dffd03ea5049ae",
     strip_prefix = "hawkeye-aarch64-apple-darwin",
@@ -706,7 +706,7 @@ http_archive(
 
 http_archive(
     name = "hawkeye_macos_x86_64",
-    build_file = "//tools/lint:hawkeye.BUILD.bazel",
+    build_file = "//third_party/lint:hawkeye.BUILD.bazel",
     dev_dependency = True,
     sha256 = "841e3bbc5e02856c7cb1a8d0bc1688bbfdaf6ba41f6bbb19fc6ee6d7a10e9547",
     strip_prefix = "hawkeye-x86_64-apple-darwin",
@@ -769,13 +769,13 @@ http_archive(
 # both locations are listed.
 http_archive(
     name = "ngspice",
-    build_file = "//tools/ngspice:ngspice.BUILD.bazel",
+    build_file = "//third_party/ngspice:ngspice.BUILD.bazel",
     patch_strip = 1,
-    # See tools/ngspice/README.md, "Patches".
+    # See third_party/ngspice/README.md, "Patches".
     patches = [
-        "//tools/ngspice:bsim4_mulu0_stress.patch",
-        "//tools/ngspice:keep_lines.patch",
-        "//tools/ngspice:show_exact.patch",
+        "//third_party/ngspice:bsim4_mulu0_stress.patch",
+        "//third_party/ngspice:keep_lines.patch",
+        "//third_party/ngspice:show_exact.patch",
     ],
     sha256 = "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f",
     strip_prefix = "ngspice-47",
@@ -786,16 +786,16 @@ http_archive(
 )
 
 # ---------------------------------------------------------------------------
-# KLayout, for DRC; see //tools/klayout
+# KLayout, for DRC; see //third_party/klayout
 # ---------------------------------------------------------------------------
 
 http_archive(
     name = "klayout",
-    build_file = "//tools/klayout:klayout.BUILD.bazel",
+    build_file = "//third_party/klayout:klayout.BUILD.bazel",
     patch_strip = 1,
     patches = [
-        "//tools/klayout:force_link.patch",
-        "//tools/klayout:type_traits.patch",
+        "//third_party/klayout:force_link.patch",
+        "//third_party/klayout:type_traits.patch",
     ],
     sha256 = "fa747d9a4c216d0645587e05df365d5c22f73609ab98b34471372c711d8c2b75",
     strip_prefix = "klayout-0.30.12",
@@ -807,7 +807,7 @@ http_archive(
 # releases.
 http_archive(
     name = "portable_ruby",
-    build_file = "//tools/klayout:ruby.BUILD.bazel",
+    build_file = "//third_party/klayout:ruby.BUILD.bazel",
     sha256 = "f4a0ac310c7150586befb7fc885297be4a96bc4f7ad7b4dd362e427b87822055",
     strip_prefix = "ruby-3.4.11",
     urls = ["https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.11-1/ruby-3.4.11.x86_64_linux.tar.gz"],
@@ -815,7 +815,7 @@ http_archive(
 
 http_archive(
     name = "portable_ruby_macos_aarch64",
-    build_file = "//tools/klayout:ruby_macos.BUILD.bazel",
+    build_file = "//third_party/klayout:ruby_macos.BUILD.bazel",
     sha256 = "a71d56e05c801eec9f5a330b8d0d096b10d6c527c0bf4485c2be22126460fa05",
     strip_prefix = "ruby-3.4.11",
     urls = ["https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.11-1/ruby-3.4.11.arm64_darwin.tar.gz"],
@@ -823,14 +823,14 @@ http_archive(
 
 http_archive(
     name = "portable_ruby_macos_x86_64",
-    build_file = "//tools/klayout:ruby_macos.BUILD.bazel",
+    build_file = "//third_party/klayout:ruby_macos.BUILD.bazel",
     sha256 = "7d9e89295332702c9c16f7c2a19112362daea130d422b833ddfdf69067872270",
     strip_prefix = "ruby-3.4.11",
     urls = ["https://github.com/bazel-contrib/portable-ruby/releases/download/3.4.11-1/ruby-3.4.11.x86_64_darwin.tar.gz"],
 )
 
 # ---------------------------------------------------------------------------
-# Tcl, shared by Magic and netgen, and Magic, built from source; see //tools/magic
+# Tcl, shared by Magic and netgen, and Magic, built from source; see //third_party/magic
 # ---------------------------------------------------------------------------
 
 http_archive(
@@ -843,21 +843,21 @@ http_archive(
 
 http_archive(
     name = "magic",
-    build_file = "//tools/magic:magic.BUILD.bazel",
+    build_file = "//third_party/magic:magic.BUILD.bazel",
     patch_args = ["-p1"],
     patches = [
-        "//tools/magic:extresist_capacitance.patch",
-        "//tools/magic:extresist_device_nets.patch",
-        "//tools/magic:extresist_driver_wl.patch",
-        "//tools/magic:extresist_resistor_heads.patch",
-        "//tools/magic:mask_hints_of_the_top_cell.patch",
-        "//tools/magic:extresist_port_in_tile.patch",
-        "//tools/magic:ext2spice_small_values.patch",
-        "//tools/magic:extresist_tied_terminals.patch",
-        "//tools/magic:extract_tied_terminal_areas.patch",
-        "//tools/magic:ext2spice_diode_perimeter.patch",
-        "//tools/magic:extract_width_bias.patch",
-        "//tools/magic:extract_sideoverlap_distance.patch",
+        "//third_party/magic:extresist_capacitance.patch",
+        "//third_party/magic:extresist_device_nets.patch",
+        "//third_party/magic:extresist_driver_wl.patch",
+        "//third_party/magic:extresist_resistor_heads.patch",
+        "//third_party/magic:mask_hints_of_the_top_cell.patch",
+        "//third_party/magic:extresist_port_in_tile.patch",
+        "//third_party/magic:ext2spice_small_values.patch",
+        "//third_party/magic:extresist_tied_terminals.patch",
+        "//third_party/magic:extract_tied_terminal_areas.patch",
+        "//third_party/magic:ext2spice_diode_perimeter.patch",
+        "//third_party/magic:extract_width_bias.patch",
+        "//third_party/magic:extract_sideoverlap_distance.patch",
     ],
     sha256 = "ea97ea4bd1e9cde85098a37edca469e5c60cb2eb2121b60498767202b4f33123",
     strip_prefix = "magic-8.3.703",
@@ -877,7 +877,7 @@ http_archive(
 )
 
 # ---------------------------------------------------------------------------
-# PDKs, from ciel releases; see //tools/pdk
+# PDKs, from ciel releases; see //third_party/pdk
 # ---------------------------------------------------------------------------
 
 source_archive = use_repo_rule("//drc:sources.bzl", "source_archive")
@@ -897,7 +897,7 @@ source_archive(
     source = "sky130_hd",
 )
 
-ciel_pdk = use_repo_rule("//tools/pdk:ciel.bzl", "ciel_pdk")
+ciel_pdk = use_repo_rule("//third_party/pdk:ciel.bzl", "ciel_pdk")
 
 ciel_pdk(
     name = "sky130",
@@ -907,11 +907,11 @@ ciel_pdk(
     },
     # Includes the recomputed capacitance coefficients for Magic >= 8.3.693.
     commit = "e7a6777d157a9d94c7ac757457b9e4309e9e9000",
-    extraction_patches = ["//tools/pdk:sky130_magic_extraction.patch"],
+    extraction_patches = ["//third_party/pdk:sky130_magic_extraction.patch"],
     family = "sky130",
     patches = [
-        "//tools/pdk:sky130_klayout_lvs_top_pins.patch",
-        "//tools/pdk:sky130_magic_waffle_drop_import.patch",
+        "//third_party/pdk:sky130_klayout_lvs_top_pins.patch",
+        "//third_party/pdk:sky130_magic_waffle_drop_import.patch",
     ],
     variants = ["sky130A"],
 )
@@ -924,7 +924,7 @@ ciel_pdk(
     },
     # Same open_pdks revision as SKY130, including the companion RC update.
     commit = "e7a6777d157a9d94c7ac757457b9e4309e9e9000",
-    extraction_patches = ["//tools/pdk:gf180mcu_magic_extraction.patch"],
+    extraction_patches = ["//third_party/pdk:gf180mcu_magic_extraction.patch"],
     family = "gf180mcu",
     # Primitive sources can move independently of the Ciel/open_pdks build.
     # fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pr main, 2026-11-12.
@@ -935,19 +935,19 @@ ciel_pdk(
     gf180mcu_fd_pv_commit = "6290c6342fdbf2849179bda6d345c72ed15b285b",
     gf180mcu_fd_pv_sha256 = "c580aa72558348922d2634d6b4325147c7bc23cb8972ec5e88bbeece695f70ec",
     patches = [
-        "//tools/pdk:gf180mcu_klayout_drc.patch",
-        "//tools/pdk:gf180mcu_klayout_antenna_equality.patch",
-        "//tools/pdk:gf180mcu_klayout_antenna_well_credit.patch",
-        "//tools/pdk:gf180mcu_klayout_antenna_mimb_stack.patch",
-        "//tools/pdk:gf180mcu_klayout_antenna_mimb_plate_short.patch",
-        "//tools/pdk:gf180mcu_klayout_de3_equality.patch",
-        "//tools/pdk:gf180mcu_klayout_lvs.patch",
-        "//tools/pdk:gf180mcu_klayout_lvs_resistor_m.patch",
-        "//tools/pdk:gf180mcu_klayout_fill_threads.patch",
-        "//tools/pdk:gf180mcu_klayout_fill_unused_cells.patch",
-        "//tools/pdk:gf180mcu_klayout_fill_metal_blockage.patch",
-        "//tools/pdk:gf180mcu_klayout_fill_feol_blockage.patch",
-        "//tools/pdk:gf180mcu_magic_blockage_import.patch",
+        "//third_party/pdk:gf180mcu_klayout_drc.patch",
+        "//third_party/pdk:gf180mcu_klayout_antenna_equality.patch",
+        "//third_party/pdk:gf180mcu_klayout_antenna_well_credit.patch",
+        "//third_party/pdk:gf180mcu_klayout_antenna_mimb_stack.patch",
+        "//third_party/pdk:gf180mcu_klayout_antenna_mimb_plate_short.patch",
+        "//third_party/pdk:gf180mcu_klayout_de3_equality.patch",
+        "//third_party/pdk:gf180mcu_klayout_lvs.patch",
+        "//third_party/pdk:gf180mcu_klayout_lvs_resistor_m.patch",
+        "//third_party/pdk:gf180mcu_klayout_fill_threads.patch",
+        "//third_party/pdk:gf180mcu_klayout_fill_unused_cells.patch",
+        "//third_party/pdk:gf180mcu_klayout_fill_metal_blockage.patch",
+        "//third_party/pdk:gf180mcu_klayout_fill_feol_blockage.patch",
+        "//third_party/pdk:gf180mcu_magic_blockage_import.patch",
     ],
     variants = ["gf180mcuD"],
 )

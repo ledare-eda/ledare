@@ -32,7 +32,7 @@ def _files(target):
       rule's outputs), and, of a target of another repository, the files of
       its runfiles that are that repository's: a distribution's packages,
       which its library carries as data, each a directory
-      (tools/python/rules_python_precompiled_directories.patch).
+      (third_party/python/rules_python_precompiled_directories.patch).
     """
     files = target[DefaultInfo].files.to_list()
     if target.label.repo_name:
