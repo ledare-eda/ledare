@@ -466,7 +466,7 @@ fn a_stub_of_huge_metal_keeps_the_wide_space_within_its_halo() {
 
 #[test]
 fn a_wide_region_is_the_merged_metals_however_it_is_drawn_in_pieces() {
-    // The decks open the merged metal (sky130A's own.drc:36 to 44), so a
+    // The decks open the merged metal (sky130A's own.drc:45 to 53), so a
     // wide region drawn in pieces is wide whole: a 4.5 um m3 plate, drawn
     // whole, or as a 4 um plate and a flush, full-height 0.5 um strip, or
     // as four quarters and the strip, none of them 3 um wide both ways
@@ -548,7 +548,7 @@ fn a_stubs_edges_are_held_within_the_halo_not_a_face_where_it_ends() {
 fn other_metal_is_measured_outside_the_pdks_halo_as_the_deck_does() {
     // sky130A's deck measures a stub's held edges from other metal's edges
     // outside the PDK's own halo, its strict opening's grown by 0.4 um
-    // (drc/sky130A/sections/huge_metal.drc:16 to 20), which the wide
+    // (drc/sky130A/sections/huge_metal.drc:23 to 27), which the wide
     // region's own rule spaces: a 4 um m3 plate ending at (0, 0), drawn as
     // two 2 x 4 um halves, a stub from (0, -0.5) to (0.45, 0), and an island
     // from (0.095, 0.39) to (0.395, 1.39), whose bottom edge is within the

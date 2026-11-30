@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Refresh exact GF standard-cell own and guideline findings from pinned GDS."""
 
 from __future__ import annotations
@@ -70,6 +73,8 @@ def main() -> None:
             if index % 50 == 0:
                 print(f"checked {index + 1}/{len(old.cells)} cells", flush=True)
     output.write_text(
+        "# SPDX-FileCopyrightText: Lumiary AB\n"
+        "# SPDX-License-Identifier: Apache-2.0\n\n"
         "# proto-file: drc/gf180mcuD/library_findings.proto\n"
         "# proto-message: drc.gf180mcu.LibraryFindings\n\n"
         + text_format.MessageToString(old)

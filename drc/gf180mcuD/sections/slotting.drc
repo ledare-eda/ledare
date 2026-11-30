@@ -1,3 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2025 GlobalFoundries PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adapts the morphology and exemptions from mslot.rb to find
+# unslotted plates hidden by the via keepouts.
+# Source: rule_decks/ in fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+
 # MSLOT.1: the PDK removes via keepouts before measuring a wide line.
 # Retain the metal under a via, and report only a polygon for which the
 # PDK's same morphology has no surviving marker. Subtract the PDK's

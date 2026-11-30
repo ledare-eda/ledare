@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests check.py's command line: the cell that it checks, without `--top`
 the GDS's one top cell; and a GDS of no top cell or of several refused, with
 status 2 and no report, before any deck runs, a named top among several by

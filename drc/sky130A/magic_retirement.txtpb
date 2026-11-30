@@ -1,5 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # proto-file: drc/magic_retirement.proto
 # proto-message: drc.MagicRetirement
+
+# SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+# Transcribes the active SKY130 Magic DRC and antenna declarations from
+# RTimothyEdwards/open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000
+# as installed by Ciel. The holder mappings are this package's analysis.
 
 tech_sha256: "b71c56ec764d45d60ce5b18ea86209a190e2d6d82fd4d295fefcf08692ca5b8a"
 tech_file: "sky130A/libs.tech/magic/sky130A.tech"
@@ -30,7 +38,7 @@ checks {
   declaration: "spacing dnwell dnwell 6300 touching_ok \"Deep N-well spacing < %d (dnwell.3)\""
   message: "Deep N-well spacing < %d (dnwell.3)"
   held_by {
-    own { name: "dnwell.3" file: "sky130A/sections/magic_dnwell.drc" line: 6 }
+    own { name: "dnwell.3" file: "sky130A/sections/magic_dnwell.drc" line: 9 }
   }
 }
 checks {
@@ -39,13 +47,13 @@ checks {
   declaration: "spacing allnwell dnwell 4500 surround_ok  \t\"Deep N-well spacing to N-well < %d (nwell.7)\""
   message: "Deep N-well spacing to N-well < %d (nwell.7)"
   held_by {
-    own { name: "nwell.7" file: "sky130A/sections/magic_nwell.drc" line: 30 }
+    own { name: "nwell.7" file: "sky130A/sections/magic_nwell.drc" line: 33 }
   }
   held_by {
     own {
       name: "nwell.7.magic_proxy"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 34
+      line: 37
     }
   }
 }
@@ -55,10 +63,10 @@ checks {
   declaration: "cifmaxwidth nwell_missing 0 bend_illegal  \t\"N-well overlap of Deep N-well < 0.4um outside, 1.03um inside (nwell.5a, 7)\""
   message: "N-well overlap of Deep N-well < 0.4um outside, 1.03um inside (nwell.5a, 7)"
   held_by {
-    own { name: "nwell.5" file: "sky130A/sections/magic_nwell.drc" line: 5 }
+    own { name: "nwell.5" file: "sky130A/sections/magic_nwell.drc" line: 8 }
   }
   held_by {
-    own { name: "nwell.6" file: "sky130A/sections/magic_nwell.drc" line: 17 }
+    own { name: "nwell.6" file: "sky130A/sections/magic_nwell.drc" line: 20 }
   }
 }
 checks {
@@ -80,7 +88,7 @@ checks {
   declaration: "cifmaxwidth pdiff_crosses_dnwell 0 bend_illegal  \t\"P+ diff cannot straddle Deep N-well (dnwell.5)\""
   message: "P+ diff cannot straddle Deep N-well (dnwell.5)"
   held_by {
-    own { name: "dnwell.5" file: "sky130A/sections/magic_dnwell.drc" line: 16 }
+    own { name: "dnwell.5" file: "sky130A/sections/magic_dnwell.drc" line: 19 }
   }
 }
 checks {
@@ -89,7 +97,7 @@ checks {
   declaration: "width photo 3000 \"Photodiode width < %d (photo.2)\""
   message: "Photodiode width < %d (photo.2)"
   held_by {
-    own { name: "photo.2" file: "sky130A/sections/magic_photo.drc" line: 5 }
+    own { name: "photo.2" file: "sky130A/sections/magic_photo.drc" line: 8 }
   }
 }
 checks {
@@ -98,7 +106,7 @@ checks {
   declaration: "spacing photo photo 5000 touching_ok \"Photodiode spacing < %d (photo.3)\""
   message: "Photodiode spacing < %d (photo.3)"
   held_by {
-    own { name: "photo.3" file: "sky130A/sections/magic_photo.drc" line: 12 }
+    own { name: "photo.3" file: "sky130A/sections/magic_photo.drc" line: 15 }
   }
 }
 checks {
@@ -107,7 +115,7 @@ checks {
   declaration: "spacing photo dnwell 5300 touching_illegal  \t\"Photodiode spacing to deep nwell < %d (photo.4)\""
   message: "Photodiode spacing to deep nwell < %d (photo.4)"
   held_by {
-    own { name: "photo.4" file: "sky130A/sections/magic_photo.drc" line: 18 }
+    own { name: "photo.4" file: "sky130A/sections/magic_photo.drc" line: 21 }
   }
 }
 checks {
@@ -142,7 +150,7 @@ checks {
   declaration: "cifmaxwidth nwell_missing_tap 0 bend_illegal  \t\"All nwells must contain metal-connected N+ taps (nwell.4)\""
   message: "All nwells must contain metal-connected N+ taps (nwell.4)"
   held_by {
-    own { name: "nwell.4" file: "sky130A/sections/magic_takeover.drc" line: 31 }
+    own { name: "nwell.4" file: "sky130A/sections/magic_takeover.drc" line: 34 }
   }
 }
 checks {
@@ -151,7 +159,7 @@ checks {
   declaration: "cifspacing mvnwell lvnwell 2000 touching_illegal  \t\"Spacing of HV nwell to LV nwell < 2.0um (nwell.8)\""
   message: "Spacing of HV nwell to LV nwell < 2.0um (nwell.8)"
   held_by {
-    own { name: "nwell.8" file: "sky130A/sections/magic_nwell.drc" line: 41 }
+    own { name: "nwell.8" file: "sky130A/sections/magic_nwell.drc" line: 44 }
   }
 }
 checks {
@@ -163,14 +171,14 @@ checks {
     own {
       name: "assumptions.HVNwell_Nwell_SP"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 8
+      line: 11
     }
   }
   held_by {
     own {
       name: "assumptions.HVNwell_Nwell_SP.magic_proxy"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 14
+      line: 17
     }
   }
 }
@@ -183,7 +191,7 @@ checks {
     own {
       name: "difftap.21.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 7
+      line: 10
     }
   }
 }
@@ -219,7 +227,7 @@ checks {
     own {
       name: "hvdifftap.14"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 9
+      line: 12
     }
   }
 }
@@ -245,7 +253,7 @@ checks {
     own {
       name: "hvdifftap.16"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -258,7 +266,7 @@ checks {
     own {
       name: "hvdifftap.16"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -268,7 +276,7 @@ checks {
   declaration: "extend *psd *ndiff 290 \"Butting tap length < %d (diff/tap.4)\""
   message: "Butting tap length < %d (diff/tap.4)"
   held_by {
-    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 72 }
+    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 79 }
   }
 }
 checks {
@@ -277,7 +285,7 @@ checks {
   declaration: "extend *nsd *pdiff 290 \"Butting tap length < %d (diff/tap.4)\""
   message: "Butting tap length < %d (diff/tap.4)"
   held_by {
-    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 72 }
+    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 79 }
   }
 }
 checks {
@@ -335,7 +343,7 @@ checks {
     own {
       name: "hvdifftap.15a"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 11
+      line: 14
     }
   }
 }
@@ -368,7 +376,7 @@ checks {
     own {
       name: "hvdifftap.15b"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 15
+      line: 18
     }
   }
 }
@@ -381,14 +389,14 @@ checks {
     own {
       name: "hvdifftap.17"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 28
+      line: 31
     }
   }
   held_by {
     own {
       name: "hvdifftap.20"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 37
+      line: 40
     }
   }
 }
@@ -401,7 +409,7 @@ checks {
     own {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
+      line: 14
     }
   }
 }
@@ -411,13 +419,13 @@ checks {
   declaration: "spacing *mvndiff,*mvndiode,mvnfet,mvnnfet,nnfet allnwell 430 touching_illegal  \t\"N-Diffusion spacing to N-well < %d (diff/tap.24)\""
   message: "N-Diffusion spacing to N-well < %d (diff/tap.24)"
   held_by {
-    own { name: "hvi.5" file: "sky130A/sections/magic_hvi.drc" line: 7 }
+    own { name: "hvi.5" file: "sky130A/sections/magic_hvi.drc" line: 10 }
   }
   held_by {
     own {
       name: "hvdifftap.22"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 47
+      line: 50
     }
   }
 }
@@ -430,14 +438,14 @@ checks {
     own {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 15
+      line: 18
     }
   }
   held_by {
     own {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -450,14 +458,14 @@ checks {
     own {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 15
+      line: 18
     }
   }
   held_by {
     own {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -470,7 +478,7 @@ checks {
     own {
       name: "difftap.10"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 13
+      line: 16
     }
   }
 }
@@ -483,7 +491,7 @@ checks {
     own {
       name: "hvdifftap.19"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 34
+      line: 37
     }
   }
 }
@@ -493,7 +501,7 @@ checks {
   declaration: "surround *pdiff,*pdiode,pfet,scpfet,ppu allnwell 180 absence_illegal  \t\"N-well overlap of P-Diffusion < %d (diff/tap.8)\""
   message: "N-well overlap of P-Diffusion < %d (diff/tap.8)"
   held_by {
-    own { name: "difftap.8" file: "sky130A/sections/implants.drc" line: 24 }
+    own { name: "difftap.8" file: "sky130A/sections/implants.drc" line: 31 }
   }
 }
 checks {
@@ -505,7 +513,7 @@ checks {
     own {
       name: "hvdifftap.17"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 28
+      line: 31
     }
   }
 }
@@ -515,10 +523,10 @@ checks {
   declaration: "surround mvvar allnwell 560 absence_illegal  \t\"N-well overlap of MV varactor < %d (lvtn.10 + lvtn.4b)\""
   message: "N-well overlap of MV varactor < %d (lvtn.10 + lvtn.4b)"
   held_by {
-    own { name: "lvtn.10" file: "sky130A/sections/magic_lvtn.drc" line: 42 }
+    own { name: "lvtn.10" file: "sky130A/sections/magic_lvtn.drc" line: 45 }
   }
   held_by {
-    own { name: "lvtn.4b" file: "sky130A/sections/magic_lvtn.drc" line: 28 }
+    own { name: "lvtn.4b" file: "sky130A/sections/magic_lvtn.drc" line: 31 }
   }
 }
 checks {
@@ -537,7 +545,7 @@ checks {
     own {
       name: "hvntm.3.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 23
+      line: 26
     }
   }
 }
@@ -547,13 +555,13 @@ checks {
   declaration: "cifspacing allmvdiffnowell lvnwell 825 touching_illegal  \t\"MV diffusion to LV nwell spacing < %d (hvi.5 + nsd/psd.5)\""
   message: "MV diffusion to LV nwell spacing < %d (hvi.5 + nsd/psd.5)"
   held_by {
-    own { name: "hvi.5" file: "sky130A/sections/magic_hvi.drc" line: 7 }
+    own { name: "hvi.5" file: "sky130A/sections/magic_hvi.drc" line: 10 }
   }
   held_by {
     own {
       name: "hvdifftap.22"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 47
+      line: 50
     }
   }
 }
@@ -576,7 +584,7 @@ checks {
   declaration: "cifmaxwidth hvi_to_lvnwell 0 bend_illegal  \t\"HVI to LV nwell spacing < 0.7um (hvi.5)\""
   message: "HVI to LV nwell spacing < 0.7um (hvi.5)"
   held_by {
-    own { name: "hvi.5" file: "sky130A/sections/magic_hvi.drc" line: 7 }
+    own { name: "hvi.5" file: "sky130A/sections/magic_hvi.drc" line: 10 }
   }
 }
 checks {
@@ -588,14 +596,14 @@ checks {
     own {
       name: "hvdifftap.18"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 31
+      line: 34
     }
   }
   held_by {
     own {
       name: "hvdifftap.20"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 37
+      line: 40
     }
   }
 }
@@ -631,7 +639,7 @@ checks {
   declaration: "edge4way (*psd)/a ~(*ndiff,*psd)/a 125 ~(*ndiff)/a (*ndiff)/a 125  \t\"N-Diffusion to P-tap spacing < %d across butted junction (psd.5b)\""
   message: "N-Diffusion to P-tap spacing < %d across butted junction (psd.5b)"
   held_by {
-    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 44 }
+    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 51 }
   }
 }
 checks {
@@ -640,7 +648,7 @@ checks {
   declaration: "edge4way (*ndiff)/a ~(*ndiff,*psd)/a 125 ~(*psd)/a (*psd)/a 125  \t\"N-Diffusion to P-tap spacing < %d across butted junction (psd.5a)\""
   message: "N-Diffusion to P-tap spacing < %d across butted junction (psd.5a)"
   held_by {
-    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
+    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 48 }
   }
 }
 checks {
@@ -649,7 +657,7 @@ checks {
   declaration: "edge4way (*nsd)/a ~(*pdiff,*nsd)/a 125 ~(*pdiff)/a (*pdiff)/a 125  \t\"P-Diffusion to N-tap spacing < %d across butted junction (nsd.5b)\""
   message: "P-Diffusion to N-tap spacing < %d across butted junction (nsd.5b)"
   held_by {
-    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 44 }
+    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 51 }
   }
 }
 checks {
@@ -658,7 +666,7 @@ checks {
   declaration: "edge4way (*pdiff)/a ~(*pdiff,*nsd)/a 125 ~(*nsd)/a (*nsd)/a 125  \t\"P-Diffusion to N-tap spacing < %d across butted junction (nsd.5a)\""
   message: "P-Diffusion to N-tap spacing < %d across butted junction (nsd.5a)"
   held_by {
-    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
+    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 48 }
   }
 }
 checks {
@@ -667,7 +675,7 @@ checks {
   declaration: "edge4way (*mvpsd)/a ~(*mvndiff,*mvpsd)/a 125 ~(*mvndiff)/a (*mvndiff)/a 125  \t\"MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5b)\""
   message: "MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5b)"
   held_by {
-    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 44 }
+    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 51 }
   }
 }
 checks {
@@ -676,7 +684,7 @@ checks {
   declaration: "edge4way (*mvndiff)/a ~(*mvndiff,*mvpsd)/a 125 ~(*mvpsd)/a (*mvpsd)/a 125  \t\"MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5a)\""
   message: "MV N-Diffusion to MV P-tap spacing < %d across butted junction (psd.5a)"
   held_by {
-    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
+    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 48 }
   }
 }
 checks {
@@ -685,7 +693,7 @@ checks {
   declaration: "edge4way (*mvnsd)/a ~(*mvpdiff,*mvnsd)/a 125 ~(*mvpdiff)/a (*mvpdiff)/a 125  \t\"MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5b)\""
   message: "MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5b)"
   held_by {
-    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 44 }
+    own { name: "n/psd.5b" file: "sky130A/sections/implants.drc" line: 51 }
   }
 }
 checks {
@@ -694,7 +702,7 @@ checks {
   declaration: "edge4way (*mvpdiff)/a ~(*mvpdiff,*mvnsd)/a 125 ~(*mvnsd)/a (*mvnsd)/a 125  \t\"MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5a)\""
   message: "MV P-Diffusion to MV N-tap spacing < %d across butted junction (nsd.5a)"
   held_by {
-    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
+    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 48 }
   }
 }
 checks {
@@ -703,7 +711,7 @@ checks {
   declaration: "edge4way (*pdiff)/a (*nsd)/a 400 ~(*pdiff)/a 0 0 \"NSDM width < %d (diff/tap.5)\""
   message: "NSDM width < %d (diff/tap.5)"
   held_by {
-    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 74 }
+    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 81 }
   }
 }
 checks {
@@ -712,7 +720,7 @@ checks {
   declaration: "edge4way (*ndiff)/a (*psd)/a 400 ~(*ndiff)/a 0 0 \"PSDM width < %d (diff/tap.5)\""
   message: "PSDM width < %d (diff/tap.5)"
   held_by {
-    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 74 }
+    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 81 }
   }
 }
 checks {
@@ -721,10 +729,10 @@ checks {
   declaration: "edge4way space/a ed/a 5000 ~(space)/a 0 0 \"LDNFET/LDPFET width < %d (denmos/depmos.2)\""
   message: "LDNFET/LDPFET width < %d (denmos/depmos.2)"
   held_by {
-    own { name: "denmos.2" file: "sky130A/sections/magic_denmos.drc" line: 13 }
+    own { name: "denmos.2" file: "sky130A/sections/magic_denmos.drc" line: 16 }
   }
   held_by {
-    own { name: "depmos.2" file: "sky130A/sections/magic_depmos.drc" line: 11 }
+    own { name: "depmos.2" file: "sky130A/sections/magic_depmos.drc" line: 14 }
   }
 }
 checks {
@@ -733,7 +741,7 @@ checks {
   declaration: "edge4way (*mvndiff)/a mvnfet 1055 ~(ed)/a 0 0 \"LDNFET length < %d (denmos.1)\""
   message: "LDNFET length < %d (denmos.1)"
   held_by {
-    own { name: "denmos.1" file: "sky130A/sections/magic_denmos.drc" line: 11 }
+    own { name: "denmos.1" file: "sky130A/sections/magic_denmos.drc" line: 14 }
   }
 }
 checks {
@@ -742,13 +750,13 @@ checks {
   declaration: "edge4way (*mvnsd)/a ed/a 2510 ~(*mvndiff)/a 0 0  \t\"LDNFET drain to source < %d (denmos.6 + denmos.3)\""
   message: "LDNFET drain to source < %d (denmos.6 + denmos.3)"
   held_by {
-    own { name: "denmos.6" file: "sky130A/sections/magic_denmos.drc" line: 17 }
+    own { name: "denmos.6" file: "sky130A/sections/magic_denmos.drc" line: 20 }
   }
   held_by {
     own {
       name: "denmos.6.magic_proxy"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 21
+      line: 24
     }
   }
 }
@@ -758,7 +766,7 @@ checks {
   declaration: "edge4way (*mvpdiff)/a mvpfet 1050 ~(ed)/a 0 0 \"LDPFET length < %d (depmos.1)\""
   message: "LDPFET length < %d (depmos.1)"
   held_by {
-    own { name: "depmos.1" file: "sky130A/sections/magic_depmos.drc" line: 9 }
+    own { name: "depmos.1" file: "sky130A/sections/magic_depmos.drc" line: 12 }
   }
 }
 checks {
@@ -767,13 +775,13 @@ checks {
   declaration: "edge4way (*mvpsd)/a ed/a 2110 ~(*mvpdiff)/a 0 0  \t\"LDPFET drain to source < %d (depmos.6 + depmos.3)\""
   message: "LDPFET drain to source < %d (depmos.6 + depmos.3)"
   held_by {
-    own { name: "depmos.6" file: "sky130A/sections/magic_depmos.drc" line: 15 }
+    own { name: "depmos.6" file: "sky130A/sections/magic_depmos.drc" line: 18 }
   }
   held_by {
     own {
       name: "depmos.6.magic_proxy"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 19
+      line: 22
     }
   }
 }
@@ -783,7 +791,7 @@ checks {
   declaration: "area  *nsd,*mvnsd 70110 150 \"N-tap minimum area < 0.07011um^2 (nsd.10b)\""
   message: "N-tap minimum area < 0.07011um^2 (nsd.10b)"
   held_by {
-    own { name: "nsd.10b" file: "sky130A/sections/magic_latchup.drc" line: 34 }
+    own { name: "nsd.10b" file: "sky130A/sections/magic_latchup.drc" line: 37 }
   }
 }
 checks {
@@ -792,7 +800,7 @@ checks {
   declaration: "area  *psd,*mvpsd 70110 150 \"P-tap minimum area < 0.07011um^2 (psd.10b)\""
   message: "P-tap minimum area < 0.07011um^2 (psd.10b)"
   held_by {
-    own { name: "psd.10b" file: "sky130A/sections/magic_latchup.drc" line: 36 }
+    own { name: "psd.10b" file: "sky130A/sections/magic_latchup.drc" line: 39 }
   }
 }
 checks {
@@ -800,7 +808,7 @@ checks {
   line: 160
   declaration: "angles allactive 90 \"Only 90 degree angles permitted on diff and tap (x.2)\""
   message: "Only 90 degree angles permitted on diff and tap (x.2)"
-  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
+  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 20 } }
 }
 checks {
   file: "sky130A/libs.tech/magic/sky130A-drc.tech"
@@ -808,7 +816,7 @@ checks {
   declaration: "cifmaxwidth tap_missing_licon 0 bend_illegal \"All taps must be contacted (licon.16)\""
   message: "All taps must be contacted (licon.16)"
   held_by {
-    own { name: "licon.16" file: "sky130A/sections/contacts.drc" line: 40 }
+    own { name: "licon.16" file: "sky130A/sections/contacts.drc" line: 47 }
   }
 }
 checks {
@@ -817,7 +825,7 @@ checks {
   declaration: "cifmaxwidth ptap_missing 0 bend_illegal  \t\"N-diff distance to P-tap must be < 15.0um (LU.2)\""
   message: "N-diff distance to P-tap must be < 15.0um (LU.2)"
   held_by {
-    own { name: "LU.2" file: "sky130A/sections/magic_latchup.drc" line: 25 }
+    own { name: "LU.2" file: "sky130A/sections/magic_latchup.drc" line: 28 }
   }
 }
 checks {
@@ -826,7 +834,7 @@ checks {
   declaration: "cifmaxwidth dptap_missing 0 bend_illegal  \t\"N-diff distance to P-tap in deep nwell.must be < 15.0um (LU.2.1)\""
   message: "N-diff distance to P-tap in deep nwell.must be < 15.0um (LU.2.1)"
   held_by {
-    own { name: "LU.2.1" file: "sky130A/sections/magic_latchup.drc" line: 27 }
+    own { name: "LU.2.1" file: "sky130A/sections/magic_latchup.drc" line: 30 }
   }
 }
 checks {
@@ -835,7 +843,7 @@ checks {
   declaration: "cifmaxwidth ntap_missing 0 bend_illegal  \t\"P-diff distance to N-tap must be < 15.0um (LU.3)\""
   message: "P-diff distance to N-tap must be < 15.0um (LU.3)"
   held_by {
-    own { name: "LU.3" file: "sky130A/sections/magic_latchup.drc" line: 29 }
+    own { name: "LU.3" file: "sky130A/sections/magic_latchup.drc" line: 32 }
   }
 }
 checks {
@@ -870,10 +878,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill  \t*ndiff,*mvndiff,*ndiode,*nndiode,ndiffres,*ndiodelvt,*pdiff,*mvpdiff,*pdiode,pdiffres,*pdiodelvt,*pdiodehvt  \t75 corner_ok allfets  \t\"poly spacing to Diffusion < %d (poly.4)\""
   message: "poly spacing to Diffusion < %d (poly.4)"
   held_by {
-    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 6 }
+    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 13 }
   }
   held_by {
-    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 16 }
+    own { name: "poly.4" file: "sky130A/sections/magic_poly.drc" line: 23 }
   }
 }
 checks {
@@ -882,7 +890,7 @@ checks {
   declaration: "spacing npres *nsd 480 touching_illegal  \t\"poly resistor spacing to N-tap < %d (poly.9)\""
   message: "poly resistor spacing to N-tap < %d (poly.9)"
   held_by {
-    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 23 }
+    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 30 }
   }
 }
 checks {
@@ -891,7 +899,7 @@ checks {
   declaration: "overhang *ndiff,rndiff nfet,scnfet,scnfetlvt,npd,npass,nsonos 250 \"N-Diffusion overhang of nFET < %d (poly.7)\""
   message: "N-Diffusion overhang of nFET < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 41 }
   }
 }
 checks {
@@ -900,7 +908,7 @@ checks {
   declaration: "overhang *mvndiff,mvrndiff mvnfet,mvnnfet,nnfet 250  \t\"N-Diffusion overhang of nFET < %d (poly.7)\""
   message: "N-Diffusion overhang of nFET < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 41 }
   }
 }
 checks {
@@ -909,7 +917,7 @@ checks {
   declaration: "overhang *pdiff,rpdiff pfet,scpfet,ppu 250 \"P-Diffusion overhang of pmos < %d (poly.7)\""
   message: "P-Diffusion overhang of pmos < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 41 }
   }
 }
 checks {
@@ -918,7 +926,7 @@ checks {
   declaration: "overhang *mvpdiff,mvrpdiff mvpfet,mvpfetesd 250 \"P-Diffusion overhang of pmos < %d (poly.7)\""
   message: "P-Diffusion overhang of pmos < %d (poly.7)"
   held_by {
-    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 34 }
+    own { name: "poly.7" file: "sky130A/sections/magic_poly.drc" line: 41 }
   }
 }
 checks {
@@ -927,7 +935,7 @@ checks {
   declaration: "overhang *poly allfetsstd,allfetsspecial 130 \"poly overhang of transistor < %d (poly.8)\""
   message: "poly overhang of transistor < %d (poly.8)"
   held_by {
-    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 37 }
+    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 44 }
   }
 }
 checks {
@@ -936,7 +944,7 @@ checks {
   declaration: "overhang *poly allfetscore 110 \"poly overhang of SRAM core transistor < %d (poly.8)\""
   message: "poly overhang of SRAM core transistor < %d (poly.8)"
   held_by {
-    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 37 }
+    own { name: "poly.8" file: "sky130A/sections/magic_poly.drc" line: 44 }
   }
 }
 checks {
@@ -945,7 +953,7 @@ checks {
   declaration: "rect_only allfets \"No bends in transistors (poly.11)\""
   message: "No bends in transistors (poly.11)"
   held_by {
-    own { name: "poly.11" file: "sky130A/sections/magic_poly.drc" line: 41 }
+    own { name: "poly.11" file: "sky130A/sections/magic_poly.drc" line: 48 }
   }
 }
 checks {
@@ -954,7 +962,7 @@ checks {
   declaration: "extend  xpc/a xhrpoly,uhrpoly 2160   \t\"poly contact extends poly resistor by < %d (licon.1c + li.5)\""
   message: "poly contact extends poly resistor by < %d (licon.1c + li.5)"
   held_by {
-    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 76 }
+    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 83 }
   }
   held_by {
     klayout {
@@ -983,7 +991,7 @@ checks {
   declaration: "spacing xhrpoly,uhrpoly,xpc *poly,allfets,mrp1,rmp 400 touching_illegal  \t\"Distance from precision resistor to poly < %d (rpm.7 + rpm.3)\""
   message: "Distance from precision resistor to poly < %d (rpm.7 + rpm.3)"
   held_by {
-    own { name: "rpm.7" file: "sky130A/sections/magic_rpm.drc" line: 6 }
+    own { name: "rpm.7" file: "sky130A/sections/magic_rpm.drc" line: 9 }
   }
 }
 checks {
@@ -992,13 +1000,13 @@ checks {
   declaration: "cifmaxwidth rpm_nsd_check 0 bend_illegal  \t\"Distance from precision resistor to N+ diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)\""
   message: "Distance from precision resistor to N+ diffusion < 0.525um (rpm.3 + rpm.6 + nsd.5a)"
   held_by {
-    own { name: "rpm.3" file: "sky130A/sections/resistors.drc" line: 48 }
+    own { name: "rpm.3" file: "sky130A/sections/resistors.drc" line: 55 }
   }
   held_by {
-    own { name: "rpm.6" file: "sky130A/sections/implants.drc" line: 115 }
+    own { name: "rpm.6" file: "sky130A/sections/implants.drc" line: 122 }
   }
   held_by {
-    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
+    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 48 }
   }
 }
 checks {
@@ -1007,7 +1015,7 @@ checks {
   declaration: "cifmaxwidth rpm_poly_check 0 bend_illegal  \t\"Distance from precision resistor to unrelated poly < 0.4um (rpm.3 + rpm.7)\""
   message: "Distance from precision resistor to unrelated poly < 0.4um (rpm.3 + rpm.7)"
   held_by {
-    own { name: "rpm.3" file: "sky130A/sections/resistors.drc" line: 48 }
+    own { name: "rpm.3" file: "sky130A/sections/resistors.drc" line: 55 }
   }
 }
 checks {
@@ -1016,7 +1024,7 @@ checks {
   declaration: "cifmaxwidth rpm_hvntm_check 0 bend_illegal  \t\"Distance from precision resistor to MV N+ device < 0.585um (rpm.3 + rpm.9 + hvntm.3)\""
   message: "Distance from precision resistor to MV N+ device < 0.585um (rpm.3 + rpm.9 + hvntm.3)"
   held_by {
-    own { name: "rpm.9" file: "sky130A/sections/magic_rpm.drc" line: 19 }
+    own { name: "rpm.9" file: "sky130A/sections/magic_rpm.drc" line: 22 }
   }
 }
 checks {
@@ -1024,7 +1032,7 @@ checks {
   line: 226
   declaration: "angles allpoly,polyfill 90 \"Only 90 degree angles permitted on poly (x.2)\""
   message: "Only 90 degree angles permitted on poly (x.2)"
-  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
+  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 20 } }
 }
 checks {
   file: "sky130A/libs.tech/magic/sky130A-drc.tech"
@@ -1032,7 +1040,7 @@ checks {
   declaration: "spacing pfethvt,pdiodehvt,varactorhvt pfet,ppu,scpfet,mvpfet,mvpfetesd,pfetlvt,pfetmvt  \t\t360 touching_illegal  \t\t\"Min. spacing between pFET and HVTP < %d (hvtp.4)\""
   message: "Min. spacing between pFET and HVTP < %d (hvtp.4)"
   held_by {
-    own { name: "hvtp.4" file: "sky130A/sections/magic_hvtp.drc" line: 7 }
+    own { name: "hvtp.4" file: "sky130A/sections/magic_hvtp.drc" line: 10 }
   }
 }
 checks {
@@ -1041,7 +1049,7 @@ checks {
   declaration: "spacing pfethvt,pdiodehvt,varactorhvt varactor 360 touching_illegal  \t\t\"Min. spacing between varactor and HVTP < %d (hvtp.4 + varac.3)\""
   message: "Min. spacing between varactor and HVTP < %d (hvtp.4 + varac.3)"
   held_by {
-    own { name: "hvtp.4" file: "sky130A/sections/magic_hvtp.drc" line: 7 }
+    own { name: "hvtp.4" file: "sky130A/sections/magic_hvtp.drc" line: 10 }
   }
 }
 checks {
@@ -1050,7 +1058,7 @@ checks {
   declaration: "spacing pfetlvt,nfetlvt,pdiodelvt,ndiodelvt  \t\tallfetsnolvt 360 touching_illegal  \t\t\"Min. spacing between FET and LVTN < %d (lvtn.3a)\""
   message: "Min. spacing between FET and LVTN < %d (lvtn.3a)"
   held_by {
-    own { name: "lvtn.3a" file: "sky130A/sections/magic_lvtn.drc" line: 13 }
+    own { name: "lvtn.3a" file: "sky130A/sections/magic_lvtn.drc" line: 16 }
   }
 }
 checks {
@@ -1059,7 +1067,7 @@ checks {
   declaration: "spacing pfetlvt,nfetlvt,pdiodelvt,ndiodelvt scpfethvt,pfethvt,pdiodehvt,varactorhvt  \t\t740 touching_illegal  \t\t\"Min. spacing between LVTN and HVTP < %d (lvtn.9)\""
   message: "Min. spacing between LVTN and HVTP < %d (lvtn.9)"
   held_by {
-    own { name: "lvtn.9" file: "sky130A/sections/magic_lvtn.drc" line: 31 }
+    own { name: "lvtn.9" file: "sky130A/sections/magic_lvtn.drc" line: 34 }
   }
 }
 checks {
@@ -1068,7 +1076,7 @@ checks {
   declaration: "edge4way allfetsnolvt allactivenonfet 415  \t~(pfetlvt,nfetlvt,pdiodelvt,ndiodelvt)/a allfetsnolvt 415  \t\"Min. spacing between FET and LVTN in S/D direction < %d (lvtn.3b)\""
   message: "Min. spacing between FET and LVTN in S/D direction < %d (lvtn.3b)"
   held_by {
-    own { name: "lvtn.3b" file: "sky130A/sections/magic_lvtn.drc" line: 22 }
+    own { name: "lvtn.3b" file: "sky130A/sections/magic_lvtn.drc" line: 25 }
   }
 }
 checks {
@@ -1227,7 +1235,7 @@ checks {
   declaration: "width xpc/li  350 \"poly resistor contact width < %d (licon.1b + 2 * li.5)\""
   message: "poly resistor contact width < %d (licon.1b + 2 * li.5)"
   held_by {
-    own { name: "licon.1b" file: "sky130A/sections/contacts.drc" line: 74 }
+    own { name: "licon.1b" file: "sky130A/sections/contacts.drc" line: 81 }
   }
 }
 checks {
@@ -1236,7 +1244,7 @@ checks {
   declaration: "area  xpc/li  700000 350 \"poly resistor contact length < 2.0um (licon.1c)\""
   message: "poly resistor contact length < 2.0um (licon.1c)"
   held_by {
-    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 76 }
+    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 83 }
   }
 }
 checks {
@@ -1343,13 +1351,13 @@ checks {
     }
   }
   held_by {
-    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 104 }
+    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 107 }
   }
   held_by {
     own {
       name: "licon.2.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 29
+      line: 32
     }
   }
 }
@@ -1366,13 +1374,13 @@ checks {
     }
   }
   held_by {
-    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 104 }
+    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 107 }
   }
   held_by {
     own {
       name: "licon.2.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 29
+      line: 32
     }
   }
 }
@@ -1389,13 +1397,13 @@ checks {
     }
   }
   held_by {
-    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 104 }
+    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 107 }
   }
   held_by {
     own {
       name: "licon.2.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 29
+      line: 32
     }
   }
 }
@@ -1412,13 +1420,13 @@ checks {
     }
   }
   held_by {
-    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 104 }
+    own { name: "licon.c3" file: "sky130A/sections/magic_licon.drc" line: 107 }
   }
   held_by {
     own {
       name: "licon.2.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 29
+      line: 32
     }
   }
 }
@@ -1431,7 +1439,7 @@ checks {
     own {
       name: "licon.14"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 42
+      line: 45
     }
   }
 }
@@ -1441,10 +1449,10 @@ checks {
   declaration: "spacing pc allpdifflv,allpdiffmv 235 touching_illegal  \t\"poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a)\""
   message: "poly contact spacing to P-diffusion < %d (licon.9 + psdm.5a)"
   held_by {
-    own { name: "licon.9" file: "sky130A/sections/contacts.drc" line: 5 }
+    own { name: "licon.9" file: "sky130A/sections/contacts.drc" line: 12 }
   }
   held_by {
-    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
+    own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 48 }
   }
 }
 checks {
@@ -1453,7 +1461,7 @@ checks {
   declaration: "spacing ndc,pdc nfet,nfetlvt,pfet,pfethvt,pfetlvt,pfetmvt 55 touching_illegal  \t\"Diffusion contact to gate < %d (licon.11)\""
   message: "Diffusion contact to gate < %d (licon.11)"
   held_by {
-    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 77 }
+    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 80 }
   }
 }
 checks {
@@ -1462,7 +1470,7 @@ checks {
   declaration: "spacing ndc,pdc scnfet,scpfet,scnfetlvt,scpfethvt 50 touching_illegal  \t\"Diffusion contact to standard cell gate < %d (licon.11)\""
   message: "Diffusion contact to standard cell gate < %d (licon.11)"
   held_by {
-    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 77 }
+    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 80 }
   }
 }
 checks {
@@ -1471,7 +1479,7 @@ checks {
   declaration: "spacing ndc,pdc npd,npass,ppu 40 touching_illegal  \t\"Diffusion contact to SRAM gate < %d (licon.11)\""
   message: "Diffusion contact to SRAM gate < %d (licon.11)"
   held_by {
-    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 77 }
+    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 80 }
   }
 }
 checks {
@@ -1480,7 +1488,7 @@ checks {
   declaration: "spacing ndc,pdc nsonos 75 touching_illegal  \t\"Diffusion contact to SONOS gate < %d (licon.11)\""
   message: "Diffusion contact to SONOS gate < %d (licon.11)"
   held_by {
-    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 77 }
+    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 80 }
   }
 }
 checks {
@@ -1489,7 +1497,7 @@ checks {
   declaration: "spacing mvndc,mvpdc mvnfet,mvnfetesd,mvnnfet,nnfet,mvpfet,mvpfetesd 55 touching_illegal  \t\"Diffusion contact to gate < %d (licon.11)\""
   message: "Diffusion contact to gate < %d (licon.11)"
   held_by {
-    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 77 }
+    own { name: "licon.11" file: "sky130A/sections/magic_licon.drc" line: 80 }
   }
 }
 checks {
@@ -1498,7 +1506,7 @@ checks {
   declaration: "spacing nsc varactor,varhvt 250 touching_illegal  \t\"Diffusion contact to varactor gate < %d (licon.10)\""
   message: "Diffusion contact to varactor gate < %d (licon.10)"
   held_by {
-    own { name: "licon.10" file: "sky130A/sections/magic_licon.drc" line: 61 }
+    own { name: "licon.10" file: "sky130A/sections/magic_licon.drc" line: 64 }
   }
 }
 checks {
@@ -1507,7 +1515,7 @@ checks {
   declaration: "spacing mvnsc mvvar 250 touching_illegal  \t\"Diffusion contact to varactor gate < %d (licon.10)\""
   message: "Diffusion contact to varactor gate < %d (licon.10)"
   held_by {
-    own { name: "licon.10" file: "sky130A/sections/magic_licon.drc" line: 61 }
+    own { name: "licon.10" file: "sky130A/sections/magic_licon.drc" line: 64 }
   }
 }
 checks {
@@ -1516,7 +1524,7 @@ checks {
   declaration: "surround ndc/a *ndiff,nfet,scnfet,scnfetlvt,npd,npass,nfetlvt,rnd 40 absence_illegal  \t\"N-diffusion overlap of N-diffusion contact < %d (licon.5a)\""
   message: "N-diffusion overlap of N-diffusion contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1525,7 +1533,7 @@ checks {
   declaration: "surround pdc/a *pdiff,pfet,scpfet,scpfethvt,ppu,pfethvt,pfetmvt,pfetlvt,rpd  \t40 absence_illegal  \t\"P-diffusion overlap of P-diffusion contact < %d (licon.5a)\""
   message: "P-diffusion overlap of P-diffusion contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1534,7 +1542,7 @@ checks {
   declaration: "surround ndic/a *ndi 40 absence_illegal  \t\"N-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "N-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1543,7 +1551,7 @@ checks {
   declaration: "surround pdic/a *pdi 40 absence_illegal  \t\"P-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "P-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1552,7 +1560,7 @@ checks {
   declaration: "spacing psc/a allnactivenontap 60 touching_illegal  \t\"Min. space between P-tap contact and butting N diffusion < %d (licon.5b)\""
   message: "Min. space between P-tap contact and butting N diffusion < %d (licon.5b)"
   held_by {
-    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 18 }
+    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 21 }
   }
 }
 checks {
@@ -1561,7 +1569,7 @@ checks {
   declaration: "spacing nsc/a allpactivenontap 60 touching_illegal  \t\"Min. space between N-tap contact and butting P diffusion < %d (licon.5b)\""
   message: "Min. space between N-tap contact and butting P diffusion < %d (licon.5b)"
   held_by {
-    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 18 }
+    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 21 }
   }
 }
 checks {
@@ -1570,7 +1578,7 @@ checks {
   declaration: "surround ndc/a *ndiff,nfet,scnfet,scnfetlvt,npd,npass,nfetlvt,rnd 60 directional  \t\"N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)\""
   message: "N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1579,7 +1587,7 @@ checks {
   declaration: "surround pdc/a *pdiff,pfet,scpfet,scpfethvt,ppu,pfethvt,pfetmvt,pfetlvt,rpd  \t 60 directional  \t\"P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)\""
   message: "P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1588,7 +1596,7 @@ checks {
   declaration: "surround ndic/a *ndi 60 directional  \t\"N-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "N-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1597,7 +1605,7 @@ checks {
   declaration: "surround pdic/a *pdi 60 directional  \t\"P-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "P-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1606,7 +1614,7 @@ checks {
   declaration: "surround nsc/a *nsd,pdiff,corenvar 120 directional  \t\"N-tap overlap of N-tap contact < %d in one direction (licon.7)\""
   message: "N-tap overlap of N-tap contact < %d in one direction (licon.7)"
   held_by {
-    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 30 }
+    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 33 }
   }
 }
 checks {
@@ -1615,7 +1623,7 @@ checks {
   declaration: "surround psc/a *psd,ndiff,corepvar 120 directional  \t\"P-tap overlap of P-tap contact < %d in one direction (licon.7)\""
   message: "P-tap overlap of P-tap contact < %d in one direction (licon.7)"
   held_by {
-    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 30 }
+    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 33 }
   }
 }
 checks {
@@ -1624,7 +1632,7 @@ checks {
   declaration: "surround mvndc/a *mvndiff,mvnfet,mvnfetesd,mvrnd 40 absence_illegal  \t\"N-diffusion overlap of N-diffusion contact < %d (licon.5a)\""
   message: "N-diffusion overlap of N-diffusion contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1633,7 +1641,7 @@ checks {
   declaration: "surround mvpdc/a *mvpdiff,mvpfet,mvpfetesd,mvrpd 40 absence_illegal  \t\"P-diffusion overlap of P-diffusion contact < %d (licon.5a)\""
   message: "P-diffusion overlap of P-diffusion contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1642,7 +1650,7 @@ checks {
   declaration: "surround mvndic/a *mvndi 40 absence_illegal  \t\"N-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "N-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1651,7 +1659,7 @@ checks {
   declaration: "surround mvpdic/a *mvpdi 40 absence_illegal  \t\"P-diode overlap of N-diode contact < %d (licon.5a)\""
   message: "P-diode overlap of N-diode contact < %d (licon.5a)"
   held_by {
-    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 5 }
+    own { name: "licon.5a" file: "sky130A/sections/magic_licon.drc" line: 8 }
   }
 }
 checks {
@@ -1660,7 +1668,7 @@ checks {
   declaration: "spacing mvpsc/a allndiffmvnontap 60 touching_illegal  \t\"Min. space between P-tap contact and butting N diffusion < %d (licon.5b)\""
   message: "Min. space between P-tap contact and butting N diffusion < %d (licon.5b)"
   held_by {
-    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 18 }
+    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 21 }
   }
 }
 checks {
@@ -1669,7 +1677,7 @@ checks {
   declaration: "spacing mvnsc/a allpdiffmvnontap 60 touching_illegal  \t\"Min. space between N-tap contact and butting P diffusion < %d (licon.5b)\""
   message: "Min. space between N-tap contact and butting P diffusion < %d (licon.5b)"
   held_by {
-    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 18 }
+    own { name: "licon.5b" file: "sky130A/sections/magic_licon.drc" line: 21 }
   }
 }
 checks {
@@ -1678,7 +1686,7 @@ checks {
   declaration: "surround mvndc/a *mvndiff,mvnfet,mvnfetesd,mvrnd 60 directional  \t\"N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)\""
   message: "N-diffusion overlap of N-diffusion contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1687,7 +1695,7 @@ checks {
   declaration: "surround mvpdc/a *mvpdiff,mvpfet,mvpfetesd,mvrpd 60 directional  \t\"P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)\""
   message: "P-diffusion overlap of P-diffusion contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1696,7 +1704,7 @@ checks {
   declaration: "surround mvndic/a *mvndi 60 directional  \t\"N-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "N-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1705,7 +1713,7 @@ checks {
   declaration: "surround mvpdic/a *mvpdi 60 directional  \t\"P-diode overlap of N-diode contact < %d in one direction (licon.5c)\""
   message: "P-diode overlap of N-diode contact < %d in one direction (licon.5c)"
   held_by {
-    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 11 }
+    own { name: "licon.5c" file: "sky130A/sections/magic_licon.drc" line: 14 }
   }
 }
 checks {
@@ -1714,7 +1722,7 @@ checks {
   declaration: "surround mvnsc/a *mvnsd 120 directional  \t\"N-tap overlap of N-tap contact < %d in one direction (licon.7)\""
   message: "N-tap overlap of N-tap contact < %d in one direction (licon.7)"
   held_by {
-    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 30 }
+    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 33 }
   }
 }
 checks {
@@ -1723,7 +1731,7 @@ checks {
   declaration: "surround mvpsc/a *mvpsd 120 directional  \t\"P-tap overlap of P-tap contact < %d in one direction (licon.7)\""
   message: "P-tap overlap of P-tap contact < %d in one direction (licon.7)"
   held_by {
-    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 30 }
+    own { name: "licon.7" file: "sky130A/sections/magic_licon.drc" line: 33 }
   }
 }
 checks {
@@ -1732,7 +1740,7 @@ checks {
   declaration: "surround pc/a *poly,mrp1,xhrpoly,uhrpoly 50 absence_illegal  \t\"poly overlap of poly contact < %d (licon.8)\""
   message: "poly overlap of poly contact < %d (licon.8)"
   held_by {
-    own { name: "licon.8" file: "sky130A/sections/magic_licon.drc" line: 34 }
+    own { name: "licon.8" file: "sky130A/sections/magic_licon.drc" line: 37 }
   }
 }
 checks {
@@ -1741,7 +1749,7 @@ checks {
   declaration: "surround pc/a *poly,mrp1,xhrpoly,uhrpoly 80 directional  \t\"poly overlap of poly contact < %d in one direction (licon.8a)\""
   message: "poly overlap of poly contact < %d in one direction (licon.8a)"
   held_by {
-    own { name: "licon.8a" file: "sky130A/sections/magic_licon.drc" line: 38 }
+    own { name: "licon.8a" file: "sky130A/sections/magic_licon.drc" line: 41 }
   }
 }
 checks {
@@ -1853,14 +1861,14 @@ checks {
   line: 430
   declaration: "angles *locali,rli 90 \"Only 90 degree angles permitted on local interconnect (x.2)\""
   message: "Only 90 degree angles permitted on local interconnect (x.2)"
-  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
+  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 20 } }
 }
 checks {
   file: "sky130A/libs.tech/magic/sky130A-drc.tech"
   line: 431
   declaration: "angles coreli 45  \t\"Only 45 degree angles permitted on local interconnect in SRAM cell (x.2)\""
   message: "Only 45 degree angles permitted on local interconnect in SRAM cell (x.2)"
-  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 17 } }
+  held_by { own { name: "x.2" file: "sky130A/sections/magic_x.drc" line: 20 } }
 }
 checks {
   file: "sky130A/libs.tech/magic/sky130A-drc.tech"
@@ -1959,7 +1967,7 @@ checks {
   declaration: "angles allm1,m1fill 45 \"Only 45 and 90 degree angles permitted on metal1 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal1 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 62 }
   }
 }
 checks {
@@ -1968,7 +1976,7 @@ checks {
   declaration: "widespacing allm1 3005 allm1,*obsm1,m1fill 280 touching_ok  \t\"Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)\""
   message: "Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)"
   held_by {
-    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 13 }
+    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 16 }
   }
 }
 checks {
@@ -1977,7 +1985,7 @@ checks {
   declaration: "widespacing *obsm1 3005 allm1 280 touching_ok  \t\"Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)\""
   message: "Metal1 > 3um spacing to unrelated m1 < %d (met1.3b)"
   held_by {
-    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 13 }
+    own { name: "m1.3b" file: "sky130A/sections/magic_metal.drc" line: 16 }
   }
 }
 checks {
@@ -1999,7 +2007,7 @@ checks {
   declaration: "cifspacing m1_large_halo m1_large_halo 280 touching_ok  \t\"Spacing of metal1 features attached to and within 0.28um of large metal1 < %d (met1.3a)\""
   message: "Spacing of metal1 features attached to and within 0.28um of large metal1 < %d (met1.3a)"
   held_by {
-    own { name: "m1.3a" file: "sky130A/sections/huge_metal.drc" line: 30 }
+    own { name: "m1.3a" file: "sky130A/sections/huge_metal.drc" line: 37 }
   }
 }
 checks {
@@ -2099,7 +2107,7 @@ checks {
   declaration: "angles allm2 45 \"Only 45 and 90 degree angles permitted on metal2 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal2 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 62 }
   }
 }
 checks {
@@ -2108,7 +2116,7 @@ checks {
   declaration: "widespacing allm2 3005 allm2,obsm2,m2fill  280 touching_ok  \t\"Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)\""
   message: "Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)"
   held_by {
-    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 15 }
+    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 18 }
   }
 }
 checks {
@@ -2117,7 +2125,7 @@ checks {
   declaration: "widespacing obsm2 3005 allm2  280 touching_ok  \t\"Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)\""
   message: "Metal2 > 3um spacing to unrelated m2 < %d (met2.3b)"
   held_by {
-    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 15 }
+    own { name: "m2.3b" file: "sky130A/sections/magic_metal.drc" line: 18 }
   }
 }
 checks {
@@ -2139,7 +2147,7 @@ checks {
   declaration: "cifspacing m2_large_halo m2_large_halo 280 touching_ok  \t\"Spacing of metal2 features attached to and within 0.28um of large metal2 < %d (met2.3a)\""
   message: "Spacing of metal2 features attached to and within 0.28um of large metal2 < %d (met2.3a)"
   held_by {
-    own { name: "m2.3a" file: "sky130A/sections/huge_metal.drc" line: 32 }
+    own { name: "m2.3a" file: "sky130A/sections/huge_metal.drc" line: 39 }
   }
 }
 checks {
@@ -2239,7 +2247,7 @@ checks {
   declaration: "angles allm3 45 \"Only 45 and 90 degree angles permitted on metal3 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal3 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 62 }
   }
 }
 checks {
@@ -2248,7 +2256,7 @@ checks {
   declaration: "widespacing allm3,m3fill 3005 allm3,obsm3  400 touching_ok  \t\"Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)\""
   message: "Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)"
   held_by {
-    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 17 }
+    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 20 }
   }
 }
 checks {
@@ -2257,7 +2265,7 @@ checks {
   declaration: "widespacing obsm3 3005 allm3  400 touching_ok  \t\"Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)\""
   message: "Metal3 > 3um spacing to unrelated m3 < %d (met3.3d)"
   held_by {
-    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 17 }
+    own { name: "m3.3d" file: "sky130A/sections/magic_metal.drc" line: 20 }
   }
 }
 checks {
@@ -2266,7 +2274,7 @@ checks {
   declaration: "cifspacing m3_large_halo m3_large_halo 400 touching_ok  \t\"Spacing of metal3 features attached to and within 0.40um of large metal3 < %d (met3.3c)\""
   message: "Spacing of metal3 features attached to and within 0.40um of large metal3 < %d (met3.3c)"
   held_by {
-    own { name: "m3.3c" file: "sky130A/sections/huge_metal.drc" line: 34 }
+    own { name: "m3.3c" file: "sky130A/sections/huge_metal.drc" line: 41 }
   }
 }
 checks {
@@ -2366,7 +2374,7 @@ checks {
   declaration: "angles allm4 45 \"Only 45 and 90 degree angles permitted on metal4 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal4 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 62 }
   }
 }
 checks {
@@ -2375,7 +2383,7 @@ checks {
   declaration: "widespacing allm4,m4fill 3005 allm4,obsm4  400 touching_ok  \t\"Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)\""
   message: "Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)"
   held_by {
-    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 19 }
+    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 22 }
   }
 }
 checks {
@@ -2384,7 +2392,7 @@ checks {
   declaration: "widespacing obsm4 3005 allm4  400 touching_ok  \t\"Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)\""
   message: "Metal4 > 3um spacing to unrelated m4 < %d (met4.5b)"
   held_by {
-    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 19 }
+    own { name: "m4.5b" file: "sky130A/sections/magic_metal.drc" line: 22 }
   }
 }
 checks {
@@ -2393,7 +2401,7 @@ checks {
   declaration: "cifspacing m4_large_halo m4_large_halo 400 touching_ok  \t\"Spacing of metal4 features attached to and within 0.40um of large metal4 < %d (met4.5a)\""
   message: "Spacing of metal4 features attached to and within 0.40um of large metal4 < %d (met4.5a)"
   held_by {
-    own { name: "m4.5a" file: "sky130A/sections/huge_metal.drc" line: 36 }
+    own { name: "m4.5a" file: "sky130A/sections/huge_metal.drc" line: 43 }
   }
 }
 checks {
@@ -2480,7 +2488,7 @@ checks {
   declaration: "angles allm5 45 \"Only 45 and 90 degree angles permitted on metal5 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal5 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 62 }
   }
 }
 checks {
@@ -2541,7 +2549,7 @@ checks {
   declaration: "edge4way *poly allfetsstd 420 allfets 0 0  \t\"Transistor width < %d (diff/tap.2)\""
   message: "Transistor width < %d (diff/tap.2)"
   held_by {
-    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 6 }
+    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 9 }
   }
 }
 checks {
@@ -2550,7 +2558,7 @@ checks {
   declaration: "edge4way *poly allfetsspecial 360 allfets 0 0  \t\"Transistor in standard cell width < %d (diff/tap.2)\""
   message: "Transistor in standard cell width < %d (diff/tap.2)"
   held_by {
-    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 6 }
+    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 9 }
   }
 }
 checks {
@@ -2559,7 +2567,7 @@ checks {
   declaration: "edge4way *poly npass,npd,nsonos 210 allfets 0 0  \t\"N-Transistor in SRAM core width < %d (diff/tap.2)\""
   message: "N-Transistor in SRAM core width < %d (diff/tap.2)"
   held_by {
-    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 6 }
+    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 9 }
   }
 }
 checks {
@@ -2568,7 +2576,7 @@ checks {
   declaration: "edge4way *poly ppu 140 allfets 0 0  \t\"P-Transistor in SRAM core width < %d (diff/tap.2)\""
   message: "P-Transistor in SRAM core width < %d (diff/tap.2)"
   held_by {
-    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 6 }
+    own { name: "difftap.2" file: "sky130A/sections/magic_difftap.drc" line: 9 }
   }
 }
 checks {
@@ -2577,7 +2585,7 @@ checks {
   declaration: "width pfetlvt 350 \"LVT PMOS gate length < %d (poly.1b)\""
   message: "LVT PMOS gate length < %d (poly.1b)"
   held_by {
-    own { name: "poly.1b" file: "sky130A/sections/magic_poly.drc" line: 77 }
+    own { name: "poly.1b" file: "sky130A/sections/magic_poly.drc" line: 84 }
   }
 }
 checks {
@@ -2586,10 +2594,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *nsd 55 corner_ok var,varhvt,corenvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 15 }
   }
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 25 }
   }
 }
 checks {
@@ -2598,10 +2606,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *psd 55 corner_ok corepvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 15 }
   }
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 25 }
   }
 }
 checks {
@@ -2610,10 +2618,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *mvnsd 55 corner_ok mvvar  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 15 }
   }
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 25 }
   }
 }
 checks {
@@ -2622,10 +2630,10 @@ checks {
   declaration: "spacing allpolynonfet,polyfill *mvpsd 55 touching_illegal  \t\"poly spacing to diffusion tap < %d (poly.5)\""
   message: "poly spacing to diffusion tap < %d (poly.5)"
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 8 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 15 }
   }
   held_by {
-    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 18 }
+    own { name: "poly.5" file: "sky130A/sections/magic_poly.drc" line: 25 }
   }
 }
 checks {
@@ -2634,7 +2642,7 @@ checks {
   declaration: "edge4way *psd *ndiff 300 ~(nfet,npass,npd,scnfet,scnfetlvt,nfetlvt,nsonos)/a *psd 300  \t\"Butting P-tap spacing to NMOS gate < %d (poly.6)\""
   message: "Butting P-tap spacing to NMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 38 }
   }
 }
 checks {
@@ -2643,7 +2651,7 @@ checks {
   declaration: "edge4way *nsd *pdiff 300 ~(pfet,ppu,scpfet,scpfethvt,pfetlvt,pfetmvt)/a *nsd 300  \t\"Butting N-tap spacing to PMOS gate < %d (poly.6)\""
   message: "Butting N-tap spacing to PMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 38 }
   }
 }
 checks {
@@ -2652,7 +2660,7 @@ checks {
   declaration: "edge4way *mvpsd *mvndiff 300 ~(mvnfet,mvnfetesd,mvnnfet,nnfet)/a *mvpsd 300  \t\"Butting MV P-tap spacing to MV NMOS gate < %d (poly.6)\""
   message: "Butting MV P-tap spacing to MV NMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 38 }
   }
 }
 checks {
@@ -2661,7 +2669,7 @@ checks {
   declaration: "edge4way *mvnsd *mvpdiff 300 ~(mvpfet,mvpfetesd)/a *mvnsd 300  \t\"Butting MV N-tap spacing to MV PMOS gate < %d (poly.6)\""
   message: "Butting MV N-tap spacing to MV PMOS gate < %d (poly.6)"
   held_by {
-    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 31 }
+    own { name: "poly.6" file: "sky130A/sections/magic_poly.drc" line: 38 }
   }
 }
 checks {
@@ -2680,7 +2688,7 @@ checks {
     own {
       name: "difftap.22_23.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -2700,7 +2708,7 @@ checks {
     own {
       name: "difftap.22_23.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -2720,7 +2728,7 @@ checks {
     own {
       name: "difftap.22_23.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -2740,7 +2748,7 @@ checks {
     own {
       name: "difftap.22_23.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 17
+      line: 20
     }
   }
 }
@@ -2750,7 +2758,7 @@ checks {
   declaration: "edge4way mvndiff mvnfet,mvnfetesd 500 mvnfet,mvnfetesd 0 0  \t\"MV NMOS minimum length < %d (poly.13)\""
   message: "MV NMOS minimum length < %d (poly.13)"
   held_by {
-    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 80 }
+    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 87 }
   }
 }
 checks {
@@ -2759,7 +2767,7 @@ checks {
   declaration: "edge4way mvnsd mvvaractor 500 mvvaractor 0 0  \t\"MV Varactor minimum length < %d (poly.13)\""
   message: "MV Varactor minimum length < %d (poly.13)"
   held_by {
-    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 80 }
+    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 87 }
   }
 }
 checks {
@@ -2768,7 +2776,7 @@ checks {
   declaration: "edge4way mvpdiff mvpfet,mvpfetesd 500 mvpfet,mvpfetesd 0 0  \t\"MV PMOS minimum length < %d (poly.13)\""
   message: "MV PMOS minimum length < %d (poly.13)"
   held_by {
-    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 80 }
+    own { name: "poly.13" file: "sky130A/sections/magic_poly.drc" line: 87 }
   }
 }
 checks {
@@ -2777,7 +2785,7 @@ checks {
   declaration: "width mrp1 330 \"mrp1 resistor width < %d (poly.3)\""
   message: "mrp1 resistor width < %d (poly.3)"
   held_by {
-    own { name: "poly.3" file: "sky130A/sections/magic_takeover.drc" line: 22 }
+    own { name: "poly.3" file: "sky130A/sections/magic_takeover.drc" line: 25 }
   }
 }
 checks {
@@ -2812,7 +2820,7 @@ checks {
   declaration: "spacing xhrpoly,uhrpoly,xpc alldiff 480 touching_illegal  \t\"xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9)\""
   message: "xhrpoly/uhrpoly resistor spacing to diffusion < %d (poly.9)"
   held_by {
-    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 23 }
+    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 30 }
   }
 }
 checks {
@@ -2821,7 +2829,7 @@ checks {
   declaration: "spacing mrp1,xhrpoly,uhrpoly,xpc allfets 480 touching_illegal  \t\"Poly resistor spacing to poly < %d (poly.9)\""
   message: "Poly resistor spacing to poly < %d (poly.9)"
   held_by {
-    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 23 }
+    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 30 }
   }
 }
 checks {
@@ -2830,7 +2838,7 @@ checks {
   declaration: "spacing xhrpoly,uhrpoly,xpc *poly 480 touching_illegal  \t\"Poly resistor spacing to poly < %d (poly.9)\""
   message: "Poly resistor spacing to poly < %d (poly.9)"
   held_by {
-    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 23 }
+    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 30 }
   }
 }
 checks {
@@ -2839,7 +2847,7 @@ checks {
   declaration: "spacing mrp1 *poly 480 touching_ok  \t\"Poly resistor spacing to poly < %d (poly.9)\""
   message: "Poly resistor spacing to poly < %d (poly.9)"
   held_by {
-    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 23 }
+    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 30 }
   }
 }
 checks {
@@ -2848,7 +2856,7 @@ checks {
   declaration: "spacing mrp1,xhrpoly,uhrpoly,xpc alldiff 480 touching_illegal  \t\"Poly resistor spacing to diffusion < %d (poly.9)\""
   message: "Poly resistor spacing to diffusion < %d (poly.9)"
   held_by {
-    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 23 }
+    own { name: "poly.9" file: "sky130A/sections/resistors.drc" line: 30 }
   }
 }
 checks {
@@ -2870,7 +2878,7 @@ checks {
   declaration: "overhang *nsd var,varhvt 250   \"N-Tap overhang of Varactor < %d (var.4)\""
   message: "N-Tap overhang of Varactor < %d (var.4)"
   held_by {
-    own { name: "varac.4" file: "sky130A/sections/magic_varac.drc" line: 22 }
+    own { name: "varac.4" file: "sky130A/sections/magic_varac.drc" line: 25 }
   }
 }
 checks {
@@ -2879,7 +2887,7 @@ checks {
   declaration: "overhang *mvnsd mvvar 250   \"N-Tap overhang of Varactor < %d (var.4)\""
   message: "N-Tap overhang of Varactor < %d (var.4)"
   held_by {
-    own { name: "varac.4" file: "sky130A/sections/magic_varac.drc" line: 22 }
+    own { name: "varac.4" file: "sky130A/sections/magic_varac.drc" line: 25 }
   }
 }
 checks {
@@ -2888,7 +2896,7 @@ checks {
   declaration: "width var,varhvt,mvvar 180 \"Varactor length < %d (var.1)\""
   message: "Varactor length < %d (var.1)"
   held_by {
-    own { name: "varac.1" file: "sky130A/sections/magic_varac.drc" line: 9 }
+    own { name: "varac.1" file: "sky130A/sections/magic_varac.drc" line: 12 }
   }
 }
 checks {
@@ -2897,7 +2905,7 @@ checks {
   declaration: "extend var,varhvt,mvvar *poly 1000 \"Varactor width < %d (var.2)\""
   message: "Varactor width < %d (var.2)"
   held_by {
-    own { name: "varac.2" file: "sky130A/sections/magic_varac.drc" line: 14 }
+    own { name: "varac.2" file: "sky130A/sections/magic_varac.drc" line: 17 }
   }
 }
 checks {
@@ -2906,7 +2914,7 @@ checks {
   declaration: "cifmaxwidth var_poly_no_nwell 0 bend_illegal  \t\"N-well overlap of varactor poly < 0.15um (varac.5)\""
   message: "N-well overlap of varactor poly < 0.15um (varac.5)"
   held_by {
-    own { name: "varac.5" file: "sky130A/sections/magic_varac.drc" line: 28 }
+    own { name: "varac.5" file: "sky130A/sections/magic_varac.drc" line: 31 }
   }
 }
 checks {
@@ -2915,7 +2923,7 @@ checks {
   declaration: "cifmaxwidth pdiff_in_varactor_well 0 bend_illegal  \t\"Varactor N-well must not contain P+ diffusion (varac.7)\""
   message: "Varactor N-well must not contain P+ diffusion (varac.7)"
   held_by {
-    own { name: "varac.7" file: "sky130A/sections/magic_varac.drc" line: 34 }
+    own { name: "varac.7" file: "sky130A/sections/magic_varac.drc" line: 37 }
   }
 }
 checks {
@@ -2963,7 +2971,7 @@ checks {
   declaration: "surround *mimcc *mimcap 80 absence_illegal  \t\"MiM cap must surround MiM cap contact by %d (capm.4 - via3.4)\""
   message: "MiM cap must surround MiM cap contact by %d (capm.4 - via3.4)"
   held_by {
-    own { name: "capm.4" file: "sky130A/sections/magic_capm.drc" line: 8 }
+    own { name: "capm.4" file: "sky130A/sections/magic_capm.drc" line: 11 }
   }
 }
 checks {
@@ -2972,7 +2980,7 @@ checks {
   declaration: "rect_only *mimcap \"MiM cap must be rectangular (capm.7)"
   message: "MiM cap must be rectangular (capm.7)"
   held_by {
-    own { name: "capm.7" file: "sky130A/sections/magic_takeover.drc" line: 27 }
+    own { name: "capm.7" file: "sky130A/sections/magic_takeover.drc" line: 30 }
   }
 }
 checks {
@@ -2981,7 +2989,7 @@ checks {
   declaration: "surround *mimcap *metal3/m3 140 absence_illegal  \t\"Metal3 must surround MiM cap by %d (capm.3)\""
   message: "Metal3 must surround MiM cap by %d (capm.3)"
   held_by {
-    own { name: "capm.3" file: "sky130A/sections/magic_capm.drc" line: 5 }
+    own { name: "capm.3" file: "sky130A/sections/magic_capm.drc" line: 8 }
   }
 }
 checks {
@@ -2990,7 +2998,7 @@ checks {
   declaration: "spacing via2 *mimcap 100 touching_illegal  \t\"MiM cap spacing to via2 < %d (capm.8 - via2.4)\""
   message: "MiM cap spacing to via2 < %d (capm.8 - via2.4)"
   held_by {
-    own { name: "capm.8" file: "sky130A/sections/magic_capm.drc" line: 14 }
+    own { name: "capm.8" file: "sky130A/sections/magic_capm.drc" line: 17 }
   }
 }
 checks {
@@ -3103,7 +3111,7 @@ checks {
   declaration: "rect_only *mimcap2 \"MiM2 cap must be rectangular (cap2m.7)"
   message: "MiM2 cap must be rectangular (cap2m.7)"
   held_by {
-    own { name: "cap2m.7" file: "sky130A/sections/magic_cap2m.drc" line: 7 }
+    own { name: "cap2m.7" file: "sky130A/sections/magic_cap2m.drc" line: 10 }
   }
 }
 checks {
@@ -3125,7 +3133,7 @@ checks {
   declaration: "spacing via3 *mimcap2 80 touching_illegal  \t\"MiM2 cap spacing to via3 < %d (cap2m.8 - via3.4)\""
   message: "MiM2 cap spacing to via3 < %d (cap2m.8 - via3.4)"
   held_by {
-    own { name: "cap2m.8" file: "sky130A/sections/magic_cap2m.drc" line: 9 }
+    own { name: "cap2m.8" file: "sky130A/sections/magic_cap2m.drc" line: 12 }
   }
 }
 checks {
@@ -3147,7 +3155,7 @@ checks {
   declaration: "cifmaxwidth mim2_contact_overlap 0 bend_illegal  \t\"MiM2 cap contact must not cross MiM cap contact (cap2m.8)\""
   message: "MiM2 cap contact must not cross MiM cap contact (cap2m.8)"
   held_by {
-    own { name: "cap2m.8" file: "sky130A/sections/magic_cap2m.drc" line: 11 }
+    own { name: "cap2m.8" file: "sky130A/sections/magic_cap2m.drc" line: 14 }
   }
 }
 checks {
@@ -3207,7 +3215,7 @@ antenna_checks {
   line: 76
   declaration: "antenna poly sidewall 50 none"
   held_by {
-    own { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 52 }
+    own { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 60 }
   }
   difference: "Magic declared poly 50 but emitted no poly-plane finding; the own deck adds it."
 }
@@ -3216,7 +3224,7 @@ antenna_checks {
   line: 77
   declaration: "antenna allcont surface 3 none"
   held_by {
-    own { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 61 }
+    own { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 69 }
   }
   difference: "Magic's partial walk began above the gate's active plane, where SKY130 homes licon, so it never evaluated licon. The own deck checks the drawn cuts."
 }
@@ -3225,7 +3233,7 @@ antenna_checks {
   line: 78
   declaration: "antenna li sidewall 75 0 450"
   held_by {
-    own { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 64 }
+    own { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 72 }
   }
   difference: "Both use 0.10 um LI thickness; the own deck uses Table Ig and original GDS connectivity."
 }
@@ -3234,7 +3242,7 @@ antenna_checks {
   line: 79
   declaration: "antenna mcon surface 3 0 18"
   held_by {
-    own { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 67 }
+    own { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 75 }
   }
   difference: "Magic's contact-tile area can differ from drawn mcon area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
 }
@@ -3243,13 +3251,13 @@ antenna_checks {
   line: 80
   declaration: "antenna m1,m2,m3 sidewall 400 2200 400"
   held_by {
-    own { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 70 }
+    own { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 78 }
   }
   held_by {
-    own { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 76 }
+    own { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 84 }
   }
   held_by {
-    own { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 82 }
+    own { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 90 }
   }
   difference: "Magic used 0.36/0.36/0.845 um from sky130A-extract.tech:52-58 height, the extraction stack model; Table Ig's design limits give 0.35/0.35/0.8 um. These are not additional antenna rules. Magic also failed pAntennaShort."
 }
@@ -3258,7 +3266,7 @@ antenna_checks {
   line: 81
   declaration: "antenna v1 surface 3 0 18"
   held_by {
-    own { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 73 }
+    own { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 81 }
   }
   difference: "Magic used Via1 limit 3 and K=18, copied from its mcon line. None of Tables Ia-Ig gives Via1 3/18; Table Ig gives 6/36. This is a tech-file error, not an additional antenna rule."
 }
@@ -3267,7 +3275,7 @@ antenna_checks {
   line: 82
   declaration: "antenna v2 surface 6 0 36"
   held_by {
-    own { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 79 }
+    own { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 87 }
   }
   difference: "Magic's contact-tile area can differ from drawn Via2 area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
 }
@@ -3276,10 +3284,10 @@ antenna_checks {
   line: 83
   declaration: "antenna m4,m5 sidewall 400 2200 400"
   held_by {
-    own { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 89 }
+    own { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 97 }
   }
   held_by {
-    own { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 96 }
+    own { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 104 }
   }
   difference: "Magic used 0.845/1.26 um from sky130A-extract.tech:58-68 height, the extraction stack model; Table Ig's design limits give 0.8/1.2 um. These are not additional antenna rules. Magic separated MiM electrodes; the own deck likewise excludes capm/cap2m from the bottom-metal conductors and connects top-plate vias to the cap layers."
 }
@@ -3288,10 +3296,10 @@ antenna_checks {
   line: 84
   declaration: "antenna v3,v4 surface 6 0 36"
   held_by {
-    own { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 86 }
+    own { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 94 }
   }
   held_by {
-    own { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 93 }
+    own { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 101 }
   }
   difference: "Magic's contact-tile area can differ from drawn Via3/Via4 area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
 }

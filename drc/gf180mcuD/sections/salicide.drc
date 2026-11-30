@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # SB.5a: an unrelated field Poly2 may lie under a different SAB. Select
 # the PDK's omitted Poly2 and exclude its own SAB by measuring edges.
 field_poly = poly.not(comp)

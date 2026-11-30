@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Small drawn-mask cases for the configured SKY130 KLayout FEOL deck."""
 
 from __future__ import annotations

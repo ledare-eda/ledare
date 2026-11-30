@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Areaid.en marked 16 V drain-extended N-FET fixtures."""
 
 from __future__ import annotations

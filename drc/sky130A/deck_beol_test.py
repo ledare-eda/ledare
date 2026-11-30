@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Breaking and meeting fixtures for the configured SKY130 KLayout BEOL deck."""
 
 from __future__ import annotations

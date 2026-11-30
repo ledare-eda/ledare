@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Protocol failures, configured commands and environments at the tool boundary."""
 
 from __future__ import annotations

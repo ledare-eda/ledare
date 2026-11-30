@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Hand-drawn fixtures of individual gaps in the running PDK decks."""
 
 from __future__ import annotations

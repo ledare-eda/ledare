@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Boundary and scope fixtures for optional SKY130 guideline readings."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Write per-PDK coverage documents from the source-reading ledgers."""
 
 from __future__ import annotations
@@ -12,6 +15,33 @@ from drc import rules_pb2 as pb
 from drc.resources import locate
 
 PDKS = ("sky130A", "gf180mcuD")
+_SOURCE_NOTICES = {
+    "sky130A": (
+        "SPDX-FileCopyrightText: 2020 SkyWater PDK Authors\n"
+        "SPDX-FileCopyrightText: 2020 R. Timothy Edwards\n"
+        "SPDX-FileCopyrightText: 2020 laurentc2\n"
+        "SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only\n\n"
+        "Quotes the SKY130 manual from\n"
+        "google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.\n"
+        "Quotes Magic technology messages from\n"
+        "RTimothyEdwards/open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000.\n"
+        "Quotes GPLv3 code and messages from checks/tech-files/sky130A_mr.drc at\n"
+        "fossi-foundation/mpw_precheck@86b7362dacd931bf1fd957c84501bfbe7955fa7c.\n"
+        "That deck includes code from\n"
+        "laurentc2/SKY130_for_KLayout@b981bcdd6256d581a49f1e81bd3898d8674894c6.\n"
+        "The pin's deck header names no holder for later changes.\n"
+    ),
+    "gf180mcuD": (
+        "SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors\n"
+        "SPDX-FileCopyrightText: 2023 GlobalFoundries PDK Authors\n"
+        "SPDX-License-Identifier: Apache-2.0\n\n"
+        "Quotes the GF180MCU manual from\n"
+        "google/gf180mcu-pdk@de3240d7529a6970437ac3344820aaae7839f215.\n"
+        "Quotes deck wording and predicates from the GF verification deck at\n"
+        "fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@"
+        "6290c6342fdbf2849179bda6d345c72ed15b285b.\n"
+    ),
+}
 COVERAGES = (pb.full, pb.partial, pb.none, pb.not_applicable)
 REASONS = tuple(
     range(pb.UncheckedCase.not_geometric, pb.UncheckedCase.explicit_exemption + 1)
@@ -182,7 +212,14 @@ def render(data: pb.RuleLedger) -> str:
     guidelines = [rule for rule in data.rules if rule.kind == pb.guideline]
     rules = [rule for rule in data.rules if rule.kind != pb.guideline]
     counts = Counter(rule.coverage for rule in rules)
-    out = f"# {data.pdk} rule coverage\n\n"
+    out = (
+        "<!--\n"
+        "SPDX-FileCopyrightText: Lumiary AB\n"
+        f"{_SOURCE_NOTICES[data.pdk]}"
+        "Generated from this package's rule ledger.\n"
+        "-->\n\n"
+        f"# {data.pdk} rule coverage\n\n"
+    )
     out += "| Coverage | Entries |\n|---|---:|\n"
     for coverage in COVERAGES:
         out += f"| {pb.Coverage.Name(coverage)} | {counts[coverage]} |\n"

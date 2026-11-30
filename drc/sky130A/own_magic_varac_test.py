@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Verify varactor mask rules and the PDK's generic tap spacing ownership."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise the drawn licon cases in all configured SKY130 decks."""
 
 from __future__ import annotations

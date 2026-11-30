@@ -1419,7 +1419,7 @@ separation, with the plate and the other shape, on the cell's metal and its
 blocks' flattened (`spacing::wide_stubs`). It reads the piece as the decks do,
 its shapes merged: its wide region is the merged metal's opening, the metal that
 a square of the wide width reaches inside it, however it is drawn in pieces
-(sky130A's own.drc:36 to 44), and the held metal is the merged metal's edges,
+(sky130A's own.drc:45 to 53), and the held metal is the merged metal's edges,
 but the wide region's own: on sky130A's m1 to m4 those within the space of the
 wide region, its halo, as the deck clips the attached features' edges (m1.3a,
 m2.3a, m3.3c, m4.5a, "features attached to or extending from huge_metN for a
@@ -1427,7 +1427,7 @@ distance of up to" 0.28 or 0.4 um, the DRC package's
 drc/sky130A/sections/huge_metal.drc, the halo grown square, as the deck sizes an
 orthogonal core), so that a stub's tip past the halo keeps the layer's space
 alone, measured from other metal's edges outside the PDK's own halo, its strict
-opening's, as the deck measures them (huge_metal.drc:16 to 20: metal exactly
+opening's, as the deck measures them (huge_metal.drc:23 to 27: metal exactly
 3.000 um wide, which the strict opening drops, has none); on gf180mcuD's
 MetalTop all of them (MT.2b, as the package's own deck codes it,
 drc/gf180mcuD/sections/metal.drc). spacing_tests.rs holds the cases to what DRC

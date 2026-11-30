@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """N-well and deep-well boundaries with contacted taps."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Rules formerly checked only by the SKY130 Magic DRC style. Work on
 # drawing layers, not derived device types, so a wrong implant cannot
 # turn a diffusion into a different device and hide its geometry.

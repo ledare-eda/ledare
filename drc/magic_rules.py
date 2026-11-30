@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Inventories the declarations of the pinned Magic technology file.
 
 Magic lists only violated rules. Its technology declarations supply the

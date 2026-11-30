@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # hvi.5: measure the drawn HVI and N-well boundaries, omitting only
 # coincident edge segments. KLayout's MV-diffusion proxy does not check
 # these masks, and Magic's CIF hint conversion could lose their edges.

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """MiM geometries for the Magic retirement cases."""
 
 from __future__ import annotations

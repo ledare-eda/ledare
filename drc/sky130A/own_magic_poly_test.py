@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check Magic-only field-poly and gate rules in all running decks."""
 
 from __future__ import annotations

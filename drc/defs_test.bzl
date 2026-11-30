@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Analysis tests of `drc_check`'s command line: the top that a caller names
 passed as given, "" too, and none where it names none."""
 

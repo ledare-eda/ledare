@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 // Findings to reproduce and report to the PDK's upstream project.
 syntax = "proto3";
 

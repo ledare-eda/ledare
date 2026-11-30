@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """LVTN, gate, well and HVTP boundary fixtures."""
 
 from __future__ import annotations

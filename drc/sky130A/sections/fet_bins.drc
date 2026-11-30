@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # poly.X.1: package reading of the pinned sky130_fd_pr TT model bins,
 # not of the unpublished MRGA size list. For the seven base model
 # classes below, every bin is a Cartesian L/W interval and their

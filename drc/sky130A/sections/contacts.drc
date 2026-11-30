@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rule excerpts are from the SKY130 licon and general tables in
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+
 # licon.9: "Spacing, no overlap, between poly_licon and psdm", 0.110 um,
 # outside RPM in this flow (p034-licon_dotdash.csv; errors.csv r746/747).
 # The drawn PSDM is the rule's operand even when it covers active.

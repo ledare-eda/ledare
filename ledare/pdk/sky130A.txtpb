@@ -622,12 +622,12 @@ layout {
   # met1.1, met1.2, met1.3b, met1.6. Wide metal, on met1 to met4 alike, is
   # HugeM, at least 3 um in both dimensions (assumptions/07-other.csv).
   # The threshold includes exactly 3.000 um in the DRC package's own deck
-  # (drc/sky130A/own.drc:36 to 44,
-  # the metal that a 3 um square reaches, and sections/magic_metal.drc:13
-  # to 20, its m1.3b, m2.3b, m3.3d and m4.5b; its finding
+  # (drc/sky130A/own.drc:45 to 53,
+  # the metal that a 3 um square reaches, and sections/magic_metal.drc:16
+  # to 23, its m1.3b, m2.3b, m3.3d and m4.5b; its finding
   # sky-huge-exact-threshold), where the PDK's own decks take it from 3.005
   # um. A stub of HugeM keeps the wide space within that much of it, its
-  # halo (m1.3a, m2.3a, m3.3c, m4.5a: sections/huge_metal.drc:14 to 37),
+  # halo (m1.3a, m2.3a, m3.3c, m4.5a: sections/huge_metal.drc:21 to 44),
   # `wide_stubs: HALO`.
   layers {
     name: "m1"

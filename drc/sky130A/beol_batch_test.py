@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Hold BEOL batching to isolated runs and preserve hierarchy and attribution."""
 
 from __future__ import annotations

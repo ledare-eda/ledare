@@ -1,3 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adapts the pplus.rb background-edge predicate to check the edges
+# next to a P+ guard ring and adds the omitted N+/P+ cases.
+# Source: rule_decks/ in fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+
 # NP.3a/c and PP.3a/c: the PDK drops an entire implant when it touches
 # a butted junction. Only those dropped implants are selected here.
 ncomp_butted = ncomp.interacting(pcomp)

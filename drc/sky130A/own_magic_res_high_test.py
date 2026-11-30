@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Run every configured deck with the high-resistor terminal rule."""
 
 from __future__ import annotations

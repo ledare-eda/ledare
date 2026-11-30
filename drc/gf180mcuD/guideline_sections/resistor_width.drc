@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # RES_MK identifies the resistor body. These widths are recommendations
 # for lower or more stable resistance, not the minimum legal widths.
 (comp & res_mk).width(0.300).output(

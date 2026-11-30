@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # DCF.8b and DCF.11b apply only if both marker dimensions exceed 80 um.
 # DCF.1a requires dummy COMP in 20 um active gaps. Search the channel
 # active within that first 20 um around a large exclusion marker; farther

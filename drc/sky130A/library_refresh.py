@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Refresh optional SKY130 guideline markers in a pinned library findings file."""
 
 from __future__ import annotations
@@ -74,6 +77,8 @@ def main() -> None:
             if index % 50 == 0:
                 print(f"checked {index + 1}/{len(tops)} tops", flush=True)
     output.write_text(
+        "# SPDX-FileCopyrightText: Lumiary AB\n"
+        "# SPDX-License-Identifier: Apache-2.0\n\n"
         "# proto-file: drc/sky130A/library_findings.proto\n"
         "# proto-message: drc.sky130.LibraryFindings\n\n"
         + text_format.MessageToString(old)

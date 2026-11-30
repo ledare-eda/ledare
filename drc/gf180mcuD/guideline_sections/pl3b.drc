@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # PL.3b is a published low-sheet-resistance guideline between gates on
 # one COMP. PL.3a already reports a gap below 0.240 um.
 lv_gate = gate.not_interacting(dualgate | v5_xtor)

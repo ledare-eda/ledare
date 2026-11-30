@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Boundary and exemption cases for Magic-held difftap geometry."""
 
 from __future__ import annotations

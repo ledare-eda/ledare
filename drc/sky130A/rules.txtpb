@@ -1,5 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+
 # proto-file: drc/rules.proto
 # proto-message: drc.RuleLedger
+
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+# SPDX-FileCopyrightText: 2020 laurentc2
+# Quotes the SKY130 manual from
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+# Quotes Magic technology messages from
+# RTimothyEdwards/open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000.
+# Quotes GPLv3 code and messages from checks/tech-files/sky130A_mr.drc at
+# fossi-foundation/mpw_precheck@86b7362dacd931bf1fd957c84501bfbe7955fa7c.
+# That deck includes code from
+# laurentc2/SKY130_for_KLayout@b981bcdd6256d581a49f1e81bd3898d8674894c6.
+# The pin's deck header names no holder for later changes.
+# The readings, coverage and fixtures are this package's additions.
 
 pdk: "sky130A"
 manual: "google/skywater-pdk"
@@ -29,163 +46,163 @@ decks {
   }
   files {
     path: "sky130A/guideline_sections/floating_m2.drc"
-    sha256: "754fe37cbbba3f43edb5344f7aa43ecec32da63e940db90125eee384ffc335e6"
+    sha256: "b7dc5025a5e53a16325f176f8de5de84092927ea112fab85bbb280068e99ce5c"
   }
   files {
     path: "sky130A/guideline_sections/precision_keepout.drc"
-    sha256: "f97715f1cc173886cf3c566906c83d46bed6d13d401311b6dc15b5cd410e760e"
+    sha256: "0f217175018c81066e5b5e158202ed0cb127842edf1b39c0bbe6959c8ab54d48"
   }
   files {
     path: "sky130A/guideline_sections/redundant_cuts.drc"
-    sha256: "04b6dacdaab7f189905fa745878af25e58074b755c8b4f7d7c7ba332905369c3"
+    sha256: "8eff7651e61af632346617ccbb8194b97aef9230d88557bd74e267decad1366a"
   }
   files {
     path: "sky130A/guideline_sections/substrate_cut.drc"
-    sha256: "888b7e87877a9f7dcc30c7f83683955615e3a5dbea64b0928b894bc0e9c692e6"
+    sha256: "2240c74b0cf2a1f6e0fa8eb89108a202172cdfb8baf9bb9bb3c1952508915247"
   }
   files {
     path: "sky130A/guidelines.drc"
-    sha256: "70d91a5cee4b7cf5daca3903e76df290031140bf4e8630940d4d191789ccf55b"
+    sha256: "2773a0563eaa5a1dd8b73599d1e3cbed8a955aa214ca4100df86362421524824"
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "8c2140118b0212bf90ccd2b37e44c8a2777101a412c975ddc0c06c97e4fc37e2"
+    sha256: "4d776609d3feecc19100d1055383aab8ca92bf89782023cc95aa7a7ef4cad8eb"
   }
   files {
     path: "sky130A/sections/antenna.drc"
-    sha256: "b546f752db07b8fa10da8c98643f4bc5e8cc64bb5f1803721c18da01bcc76bb7"
+    sha256: "4aa7e33307a8590e6ee37ca176d5a418ae1f71c6aeed1bcaf3c344cb15573a10"
   }
   files {
     path: "sky130A/sections/capacitors.drc"
-    sha256: "69a546a2583a4c26749eee4eed462faf3948543d07f0e4661daa5bbacf826bfb"
+    sha256: "9396d10670c1f7cdefc6738f443276822c2e21e00ec9f5493cb1d5d133bfb478"
   }
   files {
     path: "sky130A/sections/connectivity.drc"
-    sha256: "0ef4b851b7bf65ff480d4b46a944e3b812dfe4fa6b069550c98b1ac8debd1fba"
+    sha256: "9806a9984df947b841119d47cf21654d9959902e0fac1d3371762ff362574523"
   }
   files {
     path: "sky130A/sections/contacts.drc"
-    sha256: "3214ed7f0fad5e4ed027dfdc1e5f941d00bb879e556e066dc7fd0f48006420c1"
+    sha256: "d67f4182e7f2307860931ce63c8d13c681e39bf40bc689087617deb5d880d5f6"
   }
   files {
     path: "sky130A/sections/fet_bins.drc"
-    sha256: "761a4b0b6e7f1ef3c0085abcedfad2f70625c276fd3ee6decc1bb74599aed10c"
+    sha256: "ee854360c6c97718d5bee14ff714ccd7ea0c261bc161ef5319ed33c39edca9d1"
   }
   files {
     path: "sky130A/sections/geometry.drc"
-    sha256: "afc7f0c98aa0b3b0dc11e012400d7858d7340a5df7d7e5f1e8490467a2a012ee"
+    sha256: "e63fed958df088811287f06d1369d7f91e8c2a4caa3414dc11e27b3abcd68c14"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
-    sha256: "41cc17d3e592113d54395684454bcdd49a3c11925dbb7c78ec6732ac19595e0f"
+    sha256: "9d357644c2d23b43a424371c3ad8d7ae3e79d126b48c35f82ebc3625319e10a2"
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "9371e641b4912d3e3395a4907f5437d2820977bbdfec88110e98b34a2bea7bd4"
+    sha256: "10c2a82ceea5087953a0e6c5bd5562542f9b3507bb0db1f5daeef5ef38138721"
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
-    sha256: "b2747be461aa043dc240196231307fbb39e1effd8b5521005c52ffdd727c48b1"
+    sha256: "a9ca51490d2290c5d477d7b3341749848d41154015826aa89f74caf75adbaf76"
   }
   files {
     path: "sky130A/sections/magic_cap2m.drc"
-    sha256: "037461b98fc181203c4bb34a26e83b21921c38c6491cedf9ed4071bd7f2016e4"
+    sha256: "88dd5f23957a071a187f70c92363f9b5129ca1f3468d07e1e82df6e50de1306d"
   }
   files {
     path: "sky130A/sections/magic_capm.drc"
-    sha256: "229ef4678f782b2a49ad0531b24384e12ad07b65081ef04903d26e8b9c63e4ce"
+    sha256: "675a9012b28962ec498930467222492358c04462a6f5a8646652782a2db5b9d3"
   }
   files {
     path: "sky130A/sections/magic_denmos.drc"
-    sha256: "824a334820b84cd95d9b5e75c5d06774b09a6fcd1808b2b37d8d5df639c29154"
+    sha256: "137ce2fd75d4d4b119bef33b9db07c619ef2df15fb07adbee1a93fb11f8de729"
   }
   files {
     path: "sky130A/sections/magic_depmos.drc"
-    sha256: "da243738c2eff28efb7cb11398efd2d52b3950f0643b9cb4a0fd58ab38f1742d"
+    sha256: "049ca027a04b76da6f8ffb1f5c43674555e3434eac62fa55247e8d204b761cc4"
   }
   files {
     path: "sky130A/sections/magic_difftap.drc"
-    sha256: "3a21ca3473ac1e129be716eb0c60fee89f555fe4e74776c28aa3ecd2867b2e51"
+    sha256: "a08b456046366ada439edc32d2ad84113de89ed70543016e83111bd8e05584f5"
   }
   files {
     path: "sky130A/sections/magic_dnwell.drc"
-    sha256: "f6bedf2351b25fbbb5a254006e6cd1ea21441103debe60a1f6f38d54f11debbf"
+    sha256: "6850925c9ac09f42705e5f1ca56702c88fa5f42d86d6181559628fa7d22882ec"
   }
   files {
     path: "sky130A/sections/magic_extra.drc"
-    sha256: "c20a3ce79e62e8acc24d1fc3b5675620ab0065f19d535f2657c9f5c3a6bc120f"
+    sha256: "25f6bdb18c725be1feaec7a07fbce21e8c61eef101bf604f8ec821ecc640c626"
   }
   files {
     path: "sky130A/sections/magic_hvdifftap.drc"
-    sha256: "5f28ef44450c3498fba696e74a3ae17249c6f9e32b547a79d882d2ad0078259a"
+    sha256: "c4e5271b9844d8000fda7acda67bd3ae1f8de1dc50d54f83bdc8459156e1eed8"
   }
   files {
     path: "sky130A/sections/magic_hvi.drc"
-    sha256: "ef87c669dc4c6e4312519497ec2d2d4a383ec0e27715b2ef0da7017c4af3dd7b"
+    sha256: "91f69d90297a1400a35961d8d7034d2ccd815f81082565620b229550f4a320ba"
   }
   files {
     path: "sky130A/sections/magic_hvpoly.drc"
-    sha256: "7b4dc4904554016ec420e9b77305b445961c71f8684179ca5270349f758c4675"
+    sha256: "ed0c4b030a343dca1c171bd20d96930626f16dd1f5d459e3b96061dbba75ae8f"
   }
   files {
     path: "sky130A/sections/magic_hvtp.drc"
-    sha256: "8ee077a43b945178924a3e76ca24c21f91c26bad6ddd32715f7e116da1da0b75"
+    sha256: "7917949ab233d7e82345617c24c1825d15c1cace7958d18a5ddfb9760b0af7d0"
   }
   files {
     path: "sky130A/sections/magic_latchup.drc"
-    sha256: "0d98c82a63645fcbc4e66a8c1d37227944945cb571f9871b78f555bebc2f1edc"
+    sha256: "b2c70407861d5b0efe28fbf586c1c29a82d1225c4d6e5aa40f8a48a806116044"
   }
   files {
     path: "sky130A/sections/magic_licon.drc"
-    sha256: "6ac5266bc950b9632d854a9a8e40618c7e50891778ca3ffc8057d2a9c88eeb78"
+    sha256: "92fd89b9f5d4558118485f082b6a964bc0188f5d2082e574bf0ff3e846077fcb"
   }
   files {
     path: "sky130A/sections/magic_lvtn.drc"
-    sha256: "a2ea2b04945dc8d80fb2358ad18ab5d0576f06630c595a3647d32c20214a2359"
+    sha256: "957e28b468af39b142c7d7ace6a35da6764278b1f6e25f7ac56358fad4026d75"
   }
   files {
     path: "sky130A/sections/magic_metal.drc"
-    sha256: "c399bfbc3381cd54fbfe9c54b642d9a347c134460fdf6316a35b06ba49ddb393"
+    sha256: "f933b15088936458fb9e9012566d8112e3dc553dfd3cbefa579a8de32914ab91"
   }
   files {
     path: "sky130A/sections/magic_nwell.drc"
-    sha256: "0930c6ae63a1317916f00f44a5dfa1f67f4db315d4d17dd9676f59313724bdef"
+    sha256: "13bb5674953cad9373bbcf756345231d50f3f27c4a001cb719b70ea13f04c724"
   }
   files {
     path: "sky130A/sections/magic_photo.drc"
-    sha256: "7d1b5bab254b7e03f9425d9f892d6a88d27c4ab403642f2ad33babda1eb7f368"
+    sha256: "90caeb7da18a5b45ca7882b8bc497a2ff6fc5e2ada0c5bb6e993a784dd4cd150"
   }
   files {
     path: "sky130A/sections/magic_poly.drc"
-    sha256: "1f868170564559b23db80b17ef0b6fa2990e2560c16aa2f1f6532c4027683748"
+    sha256: "4824235f6223a7d3bf079726e90af39c6ad929948d0e951a0db7eea66b926f55"
   }
   files {
     path: "sky130A/sections/magic_pwres.drc"
-    sha256: "a67809d7f0bbec5c1a5abf4cfbd7438eea5332d846a79d463cdfe455d7bb12e8"
+    sha256: "5e5b346013bd9459231f3c81f8da548d05b09dbd7afa95da8c0cbbc73fc818f8"
   }
   files {
     path: "sky130A/sections/magic_res_high.drc"
-    sha256: "a23b518b7e9d99203664d18fa5e8e5dac85d79ab9855f9ffa41cb14736cd9f09"
+    sha256: "1544d23acf7611c4c0d9d650431bf663439a4b1758f5e7c40e3827997ff6001b"
   }
   files {
     path: "sky130A/sections/magic_rpm.drc"
-    sha256: "caf1e07b5869408483c257a1784e390c029c359a5962945d7304464efaee4a7e"
+    sha256: "aeaeb01826e8fd8c6fa9a69fbd8540ad5488af6851dc00ba7ebfb19ebb4e4728"
   }
   files {
     path: "sky130A/sections/magic_takeover.drc"
-    sha256: "d615f0e5d7dc780cad796f03d55d146a2c7c1be794e2f18c9e3404b02052b536"
+    sha256: "173073fb67f1e9d7d9f46478ff24db4a2ca5ebc7611d6d67cb263f0c0968f9f2"
   }
   files {
     path: "sky130A/sections/magic_varac.drc"
-    sha256: "239b25472995282e4c755b6e93d2e962515b5f3773b1230f668faab2d33d0eca"
+    sha256: "d067569899ee11fd40315f6bce14a36cd454d0130a9c443fd9e73010b83ac1a2"
   }
   files {
     path: "sky130A/sections/magic_x.drc"
-    sha256: "ef1fd80ab3adc3364fc85f2bc1cf2613420023e6e6dca3998e48f1ada74e3f96"
+    sha256: "153c3fb92b87b8e425cec6220bb2422f1422cf0175edc7d81d2d717029c15a7b"
   }
   files {
     path: "sky130A/sections/resistors.drc"
-    sha256: "fbc7ae47ad8d5e261ab041d1cacfec4ca68f30e95cb8aa7db6bca354e62d52cf"
+    sha256: "e5b5a614f48fd3610272c51695f9766925436371e2e865bb1bd68284b54ea18b"
   }
 }
 decks {
@@ -195,163 +212,163 @@ decks {
   }
   files {
     path: "sky130A/guideline_sections/floating_m2.drc"
-    sha256: "754fe37cbbba3f43edb5344f7aa43ecec32da63e940db90125eee384ffc335e6"
+    sha256: "b7dc5025a5e53a16325f176f8de5de84092927ea112fab85bbb280068e99ce5c"
   }
   files {
     path: "sky130A/guideline_sections/precision_keepout.drc"
-    sha256: "f97715f1cc173886cf3c566906c83d46bed6d13d401311b6dc15b5cd410e760e"
+    sha256: "0f217175018c81066e5b5e158202ed0cb127842edf1b39c0bbe6959c8ab54d48"
   }
   files {
     path: "sky130A/guideline_sections/redundant_cuts.drc"
-    sha256: "04b6dacdaab7f189905fa745878af25e58074b755c8b4f7d7c7ba332905369c3"
+    sha256: "8eff7651e61af632346617ccbb8194b97aef9230d88557bd74e267decad1366a"
   }
   files {
     path: "sky130A/guideline_sections/substrate_cut.drc"
-    sha256: "888b7e87877a9f7dcc30c7f83683955615e3a5dbea64b0928b894bc0e9c692e6"
+    sha256: "2240c74b0cf2a1f6e0fa8eb89108a202172cdfb8baf9bb9bb3c1952508915247"
   }
   files {
     path: "sky130A/guidelines.drc"
-    sha256: "70d91a5cee4b7cf5daca3903e76df290031140bf4e8630940d4d191789ccf55b"
+    sha256: "2773a0563eaa5a1dd8b73599d1e3cbed8a955aa214ca4100df86362421524824"
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "8c2140118b0212bf90ccd2b37e44c8a2777101a412c975ddc0c06c97e4fc37e2"
+    sha256: "4d776609d3feecc19100d1055383aab8ca92bf89782023cc95aa7a7ef4cad8eb"
   }
   files {
     path: "sky130A/sections/antenna.drc"
-    sha256: "b546f752db07b8fa10da8c98643f4bc5e8cc64bb5f1803721c18da01bcc76bb7"
+    sha256: "4aa7e33307a8590e6ee37ca176d5a418ae1f71c6aeed1bcaf3c344cb15573a10"
   }
   files {
     path: "sky130A/sections/capacitors.drc"
-    sha256: "69a546a2583a4c26749eee4eed462faf3948543d07f0e4661daa5bbacf826bfb"
+    sha256: "9396d10670c1f7cdefc6738f443276822c2e21e00ec9f5493cb1d5d133bfb478"
   }
   files {
     path: "sky130A/sections/connectivity.drc"
-    sha256: "0ef4b851b7bf65ff480d4b46a944e3b812dfe4fa6b069550c98b1ac8debd1fba"
+    sha256: "9806a9984df947b841119d47cf21654d9959902e0fac1d3371762ff362574523"
   }
   files {
     path: "sky130A/sections/contacts.drc"
-    sha256: "3214ed7f0fad5e4ed027dfdc1e5f941d00bb879e556e066dc7fd0f48006420c1"
+    sha256: "d67f4182e7f2307860931ce63c8d13c681e39bf40bc689087617deb5d880d5f6"
   }
   files {
     path: "sky130A/sections/fet_bins.drc"
-    sha256: "761a4b0b6e7f1ef3c0085abcedfad2f70625c276fd3ee6decc1bb74599aed10c"
+    sha256: "ee854360c6c97718d5bee14ff714ccd7ea0c261bc161ef5319ed33c39edca9d1"
   }
   files {
     path: "sky130A/sections/geometry.drc"
-    sha256: "afc7f0c98aa0b3b0dc11e012400d7858d7340a5df7d7e5f1e8490467a2a012ee"
+    sha256: "e63fed958df088811287f06d1369d7f91e8c2a4caa3414dc11e27b3abcd68c14"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
-    sha256: "41cc17d3e592113d54395684454bcdd49a3c11925dbb7c78ec6732ac19595e0f"
+    sha256: "9d357644c2d23b43a424371c3ad8d7ae3e79d126b48c35f82ebc3625319e10a2"
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "9371e641b4912d3e3395a4907f5437d2820977bbdfec88110e98b34a2bea7bd4"
+    sha256: "10c2a82ceea5087953a0e6c5bd5562542f9b3507bb0db1f5daeef5ef38138721"
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
-    sha256: "b2747be461aa043dc240196231307fbb39e1effd8b5521005c52ffdd727c48b1"
+    sha256: "a9ca51490d2290c5d477d7b3341749848d41154015826aa89f74caf75adbaf76"
   }
   files {
     path: "sky130A/sections/magic_cap2m.drc"
-    sha256: "037461b98fc181203c4bb34a26e83b21921c38c6491cedf9ed4071bd7f2016e4"
+    sha256: "88dd5f23957a071a187f70c92363f9b5129ca1f3468d07e1e82df6e50de1306d"
   }
   files {
     path: "sky130A/sections/magic_capm.drc"
-    sha256: "229ef4678f782b2a49ad0531b24384e12ad07b65081ef04903d26e8b9c63e4ce"
+    sha256: "675a9012b28962ec498930467222492358c04462a6f5a8646652782a2db5b9d3"
   }
   files {
     path: "sky130A/sections/magic_denmos.drc"
-    sha256: "824a334820b84cd95d9b5e75c5d06774b09a6fcd1808b2b37d8d5df639c29154"
+    sha256: "137ce2fd75d4d4b119bef33b9db07c619ef2df15fb07adbee1a93fb11f8de729"
   }
   files {
     path: "sky130A/sections/magic_depmos.drc"
-    sha256: "da243738c2eff28efb7cb11398efd2d52b3950f0643b9cb4a0fd58ab38f1742d"
+    sha256: "049ca027a04b76da6f8ffb1f5c43674555e3434eac62fa55247e8d204b761cc4"
   }
   files {
     path: "sky130A/sections/magic_difftap.drc"
-    sha256: "3a21ca3473ac1e129be716eb0c60fee89f555fe4e74776c28aa3ecd2867b2e51"
+    sha256: "a08b456046366ada439edc32d2ad84113de89ed70543016e83111bd8e05584f5"
   }
   files {
     path: "sky130A/sections/magic_dnwell.drc"
-    sha256: "f6bedf2351b25fbbb5a254006e6cd1ea21441103debe60a1f6f38d54f11debbf"
+    sha256: "6850925c9ac09f42705e5f1ca56702c88fa5f42d86d6181559628fa7d22882ec"
   }
   files {
     path: "sky130A/sections/magic_extra.drc"
-    sha256: "c20a3ce79e62e8acc24d1fc3b5675620ab0065f19d535f2657c9f5c3a6bc120f"
+    sha256: "25f6bdb18c725be1feaec7a07fbce21e8c61eef101bf604f8ec821ecc640c626"
   }
   files {
     path: "sky130A/sections/magic_hvdifftap.drc"
-    sha256: "5f28ef44450c3498fba696e74a3ae17249c6f9e32b547a79d882d2ad0078259a"
+    sha256: "c4e5271b9844d8000fda7acda67bd3ae1f8de1dc50d54f83bdc8459156e1eed8"
   }
   files {
     path: "sky130A/sections/magic_hvi.drc"
-    sha256: "ef87c669dc4c6e4312519497ec2d2d4a383ec0e27715b2ef0da7017c4af3dd7b"
+    sha256: "91f69d90297a1400a35961d8d7034d2ccd815f81082565620b229550f4a320ba"
   }
   files {
     path: "sky130A/sections/magic_hvpoly.drc"
-    sha256: "7b4dc4904554016ec420e9b77305b445961c71f8684179ca5270349f758c4675"
+    sha256: "ed0c4b030a343dca1c171bd20d96930626f16dd1f5d459e3b96061dbba75ae8f"
   }
   files {
     path: "sky130A/sections/magic_hvtp.drc"
-    sha256: "8ee077a43b945178924a3e76ca24c21f91c26bad6ddd32715f7e116da1da0b75"
+    sha256: "7917949ab233d7e82345617c24c1825d15c1cace7958d18a5ddfb9760b0af7d0"
   }
   files {
     path: "sky130A/sections/magic_latchup.drc"
-    sha256: "0d98c82a63645fcbc4e66a8c1d37227944945cb571f9871b78f555bebc2f1edc"
+    sha256: "b2c70407861d5b0efe28fbf586c1c29a82d1225c4d6e5aa40f8a48a806116044"
   }
   files {
     path: "sky130A/sections/magic_licon.drc"
-    sha256: "6ac5266bc950b9632d854a9a8e40618c7e50891778ca3ffc8057d2a9c88eeb78"
+    sha256: "92fd89b9f5d4558118485f082b6a964bc0188f5d2082e574bf0ff3e846077fcb"
   }
   files {
     path: "sky130A/sections/magic_lvtn.drc"
-    sha256: "a2ea2b04945dc8d80fb2358ad18ab5d0576f06630c595a3647d32c20214a2359"
+    sha256: "957e28b468af39b142c7d7ace6a35da6764278b1f6e25f7ac56358fad4026d75"
   }
   files {
     path: "sky130A/sections/magic_metal.drc"
-    sha256: "c399bfbc3381cd54fbfe9c54b642d9a347c134460fdf6316a35b06ba49ddb393"
+    sha256: "f933b15088936458fb9e9012566d8112e3dc553dfd3cbefa579a8de32914ab91"
   }
   files {
     path: "sky130A/sections/magic_nwell.drc"
-    sha256: "0930c6ae63a1317916f00f44a5dfa1f67f4db315d4d17dd9676f59313724bdef"
+    sha256: "13bb5674953cad9373bbcf756345231d50f3f27c4a001cb719b70ea13f04c724"
   }
   files {
     path: "sky130A/sections/magic_photo.drc"
-    sha256: "7d1b5bab254b7e03f9425d9f892d6a88d27c4ab403642f2ad33babda1eb7f368"
+    sha256: "90caeb7da18a5b45ca7882b8bc497a2ff6fc5e2ada0c5bb6e993a784dd4cd150"
   }
   files {
     path: "sky130A/sections/magic_poly.drc"
-    sha256: "1f868170564559b23db80b17ef0b6fa2990e2560c16aa2f1f6532c4027683748"
+    sha256: "4824235f6223a7d3bf079726e90af39c6ad929948d0e951a0db7eea66b926f55"
   }
   files {
     path: "sky130A/sections/magic_pwres.drc"
-    sha256: "a67809d7f0bbec5c1a5abf4cfbd7438eea5332d846a79d463cdfe455d7bb12e8"
+    sha256: "5e5b346013bd9459231f3c81f8da548d05b09dbd7afa95da8c0cbbc73fc818f8"
   }
   files {
     path: "sky130A/sections/magic_res_high.drc"
-    sha256: "a23b518b7e9d99203664d18fa5e8e5dac85d79ab9855f9ffa41cb14736cd9f09"
+    sha256: "1544d23acf7611c4c0d9d650431bf663439a4b1758f5e7c40e3827997ff6001b"
   }
   files {
     path: "sky130A/sections/magic_rpm.drc"
-    sha256: "caf1e07b5869408483c257a1784e390c029c359a5962945d7304464efaee4a7e"
+    sha256: "aeaeb01826e8fd8c6fa9a69fbd8540ad5488af6851dc00ba7ebfb19ebb4e4728"
   }
   files {
     path: "sky130A/sections/magic_takeover.drc"
-    sha256: "d615f0e5d7dc780cad796f03d55d146a2c7c1be794e2f18c9e3404b02052b536"
+    sha256: "173073fb67f1e9d7d9f46478ff24db4a2ca5ebc7611d6d67cb263f0c0968f9f2"
   }
   files {
     path: "sky130A/sections/magic_varac.drc"
-    sha256: "239b25472995282e4c755b6e93d2e962515b5f3773b1230f668faab2d33d0eca"
+    sha256: "d067569899ee11fd40315f6bce14a36cd454d0130a9c443fd9e73010b83ac1a2"
   }
   files {
     path: "sky130A/sections/magic_x.drc"
-    sha256: "ef1fd80ab3adc3364fc85f2bc1cf2613420023e6e6dca3998e48f1ada74e3f96"
+    sha256: "153c3fb92b87b8e425cec6220bb2422f1422cf0175edc7d81d2d717029c15a7b"
   }
   files {
     path: "sky130A/sections/resistors.drc"
-    sha256: "fbc7ae47ad8d5e261ab041d1cacfec4ca68f30e95cb8aa7db6bca354e62d52cf"
+    sha256: "e5b5a614f48fd3610272c51695f9766925436371e2e865bb1bd68284b54ea18b"
   }
 }
 rules {
@@ -642,14 +659,14 @@ rules {
     outputs {
       name: "x.1b"
       file: "sky130A/sections/geometry.drc"
-      line: 33
-      end_line: 34
+      line: 36
+      end_line: 37
     }
     outputs {
       name: "x.1b"
       file: "sky130A/sections/geometry.drc"
-      line: 33
-      end_line: 34
+      line: 36
+      end_line: 37
     }
     notes: "Fixture method OwnTest.test_x1b in sky130A/own_test.py."
   }
@@ -932,8 +949,8 @@ rules {
     outputs {
       name: "x.2"
       file: "sky130A/sections/magic_x.drc"
-      line: 15
-      end_line: 18
+      line: 18
+      end_line: 21
     }
     notes: "Drawn-edge fixtures in sky130A/own_magic_x_test.py; KLayout owns acute corners and ordinary cuts."
   }
@@ -976,8 +993,8 @@ rules {
     outputs {
       name: "x.2"
       file: "sky130A/sections/magic_x.drc"
-      line: 15
-      end_line: 18
+      line: 18
+      end_line: 21
     }
     notes: "Drawn-edge fixtures in sky130A/own_magic_x_test.py; KLayout owns acute corners and ordinary cuts."
   }
@@ -1082,20 +1099,20 @@ rules {
     outputs {
       name: "x.2"
       file: "sky130A/sections/magic_x.drc"
-      line: 15
-      end_line: 18
+      line: 18
+      end_line: 21
     }
     outputs {
       name: "x.2"
       file: "sky130A/sections/magic_x.drc"
-      line: 25
-      end_line: 28
+      line: 28
+      end_line: 31
     }
     outputs {
       name: "capm.7"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     notes: "Drawn-edge fixtures in sky130A/own_magic_x_test.py; KLayout owns acute corners and ordinary cuts."
   }
@@ -1212,8 +1229,8 @@ rules {
     outputs {
       name: "x.2a"
       file: "sky130A/sections/geometry.drc"
-      line: 41
-      end_line: 42
+      line: 44
+      end_line: 45
     }
   }
   needs {
@@ -1456,15 +1473,15 @@ rules {
     outputs {
       name: "x.3"
       file: "sky130A/sections/geometry.drc"
-      line: 55
-      end_line: 56
+      line: 58
+      end_line: 59
     }
     notes: "Fixture method OwnTest.test_x3 in sky130A/own_test.py."
     outputs {
       name: "x.3a"
       file: "sky130A/sections/magic_x.drc"
-      line: 57
-      end_line: 68
+      line: 60
+      end_line: 71
     }
   }
   cases {
@@ -1912,15 +1929,15 @@ rules {
     outputs {
       name: "x.3a"
       file: "sky130A/sections/geometry.drc"
-      line: 59
-      end_line: 60
+      line: 62
+      end_line: 63
     }
     notes: "Fixture method OwnTest.test_x3a in sky130A/own_test.py."
     outputs {
       name: "x.3a"
       file: "sky130A/sections/magic_x.drc"
-      line: 57
-      end_line: 68
+      line: 60
+      end_line: 71
     }
   }
   needs {
@@ -2235,8 +2252,8 @@ rules {
     outputs {
       name: "x.5"
       file: "sky130A/sections/geometry.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
   }
   needs {
@@ -2538,8 +2555,8 @@ rules {
     outputs {
       name: "x.10"
       file: "sky130A/sections/contacts.drc"
-      line: 13
-      end_line: 14
+      line: 20
+      end_line: 21
     }
   }
   needs {
@@ -2627,8 +2644,8 @@ rules {
     outputs {
       name: "x.11"
       file: "sky130A/sections/geometry.drc"
-      line: 46
-      end_line: 47
+      line: 49
+      end_line: 50
     }
   }
   needs {
@@ -3111,36 +3128,36 @@ rules {
       name: "x.18_mcon"
       guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "x.18_via"
       guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "x.18_via2"
       guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "x.18_via3"
       guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "x.18_via4"
       guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
   }
   cases {
@@ -3499,8 +3516,8 @@ rules {
       name: "x.23f"
       guideline: "x.23f"
       file: "sky130A/guideline_sections/substrate_cut.drc"
-      line: 3
-      end_line: 4
+      line: 6
+      end_line: 7
     }
   }
   needs {
@@ -3753,8 +3770,8 @@ rules {
     outputs {
       name: "dnwell.3"
       file: "sky130A/sections/magic_dnwell.drc"
-      line: 6
-      end_line: 7
+      line: 9
+      end_line: 10
     }
     notes: "Own deck checks full DNWELL polygons inside VHVI; KLayout checks polygons outside VHVI. A polygon crossing the VHVI or UHVI boundary remains unproved."
   }
@@ -3959,8 +3976,8 @@ rules {
     outputs {
       name: "dnwell.5"
       file: "sky130A/sections/magic_dnwell.drc"
-      line: 16
-      end_line: 17
+      line: 19
+      end_line: 20
     }
     notes: "Drawn DIFF and PSDM crossing fixture in own_magic_dnwell_test.py."
   }
@@ -4144,8 +4161,8 @@ rules {
     outputs {
       name: "nwell.4"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 33
-      end_line: 34
+      line: 36
+      end_line: 37
     }
     notes: "Fixture method OwnTest.test_magic_nwell4 in sky130A/own_test.py."
   }
@@ -4184,8 +4201,8 @@ rules {
     outputs {
       name: "nwell.5"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
     notes: "Drawn-mask boundary and exemption fixtures in sky130A/own_magic_nwell_test.py."
   }
@@ -4293,8 +4310,8 @@ rules {
     outputs {
       name: "nwell.6"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 16
-      end_line: 18
+      line: 19
+      end_line: 21
     }
     notes: "Drawn-mask boundary and exemption fixtures in sky130A/own_magic_nwell_test.py."
   }
@@ -4338,8 +4355,8 @@ rules {
     outputs {
       name: "nwell.7"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 30
-      end_line: 31
+      line: 33
+      end_line: 34
     }
     notes: "Drawn-mask boundary and exemption fixtures in sky130A/own_magic_nwell_test.py."
   }
@@ -4880,8 +4897,8 @@ rules {
     outputs {
       name: "hvtp.4"
       file: "sky130A/sections/magic_hvtp.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "Drawn HVTP to ordinary PFET fixture in own_magic_hvtp_test.py."
   }
@@ -5143,8 +5160,8 @@ rules {
     outputs {
       name: "lvtn.3a"
       file: "sky130A/sections/magic_lvtn.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     notes: "Drawn marker, gate and well fixtures in own_magic_lvtn_test.py."
   }
@@ -5177,8 +5194,8 @@ rules {
     outputs {
       name: "lvtn.3b"
       file: "sky130A/sections/magic_lvtn.drc"
-      line: 22
-      end_line: 23
+      line: 25
+      end_line: 26
     }
     notes: "Drawn marker, gate and well fixtures in own_magic_lvtn_test.py."
   }
@@ -5210,8 +5227,8 @@ rules {
     outputs {
       name: "lvtn.4b"
       file: "sky130A/sections/magic_lvtn.drc"
-      line: 28
-      end_line: 29
+      line: 31
+      end_line: 32
     }
     notes: "Drawn marker, gate and well fixtures in own_magic_lvtn_test.py."
   }
@@ -5244,8 +5261,8 @@ rules {
     outputs {
       name: "lvtn.9"
       file: "sky130A/sections/magic_lvtn.drc"
-      line: 31
-      end_line: 34
+      line: 34
+      end_line: 37
     }
     notes: "Drawn marker, gate and well fixtures in own_magic_lvtn_test.py."
   }
@@ -5279,8 +5296,8 @@ rules {
     outputs {
       name: "lvtn.10"
       file: "sky130A/sections/magic_lvtn.drc"
-      line: 42
-      end_line: 43
+      line: 45
+      end_line: 46
     }
     notes: "Drawn marker, gate and well fixtures in own_magic_lvtn_test.py."
   }
@@ -5827,8 +5844,8 @@ rules {
     outputs {
       name: "difftap.2"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 6
-      end_line: 7
+      line: 9
+      end_line: 10
     }
   }
   needs {
@@ -5932,8 +5949,8 @@ rules {
     outputs {
       name: "difftap.2b"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
   }
   needs {
@@ -6026,14 +6043,14 @@ rules {
     outputs {
       name: "difftap.4"
       file: "sky130A/sections/implants.drc"
-      line: 72
-      end_line: 73
+      line: 79
+      end_line: 80
     }
     outputs {
       name: "difftap.4"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     notes: "Both ordinary drawn and same-doped UHVI cases are checked; fixture OwnMagicDifftapTest."
   }
@@ -6068,14 +6085,14 @@ rules {
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/implants.drc"
-      line: 74
-      end_line: 75
+      line: 81
+      end_line: 82
     }
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     notes: "Both ordinary drawn and same-doped UHVI cases are checked; fixture OwnMagicDifftapTest."
   }
@@ -6108,14 +6125,14 @@ rules {
     outputs {
       name: "difftap.6"
       file: "sky130A/sections/implants.drc"
-      line: 85
-      end_line: 86
+      line: 92
+      end_line: 93
     }
     outputs {
       name: "difftap.6"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 24
-      end_line: 26
+      line: 27
+      end_line: 29
     }
     notes: "Both ordinary drawn and same-doped UHVI cases are checked; fixture OwnMagicDifftapTest."
   }
@@ -6162,14 +6179,14 @@ rules {
     outputs {
       name: "difftap.6"
       file: "sky130A/sections/implants.drc"
-      line: 85
-      end_line: 86
+      line: 92
+      end_line: 93
     }
     outputs {
       name: "difftap.6"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 24
-      end_line: 26
+      line: 27
+      end_line: 29
     }
     notes: "Any nonzero ordinary or same-doped butt overhang fails difftap.6, including the former 0.125-to-0.130 um gap; detached edges are covered by difftap.3."
   }
@@ -6209,14 +6226,14 @@ rules {
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/implants.drc"
-      line: 24
-      end_line: 25
+      line: 31
+      end_line: 32
     }
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 32
-      end_line: 33
+      line: 35
+      end_line: 36
     }
   }
   needs {
@@ -6268,8 +6285,8 @@ rules {
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -6322,8 +6339,8 @@ rules {
     outputs {
       name: "difftap.10"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -6355,14 +6372,14 @@ rules {
     outputs {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     outputs {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -6744,26 +6761,26 @@ rules {
     outputs {
       name: "poly.X.1"
       file: "sky130A/sections/fet_bins.drc"
-      line: 49
-      end_line: 50
+      line: 52
+      end_line: 53
     }
     outputs {
       name: "difftap.2"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 6
-      end_line: 7
+      line: 9
+      end_line: 10
     }
     outputs {
       name: "difftap.2b"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/magic_poly.drc"
-      line: 77
-      end_line: 78
+      line: 84
+      end_line: 85
     }
     missing: "Only seven common rectangular model classes and their exclusive 100 um upper W/L bounds are checked. PDK decks own the corresponding minimum bounds."
     notes: "Fixtures OwnTest.test_polyx1_length_top_edge, test_polyx1_width_top_edge, test_polyx1_shared_bin_edges, test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library tops have no new output."
@@ -6930,14 +6947,14 @@ rules {
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/fet_bins.drc"
-      line: 55
-      end_line: 56
+      line: 58
+      end_line: 59
     }
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/magic_poly.drc"
-      line: 77
-      end_line: 78
+      line: 84
+      end_line: 85
     }
     notes: "The model-bin output owns ordinary rectangles; this output owns specially marked drawn gates. Nonrectangular gates are already reported by poly.10 or poly.11."
   }
@@ -7004,8 +7021,8 @@ rules {
     outputs {
       name: "poly.3"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 22
-      end_line: 23
+      line: 25
+      end_line: 26
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -7043,14 +7060,14 @@ rules {
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 6
-      end_line: 7
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 16
-      end_line: 17
+      line: 23
+      end_line: 24
     }
     notes: "Both outputs keep parallel edge pairs only: projection is a metric, which also measures edges at an angle. A gate\'s poly polygon is measured whole: its overlap with its own diffusion faces no diffusion edge, so its end cap is held at 0.075 um to another diffusion and to a step of its own. Resistor poly is held by poly.9\'s 0.480 um, and gate poly inside areaid.ce by the core\'s poly.c1."
   }
@@ -7088,14 +7105,14 @@ rules {
     outputs {
       name: "poly.5"
       file: "sky130A/sections/magic_poly.drc"
-      line: 8
-      end_line: 9
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "poly.5"
       file: "sky130A/sections/magic_poly.drc"
-      line: 18
-      end_line: 19
+      line: 25
+      end_line: 26
     }
     notes: "Field poly clear of active, and a periphery poly polygon on active, a gate\'s or one touching or over a tap, measured whole, are held to tap at 0.055 um by Euclidean distance, corners included; touching reports. Poly over tap is poly.12\'s, which the separation doesn\'t measure. Resistor poly is held by poly.9\'s 0.480 um, and core poly on active by the core\'s poly.c1."
   }
@@ -7128,8 +7145,8 @@ rules {
     outputs {
       name: "poly.6"
       file: "sky130A/sections/magic_poly.drc"
-      line: 31
-      end_line: 32
+      line: 38
+      end_line: 39
     }
   }
   needs {
@@ -7160,8 +7177,8 @@ rules {
     outputs {
       name: "poly.7"
       file: "sky130A/sections/magic_poly.drc"
-      line: 34
-      end_line: 35
+      line: 41
+      end_line: 42
     }
   }
   needs {
@@ -7192,8 +7209,8 @@ rules {
     outputs {
       name: "poly.8"
       file: "sky130A/sections/magic_poly.drc"
-      line: 37
-      end_line: 38
+      line: 44
+      end_line: 45
     }
   }
   needs {
@@ -7228,14 +7245,14 @@ rules {
     outputs {
       name: "poly.9"
       file: "sky130A/sections/resistors.drc"
-      line: 23
-      end_line: 24
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "poly.9"
       file: "sky130A/sections/resistors.drc"
-      line: 25
-      end_line: 26
+      line: 32
+      end_line: 33
     }
     notes: "Fixture method OwnTest.test_poly9 in sky130A/own_test.py."
   }
@@ -7267,8 +7284,8 @@ rules {
     outputs {
       name: "poly.10"
       file: "sky130A/sections/magic_poly.drc"
-      line: 47
-      end_line: 48
+      line: 54
+      end_line: 55
     }
   }
   fixtures: "sky130A/own_magic_poly_test.py"
@@ -7302,8 +7319,8 @@ rules {
     outputs {
       name: "poly.11"
       file: "sky130A/sections/magic_poly.drc"
-      line: 41
-      end_line: 42
+      line: 48
+      end_line: 49
     }
   }
   needs {
@@ -7334,8 +7351,8 @@ rules {
     outputs {
       name: "poly.12"
       file: "sky130A/sections/geometry.drc"
-      line: 74
-      end_line: 75
+      line: 77
+      end_line: 78
     }
   }
   needs {
@@ -7462,14 +7479,14 @@ rules {
     outputs {
       name: "rpm.1b"
       file: "sky130A/sections/resistors.drc"
-      line: 32
-      end_line: 33
+      line: 39
+      end_line: 40
     }
     outputs {
       name: "rpm.1b"
       file: "sky130A/sections/resistors.drc"
-      line: 34
-      end_line: 35
+      line: 41
+      end_line: 42
     }
     notes: "Fixture method OwnTest.test_rpm1b in sky130A/own_test.py."
   }
@@ -7612,8 +7629,8 @@ rules {
     outputs {
       name: "rpm.1g"
       file: "sky130A/sections/resistors.drc"
-      line: 41
-      end_line: 42
+      line: 48
+      end_line: 49
     }
     notes: "Fixture method OwnTest.test_rpm1g in sky130A/own_test.py."
   }
@@ -7784,8 +7801,8 @@ rules {
     outputs {
       name: "rpm.3"
       file: "sky130A/sections/resistors.drc"
-      line: 48
-      end_line: 49
+      line: 55
+      end_line: 56
     }
     notes: "Fixture method OwnTest.test_rpm3 in sky130A/own_test.py."
   }
@@ -7813,8 +7830,8 @@ rules {
     outputs {
       name: "rpm.4"
       file: "sky130A/sections/resistors.drc"
-      line: 50
-      end_line: 51
+      line: 57
+      end_line: 58
     }
     notes: "Fixture method OwnTest.test_rpm4 in sky130A/own_test.py."
   }
@@ -7845,8 +7862,8 @@ rules {
     outputs {
       name: "rpm.5"
       file: "sky130A/sections/resistors.drc"
-      line: 52
-      end_line: 53
+      line: 59
+      end_line: 60
     }
     notes: "Fixture method OwnTest.test_rpm5 in sky130A/own_test.py."
   }
@@ -7873,14 +7890,14 @@ rules {
     outputs {
       name: "rpm.6"
       file: "sky130A/sections/implants.drc"
-      line: 115
-      end_line: 116
+      line: 122
+      end_line: 123
     }
     outputs {
       name: "rpm.6"
       file: "sky130A/sections/implants.drc"
-      line: 115
-      end_line: 116
+      line: 122
+      end_line: 123
     }
     notes: "Fixture method OwnTest.test_rpm6 in sky130A/own_test.py."
   }
@@ -7917,8 +7934,8 @@ rules {
     outputs {
       name: "rpm.7"
       file: "sky130A/sections/magic_rpm.drc"
-      line: 6
-      end_line: 7
+      line: 9
+      end_line: 10
     }
   }
   needs {
@@ -7950,8 +7967,8 @@ rules {
     outputs {
       name: "rpm.8"
       file: "sky130A/sections/magic_rpm.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
   }
   needs {
@@ -7989,8 +8006,8 @@ rules {
     outputs {
       name: "rpm.9"
       file: "sky130A/sections/magic_rpm.drc"
-      line: 19
-      end_line: 22
+      line: 22
+      end_line: 25
     }
   }
   needs {
@@ -8090,8 +8107,8 @@ rules {
     outputs {
       name: "varac.1"
       file: "sky130A/sections/magic_varac.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     notes: "Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py; HVT varactors are included."
   }
@@ -8129,8 +8146,8 @@ rules {
     outputs {
       name: "varac.2"
       file: "sky130A/sections/magic_varac.drc"
-      line: 14
-      end_line: 15
+      line: 17
+      end_line: 18
     }
     notes: "Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py; HVT varactors are included."
   }
@@ -8168,8 +8185,8 @@ rules {
     outputs {
       name: "varac.3"
       file: "sky130A/sections/magic_varac.drc"
-      line: 19
-      end_line: 20
+      line: 22
+      end_line: 23
     }
     notes: "Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py; HVT varactors are included."
   }
@@ -8207,8 +8224,8 @@ rules {
     outputs {
       name: "varac.4"
       file: "sky130A/sections/magic_varac.drc"
-      line: 22
-      end_line: 23
+      line: 25
+      end_line: 26
     }
     notes: "Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py; HVT varactors are included."
   }
@@ -8246,8 +8263,8 @@ rules {
     outputs {
       name: "varac.5"
       file: "sky130A/sections/magic_varac.drc"
-      line: 28
-      end_line: 29
+      line: 31
+      end_line: 32
     }
     notes: "Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py; HVT varactors are included."
   }
@@ -8324,8 +8341,8 @@ rules {
     outputs {
       name: "varac.7"
       file: "sky130A/sections/magic_varac.drc"
-      line: 34
-      end_line: 35
+      line: 37
+      end_line: 38
     }
     notes: "Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py; HVT varactors are included."
   }
@@ -8431,14 +8448,14 @@ rules {
     outputs {
       name: "photo.2"
       file: "sky130A/sections/magic_photo.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
     outputs {
       name: "photo.2"
       file: "sky130A/sections/magic_photo.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "Drawn-mask width and spacing fixtures in sky130A/own_magic_photo_test.py."
   }
@@ -8476,8 +8493,8 @@ rules {
     outputs {
       name: "photo.3"
       file: "sky130A/sections/magic_photo.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     notes: "Drawn-mask width and spacing fixtures in sky130A/own_magic_photo_test.py."
   }
@@ -8514,8 +8531,8 @@ rules {
     outputs {
       name: "photo.4"
       file: "sky130A/sections/magic_photo.drc"
-      line: 18
-      end_line: 19
+      line: 21
+      end_line: 22
     }
     notes: "Drawn-mask width and spacing fixtures in sky130A/own_magic_photo_test.py."
   }
@@ -8886,8 +8903,8 @@ rules {
     outputs {
       name: "n/psd.5a"
       file: "sky130A/sections/implants.drc"
-      line: 41
-      end_line: 42
+      line: 48
+      end_line: 49
     }
     notes: "Drawn diffusion-implant margin, including P+ diffusion in UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a and test_npsd5a_uhvi."
   }
@@ -8923,8 +8940,8 @@ rules {
     outputs {
       name: "n/psd.5b"
       file: "sky130A/sections/implants.drc"
-      line: 44
-      end_line: 45
+      line: 51
+      end_line: 52
     }
     notes: "Drawn tap-implant margin; missing implant is reported separately. Fixture OwnTest.test_npsd5b."
   }
@@ -8955,14 +8972,14 @@ rules {
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     outputs {
       name: "n/psd.6"
       file: "sky130A/sections/implants.drc"
-      line: 98
-      end_line: 99
+      line: 105
+      end_line: 106
     }
     notes: "The drawn implants must reach each diff/tap butt. Both opposite-doped well contexts and the same-doped UHVI context have breaking and meeting fixtures."
   }
@@ -9003,8 +9020,8 @@ rules {
     outputs {
       name: "n/psd.7"
       file: "sky130A/sections/implants.drc"
-      line: 8
-      end_line: 9
+      line: 15
+      end_line: 16
     }
     notes: "Drawn implant to opposite-implant active at 0.130 um; shared diff/tap edges are removed by merging active first."
     notes: "Fixture method OwnTest.test_npsd7 in sky130A/own_test.py."
@@ -9058,8 +9075,8 @@ rules {
     outputs {
       name: "n/psd.8"
       file: "sky130A/sections/implants.drc"
-      line: 15
-      end_line: 16
+      line: 22
+      end_line: 23
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "The own deck checks double implant on both tap dopings, while KLayout checks overlap on diff."
@@ -9109,8 +9126,8 @@ rules {
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "Drawn implants cover both diff and tap dopings; named seal and gated-NPN cells are exempt. Fixtures OwnTest.test_npsd9 and test_npsd9_named_exemptions."
   }
@@ -9155,8 +9172,8 @@ rules {
     outputs {
       name: "n/psd.10a"
       file: "sky130A/sections/implants.drc"
-      line: 103
-      end_line: 104
+      line: 110
+      end_line: 111
     }
   }
   needs {
@@ -9186,8 +9203,8 @@ rules {
     outputs {
       name: "n/psd.10b"
       file: "sky130A/sections/implants.drc"
-      line: 105
-      end_line: 106
+      line: 112
+      end_line: 113
     }
   }
   needs {
@@ -9217,8 +9234,8 @@ rules {
     outputs {
       name: "n/psd.11"
       file: "sky130A/sections/implants.drc"
-      line: 108
-      end_line: 109
+      line: 115
+      end_line: 116
     }
   }
   needs {
@@ -9338,14 +9355,14 @@ rules {
     outputs {
       name: "npc.4"
       file: "sky130A/sections/contacts.drc"
-      line: 61
-      end_line: 62
+      line: 68
+      end_line: 69
     }
     outputs {
       name: "npc.4"
       file: "sky130A/sections/contacts.drc"
-      line: 61
-      end_line: 62
+      line: 68
+      end_line: 69
     }
   }
   needs {
@@ -9376,8 +9393,8 @@ rules {
     outputs {
       name: "npc.5"
       file: "sky130A/sections/resistors.drc"
-      line: 13
-      end_line: 14
+      line: 20
+      end_line: 21
     }
     notes: "Maximum 0.095 um enclosure on drawn NPC; merge between adjacent short slot ends only where the remaining NPC gap would be below 0.270 um."
     notes: "Fixture method OwnTest.test_npc5 in sky130A/own_test.py."
@@ -9459,8 +9476,8 @@ rules {
     outputs {
       name: "licon.1b"
       file: "sky130A/sections/contacts.drc"
-      line: 74
-      end_line: 75
+      line: 81
+      end_line: 82
     }
   }
   needs {
@@ -9495,8 +9512,8 @@ rules {
     outputs {
       name: "licon.1c"
       file: "sky130A/sections/contacts.drc"
-      line: 76
-      end_line: 77
+      line: 83
+      end_line: 84
     }
   }
   needs {
@@ -9538,14 +9555,14 @@ rules {
     outputs {
       name: "licon.c3"
       file: "sky130A/sections/magic_licon.drc"
-      line: 104
-      end_line: 105
+      line: 107
+      end_line: 108
     }
     outputs {
       name: "licon.2.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 29
-      end_line: 30
+      line: 32
+      end_line: 33
     }
     notes: "Core square cuts below 0.165 um use licon.c3; the 0.165-0.170 um interval preserves Magic's stricter geometric proxy."
   }
@@ -9583,8 +9600,8 @@ rules {
     outputs {
       name: "licon.2b"
       file: "sky130A/sections/contacts.drc"
-      line: 86
-      end_line: 87
+      line: 93
+      end_line: 94
     }
     notes: "Fixture method OwnTest.test_licon2b in sky130A/own_test.py."
   }
@@ -9616,8 +9633,8 @@ rules {
     outputs {
       name: "licon.2c"
       file: "sky130A/sections/contacts.drc"
-      line: 89
-      end_line: 90
+      line: 96
+      end_line: 97
     }
     notes: "Long-to-long and long-to-short slot edges at 0.510 um; short-to-short edges remain licon.2b."
     notes: "Fixture method OwnTest.test_licon2c in sky130A/own_test.py."
@@ -9656,8 +9673,8 @@ rules {
     outputs {
       name: "licon.2d"
       file: "sky130A/sections/contacts.drc"
-      line: 92
-      end_line: 93
+      line: 99
+      end_line: 100
     }
     notes: "Fixture method OwnTest.test_licon2d in sky130A/own_test.py."
   }
@@ -9720,8 +9737,8 @@ rules {
     outputs {
       name: "licon.4"
       file: "sky130A/sections/contacts.drc"
-      line: 18
-      end_line: 19
+      line: 25
+      end_line: 26
     }
   }
   needs {
@@ -9761,8 +9778,8 @@ rules {
     outputs {
       name: "licon.5a"
       file: "sky130A/sections/magic_licon.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
   }
   needs {
@@ -9794,8 +9811,8 @@ rules {
     outputs {
       name: "licon.5b"
       file: "sky130A/sections/magic_licon.drc"
-      line: 18
-      end_line: 19
+      line: 21
+      end_line: 22
     }
   }
   needs {
@@ -9828,8 +9845,8 @@ rules {
     outputs {
       name: "licon.5c"
       file: "sky130A/sections/magic_licon.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
   }
   needs {
@@ -9877,8 +9894,8 @@ rules {
     outputs {
       name: "licon.6"
       file: "sky130A/sections/magic_licon.drc"
-      line: 24
-      end_line: 25
+      line: 27
+      end_line: 28
     }
   }
   needs {
@@ -9916,8 +9933,8 @@ rules {
     outputs {
       name: "licon.7"
       file: "sky130A/sections/magic_licon.drc"
-      line: 30
-      end_line: 31
+      line: 33
+      end_line: 34
     }
   }
   needs {
@@ -9950,8 +9967,8 @@ rules {
     outputs {
       name: "licon.8"
       file: "sky130A/sections/magic_licon.drc"
-      line: 34
-      end_line: 35
+      line: 37
+      end_line: 38
     }
   }
   needs {
@@ -9983,8 +10000,8 @@ rules {
     outputs {
       name: "licon.8a"
       file: "sky130A/sections/magic_licon.drc"
-      line: 38
-      end_line: 39
+      line: 41
+      end_line: 42
     }
   }
   needs {
@@ -10016,14 +10033,14 @@ rules {
     outputs {
       name: "licon.9"
       file: "sky130A/sections/contacts.drc"
-      line: 5
-      end_line: 6
+      line: 12
+      end_line: 13
     }
     outputs {
       name: "licon.9"
       file: "sky130A/sections/contacts.drc"
-      line: 7
-      end_line: 8
+      line: 14
+      end_line: 15
     }
     notes: "Fixture method OwnTest.test_licon9 in sky130A/own_test.py."
   }
@@ -10067,8 +10084,8 @@ rules {
     outputs {
       name: "licon.10"
       file: "sky130A/sections/magic_licon.drc"
-      line: 61
-      end_line: 62
+      line: 64
+      end_line: 65
     }
   }
   fixtures: "sky130A/own_magic_licon_test.py"
@@ -10104,8 +10121,8 @@ rules {
     outputs {
       name: "licon.11"
       file: "sky130A/sections/magic_licon.drc"
-      line: 77
-      end_line: 78
+      line: 80
+      end_line: 81
     }
   }
   fixtures: "sky130A/own_magic_licon_test.py"
@@ -10144,8 +10161,8 @@ rules {
     outputs {
       name: "licon.11a"
       file: "sky130A/sections/magic_licon.drc"
-      line: 52
-      end_line: 53
+      line: 55
+      end_line: 56
     }
     missing: "Tap contacts are held farther from the gate by poly.6; overlapping gate cuts are outside this separation predicate."
   }
@@ -10189,8 +10206,8 @@ rules {
     outputs {
       name: "licon.11b"
       file: "sky130A/sections/magic_licon.drc"
-      line: 54
-      end_line: 55
+      line: 57
+      end_line: 58
     }
     missing: "Tap contacts are held farther from the gate by poly.6; overlapping gate cuts are outside this separation predicate."
   }
@@ -10234,8 +10251,8 @@ rules {
     outputs {
       name: "licon.11c"
       file: "sky130A/sections/magic_licon.drc"
-      line: 89
-      end_line: 90
+      line: 92
+      end_line: 93
     }
   }
   fixtures: "sky130A/own_magic_licon_test.py"
@@ -10283,8 +10300,8 @@ rules {
     outputs {
       name: "licon.11d"
       file: "sky130A/sections/magic_licon.drc"
-      line: 98
-      end_line: 99
+      line: 101
+      end_line: 102
     }
   }
   fixtures: "sky130A/own_magic_licon_test.py"
@@ -10411,8 +10428,8 @@ rules {
     outputs {
       name: "licon.14"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 42
-      end_line: 43
+      line: 45
+      end_line: 46
     }
     notes: "Fixture method OwnTest.test_magic_licon14 in sky130A/own_test.py."
   }
@@ -10452,8 +10469,8 @@ rules {
     outputs {
       name: "licon.15"
       file: "sky130A/sections/contacts.drc"
-      line: 55
-      end_line: 56
+      line: 62
+      end_line: 63
     }
   }
   needs {
@@ -10483,8 +10500,8 @@ rules {
     outputs {
       name: "licon.16"
       file: "sky130A/sections/contacts.drc"
-      line: 40
-      end_line: 41
+      line: 47
+      end_line: 48
     }
     notes: "Source diffusion is a drawn diff piece outside poly abutting a tap in the same well; UHVI is excluded. Fixture method OwnTest.test_licon16 in sky130A/own_test.py."
   }
@@ -10572,8 +10589,8 @@ rules {
     outputs {
       name: "licon.18"
       file: "sky130A/sections/contacts.drc"
-      line: 52
-      end_line: 53
+      line: 59
+      end_line: 60
     }
   }
   needs {
@@ -10607,8 +10624,8 @@ rules {
     outputs {
       name: "licon.19"
       file: "sky130A/sections/contacts.drc"
-      line: 30
-      end_line: 31
+      line: 37
+      end_line: 38
     }
   }
   needs {
@@ -11286,14 +11303,14 @@ rules {
     outputs {
       name: "capm.3"
       file: "sky130A/sections/capacitors.drc"
-      line: 26
-      end_line: 27
+      line: 33
+      end_line: 34
     }
     outputs {
       name: "capm.3"
       file: "sky130A/sections/magic_capm.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
   }
   needs {
@@ -11340,8 +11357,8 @@ rules {
     outputs {
       name: "capm.4"
       file: "sky130A/sections/magic_capm.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
   }
   needs {
@@ -11419,8 +11436,8 @@ rules {
     outputs {
       name: "capm.6"
       file: "sky130A/sections/capacitors.drc"
-      line: 14
-      end_line: 15
+      line: 21
+      end_line: 22
     }
     notes: "The selected maximum ratio is 20 from assumptions/07-other.csv, MiM_AR, not a published periphery figure. The output says whose figure it is; the published N/A remains in figure."
     notes: "Fixture method OwnTest.test_capm6 in sky130A/own_test.py."
@@ -11458,8 +11475,8 @@ rules {
     outputs {
       name: "capm.7"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -11493,8 +11510,8 @@ rules {
     outputs {
       name: "capm.8"
       file: "sky130A/sections/magic_capm.drc"
-      line: 14
-      end_line: 17
+      line: 17
+      end_line: 20
     }
   }
   needs {
@@ -11532,8 +11549,8 @@ rules {
     outputs {
       name: "capm.10"
       file: "sky130A/sections/capacitors.drc"
-      line: 7
-      end_line: 8
+      line: 14
+      end_line: 15
     }
     notes: "The PDK reference\'s capm.and(X).edges.not(capm.edges), including met2 for the decks\' reading one metal up. Published N/A; outputs explicitly name that reading. A shape inside a plate violates; full coverage of a plate does not."
     notes: "Fixture method OwnTest.test_capm10 in sky130A/own_test.py."
@@ -11620,8 +11637,8 @@ rules {
     outputs {
       name: "capm.12"
       file: "sky130A/sections/capacitors.drc"
-      line: 20
-      end_line: 21
+      line: 27
+      end_line: 28
     }
     notes: "The package reads Magic's pinned MiM generator: sky130A.tcl:1980-1991 bounds W and L to 30 um and cap_check:2795-2804 clamps both. Their product bounds area at 900 um2; the periphery row itself gives N/A."
   }
@@ -12377,8 +12394,8 @@ rules {
     outputs {
       name: "m1.3a"
       file: "sky130A/sections/huge_metal.drc"
-      line: 30
-      end_line: 31
+      line: 37
+      end_line: 38
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -12427,8 +12444,8 @@ rules {
     outputs {
       name: "m1.3b"
       file: "sky130A/sections/magic_metal.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
   }
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
@@ -13593,8 +13610,8 @@ rules {
     outputs {
       name: "m2.3a"
       file: "sky130A/sections/huge_metal.drc"
-      line: 32
-      end_line: 33
+      line: 39
+      end_line: 40
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -13643,8 +13660,8 @@ rules {
     outputs {
       name: "m2.3b"
       file: "sky130A/sections/magic_metal.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
   }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
@@ -13686,8 +13703,8 @@ rules {
       name: "m2.3c"
       guideline: "m2.3c"
       file: "sky130A/guideline_sections/floating_m2.drc"
-      line: 32
-      end_line: 33
+      line: 39
+      end_line: 40
     }
   }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
@@ -14853,8 +14870,8 @@ rules {
     outputs {
       name: "m3.3c"
       file: "sky130A/sections/huge_metal.drc"
-      line: 34
-      end_line: 35
+      line: 41
+      end_line: 42
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -14903,8 +14920,8 @@ rules {
     outputs {
       name: "m3.3d"
       file: "sky130A/sections/magic_metal.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
   }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
@@ -16271,8 +16288,8 @@ rules {
     outputs {
       name: "m4.5a"
       file: "sky130A/sections/huge_metal.drc"
-      line: 36
-      end_line: 37
+      line: 43
+      end_line: 44
     }
     missing: "Only the gap is coded here; the PDK decks check the complementary cases named above."
     notes: "Manual scope beyond the PDK halo, including exactly 3.000 um at the assumptions\' inclusive HugeM minimum W and L. PDK-covered halo pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks."
@@ -16321,8 +16338,8 @@ rules {
     outputs {
       name: "m4.5b"
       file: "sky130A/sections/magic_metal.drc"
-      line: 19
-      end_line: 20
+      line: 22
+      end_line: 23
     }
   }
   needs { layers { name: "met4" layer: 71 datatype: 20 } }
@@ -18278,8 +18295,8 @@ rules {
     outputs {
       name: "hvi.5"
       file: "sky130A/sections/magic_hvi.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "Drawn HVI/N-well boundary fixture in own_magic_hvi_test.py."
   }
@@ -18317,20 +18334,20 @@ rules {
     outputs {
       name: "nwell.8"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 41
-      end_line: 42
+      line: 44
+      end_line: 45
     }
     outputs {
       name: "assumptions.HVNwell_Nwell_SP"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
     outputs {
       name: "assumptions.HVNwell_Nwell_SP.magic_proxy"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 14
-      end_line: 15
+      line: 17
+      end_line: 18
     }
     missing: "Drawn HVI is a geometric proxy; different-net voltage scope needs annotations."
   }
@@ -18496,8 +18513,8 @@ rules {
     outputs {
       name: "hvdifftap.14"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -18575,8 +18592,8 @@ rules {
     outputs {
       name: "hvdifftap.15a"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -18617,8 +18634,8 @@ rules {
     outputs {
       name: "hvdifftap.15b"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -18660,8 +18677,8 @@ rules {
     outputs {
       name: "hvdifftap.16"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -18699,8 +18716,8 @@ rules {
     outputs {
       name: "hvdifftap.17"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 28
-      end_line: 29
+      line: 31
+      end_line: 32
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18739,14 +18756,14 @@ rules {
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     outputs {
       name: "hvdifftap.18"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 31
-      end_line: 32
+      line: 34
+      end_line: 35
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18784,8 +18801,8 @@ rules {
     outputs {
       name: "hvdifftap.19"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 34
-      end_line: 35
+      line: 37
+      end_line: 38
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18822,8 +18839,8 @@ rules {
     outputs {
       name: "hvdifftap.20"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 37
-      end_line: 38
+      line: 40
+      end_line: 41
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18860,8 +18877,8 @@ rules {
     outputs {
       name: "hvdifftap.21"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 44
-      end_line: 45
+      line: 47
+      end_line: 48
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18899,8 +18916,8 @@ rules {
     outputs {
       name: "hvdifftap.22"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 47
-      end_line: 48
+      line: 50
+      end_line: 51
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18939,8 +18956,8 @@ rules {
     outputs {
       name: "hvdifftap.23"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 50
-      end_line: 51
+      line: 53
+      end_line: 54
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -18979,14 +18996,14 @@ rules {
     outputs {
       name: "hvi.5"
       file: "sky130A/sections/magic_hvi.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "hvdifftap.22"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 47
-      end_line: 48
+      line: 50
+      end_line: 51
     }
     notes: "When Hdiff has the required 0.180 um HVI enclosure, hvi.5 requires another 0.700 um to ordinary N-well; otherwise .22 reports the enclosure fault."
   }
@@ -19471,14 +19488,14 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/fet_bins.drc"
-      line: 57
-      end_line: 58
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "hvpoly.13"
       file: "sky130A/sections/magic_hvpoly.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "poly.13 owns model-classified rectangular gates; hvpoly.13 owns the complementary raw HVI gates."
   }
@@ -19513,8 +19530,8 @@ rules {
     outputs {
       name: "hvpoly.14"
       file: "sky130A/sections/magic_hvpoly.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
   }
   needs {
@@ -19556,8 +19573,8 @@ rules {
     outputs {
       name: "denmos.1"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     missing: "The generic KLayout predicate owns smaller widths or gaps; this output starts at that generic limit."
     notes: "The rotated areaid.en fixture in own_magic_denmos_test.py checks the drawn-device boundary."
@@ -19596,8 +19613,8 @@ rules {
     outputs {
       name: "denmos.2"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     missing: "The generic KLayout predicate owns smaller widths or gaps; this output starts at that generic limit."
     notes: "The rotated areaid.en fixture in own_magic_denmos_test.py checks the drawn-device boundary."
@@ -19667,8 +19684,8 @@ rules {
     outputs {
       name: "denmos.4"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     missing: "The generic KLayout predicate owns smaller widths or gaps; this output starts at that generic limit."
     notes: "The rotated areaid.en fixture in own_magic_denmos_test.py checks the drawn-device boundary."
@@ -19737,14 +19754,14 @@ rules {
     outputs {
       name: "denmos.6"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     outputs {
       name: "denmos.6.magic_proxy"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 21
-      end_line: 22
+      line: 24
+      end_line: 25
     }
     missing: "The 16 V source/drain maximum and device pairing across multiple areaid.en regions are not checked."
     notes: "The rotated areaid.en fixture in own_magic_denmos_test.py checks the drawn-device boundary."
@@ -19784,8 +19801,8 @@ rules {
     outputs {
       name: "denmos.7"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 26
-      end_line: 27
+      line: 29
+      end_line: 30
     }
     notes: "The rotated and jogged areaid.en fixtures in own_magic_denmos_test.py checks the drawn-device boundary."
   }
@@ -20088,8 +20105,8 @@ rules {
     outputs {
       name: "depmos.1"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     missing: "The generic KLayout predicate owns smaller widths or gaps; this output starts at that generic limit."
     notes: "The rotated areaid.en fixture in own_magic_depmos_test.py checks the drawn-device boundary."
@@ -20128,8 +20145,8 @@ rules {
     outputs {
       name: "depmos.2"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     missing: "The generic KLayout predicate owns smaller widths or gaps; this output starts at that generic limit."
     notes: "The rotated areaid.en fixture in own_magic_depmos_test.py checks the drawn-device boundary."
@@ -20199,8 +20216,8 @@ rules {
     outputs {
       name: "depmos.4"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     missing: "The generic KLayout predicate owns smaller widths or gaps; this output starts at that generic limit."
     notes: "The rotated areaid.en fixture in own_magic_depmos_test.py checks the drawn-device boundary."
@@ -20269,14 +20286,14 @@ rules {
     outputs {
       name: "depmos.6"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     outputs {
       name: "depmos.6.magic_proxy"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 19
-      end_line: 20
+      line: 22
+      end_line: 23
     }
     missing: "The 16 V source/drain maximum and device pairing across multiple areaid.en regions are not checked."
     notes: "The rotated areaid.en fixture in own_magic_depmos_test.py checks the drawn-device boundary."
@@ -20316,8 +20333,8 @@ rules {
     outputs {
       name: "depmos.7"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 24
-      end_line: 25
+      line: 27
+      end_line: 28
     }
     notes: "The rotated and jogged areaid.en fixtures in own_magic_depmos_test.py checks the drawn-device boundary."
   }
@@ -22713,8 +22730,8 @@ rules {
     outputs {
       name: "pwres.9"
       file: "sky130A/sections/magic_pwres.drc"
-      line: 8
-      end_line: 12
+      line: 11
+      end_line: 15
     }
     notes: "A PWRES identifier must lie inside closed NWELL, TAP and M1 rings; a shared LICON/LI/MCON path connects TAP to M1."
     notes: "Magic nwell.4 was only a one-contact N-well proxy, not a ring or strap check."
@@ -23123,14 +23140,14 @@ rules {
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/implants.drc"
-      line: 74
-      end_line: 75
+      line: 81
+      end_line: 82
     }
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     notes: "Raw drawn-mask check at the periphery-table figure also covers this narrower core error split."
   }
@@ -23165,14 +23182,14 @@ rules {
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/implants.drc"
-      line: 24
-      end_line: 25
+      line: 31
+      end_line: 32
     }
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 32
-      end_line: 33
+      line: 35
+      end_line: 36
     }
     notes: "Raw drawn-mask check at the periphery-table figure also covers this narrower core error split."
   }
@@ -23207,8 +23224,8 @@ rules {
     outputs {
       name: "difftap.10"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     notes: "Raw drawn-mask check at the periphery-table figure also covers this narrower core error split."
   }
@@ -23243,14 +23260,14 @@ rules {
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/implants.drc"
-      line: 24
-      end_line: 25
+      line: 31
+      end_line: 32
     }
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 32
-      end_line: 33
+      line: 35
+      end_line: 36
     }
     notes: "Raw drawn-mask check at the periphery-table figure also covers this narrower core error split."
   }
@@ -23285,8 +23302,8 @@ rules {
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "Raw drawn-mask check at the periphery-table figure also covers this narrower core error split."
   }
@@ -23321,8 +23338,8 @@ rules {
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "Raw drawn-mask check at the periphery-table figure also covers this narrower core error split."
   }
@@ -23478,14 +23495,14 @@ rules {
     outputs {
       name: "n/psd.5a"
       file: "sky130A/sections/implants.drc"
-      line: 41
-      end_line: 42
+      line: 48
+      end_line: 49
     }
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "N+ split of n/psd.5a; missing implant uses n/psd.9."
   }
@@ -23520,14 +23537,14 @@ rules {
     outputs {
       name: "n/psd.5b"
       file: "sky130A/sections/implants.drc"
-      line: 44
-      end_line: 45
+      line: 51
+      end_line: 52
     }
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "N+ tap split of n/psd.5b; missing implant uses n/psd.9."
   }
@@ -23557,8 +23574,8 @@ rules {
     outputs {
       name: "n/psd.7"
       file: "sky130A/sections/implants.drc"
-      line: 8
-      end_line: 9
+      line: 15
+      end_line: 16
     }
     notes: "Drawn implant to opposite-implant active at 0.130 um; shared diff/tap edges are removed by merging active first."
     notes: "Fixture method OwnTest.test_npsd7 in sky130A/own_test.py."
@@ -23601,8 +23618,8 @@ rules {
     outputs {
       name: "n/psd.8"
       file: "sky130A/sections/implants.drc"
-      line: 15
-      end_line: 16
+      line: 22
+      end_line: 23
     }
     notes: "The own deck checks double implant on both tap dopings, while KLayout checks overlap on diff."
     notes: "Fixture method OwnTest.test_npsd8 in sky130A/own_test.py."
@@ -23657,8 +23674,8 @@ rules {
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "The existing drawn-layer output covers N+ diffusion and tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate marker."
   }
@@ -23712,8 +23729,8 @@ rules {
     outputs {
       name: "n/psd.10a"
       file: "sky130A/sections/implants.drc"
-      line: 103
-      end_line: 104
+      line: 110
+      end_line: 111
     }
     notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
@@ -23742,8 +23759,8 @@ rules {
     outputs {
       name: "n/psd.11"
       file: "sky130A/sections/implants.drc"
-      line: 108
-      end_line: 109
+      line: 115
+      end_line: 116
     }
     notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
@@ -24024,14 +24041,14 @@ rules {
     outputs {
       name: "n/psd.5a"
       file: "sky130A/sections/implants.drc"
-      line: 41
-      end_line: 42
+      line: 48
+      end_line: 49
     }
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "P+ split of n/psd.5a; missing implant uses n/psd.9."
   }
@@ -24066,14 +24083,14 @@ rules {
     outputs {
       name: "n/psd.5b"
       file: "sky130A/sections/implants.drc"
-      line: 44
-      end_line: 45
+      line: 51
+      end_line: 52
     }
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "P+ tap split of n/psd.5b; missing implant uses n/psd.9."
   }
@@ -24103,8 +24120,8 @@ rules {
     outputs {
       name: "n/psd.7"
       file: "sky130A/sections/implants.drc"
-      line: 8
-      end_line: 9
+      line: 15
+      end_line: 16
     }
     notes: "Drawn implant to opposite-implant active at 0.130 um; shared diff/tap edges are removed by merging active first."
     notes: "Fixture method OwnTest.test_npsd7 in sky130A/own_test.py."
@@ -24199,8 +24216,8 @@ rules {
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "The existing drawn-layer output covers P+ diffusion and tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate marker."
   }
@@ -24251,8 +24268,8 @@ rules {
     outputs {
       name: "n/psd.10b"
       file: "sky130A/sections/implants.drc"
-      line: 105
-      end_line: 106
+      line: 112
+      end_line: 113
     }
     notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
@@ -24281,8 +24298,8 @@ rules {
     outputs {
       name: "n/psd.11"
       file: "sky130A/sections/implants.drc"
-      line: 108
-      end_line: 109
+      line: 115
+      end_line: 116
     }
     notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
@@ -24444,8 +24461,8 @@ rules {
     outputs {
       name: "nwell.8"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 41
-      end_line: 42
+      line: 44
+      end_line: 45
     }
     notes: "Drawn-mask boundary and exemption fixtures in sky130A/own_magic_nwell_test.py."
   }
@@ -24555,8 +24572,8 @@ rules {
     outputs {
       name: "hvdifftap.14"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -24629,8 +24646,8 @@ rules {
     outputs {
       name: "hvdifftap.15a"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -24669,8 +24686,8 @@ rules {
     outputs {
       name: "hvdifftap.15b"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -24712,8 +24729,8 @@ rules {
     outputs {
       name: "hvdifftap.16"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     notes: "The generic minimum and the added HV interval have disjoint violation ranges."
   }
@@ -24748,8 +24765,8 @@ rules {
     outputs {
       name: "hvdifftap.17"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 28
-      end_line: 29
+      line: 31
+      end_line: 32
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -24785,14 +24802,14 @@ rules {
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     outputs {
       name: "hvdifftap.18"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 31
-      end_line: 32
+      line: 34
+      end_line: 35
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -24827,8 +24844,8 @@ rules {
     outputs {
       name: "hvdifftap.19"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 34
-      end_line: 35
+      line: 37
+      end_line: 38
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -24861,8 +24878,8 @@ rules {
     outputs {
       name: "hvdifftap.20"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 37
-      end_line: 38
+      line: 40
+      end_line: 41
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -24895,8 +24912,8 @@ rules {
     outputs {
       name: "hvdifftap.21"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 44
-      end_line: 45
+      line: 47
+      end_line: 48
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -24932,8 +24949,8 @@ rules {
     outputs {
       name: "hvdifftap.22"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 47
-      end_line: 48
+      line: 50
+      end_line: 51
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -24970,8 +24987,8 @@ rules {
     outputs {
       name: "hvdifftap.23"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 50
-      end_line: 51
+      line: 53
+      end_line: 54
     }
     notes: "Drawn-mask fixture in own_magic_hvdifftap_test.py."
   }
@@ -25008,14 +25025,14 @@ rules {
     outputs {
       name: "hvi.5"
       file: "sky130A/sections/magic_hvi.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "hvdifftap.22"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 47
-      end_line: 48
+      line: 50
+      end_line: 51
     }
     notes: "When Hdiff has the required 0.180 um HVI enclosure, hvi.5 requires another 0.700 um to ordinary N-well; otherwise .22 reports the enclosure fault."
   }
@@ -25053,8 +25070,8 @@ rules {
     outputs {
       name: "difftap.c11"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 39
-      end_line: 40
+      line: 42
+      end_line: 43
     }
     notes: "Drawn core HVI diffusion from 0.140 to under 0.150 um."
   }
@@ -25088,14 +25105,14 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/fet_bins.drc"
-      line: 57
-      end_line: 58
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "poly.13"
       file: "sky130A/sections/magic_poly.drc"
-      line: 80
-      end_line: 81
+      line: 87
+      end_line: 88
     }
     notes: "The model-bin output owns ordinary rectangles; this output owns specially marked drawn gates. Nonrectangular gates are already reported by poly.10 or poly.11."
   }
@@ -25131,8 +25148,8 @@ rules {
     outputs {
       name: "poly.14"
       file: "sky130A/sections/magic_poly.drc"
-      line: 53
-      end_line: 54
+      line: 60
+      end_line: 61
     }
   }
   needs {
@@ -25168,8 +25185,8 @@ rules {
     outputs {
       name: "poly.c3"
       file: "sky130A/sections/magic_poly.drc"
-      line: 61
-      end_line: 62
+      line: 68
+      end_line: 69
     }
   }
   fixtures: "sky130A/own_magic_poly_test.py"
@@ -25235,20 +25252,20 @@ rules {
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 6
-      end_line: 7
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "poly.5"
       file: "sky130A/sections/magic_poly.drc"
-      line: 8
-      end_line: 9
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "poly.c1"
       file: "sky130A/sections/magic_poly.drc"
-      line: 69
-      end_line: 70
+      line: 76
+      end_line: 77
     }
     missing: "The field-poly outputs are stricter than the 0.030 um core allowance; the attached-gate residual uses the published figure."
   }
@@ -25361,26 +25378,26 @@ rules {
     outputs {
       name: "poly.X.1"
       file: "sky130A/sections/fet_bins.drc"
-      line: 49
-      end_line: 50
+      line: 52
+      end_line: 53
     }
     outputs {
       name: "difftap.2"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 6
-      end_line: 7
+      line: 9
+      end_line: 10
     }
     outputs {
       name: "difftap.2b"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/magic_poly.drc"
-      line: 77
-      end_line: 78
+      line: 84
+      end_line: 85
     }
     missing: "Only the seven pinned TT model-bin classes and their exclusive 100 um upper limits are checked; the MRGA RF/native/ESD/SRAM W/L sets are not published."
   }
@@ -25492,14 +25509,14 @@ rules {
     outputs {
       name: "licon.1b"
       file: "sky130A/sections/contacts.drc"
-      line: 74
-      end_line: 75
+      line: 81
+      end_line: 82
     }
     outputs {
       name: "licon.1c"
       file: "sky130A/sections/contacts.drc"
-      line: 76
-      end_line: 77
+      line: 83
+      end_line: 84
     }
   }
   fixtures: "sky130A/own_test.py"
@@ -25572,8 +25589,8 @@ rules {
     outputs {
       name: "licon.c1"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 44
-      end_line: 45
+      line: 47
+      end_line: 48
     }
     notes: "Core spacing is 0.130 um; the periphery licon.14 output uses 0.190 um."
   }
@@ -25603,8 +25620,8 @@ rules {
     outputs {
       name: "licon.c3"
       file: "sky130A/sections/magic_licon.drc"
-      line: 104
-      end_line: 105
+      line: 107
+      end_line: 108
     }
   }
   fixtures: "sky130A/own_magic_licon_test.py"
@@ -25637,20 +25654,20 @@ rules {
     outputs {
       name: "licon.9"
       file: "sky130A/sections/contacts.drc"
-      line: 5
-      end_line: 6
+      line: 12
+      end_line: 13
     }
     outputs {
       name: "licon.9"
       file: "sky130A/sections/contacts.drc"
-      line: 7
-      end_line: 8
+      line: 14
+      end_line: 15
     }
     outputs {
       name: "licon.c4"
       file: "sky130A/sections/magic_licon.drc"
-      line: 44
-      end_line: 45
+      line: 47
+      end_line: 48
     }
     notes: "The own deck measures drawn PSDM outside RPM, including P+ active, and retains independent pairs on the same contact."
     notes: "Fixture method OwnTest.test_licon9 in sky130A/own_test.py."
@@ -25875,14 +25892,14 @@ rules {
     outputs {
       name: "licon.4"
       file: "sky130A/sections/contacts.drc"
-      line: 18
-      end_line: 19
+      line: 25
+      end_line: 26
     }
     outputs {
       name: "li.4"
       file: "sky130A/sections/contacts.drc"
-      line: 23
-      end_line: 24
+      line: 30
+      end_line: 31
     }
     notes: "Absent LI is reported under licon.4; partial LI enclosure under li.4."
   }
@@ -26653,8 +26670,8 @@ rules {
     outputs {
       name: "pwres.9"
       file: "sky130A/sections/magic_pwres.drc"
-      line: 8
-      end_line: 12
+      line: 11
+      end_line: 15
     }
     notes: "A PWRES identifier must lie inside closed NWELL, TAP and M1 rings; a shared LICON/LI/MCON path connects TAP to M1."
     notes: "Magic nwell.4 was only a one-contact N-well proxy, not a ring or strap check."
@@ -33992,8 +34009,8 @@ rules {
     outputs {
       name: "poly.1b"
       file: "sky130A/sections/fet_bins.drc"
-      line: 55
-      end_line: 56
+      line: 58
+      end_line: 59
     }
     notes: "The named geometric outputs own this criterion; no additional violation is emitted for its prose row."
   }
@@ -34243,14 +34260,14 @@ rules {
     outputs {
       name: "poly.3"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 22
-      end_line: 23
+      line: 25
+      end_line: 26
     }
     outputs {
       name: "poly.9"
       file: "sky130A/sections/resistors.drc"
-      line: 23
-      end_line: 24
+      line: 30
+      end_line: 31
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -34296,8 +34313,8 @@ rules {
     outputs {
       name: "poly.9"
       file: "sky130A/sections/resistors.drc"
-      line: 23
-      end_line: 24
+      line: 30
+      end_line: 31
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -34438,14 +34455,14 @@ rules {
     outputs {
       name: "nwell.7"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 30
-      end_line: 31
+      line: 33
+      end_line: 34
     }
     outputs {
       name: "nwell.7.magic_proxy"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 34
-      end_line: 35
+      line: 37
+      end_line: 38
     }
     missing: "The stated 6.000 um separate-net criterion exceeds Magic's 4.500 um raw proxy."
   }
@@ -34480,8 +34497,8 @@ rules {
     outputs {
       name: "PDDnwSpc"
       file: "sky130A/sections/magic_photo.drc"
-      line: 25
-      end_line: 26
+      line: 28
+      end_line: 29
     }
   }
   needs {
@@ -34510,8 +34527,8 @@ rules {
     outputs {
       name: "PDDnwSpc1"
       file: "sky130A/sections/magic_photo.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
   }
   needs {
@@ -34541,14 +34558,14 @@ rules {
     outputs {
       name: "PDNwmCD"
       file: "sky130A/sections/magic_photo.drc"
-      line: 30
-      end_line: 31
+      line: 33
+      end_line: 34
     }
     outputs {
       name: "PDNwmCD"
       file: "sky130A/sections/magic_photo.drc"
-      line: 32
-      end_line: 33
+      line: 35
+      end_line: 36
     }
   }
   needs {
@@ -34912,38 +34929,38 @@ rules {
     outputs {
       name: "assumptions.PFDSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 33
-      end_line: 34
+      line: 36
+      end_line: 37
     }
     outputs {
       name: "assumptions.PFDSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 42
-      end_line: 43
+      line: 45
+      end_line: 46
     }
     outputs {
       name: "assumptions.PFDSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 44
-      end_line: 45
+      line: 47
+      end_line: 48
     }
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 6
-      end_line: 7
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
-      line: 16
-      end_line: 17
+      line: 23
+      end_line: 24
     }
     outputs {
       name: "poly.9"
       file: "sky130A/sections/resistors.drc"
-      line: 23
-      end_line: 24
+      line: 30
+      end_line: 31
     }
     notes: "Standalone and gate-attached POLY use drawn DIFF at 0.065 um; overlap with the gate's own DIFF is not a spacing pair. Of the POLY that poly.4 measures, standalone field POLY and a periphery gate's, poly.4 holds the parallel edges that project onto each other at its stricter 0.075 um, parallel pairs only, and PFDSE reports the rest, corners and edges at an angle, so that each pair reports once. Resistor POLY, standalone or gate-attached, is poly.9's: the same POLY polygons, held to every active edge at 0.480 um by Euclidean distance, corners included, with overlap reported apart, so PFDSE leaves it out. A core gate's POLY, which neither measures, keeps the whole check."
   }
@@ -34977,32 +34994,32 @@ rules {
     outputs {
       name: "assumptions.PFTSE"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 51
-      end_line: 52
+      line: 54
+      end_line: 55
     }
     outputs {
       name: "poly.5"
       file: "sky130A/sections/magic_poly.drc"
-      line: 8
-      end_line: 9
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "poly.5"
       file: "sky130A/sections/magic_poly.drc"
-      line: 18
-      end_line: 19
+      line: 25
+      end_line: 26
     }
     outputs {
       name: "poly.9"
       file: "sky130A/sections/resistors.drc"
-      line: 23
-      end_line: 24
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "poly.12"
       file: "sky130A/sections/geometry.drc"
-      line: 74
-      end_line: 75
+      line: 77
+      end_line: 78
     }
     notes: "The 5 nm grid makes edge touching the failing spacing. poly.5 holds POLY other than a resistor\'s to TAP at its 0.055 um by Euclidean distance, but in the core POLY on active, and poly.9 resistor POLY at 0.480 um, so PFTSE keeps the core\'s POLY on active, a gate\'s or one touching TAP. None of these spacing outputs measures POLY over TAP: poly.12 governs it, reporting it outside N-well that isn\'t HVI and permitting it inside, in UHVI and in its named cells, where no spacing check reports it; the whole deck reads POLY over an N+ tap in N-well as a varactor, whose rules hold it."
   }
@@ -35545,8 +35562,8 @@ rules {
     outputs {
       name: "capm.6"
       file: "sky130A/sections/capacitors.drc"
-      line: 14
-      end_line: 15
+      line: 21
+      end_line: 22
     }
     missing: "The own aspect-ratio check reads capm (89/44), not cap2m (97/44)."
     notes: "The selected maximum ratio is 20 from assumptions/07-other.csv, MiM_AR, not a published periphery figure. The output says whose figure it is; the published N/A remains in figure."
@@ -35704,20 +35721,20 @@ rules {
     outputs {
       name: "assumptions.HVNwell_Nwell_SP"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 8
-      end_line: 13
+      line: 11
+      end_line: 16
     }
     outputs {
       name: "nwell.8"
       file: "sky130A/sections/magic_nwell.drc"
-      line: 41
-      end_line: 42
+      line: 44
+      end_line: 45
     }
     outputs {
       name: "assumptions.HVNwell_Nwell_SP.magic_proxy"
       file: "sky130A/sections/magic_assumptions.drc"
-      line: 14
-      end_line: 15
+      line: 17
+      end_line: 18
     }
     notes: "The KLayout nwell.2a output owns gaps below 1.270 um; this output owns 1.270 through 1.995 um."
   }
@@ -35760,8 +35777,8 @@ rules {
     outputs {
       name: "hvdifftap.14"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     notes: "Other drawn HVI diffusion uses the 0.290 um minimum."
   }
@@ -35797,8 +35814,8 @@ rules {
     outputs {
       name: "hvdifftap.15a"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "KLayout difftap.3 owns gaps below 0.270 um; the own output checks the remaining 0.270 to 0.300 um interval."
   }
@@ -35832,14 +35849,14 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/fet_bins.drc"
-      line: 57
-      end_line: 58
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "hvpoly.13"
       file: "sky130A/sections/magic_hvpoly.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "Both model-classified and other raw HVI P-FET gates are checked at 0.500 um."
   }
@@ -35897,14 +35914,14 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/fet_bins.drc"
-      line: 57
-      end_line: 58
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "hvpoly.13"
       file: "sky130A/sections/magic_hvpoly.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "Both model-classified and other raw HVI gates are checked at 0.500 um, stricter than the N-FET 0.370 um assumption."
   }
@@ -35971,8 +35988,8 @@ rules {
     outputs {
       name: "hvdifftap.14"
       file: "sky130A/sections/magic_hvdifftap.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     notes: "Other drawn HVI diffusion uses the 0.290 um minimum."
   }
@@ -36003,14 +36020,14 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/fet_bins.drc"
-      line: 57
-      end_line: 58
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "hvpoly.13"
       file: "sky130A/sections/magic_hvpoly.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     notes: "The named geometric outputs own this criterion; no additional violation is emitted for its prose row."
   }
@@ -36707,14 +36724,14 @@ rules {
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/implants.drc"
-      line: 74
-      end_line: 75
+      line: 81
+      end_line: 82
     }
     notes: "Difftap.5 publishes 0.400 um for a TAP bounded by two DIFF shapes, above SDM3's 0.340 um. errors.csv:difftap.c5 r445 gives 0.380 um in core; periphery n/psd.1 and errors.csv:psd.1 r475-476 give 0.380 um PSDM width. Same-doped UHVI butts are included."
   }
@@ -36776,32 +36793,32 @@ rules {
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 32
-      end_line: 33
+      line: 35
+      end_line: 36
     }
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     outputs {
       name: "difftap.10"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     outputs {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 15
-      end_line: 16
+      line: 18
+      end_line: 19
     }
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "Table 3e gives 0.230 um as a process criterion. Published layout rules govern each pair: difftap.8 P+ DIFF enclosure 0.180 um, difftap.9 N+ DIFF spacing 0.340 um, difftap.10 N+ TAP enclosure 0.180 um, and difftap.11 P+ TAP spacing 0.130 um. errors.csv:difftap.c8/c10/c13 gives core figures 0.150/0.150/0.320 um. Difftap.8/9/10/11 and hvdifftap.19 exempt UHVI."
   }
@@ -36853,8 +36870,8 @@ rules {
     outputs {
       name: "difftap.10"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 13
-      end_line: 14
+      line: 16
+      end_line: 17
     }
     notes: "Table 3e's XNWESD process criterion is 0.040 um. Difftap.10 publishes 0.180 um N-well enclosure for N+ TAP outside UHVI; errors.csv:r442 names NTAP_nonESD_nonuhvi and r447 gives 0.150 um in core. P+ TAP overlapping N-well breaks difftap.11 outside UHVI and n/psd.9 where implant typing applies."
   }
@@ -36897,14 +36914,14 @@ rules {
     outputs {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 62
-      end_line: 63
+      line: 69
+      end_line: 70
     }
     notes: "Table 3e's XNWPTS process criterion gives 0.060 um maximum overlap. Published difftap.11 instead requires 0.130 um P+ TAP separation from N-well, including touching and overlap, outside UHVI. n/psd.9 also catches a crossing TAP where implant typing applies."
   }
@@ -40040,8 +40057,8 @@ rules {
     outputs {
       name: "res_high.slot"
       file: "sky130A/sections/magic_res_high.drc"
-      line: 8
-      end_line: 9
+      line: 11
+      end_line: 12
     }
     missing: "The selected subcircuit model and its fixed width cannot be inferred from drawn GDS masks; the slot geometry is checked separately."
   }
@@ -40318,8 +40335,8 @@ rules {
     outputs {
       name: "res_xhigh.slot"
       file: "sky130A/sections/magic_res_high.drc"
-      line: 16
-      end_line: 17
+      line: 19
+      end_line: 20
     }
     missing: "GDS cannot establish the chosen subcircuit model or all fixed-width options."
   }
@@ -40806,14 +40823,14 @@ rules {
     outputs {
       name: "poly.13"
       file: "sky130A/sections/fet_bins.drc"
-      line: 57
-      end_line: 58
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "hvpoly.13"
       file: "sky130A/sections/magic_hvpoly.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     missing: "The final processed channel length cannot be measured from GDS."
   }
@@ -40972,8 +40989,8 @@ rules {
     outputs {
       name: "denmos.1"
       file: "sky130A/sections/magic_denmos.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     missing: "The generic KLayout output owns the interval below 0.150 um."
     notes: "The VHV methodology's drawn channel-length limit is the same geometry as this extended-drain device rule."
@@ -41008,8 +41025,8 @@ rules {
     outputs {
       name: "depmos.1"
       file: "sky130A/sections/magic_depmos.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     missing: "The generic KLayout output owns the interval below 0.150 um."
     notes: "The VHV methodology's drawn channel-length limit is the same geometry as this extended-drain device rule."
@@ -43034,43 +43051,43 @@ rules {
       name: "PRECISION_ROUTING_diff"
       guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "PRECISION_ROUTING_tap"
       guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "PRECISION_ROUTING_m2"
       guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "PRECISION_ROUTING_m3"
       guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "PRECISION_ROUTING_m4"
       guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
     outputs {
       name: "PRECISION_ROUTING_m5"
       guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
   }
   cases {
@@ -44009,7 +44026,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 52 }
+    outputs { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 60 }
   }
   needs { layers { name: "poly" layer: 66 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_poly_sidewall"
@@ -44035,7 +44052,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 61 }
+    outputs { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 69 }
   }
   needs { layers { name: "licon1" layer: 66 datatype: 44 } }
   upstream_bugs: "sky-magic-antenna-home-plane"
@@ -44061,7 +44078,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 64 }
+    outputs { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 72 }
   }
   needs { layers { name: "li1" layer: 67 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_other_conductor_sidewalls"
@@ -44086,7 +44103,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 67 }
+    outputs { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 75 }
   }
   needs { layers { name: "mcon" layer: 67 datatype: 44 } }
   upstream_bugs: "sky-magic-antenna-contact-tiles"
@@ -44113,7 +44130,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 70 }
+    outputs { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 78 }
   }
   needs { layers { name: "met1" layer: 68 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_metal1_and_substrate_short"
@@ -44142,7 +44159,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 73 }
+    outputs { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 81 }
   }
   needs { layers { name: "via" layer: 68 datatype: 44 } }
   upstream_bugs: "sky-magic-antenna-contact-tiles"
@@ -44170,7 +44187,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 76 }
+    outputs { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 84 }
   }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_other_conductor_sidewalls"
@@ -44196,7 +44213,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 79 }
+    outputs { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 87 }
   }
   needs { layers { name: "via2" layer: 69 datatype: 44 } }
   upstream_bugs: "sky-magic-antenna-contact-tiles"
@@ -44222,7 +44239,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 82 }
+    outputs { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 90 }
   }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_other_conductor_sidewalls"
@@ -44247,7 +44264,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 86 }
+    outputs { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 94 }
   }
   needs { layers { name: "via3" layer: 70 datatype: 44 } }
   upstream_bugs: "sky-magic-antenna-contact-tiles"
@@ -44273,7 +44290,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 89 }
+    outputs { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 97 }
   }
   needs { layers { name: "met4" layer: 71 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_other_conductor_sidewalls"
@@ -44300,7 +44317,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 93 }
+    outputs { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 101 }
   }
   needs { layers { name: "via4" layer: 71 datatype: 44 } }
   upstream_bugs: "sky-magic-antenna-contact-tiles"
@@ -44331,7 +44348,7 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 96 }
+    outputs { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 104 }
   }
   needs { layers { name: "met5" layer: 72 datatype: 20 } }
   fixtures: "sky130A/antenna_test.py::test_other_conductor_sidewalls"
@@ -44360,18 +44377,18 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 61 }
-    outputs { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 64 }
-    outputs { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 67 }
-    outputs { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 70 }
-    outputs { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 73 }
-    outputs { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 76 }
-    outputs { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 79 }
-    outputs { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 82 }
-    outputs { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 86 }
-    outputs { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 89 }
-    outputs { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 93 }
-    outputs { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 96 }
+    outputs { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 69 }
+    outputs { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 72 }
+    outputs { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 75 }
+    outputs { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 78 }
+    outputs { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 81 }
+    outputs { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 84 }
+    outputs { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 87 }
+    outputs { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 90 }
+    outputs { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 94 }
+    outputs { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 97 }
+    outputs { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 101 }
+    outputs { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 104 }
   }
   needs {
     layers { name: "nwell" layer: 64 datatype: 20 }
@@ -44398,19 +44415,19 @@ rules {
   decks {
     deck: "own"
     coverage: full
-    outputs { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 52 }
-    outputs { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 61 }
-    outputs { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 64 }
-    outputs { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 67 }
-    outputs { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 70 }
-    outputs { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 73 }
-    outputs { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 76 }
-    outputs { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 79 }
-    outputs { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 82 }
-    outputs { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 86 }
-    outputs { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 89 }
-    outputs { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 93 }
-    outputs { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 96 }
+    outputs { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 60 }
+    outputs { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 69 }
+    outputs { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 72 }
+    outputs { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 75 }
+    outputs { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 78 }
+    outputs { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 81 }
+    outputs { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 84 }
+    outputs { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 87 }
+    outputs { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 90 }
+    outputs { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 94 }
+    outputs { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 97 }
+    outputs { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 101 }
+    outputs { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 104 }
   }
   cases {
     name: "diode_reverse_bias"
@@ -46687,8 +46704,8 @@ rules {
     outputs {
       name: "difftap.8"
       file: "sky130A/sections/magic_difftap.drc"
-      line: 32
-      end_line: 33
+      line: 35
+      end_line: 36
     }
     notes: "Table 3c gives a 0.050 um process assumption for this pair; the published difftap.8 layout rule requires 0.180 um N-well enclosure of P+ DIFF outside UHVI. The pinned Magic technology has no PPTS declaration."
   }
@@ -46726,8 +46743,8 @@ rules {
     outputs {
       name: "difftap.9"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
     notes: "The already configured 0.340 um N+ diffusion/N-well gap is stricter than the 0.150 um punch-through criterion."
     notes: "Boundary and marker fixtures in own_magic_criteria_test.py."
@@ -47054,8 +47071,8 @@ rules {
     outputs {
       name: "LU.2"
       file: "sky130A/sections/magic_latchup.drc"
-      line: 25
-      end_line: 26
+      line: 28
+      end_line: 29
     }
   }
   needs {
@@ -47091,8 +47108,8 @@ rules {
     outputs {
       name: "LU.2.1"
       file: "sky130A/sections/magic_latchup.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
   }
   needs {
@@ -47127,8 +47144,8 @@ rules {
     outputs {
       name: "LU.3"
       file: "sky130A/sections/magic_latchup.drc"
-      line: 29
-      end_line: 30
+      line: 32
+      end_line: 33
     }
   }
   needs {
@@ -47163,8 +47180,8 @@ rules {
     outputs {
       name: "nsd.10b"
       file: "sky130A/sections/magic_latchup.drc"
-      line: 34
-      end_line: 35
+      line: 37
+      end_line: 38
     }
   }
   needs {
@@ -47196,8 +47213,8 @@ rules {
     outputs {
       name: "psd.10b"
       file: "sky130A/sections/magic_latchup.drc"
-      line: 36
-      end_line: 37
+      line: 39
+      end_line: 40
     }
   }
   needs {
@@ -47227,8 +47244,8 @@ rules {
     outputs {
       name: "cap2m.7"
       file: "sky130A/sections/magic_cap2m.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
   }
   needs { layers { name: "cap2m" layer: 97 datatype: 44 } }
@@ -47257,14 +47274,14 @@ rules {
     outputs {
       name: "cap2m.8"
       file: "sky130A/sections/magic_cap2m.drc"
-      line: 9
-      end_line: 10
+      line: 12
+      end_line: 13
     }
     outputs {
       name: "cap2m.8"
       file: "sky130A/sections/magic_cap2m.drc"
-      line: 11
-      end_line: 12
+      line: 14
+      end_line: 15
     }
   }
   needs {
@@ -47294,8 +47311,8 @@ rules {
     outputs {
       name: "difftap.21.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 7
-      end_line: 8
+      line: 10
+      end_line: 11
     }
   }
   needs {
@@ -47329,8 +47346,8 @@ rules {
     outputs {
       name: "difftap.22_23.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 17
-      end_line: 18
+      line: 20
+      end_line: 21
     }
   }
   needs {
@@ -47366,8 +47383,8 @@ rules {
     outputs {
       name: "hvntm.3.magic_proxy"
       file: "sky130A/sections/magic_extra.drc"
-      line: 23
-      end_line: 24
+      line: 26
+      end_line: 27
     }
   }
   needs {

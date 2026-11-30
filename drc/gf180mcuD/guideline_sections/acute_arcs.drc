@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # SH.1 and SH.2 prefer simple Manhattan shapes outside marked
 # pre-tested inductors. A sequence of at least three non-Manhattan,
 # non-45-degree edges is the package's proxy for a GDS polygonal arc.

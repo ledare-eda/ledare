@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """All configured decks check isolated Magic-retirement MiM cases."""
 
 from __future__ import annotations

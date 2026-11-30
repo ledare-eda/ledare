@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Mask slopes that preserve legal widths and avoid acute corners."""
 
 from __future__ import annotations

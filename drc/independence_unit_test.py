@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The independence check examines names and bytes, without loading tools."""
 
 from __future__ import annotations

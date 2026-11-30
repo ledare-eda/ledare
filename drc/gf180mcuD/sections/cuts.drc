@@ -1,3 +1,12 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+# SPDX-FileCopyrightText: 2026 GlobalFoundries PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adapts the cut-array selectors in contact.rb and via.rb to find
+# arrays with narrow attached runs and missed diagonal gaps.
+# Source: rule_decks/ in fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+
 # CO.2b: the PDK omits a 4x4 cluster when any attached narrow run makes
 # its width check fail. CO.2a already reports spaces below 0.25 um.
 co_clusters = contact.sized(0.16, 'square_limit').merged.sized(-0.16, 'square_limit')

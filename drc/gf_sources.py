@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Parse GF180MCU's design-manual table records and normative RST lines."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Parse SkyWater's periphery rows and exact error names from its source."""
 
 from __future__ import annotations

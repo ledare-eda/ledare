@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Named VPP-cell LI width and spacing at the published 140 nm figure."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Confirm psd.9 is already held by the own n/psd.9 output."""
 
 from __future__ import annotations

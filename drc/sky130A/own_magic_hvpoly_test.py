@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check raw HVI gates beyond the model-classified rectangular gate scope."""
 
 from __future__ import annotations

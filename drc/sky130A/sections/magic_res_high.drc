@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # A precision high-poly resistor is identified by its drawn resistor
 # purpose, RPM, PSDM and NPC. Removing the resistor purpose splits its
 # continuous poly strip into the two terminal heads.

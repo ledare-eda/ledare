@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Findings identify exact pinned deck files or a manual source."""
 
 from __future__ import annotations

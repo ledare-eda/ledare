@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # The four direct HugeM-boundary cases at the inclusive 3.000 um
 # threshold. KLayout's strict 1.500 um opening drops those boundaries;
 # its mN.3ab output owns every larger HugeM boundary. The existing own

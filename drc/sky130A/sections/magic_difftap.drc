@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # difftap.2/.2b: the channel width is the gate edge inherited from
 # POLY, not the gate length along DIFF. The two published limits split
 # at areaid.sc. An excluded SP8 cell has no numeric limit in .2a.

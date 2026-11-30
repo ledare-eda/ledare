@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Manhattan and 45-degree edge checks formerly held by Magic."""
 
 from __future__ import annotations

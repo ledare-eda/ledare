@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Per-rule fixtures for the GF180MCU gap deck."""
 
 from __future__ import annotations

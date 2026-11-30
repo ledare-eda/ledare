@@ -1,3 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adapts the device selectors from pres.rb and hres.rb for the
+# missing spacing and side-enclosure cases.
+# Source: rule_decks/ in fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+
 # Match the PDK's recognition of precision and high-resistance bodies.
 pres = (poly & pplus).interacting(sab).interacting(res_mk).not_interacting(resistor)
 hres = poly.interacting(pplus).interacting(sab).interacting(res_mk).interacting(resistor)

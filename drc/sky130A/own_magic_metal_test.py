@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check each direct HugeM boundary in all configured decks."""
 
 from __future__ import annotations

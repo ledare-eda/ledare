@@ -1,3 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2022 Efabless Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adapts the MiM bottom-plate masks and via connectivity from sky130.lvs
+# in fossi-foundation/sky130_klayout_pdk@4ea0975391feacbdac697bf07029d8908d292613
+# for the antenna deck's layer-by-layer etch sequence.
+
 # Table Ig of the pinned SKY130 rules, records 5-18, and antenna.rst:36-54.
 # Rebuild each process stage on the drawn cut masks. Keep this section
 # last: deep mode and clear_connections change deck-wide state.

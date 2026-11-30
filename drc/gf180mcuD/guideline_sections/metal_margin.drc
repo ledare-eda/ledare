@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # DFM.2 depicts multiple routed lines. Restrict the package reading to
 # distinct, straight, parallel rectangles with a shared run of at least
 # 1 um. An isolated stub and a notch in one polygon are not line routing.

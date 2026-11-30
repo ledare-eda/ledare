@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rule excerpts are from the SKY130 metal and HugeM assumptions tables in
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+
 # m1.3a/m2.3a (0.280 um), m3.3c/m4.5a (0.400 um):
 # "Min. spacing of features attached to or extending from huge_metN
 # for a distance of up to [figure] to metalN (rule not checked over

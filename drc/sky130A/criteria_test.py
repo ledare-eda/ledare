@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Remaining geometric criteria at the figures in the pinned SKY130 source."""
 
 from __future__ import annotations

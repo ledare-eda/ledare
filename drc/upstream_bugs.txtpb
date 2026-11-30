@@ -1,5 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+
 # proto-file: drc/upstream_bugs.proto
 # proto-message: drc.UpstreamBugs
+
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+# SPDX-FileCopyrightText: 2023 GlobalFoundries PDK Authors
+# SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+# SPDX-FileCopyrightText: 2022 Efabless, Inc.
+# SPDX-FileCopyrightText: 2020 laurentc2
+# Quotes the SKY130 and GF180MCU manuals from
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1
+# and google/gf180mcu-pdk@de3240d7529a6970437ac3344820aaae7839f215.
+# Quotes deck messages and expressions from the GF verification decks at
+# fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b
+# and from the Magic technology files at
+# RTimothyEdwards/open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000
+# as installed by Ciel. The findings and reproductions are this package's.
+# The quoted SKY130 KLayout DRC expressions are from
+# fossi-foundation/mpw_precheck@86b7362dacd931bf1fd957c84501bfbe7955fa7c
+# (checks/tech-files/sky130A_mr.drc), whose header states GNU GPLv3
+# and names no holder for changes to the earlier deck from
+# laurentc2/SKY130_for_KLayout@b981bcdd6256d581a49f1e81bd3898d8674894c6.
 
 # Source-reading findings, not yet reproduced unless stated otherwise.
 # Deck-file hashes identify files as the repository pins them, with
@@ -906,7 +929,7 @@ bugs {
   rule: "device extraction (no rule)"
   rule_text: "Extract a junction diode with its area and perimeter (device ndiode diode_nd2ps_03v3 ... a=area p=pj)."
   finding: "Magic 8.3.685's ext2spice, writing a flat netlist with `ext2spice scale off`, writes a device's perimeter parameter that the technology gives no factor as 1e-12 times its length in microns, where a length takes 1e-6, so a diode of 1 by 1 um is written `area=1p pj=4p`: its perimeter 1e6 times too small, 4e-12 m. Hierarchical output, which `ext2spice lvs` selects, with the scale off, goes through ext2hier.c's spcHierWriteParams, which takes 1e-6 and writes `pj=4u`, and with the scale on both writers write the perimeter in Magic's units under `.option scale`. A perimeter with a factor in the device line, as sky130A's `p=perim*1E6`, takes another branch, which is right. So a simulation of gf180mcuD's extracted diodes loses their sidewall junctions. Reproduced on diode_nd2ps_03v3 of 1 by 1 um, extracted flat and hierarchical, with and without the scale."
-  code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams (the flat writer), case 'p': esSIvalue(..., 1.0E-12 * (parmval + plist->parm_offset) * scale * esScale); gf180mcuD-extract.tech:927-932, the diodes' p=pj without a factor"
+  code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams, where the flat writer applies the area conversion factor to the unscaled perimeter; gf180mcuD-extract.tech:927-932, the diodes' p=pj without a factor"
   confidence: reproduced
   status: not_reported
   workaround: "tools/magic/ext2spice_diode_perimeter.patch"

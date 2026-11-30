@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Small GF180MCU GDS cells drawn independently of any device library."""
 
 from __future__ import annotations

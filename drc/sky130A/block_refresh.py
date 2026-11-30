@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Measure SKY130 block guidelines and compare mandatory own markers to main."""
 
 from __future__ import annotations
@@ -89,6 +92,10 @@ def main() -> None:
         / "drc/sky130A/block_findings.md"
     )
     lines = [
+        "<!--\n"
+        "SPDX-FileCopyrightText: Lumiary AB\n"
+        "SPDX-License-Identifier: Apache-2.0\n"
+        "-->\n\n",
         "# SKY130 block-layout guideline findings\n\n",
         f"The separate guideline deck ran on {len(rows)} supplied block GDS files. ",
         "The mandatory own and PDK decks were also run. ",

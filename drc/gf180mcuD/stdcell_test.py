@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Reviewed standard-cell findings, pending those GDS files in the pin."""
 
 from __future__ import annotations

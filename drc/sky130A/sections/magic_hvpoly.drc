@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Use raw POLY/DIFF/HVI masks. The rectangular, model-classified gates
 # already checked by poly.13 are excluded from the complementary width
 # check, so a short gate has one owner.

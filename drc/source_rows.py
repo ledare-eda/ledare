@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Record and physical-line locations in published CSV and RST data."""
 
 from __future__ import annotations

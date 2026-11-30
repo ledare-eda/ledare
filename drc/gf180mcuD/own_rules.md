@@ -1,3 +1,14 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+SPDX-License-Identifier: Apache-2.0
+
+Quotes the GF180MCU design manual at
+google/gf180mcu-pdk@de3240d7529a6970437ac3344820aaae7839f215
+and the antenna.rb and mim_b.rb rule decks at
+fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+-->
+
 # GF180MCU rule-gap checks
 
 `own.drc` runs after the pinned `gf180mcu.drc` on variant D. Its guideline

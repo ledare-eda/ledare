@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Breaking and meeting GDS fixtures for GF180MCU's own KLayout deck."""
 
 from __future__ import annotations

@@ -1,5 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # proto-file: drc/rules.proto
 # proto-message: drc.RuleLedger
+
+# SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+# SPDX-FileCopyrightText: 2023 GlobalFoundries PDK Authors
+# Includes the GF180MCU manual's wording and figures from
+# google/gf180mcu-pdk@de3240d7529a6970437ac3344820aaae7839f215.
+# Quotes deck wording and predicates from the GF verification deck at
+# fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+# The readings, coverage and fixtures are this package's additions.
 
 pdk: "gf180mcuD"
 manual: "google/gf180mcu-pdk"
@@ -210,95 +221,95 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/acute_arcs.drc"
-    sha256: "2e63919daa8874d36989185edff56350de8ad4c40f4a272b102b472d916ff274"
+    sha256: "980183f0b12de1c0703bd908efc9bab3bf1fa8ddb9059761905ebb920ac7eafd"
   }
   files {
     path: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-    sha256: "7c609c3a42106c5175fb7d2475243446e38b2df61b858e2d918e09c01e499109"
+    sha256: "33bbcddc90b8ec297bf5bdbd9a4f0c522b2faa5c401780024bf009062f98f26a"
   }
   files {
     path: "gf180mcuD/guideline_sections/dfm11.drc"
-    sha256: "d9da5f3ca94a7bed06c94a95f84e95dd63b905cc744e079213d30af5cd1aee25"
+    sha256: "f92f65896f3da0665e430a4d115ab843bd2b124cf02452d98c497cd01fe52358"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf1.drc"
-    sha256: "d1026db0fbc6a3899d28d12ef3dd0c72723d3e11b3906ab1f0470cfed18c94d7"
+    sha256: "9c0a17baacfdcc6715c69994e900e3397e3ef7d71bf01869f6d2acd0eca6d347"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
-    sha256: "2baa645f490319f6d270b382a5ff02b340dfdd2087934a613139259bd2fdd9a4"
+    sha256: "64f15d599c3b47b25db7664457afc819682506703287568b143f32ae6104be91"
   }
   files {
     path: "gf180mcuD/guideline_sections/esd_fingers.drc"
-    sha256: "2147b765a4b7ec81dc62389ba2f505f68b5c25a86f50a0c34fad583a2d3ac14b"
+    sha256: "5dfbbe784a13bc717604987bcac517bc28b7d2960bcbb7186b0c8bf78c9afe85"
   }
   files {
     path: "gf180mcuD/guideline_sections/metal_margin.drc"
-    sha256: "6807276427746a99fda2c075af712536e6fc0beb3d682cc4b08fb2819aa8e091"
+    sha256: "9b866ed94337398b8326359718a95ade98b7f348e950b468b6af705abe4bd2ac"
   }
   files {
     path: "gf180mcuD/guideline_sections/pl3b.drc"
-    sha256: "423bd7dc2e29732be1929624750016bca5f1d8702e679f0aedce20d77ba8673f"
+    sha256: "75c17e4118f2e88786e11666df746fae30dadff035b7ef8e19cfda4fadb19af4"
   }
   files {
     path: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-    sha256: "da6a0eebe9c6b472df67150922a5934b33404c2a0b54003b35d5354904d077de"
+    sha256: "f5166a0a8db872a225556f541f69a64aa63409eba3a777ed09e1dd692bbb3b3c"
   }
   files {
     path: "gf180mcuD/guideline_sections/resistor_width.drc"
-    sha256: "267e363f0e64ce515208b17cad5dfff9455c45b85c00e5ad230af54000c486e8"
+    sha256: "2fabb3379da275651171921aaa4b772fbbe01ac1e4c4d41b037ae911be1f2897"
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "66b1341c860fe7194d5d1ee7b0a1343e04a4ddb720f37d5149edd763f4b24961"
+    sha256: "82a2e2965ec5b608ac7e46563e43589229f9ac2ea4fab008299bb269e4aa2ad9"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
-    sha256: "b245a9447859c9108836d00b7ba4c8092f23bff54dd2e6284296760e3097c7b6"
+    sha256: "289c048a68c76655c01501bdcaf96aac077cb941fbce1f6f61c7004311985a02"
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "411933e547a4821c80396aaf9dde2cf0d7024a6d4043cdb471fa28cde4f746cc"
+    sha256: "7776cae7c86afc969a0c26cacb67c43e54763dadaa2ba09cf805a570e58850d5"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
-    sha256: "b45c7cb620823ba23d9f8c98475f86425aa40a23ab7198f03c9755e54debc1dd"
+    sha256: "272be9e4c3470339d52ab32506f93baf20dc24a25a09cd01878e29ccb5b8baa7"
   }
   files {
     path: "gf180mcuD/sections/bjt.drc"
-    sha256: "673de25817beb21ae7fa3b21271b82e68abff9206c363b77d40236c480477c70"
+    sha256: "7b2c4d5c20cdf4adc2bc337ffb920933dcd446bd7266ca0a0e2befb180e0d58f"
   }
   files {
     path: "gf180mcuD/sections/cuts.drc"
-    sha256: "fe59c6a8da14f5c5e070916cd93420537055e5929e8317dbbf484e6f81894e99"
+    sha256: "33c501dd97e336e447ae55b27e5dfb98daa9c4e1bdca517af4a9e28082cec726"
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
-    sha256: "b5fddf0125a3bb37cb509e27b8b34b7f971425a394feb1e42a0877f404df9df0"
+    sha256: "91a087febd864e590b30239ccfdf4d2d7b78e95ad3b8adf3efd306dd00bc2430"
   }
   files {
     path: "gf180mcuD/sections/geometry.drc"
-    sha256: "42027a1fa2eafede1337b405247ca1a3431957e5dd0d68695a1555cc42d3d776"
+    sha256: "c52e670e83f3d3ac3e7c29af9f22199f70c8feacd864a193885143ca1448477b"
   }
   files {
     path: "gf180mcuD/sections/implants.drc"
-    sha256: "7957a6b7939ba3c4df07a504f775ddd7f76146ba80256320987513997e1843df"
+    sha256: "26751c30f961ffd4213d1e8f90d9d5615bec3b85bf23fcb0f525ccb4a212c29e"
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
-    sha256: "f08aa314d24488dc8763030251ffbeafb8e70afc705565023328d3d54578ced6"
+    sha256: "674505437dac619a1e79ce6613be3719207cff1e94b18951af2e720dc7918dc8"
   }
   files {
     path: "gf180mcuD/sections/resistors.drc"
-    sha256: "f2cac011fc63262770e6977fca929bc6c99d357af8213210fd9f8ae8425fa7e1"
+    sha256: "f7a54a0c1e0dc66329ca8dad8ac64afa055cc8c8b2335e953387e219d40f9327"
   }
   files {
     path: "gf180mcuD/sections/salicide.drc"
-    sha256: "6a21408212c7e535f41826169bb3fbb39d5d0d909ecf8076d36bfd5f11c61053"
+    sha256: "54f4fc6676bfb674c9d3911b01315ab26a8fccbf27676f53331c4862b86a0b40"
   }
   files {
     path: "gf180mcuD/sections/slotting.drc"
-    sha256: "392636b2007cc6eeb7917ae205a188422a913ca16274e7ca925c551a85f8a0d2"
+    sha256: "7498906f333d3ee2cfa97067e98b24d61db6f01ae8903a0176f90a68c6026a45"
   }
 }
 decks {
@@ -308,95 +319,95 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/acute_arcs.drc"
-    sha256: "2e63919daa8874d36989185edff56350de8ad4c40f4a272b102b472d916ff274"
+    sha256: "980183f0b12de1c0703bd908efc9bab3bf1fa8ddb9059761905ebb920ac7eafd"
   }
   files {
     path: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-    sha256: "7c609c3a42106c5175fb7d2475243446e38b2df61b858e2d918e09c01e499109"
+    sha256: "33bbcddc90b8ec297bf5bdbd9a4f0c522b2faa5c401780024bf009062f98f26a"
   }
   files {
     path: "gf180mcuD/guideline_sections/dfm11.drc"
-    sha256: "d9da5f3ca94a7bed06c94a95f84e95dd63b905cc744e079213d30af5cd1aee25"
+    sha256: "f92f65896f3da0665e430a4d115ab843bd2b124cf02452d98c497cd01fe52358"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf1.drc"
-    sha256: "d1026db0fbc6a3899d28d12ef3dd0c72723d3e11b3906ab1f0470cfed18c94d7"
+    sha256: "9c0a17baacfdcc6715c69994e900e3397e3ef7d71bf01869f6d2acd0eca6d347"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
-    sha256: "2baa645f490319f6d270b382a5ff02b340dfdd2087934a613139259bd2fdd9a4"
+    sha256: "64f15d599c3b47b25db7664457afc819682506703287568b143f32ae6104be91"
   }
   files {
     path: "gf180mcuD/guideline_sections/esd_fingers.drc"
-    sha256: "2147b765a4b7ec81dc62389ba2f505f68b5c25a86f50a0c34fad583a2d3ac14b"
+    sha256: "5dfbbe784a13bc717604987bcac517bc28b7d2960bcbb7186b0c8bf78c9afe85"
   }
   files {
     path: "gf180mcuD/guideline_sections/metal_margin.drc"
-    sha256: "6807276427746a99fda2c075af712536e6fc0beb3d682cc4b08fb2819aa8e091"
+    sha256: "9b866ed94337398b8326359718a95ade98b7f348e950b468b6af705abe4bd2ac"
   }
   files {
     path: "gf180mcuD/guideline_sections/pl3b.drc"
-    sha256: "423bd7dc2e29732be1929624750016bca5f1d8702e679f0aedce20d77ba8673f"
+    sha256: "75c17e4118f2e88786e11666df746fae30dadff035b7ef8e19cfda4fadb19af4"
   }
   files {
     path: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-    sha256: "da6a0eebe9c6b472df67150922a5934b33404c2a0b54003b35d5354904d077de"
+    sha256: "f5166a0a8db872a225556f541f69a64aa63409eba3a777ed09e1dd692bbb3b3c"
   }
   files {
     path: "gf180mcuD/guideline_sections/resistor_width.drc"
-    sha256: "267e363f0e64ce515208b17cad5dfff9455c45b85c00e5ad230af54000c486e8"
+    sha256: "2fabb3379da275651171921aaa4b772fbbe01ac1e4c4d41b037ae911be1f2897"
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "66b1341c860fe7194d5d1ee7b0a1343e04a4ddb720f37d5149edd763f4b24961"
+    sha256: "82a2e2965ec5b608ac7e46563e43589229f9ac2ea4fab008299bb269e4aa2ad9"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
-    sha256: "b245a9447859c9108836d00b7ba4c8092f23bff54dd2e6284296760e3097c7b6"
+    sha256: "289c048a68c76655c01501bdcaf96aac077cb941fbce1f6f61c7004311985a02"
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "411933e547a4821c80396aaf9dde2cf0d7024a6d4043cdb471fa28cde4f746cc"
+    sha256: "7776cae7c86afc969a0c26cacb67c43e54763dadaa2ba09cf805a570e58850d5"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
-    sha256: "b45c7cb620823ba23d9f8c98475f86425aa40a23ab7198f03c9755e54debc1dd"
+    sha256: "272be9e4c3470339d52ab32506f93baf20dc24a25a09cd01878e29ccb5b8baa7"
   }
   files {
     path: "gf180mcuD/sections/bjt.drc"
-    sha256: "673de25817beb21ae7fa3b21271b82e68abff9206c363b77d40236c480477c70"
+    sha256: "7b2c4d5c20cdf4adc2bc337ffb920933dcd446bd7266ca0a0e2befb180e0d58f"
   }
   files {
     path: "gf180mcuD/sections/cuts.drc"
-    sha256: "fe59c6a8da14f5c5e070916cd93420537055e5929e8317dbbf484e6f81894e99"
+    sha256: "33c501dd97e336e447ae55b27e5dfb98daa9c4e1bdca517af4a9e28082cec726"
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
-    sha256: "b5fddf0125a3bb37cb509e27b8b34b7f971425a394feb1e42a0877f404df9df0"
+    sha256: "91a087febd864e590b30239ccfdf4d2d7b78e95ad3b8adf3efd306dd00bc2430"
   }
   files {
     path: "gf180mcuD/sections/geometry.drc"
-    sha256: "42027a1fa2eafede1337b405247ca1a3431957e5dd0d68695a1555cc42d3d776"
+    sha256: "c52e670e83f3d3ac3e7c29af9f22199f70c8feacd864a193885143ca1448477b"
   }
   files {
     path: "gf180mcuD/sections/implants.drc"
-    sha256: "7957a6b7939ba3c4df07a504f775ddd7f76146ba80256320987513997e1843df"
+    sha256: "26751c30f961ffd4213d1e8f90d9d5615bec3b85bf23fcb0f525ccb4a212c29e"
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
-    sha256: "f08aa314d24488dc8763030251ffbeafb8e70afc705565023328d3d54578ced6"
+    sha256: "674505437dac619a1e79ce6613be3719207cff1e94b18951af2e720dc7918dc8"
   }
   files {
     path: "gf180mcuD/sections/resistors.drc"
-    sha256: "f2cac011fc63262770e6977fca929bc6c99d357af8213210fd9f8ae8425fa7e1"
+    sha256: "f7a54a0c1e0dc66329ca8dad8ac64afa055cc8c8b2335e953387e219d40f9327"
   }
   files {
     path: "gf180mcuD/sections/salicide.drc"
-    sha256: "6a21408212c7e535f41826169bb3fbb39d5d0d909ecf8076d36bfd5f11c61053"
+    sha256: "54f4fc6676bfb674c9d3911b01315ab26a8fccbf27676f53331c4862b86a0b40"
   }
   files {
     path: "gf180mcuD/sections/slotting.drc"
-    sha256: "392636b2007cc6eeb7917ae205a188422a913ca16274e7ca925c551a85f8a0d2"
+    sha256: "7498906f333d3ee2cfa97067e98b24d61db6f01ae8903a0176f90a68c6026a45"
   }
 }
 rules {
@@ -2885,8 +2896,8 @@ rules {
       name: "DF.1b"
       guideline: "DF.1b"
       file: "gf180mcuD/guideline_sections/resistor_width.drc"
-      line: 3
-      end_line: 4
+      line: 6
+      end_line: 7
     }
     missing: "This package reading covers the marked geometry; other physical or circuit contexts remain outside its selector."
   }
@@ -3480,14 +3491,14 @@ rules {
     outputs {
       name: "DF.6_LV"
       file: "gf180mcuD/sections/active.drc"
-      line: 36
-      end_line: 36
+      line: 39
+      end_line: 39
     }
     outputs {
       name: "DF.6_MV"
       file: "gf180mcuD/sections/active.drc"
-      line: 37
-      end_line: 37
+      line: 40
+      end_line: 40
     }
     missing: "Slanted boundaries remain untested; the own selector and fixtures cover merged orthogonal COMP gate bodies under straight, split or nonrectangular Poly2. The own check does not fill the ordinary 395 nm MV S/D margin missed by the native marker-boundary selectors."
     notes: "Known duplicate on an illegal shape: the selector chooses one gate-width direction per merged body. At a 90-degree Poly2 bend inside COMP, it can read the perpendicular arm's legal end cap as an S/D side and report DF.6 beside the bend's PL.6 violation."
@@ -3755,14 +3766,14 @@ rules {
     outputs {
       name: "DF.13_LV"
       file: "gf180mcuD/sections/active.drc"
-      line: 65
-      end_line: 66
+      line: 68
+      end_line: 69
     }
     outputs {
       name: "DF.13_MV"
       file: "gf180mcuD/sections/active.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_df13"
@@ -4207,15 +4218,15 @@ rules {
       name: "PL.3b_LV"
       guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "PL.3b_MV"
       guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 29
-      end_line: 30
+      line: 32
+      end_line: 33
     }
   }
   needs {
@@ -4474,8 +4485,8 @@ rules {
     outputs {
       name: "PL.6"
       file: "gf180mcuD/sections/active.drc"
-      line: 76
-      end_line: 77
+      line: 79
+      end_line: 80
     }
     missing: "ordinary rectangular Poly2 ends are excluded; special-device boundaries are not covered by this package selector."
   }
@@ -4787,8 +4798,8 @@ rules {
     outputs {
       name: "NP.3a"
       file: "gf180mcuD/sections/implants.drc"
-      line: 26
-      end_line: 27
+      line: 34
+      end_line: 35
     }
     missing: "Slanted implant and active boundaries remain untested; the source-local selector includes targets butted to a different implant."
   }
@@ -4929,8 +4940,8 @@ rules {
     outputs {
       name: "NP.3ci"
       file: "gf180mcuD/sections/implants.drc"
-      line: 31
-      end_line: 32
+      line: 39
+      end_line: 40
     }
     missing: "Slanted well boundaries remain untested; adjacent orthogonal butts are fixture-tested."
   }
@@ -4986,8 +4997,8 @@ rules {
     outputs {
       name: "NP.3cii"
       file: "gf180mcuD/sections/implants.drc"
-      line: 33
-      end_line: 34
+      line: 41
+      end_line: 42
     }
     missing: "Slanted well boundaries remain untested; adjacent orthogonal butts are fixture-tested."
   }
@@ -5360,8 +5371,8 @@ rules {
     outputs {
       name: "NP.5di"
       file: "gf180mcuD/sections/implants.drc"
-      line: 53
-      end_line: 54
+      line: 61
+      end_line: 62
     }
     missing: "Slanted implant and COMP edges remain untested; an orthogonal implant step is fixture-tested."
   }
@@ -5789,8 +5800,8 @@ rules {
     outputs {
       name: "PP.3a"
       file: "gf180mcuD/sections/implants.drc"
-      line: 37
-      end_line: 38
+      line: 45
+      end_line: 46
     }
     missing: "Slanted implant and active boundaries remain untested; the source-local selector includes targets butted to a different implant."
   }
@@ -5931,8 +5942,8 @@ rules {
     outputs {
       name: "PP.3ci"
       file: "gf180mcuD/sections/implants.drc"
-      line: 42
-      end_line: 43
+      line: 50
+      end_line: 51
     }
     missing: "Slanted well boundaries remain untested; adjacent orthogonal butts are fixture-tested."
   }
@@ -5988,8 +5999,8 @@ rules {
     outputs {
       name: "PP.3cii"
       file: "gf180mcuD/sections/implants.drc"
-      line: 44
-      end_line: 45
+      line: 52
+      end_line: 53
     }
     missing: "Slanted well boundaries remain untested; a stepped near-well target and its deep butt are fixture-tested."
   }
@@ -6398,8 +6409,8 @@ rules {
     outputs {
       name: "PP.5dii"
       file: "gf180mcuD/sections/implants.drc"
-      line: 59
-      end_line: 60
+      line: 67
+      end_line: 68
     }
     missing: "Slanted implant and COMP edges remain untested; an orthogonal implant step is fixture-tested."
   }
@@ -6846,8 +6857,8 @@ rules {
     outputs {
       name: "SB.5a"
       file: "gf180mcuD/sections/salicide.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_sb5a"
@@ -7069,8 +7080,8 @@ rules {
     outputs {
       name: "SB.9"
       file: "gf180mcuD/sections/salicide.drc"
-      line: 30
-      end_line: 31
+      line: 33
+      end_line: 34
     }
     missing: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9, but for a SAB flush with a Pplus or high resistor\'s long edge, which PRES.6 and HRES.9 report."
   }
@@ -7525,8 +7536,8 @@ rules {
     outputs {
       name: "CO.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 9
-      end_line: 10
+      line: 18
+      end_line: 19
     }
     missing: "irregular 4-by-4 contact arrays without a complete 1.5 um square core lack a dedicated fixture and selector proof."
   }
@@ -7817,8 +7828,8 @@ rules {
       name: "CO.6iii"
       guideline: "CO.6iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 4
-      end_line: 5
+      line: 7
+      end_line: 8
     }
   }
   needs {
@@ -8459,26 +8470,26 @@ rules {
     outputs {
       name: "V1.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 38
-      end_line: 39
+      line: 47
+      end_line: 48
     }
     outputs {
       name: "V2.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 40
-      end_line: 41
+      line: 49
+      end_line: 50
     }
     outputs {
       name: "V3.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 42
-      end_line: 43
+      line: 51
+      end_line: 52
     }
     outputs {
       name: "V4.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 44
-      end_line: 45
+      line: 53
+      end_line: 54
     }
     missing: "irregular 4-by-4 via arrays outside the PDK candidate selector lack a dedicated fixture and selector proof."
   }
@@ -8711,29 +8722,29 @@ rules {
       name: "V1.3iii"
       guideline: "V1.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "V2.3iii"
       guideline: "V2.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "V3.3iii"
       guideline: "V3.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "V4.3iii"
       guideline: "V4.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
   }
   needs {
@@ -8986,29 +8997,29 @@ rules {
       name: "V1.4iii"
       guideline: "V1.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "V2.4iii"
       guideline: "V2.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "V3.4iii"
       guideline: "V3.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "V4.4iii"
       guideline: "V4.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
   }
   needs {
@@ -9176,14 +9187,14 @@ rules {
     outputs {
       name: "MT.2b"
       file: "gf180mcuD/sections/metal.drc"
-      line: 7
-      end_line: 8
+      line: 14
+      end_line: 15
     }
     outputs {
       name: "MT.2b"
       file: "gf180mcuD/sections/metal.drc"
-      line: 9
-      end_line: 10
+      line: 16
+      end_line: 17
     }
     missing: "Oblique wide-plate boundaries remain untested; notched and jogged orthogonal plates have boundary fixtures."
   }
@@ -9401,8 +9412,8 @@ rules {
     outputs {
       name: "PRES.4"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 7
-      end_line: 8
+      line: 15
+      end_line: 16
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_pres4"
@@ -9495,8 +9506,8 @@ rules {
     outputs {
       name: "PRES.6"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 54
-      end_line: 55
+      line: 62
+      end_line: 63
     }
     missing: "Branched resistor bodies remain outside the straight-strip width selector."
   }
@@ -9622,8 +9633,8 @@ rules {
     outputs {
       name: "PRES.9a"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 68
-      end_line: 69
+      line: 76
+      end_line: 77
     }
     missing: "The intended resistor class is absent from GDS when RES_MK is missing and the Poly2 signature is ambiguous."
   }
@@ -10282,14 +10293,14 @@ rules {
     outputs {
       name: "HRES.5"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 60
-      end_line: 61
+      line: 68
+      end_line: 69
     }
     outputs {
       name: "HRES.5"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 62
-      end_line: 63
+      line: 70
+      end_line: 71
     }
     missing: "Unmarked high-resistance bodies are excluded from this spacing selector and reported by HRES.12a, including beside other Poly2."
   }
@@ -10484,8 +10495,8 @@ rules {
     outputs {
       name: "HRES.9"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 56
-      end_line: 57
+      line: 64
+      end_line: 65
     }
     missing: "Branched bodies have no single width direction in the manual; straight rectangular strips are fixture-tested, while slanted boundaries remain untested."
   }
@@ -10635,8 +10646,8 @@ rules {
     outputs {
       name: "HRES.12a"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 71
-      end_line: 72
+      line: 79
+      end_line: 80
     }
     missing: "The intended resistor class is absent from GDS when RES_MK is missing and the Poly2 signature is ambiguous."
   }
@@ -11081,8 +11092,8 @@ rules {
     outputs {
       name: "MIMTM.10"
       file: "gf180mcuD/sections/metal.drc"
-      line: 15
-      end_line: 16
+      line: 22
+      end_line: 23
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_mimtm10_coded_footprint"
@@ -11131,8 +11142,8 @@ rules {
     outputs {
       name: "MIMTM.10"
       file: "gf180mcuD/sections/metal.drc"
-      line: 15
-      end_line: 16
+      line: 22
+      end_line: 23
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_mimtm10_coded_footprint"
@@ -11207,8 +11218,8 @@ rules {
     outputs {
       name: "MIMTM.12"
       file: "gf180mcuD/sections/metal.drc"
-      line: 26
-      end_line: 27
+      line: 33
+      end_line: 34
     }
   }
   fixtures: "gf180mcuD/own_test.py::test_mimtm12"
@@ -11802,8 +11813,8 @@ rules {
       name: "LPW.Note1"
       guideline: "LPW.Note1"
       file: "gf180mcuD/guideline_sections/resistor_width.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
     missing: "This package reading covers the marked geometry; other physical or circuit contexts remain outside its selector."
   }
@@ -24765,8 +24776,8 @@ rules {
     outputs {
       name: "DCF.8b"
       file: "gf180mcuD/sections/dummy_rows.drc"
-      line: 81
-      end_line: 82
+      line: 84
+      end_line: 85
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -24924,8 +24935,8 @@ rules {
     outputs {
       name: "DCF.11b"
       file: "gf180mcuD/sections/dummy_rows.drc"
-      line: 83
-      end_line: 84
+      line: 86
+      end_line: 87
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -25003,8 +25014,8 @@ rules {
     outputs {
       name: "DCF.13"
       file: "gf180mcuD/sections/dummy_rows.drc"
-      line: 85
-      end_line: 87
+      line: 88
+      end_line: 90
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -27873,7 +27884,7 @@ rules {
       name: "LVESD.3(a)"
       guideline: "LVESD.3(a)"
       file: "gf180mcuD/guideline_sections/esd_fingers.drc"
-      line: 21
+      line: 24
     }
   }
   cases {
@@ -28897,7 +28908,7 @@ rules {
       name: "G_HVNESD.3"
       guideline: "G_HVNESD.3"
       file: "gf180mcuD/guideline_sections/esd_fingers.drc"
-      line: 24
+      line: 27
     }
   }
   cases {
@@ -29841,7 +29852,7 @@ rules {
       name: "G_HVPESD.3"
       guideline: "G_HVPESD.3"
       file: "gf180mcuD/guideline_sections/esd_fingers.drc"
-      line: 27
+      line: 30
     }
   }
   cases {
@@ -30764,32 +30775,32 @@ rules {
     outputs {
       name: "MSLOT1.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT2.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT3.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT4.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT5.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     missing: "A 45 degree line under 42.4 um wide is not reported, as the morphology is axis-aligned. The own check removes all five-micron exemption regions and slot purposes, then reports each orthogonal shape that holds a 30 um square where the PDK\'s via keepouts leave none; where they leave one, the PDK marks that part alone."
   }
@@ -38665,8 +38676,8 @@ rules {
       name: "DF.1b"
       guideline: "DF.1b"
       file: "gf180mcuD/guideline_sections/resistor_width.drc"
-      line: 3
-      end_line: 4
+      line: 6
+      end_line: 7
     }
     missing: "This package reading covers the marked geometry; other physical or circuit contexts remain outside its selector."
   }
@@ -38812,15 +38823,15 @@ rules {
       name: "PL.3b_LV"
       guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 27
-      end_line: 28
+      line: 30
+      end_line: 31
     }
     outputs {
       name: "PL.3b_MV"
       guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 29
-      end_line: 30
+      line: 32
+      end_line: 33
     }
   }
   needs {
@@ -38888,8 +38899,8 @@ rules {
       name: "CO.6iii"
       guideline: "CO.6iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 4
-      end_line: 5
+      line: 7
+      end_line: 8
     }
   }
   needs {
@@ -38938,29 +38949,29 @@ rules {
       name: "V1.3iii"
       guideline: "V1.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "V2.3iii"
       guideline: "V2.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "V3.3iii"
       guideline: "V3.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
     outputs {
       name: "V4.3iii"
       guideline: "V4.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 10
-      end_line: 11
+      line: 13
+      end_line: 14
     }
   }
   needs { areas: "scope of the cited rule or guideline" }
@@ -39006,29 +39017,29 @@ rules {
       name: "V1.4iii"
       guideline: "V1.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "V2.4iii"
       guideline: "V2.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "V3.4iii"
       guideline: "V3.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
     outputs {
       name: "V4.4iii"
       guideline: "V4.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
-      line: 12
-      end_line: 13
+      line: 15
+      end_line: 16
     }
   }
   needs { areas: "scope of the cited rule or guideline" }
@@ -39336,8 +39347,8 @@ rules {
     outputs {
       name: "MIMTM.12"
       file: "gf180mcuD/sections/metal.drc"
-      line: 26
-      end_line: 27
+      line: 33
+      end_line: 34
     }
   }
   fixtures: "gf180mcuD/own_test.py::test_mimtm12"
@@ -41206,32 +41217,32 @@ rules {
     outputs {
       name: "Metal1_Dummy_OFFGRID"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 9
-      end_line: 10
+      line: 17
+      end_line: 18
     }
     outputs {
       name: "Metal2_Dummy_OFFGRID"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 9
-      end_line: 10
+      line: 17
+      end_line: 18
     }
     outputs {
       name: "Metal3_Slot_OFFGRID"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 9
-      end_line: 10
+      line: 17
+      end_line: 18
     }
     outputs {
       name: "Metal4_Slot_OFFGRID"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 9
-      end_line: 10
+      line: 17
+      end_line: 18
     }
     outputs {
       name: "Metal5_Slot_OFFGRID"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 9
-      end_line: 10
+      line: 17
+      end_line: 18
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -41847,14 +41858,14 @@ rules {
     outputs {
       name: "Metal1_Dummy_ACUTE"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 12
-      end_line: 14
+      line: 20
+      end_line: 22
     }
     outputs {
       name: "Metal2_Dummy_ACUTE"
       file: "gf180mcuD/sections/geometry.drc"
-      line: 12
-      end_line: 14
+      line: 20
+      end_line: 22
     }
   }
   decks { deck: "guidelines" coverage: none }
@@ -41947,8 +41958,8 @@ rules {
     outputs {
       name: "BJT.LV"
       file: "gf180mcuD/sections/bjt.drc"
-      line: 5
-      end_line: 6
+      line: 8
+      end_line: 9
     }
     missing: "Generic LV geometry remains with the PDK deck."
   }
@@ -42096,43 +42107,43 @@ rules {
       name: "SH.1_COMP"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
     outputs {
       name: "SH.1_Poly2"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
     outputs {
       name: "SH.1_Metal1"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
     outputs {
       name: "SH.1_Metal2"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
     outputs {
       name: "SH.1_Metal3"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
     outputs {
       name: "SH.1_Metal4"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
     outputs {
       name: "SH.1_Metal5"
       guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 20
+      line: 23
     }
   }
   cases {
@@ -42187,43 +42198,43 @@ rules {
       name: "SH.2_COMP"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
     outputs {
       name: "SH.2_Poly2"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
     outputs {
       name: "SH.2_Metal1"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
     outputs {
       name: "SH.2_Metal2"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
     outputs {
       name: "SH.2_Metal3"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
     outputs {
       name: "SH.2_Metal4"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
     outputs {
       name: "SH.2_Metal5"
       guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
-      line: 46
+      line: 49
     }
   }
   cases {
@@ -42278,8 +42289,8 @@ rules {
       name: "SH.3"
       guideline: "SH.3"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 18
-      end_line: 19
+      line: 21
+      end_line: 22
     }
   }
   needs {
@@ -42324,8 +42335,8 @@ rules {
       name: "SH.4"
       guideline: "SH.4"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 23
-      end_line: 24
+      line: 26
+      end_line: 27
     }
   }
   needs {
@@ -42373,8 +42384,8 @@ rules {
       name: "SH.5"
       guideline: "SH.5"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 39
-      end_line: 40
+      line: 42
+      end_line: 43
     }
   }
   needs {
@@ -42421,8 +42432,8 @@ rules {
       name: "SH.6"
       guideline: "SH.6"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 80
-      end_line: 81
+      line: 83
+      end_line: 84
     }
     missing: "The SH.6 figure does not distinguish a shallow U from a short boundary jog; those forms remain outside the pictured selector."
   }
@@ -42469,8 +42480,8 @@ rules {
       name: "SH.7"
       guideline: "SH.7"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 126
-      end_line: 127
+      line: 129
+      end_line: 130
     }
   }
   needs {
@@ -42513,8 +42524,8 @@ rules {
       name: "SH.8"
       guideline: "SH.8"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 163
-      end_line: 164
+      line: 166
+      end_line: 167
     }
     missing: "The SH.8 figure shows only an orthogonal contact appendix; it gives no boundary for diagonal spurs."
   }
@@ -42563,8 +42574,8 @@ rules {
       name: "SH.9"
       guideline: "SH.9"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 201
-      end_line: 202
+      line: 204
+      end_line: 205
     }
     missing: "Which contacted heads belong to separate resistor devices, and whether they share a net, require device identities and net connectivity absent from GDS."
   }
@@ -42621,36 +42632,36 @@ rules {
       name: "DMF.1_Metal1"
       guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 100
-      end_line: 101
+      line: 103
+      end_line: 104
     }
     outputs {
       name: "DMF.1_Metal2"
       guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 100
-      end_line: 101
+      line: 103
+      end_line: 104
     }
     outputs {
       name: "DMF.1_Metal3"
       guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 100
-      end_line: 101
+      line: 103
+      end_line: 104
     }
     outputs {
       name: "DMF.1_Metal4"
       guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 100
-      end_line: 101
+      line: 103
+      end_line: 104
     }
     outputs {
       name: "DMF.1_Metal5"
       guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 100
-      end_line: 101
+      line: 103
+      end_line: 104
     }
     missing: "The output recognizes two or more same-handed square turns with facing runs in both arms and no intervening same-layer metal. The manual pictures three equal-pitch lines; two as a bus is the package's reading. Endpoint alignment and net identities are not tested. Branched and oblique routes lack a pictured comparison."
   }
@@ -42707,31 +42718,31 @@ rules {
       name: "DFM.2_Metal1"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal2"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal3"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal4"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal5"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     notes: "The package requires two distinct straight lines and one grid step of same-layer clearance on both outside edges; whether the design can relax pitch is not encoded in GDS."
   }
@@ -42784,37 +42795,37 @@ rules {
       name: "DMF.3_Contact_COMP"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via1"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via3"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via4"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
   }
   cases {
@@ -42866,37 +42877,37 @@ rules {
       name: "DMF.3_Contact_COMP"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via1"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via3"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via4"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
   }
   cases {
@@ -42984,64 +42995,64 @@ rules {
       name: "DMF.5_Contact_Poly2"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via1_Metal1"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via1_Metal2"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via2_Metal2"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via2_Metal3"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via3_Metal3"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via3_Metal4"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via4_Metal4"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     outputs {
       name: "DMF.5_Via4_Metal5"
       guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 70
-      end_line: 71
+      line: 73
+      end_line: 74
     }
     missing: "The DMF.5 figure shows a straight end landing; it gives no boundary for branched or oblique terminals."
   }
@@ -43282,8 +43293,8 @@ rules {
       name: "DFM.11"
       guideline: "DFM.11"
       file: "gf180mcuD/guideline_sections/dfm11.drc"
-      line: 133
-      end_line: 134
+      line: 136
+      end_line: 137
     }
     missing: "The deck compares paired jogged gates on rectangular COMP, straight gate pairs on one stepped COMP, and a shared jogged pair across separate COMPs, in both orientations. Branched gates and more than one width step have no pictured W1/W2 pairing. The manual gives no farther-apart figure."
   }
@@ -43376,31 +43387,31 @@ rules {
       name: "DFM.2_Metal1"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal2"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal3"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal4"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     outputs {
       name: "DFM.2_Metal5"
       guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
-      line: 63
+      line: 66
     }
     notes: "The package requires two distinct straight lines and one grid step of same-layer clearance on both outside edges; whether the design can relax pitch is not encoded in GDS."
   }
@@ -43634,37 +43645,37 @@ rules {
       name: "DMF.3_Contact_COMP"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via1"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via3"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via4"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
   }
   cases {
@@ -44227,37 +44238,37 @@ rules {
       name: "DMF.3_Contact_COMP"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via1"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via3"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via4"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
   }
   cases {
@@ -44314,37 +44325,37 @@ rules {
       name: "DMF.3_Contact_COMP"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via1"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via2"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via3"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
     outputs {
       name: "DMF.3_Via4"
       guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
-      line: 33
+      line: 36
     }
   }
   cases {
@@ -47120,32 +47131,32 @@ rules {
     outputs {
       name: "MSLOT1.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT2.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT3.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT4.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     outputs {
       name: "MSLOT5.1"
       file: "gf180mcuD/sections/slotting.drc"
-      line: 35
-      end_line: 35
+      line: 43
+      end_line: 43
     }
     missing: "A 45 degree line under 42.4 um wide is not reported, as the morphology is axis-aligned. The own check removes all five-micron exemption regions and slot purposes, then reports each orthogonal shape that holds a 30 um square where the PDK\'s via keepouts leave none; where they leave one, the PDK marks that part alone."
   }

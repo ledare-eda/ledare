@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # SkyWater defines de_pFET_gate from POLY and areaid.en touching DIFF
 # in DNWELL. The isolated drain TAP lies outside NWELL; imported Magic
 # transistor types do not participate in these predicates.

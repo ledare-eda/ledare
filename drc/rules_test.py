@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Validate readings against configured decks, not a user's completeness.
 
 Checking every ID against the manuals comes later: those manuals need

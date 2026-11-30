@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # DFM.11 prefers the wider transistor region to have the farther-apart
 # gate pair. Compare relative gaps only: the manual gives no distance.
 # Layouts b and c picture jogged gates on one rectangular COMP. Gate pairs

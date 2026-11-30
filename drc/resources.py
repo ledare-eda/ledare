@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Pinned tools, PDK files and deck configurations from Bazel runfiles."""
 
 from __future__ import annotations

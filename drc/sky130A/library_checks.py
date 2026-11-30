@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Strict primitive-library guards, independent of the reviewed findings list."""
 
 from __future__ import annotations

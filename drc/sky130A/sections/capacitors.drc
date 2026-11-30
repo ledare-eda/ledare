@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rule excerpts are from the SKY130 capm tables in
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+
 # capm.10: "capm must not straddle nwell, diff, tap, poly, li1 and met1"
 # (p036-capm_dotdash.csv). N/A in the published periphery table. Use
 # sky130A.lydrc's edge construction, also on met2 for the decks' reading

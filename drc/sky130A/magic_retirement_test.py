@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Require live holders for retired Magic DRC and antenna declarations."""
 
 from __future__ import annotations

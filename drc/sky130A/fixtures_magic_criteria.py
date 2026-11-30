@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """P+ and N+ diffusion punch-through spacing fixtures."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check the HVI boundary rule against all configured decks and library tops."""
 
 from __future__ import annotations

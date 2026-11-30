@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Published-figure boundaries in the separate GF guideline deck."""
 
 from __future__ import annotations

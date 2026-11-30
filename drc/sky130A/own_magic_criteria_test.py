@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Published periphery checks own the active pairs on the criteria page."""
 
 from __future__ import annotations
