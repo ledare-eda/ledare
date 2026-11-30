@@ -3,8 +3,11 @@
 
 """Tests the check's program (electromigration_report.rs), run as its
 action runs it, on the inverter of Ledare's own fixtures, with the test's
-verdict on its report (the tests' program, signoff/reading_tests), the pool's planner
-(plan.py), and the limits that the answers files give."""
+verdict on its report (the tests' program, signoff/reading_tests), the
+pool's planner and the readings' program, run as the pool's and the
+readings' actions run them (//ledare/signoff/electromigration:plan_rust,
+//ledare/signoff:pool_readings_rust), and the limits that the answers
+files give."""
 
 from __future__ import annotations
 
@@ -17,19 +20,27 @@ from python.runfiles import runfiles
 
 from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
-from ledare.pdk import answers, answers_files, descriptor_answers, pdk_pb2
+from ledare.pdk import (
+    answers,
+    answers_files,
+    descriptor_answers,
+    pdk_pb2,
+    stress_estimates,
+)
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
-from ledare.signoff import pool_readings, programs, verification_pb2
-from ledare.signoff.electromigration import plan as planner
+from ledare.signoff import local_pool, programs, verification_pb2
 from ledare.signoff.electromigration.check import PROGRAM
 from ledare.signoff.electromigration.limits import limited
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.reading_tests import processes
 from ledare.spec import preparation_pb2
 
-_TESTING = "ledare.signoff.electromigration.testing"
+# The stages of the electromigration check's pool, as its rule schedules
+# them.
+_STAGES = 2
 
 
 def _limit(
@@ -49,9 +60,20 @@ def _limit(
     return value_in(getattr(limit, figure), "mA" if tech.is_cut(layer) else "mA/um")
 
 
+def _hooks(spec: str) -> str:
+    """The path of the hooks' file of the fixture's spec `spec`
+    (ledare/signoff/fixture_specs), as an action is given a block's."""
+    files = runfiles.Create()
+    assert files is not None
+    found = files.Rlocation(fixture_specs.hooks_path(spec))
+    assert found is not None
+    return found
+
+
 class _Files:
-    """The inverter's layout, circuit, parameters and requirements, written
-    where a target's arguments would name them."""
+    """The inverter's layout, circuit, parameters and requirements, and
+    gf180mcuD's descriptor, written where a target's arguments would name
+    them, each as its action is given it."""
 
     def __init__(self, directory: Path) -> None:
         cell, package = drawn_inverter()
@@ -59,27 +81,54 @@ class _Files:
         self.cells.write_bytes(cell.library("gf180mcuD").SerializeToString())
         self.circuit = directory / "circuit.binpb"
         self.circuit.write_bytes(package.SerializeToString())
-        self.parameters = directory / "parameters.txtpb"
-        self.parameters.write_text(text_format.MessageToString(units.um(2)))
-        self.requirements = directory / "requirements.txtpb"
-        self.requirements.write_text(
-            text_format.MessageToString(Use(lifetime=lifetime()))
+        self.descriptor = directory / "gf180mcuD.binpb"
+        self.descriptor.write_bytes(
+            pdk_lib.load("gf180mcuD").descriptor.SerializeToString()
+        )
+        self.parameters = directory / "parameters.binpb"
+        self.parameters.write_bytes(units.um(2).SerializeToString(deterministic=True))
+        self.requirements = directory / "requirements.binpb"
+        self.requirements.write_bytes(
+            Use(lifetime=lifetime()).SerializeToString(deterministic=True)
         )
 
-    def arguments(self, spec: str, answers: str = "pool") -> list[str]:
-        """The command's arguments of the inverter whose spec is `spec`,
-        with gf180mcuD's answers file of `answers`' set, the pool's
-        programs' of the planner, the check's own of the report."""
+    def arguments(self, spec: str) -> list[str]:
+        """The arguments of the pool's files that its planner and its
+        readings' program take, of the inverter whose spec is the fixture's
+        spec `spec` (`inverter_idle`, `inverter_biased`)."""
         return [
-            f"--answers={answers_files.path('gf180mcuD', answers)}",
-            "--pdk=gf180mcuD",
-            f"--circuit={self.circuit}",
             "--block=//t:inverter",
-            f"--generator={_TESTING}:inverter",
-            f"--spec={_TESTING}:{spec}",
+            "--pdk=gf180mcuD",
+            f"--descriptor={self.descriptor}",
+            f"--circuit={self.circuit}",
+            f"--spec-file={_hooks(spec)}",
             f"--parameters-file={self.parameters}",
             f"--requirements-file={self.requirements}",
+            *(
+                f"--stress-coefficients={path}"
+                for path in stress_estimates.coefficient_files("gf180mcuD")
+            ),
         ]
+
+    def planned(
+        self, spec: str, plan: Path, requests: Path, *extra: str
+    ) -> preparation_pb2.Preparation:
+        """The plan that the pool's planner writes into `plan` of its first
+        stage, its requests into `requests`, which it makes, of the inverter
+        whose spec is `spec`, with `extra` arguments, by gf180mcuD's answers
+        file of the pool's programs. Raises what the planner failed with."""
+        programs.ran(
+            local_pool.ELECTROMIGRATION,
+            [
+                *self.arguments(spec),
+                f"--answers={answers_files.path('gf180mcuD', 'pool')}",
+                f"--simulation-plan-out={plan}",
+                f"--simulation-requests-out={requests}",
+                f"--simulation-stages={_STAGES}",
+                *extra,
+            ],
+        )
+        return preparation_pb2.Preparation.FromString(plan.read_bytes())
 
 
 class CommandTest(unittest.TestCase):
@@ -94,20 +143,27 @@ class CommandTest(unittest.TestCase):
     ) -> verification_pb2.ElectromigrationReport:
         """The report that the action writes, of the inverter whose spec
         declares no DC state and no activity, from the readings that the
-        pool's readings action writes of its empty pool, on gf180mcuD's
-        descriptor or `descriptor`."""
+        pool's readings action writes of its empty pool, which its planner
+        planned complete in its last stage, on gf180mcuD's descriptor or
+        `descriptor`."""
         manifest = self.directory / "manifest.binpb"
-        manifest.write_bytes(preparation_pb2.Preparation().SerializeToString())
+        planned = self.files.planned(
+            "inverter_idle",
+            manifest,
+            self.directory / "manifest_requests",
+            "--simulation-final",
+        )
+        self.assertEqual(list(planned.invocations), [])
         read = self.directory / "electromigration_readings.binpb"
-        status = pool_readings.main(
+        programs.ran(
+            local_pool.READINGS,
             [
-                *self.files.arguments("IdleSpec")[1:],
+                *self.files.arguments("inverter_idle"),
                 f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                 f"--simulation-manifest={manifest}",
                 f"--readings=electromigration={read}",
-            ]
+            ],
         )
-        self.assertEqual(status, 0)
         written = programs.run(
             PROGRAM,
             [
@@ -244,30 +300,30 @@ class CommandTest(unittest.TestCase):
         supply, its requests once each: the inverter's circuit, without the
         PDK's resistors and capacitors, simulates alike at every passive
         corner. It plans nothing for a spec that declares neither, and
-        fails where its last stage leaves a state unfinished."""
+        fails where its last stage leaves a state unfinished, in its words,
+        writing no plan."""
         plan = self.directory / "plan.binpb"
-        requests = self.directory / "requests"
 
-        def planned(spec: str, *extra: str) -> preparation_pb2.Preparation:
-            for path in requests.glob("*"):
-                path.unlink()
-            arguments = [
-                *self.files.arguments(spec),
-                f"--simulation-plan-out={plan}",
-                f"--simulation-requests-out={requests}",
-                *extra,
-            ]
-            self.assertEqual(planner.main(arguments), 0)
-            return preparation_pb2.Preparation.FromString(plan.read_bytes())
+        def requests(name: str) -> Path:
+            return self.directory / name
 
-        found = planned("BiasedSpec")
+        found = self.files.planned("inverter_biased", plan, requests("biased"))
         self.assertEqual(len(found.invocations), 75)
         self.assertFalse(any(i.complete for i in found.invocations))
-        self.assertEqual(len(list(requests.iterdir())), 15)
-        self.assertEqual(list(planned("IdleSpec").invocations), [])
-        self.assertEqual(list(requests.iterdir()), [])
-        with self.assertRaisesRegex(ValueError, "exceeded their allocated stages"):
-            planned("BiasedSpec", "--simulation-final")
+        self.assertEqual(len(list(requests("biased").iterdir())), 15)
+        idle = self.files.planned("inverter_idle", plan, requests("idle"))
+        self.assertEqual(list(idle.invocations), [])
+        self.assertEqual(list(requests("idle").iterdir()), [])
+        plan.unlink()
+        with self.assertRaisesRegex(
+            ValueError,
+            "^the DC states' and the activities' currents exceeded their "
+            "allocated stages$",
+        ):
+            self.files.planned(
+                "inverter_biased", plan, requests("final"), "--simulation-final"
+            )
+        self.assertFalse(plan.exists())
 
 
 # sky130A's column at 125 °C, Ledare's estimate, which the pool's planning

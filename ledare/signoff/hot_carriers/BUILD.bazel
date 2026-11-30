@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
@@ -187,10 +187,11 @@ py_library(
     ],
 )
 
-# The planner of the check's pool of channels, a program of its own apart
-# from the report's, which holds none of its measuring
-# (proposals/done/layout_in_rust.md, step 16b): what blocks'
-# `<block>_<pdk>_hot_carriers_simulations` run.
+# The planner of the check's pool of channels in Python, a program of its
+# own apart from the report's, which holds none of its measuring
+# (proposals/done/layout_in_rust.md, step 16b), which blocks'
+# `<block>_<pdk>_hot_carriers_simulations` ran until `plan_rust` replaced
+# it; step 8 of proposals/measurement_api.md deletes it.
 py_library(
     name = "hot_carriers_plan",
     srcs = ["hot_carriers_plan.py"],
@@ -216,9 +217,8 @@ threads_main(
     program = ":hot_carriers_plan",
 )
 
-# The planner of the pool of channels in Rust, one for every block, which
-# step 7f of proposals/measurement_api.md gives `channel_simulations` in
-# place of each block's Python planner (plan_rust.rs).
+# The planner of the pool of channels, Rust's, one for every block and PDK,
+# which `channel_simulations` runs (plan_rust.rs).
 rust_binary(
     name = "plan_rust",
     srcs = ["plan_rust.rs"],
@@ -468,6 +468,30 @@ no_dependency_test(
     expected = True,
     forbidden = ["ledare/signoff/hot_carriers/hot_carriers_program.py"],
     programs = [":hot_carriers_test"],
+)
+
+# The programs that the pools' actions run, Rust's, its planner of the pool
+# of channels and the readings', link none of the report's crate, so that an
+# edit of the report reruns no plan or readings
+# (proposals/done/layout_in_rust.md, steps 16b and 16c); the report's
+# program links it, so that the test can tell.
+no_target_test(
+    name = "pool_programs_crates_test",
+    size = "small",
+    forbidden = [":hot_carriers_rust"],
+    programs = [
+        ":plan_rust",
+        "//ledare/signoff:pool_readings_rust",
+    ],
+    why = "The hot carrier check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
+)
+
+no_target_test(
+    name = "pool_programs_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [":hot_carriers_rust"],
+    programs = [":hot_carriers_report"],
 )
 
 # What the hot carrier check reads of the block's spec and its pools, its

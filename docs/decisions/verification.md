@@ -564,22 +564,20 @@ its own report's module; their Python wrappers, which run them as processes for
 a sweep and the tests, share signoff/pool.py, which holds what they measure from
 (`Given`) and the pool's data (`Simulations`, bound to its benches by
 signoff/pool_simulations.py), and no check's code. The voltage check reads the
-electromigration check's pool, through the pool's library alone, the
-electromigration package's `:simulation`
-(signoff/electromigration/simulation.py, with the modules that it imports,
-signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
-apart from the rest of that check, whose report it doesn't load ("The voltage
-check reads the electromigration check's simulations, ..."). So an edit of a
-check's report or its code reruns its own check's actions and the tests and
-sweep that read reports, no other check's action, no layout and no spec check;
-and its pool's planning only where the pool's planner carries the edited code,
-as each planner is a program apart from its report's
-(proposals/done/layout_in_rust.md, step 16b; "The symmetry, matching and
-electromigration checks' simulations, reports and arguments are rules ..."). An
-edit of code or a message that only the report's program carries reruns no
-planning (the electromigration and hot carrier planners' `plan_imports_test`
-names what each doesn't carry); one of code that both carry, as the pool's
-benches (signoff/electromigration/simulation.py) or the symmetry check's
+electromigration check's pool through its readings, which the pool's readings
+action writes of it (`_pool_readings`), apart from the rest of that check, whose
+report it doesn't load ("The voltage check reads the electromigration check's
+simulations, ..."). So an edit of a check's report or its code reruns its own
+check's actions and the tests and sweep that read reports, no other check's
+action, no layout and no spec check; and its pool's planning only where the
+pool's planner carries the edited code, as each planner is a program apart from
+its report's (proposals/done/layout_in_rust.md, step 16b; "The symmetry,
+matching and electromigration checks' simulations, reports and arguments are
+rules ..."). An edit of code or a message that only the report's program carries
+reruns no planning (each of the electromigration and hot carrier checks'
+`pool_programs_crates_test` names what its planner and the readings' program
+don't link); one of code that both carry, as the crate of the readings that the
+planners and the reports share (`signoff_readings`) or the symmetry check's
 program, which its planner's calibration runs to ask what the comparison uses
 ("The symmetry calibration is planned by the group comparison itself, ..."),
 reruns the planning too, which writes the same requests where the edit leaves
@@ -616,38 +614,53 @@ the PDK's figure per µm of a run's width ..."), and the hot carrier check (G21:
 "A MOSFET at its class's least channel length that ..."), which plans a pool of
 its own beside it (`channels` in `_POOL_CHECKS`). Their actions and tests are
 one pair of rules, `_pool_report` and `_pool_arguments`, by the check's key, and
-`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's report's program, of
-one that plans a pool its planner (`planner`), a program apart, and what it
-reads beside the circuit, the block's spec and the pool. Each reads the spec and
-the pools through its readings (signoff/readings.proto;
+`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's report's program,
+whether it plans the pool (`plans`) or a pool of its own (`channels`), whose
+planner, a Rust program apart, one for every block and PDK, the pool's rule
+names, and what it reads beside the circuit, the block's spec and the pool. Each
+reads the spec and the pools through its readings (signoff/readings.proto;
 proposals/done/layout_in_rust.md, step 16c): one action of the pool's,
-`name_<pdk>_electromigration_readings` (`_pool_readings`;
-signoff/pool_readings.py, a program with the block's code), reads the pool once,
-and the hot carrier check's pool of channels, at the conditions that their
-planning finds, and writes each check's file of what it reads: what the spec
-declares and refuses, the conditions of the use apart from the PDK's limits,
-which each check holds to its own as `conditions_of` does, the spec's block
-under test where the check reads its devices, the DC states' currents or the
-terminals' voltages, of the DC states alone of a check that holds no activity,
-as the poly checks, of the hot carrier check both, of its DC states alone, and
-its activities' channels, and, of the electromigration check, its steered states
-and the children's targets. What fails to bind or read the pools is each
-reader's, raised where it reads them, as its own reading failed it, so that a
-check that reads nothing there, of a block without what it holds, still reports;
-what a check reports (pool_measuring.py's `ERRORS`) stays its report's error.
-The report's program carries none of the block's code nor the pools' benches
-(`reports_read_no_benches_test`; the limits that the reports hold are
-signoff/electromigration/limits.py, apart) and reads its file in place of the
-spec and the pools, so that Bazel keys the report on the file's bytes, and an
-edit of the block's code, its spec or the pools' benches that leaves a check's
-file the same reruns nothing of that check. A sweep and a test write the same
-readings in process by the same programs, the pools planned, simulated and read
-by the Rust programs that the actions run (signoff/local_pool.py), and a
-fixture's made-up readings are built by the Python's functions (`of_spec`). The
-seven that read the pool beside the electromigration check each define
-`measure`, their function of what they measure from (signoff/pool.py's `Given`),
-which runs their Rust program, the action's, as a process on the files that the
-action reads (signoff/pool_program.py), with a sweep's variant's, and share
+`name_<pdk>_electromigration_readings` (`_pool_readings`; the program
+`//ledare/signoff:pool_readings_rust`, signoff/measure/pool_readings.rs, one for
+every block and PDK, which builds the spec's hooks of its file and carries no
+block's code), reads the pool once, and the hot carrier check's pool of
+channels, at the conditions that their planning finds, and writes each check's
+file of what it reads: what the spec declares and refuses, the conditions of the
+use apart from the PDK's limits, which each check holds to its own as
+`conditions_of` does, the spec's block under test where the check reads its
+devices, the DC states' currents or the terminals' voltages, of the DC states
+alone of a check that holds no activity, as the poly checks, of the hot carrier
+check both, of its DC states alone, and its activities' channels, and, of the
+electromigration check, its steered states and the children's targets. What
+fails as a check reads the pools, of a class of readings.py's `FAILURES`, is
+recorded in that check's file, as its own reading failed it, and the action
+writes every file: of the pool, a manifest of another pool or of no identity, or
+a result that it lacks or that doesn't parse, in each reader's; of the hot
+carrier check's pool of channels, a manifest not given, of another pool or that
+doesn't parse, or a result of it that doesn't parse, in that check's alone; so
+that a check that reads nothing there, of a block without what it holds, still
+reports, and what a check reports (pool_measuring.py's `ERRORS`) stays its
+report's error. Anything else fails the whole action, which then writes none of
+the nine files, so that every check's report and test fails to build with it, as
+a fault of the build's, not of the block: a file that it is given and that isn't
+there, the pool's manifest or the channels', the pool's own manifest that
+doesn't parse, which it reads before any check, a session whose read-back of the
+stress doesn't hold, and its command line (signoff/measure/pool_readings.rs and
+its tests). The report's program carries none of the block's code nor the pools'
+benches (`reports_read_no_benches_test`, and of the benches in Rust, the pools'
+measuring crates, `reports_read_no_rust_benches_test`; the limits that the
+reports hold are signoff/electromigration/limits.py, apart) and reads its file
+in place of the spec and the pools, so that Bazel keys the report on the file's
+bytes, and an edit of the block's code, its spec or the pools' benches that
+leaves a check's file the same reruns nothing of that check. A sweep and a test
+write the same readings in process by the same programs, the pools planned,
+simulated and read by the Rust programs that the actions run
+(signoff/local_pool.py), and a fixture's made-up readings are built by the
+Python's functions (`of_spec`). The seven that read the pool beside the
+electromigration check each define `measure`, their function of what they
+measure from (signoff/pool.py's `Given`), which runs their Rust program, the
+action's, as a process on the files that the action reads
+(signoff/pool_program.py), with a sweep's variant's, and share
 signoff/pool_measuring.py's steps of measuring and signoff/holding.rs's rule of
 tolerance; the eight tests share signoff/pool_reading.rs's verdict on an
 opt-out, which names the check by its key, as the diode bias test does.
@@ -1200,11 +1213,17 @@ groups' comparison alone, its comparisons thrown away, to find which simulations
 the comparisons of the crate `signoff_symmetry` will ask for ("The symmetry
 calibration is planned by the group comparison itself, ..."), so that the
 planner carries the report's program, which no other check's planner does. The
-electromigration check's pool and the hot carrier check's are planned alike, by
-`name_<pdk>_electromigration_plan_tool` (electromigration/plan.py) and
-`name_<pdk>_hot_carriers_plan_tool` (hot_carriers/hot_carriers_plan.py), apart
-from their reports' programs, `name_<pdk>_<check>_tool`, as are the programs of
-the pool's other checks; and the matching check's program,
+electromigration check's pool and the hot carrier check's
+(`electromigration_simulations` and `channel_simulations`) are planned alike,
+from the same provider and the layout's circuit, by their checks' planners, Rust
+programs, one for every block and PDK, which the rules name
+(`//ledare/signoff/electromigration:plan_rust` and
+`//ledare/signoff/hot_carriers:plan_rust`; signoff/measure/em_plan.rs and
+channels_plan.rs) and give the PDK's descriptor, the block's spec's hooks' file
+(`--spec-file`) and the coefficients of the PDK's estimates of each finger's
+stress, as they carry no PDK's files and build no block, apart from their
+reports' programs (`pool_programs_crates_test`), as are the programs of the
+pool's other checks; and the matching check's program,
 signoff/matching:matching_report (matching_report.rs), one for every block and
 PDK, which the action gives the PDK's descriptor and sign-off file and which
 carries no block's code, apart from its origins',
@@ -4294,9 +4313,10 @@ on fixtures of Ledare's own (signoff/electromigration/testing.py). A name that
 another module uses is public, and one that only its own uses is private. The
 report action's program, signoff/electromigration/electromigration_report.rs, a
 Rust program (proposals/done/layout_in_rust.md, step 16g), and the pool's
-planner's command line, signoff/electromigration/plan.py (step 16b), are apart,
-so that `python -m` runs no module that `signoff/electromigration/__init__.py`
-imports; so is the test's verdict, the crate `electromigration_reading`
+planner, signoff/measure/em_plan.rs, a Rust program too (step 16b;
+proposals/measurement_api.md, step 7), are apart, so that no action runs a
+module that `signoff/electromigration/__init__.py` imports; so is the test's
+verdict, the crate `electromigration_reading`
 (signoff/electromigration/electromigration_reading.rs), which the tests' program
 (signoff/reading_tests) links and no action's does ("No action's program
 contains a test's judging code"). `signoff/electromigration/__init__.py`
@@ -4577,29 +4597,29 @@ duty reaches a whole period, that no figure holds them. *Rejected:*
 **The voltage check reads the electromigration check's simulations, whose
 benches keep the terminals' voltages, with no request changed by what they
 keep.** The pool's last stage at a DC state holds each device at its terminals'
-voltages, by a source on a net of its own, `n<k>_<terminal>`
-(signoff/symmetry/operating_point.py's `held_devices`), which its operating
-point saves, so the bench, `_DcTerminals`
-(ledare/signoff/electromigration/simulation.py), keeps each terminal's voltage
-beside its current (`DcTerminalsState.voltages`,
-`operating_point.read_voltages`), and the voltage check's action reads them from
-the pool's results (`voltages`), planning nothing. Its requests are what they
-were, so the pool's solver actions stay cached: on gf180mcuD, whose uses'
-supplies are unchanged, every one was a cache hit when the bench began to keep
-the voltages (!282). The activities' bench, `_ActivityTerminals`, keeps each
-terminal's voltage over the period beside its current (`ActivityTerminals`,
+voltages, by a source on a net of its own, `n<k>_<terminal>` (`held_devices`,
+signoff/measure/transform.rs), which its operating point saves, so the DC
+state's measurement (`Electromigration` in signoff/measure/em_plan.rs, the
+Python's `_DcTerminals` until the planner was Rust's) keeps each terminal's
+voltage beside its current (`DcTerminalsState.voltages`, `read_voltages` in
+signoff/measure/extract.rs), and the voltage check reads them from the pool's
+results through its readings (`voltages`), planning nothing. Its requests are
+what they were, so the pool's solver actions stay cached: on gf180mcuD, whose
+uses' supplies are unchanged, every one was a cache hit when the bench began to
+keep the voltages (!282). An activity's measurement keeps each terminal's
+voltage over the period beside its current (`ActivityTerminals`,
 `VoltageWaveforms`), read from the net of its 0 V source on the device's side,
-`metered<k>_<terminal>` (`operating_point.metered_voltages`), which the
-transient saves as a net of the testbench, at the times of its currents
-(`entering.period`). The action holds the pool's library alone, the
-electromigration package's `:simulation`, none of that check's network or report
-("A report is in a file that only its readers load"). *Rejected:* the voltages
-read from the stage's results by the voltage check's code, by the nets that the
-bench names (two readers of one bench's simulations, which the pool's own code
-would no longer describe); a pool of the voltage check's own (each DC state
-simulated twice); the whole electromigration package in the voltage check's
-program (an edit of its networks would rerun every voltage report, and the
-action would load ElectromigrationReport).
+`metered<k>_<terminal>` (`metered_voltages`), which the transient saves as a net
+of the testbench, at the times of its currents (`period`, extract.rs). The
+readings' action holds the pool's measuring alone (signoff/measure), none of
+that check's network or report (the electromigration package's
+`pool_programs_crates_test`; "A report is in a file that only its readers
+load"). *Rejected:* the voltages read from the stage's results by the voltage
+check's code, by the nets that the bench names (two readers of one bench's
+simulations, which the pool's own code would no longer describe); a pool of the
+voltage check's own (each DC state simulated twice); the whole electromigration
+package in the voltage check's program (an edit of its networks would rerun
+every voltage report, and the action would load ElectromigrationReport).
 
 **A switching block lists each node that its activities kick past a rail, with
 an `at_most` for each cause of its items, each the largest over them of its
@@ -5050,12 +5070,13 @@ signoff/hot_carriers/hot_carriers_report.rs), with its test,
   check reads the electromigration check's simulations, ..."); over each
   activity's period, the current through its channel and its terminals' voltages
   from a pool of the check's own, `:<block>_<pdk>_hot_carriers_simulations`
-  (signoff/channels.py, planned by its program as the electromigration check's
-  plans its own, a rule of simulation.bzl's, `channel_simulations`): the same
-  transient of the metered testbench at the same conditions, with
-  `.options savecurrents_bsim4` added to its deck, by which ngspice saves each
-  BSIM4 device's currents beside what the deck saves (src/frontend/ inp.c,
-  `inp_savecurrents`).
+  (signoff/measure/channels_plan.rs, planned by its program, Rust's, as the
+  electromigration check's plans its own, a rule of simulation.bzl's,
+  `channel_simulations`): the same transient of the metered testbench at the
+  same conditions, its plan's `device_currents` set, by which the deck compiler
+  adds `.options savecurrents_bsim4` to its deck and refuses to share its
+  session, by which ngspice saves each BSIM4 device's currents beside what the
+  deck saves (src/frontend/ inp.c, `inp_savecurrents`).
 - A device is at the least length where its length is the descriptor's least of
   its class and polarity (`min_length_nm`); the report counts the longer, which
   it doesn't hold.

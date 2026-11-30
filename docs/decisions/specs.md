@@ -2209,28 +2209,31 @@ reader, its checker or its printer reads this section.
 **A block's bench and spec are data, `<block>.bench` and `<spec>.spec`, which
 the runner checks; Ledare has no Python bench or spec, its own fixtures'
 included, and `ledare_block`'s `spec` takes `spec_of_data(...)` alone. The
-sign-off checks' own measurements and their pool stay Python, bench.py and
-preparation.py, which are the checks' and no bench API for blocks; and `Spec`,
-which data_spec.py makes of a spec of data, is how the checks read its hooks.**
-Two implementations of one check drift unless something holds them together,
-which only the ports needed (`spec_comparison`, deleted when the last block was
-ported); the Python check cost two programs a spec check, 380, which every build
-analysed, and its library entered every block's code; and fixtures written in
-Python tested a path that no block takes. So the Python check, ledare/spec's
-runner.py, is deleted with its programs and rules' branches,
-`spec = "module:Class"` is refused, the sweep runs specs of data alone, and
-Ledare's fixtures check the framework through the blocks' path: a spec that
-measures nothing plans no simulation ("A spec of data that measures nothing,
-...", below), a fixture's structural facts are held by its package's tests that
-read the built circuit, not by its spec, and a fixture that falls short after
-layout alone holds the coupling into a sensitive net to 0 (`layout().coupling`),
-which only the schematic meets. *Rejected:* keeping the API for Ledare's
-fixtures (they would check the framework through another path than the blocks');
-keeping it for scripts that measure beyond a spec ("A block's test or script
-that measures beyond its spec ...", below, serves them); keeping it for a
-measurement that the format can't state (a block's own measurement type serves
-it, "A block's own measurement types live in its `measurements/`, ..."); a
-format word for fixtures alone, `layout().extracted` ("The format grows by
+sign-off checks' own measurements and their pools are their planners', no bench
+API for blocks: the electromigration and hot carrier checks' Rust programs,
+which read a spec of data's hooks through the runner's crate `spec_fixtures`,
+and the symmetry test's Python, bench.py and preparation.py, which reads them
+through the `Spec` class that data_spec.py makes of a spec of data ("The checks
+read a spec of data's DC states and activities through the runner's crate
+`spec_fixtures`, ...", below).** Two implementations of one check drift unless
+something holds them together, which only the ports needed (`spec_comparison`,
+deleted when the last block was ported); the Python check cost two programs a
+spec check, 380, which every build analysed, and its library entered every
+block's code; and fixtures written in Python tested a path that no block takes.
+So the Python check, ledare/spec's runner.py, is deleted with its programs and
+rules' branches, `spec = "module:Class"` is refused, the sweep runs specs of
+data alone, and Ledare's fixtures check the framework through the blocks' path:
+a spec that measures nothing plans no simulation ("A spec of data that measures
+nothing, ...", below), a fixture's structural facts are held by its package's
+tests that read the built circuit, not by its spec, and a fixture that falls
+short after layout alone holds the coupling into a sensitive net to 0
+(`layout().coupling`), which only the schematic meets. *Rejected:* keeping the
+API for Ledare's fixtures (they would check the framework through another path
+than the blocks'); keeping it for scripts that measure beyond a spec ("A block's
+test or script that measures beyond its spec ...", below, serves them); keeping
+it for a measurement that the format can't state (a block's own measurement type
+serves it, "A block's own measurement types live in its `measurements/`, ...");
+a format word for fixtures alone, `layout().extracted` ("The format grows by
 additions, ...").
 
 **The model of a bench file and a spec file is format.proto's messages, package
@@ -3567,54 +3570,60 @@ message's generated module, which the descriptors name).
 own, and so do the libraries that import it as a spec's class, never through the
 block's code: the runner's actions its bench, spec, descriptors and types'
 descriptions; the sweep, and a block's tests that run its tests, its whole file,
-`name_data_spec`; every other program that imports its class, the requirements'
+`name_data_spec`; every other program that reads its hooks, the requirements'
 tool, the checks that read its hooks, the children test and a parameters
 library, its hooks, `name_hooks_spec`, which an action writes of the whole file
-with what the class reads alone; and those programs, the class's libraries,
-`//ledare/spec:data_spec` and the gradients' module, which the block's
-LedareBlockInfo names (`spec_libraries`), of which a spec check's `dut` program
-takes the gradients' module alone (`process_library`), and a children test,
-whatever its block's spec, what makes a class of a child's spec of data.** The
-hooks' file (ledare/spec/runner/hooks_spec.rs) holds the spec's DC states and
-activities without their docs, its reasons, `no_dc_state`, `no_activity` and
-`no_steering`, which reach the checks' reports, the bench's fixtures that the
-hooks use without their docs, the formulas that those read, and the files'
-paths, descriptors and messages' names, so that its class is the whole file's,
-by the same name and so of the same plans' identity, each hook the same
-testbench (`//ledare/spec:data_spec_test`); and no test, measurement or type,
-which the class doesn't read. Its action refuses, at its place in the source
-file, a text that doesn't read and a hook that names no fixture of the bench or
-binds other parameters than its fixture's; the checker's other checks need the
-block's ports, which the runner's planning checks the whole source against, at
-its places, in every spec check. An error that only a hook can show at a check's
+with what the class reads alone; and those of them that import its class, the
+class's libraries, `//ledare/spec:data_spec` and the gradients' module, which
+the block's LedareBlockInfo names (`spec_libraries`), of which a spec check's
+`dut` program takes the gradients' module alone (`process_library`), and a
+children test, whatever its block's spec, what makes a class of a child's spec
+of data, where the Rust programs of the electromigration check's pool, which
+build its hooks with the runner's crate, take none.** The hooks' file
+(ledare/spec/runner/hooks_spec.rs) holds the spec's DC states and activities
+without their docs, its reasons, `no_dc_state`, `no_activity` and `no_steering`,
+which reach the checks' reports, the bench's fixtures that the hooks use without
+their docs, the formulas that those read, and the files' paths, descriptors and
+messages' names, so that its class is the whole file's, by the same name and so
+of the same plans' identity, each hook the same testbench
+(`//ledare/spec:data_spec_test`); and no test, measurement or type, which the
+class doesn't read. Its action refuses, at its place in the source file, a text
+that doesn't read and a hook that names no fixture of the bench or binds other
+parameters than its fixture's; the checker's other checks need the block's
+ports, which the runner's planning checks the whole source against, at its
+places, in every spec check. An error that only a hook can show at a check's
 condition names the derived text and the source file (`DataSpec.hooks`), as its
 places are the derived text's. An action names the file by its path in the
-execution root (`spec_arguments` of block_info.bzl), and a test or a sweep by
-its runfile; `found_of` reads either. The programs that read the spec depend on
-the class's libraries through `_block_libraries` of ledare.bzl, from the block's
-LedareBlockInfo, which a variant's are its block's, and which a Python spec has
-none of. A parent's children test, which imports each child's spec as a class to
-read its use, takes what makes a class of a child's spec of data from its
-children's LedareBlockInfo, whatever the parent's own spec (the buffer's, of a
-parent whose spec is data, and the DAC comparator's, without one). With either
-in the block's code, which every program of the block carries, an edit of a
-bench's `doc` or a test's limit reran the block's layouts and every sign-off
-report, and an edit of the format's crate, which the class's extension links,
-its layouts and matching reports too, though none of them reads the spec; the
-MR's description gives the counts. *Rejected:* the file in the code's libraries
-(every program that carries the block's code reran, the layout's generator among
-them, for no change of theirs); the whole file to the checks that read the hooks
-(an edit of a limit or a doc would rerun them all, and every pool's planning);
-files for each kind of reader beyond the two, as one of the messages alone for
-the requirements' tool (an edit of a hook reruns the tool's actions, whose
-requirements come out the same bytes, so that nothing after them reruns); the
-class's libraries in the block's code (an edit of the format's crate reran every
-block's layouts whose spec is data, and the checks that carry its code, for no
-change of theirs); those libraries in the `deps` of each program that reads a
-spec, by its macro (a variant's macro can't know its block's spec when BUILD
-files load, so a Python block's programs would carry them too); the hooks
-checked first against the block's circuits, for their ports (the circuit is
-built of the block's target, which names the hooks' file: a cycle).
+execution root, in the class's reference to a Python program (`spec_arguments`
+of block_info.bzl) and as `--spec-file` to a Rust one, and a test or a sweep by
+its runfile; `found_of` reads either. The Python programs that import the spec's
+class depend on the class's libraries through `_block_libraries` of ledare.bzl,
+from the block's LedareBlockInfo, which a variant's are its block's, and which a
+Python spec has none of; a Rust program that reads its hooks, as sign-off's
+planners and readers, depends on none of them, as its action gives it the hooks'
+bundle, whose hooks it builds with the runner's crate. A parent's children test,
+which imports each child's spec as a class to read its use, takes what makes a
+class of a child's spec of data from its children's LedareBlockInfo, whatever
+the parent's own spec (the buffer's, of a parent whose spec is data, and the DAC
+comparator's, without one). With either in the block's code, which every program
+of the block carries, an edit of a bench's `doc` or a test's limit reran the
+block's layouts and every sign-off report, and an edit of the format's crate,
+which the class's extension links, its layouts and matching reports too, though
+none of them reads the spec; the MR's description gives the counts. *Rejected:*
+the file in the code's libraries (every program that carries the block's code
+reran, the layout's generator among them, for no change of theirs); the whole
+file to the checks that read the hooks (an edit of a limit or a doc would rerun
+them all, and every pool's planning); files for each kind of reader beyond the
+two, as one of the messages alone for the requirements' tool (an edit of a hook
+reruns the tool's actions, whose requirements come out the same bytes, so that
+nothing after them reruns); the class's libraries in the block's code (an edit
+of the format's crate reran every block's layouts whose spec is data, and the
+checks that carry its code, for no change of theirs); those libraries in the
+`deps` of each program that reads a spec, by its macro (a variant's macro can't
+know its block's spec when BUILD files load, so a Python block's programs would
+carry them too); the hooks checked first against the block's circuits, for their
+ports (the circuit is built of the block's target, which names the hooks' file:
+a cycle).
 
 **The runner plans a spec check as calls on its types' programs: one action,
 `spec_runner plan`, reads the bench and the spec, checks them, and writes two
@@ -5017,43 +5026,64 @@ edit of a limit reruns its actions); each expectation reading its calls as it
 needs them, a refused one failing it alone (a Python case failed before its
 method ran).
 
-**The checks read a spec of data's DC states and activities through a spec's
-class that Python makes of it, whose hooks the runner's Rust builds in process:
-ledare/spec/data_spec.py makes a `Spec` subclass of the spec's files, generic in
-the block's messages, each DC state an `@operating_point` method and each
-activity an `@activity` one, its reasons in its class statement, and each hook's
-testbench built by the extension `ledare.spec._hooks` from the bench's fixture
-at the check's condition, as the runner builds a measure's, and placed around
-the instance's own block under test, as `Netlist.build` places it; and a check's
-program imports it as it imports a Python spec's class, by the reference
-`ledare.spec.data_spec:<path>`, `<path>` its hooks' file, a `DataSpec`, by its
-runfile or in an action by its path in the execution root (`hooks_spec` of
-runner.bzl).** So every check that reads a spec's hooks, the symmetry,
+**The checks read a spec of data's DC states and activities through the runner's
+crate `spec_fixtures`, which builds each hook's testbench from the bench's
+fixture at the check's condition, as the runner builds a measure's, and places
+it around the block under test: the electromigration check's pool's Rust
+programs, its planners, the hot carrier check's of its channels and the
+readings' program, link it, and read the hooks' file, a `DataSpec`, that their
+actions are given (`--spec-file`; `DataSpecHooks` in
+ledare/signoff/measure/hooks.rs); and a check's Python, the symmetry test's
+planner and readings and the children test, reads them through a spec's class
+that Python makes of it: ledare/spec/data_spec.py makes a `Spec` subclass of the
+spec's files, generic in the block's messages, each DC state an
+`@operating_point` method and each activity an `@activity` one, its reasons in
+its class statement, and each hook's testbench built by the extension
+`ledare.spec._hooks`, placed around the instance's own block under test, as
+`Netlist.build` places it; and a check's program imports it as it imports a
+Python spec's class, by the reference `ledare.spec.data_spec:<path>`, `<path>`
+its hooks' file, by its runfile or in an action by its path in the execution
+root (`hooks_spec` of runner.bzl).** The electromigration check's pool read them
+through the class until its programs were Rust's (proposals/measurement_api.md,
+step 7): the Rust programs, given the hooks' file as the Python was given its
+reference, wrote every request and every check's readings of every block's pools
+to the Python's bytes (the comparison of step 7c, and step 7f's gate), and a
+Rust program builds its hooks with no Python interpreter in its action. They
+link the runner's crate too, for its read-back of each finger's stress
+(`spec_runner::readback`, through the stages' crate `signoff_prepared`), so an
+edit of the runner reruns their planning and readings actions, which write the
+same requests and readings where it changes neither, so that no solver action or
+report reruns. Every check that reads a spec's hooks, the symmetry,
 electromigration, voltage and hot-carrier checks, the others that read the
-electromigration check's pool and the children test, reads a spec of data's
-unchanged, as a sweep can, which reads them in process: what it reads of a
-Python spec's class, it reads of this one, and each testbench was the Python
-hook's, every check's first stage request by request and its report the Python's
-to the byte, of the OTA's twelve checks' blocks and PDKs
-(proposals/done/measurements.md, step 5, (d)). At the switch, a block's spec
-reference and its runfiles changed, and no check's program; and the extension
-links the runner's crate `spec_fixtures` alone, its fixtures' builder, so that
-an edit of the runner's planning, pool or report reruns no check, where one of
-how a fixture is built does, as it may change what the checks simulate. A plan's
-identity names its spec's class (preparation.py, `_configuration`), a spec of
-data's this module and its spec file's name, so a pool's plan, merge and reading
-actions reran once at the switch, and no solver action, whose requests were the
-same bytes. *Rejected:* a program of the runner's that writes the hooks'
-testbenches as an action's output (the conditions are each check's, which it
-computes in Python, from its use's lifetime, the nominal condition or its
-parent's, so each check would plan in two actions or the runner would compute
-every check's conditions; and a sweep, which checks its variants in process, has
-no action to read); the checks calling the extension themselves (each check's
-code would change, where a class leaves them as they are); the checks ported to
-Rust now (they are Python, and porting them isn't step 5's work); the extension
-on the whole runner's crate (every edit of the runner would rerun every check);
-the class named as the Python spec's, to keep a plan's identity (it would claim
-a module that no longer exists).
+electromigration check's pool and the children test, read a spec of data's
+unchanged when blocks' specs became data, as a sweep can, which reads them in
+process: what it reads of a Python spec's class, it reads of this one, and each
+testbench was the Python hook's, every check's first stage request by request
+and its report the Python's to the byte, of the OTA's twelve checks' blocks and
+PDKs (proposals/done/measurements.md, step 5, (d)). At the switch, a block's
+spec reference and its runfiles changed, and no check's program; and the
+extension links the runner's crate `spec_fixtures` alone, its fixtures' builder,
+so that an edit of the runner's planning, pool or report reruns no check, where
+one of how a fixture is built does, as it may change what the checks simulate. A
+plan's identity names its spec's class (preparation.py, `_configuration`), a
+spec of data's this module and its spec file's name, so a pool's plan, merge and
+reading actions reran once at the switch, and no solver action, whose requests
+were the same bytes; a Rust planner's plan's identity is the hash of what its
+pool is planned of, the hooks' file's bytes among it (`PoolIdentity`,
+ledare/signoff/measure/identity.proto), so the electromigration check's pools'
+plans, merges and readings reran once at step 7f, and no solver action.
+*Rejected:* a program of the runner's that writes the hooks' testbenches as an
+action's output (the conditions are each check's, which it computes from its
+use's lifetime, the nominal condition or its parent's, so each check would plan
+in two actions or the runner would compute every check's conditions; and a
+sweep, which checks its variants in process, has no action to read); the checks
+calling the extension themselves (each check's code would change, where a class
+leaves them as they are); the checks ported to Rust at step 5 (they were Python,
+and porting them was step 7's work); the Rust programs reading the hooks through
+the class (each action would start Python to call the crate that the program
+links); the extension on the whole runner's crate (every edit of the runner
+would rerun every check); the class named as the Python spec's, to keep a plan's
+identity (it would claim a module that no longer exists).
 
 **A sweep runs a spec of data's tests through the runner's crate in process:
 each step the function that a command of `spec_runner` calls, through the

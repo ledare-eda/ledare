@@ -132,12 +132,47 @@ block's layout action drew for its fingers' places
 
 A sign-off check that simulates, as the symmetry test's calibration, the
 electromigration test and the hot carrier check's channels, states what it
-simulates in Python: a bench of its own, a class that inherits `Bench` and holds
-what it simulates, and a measurement of it, a reader that `@measurement`
-decorates. Its preparation returns the `Simulation` of a testbench and its
-analyses, or a tuple of independent simulations, and the reader receives their
-results in the same order in `MeasurementData.sessions`, as the electromigration
-test's currents over a period of an activity
+simulates in the program that plans its pool, never as a measurement type. The
+electromigration test's and the hot carrier check's planners are Rust programs,
+one for every block and PDK (ledare/signoff/measure, em_plan.rs and
+channels_plan.rs; `//ledare/signoff/electromigration:plan_rust` and
+`//ledare/signoff/hot_carriers:plan_rust`), whose measurements are each a
+`Measurement` of the stages that every sign-off pool shares (the crate
+`signoff_prepared`, ledare/signoff/measure/prepared.rs): an entry's first stage,
+`Start::Once` of simulations complete once simulated or `Start::Step` with its
+state, and each later stage's `advance`, of that state and the stage's sessions'
+analyses, `Next::Step` or `Next::Done`. Each `Simulation` is a fixture, its
+condition and the deck compiler's plan of it, its analyses, probes and
+`device_currents`, which the stage compiles into its requests through the deck
+compiler's one conversion (`prepared_session`). An activity's metered transient
+is complete at once (em_plan.rs):
+
+```rust
+Measure::Period(name) => {
+    let found = period(hooks, name, &entry.condition)?;
+    Ok(Start::Once(vec![metered_transient(
+        &found,
+        self.dut,
+        &entry.condition,
+        false,
+    )?]))
+}
+```
+
+Their hooks are the block's spec of data's, built from its hooks' file by the
+runner's crate `spec_fixtures` (ledare/signoff/measure/hooks.rs), and the
+readings of the checks that read the pools are the readings' program's,
+`//ledare/signoff:pool_readings_rust`, from the pools' results.
+
+The symmetry test's calibration states what it simulates in Python, until its
+planner is Rust's too (proposals/measurement_api.md, step 7g), as a tool's bench
+that runs alone does (`preparation.local`): a bench of its own, a class that
+inherits `Bench` and holds what it simulates, and a measurement of it, a reader
+that `@measurement` decorates. Its preparation returns the `Simulation` of a
+testbench and its analyses, or a tuple of independent simulations, and the
+reader receives their results in the same order in `MeasurementData.sessions`,
+as the electromigration test's Python planner read its currents over a period of
+an activity, which no action runs since its Rust planner replaced it
 ([ledare/signoff/electromigration/simulation.py](../ledare/signoff/electromigration/simulation.py)):
 
 ```python
@@ -237,7 +272,11 @@ The state message belongs to the check's package. It carries everything needed
 between stages; a field set on `self` carries no workflow state.
 `data.state_as(MessageClass)` checks the state's type. A step contains at least
 one simulation. An early `Done` makes no later solver requests, and requesting
-more than `max_stages` is an error.
+more than `max_stages` is an error. A Rust planner's measurement steps alike,
+through `Measurement::max_stages` and `advance`: the electromigration test's DC
+state simulates its operating point, then each device held at its terminals'
+voltages, then is `Done`, its state, `DcTerminalsState`, holding each terminal's
+current and voltage (em_plan.rs).
 
 ## What every simulation keeps of its operating point
 

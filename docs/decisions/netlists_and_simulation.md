@@ -958,13 +958,15 @@ plots read in Python (the view is Rust).
 
 **Bench measurements declare solver work before checks run.** A test names each
 measurement that it reads in its `measures`, its bench's instances, and reads
-its result by that name; a sign-off check's own measurement is a bench factory
-and a typed measurement call (ledare/spec/bench.py). Factories configure
-benches; preparation functions produce simulation requests, and readers consume
-completed, read-only waveform data; of a bench of data, each measurement type's
-program plans its instances' simulations as data and extracts their results, the
-framework's Rust deck compiler
-(`//ledare/spec/measurements/framework:compile_rust`,
+its result by that name; a sign-off check's own measurement is its planner's, of
+the electromigration and hot carrier checks a Rust `Measurement` of the stages
+that every sign-off pool shares (ledare/signoff/measure/prepared.rs), and of the
+symmetry test a bench factory and a typed measurement call
+(ledare/spec/bench.py). Factories configure benches; preparation functions
+produce simulation requests, and readers consume completed, read-only waveform
+data; of a bench of data, each measurement type's program plans its instances'
+simulations as data and extracts their results, the framework's Rust deck
+compiler (`//ledare/spec/measurements/framework:compile_rust`,
 `LedareMeasurementCompile`) compiles those plans into solver requests, and the
 runner gathers them into the pool's rounds (specs.md, "The runner's pool is the
 Python pool's rounds, ..."). Population declarations own Monte Carlo and
@@ -1165,26 +1167,27 @@ which the plans' sessions spare); a session a request (the cost above).
 **A stage of a pool plans in one action: a planning action's time is almost all
 its start.** `simulation_schedule` takes a pool's number of stages alone; each
 planning round is one `LedarePlan` action, which plans every entry of the
-catalog (`plan_stage` in ledare/spec/preparation.py), and the stage's
-`LedareMerge` action merges its plan ("Merging is a Rust program, ..."), as the
-loop of a pool's stages in process plans and merges a sweep's ("A pool's stages
-run in process through one loop, ..."). The StrongARM and the double tail
-planned in 16 batches a stage, and each batch took about as long as a round that
-only copied finished work, as long as their variant's one action a round that
-planned all of it: the batches bought no time, and cost 75 actions a pool (the
-merge request that made the change measured them). A stage's merged plan doesn't
-depend on how it is dealt, as the merge sorts the invocations by id and keys
-requests and sessions by digest, so the change reran no simulation. *Rejected:*
-the batches kept, as a knob set to 1 (a number that nothing needs, and that
-nothing measures before someone tunes it); batches for a large catalog (no
-pool's planning takes long; one whose preparation did would split that, not the
-start that every action repeats).
+catalog (`plan_stage`, the Rust planners' in ledare/signoff/measure/prepared.rs
+and the Python's in ledare/spec/preparation.py), and the stage's `LedareMerge`
+action merges its plan ("Merging is a Rust program, ..."), as the loop of a
+pool's stages in process plans and merges a sweep's ("A pool's stages run in
+process through one loop, ..."). The StrongARM and the double tail planned in 16
+batches a stage, and each batch took about as long as a round that only copied
+finished work, as long as their variant's one action a round that planned all of
+it: the batches bought no time, and cost 75 actions a pool (the merge request
+that made the change measured them). A stage's merged plan doesn't depend on how
+it is dealt, as the merge sorts the invocations by id and keys requests and
+sessions by digest, so the change reran no simulation. *Rejected:* the batches
+kept, as a knob set to 1 (a number that nothing needs, and that nothing measures
+before someone tunes it); batches for a large catalog (no pool's planning takes
+long; one whose preparation did would split that, not the start that every
+action repeats).
 
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs
 the planner in every other round.** A pool's `LedarePlan` action runs
 `preparation_plan` (ledare/spec/merge, plan.rs and copy.rs), with the round's
-planner, the check's own Python program, and its arguments: where
+planner, the check's own program, and its arguments: where
 `--simulation-previous` names a plan whose every invocation is complete, the
 round would plan nothing, and the tool writes the plan that `plan_stage` writes
 then (`copy::copied`: the plan's identity, its seen digests sorted, each once,
@@ -1214,8 +1217,8 @@ runfiles); the previous plan's bytes copied as they are (they are the planner's
 only while merging sorts and dedups as the planner does, where decoding them
 holds the copy to what the planner writes); fewer rounds in Starlark (how many
 stages a measurement takes is known only as it plans); the planner as a tool
-found in the copy's runfiles (each pool has its own planner, which the rule
-knows, not the tool).
+found in the copy's runfiles (each kind of pool has its own planner, which its
+rule knows, not the tool).
 
 **Merging is a Rust program, the one implementation, which writes the bytes that
 the Python merging that it replaced wrote, but where requests with the models
