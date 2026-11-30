@@ -8,12 +8,10 @@
 //! `Cells::butted_taps`); its tests of cells read this package's fixtures
 //! (butted_taps_fixtures_test.rs; proposals/done/layout_in_rust.md, step 15j).
 //!
-//! GF180MCU's LU.8 asks that "Butted substrate contact to source is always
-//! the best for latch-up immunity wherever possible", and its 14.3.4 item 3
-//! to "Use butted source and substrate contacts as much as possible". The
-//! check reads "wherever possible" as wherever the rows can butt a tap
-//! (`row(..., butted=True)`, ledare/layout/devices/mos.py): at a row's outer
-//! ends, the device nearest each, past any dummies, which the rows turn to
+//! GF180MCU LU.8 and §14.3.4 item 3 recommend butting the source and
+//! substrate contacts to reduce latch-up risk. Ledare checks the places
+//! the rows support (`row(..., butted=True)`, ledare/layout/devices/mos.py):
+//! the device nearest each outer end, past any dummies. The rows turn it to
 //! put its source there where they butt it, whichever of its terminals
 //! stands there now; a source between gates, or at a mirrored row's axis,
 //! they can't. It holds the block's own devices, the cell's own fingers (of

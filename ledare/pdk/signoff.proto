@@ -103,55 +103,42 @@ message Signoff {
   // width and length outside what its source allows (SKY130's res_high_po
   // widths, the MiM sizes of its Magic generator).
   DeviceSizes device_sizes = 20;
-  // The gate area of a block's MOSFETs wired as capacitors, whose oxide's
-  // random defects cost yield (GF180MCU's 5.3 item 5: "avoid using large
-  // gate oxide areas as decoupling capacitors").
+  // Total gate area of MOSFETs wired as capacitors. Restricting this area
+  // reduces the risk of an oxide defect (GF180MCU §5.3 item 5).
   MosCapacitorArea mos_capacitor_area = 25;
-  // A MOSFET at its class's least channel length that conducts at a high
-  // V_DS, and an NMOS at it that does so each way, whose hot carriers age
-  // it (GF180MCU's 14.1.4.1 a: "Use minimum-channel FETs only when
-  // necessary", and e: "Longer than minimum channel length should be used
-  // in circuits where NMOSFETs are used in bi-directional mode"), and a
-  // device that the block states aging-critical that conducts so (b).
+  // Minimum-length MOSFETs at high |V_DS| while carrying at least the
+  // specified current. The bidirectional NMOS finding requires stress in
+  // both directions. The aging-critical finding applies the current and
+  // voltage criteria to the declared minimum-length devices
+  // (GF180MCU §14.1.4.1 a, b and e).
   HotCarriers hot_carriers = 26;
-  // The gates that a net which the block states speed-critical drives
-  // (GF180MCU's 14.1.4.1 c: "In the event of high fanout (>10),
-  // speed-critical circuits should preferably be partitioned").
+  // The gates driven by a net declared speed-critical. See GF180MCU
+  // §14.1.4.1 c for the fanout guidance.
   SpeedCriticalFanout speed_critical_fanout = 27;
-  // A device at a row's outer end, its source on its body's net, with no
-  // tap butted there (GF180MCU's LU.8: "Butted substrate contact to source
-  // is always the best for latch-up immunity wherever possible").
+  // A device at a row's outer end whose source shares its body's net and
+  // has no butted tap (GF180MCU LU.8).
   ButtedTaps butted_taps = 29;
-  // A diode whose anode is above its cathode, forward-biased, at a DC
-  // state or in an activity, where the PDK's rules have it reverse-biased
-  // (SkyWater's AntennaDiode, "a reverse biased diode", which its EGAR
-  // condition credits; GF180MCU's ANT.16, "connected in a reverse bias
-  // mode", which 5.4 item 2 repeats as a guideline, "so that diode does
-  // not get forward biased in normal operation").
+  // A diode forward-biased at a DC state or during an activity. See
+  // SkyWater's EGAR condition and GF180MCU ANT.16 and §5.4 item 2 for the
+  // reverse-bias requirements.
   DiodeBias diode_bias = 30;
   // A guard ring that a block states (`ring`) whose side holds fewer
   // contacts than fit in its tap, whose metal isn't closed, or beside
   // whose side the finished cell leaves room for another row of contacts
-  // (GF180MCU's 14.3.4 items 4 and 5: "Maximize the number of contacts and
-  // metal width in all guard rings"; "Widen the widths of guard rings if
-  // found emptier space after the complete block layout").
+  // (GF180MCU §14.3.4 items 4 and 5 on contact density and ring sizing).
   GuardRings guard_rings = 31;
   // Another net's conductor over or under a resistor's body, of the classes
   // whose every resistor the PDK asks it of, matched or not, as its
-  // extraction leaves their coupling out (SKY130's rcx.rst: "Routing and
-  // placement of devices over or under Precision resistors (xhrpoly_X_X)
-  // should be avoided").
+  // extraction leaves their coupling out (SKY130 docs/rules/rcx.rst,
+  // guidance on routing near precision resistors).
   RoutingOverResistors routing_over_resistors = 32;
   // A U of a block's diffusion and taps: a run narrower than its
   // neighbours on both sides of one piece, whose outline steps in and out
-  // again (GF180MCU's SH.6: "No U-shaped COMP, especially when X <1.0um
-  // and/or Y<0.5um").
+  // again (GF180MCU SH.6).
   UShapedDiffusion u_shaped_diffusion = 33;
   // A source off its body, which no tap can butt, further from the nearest
   // tap of its region than the rows stack a tap row beside its row
-  // (GF180MCU's 14.3.4 item 3: "If because of required body bias reason
-  // they cannot be butted then keep minimum distance between source active
-  // region and the substrate-tap active regions").
+  // (GF180MCU §14.3.4 item 3 on keeping the tap near a separately biased source).
   SourceTapDistance source_tap_distance = 34;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
@@ -206,9 +193,8 @@ message Signoff {
   repeated SpecHeldGuideline spec_held_guidelines = 28;
 }
 
-// A guideline of the PDK's that no check of a layout holds, but a limit of
-// the block's spec: GF180MCU's 5.4 item 4, "For better resistor accuracy,
-// it is better to use wider and longer resistors".
+// A guideline applied through a spec limit. See GF180MCU §5.4 item 4 for
+// the guidance on resistor size and accuracy.
 message SpecHeldGuideline {
   // The words of its line's check, "Resistor size for accuracy", and where
   // the PDK gives it, "GF180MCU design manual, 5.4 item 4".
@@ -278,8 +264,7 @@ message MatchingGuidelineRule {
 // `min_length_nm`).
 message MatchedSizes {
   oneof answer {
-    // At least 1: GF180MCU's MP.9, "2 or 3X to the minimum design rules",
-    // 2.
+    // At least 1. Ledare uses 2 for GF180MCU MP.9, which gives 2 or 3.
     double least_multiple = 1;
     Unchecked unchecked = 3;
   }
@@ -384,9 +369,8 @@ message TapContacts {
 
 // The least area of the contacts on a region's taps, as a fraction of the
 // area of the channels in the region, each n-well's and the substrate's
-// (decided by the user, 2026-10-30): GF180MCU's "Total equivalent contact
-// area to the channel area generating substrate current (Poly2 intersecting
-// COMP) should be more than 3%".
+// (decided 2026-10-30). GF180MCU LU.7 gives a threshold of 3 % and
+// measures channel area at the overlap of poly and diffusion.
 message TapContactArea {
   // Above 0 and below 1: 0.03.
   double at_least_fraction = 1;
@@ -432,8 +416,7 @@ message ContactCoverageRules {
 message ConductorSquares {
   // A conductor of the descriptor's layout, e.g. "li".
   string layer = 1;
-  // SKY130's li.2, "Max ratio of length to width of LI without licon or
-  // mcon", 10.
+  // SKY130 li.2 limits the aspect ratio of LI stretches between cuts to 10.
   double at_most_squares = 2;
 }
 
@@ -457,9 +440,9 @@ message RedundantCuts {
 }
 
 // The cuts that the rule holds, each a cut of the descriptor's layout, by
-// its name: SKY130's x.18, "Use redundant mcon, via, via2, via3 and via4",
-// "mcon" to "via4" and "capm_via", which is via3's layer; GF180MCU's every
-// contact and via. A rule that states no figure.
+// its name. SKY130 x.18 covers mcon through via4, including capm_via on
+// the via3 layer. GF180MCU's guidance covers all contacts and vias.
+// Neither gives a cut count.
 message RedundantCutRules {
   repeated string cuts = 1;
 }

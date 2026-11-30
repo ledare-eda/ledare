@@ -330,7 +330,7 @@ class WidestSumTest(unittest.TestCase):
 
 
 class WellSpaceTest(unittest.TestCase):
-    """y, "Minimum NWELL to (NCOMP outside Nwell) space", within 50 um."""
+    """Find y for LU.3 and LU.4 within a 50 µm search radius."""
 
     def _y(self, space: int) -> tuple[float, Rect, taps.Distances]:
         """An NMOS run `space` from an n-well's edge, and a PMOS run in the

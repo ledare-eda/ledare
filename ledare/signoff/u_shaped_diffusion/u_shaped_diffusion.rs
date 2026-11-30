@@ -8,8 +8,8 @@
 //! (u_shaped_diffusion_fixtures_test.rs; proposals/done/layout_in_rust.md, step
 //! 15j).
 //!
-//! GF180MCU's SH.6 asks for "No U-shaped COMP, especially when X <1.0um and/or
-//! Y<0.5um", a guideline. The DRC package's guideline deck reports a U whose
+//! GF180MCU SH.6 advises against U-shaped diffusion and calls out X below
+//! 1 µm or Y below 0.5 µm. The DRC package's guideline deck reports a U whose
 //! walls are at least as deep as its mouth is wide, so that a U whose widths
 //! differ by less than its mouth passes unreported, a shallow one, which the
 //! guideline counts as especially bad. The check reports every U: wherever the

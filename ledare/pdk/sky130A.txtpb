@@ -620,9 +620,9 @@ layout {
     min_area_nm2: 56100
   }
   # met1.1, met1.2, met1.3b, met1.6. Wide metal, on met1 to met4 alike, is
-  # HugeM, at least 3 um wide and long: the manual's "Huge metal X min. W and
-  # L, 3 um" (assumptions/07-other.csv), inclusive at 3.000 um as the DRC
-  # package's own deck holds it at sign-off (drc/sky130A/own.drc:36 to 44,
+  # HugeM, at least 3 um in both dimensions (assumptions/07-other.csv).
+  # The threshold includes exactly 3.000 um in the DRC package's own deck
+  # (drc/sky130A/own.drc:36 to 44,
   # the metal that a 3 um square reaches, and sections/magic_metal.drc:13
   # to 20, its m1.3b, m2.3b, m3.3d and m4.5b; its finding
   # sky-huge-exact-threshold), where the PDK's own decks take it from 3.005
@@ -887,13 +887,13 @@ layout {
     # licon.14 is 0.19, but licon.9's 0.11 plus psdm.5a's 0.125 keeps
     # contacts on poly 0.235 from p-diffusion.
     poly_contact_to_diff_nm: 235
-    # licon.9: spacing, no overlap, between poly_licon outside RPM and PSDM.
+    # licon.9 separates PSDM from poly licon outside RPM.
     poly_contact_to_pplus_nm: 110
     # Butted diff and tap: difftap.3 and difftap.6, abutting diff and tap
     # that don't extend beyond their abutting edge, and nsd/psd.6, the
     # implants enclosing the butting edge by 0.
     butted {
-      # poly.6: poly on diff to abutting tap, the least source.
+      # poly.6 gives the minimum gap from gate poly to the butted tap.
       gate_space_nm: 300
       # licon.5b: a tap's licon to its diff-abutting edge.
       contact_space_nm: 60
@@ -1010,15 +1010,13 @@ layout {
 # answered by the figures that Ledare's check reads, with their source and
 # each with a comment naming its rule.
 signoff {
-  # SkyWater's layer table says of areaid.ld (81:14): "Low tap density (15um
-  # between taps) area. Must be at least 50um from padframe", whose "6um tap
-  # to diff rule will not be checked in this region" and "can only be used
-  # if there is low risk for latchup". So 6 um from a tap's contacts, around
-  # wells, holds a block wherever a chip places it, and the area's lower
-  # density only where its chip marks it, which no use states
-  # (proposals/done/signoff.md's decision 4). Magic's drc(full) codes LU.2,
+  # SkyWater reserves areaid.ld (81:14) for low latch-up risk and at
+  # least 50 um of clearance from the padframe. The layer table permits
+  # 15 um tap spacing there. Ledare uses the ordinary 6 um tap-to-diffusion
+  # limit because the chip decides where that marker applies
+  # (proposals/done/signoff.md, decision 4). Magic's drc(full) codes LU.2,
   # LU.2.1 and LU.3 as 15 um from a tap everywhere, its reading of the marked
-  # area's "15um between taps", and no 6 um: it writes areaid.ld over the GDS
+  # area's relaxed limit, and omits 6 um: it writes areaid.ld over the GDS
   # that it outputs, 250 um inside the top cell's edges, rather than reading
   # it. So the rows and the sign-off check hold 6 um, and Magic 15 um.
   tap_distance {
@@ -1038,11 +1036,11 @@ signoff {
       }
     }
   }
-  # SkyWater's criteria page (docs/rules/assumptions.rst, Table 4, "Physical
-  # Criteria", assumptions/04-physical.csv, line 45) asks for li over mcon
-  # "for reproducible contact resistance": "Minimum mcon overlap onto LI for
-  # reproducible contact resistance", 0.12 um (TCONOVLP), read as li's
-  # enclosure of an mcon on every side, as GF180MCU's CO.6iii is read; the
+  # SkyWater's physical criteria specify 0.12 um at the li–mcon interface
+  # to limit contact resistance variation (TCONOVLP,
+  # assumptions/04-physical.csv,
+  # line 45). Ledare applies the value on every side of mcon, as it does
+  # for GF180MCU CO.6iii. The
   # periphery rules' ct.4 asks 0, which the decks check, and no deck codes
   # TCONOVLP (drc/sky130A/rules.txtpb). The periphery rules give no other
   # enclosure of a contact or a via beyond what DRC checks. Ledare holds it
@@ -1165,11 +1163,9 @@ signoff {
   # (ledare/signoff/electromigration
   # ).
   #
-  # SkyWater publishes no electromigration rules: its rules' one line on it,
-  # periphery rule x.4, "Electrical DR cover layout guidelines for
-  # electromigration", is a guideline that DRC doesn't check (NC), with no
-  # value (google/skywater-pdk, docs/rules/periphery/p018-x_dotdash.csv). So
-  # the limits are those of its standard cells' tech LEF,
+  # SKY130 periphery rule x.4 refers to electrical design rules without a
+  # numerical limit or a deck check (docs/rules/periphery/p018-x_dotdash.csv).
+  # Ledare uses the limits from SkyWater's standard cells' tech LEF,
   # sky130_fd_sc_hd__nom.tlef (fossi-foundation/
   # skywater-pdk-libs-sky130_fd_sc_hd, tech/, commit 9cb2d7cb, which the
   # pinned PDK's sky130A/.config/nodeinfo.json names), the same in its min

@@ -8,11 +8,10 @@
 //! `Cells::tap_contacts`); its tests of cells read this package's fixtures
 //! (tap_contacts_fixtures_test.rs; proposals/done/layout_in_rust.md, step 15j).
 //!
-//! GF180MCU's LU.7 asks that the "total equivalent contact area to the
-//! channel area generating substrate current (Poly2 intersecting COMP)" be
-//! more than 3 %. The check holds it in each region, as the user decided on
-//! 2026-10-30: each n-well, the n-wells that touch among it, its well taps'
-//! contacts against the channels in it, and the substrate, its substrate
+//! GF180MCU LU.7 sets the tap contact area above 3 % of the channel area,
+//! measured at the intersection of poly and diffusion. The check holds it
+//! in each region, as decided 2026-10-30: each group of touching n-wells uses
+//! its well taps' contacts against its channels, and the substrate uses its
 //! taps' contacts against the channels outside n-wells, as the current that
 //! a region's channels generate is collected by its own taps. It reads the
 //! cell flat, as the tap distance does, so that every tap counts: the rows'

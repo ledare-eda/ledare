@@ -56,9 +56,8 @@ a pair of targets that the whole diffusion sees, one of each, the greatest
 of the two's distances together at the square's corners, as that sum is
 convex too.
 
-`Distances.well_space` gives LU.3 and LU.4's y, "Minimum NWELL to (NCOMP
-outside Nwell) space", within a rule's reach of the diffusion
-(`TapRule.well_space_within_nm`, GF180MCU's "within 50um"): the least space
+`Distances.well_space` gives y for GF180MCU LU.3 and LU.4. It uses
+`TapRule.well_space_within_nm` (50 µm on GF180MCU) to find the least gap
 from any n-well to n-type diffusion outside n-wells that is within the
 reach of it, in either direction (a square around it, as a DRC deck grows
 a shape), each piece of diffusion whole: a reading that may find a nearer

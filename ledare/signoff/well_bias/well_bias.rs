@@ -25,8 +25,8 @@
 //! region's taps around a stated forward-biased junction's ring (cell.proto's
 //! `GuardRing.around`), whose taps tie an n-well or the substrate that no
 //! device's body names: a well's taps' second ring on a net of a `SUPPLY` port,
-//! GF180MCU's IO.1 (a2) "connected to the most positive supply", and a
-//! substrate's on a net of a `GROUND` port, IO.3 (a2)'s "lowest potential",
+//! the highest rail in GF180MCU IO.1(a2), and a substrate's on a net of
+//! a `GROUND` port, the lowest rail in IO.3(a2),
 //! read as LU.9 and LU.10 are, from the cells that the layout draws, each
 //! ring's net as the block's module connects it.
 //!

@@ -1188,8 +1188,8 @@ layout {
     # Butted COMP: DF.3b, NCOMP to PCOMP 0 for butted COMP, the implants
     # meeting at the butting edge (NP.3d, PP.3d, NP.3e, PP.3e).
     butted {
-      # NP.4a, PP.4a: an implant at a butting edge parallel to the other
-      # channel's gate 0.32 from it.
+      # NP.4a and PP.4a give a 0.32 um gap to the other channel's gate
+      # when the butted implant runs parallel to it.
       gate_space_nm: 320
       # CO.5a, CO.5b: an implant's overlap of a contact on butted COMP.
       contact_space_nm: 100
@@ -1206,16 +1206,14 @@ layout {
   # so a MIM needs no PMNDMY, which DE.1 asks "only if necessary".
   fill_exclusion: "ndmy"
   latchup_mark: "latchup_mk"
-  # The I/O latch-up rules (tables_clear/56_IO_Latch-up1_156.csv and
-  # 56_IO_Latch-up2_158.csv), which 14.3 asks of a forward-biased
-  # diffusion in the core: IO.1 (a2) and IO.3 (a2), the second ring at
-  # most 15 um from the marked diffusion; IO.2 and IO.4, "Minimum
-  # recommended Nwell guard ring width" and "PCOMP guard ring width",
-  # 2 um, the "ratio of total contact area to the active area of the guard
-  # ring ... more than 5%"; IO.1 (b), within 15 um of a marked NCOMP, an
-  # n-well tap at most 2 um from PCOMP in the n-well; and IO.3 (b), within
-  # 10 um of a marked PCOMP, a substrate tap at most 5 um from NCOMP
-  # outside n-wells.
+  # GF180MCU §14.3 applies the I/O rules to forward-biased core diffusion.
+  # The second ring must be within 15 um (IO.1(a2), IO.3(a2)). IO.2 and
+  # IO.4 recommend a minimum width of 2 um and contact coverage above
+  # 5 % of its active area. Ledare's finish enforces those figures.
+  # Within 15 um of marked NCOMP, an n-well tap must be
+  # within 2 um of the well's PCOMP (IO.1(b)). Within 10 um of marked
+  # PCOMP, a substrate tap must be within 5 um of NCOMP outside wells
+  # (IO.3(b)).
   second_ring {
     space_nm: 15000
     width_nm: 2000
@@ -1225,12 +1223,10 @@ layout {
     source: "GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4)"
   }
   stated_fill_exclusions: [ "pmndmy" ]
-  # DCF.8b and DCF.11b, "For DRC": "There must be at least one row of dummy
-  # COMP (or substrate tie) between RES_MK layer [NDMY layer] and the
-  # transistor channel active if RES_MK layer's [NDMY layer's] both side
-  # (x and y) dimensions are greater than" 80 um (51_Dummy_COMP_136.csv,
-  # records 22 and 26), as the DRC package's own deck reads them: within
-  # DCF.1a's 20 um, the least gap between COMP that the fill fills, with
+  # DCF.8b and DCF.11b require a dummy COMP or substrate-tie row between
+  # the channel and a RES_MK or NDMY marker wider and taller than 80 um
+  # (51_Dummy_COMP_136.csv, records 22 and 26). The DRC deck checks within
+  # DCF.1a's 20 um, the smallest gap where the generator adds fill, with
   # gaps of DCF.2a's 3 um, the space between the fill's squares
   # (drc/gf180mcuD/sections/dummy_rows.drc).
   intervening_rows {
@@ -1402,13 +1398,10 @@ signoff {
       }
     }
   }
-  # CO.6iii (7.12), "Minimum Metal1 overlap of contact on all sides for
-  # minimum contact resistance variation (guideline)", 0.12 um, and the
-  # third items of Vn.3 and Vn.4 (7.14, "Vian (where n = 1 to 5)"), "Minimum
-  # Metaln overlap of Vian on all sides for minimum Vian resistance
-  # variation (guideline)" and "Minimum Metal[n+1] overlap of Vian on all
-  # sides for minimum Vian resistance variation (guideline)", 0.12 um each,
-  # which the mandatory deck doesn't code (drm_16, "Rules not coded");
+  # CO.6iii (§7.12) and Vn.3iii and Vn.4iii (§7.14) give 0.12 um
+  # enclosures to reduce cut resistance variation. They apply to Metal1
+  # around contacts and to the metals on either side of a via. The
+  # mandatory deck omits them (drm_16).
   # the package's guideline deck checks the geometry. Ledare holds
   # them on the cuts of matched devices alone, transistors and resistors:
   # their contacts, under the Metal1 straps and heads that the rows and the
@@ -1488,11 +1481,10 @@ signoff {
       }
       mosfets {
         device_class: "thick_oxide"
-        # 14.1.4.2: "6.5V/6V for 5V/6V process thick gate": 6 V for
-        # nfet_06v0 and pfet_06v0, the 6 V process's devices, which the
-        # descriptor uses at 5 V (6.5 V is the 5 V process's, whose
-        # nfet_05v0 and pfet_05v0 need the V5_XTOR marker); and 6 V is the
-        # lower of the two, which holds whichever the sentence means.
+        # §14.1.4.2 gives 6.5 V and 6 V for the two thick-gate processes.
+        # Use the lower limit, 6 V, for nfet_06v0 and pfet_06v0, which the
+        # descriptor uses at 5 V. The 5 V process's nfet_05v0 and
+        # pfet_05v0 need the V5_XTOR marker.
         # 14.1.2: Vddmax, 1.1 x 6 V, the devices' supply in that process.
         nmos {
           gate_source { at_most { value: 6.0 unit: "V" } }

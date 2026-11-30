@@ -35,6 +35,11 @@ def _parsed[M: Message](name: str, message: M) -> M:
     return message
 
 
+def _purpose_basis(attribution: drc.PurposeAttribution) -> tuple[int, int, str]:
+    """The classification and its rationale. The ledger holds the manual excerpt."""
+    return attribution.purpose, attribution.source, attribution.reason
+
+
 def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
     answers = _parsed(f"ledare/pdk/{pdk}_signoff.txtpb", signoff_pb2.Signoff())
     descriptor = _parsed(f"ledare/pdk/{pdk}.txtpb", pdk_pb2.Pdk())
@@ -168,8 +173,11 @@ class GuidelineBasisTest(unittest.TestCase):
                             self.assertEqual(entry.kind == drc.guideline, flagged)
                             if check == "contact_coverage":
                                 self.assertIn(
-                                    entry.purpose_attributions[0],
-                                    answers.contact_coverage.purposes,
+                                    _purpose_basis(entry.purpose_attributions[0]),
+                                    [
+                                        _purpose_basis(item)
+                                        for item in answers.contact_coverage.purposes
+                                    ],
                                 )
 
     def test_spec_held_guidelines_are_the_ledgers(self) -> None:
@@ -187,7 +195,8 @@ class GuidelineBasisTest(unittest.TestCase):
                     entry = entries[guideline.ledger_key]
                     self.assertEqual(entry.kind, drc.guideline)
                     self.assertEqual(
-                        list(guideline.purposes), list(entry.purpose_attributions)
+                        [_purpose_basis(item) for item in guideline.purposes],
+                        [_purpose_basis(item) for item in entry.purpose_attributions],
                     )
                     self.assertTrue(guideline.title and guideline.source)
                     # Of a kind that a spec states (`Holds`), not unset.

@@ -9,10 +9,9 @@
 //! (speed_critical_fanout_fixtures_test.rs; proposals/done/layout_in_rust.md, step
 //! 15j).
 //!
-//! GF180MCU's 14.1.4.1 c reads: "In the event of high fanout (>10),
-//! speed-critical circuits should preferably be partitioned so that each driver
-//! has smaller number of fanouts." Which nets are speed-critical is the block's
-//! to say, as only its use knows which edges it needs fast: a net that the
+//! GF180MCU §14.1.4.1 c recommends splitting loads across drivers above
+//! ten loads on a timing-critical signal. The block identifies its
+//! speed-critical nets because only its use determines which edges need to be fast:
 //! block's module states so (`SpeedCritical` in ledare/schematic/intents.py),
 //! which validation holds to a signal net of the module (circuit/validate.py).
 //! A net's fanout is the devices whose gates are on it, each once, as a logic

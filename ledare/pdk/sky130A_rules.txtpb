@@ -11006,10 +11006,10 @@ rules {
   }
 }
 rules {
-  id: "docs/rules/hv.rst:VHV Transistor Performance Degradation under VHV Gate Stress line 177"
-  source: "docs/rules/hv.rst:VHV Transistor Performance Degradation under VHV Gate Stress line 177"
+  id: "docs/rules/hv.rst:line 177"
+  source: "docs/rules/hv.rst:line 177"
   ledger_case {
-    key: "docs/rules/hv.rst:VHV Transistor Performance Degradation under VHV Gate Stress line 177"
+    key: "sha256:379b5e11966c7df5d2a72aeecacd533fa9a6767ac9561da438b9e0d553770c26"
     name: "requirement"
     whole {
       absent {
@@ -11020,10 +11020,10 @@ rules {
   }
 }
 rules {
-  id: "docs/rules/hv.rst:VHV Transistor Performance Degradation under VHV Gate Stress line 178"
-  source: "docs/rules/hv.rst:VHV Transistor Performance Degradation under VHV Gate Stress line 178"
+  id: "docs/rules/hv.rst:line 178"
+  source: "docs/rules/hv.rst:line 178"
   ledger_case {
-    key: "docs/rules/hv.rst:VHV Transistor Performance Degradation under VHV Gate Stress line 178"
+    key: "sha256:4e027d2f7cc43e16dbe76db4510e83ccd4b2aad510f986e9bd821849183b0dfe"
     name: "requirement"
     whole {
       absent {

@@ -20,18 +20,14 @@
 //! lattice offset from the one below, no square of a layer where the layer
 //! below has one:
 //!
-//! - DCF.1c, "A staggered array of dummy COMP 5 umX5 um squares", DCF.2a,
-//!   "Min/Max Adjacent placement Space between dummy COMP cells", 3 µm,
-//!   DCF.3, "Stagger both X and Y direction", 1.6 µm, and DCF.10, "Remove
-//!   truncated dummy squares";
-//! - DPF.1, "Dummy Poly2 is generated on top of dummy COMP by sizing up the
-//!   Dummy COMP by 0.3um per side. The size of the dummy poly2 is 5.6 umX
-//!   5.6um square", DPF.2a, 2.4 µm, DPF.3, 1.6 µm, and DPF.10;
-//! - DM.1, "Min/Max Dummy metal line width/length", 2.0 µm, DM.2a, "Min
-//!   Dummy metal line space (for Layout)", 1.2 µm, DM.9, "Do not use exact
-//!   replicates of dummy metal fill patterns for consecutive metal layers",
-//!   offsets of 0.5 µm, and DM.10, "Offset between the Dummy metal of the
-//!   same layers", 0.5 µm.
+//! - Dummy COMP uses whole 5 µm squares, a 3 µm gap and a 1.6 µm stagger
+//!   on each axis (DCF.1c, DCF.2a, DCF.3 and DCF.10).
+//! - Dummy poly2 extends each dummy COMP square by 0.3 µm on each edge,
+//!   giving whole 5.6 µm squares with a 2.4 µm gap and a 1.6 µm stagger
+//!   (DPF.1, DPF.2a, DPF.3 and DPF.10).
+//! - Dummy metal uses 2 µm squares with at least a 1.2 µm gap. The
+//!   patterns on successive metal layers differ by a 0.5 µm offset, and
+//!   the same-layer offset is 0.5 µm (DM.1, DM.2a, DM.9 and DM.10).
 //!
 //! The lattice's row step is the rule's size and space across and its
 //! stagger along, and its column step the same turned; of the dummy metal,
@@ -49,18 +45,18 @@
 //! that each space has squares that would break it, were it not kept
 //! (`spaces`):
 //!
-//! - DCF.4, "Space from dummy COMP to COMP (circuit COMP)", 3.5 µm, DCF.5,
-//!   to poly2, 1.5 µm, DCF.6a to DCF.6d, to the Nwell, DNWELL, LVPWELL and
+//! - DCF.4, 3.5 µm to the circuit's COMP; DCF.5, 1.5 µm to poly2;
+//!   DCF.6a to DCF.6d, to the Nwell, DNWELL, LVPWELL and
 //!   Dualgate boundaries, 1.3, 4, 1.3 and 1.3 µm, DCF.8a, to RES_MK, 3.5 µm,
 //!   DCF.11a, to NDMY, 3.5 µm, and DCF.12, to IND_MK, 3 µm;
 //! - DPF.4, to COMP, 3.2 µm, DPF.5, to poly2, 5 µm, DPF.6a to DPF.6d, to the
-//!   wells' boundaries, 1, 2, 1 and 1 µm, DPF.8, to RES_MK, 19.7 µm, DPF.11,
-//!   "Space to dummy COMP exclude layer", NDMY, 29.7 µm, DPF.12 and DPF.13,
+//!   wells' boundaries, 1, 2, 1 and 1 µm, DPF.8, to RES_MK, 19.7 µm,
+//!   DPF.11, to NDMY, 29.7 µm, DPF.12 and DPF.13,
 //!   to circuit metal1 and metal2, 2 µm, DPF.14 and DPF.15, 3 µm from IND_MK
 //!   and none under it, DPF.16 and DPF.17, the same of MTPMARK, and DPF.18
 //!   and DPF.19, none under PMNDMY and 8 µm from it;
-//! - DM.3, "Minimum space between dummy metal and circuit Metal line", 2 µm,
-//!   DM.4 and DM.6, 1 µm from the circuit metal of the layer above and none
+//! - DM.3, 2 µm to a circuit shape on the same metal layer; DM.4 and DM.6,
+//!   1 µm from the circuit metal of the layer above and none
 //!   over it, DM.5 and DM.7, the same of the layer below, Metal1's poly2, as
 //!   the PDK's own deck pairs them (dummy_metal.rb, DUMMY_SUB_PREV), and DM.8,
 //!   6 µm from FuseTop, POLYFUSE, FuseWindow_D, PMNDMY, MTPMARK and OTP_MK.

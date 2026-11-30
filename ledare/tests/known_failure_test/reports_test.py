@@ -359,10 +359,10 @@ class UnfinishedTest(unittest.TestCase):
             "violation",
             printed,
         )
-        self.assertIn(
-            "2 ANT.16_i_ANT.2: Maximum ratio of Metal1 perimeter area to related "
-            "thin gate oxide area: 400 (antenna); known: a test of a listed antenna",
+        self.assertRegex(
             printed,
+            r"\b2 ANT\.16_i_ANT\.2: .+?: 400 \(antenna\); "
+            r"known: a test of a listed antenna",
         )
         code, printed = self._drc("sky130A")
         self.assertEqual(code, 0, printed)

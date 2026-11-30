@@ -8,11 +8,10 @@
 //! this package's fixtures (mos_capacitors_fixtures_test.rs;
 //! proposals/done/layout_in_rust.md, step 15j).
 //!
-//! GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by
-//! random process defects, avoid using large gate oxide areas as decoupling
-//! capacitors." A random defect fails the oxide wherever it lands, so the yield
-//! that the capacitors cost grows with their area together, and the check holds
-//! the total: devices in parallel, fingers or a multiplier add up, as one large
+//! GF180MCU §5.3 item 5 recommends restricting the oxide area used for
+//! decoupling. A random defect can fail the oxide anywhere on that area,
+//! so the check holds the total: devices in parallel, fingers or a
+//! multiplier add up, as one large
 //! device's area would. A MOSFET is wired as a capacitor where its drain and
 //! source are on one net and its gate on another, whatever its body's net:
 //! under the well bias's rules a body is on a rail, so a capacitor between two

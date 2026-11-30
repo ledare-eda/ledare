@@ -138,7 +138,7 @@ reports {
       estimated: "Ledare\'s roughly estimated"
       basis: "a rule of thumb"
       source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
-      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      missing: "GF180MCU\'s 5.3 item 5 recommends limiting MOS decoupling area. The manual gives neither an area limit nor an oxide defect density."
       held: 1
     }
   }
@@ -189,7 +189,7 @@ reports {
       estimated: "Ledare\'s roughly estimated"
       basis: "a rule of thumb"
       source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
-      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      missing: "GF180MCU\'s 5.3 item 5 recommends limiting MOS decoupling area. The manual gives neither an area limit nor an oxide defect density."
     }
   }
 }
@@ -259,7 +259,7 @@ reports {
       estimated: "Ledare\'s roughly estimated"
       basis: "a rule of thumb"
       source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
-      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      missing: "GF180MCU\'s 5.3 item 5 recommends limiting MOS decoupling area. The manual gives neither an area limit nor an oxide defect density."
       held: 2
     }
   }
