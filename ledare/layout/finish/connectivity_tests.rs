@@ -1373,3 +1373,1240 @@ const UNSPACED_CASES: &[UnspacedCase] = &[
         calls: &[("p", "q", "m2"), ("p", "s", "m2"), ("r", "p", "m2")],
     },
 ];
+
+// connectivity_test.py's `CheckTest`, ported (F-1a): the checks of shorts
+// and opens by net and the n-wells' nets, on sky130A's rules, for its local
+// interconnect between contacts and m1.
+
+fn m1(net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> Shape<'_> {
+    s("m1", x0, y0, x1, y1, net)
+}
+
+/// connectivity_test.py's `CheckTest._check`: the problems of `shapes`.
+fn checked(shapes: &[Shape]) -> Vec<Problem> {
+    check(shapes, &sky130(), &[]).expect("an answer")
+}
+
+/// connectivity_test.py's `CheckTest._kinds`: their kinds.
+fn kinds(shapes: &[Shape]) -> Vec<&'static str> {
+    checked(shapes).into_iter().map(|p| p.kind).collect()
+}
+
+fn one(kind: &'static str, message: &str) -> Vec<Problem> {
+    vec![Problem {
+        kind,
+        message: message.into(),
+    }]
+}
+
+#[test]
+fn clean_nets() {
+    // CheckTest.test_clean_nets: m2 over a, but on another layer; wells
+    // and implants join nothing, a well on the net of its taps
+    // (`well_nets`) or on none.
+    let shapes = [
+        m1("a", 0, 0, 100, 100),
+        m1("a", 50, 50, 300, 100),
+        m1("b", 400, 0, 500, 100),
+        s("m2", 0, 0, 100, 100, "c"),
+        s("nwell", -1000, -1000, 1000, 1000, ""),
+        s("nwell", -1000, -1000, 1000, 1000, "b"),
+        s("nplus", -1000, -1000, 1000, 1000, ""),
+    ];
+    assert_eq!(checked(&shapes), []);
+}
+
+#[test]
+fn a_short() {
+    // CheckTest.test_short.
+    let problems = checked(&[m1("a", 0, 0, 100, 100), m1("b", 100, 20, 200, 80)]);
+    assert_eq!(
+        problems,
+        one(
+            "short",
+            "a and b are shorted: m1 (0, 0)-(0.1, 0.1) um (a) touches \
+             m1 (0.1, 0.02)-(0.2, 0.08) um (b)"
+        )
+    );
+}
+
+#[test]
+fn a_short_through_other_shapes_is_reported_once() {
+    // CheckTest.test_short_through_other_shapes_is_reported_once.
+    let problems = checked(&[
+        m1("a", 0, 0, 100, 100),
+        m1("b", 100, 0, 200, 100),
+        m1("b", 200, 0, 300, 100),
+        m1("a", 300, 0, 400, 100),
+    ]);
+    let found: Vec<&str> = problems.iter().map(|p| p.kind).collect();
+    assert_eq!(found, ["short"], "{problems:?}");
+    assert!(
+        problems[0].message.starts_with("a and b are shorted"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn an_open() {
+    // CheckTest.test_open.
+    let problems = checked(&[
+        m1("a", 0, 0, 100, 100),
+        m1("a", 200, 0, 300, 100),
+        m1("a", 250, 50, 400, 100),
+    ]);
+    assert_eq!(
+        problems,
+        one(
+            "open",
+            "a is in 2 unconnected pieces, e.g. at m1 (0, 0)-(0.1, 0.1) um; \
+             m1 (0.2, 0)-(0.3, 0.1) um"
+        )
+    );
+}
+
+#[test]
+fn layers_join_only_through_cuts() {
+    // CheckTest.test_layers_join_only_through_cuts.
+    let m1_ = m1("a", 0, 0, 500, 500);
+    let m2 = s("m2", 0, 0, 500, 500, "a");
+    assert_eq!(kinds(&[m1_, m2]), ["open"]);
+    let via = s("via1", 100, 100, 250, 250, "a");
+    assert_eq!(checked(&[m1_, m2, via]), []);
+}
+
+#[test]
+fn contacts_join_diffusion_and_poly_to_li() {
+    // CheckTest.test_contacts_join_diffusion_and_poly_to_li.
+    let li = s("li", 0, 0, 1000, 300, "a");
+    let diff = s("diff", 0, 0, 300, 300, "a");
+    let poly = s("poly", 700, 0, 1000, 300, "a");
+    let contacts = [
+        s("contact", 50, 50, 220, 220, "a"),
+        s("contact", 750, 50, 920, 220, "a"),
+    ];
+    assert_eq!(checked(&[li, diff, poly, contacts[0], contacts[1]]), []);
+    assert_eq!(kinds(&[li, diff, poly, contacts[0]]), ["open"]);
+}
+
+#[test]
+fn a_cut_shorts_the_nets_it_joins() {
+    // CheckTest.test_a_cut_shorts_the_nets_it_joins.
+    let problems = checked(&[
+        m1("a", 0, 0, 500, 500),
+        s("m2", 0, 0, 500, 500, "b"),
+        s("via1", 100, 100, 250, 250, "a"),
+    ]);
+    let found: Vec<&str> = problems.iter().map(|p| p.kind).collect();
+    assert_eq!(found, ["short"], "{problems:?}");
+    // The Python's `^a and b are shorted: via1 .* \(a\) touches m2`: the
+    // prefix, and then, after it, " (a) touches m2".
+    let words = &problems[0].message;
+    let rest =
+        (words.strip_prefix("a and b are shorted: via1 ")).unwrap_or_else(|| panic!("{words}"));
+    assert!(rest.contains(" (a) touches m2"), "{words}");
+}
+
+#[test]
+fn a_cut_must_join_two_conductors() {
+    // CheckTest.test_a_cut_must_join_two_conductors.
+    let alone = s("via1", 0, 0, 150, 150, "a");
+    assert_eq!(
+        checked(&[alone]),
+        one(
+            "shape",
+            "via1 (0, 0)-(0.15, 0.15) um (a) joins nothing, not two conductors"
+        )
+    );
+    let on_m1 = checked(&[alone, m1("a", 0, 0, 150, 150)]);
+    let found: Vec<&str> = on_m1.iter().map(|p| p.kind).collect();
+    assert_eq!(found, ["shape"], "{on_m1:?}");
+    assert!(
+        on_m1[0]
+            .message
+            .contains("(a) joins m1, not two conductors"),
+        "{on_m1:?}"
+    );
+    // A cut on the wrong conductors joins nothing either.
+    let on_li = checked(&[alone, s("li", 0, 0, 150, 150, "a")]);
+    assert!(on_li[0].message.contains("joins nothing"), "{on_li:?}");
+}
+
+#[test]
+fn a_cut_must_overlap_what_it_joins() {
+    // CheckTest.test_a_cut_must_overlap_what_it_joins: a cut that only
+    // touches a conductor's edge doesn't join it.
+    let mut found = kinds(&[
+        m1("a", 0, 0, 100, 150),
+        s("m2", 100, 0, 250, 150, "a"),
+        s("via1", 100, 0, 250, 150, "a"),
+    ]);
+    found.sort();
+    assert_eq!(found, ["open", "shape"]);
+}
+
+#[test]
+fn channels_dont_join_sources_and_drains() {
+    // CheckTest.test_channels_dont_join_sources_and_drains.
+    let source = s("diff", 0, 0, 300, 1000, "s");
+    let channel = s("diff", 300, 0, 450, 1000, "");
+    let drain = s("diff", 450, 0, 750, 1000, "d");
+    assert_eq!(checked(&[source, channel, drain]), []);
+    // Without the channel between them, they would be shorted.
+    let touching = s("diff", 300, 0, 600, 1000, "d");
+    assert_eq!(kinds(&[source, touching]), ["short"]);
+}
+
+#[test]
+fn conductors_and_cuts_need_nets() {
+    // CheckTest.test_conductors_and_cuts_need_nets.
+    for layer in ["m1", "poly", "li", "tap", "contact", "via1"] {
+        assert_eq!(
+            checked(&[s(layer, 0, 0, 10, 20, "")]),
+            one(
+                "shape",
+                &format!("{layer} (0, 0)-(0.01, 0.02) um has no net")
+            ),
+            "{layer}"
+        );
+    }
+    // A cut without a net doesn't short anything to a net "".
+    assert_eq!(
+        checked(&[m1("a", 0, 0, 1000, 1000), s("via1", 400, 400, 550, 550, "")]),
+        one("shape", "via1 (0.4, 0.4)-(0.55, 0.55) um has no net")
+    );
+}
+
+#[test]
+fn touching_edges_join_but_corners_dont() {
+    // CheckTest.test_touching_edges_join_but_corners_dont.
+    assert_eq!(
+        checked(&[m1("a", 0, 0, 100, 100), m1("a", 100, 0, 200, 50)]),
+        []
+    );
+    assert_eq!(
+        kinds(&[m1("a", 0, 0, 100, 100), m1("a", 100, 100, 200, 200)]),
+        ["open"]
+    );
+    assert_eq!(
+        checked(&[m1("a", 0, 0, 100, 100), m1("b", 100, 100, 200, 200)]),
+        []
+    );
+}
+
+/// connectivity_test.py's `tap`: a tap of `net` at x under its implant.
+fn tap<'a>(net: &'a str, x: i64, implant: &'a str) -> [Shape<'a>; 2] {
+    [
+        s("tap", x, 0, x + 500, 500, net),
+        s(implant, x - 100, -100, x + 600, 600, ""),
+    ]
+}
+
+#[test]
+fn taps_tie_their_well_or_the_substrate() {
+    // CheckTest.test_taps_tie_their_well_or_the_substrate.
+    let well = s("nwell", -1000, -1000, 3000, 2000, "");
+    let other_well = s("nwell", 6000, -1000, 9000, 2000, "");
+    // Taps in separate wells, and a p-tap outside them.
+    let mut shapes = vec![well, other_well];
+    shapes.extend(tap("vdd", 0, "nplus"));
+    shapes.extend(tap("s2", 7000, "nplus"));
+    shapes.extend(tap("vss", 20_000, "pplus"));
+    assert_eq!(checked(&shapes), []);
+    let mut substrate = tap("vss", 20_000, "pplus").to_vec();
+    substrate.extend(tap("gnd", 30_000, "pplus"));
+    assert_eq!(
+        checked(&substrate),
+        one(
+            "short",
+            "gnd and vss are shorted through the substrate, which taps tie \
+             to each: tap (30, 0)-(30.5, 0.5) um (gnd); \
+             tap (20, 0)-(20.5, 0.5) um (vss)"
+        )
+    );
+    // Wells that touch are one.
+    let joined = s("nwell", 3000, -1000, 6000, 2000, "");
+    let mut shapes = vec![well, joined, other_well];
+    shapes.extend(tap("vdd", 0, "nplus"));
+    shapes.extend(tap("s2", 7000, "nplus"));
+    let problems = checked(&shapes);
+    let found: Vec<&str> = problems.iter().map(|p| p.kind).collect();
+    assert_eq!(found, ["short"], "{problems:?}");
+    assert!(
+        problems[0]
+            .message
+            .starts_with("s2 and vdd are shorted through the n-well at (-1, -1)-(3, 2) um"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn each_n_well_on_the_net_of_its_taps() {
+    // CheckTest.test_each_n_well_on_the_net_of_its_taps: the net that
+    // `finish` gives each n-well (`well_nets`): that of the n-taps in it,
+    // or in the n-wells that touch it in turn; none for an n-well that no
+    // tap ties, which a p-tap outside it doesn't, nor for one that taps of
+    // two nets tie, a short.
+    let well = Rect::new(-1000, -1000, 3000, 2000);
+    let joined = Rect::new(3000, -1000, 6000, 2000);
+    let untied = Rect::new(10_000, -1000, 12_000, 2000);
+    let shorted = Rect::new(20_000, -1000, 26_000, 2000);
+    let mut shapes: Vec<Shape> = [well, joined, untied, shorted]
+        .into_iter()
+        .map(|rect| Shape {
+            layer: "nwell",
+            rect,
+            net: "",
+        })
+        .collect();
+    shapes.extend(tap("vdd", 0, "nplus"));
+    shapes.extend(tap("vss", 14_000, "pplus"));
+    shapes.extend(tap("a", 21_000, "nplus"));
+    shapes.extend(tap("b", 24_000, "nplus"));
+    let found: Vec<(Rect, &str)> = (well_nets(&shapes).into_iter())
+        .map(|(i, net)| (shapes[i].rect, net))
+        .collect();
+    assert_eq!(found, [(well, "vdd"), (joined, "vdd")]);
+}
+
+#[test]
+fn long_shapes_far_from_the_origin() {
+    // CheckTest.test_long_shapes_far_from_the_origin: shapes spanning many
+    // squares of the index, at negative coordinates, meet where they
+    // overlap.
+    let found = kinds(&[
+        m1("a", -50_000, -30_000, 50_000, -29_800),
+        m1("a", 40_000, -60_000, 40_200, -29_900),
+        m1("b", -45_000, -29_800, -44_800, 0),
+    ]);
+    assert_eq!(found, ["short"]);
+}
+
+// connectivity_test.py's `FloatingTest`, ported (F-1a): a piece of a net
+// floats where it reaches no device's terminal and no pin
+// (decisions/verification.md, "No conductor floats").
+
+/// connectivity_test.py's `FloatingTest.source`: a source's diffusion, and
+/// li and m1 over it, joined by cuts.
+fn source() -> Vec<Shape<'static>> {
+    vec![
+        s("diff", 0, 0, 300, 300, "a"),
+        s("contact", 50, 50, 220, 220, "a"),
+        s("li", 0, 0, 300, 300, "a"),
+        s("mcon", 50, 50, 220, 220, "a"),
+        m1("a", 0, 0, 2000, 300),
+    ]
+}
+
+/// connectivity_test.py's `FloatingTest._floating`: the problems' words.
+fn floats(tech: &Tech, shapes: &[Shape], pins: &[Shape], placed: &[PlacedPin]) -> Vec<String> {
+    (floating(shapes, tech, pins, placed)
+        .expect("an answer")
+        .into_iter())
+    .map(|p| p.message)
+    .collect()
+}
+
+#[test]
+fn a_piece_that_reaches_a_terminal_or_a_pin() {
+    // FloatingTest.test_a_piece_that_reaches_a_terminal_or_a_pin.
+    let tech = sky130();
+    assert_eq!(floats(&tech, &source(), &[], &[]), Vec::<String>::new());
+    let pin = s("m1", 0, 0, 100, 100, "b");
+    assert_eq!(
+        floats(&tech, &[m1("b", 0, 0, 500, 100)], &[pin], &[]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_piece_that_reaches_nothing() {
+    // FloatingTest.test_a_piece_that_reaches_nothing.
+    let tech = sky130();
+    let mut shapes = source();
+    shapes.push(m1("a", 3000, 0, 4000, 300));
+    assert_eq!(
+        floats(&tech, &shapes, &[], &[]),
+        [
+            "a piece of net a floats: m1 (3, 0)-(4, 0.3) um reaches no gate, \
+             diffusion, tap, resistor head, capacitor plate or pin"
+        ]
+    );
+    let piece = [
+        m1("b", 0, 0, 500, 300),
+        s("via1", 100, 100, 250, 250, "b"),
+        s("m2", 0, 0, 300, 2000, "b"),
+    ];
+    assert_eq!(
+        floats(&tech, &piece, &[], &[]),
+        [
+            "a piece of net b floats: 3 shapes on m1, m2 and via1 within \
+             (0, 0)-(0.5, 2) um, e.g. m1 (0, 0)-(0.5, 0.3) um, reach no \
+             gate, diffusion, tap, resistor head, capacitor plate or pin"
+        ]
+    );
+}
+
+#[test]
+fn only_a_pin_of_its_net_and_layer_reaches_a_piece() {
+    // FloatingTest.test_only_a_pin_of_its_net_and_layer_reaches_a_piece.
+    let tech = sky130();
+    let wire = m1("b", 0, 0, 500, 100);
+    for pin in [
+        s("m1", 0, 0, 100, 100, "c"),
+        s("m2", 0, 0, 100, 100, "b"),
+        s("m1", 600, 0, 700, 100, "b"),
+    ] {
+        assert_eq!(floats(&tech, &[wire], &[pin], &[]).len(), 1, "{pin:?}");
+    }
+}
+
+#[test]
+fn only_a_net_joins_its_own_shapes() {
+    // FloatingTest.test_only_a_net_joins_its_own_shapes: b's wire touches
+    // a's, which reaches a source: a short, which `check` reports, leaves
+    // b's piece floating.
+    let tech = sky130();
+    let mut shapes = source();
+    shapes.push(m1("b", 2000, 0, 2500, 300));
+    assert_eq!(floats(&tech, &shapes, &[], &[]).len(), 1);
+}
+
+#[test]
+fn poly_is_a_gate_over_a_channel() {
+    // FloatingTest.test_poly_is_a_gate_over_a_channel.
+    let tech = sky130();
+    let poly = s("poly", 300, -200, 450, 1200, "g");
+    let channel = s("diff", 300, 0, 450, 1000, "");
+    assert_eq!(
+        floats(&tech, &[poly, channel], &[], &[]),
+        Vec::<String>::new()
+    );
+    assert_eq!(floats(&tech, &[poly], &[], &[]).len(), 1);
+    // Beside a channel, it is no gate.
+    let beside = s("diff", 450, 0, 600, 1000, "");
+    assert_eq!(floats(&tech, &[poly, beside], &[], &[]).len(), 1);
+}
+
+#[test]
+fn taps_heads_and_plates_are_terminals() {
+    // FloatingTest.test_taps_heads_and_plates_are_terminals.
+    let tech = sky130();
+    let layout = &tech.pdk().layout;
+    assert_eq!((layout.resistors.len(), layout.capacitors.len()), (1, 1));
+    let (resistor, capacitor) = (&layout.resistors[0], &layout.capacitors[0]);
+    let body = s(&resistor.body, 0, 0, 350, 2000, "");
+    let head = s(&resistor.head, 0, 2000, 350, 4000, "r");
+    let plate = s(&capacitor.plate, 0, 0, 2000, 2000, "t");
+    let bottom = s(&capacitor.bottom, -500, -500, 2500, 2500, "b");
+    let tap = s("tap", 0, 0, 300, 300, "vss");
+    assert_eq!(
+        floats(&tech, &[tap, body, head, plate, bottom], &[], &[]),
+        Vec::<String>::new()
+    );
+    // A head away from the body, metal under no top plate, or a top plate
+    // over no metal of the bottom plate's layer is no terminal.
+    assert_eq!(floats(&tech, &[head], &[], &[]).len(), 1);
+    assert_eq!(floats(&tech, &[bottom], &[], &[]).len(), 1);
+    assert_eq!(
+        floats(&tech, &[plate], &[], &[]),
+        [format!(
+            "a piece of net t floats: {} (0, 0)-(2, 2) um reaches no gate, \
+             diffusion, tap, resistor head, capacitor plate or pin",
+            capacitor.plate
+        )]
+    );
+    let beside = s(&capacitor.bottom, 2000, 0, 4000, 2000, "b");
+    assert_eq!(floats(&tech, &[plate, beside], &[], &[]).len(), 2);
+}
+
+#[test]
+fn the_terminals_are_those_of_the_rules_tech_was_made_from() {
+    // FloatingTest.test_the_terminals_are_those_of_the_rules_tech_was_made_from:
+    // `floating` reads the rules of the descriptor that its `Tech` was
+    // made from: a resistor's body and its head are a terminal. The
+    // Python's other half, that a change to a Python `Tech`'s rules after
+    // reached none of them, nor a copy's, was the binding's: a Rust `Tech`
+    // owns its descriptor, which nothing changes after it is made.
+    let tech = sky130();
+    let resistor = &tech.pdk().layout.resistors[0];
+    let body = s(&resistor.body, 0, 0, 350, 2000, "");
+    let head = s(&resistor.head, 0, 2000, 350, 4000, "r");
+    assert_eq!(floats(&tech, &[body, head], &[], &[]), Vec::<String>::new());
+}
+
+#[test]
+fn a_childs_pin_ends_no_piece_but_one_drawn_elsewhere_does() {
+    // FloatingTest.test_a_childs_pin_ends_no_piece_but_one_drawn_elsewhere_does:
+    // a piece that only a placed child's pin ends floats, and the problem
+    // names the pin; a pin of a cell drawn elsewhere ends it.
+    let tech = sky130();
+    let wire = m1("n", 0, 0, 500, 100);
+    let pin = s("m1", 0, 0, 100, 100, "n");
+    let placed = PlacedPin {
+        instance: "X1",
+        port: "p",
+        pin,
+        elsewhere: false,
+    };
+    assert_eq!(
+        floats(&tech, &[wire], &[], &[placed]),
+        [
+            "a piece of net n floats: m1 (0, 0)-(0.5, 0.1) um reaches no \
+             gate, diffusion, tap, resistor head, capacitor plate or pin; it \
+             holds X1's pin of p, which reaches nothing in X1 and so ends no \
+             piece here: connect n to a terminal, or delete the pin"
+        ]
+    );
+    let drawn = PlacedPin {
+        elsewhere: true,
+        ..placed
+    };
+    assert_eq!(floats(&tech, &[wire], &[], &[drawn]), Vec::<String>::new());
+}
+
+// connectivity_test.py's `NotchesTest`, ported (F-1a): on sky130A's m1,
+// whose space is 0.14 um.
+
+type Never = std::convert::Infallible;
+
+/// connectivity_test.py's `NotchesTest._notches`: the notches' words.
+fn notch_words(shapes: &[Shape]) -> Vec<String> {
+    (notch_sites::<Never>(shapes, &sky130(), None)
+        .expect("an answer")
+        .into_iter())
+    .map(|site| site.problem.message)
+    .collect()
+}
+
+#[test]
+fn two_pads_either_side_of_a_bar_less_tall_than_they_are() {
+    // NotchesTest.test_two_pads_either_side_of_a_bar_less_tall_than_they_are:
+    // two pads 0.1 um apart over a bar between them, which leaves the gap
+    // open above and below it: a notch either side, as DRC finds.
+    let (left, right) = (m1("a", 0, 0, 300, 800), m1("a", 400, 0, 700, 800));
+    let bar = m1("a", 100, 300, 600, 500);
+    assert_eq!(
+        notch_words(&[left, bar, right]),
+        ["a leaves a gap narrower than m1's space, 0.14 um: m1 (0, \
+             0)-(0.3, 0.8) um and m1 (0.4, 0)-(0.7, 0.8) um face each \
+             other 0.1 um apart, and the metal between them, (0.3, \
+             0)-(0.4, 0.8) um, isn't all drawn, which DRC finds as a \
+             notch or a space"]
+    );
+    // Filled across the pads' height, it is one conductor.
+    let fill = m1("a", 300, 0, 400, 800);
+    assert_eq!(notch_words(&[left, bar, right, fill]), Vec::<String>::new());
+}
+
+#[test]
+fn a_gap_along_y_and_one_without_metal_between() {
+    // NotchesTest.test_a_gap_along_y_and_one_without_metal_between: one
+    // net's two shapes that nothing joins on the layer face each other
+    // too: DRC's space rule doesn't read nets.
+    let (below, above) = (m1("a", 0, 0, 300, 300), m1("a", 100, 400, 200, 700));
+    let found = notch_words(&[below, above]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("face each other 0.1 um apart"),
+        "{found:?}"
+    );
+    assert!(found[0].contains("(0.1, 0.3)-(0.2, 0.4) um"), "{found:?}");
+}
+
+#[test]
+fn only_what_faces_under_the_space_on_one_net() {
+    // NotchesTest.test_only_what_faces_under_the_space_on_one_net.
+    let cases: [(&str, Vec<Shape>); 7] = [
+        (
+            "the space apart",
+            vec![m1("a", 0, 0, 300, 300), m1("a", 440, 0, 700, 300)],
+        ),
+        (
+            "touching",
+            vec![m1("a", 0, 0, 300, 300), m1("a", 300, 0, 700, 300)],
+        ),
+        (
+            "overlapping",
+            vec![m1("a", 0, 0, 300, 300), m1("a", 200, 100, 700, 200)],
+        ),
+        (
+            "corner to corner, which no edges face across",
+            vec![m1("a", 0, 0, 300, 300), m1("a", 400, 400, 700, 700)],
+        ),
+        (
+            "two nets, which the routing's proof and DRC hold apart",
+            vec![m1("a", 0, 0, 300, 300), m1("b", 400, 0, 700, 300)],
+        ),
+        (
+            "on two layers",
+            vec![m1("a", 0, 0, 300, 300), s("m2", 400, 0, 700, 300, "a")],
+        ),
+        (
+            "the gap filled by two shapes together",
+            vec![
+                m1("a", 0, 0, 300, 300),
+                m1("a", 400, 0, 700, 300),
+                m1("a", 250, 0, 450, 150),
+                m1("a", 250, 150, 450, 300),
+            ],
+        ),
+    ];
+    for (name, shapes) in cases {
+        assert_eq!(notch_words(&shapes), Vec::<String>::new(), "{name}");
+    }
+}
+
+// corner_cases.py, as model/cornered_tests.rs draws it, each from the
+// layer's least space s and least width w, its shapes 6 w + 4 s across.
+
+fn corner_side(s: i64, w: i64) -> i64 {
+    6 * w + 4 * s
+}
+
+fn corner_step(n: i64) -> i64 {
+    n / 5 * 5
+}
+
+fn corner_apart(s: i64, w: i64, dx: i64, dy: i64) -> Vec<Rect> {
+    let side = corner_side(s, w);
+    vec![
+        Rect::new(0, 0, side, side),
+        Rect::new(side + dx, side + dy, 2 * side + dx, 2 * side + dy),
+        Rect::new(0, 2 * side + dy, 2 * side + dx, 3 * side + dy),
+        Rect::new(-side, 0, 0, 3 * side + dy),
+    ]
+}
+
+fn overlapping(s: i64, w: i64, across: i64, up: i64) -> Vec<Rect> {
+    let side = corner_side(s, w);
+    vec![
+        Rect::new(0, 0, side, side),
+        Rect::new(side - across, side - up, 2 * side - across, 2 * side - up),
+    ]
+}
+
+fn neck(s: i64, w: i64) -> Vec<Rect> {
+    overlapping(s, w, corner_step(w / 2), corner_step(w / 4))
+}
+
+fn corner_case(name: &str, s: i64, w: i64) -> Vec<Rect> {
+    let side = corner_side(s, w);
+    match name {
+        "corner" => corner_apart(s, w, corner_step(s / 2), corner_step(s / 2)),
+        "corner_covered" => {
+            let gap = corner_step(s / 2);
+            let mut rects = corner_case("corner", s, w);
+            rects.push(Rect::new(
+                side - w,
+                side - w,
+                side + gap + w,
+                side + gap + w,
+            ));
+            rects
+        }
+        "corner_in_line" => corner_apart(s, w, corner_step(s / 2), 0),
+        "corner_far" => corner_apart(s, w, corner_step(3 * s / 4), corner_step(3 * s / 4)),
+        "corner_touch" => corner_apart(s, w, 0, 0),
+        "neck" => neck(s, w),
+        "neck_held" => {
+            let (across, up) = (corner_step(w / 2), corner_step(w / 4));
+            let mut rects = neck(s, w);
+            rects.push(Rect::new(
+                side - across - w,
+                side - up,
+                side - across,
+                side + w,
+            ));
+            rects
+        }
+        "neck_moved" => {
+            let (x, y) = (side - corner_step(w / 2), side);
+            let mut rects = neck(s, w);
+            rects.push(Rect::new(x + 5 - w, y + 5 - w, x + 5, y + 5));
+            rects
+        }
+        "neck_wide" => overlapping(s, w, w, w),
+        other => panic!("no case {other}"),
+    }
+}
+
+/// corner_cases.py's `CASES`: each case and the kinds that DRC finds it
+/// under on its layer.
+const CORNER_CASES: [(&str, &[cornered::Kind]); 9] = [
+    ("corner", &[cornered::Kind::Space]),
+    ("corner_covered", &[]),
+    ("corner_in_line", &[cornered::Kind::Space]),
+    ("corner_far", &[]),
+    (
+        "corner_touch",
+        &[cornered::Kind::Width, cornered::Kind::Space],
+    ),
+    ("neck", &[cornered::Kind::Width]),
+    ("neck_held", &[]),
+    ("neck_moved", &[cornered::Kind::Width]),
+    ("neck_wide", &[]),
+];
+
+/// corner_cases.py's `shapes`: case `name`'s shapes on sky130A's m1, of
+/// its net, "a".
+fn corner_shapes(name: &str) -> Vec<Shape<'static>> {
+    (corner_case(name, 140, 140).into_iter())
+        .map(|rect| Shape {
+            layer: "m1",
+            rect,
+            net: "a",
+        })
+        .collect()
+}
+
+#[test]
+fn corners_and_necks_as_the_decks_read_them_are_notches() {
+    // NotchesTest.test_corners_and_necks_as_the_decks_read_them: each case
+    // of corner_cases.py, which corner_check_test holds to the decks: the
+    // merged metal's corner gaps, in line or not, its necks, the one that a
+    // third shape moves a corner of too, and a corner that it touches at a
+    // point, each by its kind, and nothing under the net's metal, past the
+    // space or across the width; each a notch of `notch_sites`.
+    // model/cornered_tests.rs's `corners_and_necks_as_the_decks_read_them`
+    // holds the kinds too.
+    for (name, kinds) in CORNER_CASES {
+        let rects = corner_case(name, 140, 140);
+        let found = cornered::cornered(&rects, 140, 140);
+        let mut found_kinds: Vec<cornered::Kind> = found.iter().map(|m| m.kind).collect();
+        found_kinds.sort_by_key(|k| *k as u8);
+        found_kinds.dedup();
+        let mut expected: Vec<cornered::Kind> = kinds.to_vec();
+        expected.sort_by_key(|k| *k as u8);
+        assert_eq!(found_kinds, expected, "{name}");
+        assert_eq!(found.len(), kinds.len(), "{name}");
+        assert_eq!(
+            notch_words(&corner_shapes(name)).len(),
+            kinds.len(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_meeting_named() {
+    // NotchesTest.test_a_meeting_named.
+    assert_eq!(
+        notch_words(&corner_shapes("neck_moved")),
+        [
+            "a's m1 meets itself corner to corner 0.081 um apart, under m1's \
+             least width, 0.14 um, at (1.33, 1.405) and (1.4, 1.365) um, which \
+             DRC finds as a width"
+        ]
+    );
+}
+
+/// A notch site's layer, net, shapes and points.
+type SiteAt<'a> = (
+    &'a str,
+    &'a str,
+    Option<(usize, usize)>,
+    Option<((i64, i64), (i64, i64))>,
+);
+
+#[test]
+fn each_site_says_where_it_is() {
+    // NotchesTest.test_each_site_says_where_it_is: a gap by the two shapes
+    // that face across it, a corner meeting by its two corners; `among`
+    // keeps the nets that it names, by layer.
+    let tech = sky130();
+    let shapes = [
+        m1("a", 0, 0, 300, 300),
+        m1("a", 100, 400, 200, 700),
+        m1("b", 1000, 0, 1300, 300),
+        m1("b", 1380, 380, 1700, 700),
+    ];
+    let sites = notch_sites::<Never>(&shapes, &tech, None).expect("an answer");
+    let got: Vec<SiteAt> = (sites.iter())
+        .map(|s| (s.layer, s.net, s.shapes, s.points))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("m1", "a", Some((0, 1)), None),
+            ("m1", "b", None, Some(((1300, 300), (1380, 380))))
+        ]
+    );
+    let mut keep =
+        |layer: &str, net: &str| -> Result<bool, Never> { Ok((layer, net) == ("m1", "b")) };
+    let only = notch_sites::<Never>(&shapes, &tech, Some(&mut keep)).expect("an answer");
+    let nets: Vec<&str> = only.iter().map(|s| s.net).collect();
+    assert_eq!(nets, ["b"]);
+    let mut m2 =
+        |layer: &str, net: &str| -> Result<bool, Never> { Ok((layer, net) == ("m2", "a")) };
+    assert_eq!(
+        notch_sites::<Never>(&shapes[..2], &tech, Some(&mut m2)).expect("an answer"),
+        []
+    );
+}
+
+// connectivity_test.py's `NarrowTest`, ported (F-1a): on sky130A's m1,
+// whose least width is 0.14 um.
+
+/// connectivity_test.py's `NarrowTest._narrow`: the narrow problems' words
+/// of `shape` among its net's `metal` and itself.
+fn narrow_words(shape: Shape, metal: &[Shape]) -> Vec<String> {
+    let mut all = vec![shape];
+    all.extend_from_slice(metal);
+    (narrow::<Never>(&[shape], &all, &sky130())
+        .expect("an answer")
+        .into_iter())
+    .map(|p| p.message)
+    .collect()
+}
+
+#[test]
+fn a_fill_between_two_shapes_is_held_across_its_gap() {
+    // NarrowTest.test_a_fill_between_two_shapes_is_held_across_its_gap: a
+    // fill 0.1 um long between two pads: as narrow as its gap along x,
+    // which the pads widen, held to the width across; across a grid step
+    // under the width, too narrow.
+    let pads = [m1("a", 0, 0, 300, 800), m1("a", 400, 0, 700, 800)];
+    assert_eq!(
+        narrow_words(m1("a", 300, 0, 400, 140), &pads),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        narrow_words(m1("a", 300, 0, 400, 135), &pads),
+        [
+            "a has m1 (0.3, 0)-(0.4, 0.135) um 0.135 um tall, under m1's least \
+             width, 0.14 um, and the metal of its net holds it in no band as \
+             wide along y, which DRC finds"
+        ]
+    );
+}
+
+#[test]
+fn a_shape_is_as_wide_as_its_nets_union() {
+    // NarrowTest.test_a_shape_is_as_wide_as_its_net_s_union: a strip 0.1 um
+    // wide beside the rest of a 0.4 um wide rectangle, or beside two
+    // shapes, each holding part of its length, of one net: the union is
+    // wide enough on every line through it.
+    let stub = m1("a", 300, 0, 400, 800);
+    for metal in [
+        vec![m1("a", 0, 0, 300, 800)],
+        vec![m1("a", 0, 0, 300, 400), m1("a", 400, 400, 700, 800)],
+        vec![m1("a", 0, 0, 300, 400), m1("a", 0, 400, 300, 800)],
+    ] {
+        assert_eq!(
+            narrow_words(stub, &metal),
+            Vec::<String>::new(),
+            "{metal:?}"
+        );
+    }
+}
+
+#[test]
+fn a_sliver_of_its_net_is_narrow() {
+    // NarrowTest.test_a_sliver_of_its_net_is_narrow: the strip alone,
+    // beside metal of its net that holds part of its length only, or beside
+    // another net's metal or another layer's.
+    let stub = m1("a", 300, 0, 400, 800);
+    for metal in [
+        vec![],
+        vec![m1("a", 400, 100, 700, 800)],
+        vec![m1("b", 0, 0, 300, 800)],
+        vec![s("m2", 0, 0, 300, 800, "a")],
+    ] {
+        let found = narrow_words(stub, &metal);
+        assert_eq!(found.len(), 1, "{metal:?}: {found:?}");
+        assert!(found[0].contains("0.1 um wide"), "{found:?}");
+    }
+}
+
+#[test]
+fn shapes_as_wide_as_the_layers_width_or_off_conductors() {
+    // NarrowTest.test_shapes_as_wide_as_the_layer_s_width_or_off_conductors.
+    assert_eq!(
+        narrow_words(m1("a", 0, 0, 140, 140), &[]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        narrow_words(s("via1", 0, 0, 100, 100, "a"), &[]),
+        Vec::<String>::new()
+    );
+}
+
+// connectivity_test.py's `UnspacedTest`, ported (F-1a): on gf180mcuD's m2,
+// whose least space is 0.28 um and Ledare's relaxed space 0.31 um, and
+// sky130A's m1, at its least 0.14 um alone.
+
+/// connectivity_test.py's `UnspacedTest._unspaced`: the words of `shape`
+/// against `other`, `least` answering every pair true where given.
+fn unspaced_words(tech: &Tech, shape: Shape, other: Shape, least: bool) -> Vec<String> {
+    let mut yes = |_: &str, _: &str, _: &str| -> Result<bool, Never> { Ok(true) };
+    let asked: Option<Least<'_, Never>> = if least { Some(&mut yes) } else { None };
+    (unspaced(&[(0, shape)], &[(0, shape), (1, other)], tech, asked)
+        .expect("an answer")
+        .into_iter())
+    .map(|p| p.message)
+    .collect()
+}
+
+fn gf() -> Tech {
+    rules("gf180mcuD")
+}
+
+#[test]
+fn two_nets_keep_the_drawn_space() {
+    // UnspacedTest.test_two_nets_keep_the_drawn_space: 0.30 um apart: the
+    // least lets them stand, the relaxed space not, but where a statement
+    // lets the two stand at the least; 0.31 um apart, the relaxed space,
+    // holds; one net's metal asks nothing.
+    let gf = gf();
+    let a = s("m2", 0, 0, 1000, 280, "a");
+    let near = s("m2", 0, 580, 1000, 860, "b");
+    assert_eq!(
+        unspaced_words(&gf, a, near, false),
+        [
+            "a's m2 (0, 0)-(1, 0.28) um and b's m2 (0, 0.58)-(1, 0.86) um \
+             stand 0.300 um apart, under the 0.31 um at which the layout \
+             draws two nets' metal apart there"
+        ]
+    );
+    assert_eq!(unspaced_words(&gf, a, near, true), Vec::<String>::new());
+    let relaxed = s("m2", 0, 590, 1000, 870, "b");
+    assert_eq!(unspaced_words(&gf, a, relaxed, false), Vec::<String>::new());
+    let own = s("m2", 0, 300, 1000, 580, "a");
+    assert_eq!(unspaced_words(&gf, a, own, false), Vec::<String>::new());
+}
+
+#[test]
+fn a_space_is_measured_corner_to_corner() {
+    // UnspacedTest.test_a_space_is_measured_corner_to_corner: corners 0.20
+    // um apart both ways, 0.283 um: under the relaxed space; 0.25 um both
+    // ways, 0.354 um: past it.
+    let gf = gf();
+    let a = s("m2", 0, 0, 1000, 280, "a");
+    for (gap, found) in [(200, true), (250, false)] {
+        let corner = s("m2", 1000 + gap, 280 + gap, 2000 + gap, 560 + gap, "b");
+        assert_eq!(
+            !unspaced_words(&gf, a, corner, false).is_empty(),
+            found,
+            "{gap}"
+        );
+    }
+}
+
+#[test]
+fn wide_metal_keeps_its_space() {
+    // UnspacedTest.test_wide_metal_keeps_its_space: a shape 10.005 um wide
+    // both ways keeps m2's wide space, 0.30 um, which the relaxed space
+    // covers, and on m1, whose relaxed space is 0.255 um, asks more.
+    let gf = gf();
+    let wide = s("m1", 0, 0, 10005, 10005, "a");
+    let near = s("m1", 0, 10005 + 290, 1000, 10005 + 570, "b");
+    assert_eq!(unspaced_words(&gf, wide, near, true).len(), 1);
+    let far = s("m1", 0, 10005 + 300, 1000, 10005 + 580, "b");
+    assert_eq!(unspaced_words(&gf, wide, far, true), Vec::<String>::new());
+}
+
+#[test]
+fn touching_is_a_short_not_a_space() {
+    // UnspacedTest.test_touching_is_a_short_not_a_space.
+    let gf = gf();
+    let a = s("m2", 0, 0, 1000, 280, "a");
+    let touching = s("m2", 1000, 0, 2000, 280, "b");
+    assert_eq!(
+        unspaced_words(&gf, a, touching, false),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn without_a_relaxed_space_the_least() {
+    // UnspacedTest.test_without_a_relaxed_space_the_least.
+    let sky = sky130();
+    let a = m1("a", 0, 0, 1000, 140);
+    assert_eq!(
+        unspaced_words(&sky, a, m1("b", 0, 280, 1000, 420), false),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        unspaced_words(&sky, a, m1("b", 0, 275, 1000, 415), false).len(),
+        1
+    );
+}
+
+#[test]
+fn li_is_a_routing_conductor() {
+    // UnspacedTest.test_li_is_a_routing_conductor: sky130A's li, where its
+    // matched devices' first vias' metal stands: two nets' 0.10 um apart,
+    // under li's 0.17 um space.
+    let sky = sky130();
+    let a = s("li", 0, 0, 1000, 170, "a");
+    let near = s("li", 0, 270, 1000, 440, "b");
+    assert_eq!(unspaced_words(&sky, a, near, false).len(), 1);
+    let far = s("li", 0, 340, 1000, 510, "b");
+    assert_eq!(unspaced_words(&sky, a, far, false), Vec::<String>::new());
+}
+
+// connectivity_test.py's `ExactTypesTest`'s cases of the crate's own, not
+// the binding's types (F-1a): the refusals past 32 and 64 bits, the
+// questions `among` and `least` as the Python asked them, and a pair told
+// apart by its shapes' identities.
+
+#[test]
+fn the_facing_gaps_refuse_as_the_python_did() {
+    // ExactTypesTest.test_the_facing_gaps_take_shapes_and_refuse_as_the_python_did's
+    // refusals past the 32 bits that KLayout read the corners in and the
+    // 64 bits of a `Rect`, each by its value, which the bindings and the
+    // drawing program word as the Python's TypeError and OverflowErrors;
+    // its refusals of the Python's types were the binding's.
+    let sky = sky130();
+    match notch_sites::<Never>(&[m1("a", 0, 0, 1 << 31, 300)], &sky, None) {
+        Err(Refusal::KLayout(words)) => assert_eq!(
+            words,
+            "Value out of range: 2147483648, max value is 2147483647 for argument \
+             #3 ('right') in Box.__init__"
+        ),
+        other => panic!("{other:?}"),
+    }
+    let sliver = m1("a", i64::MIN, 0, i64::MIN + 100, 800);
+    match narrow::<Never>(&[sliver], &[sliver], &sky) {
+        Err(Refusal::Edge(edge)) => assert_eq!(edge, -9223372036854775848),
+        other => panic!("{other:?}"),
+    }
+    match notch_sites::<Never>(&[m1("a", i64::MAX - 100, 0, i64::MAX, 300)], &sky, None) {
+        Err(Refusal::Grown) => {}
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn among_and_least_are_asked_as_the_python_asked_them() {
+    // ExactTypesTest.test_among_and_least_are_asked_as_the_python_asked_them:
+    // `among`, of each shape of a net as it is met, and `least`, of each
+    // pair that doesn't touch on a layer with a relaxed space, before its
+    // distance is measured; an error of either is the refusal. (The
+    // Python's `among` by `in` and `least` by its truth, and the sites'
+    // giving back the shapes themselves, were the binding's.)
+    let sky = sky130();
+    let shapes = [
+        m1("a", 0, 0, 300, 300),
+        m1("a", 100, 400, 200, 700),
+        m1("b", 1000, 0, 1300, 300),
+        m1("b", 1380, 380, 1700, 700),
+    ];
+    let mut asked: Vec<(String, String)> = Vec::new();
+    let mut among = |layer: &str, net: &str| -> Result<bool, Never> {
+        asked.push((layer.into(), net.into()));
+        Ok((layer, net) == ("m1", "b"))
+    };
+    let sites = notch_sites::<Never>(&shapes, &sky, Some(&mut among)).expect("an answer");
+    let nets: Vec<&str> = sites.iter().map(|s| s.net).collect();
+    assert_eq!(nets, ["b"]);
+    let asked: Vec<(&str, &str)> = asked
+        .iter()
+        .map(|(l, n)| (l.as_str(), n.as_str()))
+        .collect();
+    assert_eq!(asked, [("m1", "a"), ("m1", "a"), ("m1", "b"), ("m1", "b")]);
+    let gf = gf();
+    let a = s("m2", 0, 0, 1000, 280, "a");
+    let questions = |other: Shape| {
+        let mut questions: Vec<(String, String, String)> = Vec::new();
+        let mut least = |x: &str, y: &str, layer: &str| -> Result<bool, Never> {
+            questions.push((x.into(), y.into(), layer.into()));
+            Ok(false)
+        };
+        let found = unspaced(&[(0, a)], &[(0, a), (1, other)], &gf, Some(&mut least))
+            .expect("an answer")
+            .len();
+        (found, questions)
+    };
+    let asked_once = vec![("a".to_string(), "b".to_string(), "m2".to_string())];
+    let near = s("m2", 0, 580, 1000, 860, "b");
+    assert_eq!(questions(near), (1, asked_once.clone()));
+    // Of a pair 0.4 um apart too, past the relaxed space, 0.31 um, but in a
+    // square near: before its distance is measured, as the Python asked it.
+    let far = s("m2", 0, 680, 1000, 960, "b");
+    assert_eq!(questions(far), (0, asked_once));
+    let mut refusing = |_: &str, _: &str, _: &str| -> Result<bool, &'static str> { Err("asked") };
+    match unspaced(&[(0, a)], &[(0, a), (1, near)], &gf, Some(&mut refusing)) {
+        Err(Refusal::Asked(words)) => assert_eq!(words, "asked"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn unspaced_tells_shapes_apart_by_their_identities() {
+    // ExactTypesTest.test_unspaced_tells_shapes_apart_by_their_objects: a
+    // pair once by its first shape, of one identity: the same shape twice
+    // in `shapes` once, two equal shapes of two identities each (the
+    // binding gave each Python object its identity).
+    let gf = gf();
+    let a = s("m2", 0, 0, 1000, 280, "a");
+    let near = s("m2", 0, 580, 1000, 860, "b");
+    let metal = [(0, a), (2, near)];
+    let count = |shapes: &[(usize, Shape)]| {
+        unspaced::<Never>(shapes, &metal, &gf, None)
+            .expect("an answer")
+            .len()
+    };
+    assert_eq!(count(&[(0, a), (0, a)]), 1);
+    assert_eq!(count(&[(0, a), (1, a)]), 2);
+}
+
+#[test]
+fn every_routing_conductors_corners_by_the_decks_kinds() {
+    // corner_check_test.py's CornerCheckTest.test_finish_finds_what_the_decks_find,
+    // its crate's half (F-1a): on each routing conductor of sky130A and
+    // gf180mcuD, at the layer's least width and space, `cornered` finds
+    // each case of corner_cases.py by the kinds that the PDK's decks find
+    // it under (its `CASES`), which the Python held to the decks' own
+    // findings through the binding.
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = rules(pdk);
+        for layer in tech.conductors() {
+            let width = tech.width(layer).expect("a width");
+            let space = tech.space(layer, None).expect("a space");
+            for (name, kinds) in CORNER_CASES {
+                let found = cornered::cornered(&corner_case(name, space, width), width, space);
+                let mut found_kinds: Vec<u8> = found.iter().map(|m| m.kind as u8).collect();
+                found_kinds.sort();
+                found_kinds.dedup();
+                let mut expected: Vec<u8> = kinds.iter().map(|k| *k as u8).collect();
+                expected.sort();
+                assert_eq!(found_kinds, expected, "{pdk} {layer} {name}");
+            }
+        }
+        // The Python's cell of every routing conductor's shapes, the k-th
+        // layer's moved 40 um along x, far from the others': `notches`
+        // finds each layer's kinds, exactly.
+        let layers = tech.conductors();
+        for (name, kinds) in CORNER_CASES {
+            let mut cell: Vec<Shape> = Vec::new();
+            for (k, layer) in layers.iter().enumerate() {
+                let width = tech.width(layer).expect("a width");
+                let space = tech.space(layer, None).expect("a space");
+                let x = 40_000 * k as i64;
+                cell.extend(corner_case(name, space, width).into_iter().map(|q| Shape {
+                    layer,
+                    rect: Rect::new(q.x0 + x, q.y0, q.x1 + x, q.y1),
+                    net: "a",
+                }));
+            }
+            let sites = notch_sites::<Never>(&cell, &tech, None).expect("an answer");
+            assert_eq!(sites.len(), layers.len() * kinds.len(), "{pdk} {name}");
+        }
+    }
+}
+
+#[test]
+fn klayout_refuses_the_corners_arguments_in_its_order_and_words() {
+    // golden/cornered_answers_test.py's
+    // CorneredAnswersTest.test_finish_refuses_where_klayout_did, its cases
+    // that 64 bits hold (!1745's review): each side as KLayout's `Box`
+    // takes it, in 32 bits, the first out of range in their order, left,
+    // bottom, right, top, and of the rectangles in theirs; then the width
+    // and the space, unsigned in 32 bits, an int modulo 2^64; the sides
+    // before the distances, whatever their size. Its sides past 64 bits,
+    // and its Python values, were the wrapper's reading, which went with it.
+    let (low, high) = (i64::from(i32::MIN), i64::from(i32::MAX));
+    let square = Rect::new(0, 0, 10, 10);
+    let left = "Value out of range: 2147483648, max value is 2147483647 for argument #1 \
+                ('left') in Box.__init__";
+    let width_all = "Value out of range: 18446744073709551615, max value is 4294967295 for \
+                     argument #1 ('d') in Region.width_check";
+    let cases: [(Vec<Rect>, i64, i64, Option<&str>); 13] = [
+        // Left and right past the most: the left, first.
+        (
+            vec![Rect::new(high + 1, 0, high + 11, 10)],
+            5,
+            5,
+            Some(left),
+        ),
+        (
+            vec![Rect::new(0, 0, high + 1, 10)],
+            5,
+            5,
+            Some(
+                "Value out of range: 2147483648, max value is 2147483647 for argument #3 \
+                 ('right') in Box.__init__",
+            ),
+        ),
+        (
+            vec![Rect::new(0, low - 1, 10, 10)],
+            5,
+            5,
+            Some(
+                "Value out of range: -2147483649, min value is -2147483648 for argument #2 \
+                 ('bottom') in Box.__init__",
+            ),
+        ),
+        // The top, before a width that KLayout refuses.
+        (
+            vec![Rect::new(0, 0, 10, high + 1)],
+            -1,
+            5,
+            Some(
+                "Value out of range: 2147483648, max value is 2147483647 for argument #4 \
+                 ('top') in Box.__init__",
+            ),
+        ),
+        // The second rectangle's left, past 32 bits by far.
+        (
+            vec![square, Rect::new(i64::MAX - 10, 0, i64::MAX, 10)],
+            5,
+            5,
+            Some(
+                "Value out of range: 9223372036854775797, max value is 2147483647 for \
+                 argument #1 ('left') in Box.__init__",
+            ),
+        ),
+        // At the ends of 32 bits: no refusal.
+        (vec![Rect::new(high - 10, low, high, low + 10)], 5, 5, None),
+        (vec![square], -1, 5, Some(width_all)),
+        (
+            vec![square],
+            5,
+            -1,
+            Some(
+                "Value out of range: 18446744073709551615, max value is 4294967295 for \
+                 argument #1 ('d') in Region.space_check",
+            ),
+        ),
+        // No rectangles: the width first.
+        (vec![], -1, -1, Some(width_all)),
+        (
+            vec![square],
+            low,
+            5,
+            Some(
+                "Value out of range: 18446744071562067968, max value is 4294967295 for \
+                 argument #1 ('d') in Region.width_check",
+            ),
+        ),
+        // The most that 32 bits unsigned hold: no refusal.
+        (vec![square], (1 << 32) - 1, 5, None),
+        (
+            vec![square],
+            5,
+            1 << 32,
+            Some(
+                "Value out of range: 4294967296, max value is 4294967295 for argument #1 \
+                 ('d') in Region.space_check",
+            ),
+        ),
+        // The sides before the distances, whatever their size: 2^63, read
+        // modulo 2^64.
+        (
+            vec![Rect::new(high + 1, 0, high + 11, 10)],
+            i64::MIN,
+            5,
+            Some(left),
+        ),
+    ];
+    for (rects, width, space, words) in cases {
+        assert_eq!(
+            klayout_refusal(&rects, width, space).as_deref(),
+            words,
+            "{rects:?} {width} {space}"
+        );
+    }
+}
