@@ -683,20 +683,6 @@ two `list --pairing` passes in one output base: pass 1 warms the local action
 cache from `~/.cache/bazel-disk`, and pass 2 captures a bound `ExecutionLog`
 with 0 `LedareSimulate` entries.
 
-#### End-to-end deck-compiler comparison tests
-
-Every `spec_simulations` check also defines a manual `<name>_compile_comparison`
-test (tagged `["manual", "compile_comparison"]`) that runs Python `:compile` and
-Rust `:compile_rust` sequentially on all rounds (`0..=stages`) and checks exact
-wire equality (under Decided 4 and per-call refusal exceptions) with
-`//ledare/sim/compile:compare_responses`. Post-layout comparison tests declare
-`resources:memory:7168` (covering Python `:compile`'s 6.59 GiB peak RSS on
-`current_dac_sky130A_postlayout`'s 1.12 GiB `code_transfer` file) and pre-layout
-comparison tests declare `resources:memory:300`, which Bazel 9 honors against
-`--local_resources=memory=<MB>` so heavy post-layout comparisons do not overlap.
-Pass `--local_test_jobs=1` as a fallback if you need to serialize comparison
-tests unconditionally on a memory-constrained host.
-
 ## Standalone execution
 
 A sweep runs a spec's tests in its own process through the runner's crate

@@ -158,7 +158,7 @@ rust_test(
 
 # ledare.spec.measurements.framework._compile: exposes `:compile_protocol` as a
 # byte-in/byte-out PyO3 extension for standalone Python callers (`data_run.py`,
-# `measured.py`, `<name>_compile_comparison`, and tests), mirroring `_decode`.
+# `measured.py`, and tests), mirroring `_decode`.
 pyo3_module(
     name = "compile_extension",
     srcs = ["compile_extension.rs"],

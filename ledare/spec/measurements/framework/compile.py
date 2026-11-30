@@ -7,8 +7,7 @@ requests (`PlannedSimulation`).
 A spec pool's `LedareMeasurementCompile` action (ledare/spec/simulation.bzl)
 runs the Rust `:compile_rust` in its place since step 4h of
 proposals/measurement_api.md, to the byte; this program, with the same
-arguments, remains for the `<name>_compile_comparison` tests that hold the two
-equal:
+arguments, remains only for `compile_test` until step 5d deletes it:
 
     compile --inputs=<path> --plans=<path> --responses=<path> \
             --read-back=show --cell-devices=<path> [--subset]

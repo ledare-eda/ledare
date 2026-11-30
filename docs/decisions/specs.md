@@ -1360,31 +1360,30 @@ values; the framework's Rust deck compiler
 (`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs`, and its
 PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
 `measured.py`, sharing `compile_protocol.rs` on `//ledare/sim/compile:compile`,
-with Python `framework/compile.py` kept only for `<name>_compile_comparison` and
-direct unit tests until step 5) then compiles those plans from the runner's
-separate `CompileInputs` (holding the full fixtures, PDK and per-call
-conditions, which no type sees), so that a view kept from one call to another, a
-change undone before the plan returns, or a field whose value changes as it is
-read, as a float subclass's, moves no request, and an array or a subclass of str
-in a field is refused (ledare/spec/measurements/program_test.py,
-framework/compile_test.py, framework/compile_rust_test.py,
-framework/compile_extension_test.py). `extract` reads no condition, as a bench's
-reader reads none ("A bench holds its fixtures, ..."): what it needs beside its
-results is a parameter, or a role's value in its fixture. *Rejected:* a base
-class with shared helpers (behaviour by inheritance, which the user's decision
-rules out); an `interface` attribute of roles, as the proposal first sketched
-it, `Interface(nets=...)` (the roles are fields of the parameters, below); a
-check that a call left its fixture as it was (it can't see a view that a type
-keeps and changes in a later call, nor a change undone before it checks);
-analyses of any class, their commands called once (a command is a call into the
-type, and the API's five are all that the benches plan); a copy of an analysis's
-fields as they are (a field may hold an object of the type's, which a later
-reading changes); a plan of simulations at other conditions or of other fixtures
-(an instance that measures more than the bench declares of it, as the OTA's
-Python bench's `_systematic_drift` made the follower at the nominal condition
-itself); `condition` passed to `plan`, `advance` or `extract` (none of the types
-read it, and it coupled every type's program to `//ledare/spec:conditions`, PDKs
-and the simulator).
+with Python `framework/compile.py` kept only for direct unit tests until step
+5d) then compiles those plans from the runner's separate `CompileInputs`
+(holding the full fixtures, PDK and per-call conditions, which no type sees), so
+that a view kept from one call to another, a change undone before the plan
+returns, or a field whose value changes as it is read, as a float subclass's,
+moves no request, and an array or a subclass of str in a field is refused
+(ledare/spec/measurements/program_test.py, framework/compile_test.py,
+framework/compile_rust_test.py, framework/compile_extension_test.py). `extract`
+reads no condition, as a bench's reader reads none ("A bench holds its fixtures,
+..."): what it needs beside its results is a parameter, or a role's value in its
+fixture. *Rejected:* a base class with shared helpers (behaviour by inheritance,
+which the user's decision rules out); an `interface` attribute of roles, as the
+proposal first sketched it, `Interface(nets=...)` (the roles are fields of the
+parameters, below); a check that a call left its fixture as it was (it can't see
+a view that a type keeps and changes in a later call, nor a change undone before
+it checks); analyses of any class, their commands called once (a command is a
+call into the type, and the API's five are all that the benches plan); a copy of
+an analysis's fields as they are (a field may hold an object of the type's,
+which a later reading changes); a plan of simulations at other conditions or of
+other fixtures (an instance that measures more than the bench declares of it, as
+the OTA's Python bench's `_systematic_drift` made the follower at the nominal
+condition itself); `condition` passed to `plan`, `advance` or `extract` (none of
+the types read it, and it coupled every type's program to
+`//ledare/spec:conditions`, PDKs and the simulator).
 
 **A measurement type measures one thing of one kind of fixture; a configuration
 of the fixture that changes what is computed is another type, not a flag.** A
@@ -1917,12 +1916,12 @@ runfiles only when `cell_devices` is omitted and
 `:compile_extension` and `:compile_rust_library`, held by
 `compile_rust_cell_devices_test` and `compile_extension_no_cell_devices_test`).
 Python `//ledare/spec/measurements/framework:compile` (`compile.py`, held by
-`compile_cell_devices_test`) remains only for `<name>_compile_comparison` and
-direct unit tests until step 5. An advance's or extraction's request holds the
-last stage's decoded results (`AnalysisResult` of `sweep`, `voltages`,
-`currents`, `probes`, `output_noise`, `input_noise` and required `ground`),
-which the runner decodes from each analysis's raw plot with `raw_plot` given the
-fixture's nets, ground, voltage sources and the stage's planned probes
+`compile_cell_devices_test`) remains only for direct unit tests until step 5d.
+An advance's or extraction's request holds the last stage's decoded results
+(`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`, `output_noise`,
+`input_noise` and required `ground`), which the runner decodes from each
+analysis's raw plot with `raw_plot` given the fixture's nets, ground, voltage
+sources and the stage's planned probes
 (`spec_decode::results::simulation_result`) after taking each analysis's bytes
 from the session's result by the seed and index that the planned session names,
 and `measurement_type.Result` converts each requested series to a read-only
