@@ -29,7 +29,9 @@ pub struct Shape<'a> {
 
 /// A shape, and the space other shapes on its layer must keep from it.
 /// Shapes of its net may join it instead, if it `joins` them. A projected
-/// top plate (`plate`) allows only disjoint or enclosing shapes.
+/// top plate (`plate`) allows only disjoint or enclosing shapes. Its
+/// Python went in deletion F while the Rust kept it, so `clears` is the
+/// Rust's alone (mirrored_test.py's `RUST_ONLY`).
 ///
 /// Mirrored: `ledare.layout.spacing.Obstacle`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +51,7 @@ pub struct Obstacle<'a> {
 
 impl Obstacle<'_> {
     /// Whether `rect` respects this keep-out, at least `space` from it. A
-    /// projection needs no gap. A copy of spacing.py's `Obstacle.clears`,
+    /// projection needs no gap. A copy of the old spacing.py's `Obstacle.clears`,
     /// which mirrored_test.py holds to it.
     pub fn clears(&self, rect: &Rect, space: i64) -> bool {
         if self.plate {

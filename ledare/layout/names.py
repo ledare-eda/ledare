@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The schematic's net names in extracted netlists, and the check that they
-are right.
+"""The schematic's net names in extracted netlists.
 
 A layout labels every net with its schematic name (see `gds.py`), so
 the netlist extracted from it names nets as the schematic does. In a flat
@@ -11,13 +10,16 @@ path of its instances (`inside`), and the references to blocks carry their
 instance names in the GDS, as property `INSTANCE_NAME_PROPERTY`.
 
 A label is a claim that a wire is on a net, and nothing else checks it: LVS
-compares the circuits' connections, not the names of their nets. `check`
+compares the circuits' connections, not the names of their nets. The
+extraction's check, the crate `net_names` (ledare/circuit/net_names.rs),
 compares each device of an extracted netlist with the schematic's devices by
 the names of the nets on its terminals, so a label on the wrong wire, or a
 net without a label, is an error. A layout may also draw dummy transistors,
 which its cells report and the schematic doesn't have (see `dummies.py`):
-`check` takes an extracted device on a reported dummy's nets as that dummy
-(`dummy_devices`).
+the check takes an extracted device on a reported dummy's nets as that
+dummy (`dummy_devices`). This module reads those names for Python's
+readers: the schematic's devices, flat (`schematic_devices`), and the
+extracted devices that are theirs (`matched`).
 """
 
 from __future__ import annotations
@@ -269,8 +271,9 @@ def matched(
     """Each device of the extracted netlist `spice`, parsed, that is a device of
     `package`, with the schematic devices it can be: those on the same nets.
     (A schematic device with multipliers is several devices of the netlist,
-    and devices in parallel can't be told apart.) `cells` are as for
-    `check`."""
+    and devices in parallel can't be told apart.) `cells` maps the cells
+    Magic extracts devices as to the schematic's, where they differ
+    (`CapacitorClass.extracted_cell` in pdk.proto)."""
     mosfets, diodes = mosfet_cells(package), diode_cells(package)
     schematic = _by_key(package)
     return [
@@ -278,57 +281,3 @@ def matched(
         for device in _extracted(spice, flat_nets(package), cells)
         if device.key(mosfets, diodes) in schematic
     ]
-
-
-def check(
-    spice: Spice,
-    package: circuit_pb2.Package,
-    cells: Mapping[str, str] | None = None,
-    dummies: Mapping[str, Sequence[circuit_pb2.Device]] | None = None,
-) -> None:
-    """Checks that the extracted netlist `spice`, parsed, of `package`'s top module
-    names its nets as the schematic does: that each of its devices is a
-    schematic device, or a dummy that the layout's cells report
-    (`dummies`, by module, as `dummies.by_module` gives them), by its cell
-    and the names of the nets on its terminals, and that each schematic
-    device and each dummy is in it. `cells` maps the cells Magic extracts
-    devices as to the schematic's, where they differ
-    (`CapacitorClass.extracted_cell` in pdk.proto)."""
-    mosfets, diodes = mosfet_cells(package), diode_cells(package)
-    expected = _by_key(package)
-    # A dummy is of the cell of the device beside it, one of the package's
-    # MOSFETs'.
-    drawn: dict[tuple[object, ...], list[Device]] = {}
-    for device in dummy_devices(package, dummies or {}):
-        drawn.setdefault(device.key(mosfets, diodes), []).append(device)
-    nets = flat_nets(package)
-    extracted = _extracted(spice, nets, cells)
-    problems: list[str] = []
-    for device in extracted:
-        unknown = sorted(set(device.nets) - nets)
-        key = device.key(mosfets, diodes)
-        if unknown:
-            problems.append(
-                f"{device.name} ({device.describe()}) is on "
-                f"{', '.join(unknown)}, which the schematic has no net of: a net "
-                "without a label, or one that is two pieces in the layout"
-            )
-        elif key not in expected and key not in drawn:
-            what = "schematic device or dummy" if drawn else "schematic device"
-            problems.append(
-                f"{device.name} ({device.describe()}) is no {what}: a label names "
-                "the wrong net"
-            )
-    found = {device.key(mosfets, diodes) for device in extracted}
-    for key, group in [*expected.items(), *drawn.items()]:
-        if key not in found:
-            problems += [
-                f"{device.name} ({device.describe()}) is not in the extracted "
-                "netlist with these nets"
-                for device in group
-            ]
-    if problems:
-        raise NamesError(
-            "the extracted netlist doesn't name its nets as the schematic does:\n"
-            + "\n".join(problems)
-        )

@@ -20,7 +20,7 @@ pub const ESTIMATED_SQUARES: &str = "* ledare: estimated squares ";
 /// that it leaves open.
 pub const OWN_FILL: &str = "* ledare: own fill ";
 
-/// The mark of the block's own fill (extracted_marks.py's `own_fill_line`).
+/// The mark of the block's own fill (the old extracted_marks.py's `own_fill_line`).
 #[must_use]
 pub fn own_fill_line(squares: usize, stated: u64, opened: &[String]) -> String {
     let left = if opened.is_empty() {
@@ -41,7 +41,7 @@ pub fn unnamed_lines(words: &str) -> String {
 }
 
 /// The mark of how many transistors' squares rest on Ledare's estimate
-/// (extracted_marks.py's `estimated_squares_line`).
+/// (the old extracted_marks.py's `estimated_squares_line`).
 #[must_use]
 pub fn estimated_squares_line(estimated: usize, total: usize, ohms: f64) -> String {
     format!(

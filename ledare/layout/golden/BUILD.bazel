@@ -152,7 +152,7 @@ rust_test(
 # (cornered.proto), each with the meetings that KLayout's width and space
 # checks find, which cornered_answers.py asks KLayout for directly, and
 # which cornered_update writes into the workspace as text. The crate
-# `cornered` (connectivity.py's `cornered`, through `_core`) is held to
+# `cornered`, which `finish` and the lowering read, is held to
 # them, except where its exact geometry parts from KLayout's arithmetic
 # (`EXACT`).
 py_library(

@@ -45,17 +45,6 @@ class TechError(ValueError):
 Resistances = Literal["typical", "high", "low"]
 RESISTANCES: tuple[Resistances, ...] = ("typical", "high", "low")
 
-# The figures that a descriptor may give of a current that reverses, beside
-# the unidirectional one of a steady current, which every source gives
-# (`CurrentLimit`): the bidirectional, of the average over the direction
-# with the higher peak, and the RMS.
-Reversing = Literal["bidirectional", "rms"]
-
-# The conductors that the electromigration check's network makes nodes of,
-# not wires: a contact on one is a node of its own, where its share of the
-# shape's current enters, so that the shape joins nothing.
-NODE_LAYERS: tuple[str, ...] = tuple(_core.node_layers())
-
 
 class _Memo[K, V](dict[K, V]):
     """What the rules in Rust gave for each argument, kept as long as the
@@ -153,14 +142,6 @@ class Tech:
         """The minimum width of `layer`'s shapes."""
         return self._core.width(layer)
 
-    def relaxed_width(self, layer: str) -> int | None:
-        """The width that G13 draws a least-width line of metal `layer`
-        at: its least width increased by the descriptor's
-        `relaxed_line_width_percent` of it, the increase rounded up to the
-        grid. None for a layer that isn't a metal, or on a PDK whose
-        descriptor gives no such figure."""
-        return self._core.relaxed_width(layer)
-
     def relaxed_end_cap(self) -> int | None:
         """The end cap that G13 draws a gate's poly at past the diffusion,
         at a finger's free end: the least (`extension` of poly past
@@ -230,28 +211,11 @@ class Tech:
         one above diffusion and poly ("li" or "m1")."""
         return tuple(self._core.conductors())
 
-    def stack(self, bottom: str, top: str) -> list[pdk_pb2.Cut]:
-        """The cuts from conductor `bottom` up to `top`, in order; `bottom`
-        may also be diffusion, a tap or poly."""
-        return [self._cuts[i] for i in self._core.stack(bottom, top)]
-
-    def connects(self, cut: str) -> tuple[str, ...]:
-        """The conductors that `cut` joins."""
-        return tuple(self._core.connects(cut))
-
     def end_pad_layers(self, cut: str) -> tuple[str, ...]:
         """The conductors on which the PDK's end-pad guideline asks for a
         pad wider than a narrow line at `cut`'s end (`Cut.end_pad_layers`
         in pdk.proto): none on a PDK without one."""
         return tuple(self._core.end_pad_layers(cut))
-
-    def end_pad_reach(self, layer: str, cut: str) -> int | None:
-        """How far the pad that the PDK's end-pad guideline asks for at
-        `cut`'s end of a narrow line of `layer` reaches past the line's
-        sides, and past the cut along the line: the cut's end enclosure by
-        `layer`, which G13 draws and the lowering keeps room for. None where
-        the guideline asks for no pad on `layer` at `cut`."""
-        return self._core.end_pad_reach(layer, cut)
 
     def end_pad_candidates(
         self, cut_layer: str, cut: Rect, layer: str, connected: Sequence[Rect]
@@ -268,38 +232,15 @@ class Tech:
             )
         ]
 
-    def end_room_growth(self, layer: str) -> int:
-        """How far the routing lowering's room of an end pad on `layer`
-        reaches past the pad on every side, for another net's line that
-        G13's width pass widens toward it: half the relaxed width's
-        increase, rounded up to the grid; 0 where the PDK gives no relaxed
-        width. A cell's box holds the room less this."""
-        return self._core.end_room_growth(layer)
-
-    @property
-    def descriptor_bytes(self) -> bytes:
-        """The descriptor's bytes that the rules were made of, for a crate
-        that reads them as these rules do, whatever the descriptor became
-        after."""
-        return self._descriptor
-
     def is_cut(self, layer: str) -> bool:
         return self._is_cut[layer]
-
-    def is_conductor(self, layer: str) -> bool:
-        """Whether shapes on `layer` carry nets (cuts excluded)."""
-        return layer in self._conducting
-
-    @functools.cached_property
-    def _conducting(self) -> frozenset[str]:
-        # A set, as a lowering's proof asks it of millions of pairs of shapes.
-        return frozenset(self._core.conducting())
 
     @functools.cached_property
     def wires(self) -> tuple[str, ...]:
         """The conductors that the electromigration check's network makes
         wires of, which carry current along them: every conductor that cuts
-        join but diffusion, taps and poly (`NODE_LAYERS`), bottom up, then
+        join but diffusion, taps and poly (the crate `tech`'s `NODE_LAYERS`),
+        bottom up, then
         those that only a cut's `below` names, such as the top plate of MIM
         capacitors."""
         return tuple(self._core.wires())
@@ -322,27 +263,6 @@ class Tech:
         no rule; and where a rule's steps don't start at a space of 0, or a
         rule of several steps gives no reach."""
         return self._core.tap_distance(device_class, well_space)
-
-    def tap_limits(
-        self, device_class: str, well_space: Callable[[int], float]
-    ) -> list[tuple[int, tuple[tuple[int, int], ...]]]:
-        """What the class's rules allow (`tap_distance`) at the spaces from an
-        n-well that `well_space` gives, by reach, and at each wider space at
-        which a rule of several steps allows more: each distance with the
-        spaces that it needs beyond those, as (reach, space) pairs, none for
-        the first, from the least distance up, but those whose spaces cover
-        another's that allows as much. As a wider space never allows less
-        (tech_test.py's `DescriptorTest`), each distance holds wherever its
-        spaces do (decisions/rows.md, "As a lowering spreads the rows,
-        ...")."""
-        return self._core.tap_limits(device_class, well_space)
-
-    def holds_matched_cuts(self) -> bool:
-        """Whether the descriptor gives figures for the metal around a
-        matched device's cuts (`Signoff.matched_cuts`), by which the rows and
-        the resistors draw them, rather than answering the hazard as
-        unchecked. Raises TechError as `matched_enclosure` does."""
-        return self._core.holds_matched_cuts()
 
     def matched_enclosure(self, layer: str, cut: str) -> int:
         """How far `layer` must enclose `cut` on every side over a matched
@@ -375,35 +295,6 @@ class Tech:
         signoff = self.pdk.descriptor.signoff
         columns = signoff.electromigration.limits.columns
         return columns[self._core.limit_column(temperature_c)]
-
-    def current_limit(self, layer: str, temperature_c: float, below: str = "") -> float:
-        """The most average current, in mA, of a wire on `layer`, per um of
-        its drawn width, or of a cut on cut layer `layer`, per cut, on
-        `below` for a contact (GF180MCU's POLY2 contact has its own), at a
-        junction temperature of `temperature_c` (`limit_column`): the
-        unidirectional figure, of a steady current or one always pulsed in
-        the same direction, which every source gives."""
-        return self._core.current_limit(layer, temperature_c, below)
-
-    def gives(
-        self, layer: str, temperature_c: float, figure: Reversing, below: str = ""
-    ) -> bool:
-        """Whether the descriptor gives `layer`, on `below`, a `figure` of a
-        current that reverses at `temperature_c`: "bidirectional", the
-        average over the direction with the higher peak (GF180MCU's), or
-        "rms" (SKY130's metals')."""
-        return self._core.gives(layer, temperature_c, figure, below)
-
-    def reversing_limit(
-        self, layer: str, temperature_c: float, figure: Reversing, below: str = ""
-    ) -> float:
-        """The `figure` of a current that reverses on `layer`, on `below`, at
-        `temperature_c`, in mA per um or per cut: "bidirectional", of the
-        average over the direction with the higher peak, or "rms". Raises
-        TechError where the descriptor gives none (0, as sky130A's
-        bidirectional figures are), so that a missing figure can't pass for
-        a limit (`gives`)."""
-        return self._core.reversing_limit(layer, temperature_c, figure, below)
 
     def resistance(
         self, layer: str, corner: Resistances, below: str = "", implant: str = ""

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A pin's landing window on a row's metal (native_ports.py's
-//! `vertical_window`, which calls [`vertical_window`]): a fixed-x window
+//! A pin's landing window on a row's metal (the old native_ports.py's
+//! `vertical_window`; rows/native.rs calls [`vertical_window`]): a fixed-x window
 //! covered by real native metal, narrowed from it, which need be no drawn
 //! shape.
 

@@ -897,7 +897,7 @@ In `mos_row`:
   didn't draw; at 0.9 um the Miller OTA's rail vias held one row of cuts where
   they had two, 0.206 mA a cut against the electromigration limit's 0.18 mA;
 - a PDK that answers the hazard unchecked draws a matched group as any other
-  (`Tech.holds_matched_cuts`), and one that doesn't answer it, or answers it by
+  (`Tech::holds_matched_cuts`), and one that doesn't answer it, or answers it by
   a deck, is an error, as the rows draw by the figure;
 - a matched group's regions between gates are as long as its straps and their
   space need (`_matched_dimensions`), and its end regions' contacts stand as far
@@ -1037,7 +1037,7 @@ L is what the rules allow the row at its space to an n-well
 (`Tech.tap_distance`), which only grows as the gaps widen, and a rule of several
 steps allows more at a wider space, never less (`DescriptorTest` holds each
 rule's steps so). So each step that a wider space reaches from the space at the
-least placement is an option of the solve's (`Tech.tap_limits`, `Stepped`), one
+least placement is an option of the solve's (`Tech::tap_limits`, `Stepped`), one
 choice for each row: its L's reach, from the tap rows that hold the row at the
 least placement at that L, the nearer alone where it holds it there, the lower
 of two as near, else the two either side together, a step at which neither holds
@@ -1187,7 +1187,7 @@ The crates, each a `rust_library` with its tests beside it:
   on neither the circuit's library nor the statements';
 - `placed` (rows/): what the placement and the lowering both read, the gaps,
   reaches and steps (placed.py), the frames' facing (facing.py) and a pin's
-  landing window (native_ports.py's `vertical_window`);
+  landing window (rows/window.rs's `vertical_window`);
 - `devices` (devices/): primitives, `mos` and `passives`;
 - `taps` (rows/taps/): the tap distance;
 - `tech`, `spacing`, `geometry` and `joined` (the layout package's): the rules

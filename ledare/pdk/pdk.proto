@@ -643,7 +643,7 @@ message LayoutRules {
   // otherwise meet.
   string fill_exclusion = 9;
   // The percent by which G13 widens a least-width metal line where the
-  // finished cell has room (Tech.relaxed_width): Ledare's reading of a
+  // finished cell has room (`Tech::relaxed_width`): Ledare's reading of a
   // figure that the PDK recommends, as the low end of a recommended
   // range. Unset where the PDK recommends none, and then G13 draws
   // nothing.

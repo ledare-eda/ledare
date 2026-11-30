@@ -36,17 +36,6 @@ def _legacy(
         yield from itertools.product(small, small)
         yield from itertools.product(large, large)
         yield from itertools.product(random, random)
-    elif kind == "obstacles":
-        for rect, other in itertools.product(small, small):
-            for space, plate in itertools.product(range(3), (False, True)):
-                obstacle = cases.Obstacle(
-                    cases.Shape("m1", rect), space, not plate, plate
-                )
-                for least in range(3):
-                    yield obstacle, other, least
-        for rect, other in itertools.product(large, large):
-            for space in (0, 2**31, cases._HIGH):
-                yield cases.Obstacle(cases.Shape("m1", rect), space, True), other, space
     elif kind == "facings":
         edges = (("", 0), ("", 0))
         for (a, b), space in itertools.product(_legacy("pairs", cohorts), (0, 1, 2)):
@@ -56,7 +45,6 @@ def _legacy(
 
 
 REPRESENTATIVES = {
-    "obstacles": "spacing::Obstacle::clears",
     "facings": "rows::facing::Facing::need",
 }
 
@@ -81,13 +69,10 @@ class MirroredShardingTest(unittest.TestCase):
             self.assertTrue(units, path)
             # Classify paths independently of the generator dispatch.
             if path in {
-                "spacing::Obstacle::clears",
                 "rows::facing::Facing::need",
                 "rows::facing::Facing::faces",
             }:
                 sizes = {"small": 36, "large": 1296, "random": 60}
-                if path == "spacing::Obstacle::clears":
-                    del sizes["random"]
             else:
                 self.assertEqual(
                     [(u.family, u.start, u.stop) for u in units], [("whole", 0, 0)]
@@ -105,8 +90,8 @@ class MirroredShardingTest(unittest.TestCase):
                     self.assertEqual(outers, list(range(size)), (path, family))
             totals[path] = sum(unit.count for unit in units)
         self.assertEqual(dict(totals), cases.VISITS)
-        self.assertEqual(sum(totals.values()), 10_172_299)
-        self.assertEqual(len(totals), 40)
+        self.assertEqual(sum(totals.values()), 5_110_123)
+        self.assertEqual(len(totals), 39)
 
     def test_discovered_shards_partition_units_and_structural_tests_once(self) -> None:
         structural = unittest.defaultTestLoader.getTestCaseNames(cases.MirroredTest)
@@ -163,40 +148,13 @@ class MirroredShardingTest(unittest.TestCase):
         for kind, path in REPRESENTATIVES.items():
             factory = cases.CASES[path][1]
             for family, rects in cases.FAMILIES.items():
-                if kind == "obstacles" and family == "random":
-                    continue
                 for start in (0, 15, 16, len(rects) - 1):
                     with self.subTest(kind=kind, family=family, start=start):
                         found = list(factory(family, start, start + 1))
                         a = rects[start]
-                        if kind == "obstacles":
-                            first = (
-                                cases.Obstacle(cases.Shape("m1", a), 0, True),
-                                rects[0],
-                                0,
-                            )
-                            last = (
-                                (
-                                    cases.Obstacle(
-                                        cases.Shape("m1", a), 2, False, True
-                                    ),
-                                    rects[-1],
-                                    2,
-                                )
-                                if family == "small"
-                                else (
-                                    cases.Obstacle(
-                                        cases.Shape("m1", a), cases._HIGH, True
-                                    ),
-                                    rects[-1],
-                                    cases._HIGH,
-                                )
-                            )
-                            repeat = 18 if family == "small" else 3
-                        else:
-                            first = (cases.Facing(a, rects[0], 0, edges, edges),)
-                            last = (cases.Facing(a, rects[-1], 2, edges, edges),)
-                            repeat = 3
+                        first = (cases.Facing(a, rects[0], 0, edges, edges),)
+                        last = (cases.Facing(a, rects[-1], 2, edges, edges),)
+                        repeat = 3
                         self.assertEqual((found[0], found[-1]), (first, last))
                         self.assertEqual(len(found), len(rects) * repeat)
 

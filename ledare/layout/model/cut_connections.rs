@@ -56,7 +56,7 @@ impl Index {
 
     /// The rectangles that touch or overlap `r`, or come near it, by index,
     /// each once, in order: each square's hits made unique by a set, and
-    /// only the unique ones sorted, as indexing.py's set and `sorted` did,
+    /// only the unique ones sorted, as the old indexing.py's set and `sorted` did,
     /// so that shapes that share many squares with `r` cost a hit a square,
     /// not an ordered set's insertion.
     pub fn near(&self, r: &Rect) -> Vec<usize> {

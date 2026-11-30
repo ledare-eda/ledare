@@ -42,7 +42,7 @@ mod _core {
     use devices::mos::Group;
     use devices::passives::{Capacitor, Diode, Resistor};
     use devices::primitives::Stack;
-    use geometry::{Rect, Within};
+    use geometry::Rect;
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::{
         PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRuntimeError,
@@ -52,15 +52,8 @@ mod _core {
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
     use pyo3::sync::PyOnceLock;
-    use pyo3::types::{PyBool, PyDict, PyInt, PyIterator, PyList, PyString, PyTuple, PyType};
-    use tech::{Error, LeastRows, Resistances, Reversing, TapError};
-
-    /// The conductors that the electromigration check's network makes
-    /// nodes of, not wires (`tech::NODE_LAYERS`).
-    #[pyfunction]
-    fn node_layers() -> Vec<&'static str> {
-        tech::NODE_LAYERS.to_vec()
-    }
+    use pyo3::types::{PyBool, PyDict, PyInt, PyList, PyString, PyTuple, PyType};
+    use tech::{Error, LeastRows, Resistances, TapError};
 
     /// The words of the error where a hazard's answer gives no figures,
     /// else None: `answer` the name of the field of its oneof `answer`
@@ -168,10 +161,6 @@ mod _core {
             self.check(py, self.tech.width(layer))
         }
 
-        fn relaxed_width(&self, py: Python<'_>, layer: &str) -> PyResult<Option<i64>> {
-            self.check(py, self.tech.relaxed_width(layer))
-        }
-
         fn relaxed_end_cap(&self, py: Python<'_>) -> PyResult<Option<i64>> {
             self.check(py, self.tech.relaxed_end_cap())
         }
@@ -241,25 +230,9 @@ mod _core {
             self.tech.conductors()
         }
 
-        fn stack(&self, py: Python<'_>, bottom: &str, top: &str) -> PyResult<Vec<usize>> {
-            self.check(py, self.tech.stack(bottom, top))
-        }
-
-        fn connects(&self, py: Python<'_>, cut: &str) -> PyResult<Vec<&str>> {
-            self.check(py, self.tech.connects(cut))
-        }
-
         fn end_pad_layers(&self, py: Python<'_>, cut: &str) -> PyResult<Vec<&str>> {
             let found = self.check(py, self.tech.end_pad_layers(cut))?;
             Ok(found.iter().map(String::as_str).collect())
-        }
-
-        fn end_pad_reach(&self, py: Python<'_>, layer: &str, cut: &str) -> PyResult<Option<i64>> {
-            self.check(py, self.tech.end_pad_reach(layer, cut))
-        }
-
-        fn end_room_growth(&self, py: Python<'_>, layer: &str) -> PyResult<i64> {
-            self.check(py, self.tech.end_room_growth(layer))
         }
 
         /// The ends of narrow lines of `layer` at the cut `cut` of layer
@@ -292,10 +265,6 @@ mod _core {
             self.tech.is_cut(layer)
         }
 
-        fn conducting(&self) -> Vec<&str> {
-            self.tech.conducting().collect()
-        }
-
         fn wires(&self) -> Vec<&str> {
             self.tech.wires()
         }
@@ -308,28 +277,6 @@ mod _core {
         ) -> PyResult<i64> {
             let mut measure = |within: i64| measured(well_space, within);
             self.tapped(py, self.tech.tap_distance(device_class, &mut measure))
-        }
-
-        fn tap_limits<'py>(
-            &self,
-            py: Python<'py>,
-            device_class: &str,
-            well_space: &Bound<'py, PyAny>,
-        ) -> PyResult<Bound<'py, PyList>> {
-            let mut measure = |within: i64| measured(well_space, within);
-            let limits = self.tapped(py, self.tech.tap_limits(device_class, &mut measure))?;
-            let limits = limits
-                .into_iter()
-                .map(|(allowed, needs)| {
-                    let needs = PyTuple::new(py, needs)?.into_any();
-                    PyTuple::new(py, [allowed.into_pyobject(py)?.into_any(), needs])
-                })
-                .collect::<PyResult<Vec<_>>>()?;
-            PyList::new(py, limits)
-        }
-
-        fn holds_matched_cuts(&self, py: Python<'_>) -> PyResult<bool> {
-            self.check(py, self.tech.holds_matched_cuts())
         }
 
         fn matched_enclosure(&self, py: Python<'_>, layer: &str, cut: &str) -> PyResult<i64> {
@@ -346,43 +293,6 @@ mod _core {
 
         fn limit_column(&self, py: Python<'_>, temperature_c: f64) -> PyResult<usize> {
             self.check(py, self.tech.limit_column(temperature_c))
-        }
-
-        fn current_limit(
-            &self,
-            py: Python<'_>,
-            layer: &str,
-            temperature_c: f64,
-            below: &str,
-        ) -> PyResult<f64> {
-            self.check(py, self.tech.current_limit(layer, temperature_c, below))
-        }
-
-        fn gives(
-            &self,
-            py: Python<'_>,
-            layer: &str,
-            temperature_c: f64,
-            figure: &str,
-            below: &str,
-        ) -> PyResult<bool> {
-            let figure = reversing(figure)?;
-            self.check(py, self.tech.gives(layer, temperature_c, figure, below))
-        }
-
-        fn reversing_limit(
-            &self,
-            py: Python<'_>,
-            layer: &str,
-            temperature_c: f64,
-            figure: &str,
-            below: &str,
-        ) -> PyResult<f64> {
-            let figure = reversing(figure)?;
-            let found = self
-                .tech
-                .reversing_limit(layer, temperature_c, figure, below);
-            self.check(py, found)
         }
 
         fn resistance(
@@ -407,16 +317,6 @@ mod _core {
         }
     }
 
-    fn reversing(figure: &str) -> PyResult<Reversing> {
-        match figure {
-            "bidirectional" => Ok(Reversing::Bidirectional),
-            "rms" => Ok(Reversing::Rms),
-            _ => Err(PyValueError::new_err(format!(
-                "no figure {figure:?} of a current that reverses: bidirectional or rms"
-            ))),
-        }
-    }
-
     /// A `Rect`'s four ints: its own, or, of any other object, its
     /// attributes'.
     fn rect(rect: &Bound<'_, PyAny>) -> PyResult<Rect> {
@@ -437,98 +337,10 @@ mod _core {
         rects.try_iter()?.map(|r| rect(&r?)).collect()
     }
 
-    /// A `Within` by its index in geometry.py's `_WITHIN`.
-    fn within_index(within: Within) -> u8 {
-        match within {
-            Within::In => 0,
-            Within::Out => 1,
-            Within::Across => 2,
-        }
-    }
-
-    /// Whether the union of `ring` encloses `inner` (`geometry::encloses`).
-    #[pyfunction]
-    fn encloses(ring: &Bound<'_, PyAny>, inner: &Bound<'_, PyAny>) -> PyResult<bool> {
-        Ok(geometry::encloses(&rects(ring)?, &rect(inner)?))
-    }
-
-    /// The area that `rects` cover together (`geometry::union_area`), in
-    /// O(n log n): of any object's ints, one inverted in y among them, in
-    /// the scan's n², its area as the scan gave it, which no build gives,
-    /// as Python's `Rect` refuses an empty one and the drawing clips with
-    /// an overlap.
-    #[pyfunction]
-    fn union_area(rects: &Bound<'_, PyAny>) -> PyResult<i128> {
-        geometry::union_area(&self::rects(rects)?)
-            .ok_or_else(|| PyOverflowError::new_err("an area past 128 bits"))
-    }
-
-    /// Whether the union of `actual` covers `rect` (`geometry::covered`),
-    /// reading `actual` no further than to where it does.
-    #[pyfunction]
-    fn covered(rect: &Bound<'_, PyAny>, actual: &Bound<'_, PyAny>) -> PyResult<bool> {
-        let read = actual.try_iter()?.map(|r| self::rect(&r?));
-        geometry::covered(&self::rect(rect)?, read)
-    }
-
     /// `rects`' indices grouped by touch (`geometry::regions`).
     #[pyfunction]
     fn regions(rects: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<usize>>> {
         Ok(geometry::regions(&self::rects(rects)?))
-    }
-
-    /// Whether `a` and `b` are parts of one conductor of `actual`
-    /// (`geometry::joined`), reading `actual` as `covered` does, and not at
-    /// all where they touch.
-    #[pyfunction]
-    fn joined(
-        a: &Bound<'_, PyAny>,
-        b: &Bound<'_, PyAny>,
-        actual: &Bound<'_, PyAny>,
-    ) -> PyResult<bool> {
-        geometry::joined(&rect(a)?, &rect(b)?, lazily(actual))
-    }
-
-    /// An iterable's `Rect`s, in its order, its iterator made when the
-    /// first is asked for: none where none is.
-    fn lazily<'py>(rects: &Bound<'py, PyAny>) -> impl Iterator<Item = PyResult<Rect>> + 'py {
-        let rects = rects.clone();
-        let mut items: Option<Bound<'py, PyIterator>> = None;
-        std::iter::from_fn(move || {
-            let items = match &mut items {
-                Some(items) => items,
-                None => match rects.try_iter() {
-                    Ok(made) => items.insert(made),
-                    Err(error) => return Some(Err(error)),
-                },
-            };
-            items.next().map(|r| rect(&r?))
-        })
-    }
-
-    /// The union of some rectangles and its connected parts
-    /// (`geometry::Region`).
-    #[pyclass(frozen)]
-    struct Region {
-        region: geometry::Region,
-    }
-
-    #[pymethods]
-    impl Region {
-        #[new]
-        fn new(rects: &Bound<'_, PyAny>) -> PyResult<Self> {
-            Ok(Region {
-                region: geometry::Region::new(self::rects(rects)?),
-            })
-        }
-
-        /// How `rect` lies against the union, by its index in geometry.py's
-        /// `_WITHIN`, and the part that holds it, by its first rectangle's
-        /// index, where it lies in it.
-        fn lying(&self, rect: &Bound<'_, PyAny>) -> PyResult<(u8, Option<usize>)> {
-            let (found, part) = self.region.lying(&self::rect(rect)?);
-            Ok((within_index(found), part))
-        }
     }
 
     // The layout's values (proposals/layout_in_rust.md, step 2): `Rect` and
@@ -1124,7 +936,7 @@ mod _core {
 
     /// A rectangle on a layer, part of `net` ("" for implants and markers,
     /// for diffusion under a gate, and for a well until `Layout.finish`
-    /// gives an n-well the net of its taps, `connectivity.well_nets`, as the
+    /// gives an n-well the net of its taps (the crate `connectivity`'s `well_nets`), as the
     /// cell names it, which joins nothing); in a cell that flattened a
     /// subcell of its block's stick diagram, the path of the subcell whose
     /// own drawing drew it (`scope`, cell.proto's `Shape.scope`), "" for the
@@ -4996,25 +4808,6 @@ mod _core {
         }
     }
 
-    /// How far apart `a` and `b` face each other along x or along y, under
-    /// `space`, the strip between their facing edges within their common
-    /// extent across them, and that extent, exact; None where they don't
-    /// so face (`geometry::Rect::facing_strip`): connectivity.py's
-    /// `facing_gap`, which makes its `Facing` of them.
-    #[pyfunction]
-    fn facing_gap<'py>(
-        py: Python<'py>,
-        a: &Bound<'_, PyRect>,
-        b: &Bound<'_, PyRect>,
-        space: i64,
-    ) -> PyResult<Option<(i64, PyRect, Bound<'py, PyInt>)>> {
-        a.get()
-            .rect
-            .facing_strip(&b.get().rect, space)
-            .map(|(gap, strip, across)| Ok((gap, PyRect::value(py, strip)?, wide_int(py, across))))
-            .transpose()
-    }
-
     // The readers that the bindings below share (proposals/layout_in_rust.md,
     // step 3): each binding takes exactly the types that its Python states,
     // and refuses any other with a TypeError that says what it got, never
@@ -5150,8 +4943,8 @@ mod _core {
     }
 
     // connectivity's checks (`connectivity`), which connectivity.py calls,
-    // take exactly what it states, as the pins' do: `Shape`s, `Pin`s and
-    // its `PlacedPin`s, each refused otherwise with a TypeError that names
+    // take exactly what it states, as the pins' do: `Shape`s and `Pin`s,
+    // each refused otherwise with a TypeError that names
     // its type, never read by its attributes; their names valid Unicode
     // text.
 
@@ -5215,66 +5008,6 @@ mod _core {
         pins.try_iter()?.map(|pin| exact_pin(&pin?, what)).collect()
     }
 
-    /// connectivity.py's `PlacedPin`, which `floating` takes exactly.
-    static PLACED_PIN: PyOnceLock<Py<PyType>> = PyOnceLock::new();
-
-    /// What `floating` reads of a placed cell's pin (`PlacedPin`): its
-    /// instance, its port, its pin and whether its cell was drawn
-    /// elsewhere, its strs where Python holds them.
-    struct ReadPlaced {
-        instance: PyBackedStr,
-        port: PyBackedStr,
-        pin: Read,
-        elsewhere: bool,
-    }
-
-    /// One of a `PlacedPin`'s fields, `field`, exactly a `T`: any other
-    /// value a TypeError that names the field and the value's type.
-    fn placed_field<'py, T: pyo3::PyTypeInfo>(
-        placed: &Bound<'py, PyAny>,
-        field: &Bound<'py, PyString>,
-    ) -> PyResult<Bound<'py, T>> {
-        let value = placed.getattr(field)?;
-        if !value.is_exact_instance_of::<T>() {
-            return Err(PyTypeError::new_err(format!(
-                "placed must be PlacedPins of a str instance and port and a bool \
-                 elsewhere, not one whose {field} is of type {}",
-                type_name(&value)?
-            )));
-        }
-        Ok(value.cast_into::<T>()?)
-    }
-
-    /// Each of `placed`, which must be exactly connectivity.py's
-    /// `PlacedPin`, of an exact str instance and port, a `Pin` and a bool:
-    /// any other value a TypeError that names its type.
-    fn read_placed(placed: &Bound<'_, PyAny>) -> PyResult<Vec<ReadPlaced>> {
-        let py = placed.py();
-        let class = PLACED_PIN.import(py, "ledare.layout.connectivity", "PlacedPin")?;
-        placed
-            .try_iter()?
-            .map(|placed_pin| {
-                let placed_pin = placed_pin?;
-                if !placed_pin.get_type().is(class) {
-                    return Err(PyTypeError::new_err(format!(
-                        "placed must be PlacedPins, not {}",
-                        type_name(&placed_pin)?
-                    )));
-                }
-                let instance = placed_field::<PyString>(&placed_pin, intern!(py, "instance"))?;
-                let port = placed_field::<PyString>(&placed_pin, intern!(py, "port"))?;
-                let pin = placed_pin.getattr(intern!(py, "pin"))?;
-                let elsewhere = placed_field::<PyBool>(&placed_pin, intern!(py, "elsewhere"))?;
-                Ok(ReadPlaced {
-                    instance: instance.try_into()?,
-                    port: port.try_into()?,
-                    pin: exact_pin(&pin, "a PlacedPin's pin")?,
-                    elsewhere: elsewhere.is_true(),
-                })
-            })
-            .collect()
-    }
-
     /// The shorts, opens and unconnected cuts among `shapes`, of `tech`'s
     /// rules, but where each piece of a net overlaps one of `exports`, a
     /// subcell's own drawing's pins (`connectivity::check`); the rules'
@@ -5292,69 +5025,6 @@ mod _core {
         let found =
             ::connectivity::check(&self::shapes(&read), &tech.tech, &self::shapes(&exported));
         Ok(problems_out(tech.check(py, found)?))
-    }
-
-    /// The floating conductors among `shapes`, those of a cell whose pins
-    /// are `pins` and in which `placed`, `PlacedPin`s, stand
-    /// (`connectivity::floating`); the rules' errors are the `Tech`'s.
-    #[pyfunction]
-    fn connectivity_floating(
-        py: Python<'_>,
-        tech: &Bound<'_, Tech>,
-        shapes: &Bound<'_, PyAny>,
-        pins: &Bound<'_, PyAny>,
-        placed: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<(&'static str, String)>> {
-        let read = exact_shapes(shapes, "shapes")?;
-        let pinned = exact_pins(pins, "pins")?;
-        let placed = read_placed(placed)?;
-        let placed: Vec<::connectivity::PlacedPin> = placed
-            .iter()
-            .map(|p| ::connectivity::PlacedPin {
-                instance: &p.instance,
-                port: &p.port,
-                pin: spacing::Shape {
-                    layer: &p.pin.layer,
-                    rect: p.pin.rect,
-                    net: &p.pin.net,
-                },
-                elsewhere: p.elsewhere,
-            })
-            .collect();
-        let tech = tech.get();
-        let found = ::connectivity::floating(
-            &self::shapes(&read),
-            &tech.tech,
-            &self::shapes(&pinned),
-            &placed,
-        );
-        Ok(problems_out(tech.check(py, found)?))
-    }
-
-    /// The net of each n-well of `shapes`, exactly `Shape`s, that one net's
-    /// taps tie, by its rectangle, the shape's own
-    /// (`connectivity::well_nets`).
-    #[pyfunction]
-    fn connectivity_well_nets<'py>(shapes: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
-        let py = shapes.py();
-        let (mut read, mut rects) = (Vec::new(), Vec::new());
-        for shape in shapes.try_iter()? {
-            let shape = shape?;
-            let Ok(shape) = shape.cast::<PyShape>() else {
-                return Err(PyTypeError::new_err(format!(
-                    "shapes must be Shapes, not {}",
-                    type_name(&shape)?
-                )));
-            };
-            let shape = shape.get();
-            read.push(held(py, &shape.layer, &shape.rect, &shape.net)?);
-            rects.push(shape.rect.clone_ref(py));
-        }
-        let found = PyDict::new(py);
-        for (i, net) in ::connectivity::well_nets(&self::shapes(&read)) {
-            found.set_item(&rects[i], net)?;
-        }
-        Ok(found)
     }
 
     /// Each of `shapes`, which must be exactly a list or a tuple, read whole
@@ -5444,61 +5114,6 @@ mod _core {
             Refusal::KLayout(words) => PyTypeError::new_err(words),
             Refusal::Asked(error) => error,
         }
-    }
-
-    /// The notches, gaps and corner meetings of one net's metal among
-    /// `shapes` (`connectivity::notch_sites`), of the nets that `among`
-    /// holds where it isn't None, asked by Python's `in` as each of their
-    /// shapes is met, of a tuple of equal strs, not the shapes' own: each
-    /// site's words, layer and net, equal strs too, the two shapes that face
-    /// across a gap, the values given, and the two corners of a meeting,
-    /// each pair empty where the other is given.
-    #[pyfunction]
-    #[allow(clippy::type_complexity)]
-    fn connectivity_notch_sites<'py>(
-        py: Python<'py>,
-        tech: &Bound<'py, Tech>,
-        shapes: &Bound<'py, PyAny>,
-        among: &Bound<'py, PyAny>,
-    ) -> PyResult<
-        Vec<(
-            String,
-            String,
-            String,
-            Bound<'py, PyTuple>,
-            Bound<'py, PyTuple>,
-        )>,
-    > {
-        let (read, values) = exact_shape_values(shapes, "shapes")?;
-        let mut asked = |layer: &str, net: &str| -> PyResult<bool> { among.contains((layer, net)) };
-        let question: Option<::connectivity::Among<'_, PyErr>> = if among.is_none() {
-            None
-        } else {
-            Some(&mut asked)
-        };
-        let tech = tech.get();
-        let found = ::connectivity::notch_sites(&self::shapes(&read), &tech.tech, question)
-            .map_err(|refusal| gap_refusal(py, tech, refusal))?;
-        found
-            .into_iter()
-            .map(|site| {
-                let pair = match site.shapes {
-                    Some((a, b)) => PyTuple::new(py, [&values[a], &values[b]])?,
-                    None => PyTuple::empty(py),
-                };
-                let points = match site.points {
-                    Some((first, second)) => PyTuple::new(py, [first, second])?,
-                    None => PyTuple::empty(py),
-                };
-                Ok((
-                    site.problem.message,
-                    site.layer.to_owned(),
-                    site.net.to_owned(),
-                    pair,
-                    points,
-                ))
-            })
-            .collect()
     }
 
     /// The shapes of `shapes` narrower than their layer's least width,
@@ -5597,72 +5212,6 @@ mod _core {
             .collect()
     }
 
-    /// A top plate's projections, each its layer and the index of the
-    /// shape that it projects, from which spacing.py makes its `Obstacle`.
-    fn plates(obstacles: &[spacing::Obstacle<'_>]) -> Vec<(String, usize)> {
-        obstacles
-            .iter()
-            .filter(|o| o.plate)
-            .map(|o| (o.layer.to_string(), o.of))
-            .collect()
-    }
-
-    /// A capacitor's top plates' projections (`spacing::plate_obstacles`).
-    #[pyfunction]
-    fn plate_obstacles(
-        tech: &Bound<'_, Tech>,
-        shapes: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<(String, usize)>> {
-        let read = read(shapes)?;
-        let found = spacing::plate_obstacles(&tech.get().tech, &self::shapes(&read));
-        Ok(plates(&found))
-    }
-
-    /// Shapes whose edges lie under a top plate
-    /// (`spacing::plate_problems`).
-    #[pyfunction]
-    fn plate_problems(tech: &Bound<'_, Tech>, shapes: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
-        let read = read(shapes)?;
-        Ok(spacing::plate_problems(
-            &tech.get().tech,
-            &self::shapes(&read),
-        ))
-    }
-
-    /// The narrow shapes of a piece of one net's wide metal that stand
-    /// nearer another shape of their layer than the wide metal's space, on
-    /// a layer whose decks hold the piece wide whole
-    /// (`spacing::wide_stub_problems`). The rules' errors are the `Tech`'s.
-    #[pyfunction]
-    fn wide_stub_problems(
-        py: Python<'_>,
-        tech: &Bound<'_, Tech>,
-        shapes: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<String>> {
-        let tech = tech.get();
-        let read = read(shapes)?;
-        let found = spacing::wide_stub_problems(&tech.tech, &self::shapes(&read));
-        tech.check(py, found)
-    }
-
-    /// The space that each of `shapes` keeps, in their order, and the top
-    /// plates' projections (`spacing::obstacles_of`).
-    #[pyfunction]
-    #[allow(clippy::type_complexity)]
-    fn obstacles_of(
-        py: Python<'_>,
-        tech: &Bound<'_, Tech>,
-        shapes: &Bound<'_, PyAny>,
-        least_rows: &Bound<'_, PyAny>,
-    ) -> PyResult<(Vec<i64>, Vec<(String, usize)>)> {
-        let tech = tech.get();
-        let read = read(shapes)?;
-        let found = spacing::obstacles_of(&tech.tech, &self::shapes(&read), least(least_rows)?);
-        let found = tech.check(py, found)?;
-        let spaces = found.iter().filter(|o| !o.plate).map(|o| o.space).collect();
-        Ok((spaces, plates(&found)))
-    }
-
     /// How far `right` must move right to keep the rules' space from `left`
     /// (`spacing::clearance`).
     #[pyfunction]
@@ -5681,8 +5230,7 @@ mod _core {
     }
 
     // rows:placed, of the crate `placed` and of model/'s `row_gaps`
-    // (`adjacent`), which rows/placed.py, rows/facing.py and
-    // native_ports.py call.
+    // (`adjacent`), which rows/placed.py and rows/facing.py call.
 
     /// The rows of each gap between rows, by their index, whose frames are
     /// `frames` (`row_gaps::adjacent`).
@@ -5847,37 +5395,6 @@ mod _core {
             placed::facing::Error::NoRow(_) => PyStopIteration::new_err(()),
             placed::facing::Error::Empty(empty) => PyValueError::new_err(empty.to_string()),
         }
-    }
-
-    /// The window of strap `strap`, contact `name`'s, on the native metal
-    /// of `shapes` that covers it, and that metal's rectangle
-    /// (`placed::window::vertical_window`); `error`, the caller's
-    /// `CellError`, where none does.
-    #[pyfunction]
-    fn vertical_window(
-        py: Python<'_>,
-        tech: &Bound<'_, Tech>,
-        name: &str,
-        strap: &Bound<'_, PyAny>,
-        shapes: &Bound<'_, PyAny>,
-        error: &Bound<'_, PyType>,
-    ) -> PyResult<(RectOut, RectOut)> {
-        let tech = tech.get();
-        let strap = read(PyTuple::new(py, [strap])?.as_any())?;
-        let shapes = read(shapes)?;
-        let found = placed::window::vertical_window(
-            &tech.tech,
-            name,
-            &self::shapes(&strap)[0],
-            &self::shapes(&shapes),
-        );
-        let (window, native) = found.map_err(|failure| match failure {
-            placed::window::Error::Tech(failure) => tech.fail(py, failure),
-            placed::window::Error::Uncovered(words) => PyErr::from_type(error.clone(), words),
-            placed::window::Error::Empty(empty) => PyValueError::new_err(empty.to_string()),
-        })?;
-        let out = |r: Rect| (r.x0, r.y0, r.x1, r.y1);
-        Ok((out(window), out(native)))
     }
 
     // The devices' drawing, of the crate `devices`, which primitives.py,
@@ -6408,8 +5925,8 @@ mod _core {
     // as drawn, its cells' dummies added and its turned capacitors swapped
     // (`dummies`), which dummies.py calls, the devices that a cell turns a
     // quarter, by module (`turned::by_module`), which turned.py calls, and
-    // the passives' strips and plates (`passive_shapes`), which
-    // passive_shapes.py calls. As the readers above, each takes exactly the
+    // the passives' plates (`passive_shapes`), which passive_shapes.py
+    // calls. As the readers above, each takes exactly the
     // types that its Python states, the
     // cells', circuit's and PDK's messages among them, each only as
     // protobuf's serializer writes it, but for `turned_by_module`, which reads
@@ -6685,36 +6202,6 @@ mod _core {
                 .map(|(a, b)| (a.as_str(), b.as_str()))
                 .collect()
         }
-    }
-
-    /// Each strip of `shapes` by the resistor layouts of `rules`, a
-    /// passive_shapes `Strip` each, and each other body, by its index, with
-    /// what is wrong with it (`passive_shapes::strips`).
-    #[pyfunction]
-    #[allow(clippy::type_complexity)]
-    fn passive_strips<'py>(
-        shapes: &Bound<'py, PyAny>,
-        rules: &Bound<'py, PyAny>,
-    ) -> PyResult<(Vec<Bound<'py, PyAny>>, Vec<(usize, String)>)> {
-        let py = shapes.py();
-        let read = passive_reading::shapes(shapes)?;
-        let (resistors, _) = passive_reading::layers(rules)?;
-        let (found, problems) = ::passive_shapes::strips(
-            &passive_reading::view(&read),
-            &passive_reading::borrowed(&resistors),
-        );
-        let class = class_of(py, "ledare.layout.passive_shapes", "Strip")?;
-        let found = (found.into_iter())
-            .map(|s| {
-                class.call1((
-                    s.body,
-                    s.direction.word(),
-                    PyTuple::new(py, s.start)?,
-                    PyTuple::new(py, s.end)?,
-                ))
-            })
-            .collect::<PyResult<Vec<_>>>()?;
-        Ok((found, problems))
     }
 
     /// Each MIM capacitor's top plate of `shapes` by the capacitor layouts
@@ -7132,277 +6619,8 @@ mod _core {
 
     // The helpers that the routing lowering shares with the checks,
     // `Layout` and the pictures (proposals/done/lowering_in_rust.md,
-    // "Helpers outside the package"): the crates `cornered`, which
-    // connectivity.py calls, and `fingers`, which fingers.py calls.
-
-    /// Where the merged metal of `rects`, one net's on a layer, meets
-    /// itself corner to corner under `width` inside it or `space` outside
-    /// it (`cornered::cornered`), in Python's order: each meeting's kind,
-    /// distance and two points. Refused where KLayout, which `finish` ran
-    /// before, refused, in its class and words, in its order: each
-    /// rectangle's sides, as `Box(left, bottom, right, top)` takes them in
-    /// 32 bits, then the width and then the space, as `width_check` and
-    /// `space_check` take them, unsigned, in 32 bits.
-    #[pyfunction]
-    #[allow(clippy::type_complexity)]
-    fn cornered(
-        rects: &Bound<'_, PyAny>,
-        width: &Bound<'_, PyAny>,
-        space: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<(&'static str, f64, (i64, i64), (i64, i64))>> {
-        let mut read = Vec::new();
-        for r in rects.try_iter()? {
-            let r = r?;
-            // Python read the four attributes before `Box` converted them.
-            let given = [
-                r.getattr(intern!(r.py(), "x0"))?,
-                r.getattr(intern!(r.py(), "y0"))?,
-                r.getattr(intern!(r.py(), "x1"))?,
-                r.getattr(intern!(r.py(), "y1"))?,
-            ];
-            let mut sides = [0i64; 4];
-            for (k, name) in ["left", "bottom", "right", "top"].into_iter().enumerate() {
-                sides[k] = klayout_coordinate(&given[k], k + 1, name)?;
-            }
-            // KLayout's `Box` orders its sides, as truncation may meet them.
-            read.push(Rect::new(
-                sides[0].min(sides[2]),
-                sides[1].min(sides[3]),
-                sides[0].max(sides[2]),
-                sides[1].max(sides[3]),
-            ));
-        }
-        let width = klayout_distance(width, "width_check")?;
-        let space = klayout_distance(space, "space_check")?;
-        Ok(::cornered::cornered(&read, width, space)
-            .into_iter()
-            .map(|m| (kind_name(m.kind), m.distance, m.first, m.second))
-            .collect())
-    }
-
-    /// An int's value modulo 2^64, as C reads it, of an int or a bool, of a
-    /// subclass too, by the C API alone: no method of a subclass's is
-    /// called, as none of KLayout's conversion was.
-    fn masked(value: &Bound<'_, PyAny>) -> PyResult<u64> {
-        // SAFETY: `value` is a live int, which the caller has checked, and
-        // the call holds the GIL that `value`'s `Bound` holds.
-        let found = unsafe { pyo3::ffi::PyLong_AsUnsignedLongLongMask(value.as_ptr()) };
-        match PyErr::take(value.py()) {
-            Some(error) => Err(error),
-            None => Ok(found),
-        }
-    }
-
-    /// A float's own double, by the C API alone, of a subclass too.
-    fn double(value: &Bound<'_, pyo3::types::PyFloat>) -> f64 {
-        value.value()
-    }
-
-    /// A float as C casts it to a 64-bit int, as KLayout's conversion does
-    /// in the pinned wheels: truncated, saturating on ARM64 (NaN is zero),
-    /// and NaN or one from 2^63 the least int on x86-64.
-    fn cast(x: f64) -> i64 {
-        if cfg!(target_arch = "aarch64") {
-            x as i64
-        } else if !(-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&x) {
-            i64::MIN
-        } else {
-            x as i64
-        }
-    }
-
-    /// A coordinate as KLayout's `Box(left, bottom, right, top)` reads its
-    /// argument `#number` (`name`), a signed 32-bit int, or its error in
-    /// KLayout's class and words: None as 0, an int or a bool by its value,
-    /// a RuntimeError past 64 bits, a float truncated, refused past 2^63 as
-    /// written with `%.12g`, and any other value refused as no int, read
-    /// by the C API alone, calling no method of a subclass's.
-    fn klayout_coordinate(value: &Bound<'_, PyAny>, number: usize, name: &str) -> PyResult<i64> {
-        use pyo3::types::{PyFloat, PyInt};
-        let argument = format!("for argument #{number} ('{name}') in Box.__init__");
-        let read: i64 = if value.is_none() {
-            0
-        } else if value.is_instance_of::<PyInt>() {
-            // SAFETY: as `masked`'s, of a live int.
-            let found = unsafe { pyo3::ffi::PyLong_AsLongLong(value.as_ptr()) };
-            if let Some(error) = PyErr::take(value.py()) {
-                if !error.is_instance_of::<PyOverflowError>(value.py()) {
-                    return Err(error);
-                }
-                return Err(PyRuntimeError::new_err(format!(
-                    "OverflowError: int too big to convert {argument}"
-                )));
-            }
-            found
-        } else if let Ok(x) = value.cast::<PyFloat>() {
-            let x = double(x);
-            let most = 9_223_372_036_854_775_808.0_f64;
-            if x > most {
-                return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                    "Value out of range: {}, max value is 9.22337203685e+18 {argument}",
-                    python_format::format_general(x, 12)
-                )));
-            }
-            if x < -most {
-                return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                    "Value out of range: {}, min value is -9.22337203685e+18 {argument}",
-                    python_format::format_general(x, 12)
-                )));
-            }
-            cast(x)
-        } else {
-            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                "Value cannot be converted to an integer {argument}"
-            )));
-        };
-        klayout_range(read, number, name)
-    }
-
-    /// A coordinate `read` as KLayout's `Box(left, bottom, right, top)`
-    /// takes its argument `#number` (`name`) once read: a signed 32-bit int,
-    /// or a TypeError in KLayout's words past it.
-    fn klayout_range(read: i64, number: usize, name: &str) -> PyResult<i64> {
-        if i32::try_from(read).is_err() {
-            let argument = format!("for argument #{number} ('{name}') in Box.__init__");
-            let (bound, limit) = if read < 0 {
-                ("min", i32::MIN)
-            } else {
-                ("max", i32::MAX)
-            };
-            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                "Value out of range: {read}, {bound} value is {limit} {argument}"
-            )));
-        }
-        Ok(read)
-    }
-
-    /// A distance as KLayout's `Region.width_check` and `space_check` read
-    /// their argument, an unsigned 32-bit int, or its TypeError in their
-    /// words: None as 0, an int or a bool modulo 2^64, a float truncated, a
-    /// negative one or one past 2^64 refused as written with `%.12g`, NaN
-    /// as zero on ARM64 and 2^63 on x86-64, and any other value refused as
-    /// no int, read by the C API alone, calling no method of a subclass's.
-    fn klayout_distance(value: &Bound<'_, PyAny>, check: &str) -> PyResult<i64> {
-        use pyo3::types::{PyFloat, PyInt};
-        let refused = |words: String| {
-            pyo3::exceptions::PyTypeError::new_err(format!(
-                "{words} for argument #1 ('d') in Region.{check}"
-            ))
-        };
-        let read: u64 = if value.is_none() {
-            0
-        } else if value.is_instance_of::<PyInt>() {
-            masked(value)?
-        } else if let Ok(x) = value.cast::<PyFloat>() {
-            let x = double(x);
-            // 2^64, the most that the conversion takes.
-            let most = 18_446_744_073_709_551_616.0_f64;
-            if x.is_nan() {
-                if cfg!(target_arch = "aarch64") {
-                    0
-                } else {
-                    1 << 63
-                }
-            } else if x < 0.0 {
-                return Err(refused(format!(
-                    "Value out of range: {}, min value is 0",
-                    python_format::format_general(x, 12)
-                )));
-            } else if x > most {
-                return Err(refused(format!(
-                    "Value out of range: {}, max value is 1.84467440737e+19",
-                    python_format::format_general(x, 12)
-                )));
-            } else if x == most {
-                if cfg!(target_arch = "aarch64") {
-                    u64::MAX
-                } else {
-                    0
-                }
-            } else {
-                x as u64
-            }
-        } else {
-            return Err(refused(
-                "Value cannot be converted to an integer".to_string(),
-            ));
-        };
-        if read > u64::from(u32::MAX) {
-            return Err(refused(format!(
-                "Value out of range: {read}, max value is {}",
-                u32::MAX
-            )));
-        }
-        Ok(read as i64)
-    }
-
-    /// A meeting's kind by connectivity.py's name.
-    fn kind_name(kind: ::cornered::Kind) -> &'static str {
-        match kind {
-            ::cornered::Kind::Space => "space",
-            ::cornered::Kind::Width => "width",
-        }
-    }
-
-    /// What the fingers' recognition reads of a MOSFET: its nets, its
-    /// polarity and its size.
-    fn finger_mosfet(mosfet: &Bound<'_, PyAny>) -> PyResult<circuit_rust_proto::ledare::Mosfet> {
-        let py = mosfet.py();
-        let net = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<String> {
-            mosfet.getattr(name)?.extract()
-        };
-        Ok(circuit_rust_proto::ledare::Mosfet {
-            d: net(intern!(py, "d"))?,
-            g: net(intern!(py, "g"))?,
-            s: net(intern!(py, "s"))?,
-            polarity: buffa::EnumValue::from(
-                mosfet.getattr(intern!(py, "polarity"))?.extract::<i32>()?,
-            ),
-            finger_width_nm: mosfet.getattr(intern!(py, "finger_width_nm"))?.extract()?,
-            length_nm: mosfet.getattr(intern!(py, "length_nm"))?.extract()?,
-            ..Default::default()
-        })
-    }
-
-    /// A mapping of names to MOSFETs, in its order.
-    fn finger_mosfets(
-        mosfets: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<(String, circuit_rust_proto::ledare::Mosfet)>> {
-        items(Some(mosfets))?
-            .into_iter()
-            .map(|(name, mosfet)| Ok((name, finger_mosfet(&mosfet)?)))
-            .collect()
-    }
-
-    /// The channels among a cell's own `shapes` that are each a finger of
-    /// one of `mosfets`, a mapping of names to MOSFETs, with the device of
-    /// each, from the bottom left (`fingers::channels_at`): each device's
-    /// name and the channel, the very `Rect` of its shape in `shapes`.
-    #[pyfunction]
-    fn finger_channels<'py>(
-        shapes: &Bound<'py, PyAny>,
-        mosfets: &Bound<'py, PyAny>,
-    ) -> PyResult<Vec<(String, Bound<'py, PyAny>)>> {
-        let py = shapes.py();
-        let mut given = Vec::new();
-        let mut read = Vec::new();
-        for shape in shapes.try_iter()? {
-            let shape = shape?;
-            let object = shape.getattr(intern!(py, "rect"))?;
-            read.push(Read {
-                layer: shape.getattr(intern!(py, "layer"))?.extract()?,
-                rect: rect(&object)?,
-                net: shape.getattr(intern!(py, "net"))?.extract()?,
-            });
-            given.push(object);
-        }
-        let mosfets = finger_mosfets(mosfets)?;
-        let found = ::fingers::channels_at(&self::shapes(&read), &mosfets);
-        Ok(found
-            .into_iter()
-            .map(|(device, at)| (device, given[at].clone()))
-            .collect())
-    }
+    // "Helpers outside the package"): the crate `fingers`, which
+    // fingers.py calls.
 
     /// What fingers.py's `fingers` reads of its arguments and gives back,
     /// in a module of its own, so that its names stand apart from other
@@ -7642,35 +6860,6 @@ mod _core {
             fields.set_item("dummy", found.dummy)?;
             finger.call((), Some(&fields))
         }
-    }
-
-    /// The outline of the union of `rects`, exactly a list or a tuple of
-    /// `Rect`s, as fingers.py's `Edge`s (`fingers::edges`).
-    #[pyfunction]
-    fn finger_edges<'py>(rects: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyAny>>> {
-        let py = rects.py();
-        if !rects.is_exact_instance_of::<PyList>() && !rects.is_exact_instance_of::<PyTuple>() {
-            return Err(PyTypeError::new_err(format!(
-                "rects must be a list or a tuple of Rects, not {}",
-                type_name(rects)?
-            )));
-        }
-        let read = (rects.try_iter()?)
-            .map(|rect| {
-                let rect = rect?;
-                let Ok(rect) = rect.cast::<PyRect>() else {
-                    return Err(PyTypeError::new_err(format!(
-                        "rects must be Rects, not {}",
-                        type_name(&rect)?
-                    )));
-                };
-                Ok(rect.get().rect)
-            })
-            .collect::<PyResult<Vec<Rect>>>()?;
-        let edge = class_of(py, "ledare.layout.fingers", "Edge")?;
-        (::fingers::edges(&read).into_iter())
-            .map(|e| edge.call1((e.x0, e.y0, e.x1, e.y1)))
-            .collect()
     }
 
     /// Every MOSFET finger of `cell`, exactly a `Cell`, finished, and of the
@@ -8255,38 +7444,6 @@ mod _core {
         use pyo3::prelude::*;
         use pyo3::types::PyTuple;
 
-        /// A `Rect`, read as the extension reads one.
-        struct R(geometry::Rect);
-
-        impl<'py> FromPyObject<'_, 'py> for R {
-            type Error = PyErr;
-
-            fn extract(rect: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                Ok(R(super::rect(&rect)?))
-            }
-        }
-
-        /// spacing.py's `Obstacle`, as the spacing reads it: its
-        /// rectangle, space, whether it joins and whether it is a plate's
-        /// projection; its layer the extension doesn't read.
-        struct O(spacing::Obstacle<'static>);
-
-        impl<'py> FromPyObject<'_, 'py> for O {
-            type Error = PyErr;
-
-            fn extract(obstacle: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                let shape = obstacle.getattr("shape")?;
-                Ok(O(spacing::Obstacle {
-                    of: 0,
-                    layer: "",
-                    rect: super::rect(&shape.getattr("rect")?)?,
-                    space: obstacle.getattr("space")?.extract()?,
-                    joins: obstacle.getattr("joins")?.extract()?,
-                    plate: obstacle.getattr("plate")?.extract()?,
-                }))
-            }
-        }
-
         /// facing.py's `Facing`, as the frames' facing reads it: its two
         /// rectangles and its space; its edges and its plate it doesn't
         /// read.
@@ -8433,8 +7590,6 @@ mod _core {
         }
 
         mirrored::mirrored! {
-            spacing::Obstacle::clears as "Obstacle.clears"
-                => |o: O, r: R, space: i64| o.0.clears(&r.0, space);
             devices::mos::Group::region as "Group.regions"
                 => |g: G, i: i64| answer(g.0.region(i).map(str::to_string));
             devices::mos::Group::first as "Group.regions[0]"

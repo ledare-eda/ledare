@@ -42,7 +42,7 @@ fingers.
 
 `fingers` is the crate `fingers` (fingers.rs, `recognised`), which this
 module calls through ledare.layout._core (proposals/layout_in_rust.md,
-step 3), as `channels` and the recognition of each channel already were.
+step 3), as the recognition of each channel already was.
 It takes exactly what it states: `cell` a `Cell`, whose shapes and cells
 it reads by `Cell.flat` and `Cell.walk`, Ledare's own code, as the Python
 read them, each of them a `Shape` and a `Cell` and each dummy a circuit_pb2
@@ -59,13 +59,12 @@ bounded by their squared distances in ints, which order them as
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
-from ledare.layout.cell import Cell, Shape
+from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect, Within
 
 # Which way a gate runs over its channel: "y" for a gate along y (as rows
@@ -196,29 +195,3 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     device and dummy of a cell whose fingers there are other than its
     fingers times its multiplier."""
     return _core.fingers_of(cell, package)
-
-
-def channels(
-    shapes: Collection[Shape], mosfets: Mapping[str, circuit_pb2.Mosfet]
-) -> list[tuple[str, Rect]]:
-    """The channels among a cell's own `shapes` that are each a finger of
-    one of `mosfets`, a module's, as `fingers` recognises them, with the
-    device of each, from the bottom left: before the cell is finished, as
-    a routing statement over matched devices' gates reads them, the
-    implants among `shapes` telling candidates of two polarities apart (the
-    rows' dummies, which the cell reports once finished, and channels of no
-    device, or of several, are left out, which `fingers` names). The crate
-    `fingers` recognises them (fingers.rs), as it does each channel of
-    `fingers`, through ledare.layout._core."""
-    return _core.finger_channels(shapes, mosfets)
-
-
-def edges(rects: list[Rect] | tuple[Rect, ...]) -> list[Edge]:
-    """The outline of the union of `rects`, as straight pieces: where the
-    union is on one side of a line and not on the other. Pieces along one
-    line are joined; edges inside the union are left out. The crate
-    `fingers` draws it (fingers.rs, `edges`), as `fingers` reads the
-    n-wells' outline, through ledare.layout._core: `rects` exactly a list
-    or a tuple of `Rect`s, anything else a TypeError that names its
-    type."""
-    return _core.finger_edges(rects)

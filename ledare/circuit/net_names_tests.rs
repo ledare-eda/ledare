@@ -644,7 +644,7 @@ fn the_missing_groups_are_named_in_python_s_order() {
 }
 
 // names_test.py's NamesTest cases of names.py's `check`, ported (F-1c)
-// before F-2 deletes it: the crate's `check` says its words. Each on the
+// before F-2 deleted it: the crate's `check` says its words. Each on the
 // Python's schematic, a gf180mcuD block's, as its `Netlist` built it, and
 // on the Python's extracted lines; each refusal asserted whole, its
 // problems in order, which hold what the Python searched for.

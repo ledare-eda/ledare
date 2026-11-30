@@ -612,7 +612,7 @@ impl Grouped {
 }
 
 /// Checks that the extracted netlist's `cards`, of `package`'s top module,
-/// name its nets as the schematic does (names.py's `check`): that each of
+/// name its nets as the schematic does (the old names.py's `check`): that each of
 /// its devices is a schematic device, or a dummy that the layout's cells
 /// report (`dummies`, by module, as dummies.py's `by_module` gives them),
 /// by its cell and the names of the nets on its terminals, and that each

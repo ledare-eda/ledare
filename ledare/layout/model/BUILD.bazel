@@ -122,7 +122,7 @@ descriptor_set(
 
 # The cells of the blocks that a layout places, as a program that draws it
 # is given them, each found by its module with child_cells.py's refusals
-# (`ChildCells.of_module`), each library compared as Python's protobuf
+# (the old `ChildCells.of_module`'s), each library compared as Python's protobuf
 # compares it and read as a tree when first asked.
 rust_library(
     name = "child_cells_rust",
@@ -446,8 +446,7 @@ rust_test(
 # (proposals/done/lowering_in_rust.md, "Helpers outside the package"): the
 # crate `cornered`, canonical, the decks' width and space checks of a merged
 # layer computed exactly, in integers, from their geometry, which the
-# lowering's proofs read and connectivity.py's `cornered` calls through
-# `_core` for `finish`.
+# lowering's proofs and `finish`'s notch sites read.
 rust_library(
     name = "cornered_rust",
     srcs = [

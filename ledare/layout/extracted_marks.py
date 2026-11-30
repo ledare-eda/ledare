@@ -10,7 +10,6 @@ read them without loading the programs that run DRC, LVS and extraction.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 # The first line of an extracted netlist, which says which GDS it is of.
@@ -110,17 +109,6 @@ def own_fill(spice: str) -> OwnFill | None:
             opened = tuple(match.group(3).split()) if match.group(3) else ()
             return OwnFill(int(match.group(1)), int(match.group(2)), opened)
     return None
-
-
-def own_fill_line(squares: int, stated: int, opened: Sequence[str] = ()) -> str:
-    """The mark of `OwnFill(squares, stated, opened)`."""
-    left = f", open {' '.join(opened)}" if opened else ""
-    return f"{OWN_FILL}{squares} squares, {stated} stated exclusions{left}\n"
-
-
-def estimated_squares_line(estimated: int, total: int, ohms: float) -> str:
-    """The mark of `EstimatedSquares(estimated, total, ohms)`."""
-    return f"{ESTIMATED_SQUARES}{estimated} of {total}, at most {ohms:.6g} ohms a terminal\n"
 
 
 def estimated_squares(spice: str) -> EstimatedSquares | None:

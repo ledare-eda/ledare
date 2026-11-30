@@ -423,7 +423,7 @@ message Shape {
   // for implants and markers, and for diffusion under a gate (a
   // transistor's channel). Nets are the module's nets. An n-well's is the
   // net of the taps in it, which `Layout.finish` gives it
-  // (connectivity.py's `well_nets`), as the cell names it: a placed
+  // (the crate `connectivity`'s `well_nets`), as the cell names it: a placed
   // block's other nets by their path ("X1/mid"), as cell.py's `Nets`
   // names them; it joins nothing, and reaches no label of the GDS. Empty
   // for an n-well that no tap ties, whatever net its drawing gave it, and

@@ -155,7 +155,7 @@ struct Gates {
     levels: Vec<HashMap<(i128, i128), Vec<usize>>>,
 }
 
-/// The side of a square of `Gates`' finest grid, as indexing.py's.
+/// The side of a square of `Gates`' finest grid, as the old indexing.py's.
 const SQUARE: i128 = 2000;
 
 /// How much coarser each of `Gates`' grids is than the one before.

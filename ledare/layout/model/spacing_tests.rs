@@ -703,7 +703,7 @@ fn a_toys_obstacles_and_its_clearance_from_a_layer_it_lacks() {
     // core_extension_test.py's
     // `test_the_spacing_reads_the_rules_and_raises_the_callers_error`, after
     // review (F-1b), of the crate's `obstacles_of`, `plate_obstacles` and
-    // `clearance`, which the bindings that F-2 deletes called: on the same
+    // `clearance`, which the bindings that F-2 deleted called: on the same
     // toy, an m1 shape of net a is one obstacle, at m1's space, 0, as the
     // toy gives none, and no plate's projection; and the clearance of an m2
     // shape from it is refused in the rules' words.
@@ -826,7 +826,7 @@ fn clears_as_python(obstacle: &Rect, space: i64, plate: bool, rect: &Rect, least
 #[test]
 fn an_obstacle_clears_as_the_pythons_did_on_every_mirrored_case() {
     // mirrored_test.py's cases of `spacing::Obstacle::clears`, which held
-    // it to spacing.py's `Obstacle.clears` until F-2 deletes that, ported
+    // it to spacing.py's `Obstacle.clears` until F-2 deleted that, ported
     // (F-1b) with the Python's definition as the oracle: every rectangle in
     // 0..3 against every other, at spaces 0 to 2, as a projection or not,
     // asked at 0 to 2; and every rectangle with edges at the ends of 64

@@ -58,8 +58,6 @@ impl std::error::Error for Empty {}
 /// Two rectangles that face each other along x or along y across a gap
 /// (`Rect::facing_gap`): how far apart, the strip between their facing
 /// edges within their common extent across them, and that extent.
-///
-/// Mirrored: `ledare.layout.connectivity.Facing`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Facing {
     pub gap: i64,

@@ -4,7 +4,7 @@
 """The cases that testdata/cornered.txtpb records, each with the meetings
 that KLayout's width and space checks find (`klayout_cornered`), which the
 crate `cornered` is held to (cornered_tests.rs), and with it `finish`'s
-corners (connectivity.py's `cornered`) and the lowering's, but on the cases
+corners (the crate `connectivity`'s `notch_sites`) and the lowering's, but on the cases
 of `EXACT`. Each case is chosen by what it tells apart, not by volume:
 corner_cases.py's cases at sky130A's m1; each behaviour of the crate's doc;
 a polygon past the box scanner's 100 edges; and the smallest cases on which

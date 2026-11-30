@@ -3012,7 +3012,7 @@ pub fn generated_problem(
 }
 
 /// The gates of `statement`'s members, each its fingers' channels among a
-/// cell's own `shapes`, as fingers.py's `channels` reads them, by member,
+/// cell's own `shapes`, as the crate `fingers`' `channels` reads them, by member,
 /// in the statement's order, each member once (`gates`).
 pub fn gates(
     shapes: &[Shape<'_>],

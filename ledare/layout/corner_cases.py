@@ -3,8 +3,8 @@
 
 """Shapes of one net that meet at a corner, on a routing conductor, which
 DRC's space and width rules, with a euclidean metric on the merged layer,
-find or don't: for `connectivity.notches`, and for its check against the
-PDKs' decks (corner_check_test). Each case is drawn from the layer's least
+find or don't: for the crate `connectivity`'s `notch_sites`
+(finish/connectivity_tests.rs), and for the PDKs' decks (corner_check_test). Each case is drawn from the layer's least
 space ``s`` and least width ``w``, its shapes ``6 w + 4 s`` across, so that
 no other rule reads them:
 

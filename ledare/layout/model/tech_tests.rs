@@ -359,7 +359,7 @@ fn a_limit_of_the_other_kinds_dimension_or_without_its_unit_is_refused() {
 }
 
 // tech_test.py's cases of the `Tech` methods that only it called through
-// tech.py, ported (F-1c) before F-2 deletes those methods and their
+// tech.py, ported (F-1c) before F-2 deleted those methods and their
 // bindings: `stack`, `connects`, `relaxed_width`, `end_pad_reach`,
 // `end_room_growth`, `is_conductor`, `tap_limits`, `holds_matched_cuts`,
 // `current_limit`, `gives` and `reversing_limit`, with the Python's figures
@@ -931,7 +931,7 @@ fn the_inverter_rows_tap_limits_at_their_well_spaces() {
 #[test]
 fn the_node_layers_are_diffusion_taps_and_poly() {
     // rows/placement_extension_test.py's `_core.node_layers()`, since F-2a:
-    // the value that tech.py's `NODE_LAYERS` reads through that binding,
-    // which F-2 deletes, the conductors below every contact, in order.
+    // the value that tech.py's `NODE_LAYERS` read through that binding
+    // until F-2 deleted both, the conductors below every contact, in order.
     assert_eq!(NODE_LAYERS, ["diff", "tap", "poly"]);
 }

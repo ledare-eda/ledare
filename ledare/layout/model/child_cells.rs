@@ -221,7 +221,7 @@ impl Children {
     /// Where the cells given of instance `name`'s module, `module`, on the
     /// PDK named `pdk`, stand among the children, found by the module's
     /// name, their library's top, as a row of cells finds them
-    /// (`ChildCells.of_module`): refused, in the Python's LayoutError's
+    /// (the old `ChildCells.of_module`): refused, in the Python's LayoutError's
     /// words, where none are given, where two given differ, as a layout
     /// holds one cell of a name, or where they are drawn on another PDK.
     pub fn of_module(&self, name: &str, module: &str, pdk: &str) -> Result<usize, String> {

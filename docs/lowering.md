@@ -224,8 +224,8 @@ it as a column in brackets with the wire's contacts
 native-clearance bounds remove some repetitive order statements; their layers
 and access sides remain explicit. Bundle sources are supplied left to right. A
 native access expects a fixed-x landing window covered by real same-net metal;
-`native_ports.vertical_window` can derive that window from a native strap and
-its supporting shapes. It does not obtain or place rows.
+rows/window.rs's `vertical_window` can derive that window from a native strap
+and its supporting shapes. It does not obtain or place rows.
 
 An access's landing, a collector's contacts' included, is a contact's via: the
 lowering draws as many cuts between the native layer and the next as fit within
@@ -1665,10 +1665,9 @@ rows and their messages (`draw/lowering.rs` is its caller's side). Neither
 production code nor its tests depend on the research package or blocks. Tests
 use placed passive devices and synthetic native metal; the tests of routing on
 native rows that use real blocks, the current mirror's among them, are in
-`framework_tests`. The terminal-window utility lives in
-`layout/native_ports.py`, shared with rows. The rows' placement, which the
-lowering reads the placed rows of, is
-[layout.md, The rows' code](layout.md#the-rows-code).
+`framework_tests`. The terminal-window utility lives in `layout/rows/window.rs`,
+shared with rows. The rows' placement, which the lowering reads the placed rows
+of, is [layout.md, The rows' code](layout.md#the-rows-code).
 
 The complete research history is checkpointed separately at `b5873ab`
 (`t3/routing-research-checkpoint`). Legacy sketch scheduling, pairing proposal

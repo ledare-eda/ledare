@@ -82,8 +82,6 @@ fn place(shape: &Shape) -> String {
 /// `port`, its net named as the checked cell names it, on its layer;
 /// `elsewhere` if the placed cell was drawn elsewhere, which stands for
 /// what that cell holds.
-///
-/// Mirrored: `ledare.layout.connectivity.PlacedPin`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlacedPin<'a> {
     pub instance: &'a str,
@@ -110,7 +108,7 @@ fn first_time<K: Hash + Eq>(seen: &mut HashSet<K>, key: K) -> bool {
 }
 
 /// Disjoint sets of the integers from 0, each represented by its least
-/// member, whatever the order of the unions (indexing.py's `Sets`).
+/// member, whatever the order of the unions (the old indexing.py's `Sets`).
 struct Sets {
     parent: Vec<usize>,
 }
@@ -145,7 +143,7 @@ impl Sets {
 }
 
 /// Each layer's shapes of `shapes`, by an index of the caller's, to find
-/// those near a place in their order (indexing.py's `Index`, by layer).
+/// those near a place in their order (the old indexing.py's `Index`, by layer).
 struct Layers<'a> {
     by_layer: HashMap<&'a str, (Vec<usize>, Index)>,
 }
@@ -725,8 +723,6 @@ fn um_point(point: (i64, i64)) -> String {
 /// each other across a gap, by their indices in the shapes given, or the
 /// two corners at which the net's merged metal meets itself, the same
 /// point where it touches itself at a corner.
-///
-/// Mirrored: `ledare.layout.connectivity.NotchSite`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotchSite<'a> {
     pub problem: Problem,
@@ -737,7 +733,7 @@ pub struct NotchSite<'a> {
 }
 
 /// Whether `rects`, which `index` holds by their places, cover `region`
-/// (connectivity.py's `_drawn`).
+/// (the old connectivity.py's `_drawn`).
 fn drawn(rects: &[Rect], index: &Index, region: &Rect) -> bool {
     let near = index.near(region);
     let found: Result<bool, std::convert::Infallible> = geometry::covered(
@@ -805,7 +801,7 @@ fn klayout_refusal(rects: &[Rect], width: i64, space: i64) -> Option<String> {
 /// metal meets itself corner to corner nearer than the space outside it
 /// or the least width inside it (`cornered`). Of the nets that `among`
 /// keeps, where given, each asked by its layer and net as each of its
-/// shapes is met (connectivity.py's `notch_sites`).
+/// shapes is met (the old connectivity.py's `notch_sites`).
 pub fn notch_sites<'a, E>(
     shapes: &[Shape<'a>],
     tech: &Tech,

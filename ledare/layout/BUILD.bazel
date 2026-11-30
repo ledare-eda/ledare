@@ -407,7 +407,7 @@ buffa_rust_library(
 # KLayout's width and space checks find, which golden/cornered_answers.py
 # asks KLayout for directly and golden/'s cornered_update writes into the
 # workspace, as text, testdata/cornered.txtpb. The crate `cornered`, which
-# connectivity.py's `cornered` calls through `_core`, may part from them
+# `finish` and the lowering read, may part from them
 # where its exact geometry does from KLayout's arithmetic.
 proto_library(
     name = "cornered_proto",
@@ -575,8 +575,6 @@ py_library(
         "cell.py",
         "connectivity.py",
         "geometry.py",
-        "indexing.py",
-        "native_ports.py",
         "spacing.py",
         "tech.py",
     ],
@@ -595,13 +593,6 @@ py_test(
     name = "geometry_test",
     size = "small",
     srcs = ["geometry_test.py"],
-    deps = [":cells"],
-)
-
-py_test(
-    name = "indexing_test",
-    size = "small",
-    srcs = ["indexing_test.py"],
     deps = [":cells"],
 )
 

@@ -16,7 +16,7 @@ fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect::new(x0, y0, x1, y1)
 }
 
-/// geometry.py's `encloses` as Python computed it, with each cell's
+/// the old geometry.py's `encloses` as Python computed it, with each cell's
 /// midpoint a float, `(xs[i] + xs[i + 1]) / 2`, compared with the ints.
 fn encloses_by_floats(ring: &[Rect], inner: &Rect) -> bool {
     if ring.is_empty() {
@@ -738,7 +738,7 @@ fn the_extent_across_past_64_bits_is_pythons_int() {
 }
 
 // geometry_test.py's cases of `union_area`, `covered`, `Region.lying` and
-// `joined`, ported (F-1b), before F-2 deletes their Python.
+// `joined`, ported (F-1b), before F-2 deleted their Python.
 
 fn ok(rects: &[Rect]) -> impl Iterator<Item = Result<Rect, std::convert::Infallible>> + '_ {
     rects.iter().copied().map(Ok)

@@ -43,7 +43,7 @@ pub struct CutRule {
 
 /// The PDK's rules that the network reads: the wire layers that it meshes,
 /// bottom up, poly among them where poly is meshed; the conductors on which
-/// a contact is a node of its own (tech.py's `NODE_LAYERS`); each cut
+/// a contact is a node of its own (the crate `tech`'s `NODE_LAYERS`); each cut
 /// layer's rule; and each layer's least width, 0 for none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rules {
@@ -203,14 +203,14 @@ pub enum Raised {
 const PAST_64_BITS: &str = "a coordinate past the 64 bits that a Rect or a Transform holds";
 
 /// The size of the squares that the index sorts shapes into, in nm
-/// (indexing.py's `_BUCKET`).
+/// (the old indexing.py's `_BUCKET`).
 const BUCKET: i64 = 2000;
 
 /// The most entries of an `Index`, a rectangle's in each square that it
 /// overlaps: some 40 times a large block's.
 const MOST_ENTRIES: usize = 1 << 24;
 
-/// indexing.py's `Index`: indices by the squares of a grid that their
+/// the old indexing.py's `Index`: indices by the squares of a grid that their
 /// rectangles overlap.
 #[derive(Default)]
 pub(crate) struct Index {
@@ -235,7 +235,7 @@ fn count(rect: &Rect) -> i128 {
 impl Index {
     /// Adds `index` to each square that `rect` overlaps. Raises a
     /// MemoryError where that would make more than `MOST_ENTRIES` entries,
-    /// before it adds any, where indexing.py would have added them until
+    /// before it adds any, where the old indexing.py would have added them until
     /// memory ran out.
     pub(crate) fn add(&mut self, index: usize, rect: &Rect) -> Result<(), Raised> {
         if count(rect) > (MOST_ENTRIES - self.entries) as i128 {
@@ -277,7 +277,7 @@ impl Index {
     }
 }
 
-/// indexing.py's `Sets`: disjoint sets, each represented by its least
+/// the old indexing.py's `Sets`: disjoint sets, each represented by its least
 /// member.
 #[derive(Default)]
 pub(crate) struct Sets {

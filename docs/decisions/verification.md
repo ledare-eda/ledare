@@ -3257,7 +3257,7 @@ of well it is. A connected n-well is the n-well shapes that overlap or touch,
 transitively (geometry.py's `regions`, which the tap distance and the
 high-voltage wells' check join wells by too), and each finger's channel and each
 strip's body lies wholly in one, wholly out of every one, or across an edge
-(`Region.lying`). The rule passes where every unit of the group lies in one
+(`Region::lying`). The rule passes where every unit of the group lies in one
 connected n-well, or every one in none; its value is the number of units that
 don't lie where most of the group's do, in another well than the commonest, out
 of every well or across an edge, and its detail counts the wells that hold units
@@ -4097,8 +4097,8 @@ of the unidirectional limit by its time average, where the bidirectional one
 would hold it at 1.25 (signoff/electromigration/measuring_tests.rs's
 `a_current_mostly_one_way_is_held_by_its_average`). GF180MCU gives no RMS
 figure, and neither source a peak one. A figure is read through
-`Tech.reversing_limit`, which raises where the descriptor gives none (0), and
-asked of through `Tech.gives`, so that a missing figure can't pass for a limit,
+`Tech::reversing_limit`, which refuses where the descriptor gives none (0), and
+asked of through `Tech::gives`, so that a missing figure can't pass for a limit,
 and the rule is the descriptor's figures, not a case for a PDK. *Rejected:* a
 bidirectional figure for SKY130 derived from GF180MCU's ratio of its
 bidirectional to its steady figures (another process's ratio, which no source of
@@ -5227,19 +5227,19 @@ nothing that its circuit doesn't).
 
 **No conductor floats: `finish` rejects a piece of a net that reaches no
 device's terminal and no pin.** A piece is a net's shapes that touch on a layer
-or that its cuts join, within the net (`connectivity.floating`). A terminal is a
-gate (poly over a channel), a source or drain (diffusion with a net), a tap, a
-resistor's head (its layer touching the resistor's body) or a capacitor's plate:
-a top plate over metal of its bottom plate's layer, or that metal under it, so
-that a stray `capm` floats as x.22 says. A pin is one of the cell's, or of a
-cell drawn elsewhere that it places, which stands for what that cell holds. Such
-a piece connects nothing, and collects charge in processing that nothing drains,
-on any process: SKY130's x.22 forbids it of IP ("interconnects with no path to
-poly, difftap or metal pins", flagged RC), and the only shapes meant to float
-are fill, which Ledare doesn't draw. So it needs no figure from a PDK and takes
-no entry in a block's lists: it is an invariant on every PDK, as a short or an
-open is, and fails where the mistake is made, naming the net, the piece's layers
-and where it is in µm, in milliseconds.
+or that its cuts join, within the net (the crate `connectivity`'s `floating`). A
+terminal is a gate (poly over a channel), a source or drain (diffusion with a
+net), a tap, a resistor's head (its layer touching the resistor's body) or a
+capacitor's plate: a top plate over metal of its bottom plate's layer, or that
+metal under it, so that a stray `capm` floats as x.22 says. A pin is one of the
+cell's, or of a cell drawn elsewhere that it places, which stands for what that
+cell holds. Such a piece connects nothing, and collects charge in processing
+that nothing drains, on any process: SKY130's x.22 forbids it of IP
+("interconnects with no path to poly, difftap or metal pins", flagged RC), and
+the only shapes meant to float are fill, which Ledare doesn't draw. So it needs
+no figure from a PDK and takes no entry in a block's lists: it is an invariant
+on every PDK, as a short or an open is, and fails where the mistake is made,
+naming the net, the piece's layers and where it is in µm, in milliseconds.
 
 - **Each cell is checked with what it places, flat**, as its shorts and opens
   are. A child's own pin ends no piece in its parent: a child's piece that only
