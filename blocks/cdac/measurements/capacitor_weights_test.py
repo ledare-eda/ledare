@@ -29,17 +29,19 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import Ac, _ngspice
+from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture, RoleError
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Ac, Fixture, RoleError
+from ledare.spec.measurements.protocol import (
     pack,
     unpack,
 )
@@ -85,9 +87,11 @@ def _parameters(
 def _call(testbench: Block, request: protocol_pb2.Request) -> protocol_pb2.Response:
     """The program's response to `request`, of `testbench` as the fixture,
     compiling `plan` and `advance` responses through the deck compiler."""
+    fixture = fixture_proto(testbench)
     requests = protocol_pb2.Requests(
         pdk=_PDK.descriptor,
-        fixtures={"array": fixture_proto(testbench)},
+        fixtures={"array": fixture},
+        views={"array": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)
@@ -175,8 +179,9 @@ class NonlinearityTest(unittest.TestCase):
 
 class CapacitorWeightsTest(unittest.TestCase):
     def test_its_plan_is_one_point_at_its_frequency(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
-        planned = CapacitorWeights().plan(_parameters(), Fixture(_array()), condition)
+        planned = CapacitorWeights().plan(
+            _parameters(), Fixture(fixture_view(fixture_proto(_array())))
+        )
         self.assertEqual(planned.analyses, (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),))
         self.assertEqual((planned.drives, planned.probes), ((), ()))
 
@@ -201,7 +206,6 @@ class CapacitorWeightsTest(unittest.TestCase):
                 self.assertAlmostEqual(figure.value, 0.0, places=9)
 
     def test_its_roles_are_refused_where_they_mean_nothing(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
         for testbench, parameters, why in (
             (_array(ac=0.0), _parameters(), "VTOP drives no AC analysis of phase 0"),
             (_array(plate_ac=1.0), _parameters(), "VB0 drives an AC analysis"),
@@ -209,12 +213,16 @@ class CapacitorWeightsTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(RoleError, why):
-                    CapacitorWeights().plan(parameters, Fixture(testbench), condition)
+                    CapacitorWeights().plan(
+                        parameters, Fixture(fixture_view(fixture_proto(testbench)))
+                    )
         # A frequency of none.
         parameters = _parameters()
         parameters.frequency.value = 0.0
         with self.assertRaisesRegex(ValueError, "an AC analysis at 0 Hz"):
-            CapacitorWeights().plan(parameters, Fixture(_array()), condition)
+            CapacitorWeights().plan(
+                parameters, Fixture(fixture_view(fixture_proto(_array())))
+            )
 
     def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
         # Ideal array and a non-ideal one with a heavier MSB so DNL and INL

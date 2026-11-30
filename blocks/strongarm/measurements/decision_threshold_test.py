@@ -26,7 +26,6 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdResult,
     DecisionThresholdState,
 )
-from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
@@ -36,15 +35,17 @@ from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
+from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements import figure as figure_lib
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.protocol import (
     pack,
     results_of,
     state_proto,
@@ -130,9 +131,11 @@ def _parameters() -> DecisionThresholdParameters:
 def _call_program(
     testbench: Block, request: protocol_pb2.Request
 ) -> protocol_pb2.Response:
+    fixture = fixture_proto(testbench)
     requests = protocol_pb2.Requests(
         pdk=_PDK.descriptor,
-        fixtures={"fixture": fixture_proto(testbench)},
+        fixtures={"fixture": fixture},
+        views={"fixture": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)

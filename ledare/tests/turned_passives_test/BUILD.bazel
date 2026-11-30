@@ -73,7 +73,7 @@ ledare_block(
         parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "turned_rc.spec",
-        types = ["//ledare/spec/measurements:low_pass_response"],
+        types = ["//ledare/spec/measurements/library:low_pass_response"],
     ),
     deps = [":turned_rc_py_pb2"],
 )
@@ -98,7 +98,7 @@ ledare_block(
         parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "turned_rc.spec",
-        types = ["//ledare/spec/measurements:low_pass_response"],
+        types = ["//ledare/spec/measurements/library:low_pass_response"],
     ),
     deps = [":turned_rc_py_pb2"],
 )
@@ -124,7 +124,7 @@ ledare_block(
         parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "turned_rc.spec",
-        types = ["//ledare/spec/measurements:low_pass_response"],
+        types = ["//ledare/spec/measurements/library:low_pass_response"],
     ),
     deps = [":turned_rc_py_pb2"],
 )
@@ -150,7 +150,7 @@ ledare_block(
         parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "turned_rc.spec",
-        types = ["//ledare/spec/measurements:low_pass_response"],
+        types = ["//ledare/spec/measurements/library:low_pass_response"],
     ),
     deps = [":turned_rc_py_pb2"],
 )

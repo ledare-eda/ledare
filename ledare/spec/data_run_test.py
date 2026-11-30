@@ -37,9 +37,13 @@ from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim import readback, session_cache, session_pb2
 from ledare.spec import _runner, data_run, data_spec, data_spec_pb2, spec_report_pb2
-from ledare.spec.conditions import Condition
 from ledare.spec.dut import dut, dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
+from ledare.spec.measurements.library.operating_point import OperatingPoint
+from ledare.spec.measurements.library.operating_point_pb2 import (
+    OperatingPointParameters,
+    OperatingPointResult,
+)
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
@@ -47,15 +51,10 @@ from ledare.spec.measurements.measurement_type import (
     Simulation,
     Step,
 )
-from ledare.spec.measurements.operating_point import OperatingPoint
-from ledare.spec.measurements.operating_point_pb2 import (
-    OperatingPointParameters,
-    OperatingPointResult,
-)
 from ledare.spec.measurements.protocol import ProtocolError, pack, unpack
 from ledare.spec.measurements.roles_pb2 import Net, Probe
 
-_OPERATING_POINT = "ledare.spec.measurements.operating_point"
+_OPERATING_POINT = "ledare.spec.measurements.library.operating_point"
 
 # The loaded inverter's generator, as a check's `dut` program reads one, of
 # any message.
@@ -70,12 +69,11 @@ class _Noting(OperatingPoint):
         self,
         parameters: OperatingPointParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         if getattr(self, "planned", False):
             raise RuntimeError("it planned before")
         self.planned = True
-        return super().plan(parameters, fixture, condition)
+        return super().plan(parameters, fixture)
 
 
 class _Searching:
@@ -91,10 +89,9 @@ class _Searching:
         self,
         parameters: OperatingPointParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Step:
         return Step(
-            simulations=(OperatingPoint().plan(parameters, fixture, condition),),
+            simulations=(OperatingPoint().plan(parameters, fixture),),
             state=parameters,
         )
 
@@ -102,7 +99,6 @@ class _Searching:
         self,
         parameters: OperatingPointParameters,
         fixture: Fixture,
-        condition: Condition,
         results: Results,
     ) -> Step | Done:
         state = cast(OperatingPointParameters, results.state)
@@ -112,7 +108,7 @@ class _Searching:
         widened.CopyFrom(state)
         widened.voltages.append(Net(name="y"))
         return Step(
-            simulations=(OperatingPoint().plan(widened, fixture, condition),),
+            simulations=(OperatingPoint().plan(widened, fixture),),
             state=widened,
         )
 
@@ -133,7 +129,6 @@ class _Stuck(_Searching):
         self,
         parameters: OperatingPointParameters,
         fixture: Fixture,
-        condition: Condition,
         results: Results,
     ) -> Step | Done:
         raise ValueError("the search found nothing")
@@ -157,7 +152,7 @@ def _found(module: str = _OPERATING_POINT) -> data_spec_pb2.DataSpec:
             descriptors=_runfile(f"{fixture}/loaded_descriptors.binpb"),
             types={
                 "operating_point": _runfile(
-                    "ledare/spec/measurements/operating_point_description.binpb"
+                    "ledare/spec/measurements/library/operating_point_description.binpb"
                 )
             },
             parameters_type="ledare.Length",

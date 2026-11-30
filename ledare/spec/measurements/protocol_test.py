@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
+from typing import Any, cast
 
 import numpy as np
 
@@ -23,11 +24,12 @@ from ledare.sim import session_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
 from ledare.sim.simulator import (
-    Ac,
-    Dc,
-    Noise,
-    Op,
-    Tran,
+    Noise as SimNoise,
+)
+from ledare.sim.simulator import (
+    Op as SimOp,
+)
+from ledare.sim.simulator import (
     _places,
     _stress_scales,
     _units,
@@ -43,18 +45,28 @@ from ledare.spec.conditions import (
     temperatures,
 )
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.decode import simulation_result
-from ledare.spec.measurements.measurement_type import Simulation, drive
-from ledare.spec.measurements.protocol import (
-    ProtocolError,
+from ledare.spec.measurements.framework.decode import simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_of,
     condition_proto,
     fixture_of,
     fixture_proto,
-    pack,
     planned,
-    results_of,
     simulation_of,
+)
+from ledare.spec.measurements.measurement_type import (
+    Ac,
+    Dc,
+    Noise,
+    Op,
+    Simulation,
+    Tran,
+    drive,
+)
+from ledare.spec.measurements.protocol import (
+    ProtocolError,
+    pack,
+    results_of,
     simulation_proto,
     unpack,
 )
@@ -241,11 +253,11 @@ class FixtureTest(unittest.TestCase):
         )
         fixture = fixture_of(fixture_proto(testbench))
         found = planned(fixture, condition, Simulation(analyses=(Op(),)))
-        today = BenchSimulation(testbench, condition, (Op(),)).lowered()
+        today = BenchSimulation(testbench, condition, (SimOp(),)).lowered()
         self.assertEqual(found.request, today.request)
         self.assertIn("gradient", found.request.deck)
-        self.assertEqual(found.session.commands, [Op().command()])
-        self.assertEqual(found.session.plot_prefixes, [Op.plot_prefix])
+        self.assertEqual(found.session.commands, [SimOp().command()])
+        self.assertEqual(found.session.plot_prefixes, [SimOp.plot_prefix])
 
     def test_blocks_of_a_module_carry_the_same(self) -> None:
         stage = _stage(_pdk())
@@ -379,7 +391,7 @@ class SimulationResultTest(unittest.TestCase):
             digest="n1",
             seed=0,
             commands=["noise ..."],
-            plot_prefixes=[Noise.plot_prefix],
+            plot_prefixes=[SimNoise.plot_prefix],
         )
         result = session_pb2.SessionResult(
             request_digest="n1",
@@ -410,7 +422,7 @@ class SimulationResultTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             noise.i("DD")
 
-        # Custom ground name and fallback `ground=` both work on Noise results.
+        # Custom ground name works on Noise results; an unset ground is refused.
         vss_found = simulation_result(session, result, self._bench("vss"))
         self.assertEqual(vss_found.analyses[0].ground, "vss")
         (vss_noise,) = results_of([vss_found], WorkflowState()).sessions[0]
@@ -422,11 +434,8 @@ class SimulationResultTest(unittest.TestCase):
         no_ground_msg = protocol_pb2.SimulationResult()
         no_ground_msg.CopyFrom(found)
         no_ground_msg.analyses[0].ground = ""
-        (fallback_noise,) = results_of(
-            [no_ground_msg], WorkflowState(), ground="gnd"
-        ).sessions[0]
-        self.assertEqual(fallback_noise.v("gnd").tolist(), [0.0, 0.0])
-        self.assertEqual(fallback_noise.v("GND").tolist(), [0.0, 0.0])
+        with self.assertRaisesRegex(ProtocolError, "names no ground"):
+            results_of([no_ground_msg], WorkflowState())
 
     def test_missing_lookup_vector_is_refused(self) -> None:
         fixture = self._bench()
@@ -438,7 +447,7 @@ class SimulationResultTest(unittest.TestCase):
             digest="m1",
             seed=0,
             commands=["op"],
-            plot_prefixes=[Op.plot_prefix],
+            plot_prefixes=[SimOp.plot_prefix],
         )
         result = session_pb2.SessionResult(
             request_digest="m1",
@@ -509,9 +518,9 @@ class SimulationPlanTest(unittest.TestCase):
         decoded = simulation_of(protocol_pb2.Simulation.FromString(encoded))
         self.assertEqual(decoded, original)
 
-    def test_op_with_sources_and_invalid_plans_are_refused(self) -> None:
-        with self.assertRaisesRegex(ProtocolError, "operating point with sources"):
-            simulation_proto(Simulation((Op(sources={"VIN": 0.5}),)))
+    def test_simulator_analyses_and_invalid_plans_are_refused(self) -> None:
+        with self.assertRaisesRegex(ProtocolError, "where the API's Op"):
+            simulation_proto(Simulation((cast(Any, SimOp(sources={"VIN": 0.5})),)))
         with self.assertRaisesRegex(ProtocolError, "at least one analysis"):
             simulation_proto(Simulation(()))
         with self.assertRaisesRegex(ProtocolError, "outside uint32"):

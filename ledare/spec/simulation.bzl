@@ -689,7 +689,7 @@ spec_simulations = rule(
             cfg = "exec",
         ),
         "_compiler": attr.label(
-            default = "//ledare/spec/measurements:compile",
+            default = "//ledare/spec/measurements/framework:compile",
             executable = True,
             cfg = "exec",
         ),

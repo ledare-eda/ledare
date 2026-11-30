@@ -169,9 +169,9 @@ _SPEC_OF_DATA = spec_of_data(
     requirements_type = "blocks.buffer.BufferRequirements",
     spec = "buffer.spec",
     types = [
-        "//ledare/spec/measurements:energy_per_cycle",
-        "//ledare/spec/measurements:logic_transfer",
-        "//ledare/spec/measurements:propagation_delay",
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
     ],
 )
 
@@ -334,17 +334,17 @@ rust_test(
         "buffer.spec",
         ":buffer_format_descriptors",
         ":buffer_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements:energy_per_cycle_description",
-        "//ledare/spec/measurements:logic_transfer_description",
-        "//ledare/spec/measurements:propagation_delay_description",
+        "//ledare/spec/measurements/library:energy_per_cycle_description",
+        "//ledare/spec/measurements/library:logic_transfer_description",
+        "//ledare/spec/measurements/library:propagation_delay_description",
     ],
     env = {
         "BENCH": "$(rlocationpath buffer.bench)",
         "CIRCUIT": "$(rlocationpath :buffer_gf180mcuD_schematic_circuit.binpb)",
         "DESCRIPTORS": "$(rlocationpath :buffer_format_descriptors)",
-        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements:energy_per_cycle_description)",
-        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements:logic_transfer_description)",
-        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements:propagation_delay_description)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements/library:energy_per_cycle_description)",
+        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements/library:logic_transfer_description)",
+        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements/library:propagation_delay_description)",
         "SPEC": "$(rlocationpath buffer.spec)",
     },
     deps = [

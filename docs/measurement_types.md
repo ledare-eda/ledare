@@ -10,8 +10,12 @@ simulates of a fixture, and how it reads its figures from the results. A bench
 in data is its fixtures and its instances of types, each a type, a fixture, the
 bindings of the type's roles to the fixture's nets and elements, and the type's
 parameters ([proposals/done/measurements.md](proposals/done/measurements.md)).
-Ledare's library of types is in `ledare/spec/measurements`; a block's own types
-are in its `measurements/` directory, as the OTA's AmplifierSwing
+Ledare's measurement API and test harness
+(`//ledare/spec/measurements:harness_library`) live in
+`ledare/spec/measurements`, its library of types in
+`ledare/spec/measurements/library`, and the framework's deck compiler, decoder
+and in-process test helpers in `ledare/spec/measurements/framework`; a block's
+own types are in its `measurements/` directory, as the OTA's AmplifierSwing
 (`blocks/ota/measurements/amplifier_swing.py`) and the RC low-pass's
 InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
 declared in its package (below). A type follows the decisions of
@@ -56,8 +60,7 @@ class AmplifierOffset:
     result = AmplifierOffsetResult
 
     def plan(
-        self, parameters: AmplifierOffsetParameters, fixture: Fixture,
-        condition: Condition,
+        self, parameters: AmplifierOffsetParameters, fixture: Fixture
     ) -> Simulation:
         return Simulation(analyses=(Op(),))
 
@@ -78,8 +81,8 @@ if __name__ == "__main__":
 
 The class gives `MeasurementType`'s members (`measurement_type.py`) and derives
 from nothing; what types share is a function that they call, as
-OpenLoopResponse, LoopGain and the low-pass responses call `gain.py`'s, and may
-share a result message, as the first two share `GainFigures`, and
+OpenLoopResponse, LoopGain and the low-pass responses call `library/gain.py`'s,
+and may share a result message, as the first two share `GainFigures`, and
 LowPassResponse and DifferentialLowPassResponse `LowPassResponseResult`.
 
 A type measures one thing of one kind of fixture, and its docstring and its
@@ -103,24 +106,31 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   it, and gives by its path inside its instance, `probed.name`, `tail`, beside
   the nets' figures of its kind. Never name a net by convention.
 
-- **The fixture** is the testbench as built (`Fixture.testbench`, a `Block`),
-  and its condition's PDK (`Fixture.pdk`), on which its SPICE text, an extracted
-  block's, is read, at a plan and at an extraction. What the type needs of its
-  values it reads through a role: AmplifierSwing sweeps about its source's DC
-  value, which the fixture set, rather than taking the common mode again as a
-  parameter. The fixture and the condition's PDK are the call's own: the type's
-  program writes only the plan messages and the framework's deck compiler
-  compiles them from the requests' fixture and PDK, so what a type does to its
-  views, or keeps of them, reaches no request.
+- **The fixture** is a view of the testbench (`Fixture`, wrapping
+  `protocol.proto`'s `FixtureView`): the testbench's own module's nets
+  (`Fixture.nets`), its single ground net (`Fixture.ground`), its voltage
+  sources (`Fixture.source(role)` returning a frozen `Source` with `name`, `p`,
+  `n` and a fresh copy of its `circuit_pb2.SourceValue` from `.value`), and the
+  probes bound by the file's calls (`Fixture.probe(role)` returning a
+  `ProbedNet`, already resolved by the runner). A type sees neither a `Block`
+  nor a PDK. What the type needs of its fixture's values it reads through a
+  role: AmplifierSwing sweeps about its source's DC value, which the fixture
+  set, rather than taking the common mode again as a parameter. Each call gets a
+  fresh `Fixture` view from `Requests.views`, and the type's program writes only
+  the plan messages while the framework's deck compiler compiles them from the
+  requests' fixture and PDK, so nothing a type does to its view or keeps of it
+  reaches any other call or request.
 
-- **`plan`** gives the simulations of its fixture at the condition that it is
-  given: a `Simulation` of analyses, each the framework's `Op`, `Dc`, `Ac`,
-  `Tran` or `Noise` of plain numbers and strings (`Op(sources=...)` is refused:
-  drive sources through `drives`), in their order, the nets inside the fixture's
-  instances that it saves (`probes`), and the sources that it drives otherwise
-  than the fixture (`drives`), or a tuple of several. Plan only what `extract`
-  reads. A figure at another condition, as the OTA's drift reads its offset at
-  the nominal one, is another instance, which the bench's expression combines.
+- **`plan`** gives the simulations of its fixture: a `Simulation` of analyses,
+  each one of the API's `Op`, `Dc`, `Ac`, `Tran` or `Noise`
+  (`measurement_type.py`; `Op` takes no sources — drive sources through
+  `drives`) of plain numbers and strings, in their order, the nets inside the
+  fixture's instances that it saves (`probes`), and the sources that it drives
+  otherwise than the fixture (`drives`), or a tuple of several. Plan only what
+  `extract` reads. `plan` takes no condition: what varies by condition enters
+  through the fixture's sources or the instance's parameters, and a figure at
+  another condition, as the OTA's drift reads its offset at the nominal one, is
+  another instance, which the bench's expression combines.
 
 - **Drives** are how one fixture serves simulations of other stimuli. A
   comparator's scan drives its inputs' sources with the scan's differences:
@@ -137,20 +147,22 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   )
   ```
 
-  `drive(source, dc, ac=..., transient=...)` makes a source's whole value as
-  `parts.vsource` makes it, of the source that a `ledare.Source` role binds or
-  of an element by its name. The drives cross the protocol in the plan message,
-  and the framework's deck compiler compiles each simulation from a copy of the
+  `drive(source, dc, ac=..., transient=...)` builds a `circuit_pb2.SourceValue`
+  directly (with the same DC, AC, pulse, sine and PWL semantics as
+  `parts.vsource`), of the source that a `ledare.Source` role binds or of an
+  element by its name. The drives cross the protocol in the plan message, and
+  the framework's deck compiler compiles each simulation from a copy of the
   fixture with its drives applied, which is the testbench that a bench would
   build with those values, its request to the byte, as the comparators' types
   were held to their benches' until their ports.
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
-  `Result`s in its plan's order. It gives each figure as a quantity in the unit
-  in which it computes it, leaves unset a figure that it can't find, as a
-  unity-gain frequency where the gain never falls to 1, and raises for results
-  that it can't read at all. It reads no condition: what it needs beside its
-  results is a parameter, or a role's value in the fixture.
+  `Result`s (`measurement_type.Result`, requiring `AnalysisResult.ground`) in
+  its plan's order. It gives each figure as a quantity in the unit in which it
+  computes it, leaves unset a figure that it can't find, as a unity-gain
+  frequency where the gain never falls to 1, and raises for results that it
+  can't read at all. It reads no condition: what it needs beside its results is
+  a parameter, or a role's value in the fixture.
 
 ## Ledare's library
 
@@ -195,21 +207,21 @@ and down: ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
 
 The comparators' types read one kind of fixture, a clocked comparator whose
 inputs a pair of sources drives, directly or through a DAC's capacitors, and
-share what they read of it (`comparator.py`): its clock, its role `clock`, a
-pulse that rises half a period into each period and falls at its end, its edges
-no longer than a quarter of it, whose period, edges and width time the cycles,
-and which they refuse otherwise, as each cycle's readings would stand outside
-it; the inputs' common mode, their sources' DC values, about which the type
-steps them a quarter of a period into each period, through `drive(...)`; and the
-supply's voltage, its source's DC value. Each reads the inputs' difference at
-the clock's edge, which is the sources' where they drive the inputs and what a
-DAC's step leaves on them otherwise, and gives both outputs' reset levels,
-`reset_high` and `reset_low`, which a spec reads as its comparator's reset pulls
-them (see "The comparators' types read one kind of fixture, ..." in
-[decisions/specs.md](decisions/specs.md#measurement-types)). A block's own type
-of such a fixture calls them too, as the StrongARM's DecisionThreshold
-(`blocks/strongarm/measurements/decision_threshold.py`) reads its scans'
-decisions.
+share what they read of it (`library/comparator.py`): its clock, its role
+`clock`, a pulse that rises half a period into each period and falls at its end,
+its edges no longer than a quarter of it, whose period, edges and width time the
+cycles, and which they refuse otherwise, as each cycle's readings would stand
+outside it; the inputs' common mode, their sources' DC values, about which the
+type steps them a quarter of a period into each period, through `drive(...)`;
+and the supply's voltage, its source's DC value. Each reads the inputs'
+difference at the clock's edge, which is the sources' where they drive the
+inputs and what a DAC's step leaves on them otherwise, and gives both outputs'
+reset levels, `reset_high` and `reset_low`, which a spec reads as its
+comparator's reset pulls them (see "The comparators' types read one kind of
+fixture, ..." in [decisions/specs.md](decisions/specs.md#measurement-types)). A
+block's own type of such a fixture calls them too, as the StrongARM's
+DecisionThreshold (`blocks/strongarm/measurements/decision_threshold.py`) reads
+its scans' decisions.
 
 ## A search of several stages
 
@@ -218,18 +230,18 @@ first `Step`, its simulations and its state message:
 
 ```python
 def advance(
-    self, parameters: P, fixture: Fixture, condition: Condition, results: Results
+    self, parameters: P, fixture: Fixture, results: Results
 ) -> Step | Done: ...
 ```
 
 `advance` reads the last stage's `results` and its state (`results.state`), and
 gives the next `Step` or `Done` with its last state, which `extract` reads as
-`results.state`, as RegenerationOffset (`regeneration_offset.py`) centres its
-stages. A stage's simulations may drive the fixture's sources otherwise, as the
-comparators' searches drive their inputs with each stage's differences. A type
-of one stage that plans a `Step`, a search that plans simulations, and a search
-that plans a stage past its `max_stages`, which its plan's counts as the first,
-are refused.
+`results.state`, as RegenerationOffset (`library/regeneration_offset.py`)
+centres its stages. A stage's simulations may drive the fixture's sources
+otherwise, as the comparators' searches drive their inputs with each stage's
+differences. A type of one stage that plans a `Step`, a search that plans
+simulations, and a search that plans a stage past its `max_stages`, which its
+plan's counts as the first, are refused.
 
 ## Showing what it judges
 
@@ -355,11 +367,11 @@ names a field only on a panel that places the field, or with its value.
 
 Place every quantity of the result (singular or collection) on an axis where it
 is a position there, so that a spec line that judges it shows its limit:
-OpenLoopResponse and LoopGain share one figure (gain.py, `_bode`), its DC gain
-at the lowest frequency, its unity-gain frequency where the gain crosses 0 dB on
-the x axis, and its phase margin on an axis of the phase above −180°. A field
-that is no position on the figure's axes, as a slew rate on a figure of the
-output against time, is a marker's value instead,
+OpenLoopResponse and LoopGain share one figure (`library/gain.py`, `_bode`), its
+DC gain at the lowest frequency, its unity-gain frequency where the gain crosses
+0 dB on the x axis, and its phase margin on an axis of the phase above −180°. A
+field that is no position on the figure's axes, as a slew rate on a figure of
+the output against time, is a marker's value instead,
 `marker(x, y, label, field, value=...)`, which the view writes in its own number
 format and draws no limit of, as SwitchedCapacitorStep marks the slope that its
 rate is read over.
@@ -367,9 +379,9 @@ rate is read over.
 Test it beside `extract`, on the same inputs: the markers and the fields' places
 agree with what `extract` returns, as
 `blocks/ota/measurements/amplifier_swing_test.py` and the library's tests
-(`library_test.py`, `program_test.py`) hold them; and list the result's singular
-quantities that the figure places on no axis, so that a gap is deliberate, as
-`library_test.py`'s
+(`library/library_test.py`, `program_test.py`) hold them; and list the result's
+singular quantities that the figure places on no axis, so that a gap is
+deliberate, as `library/library_test.py`'s
 `test_each_figure_places_its_result_s_quantities_or_lists_why_not` does of the
 library's types.
 
@@ -406,8 +418,6 @@ ledare_measurement(
     result = ":ota_proto",
     deps = [
         "//ledare/quantity",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
         "@pypi//numpy",
     ],
 )
@@ -425,13 +435,23 @@ It makes:
   `amplifier_swing_py_pb2`, its schemas' Python;
 - `amplifier_swing_purity`, the test that its modules, `src` and any of its own
   in `srcs`, and every application's Python source that they carry in their
-  runfiles, through `deps` and `data`, have no side effects, as a block's code
-  has none: they import the type's interface and schemas, and what Ledare's
-  types share, as `ledare.spec.measurements.gain`, and call `program.serve` only
-  in their `if __name__ == "__main__":`. It trusts external repositories and
-  Ledare's framework, and detects mistakes rather than sandboxing a type.
+  runfiles, through `deps` and `data`, have no side effects under
+  `ledare/lint/purity.py`'s block-code rules: they may import the type's
+  interface and schemas and what Ledare's types share, as
+  `ledare.spec.measurements.library.gain`, and call `program.serve` only in
+  their `if __name__ == "__main__":` (measurement_api.md's step 3c adds purity's
+  narrower measurement mode). It trusts external repositories and Ledare's
+  framework, and detects mistakes rather than sandboxing a type.
 
-A type depends on `//ledare/spec:conditions`, not on the spec library.
+`programs_spec_test` (`ledare/spec/measurements/BUILD.bazel`) holds that
+`:measurements` and Ledare's 16 library programs carry no files owned by
+`//ledare/spec`, `//ledare/spec:conditions`, `//ledare/pdk`, `//ledare/circuit`,
+`//ledare/schematic`, `//ledare/schematic:parts` or five named simulator targets
+(`//ledare/sim:kernel_lib`, `//ledare/sim:netlister`, `//ledare/sim:rawfile`,
+`//ledare/sim:simulator_lib`, `//ledare/sim:spice_writer`), nor files under
+`ledare/schematic/` or `ledare/spec/measurements/framework/` (step 3c adds
+public declaration and the transitive API allowlist test for the class-wide
+guarantee).
 
 ## The program
 
@@ -443,17 +463,19 @@ their order:
 amplifier_swing --requests=<file> --responses=<file>
 ```
 
-- A **plan** gives the instance's parameters, its fixture's name, of the
-  fixtures that the file holds once each, and a condition, and its response the
-  simulations planned as data (`Planned.plans`), compiling nothing, and of a
-  search its state. The framework's deck compiler
-  (`ledare/spec/measurements/compile.py`, `//ledare/spec/measurements:compile`)
-  compiles those plans against the requests' fixtures, PDK and conditions into
-  the solver requests and sessions that planning records (`Planned.simulations`,
-  each a `PlannedSimulation`).
-- An **advance** gives a search's condition, its state, its last stage's decoded
-  results (each `AnalysisResult` holding its sweep, voltages, currents, probes,
-  noise spectra and ground by fixture names, read lazily into read-only NumPy
+- A **plan** gives the instance's parameters and its fixture's name, of the
+  fixture views (`Requests.views`) that the file holds once each (built by the
+  runner with top-module nets, ground, voltage sources and resolved probes), and
+  its response the simulations planned as data (`Planned.plans`), compiling
+  nothing, and of a search its state. The framework's deck compiler
+  (`ledare/spec/measurements/framework/compile.py`,
+  `//ledare/spec/measurements/framework:compile`) compiles those plans against
+  the requests' fixtures, PDK and conditions into the solver requests and
+  sessions that planning records (`Planned.simulations`, each a
+  `PlannedSimulation`).
+- An **advance** gives a search's state, its last stage's decoded results (each
+  `AnalysisResult` holding its sweep, voltages, currents, probes, noise spectra
+  and required `ground` by fixture names, read lazily into read-only NumPy
   arrays by `Result`) and that stage's number, from 1, and its response the next
   stage's plans, or its end (`done`), which the deck compiler passes through
   unchanged.
@@ -462,12 +484,14 @@ amplifier_swing --requests=<file> --responses=<file>
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any
-compilation error to its own call. `protocol.py` makes a request's messages of
-today's Python (`fixture_proto(testbench)`, `condition_proto(condition)`,
-`pack(parameters)`, `simulation_proto(simulation)`), and
-`decode.simulation_result` (binding the runner's Rust decoder) decodes a planned
-simulation's raw solver results into a decoded `SimulationResult` for standalone
-callers (`measured.py`, `data_run.answered_alone` and tests).
+compilation error to its own call. `framework/protocol.py` makes the framework's
+request messages from Python (`fixture_proto(testbench)`,
+`condition_proto(condition)`), `protocol.py` handles the API's (`pack`,
+`unpack`, `simulation_proto`, `results_of`), and `framework/decode.py` (binding
+the runner's Rust decoder) builds `FixtureView`s (`fixture_view`) and decodes a
+planned simulation's raw solver results into a decoded `SimulationResult`
+(`simulation_result`) for standalone callers (`framework/measured.py`,
+`data_run.answered_alone` and tests).
 
 ## Testing a type
 
@@ -481,14 +505,14 @@ compiled = compile_responses(requests, plans)
 
 and
 `bazel run //ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
-prints the responses to a file of requests; `measured.py` measures an instance
-through its program, planned, compiled through the deck compiler's
+prints the responses to a file of requests; `framework/measured.py` measures an
+instance through its program, planned, compiled through the deck compiler's
 `compile_responses`, simulated, of a search advanced stage by stage, and
 extracted, at the nominal condition or one that the test gives, a gradient's
 too. Ledare's library is tested on fixtures of its own, whose figures their
-circuits give (`library_test.py`; the comparators' on an ideal comparator and on
-a latch of gf180mcuD's transistors, `comparator_cycles_test.py` and
-`comparator_latch_test.py`).
+circuits give (`library/library_test.py`; the comparators' on an ideal
+comparator and on a latch of gf180mcuD's transistors,
+`library/comparator_cycles_test.py` and `library/comparator_latch_test.py`).
 
 A test or a script that measures a block's bench beyond its spec, at a finer
 step or with its edges skewed, runs the bench's instances as the spec's tests

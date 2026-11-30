@@ -22,7 +22,6 @@ from blocks.mirror_bank.measurements import output_step_pb2
 from blocks.mirror_bank.measurements.output_step import OutputStep
 from blocks.mirror_bank.measurements.output_step_pb2 import OutputStepParameters
 from blocks.mirror_bank.mirror_bank import mirror_bank
-from ledare import analysis
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Generator
@@ -30,6 +29,7 @@ from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
+from ledare.spec.measurements import analysis
 
 # The bank's spec of data, by its path in the runfiles.
 _SPEC = "_main/blocks/mirror_bank/mirror_bank_data_spec.binpb"

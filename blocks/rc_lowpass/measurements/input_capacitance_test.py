@@ -28,16 +28,18 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import Ac, _ngspice
+from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Ac, Fixture
+from ledare.spec.measurements.protocol import (
     pack,
     unpack,
 )
@@ -76,9 +78,11 @@ def _parameters() -> InputCapacitanceParameters:
 def _call(testbench: Block, request: protocol_pb2.Request) -> protocol_pb2.Response:
     """The program's response to `request`, of `testbench` as the fixture,
     compiling `plan` and `advance` responses through the deck compiler."""
+    fixture = fixture_proto(testbench)
     requests = protocol_pb2.Requests(
         pdk=_PDK.descriptor,
-        fixtures={"rc": fixture_proto(testbench)},
+        fixtures={"rc": fixture},
+        views={"rc": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)
@@ -134,8 +138,9 @@ def _measured(testbench: Block) -> InputCapacitanceResult:
 
 class InputCapacitanceTest(unittest.TestCase):
     def test_its_plan_is_one_point_at_its_frequency(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
-        planned = InputCapacitance().plan(_parameters(), Fixture(_rc()), condition)
+        planned = InputCapacitance().plan(
+            _parameters(), Fixture(fixture_view(fixture_proto(_rc())))
+        )
         self.assertEqual(planned.analyses, (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),))
 
     def test_the_capacitance_of_an_rc(self) -> None:

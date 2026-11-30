@@ -29,11 +29,10 @@ from blocks.cdac.measurements.capacitor_weights_pb2 import (
     CapacitorWeightsResult,
 )
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Ac
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
+    Ac,
     Fixture,
     Results,
     RoleError,
@@ -95,7 +94,7 @@ def _magnitude(parameters: CapacitorWeightsParameters, fixture: Fixture) -> floa
     bottom plate's source checked: raises RoleError where the top's drives
     no AC of phase 0, a plate's drives any, or the plates are fewer than a
     bit's and the dummy's."""
-    value = fixture.source(parameters.top).voltage_source.value
+    value = fixture.source(parameters.top).value
     if value.ac_magnitude == 0 or value.ac_phase_degrees != 0:
         raise RoleError(
             f"the role top: the fixture's {parameters.top.name} drives no AC "
@@ -107,7 +106,7 @@ def _magnitude(parameters: CapacitorWeightsParameters, fixture: Fixture) -> floa
             f"the dummy's, at least two, and there are {len(parameters.plates)}"
         )
     for plate in parameters.plates:
-        if fixture.source(plate).voltage_source.value.ac_magnitude != 0:
+        if fixture.source(plate).value.ac_magnitude != 0:
             raise RoleError(
                 f"the role plates: the fixture's {plate.name} drives an AC "
                 "analysis, where it holds its bottom plate at AC ground"
@@ -127,7 +126,6 @@ class CapacitorWeights:
         self,
         parameters: CapacitorWeightsParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         _magnitude(parameters, fixture)
         frequency_hz = value_in(parameters.frequency, "Hz")

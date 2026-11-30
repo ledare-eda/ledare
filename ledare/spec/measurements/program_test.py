@@ -17,41 +17,51 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import session_pb2
-from ledare.sim.simulator import Ac, Analysis, Noise, Op, Tran
+from ledare.sim.simulator import Op as SimOp
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
 from ledare.spec.measurements import description_pb2, figure, program, protocol_pb2
-from ledare.spec.measurements.amplifier_offset import AmplifierOffset
-from ledare.spec.measurements.amplifier_offset_pb2 import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view
+from ledare.spec.measurements.framework.protocol import (
+    BuiltFixture,
+    condition_proto,
+    fixture_proto,
+    planned,
+)
+from ledare.spec.measurements.harness import program as found_program
+from ledare.spec.measurements.harness import run
+from ledare.spec.measurements.library.amplifier_offset import AmplifierOffset
+from ledare.spec.measurements.library.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
 )
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.harness import program as found_program
-from ledare.spec.measurements.harness import run
+from ledare.spec.measurements.library.operating_point import OperatingPoint
+from ledare.spec.measurements.library.operating_point_pb2 import (
+    OperatingPointParameters,
+)
 from ledare.spec.measurements.measurement_type import (
+    Ac,
+    Analysis,
     Done,
     Drive,
     Fixture,
     MeasurementType,
+    Noise,
+    Op,
     Results,
     Simulation,
     Step,
+    Tran,
     drive,
 )
-from ledare.spec.measurements.operating_point import OperatingPoint
-from ledare.spec.measurements.operating_point_pb2 import OperatingPointParameters
 from ledare.spec.measurements.protocol import (
     ProtocolError,
-    condition_proto,
-    fixture_proto,
     pack,
-    planned,
     state_of,
     unpack,
 )
@@ -113,11 +123,13 @@ def _answers(
     compile_plans: bool = False,
 ) -> list[protocol_pb2.Response]:
     """The responses to `requests`, together in one file, with the
-    divider's fixture and, unless `pdk` is false, its PDK. With
+    divider's fixture and view and, unless `pdk` is false, its PDK. With
     `compile_plans`, passes the responses through the deck compiler."""
+    fixture = fixture_proto(bench or _testbench())
     given = protocol_pb2.Requests(
         requests=requests,
-        fixtures={"divider": fixture_proto(bench or _testbench())},
+        fixtures={"divider": fixture},
+        views={"divider": fixture_view(fixture, _PDK.descriptor)},
     )
     if pdk:
         given.pdk.CopyFrom(_PDK.descriptor)
@@ -145,7 +157,7 @@ def _answer(
 def _undriven(vin: parts.IdealPart) -> session_pb2.SessionRequest:
     """The request of an operating point of the divider built with VIN as
     `vin` drives it, as a bench would build it."""
-    fixture = Fixture(_testbench(vin))
+    fixture = BuiltFixture(_testbench(vin))
     return planned(fixture, _condition(), Simulation((Op(),))).request
 
 
@@ -167,7 +179,6 @@ class _Gives:
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation | tuple[Simulation, ...] | Step:
         return self.planned
 
@@ -246,7 +257,6 @@ class _Search:
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation | Step:
         return self.planned or self._stage(1)
 
@@ -254,7 +264,6 @@ class _Search:
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
         results: Results,
     ) -> Step | Done:
         state = results.state
@@ -291,13 +300,21 @@ class RequestTest(unittest.TestCase):
         compiled = _answer(AmplifierOffset(), _request(_offset()), compile_plans=True)
         self.assertEqual(len(compiled.planned.plans), 0)
         (simulation,) = compiled.planned.simulations
-        self.assertEqual(simulation.session.commands, [Op().command()])
+        self.assertEqual(simulation.session.commands, [SimOp().command()])
         self.assertEqual(simulation.session.seed, 0)
         self.assertFalse(compiled.planned.HasField("state"))
 
     def test_a_request_is_refused_with_why(self) -> None:
         wrong = _request(OperatingPointParameters(voltages=[Net(name="out")]))
         unbound = _request(AmplifierOffsetParameters(inp=Net(name="inp")))
+        missing_ground = _request(_offset(), "extract")
+        missing_ground.extract.results.add(
+            analyses=[
+                protocol_pb2.AnalysisResult(
+                    sweep=protocol_pb2.Series(real=[0.0]),
+                )
+            ]
+        )
         cases = {
             "a ledare.measurements.OperatingPointParameters, where a ": wrong,
             "the role held is unbound": unbound,
@@ -308,14 +325,22 @@ class RequestTest(unittest.TestCase):
             "a request that names no call": protocol_pb2.Request(
                 parameters=pack(_offset()), fixture="divider"
             ),
-            "the requests have no fixture 'elsewhere'": protocol_pb2.Request(
+            "the requests have no fixture view 'elsewhere'": protocol_pb2.Request(
                 parameters=pack(_offset()), fixture="elsewhere"
             ),
+            "an analysis result names no ground": missing_ground,
         }
         for words, request in cases.items():
             with self.subTest(words=words):
-                pdk = "PDK" not in words
-                error = _error(_answer(AmplifierOffset(), request, pdk=pdk))
+                missing_pdk = "PDK" in words
+                error = _error(
+                    _answer(
+                        AmplifierOffset(),
+                        request,
+                        pdk=not missing_pdk,
+                        compile_plans=missing_pdk,
+                    )
+                )
                 self.assertIn(words, error)
                 self.assertNotIn(".runfiles/", error)
                 self.assertNotIn("/execroot/", error)
@@ -323,7 +348,9 @@ class RequestTest(unittest.TestCase):
     def test_a_source_is_a_voltage_source(self) -> None:
         request = _request(OperatingPointParameters(currents=[Source(name="R1")]))
         error = _error(_answer(OperatingPoint(), request))
-        self.assertIn("the role currents: the fixture's R1 is a ideal_resistor", error)
+        self.assertIn(
+            "the role currents: the fixture has no voltage source 'R1'", error
+        )
 
     def test_an_extraction_gives_the_types_result(self) -> None:
         good = AmplifierOffsetResult(offset=Quantity(value=1e-3, unit="V"))
@@ -485,11 +512,15 @@ class DriveTest(unittest.TestCase):
             "A": fixture_proto(_testbench()),
             "B": fixture_proto(_testbench(parts.vsource(2.0))),
         }
+        views = {
+            name: fixture_view(fixture, _PDK.descriptor)
+            for name, fixture in fixtures.items()
+        }
         requests = [_request(_offset()) for _ in ("A", "B", "A")]
         for index, (request, name) in enumerate(zip(requests, ("A", "B", "A"))):
             request.id, request.fixture = str(index), name
         batch = protocol_pb2.Requests(
-            pdk=_PDK.descriptor, fixtures=fixtures, requests=requests
+            pdk=_PDK.descriptor, fixtures=fixtures, views=views, requests=requests
         )
         kept = compile_responses(batch, program.respond(_Keeps(), batch)).responses
         for request, found in zip(requests, kept):
@@ -497,6 +528,7 @@ class DriveTest(unittest.TestCase):
                 single = protocol_pb2.Requests(
                     pdk=_PDK.descriptor,
                     fixtures={request.fixture: fixtures[request.fixture]},
+                    views={request.fixture: views[request.fixture]},
                     requests=[request],
                 )
                 (alone,) = compile_responses(
@@ -507,38 +539,6 @@ class DriveTest(unittest.TestCase):
             kept[1].planned.simulations[0].request, _undriven(parts.vsource(2.0))
         )
 
-    def test_a_pdk_kept_reaches_no_other_request(self) -> None:
-        """A type that keeps its first condition's PDK, and changes its
-        descriptor, and its own condition's, in each later call, on B and
-        then on A again, plans each request as a type that keeps nothing
-        plans it alone, and leaves the requests as they were."""
-        fixtures = {
-            "A": fixture_proto(_testbench()),
-            "B": fixture_proto(_testbench(parts.vsource(2.0))),
-        }
-        requests = protocol_pb2.Requests(pdk=_PDK.descriptor, fixtures=fixtures)
-        for index, name in enumerate(("A", "B", "A")):
-            request = requests.requests.add()
-            request.CopyFrom(_request(_offset()))
-            request.id, request.fixture = str(index), name
-        before = requests.SerializeToString(deterministic=True)
-        kept = compile_responses(
-            requests, program.respond(_KeepsPdk(), requests)
-        ).responses
-        self.assertEqual(requests.SerializeToString(deterministic=True), before)
-        for request, found in zip(requests.requests, kept):
-            with self.subTest(request=request.id, fixture=request.fixture):
-                single = protocol_pb2.Requests(
-                    pdk=_PDK.descriptor,
-                    fixtures={request.fixture: fixtures[request.fixture]},
-                    requests=[request],
-                )
-                (alone,) = compile_responses(
-                    single, program.respond(AmplifierOffset(), single)
-                ).responses
-                self.assertEqual(found, alone)
-                self.assertNotIn("* kept", found.planned.simulations[0].request.deck)
-
     def test_an_analysis_is_made_of_plain_values(self) -> None:
         """An analysis is made again of its fields, each a plain value read
         once: a float subclass whose value changes as it is read gives the
@@ -546,7 +546,7 @@ class DriveTest(unittest.TestCase):
         a numpy scalar its value; an array, or a subclass of str, is
         refused."""
         plain = planned(
-            Fixture(_testbench()), _condition(), Simulation((Ac(1.0, 1e3, 1),))
+            BuiltFixture(_testbench()), _condition(), Simulation((Ac(1.0, 1e3, 1),))
         )
         for analysis in (
             Ac(_Changing(1.0), 1e3, 1),
@@ -568,7 +568,7 @@ class DriveTest(unittest.TestCase):
                 self.assertEqual(found, plain)
         ac_bench = _testbench(parts.vsource(1.0, ac=1.0))
         plain_noise = planned(
-            Fixture(ac_bench),
+            BuiltFixture(ac_bench),
             _condition(),
             Simulation((Noise("out", "VIN", 1.0, 1e3, 1),)),
         )
@@ -607,10 +607,6 @@ class DriveTest(unittest.TestCase):
                 "a transient's method is a _Text, not a str",
             ),
             (
-                Op(sources={"VIN": 0.5}),
-                "an operating point with sources is refused",
-            ),
-            (
                 Noise(_Text("out"), "VIN", 1.0, 1e3, 1),
                 "a noise analysis's output is a _Text, not a str",
             ),
@@ -628,20 +624,21 @@ class DriveTest(unittest.TestCase):
 
     def test_an_analysis_is_one_of_the_frameworks(self) -> None:
         """An analysis of another class is refused: one whose command calls
-        back into the type, giving another text each time, or a subclass of
-        the framework's, which could."""
+        back into the type, giving another text each time, a subclass of
+        the API's, or the simulator's own `Op`."""
         for analysis, words in (
             (_Shifty(), "an analysis of _Shifty planned"),
             (_OwnOp(), "an analysis of _OwnOp planned"),
             (_OwnNoise("out", "VIN", 1.0, 1e3), "an analysis of _OwnNoise planned"),
+            (SimOp(sources={"VIN": 0.5}), "an analysis of Op planned"),
         ):
             with self.subTest(words=words):
-                plan = Simulation((analysis,))
+                plan = Simulation((cast(Any, analysis),))
                 error = _error(
                     _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
                 )
                 self.assertIn(
-                    words + ", where the framework's Op, Dc, Ac, Tran or Noise is",
+                    words + ", where the API's Op, Dc, Ac, Tran or Noise is",
                     error,
                 )
 
@@ -664,8 +661,8 @@ class DriveTest(unittest.TestCase):
 
 
 class _Copies(_Gives):
-    """A type that changes the copy of VIN that its fixture gives it, and
-    drives VIN at 0.5 V."""
+    """A type that changes the copy of VIN's value that its fixture gives it,
+    and drives VIN at 0.5 V."""
 
     def __init__(self) -> None:
         super().__init__(AmplifierOffsetResult())
@@ -674,14 +671,13 @@ class _Copies(_Gives):
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation | tuple[Simulation, ...] | Step:
-        fixture.source(Source(name="VIN")).voltage_source.value.dc = 9.0
+        fixture.source(Source(name="VIN")).value.dc = 9.0
         return Simulation((Op(),), drives=(drive("VIN", 0.5),))
 
 
 class _Changes(_Gives):
-    """A type that changes the VIN of the fixture that it is given."""
+    """A type that mutates its own fixture view's internal table."""
 
     def __init__(self) -> None:
         super().__init__(AmplifierOffsetResult())
@@ -690,10 +686,8 @@ class _Changes(_Gives):
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation | tuple[Simulation, ...] | Step:
-        vin = fixture.testbench.module.netlist.devices[0]
-        vin.voltage_source.value.dc = 9.0
+        fixture._sources.clear()
         return Simulation((Op(),))
 
 
@@ -710,7 +704,6 @@ class _Keeps(_Gives):
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation | tuple[Simulation, ...] | Step:
         if self.kept is None:
             analyses: list[Analysis] = [Op()]
@@ -718,31 +711,12 @@ class _Keeps(_Gives):
             # A list that it keeps, as a type might pass one.
             return Simulation(cast(tuple[Analysis, ...], analyses))
         view, analyses = self.kept
-        view.testbench.module.netlist.devices[0].voltage_source.value.dc = 9.0
+        if view._sources:
+            view.source(Source(name="VIN")).value.dc = 9.0
+            view._sources.clear()
         analyses[0] = Ac(1.0, 1e3, 1)
-        fixture.testbench.module.netlist.devices[0].voltage_source.value.dc = 7.0
-        return Simulation((Op(),))
-
-
-class _KeepsPdk(_Gives):
-    """A type that keeps its first condition's PDK, and in each later plan
-    adds a line to its descriptor's spiceinit, and to its own condition's."""
-
-    def __init__(self) -> None:
-        super().__init__(AmplifierOffsetResult())
-        self.kept: Pdk | None = None
-
-    def plan(
-        self,
-        parameters: AmplifierOffsetParameters,
-        fixture: Fixture,
-        condition: Condition,
-    ) -> Simulation | tuple[Simulation, ...] | Step:
-        if self.kept is None:
-            self.kept = condition.pdk
-        else:
-            self.kept.descriptor.simulation.spiceinit.append("* kept")
-            condition.pdk.descriptor.simulation.spiceinit.append("* kept")
+        fixture.source(Source(name="VIN")).value.dc = 7.0
+        fixture._sources.clear()
         return Simulation((Op(),))
 
 
@@ -772,7 +746,7 @@ class _Shifty:
 
     def command(self) -> str:
         self.calls += 1
-        return Op().command() if self.calls == 1 else "op\nalter vin dc = 9"
+        return SimOp().command() if self.calls == 1 else "op\nalter vin dc = 9"
 
 
 class _OwnOp(Op):
@@ -836,7 +810,9 @@ class DescriptionTest(unittest.TestCase):
             [("inp", "ledare.Net", False), ("held", "ledare.Net", False)],
         )
         names = [file.name for file in found.files.file]
-        self.assertEqual(names[-1], "ledare/spec/measurements/amplifier_offset.proto")
+        self.assertEqual(
+            names[-1], "ledare/spec/measurements/library/amplifier_offset.proto"
+        )
         for imported in (
             "google/protobuf/descriptor.proto",
             "ledare/quantity/quantity.proto",
@@ -854,7 +830,7 @@ class DescriptionTest(unittest.TestCase):
 
     def test_the_built_description_is_the_programs(self) -> None:
         built = found_program(
-            "_main/ledare/spec/measurements/amplifier_offset_description.binpb"
+            "_main/ledare/spec/measurements/library/amplifier_offset_description.binpb"
         )
         self.assertEqual(
             description_pb2.Description.FromString(built.read_bytes()),
@@ -876,9 +852,11 @@ class DescriptionTest(unittest.TestCase):
 
 class ServeTest(unittest.TestCase):
     def test_the_responses_are_the_requests_in_their_order(self) -> None:
+        fixture = fixture_proto(_testbench())
         requests = protocol_pb2.Requests(
             pdk=_PDK.descriptor,
-            fixtures={"divider": fixture_proto(_testbench())},
+            fixtures={"divider": fixture},
+            views={"divider": fixture_view(fixture, _PDK.descriptor)},
             requests=[
                 _request(_offset()),
                 _request(_offset(held="nowhere")),
@@ -895,7 +873,9 @@ class ServeTest(unittest.TestCase):
             )
             in_process = protocol_pb2.Responses.FromString(taken.read_bytes())
         found = run(
-            found_program("_main/ledare/spec/measurements/amplifier_offset_program"),
+            found_program(
+                "_main/ledare/spec/measurements/library/amplifier_offset_program"
+            ),
             requests,
         )
         self.assertEqual(found, in_process)

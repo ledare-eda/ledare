@@ -50,7 +50,7 @@ _SYMMETRY_STAGES = 3
 # specs are data and its measurement types' libraries are their own
 # (`ledare_measurement`), so that what draws its layout carries none of it.
 _FRAMEWORK_DEPS = [
-    "//ledare:analysis",
+    "//ledare/spec/measurements:analysis",
     "//ledare:units",
     "//ledare/pdk",
     "//ledare/circuit:circuit_py_pb2",

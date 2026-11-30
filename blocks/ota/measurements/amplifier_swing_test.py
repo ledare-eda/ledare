@@ -25,15 +25,13 @@ import numpy as np
 from blocks.ota.measurements.amplifier_swing import AmplifierSwing
 from blocks.ota.measurements.amplifier_swing_pb2 import AmplifierSwingParameters
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Netlist, ground
-from ledare.sim import rawfile
-from ledare.sim.simulator import Dc, Result
-from ledare.spec.conditions import nominal
-from ledare.spec.measurements import figure
-from ledare.spec.measurements.measurement_type import Fixture, Results
+from ledare.spec.measurements import figure, protocol_pb2
+from ledare.spec.measurements.framework.decode import fixture_view
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import Dc, Fixture, Result, Results
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
 # The swept source's DC value, the common mode, and the output where the
@@ -54,7 +52,9 @@ def _fixture() -> Fixture:
     netlist.add("VIN", parts.vsource(_COMMON_MODE), p="inp", n="gnd")
     netlist.add("G1", parts.vccs(1e-3), p="gnd", n="out", cp="inp", cn="gnd")
     netlist.add("R1", parts.resistor(1e3), a="out", b="gnd")
-    return Fixture(netlist.build("amplifier", [ground("gnd")]))
+    return Fixture(
+        fixture_view(fixture_proto(netlist.build("amplifier", [ground("gnd")])))
+    )
 
 
 def _parameters() -> AmplifierSwingParameters:
@@ -73,12 +73,16 @@ def _difference() -> np.ndarray:
 
 def _swept(output: np.ndarray) -> Results:
     """The results of the plan's sweep, whose output is `output`."""
-    vectors: dict[str, np.ndarray] = {
-        "v-sweep": _COMMON_MODE + _difference(),
-        "v(out)": output,
-    }
-    plot = rawfile.Plot("dc transfer characteristic", vectors, list(vectors))
-    return Results(sessions=((Result(_SWEEP, plot),),))
+    analysis_result = protocol_pb2.AnalysisResult(
+        sweep=protocol_pb2.Series(real=(_COMMON_MODE + _difference()).tolist()),
+        voltages=[
+            protocol_pb2.Named(
+                name="out", values=protocol_pb2.Series(real=output.tolist())
+            )
+        ],
+        ground="gnd",
+    )
+    return Results(sessions=((Result(analysis_result),),))
 
 
 def _saturating() -> np.ndarray:
@@ -92,8 +96,7 @@ def _saturating() -> np.ndarray:
 
 class AmplifierSwingTest(unittest.TestCase):
     def test_its_plan_sweeps_about_the_common_mode(self) -> None:
-        (condition,) = nominal.resolve(pdk_lib.load("gf180mcuD"))
-        planned = AmplifierSwing().plan(_parameters(), _fixture(), condition)
+        planned = AmplifierSwing().plan(_parameters(), _fixture())
         self.assertEqual(planned.analyses, (_SWEEP,))
 
     def test_its_swing_is_where_the_gain_is_half_its_peak(self) -> None:

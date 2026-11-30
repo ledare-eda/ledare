@@ -33,7 +33,12 @@ from ledare.sim.simulator import Op
 from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.protocol import condition_of, driven, fixture_of
+from ledare.spec.measurements.framework.protocol import (
+    condition_of,
+    driven,
+    fixture_of,
+)
+from ledare.spec.measurements.measurement_type import Fixture
 from tools.python import sharded_unittest
 
 
@@ -115,9 +120,10 @@ class BenchTest(unittest.TestCase):
             requests = dac.call("test_transfer", output_case=3)
             (request,) = requests.requests
             fixture = fixture_of(requests.fixtures[request.fixture], requests.pdk)
+            view = Fixture(requests.views[request.fixture])
             condition = condition_of(request.plan.condition, dac.pdk)
             parameters = data_run.parameters_of(requests, CodeTransferParameters)
-            simulation = CodeTransfer().plan(parameters, fixture, condition)[5]
+            simulation = CodeTransfer().plan(parameters, view)[5]
             required = current_dac_parameters.requirements(name)
             with self.subTest(pdk=name):
                 (point,) = condition._simulator.run(

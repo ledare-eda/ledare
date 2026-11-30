@@ -13,11 +13,6 @@ from collections.abc import Sequence
 
 from ledare.quantity.quantity import Quantity
 from ledare.spec.measurements import figure
-from ledare.spec.measurements.amplifier_offset_pb2 import AmplifierOffsetResult
-from ledare.spec.measurements.comparator_cycles_pb2 import (
-    ComparatorCycle,
-    ComparatorCyclesResult,
-)
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
 from ledare.spec.measurements.figure_test_pb2 import (
     Group,
@@ -26,9 +21,14 @@ from ledare.spec.measurements.figure_test_pb2 import (
     NestedResult,
     Span,
 )
-from ledare.spec.measurements.operating_point_pb2 import OperatingPointResult
-from ledare.spec.measurements.output_noise_pb2 import OutputNoiseResult
-from ledare.spec.measurements.switched_capacitor_step_pb2 import (
+from ledare.spec.measurements.library.amplifier_offset_pb2 import AmplifierOffsetResult
+from ledare.spec.measurements.library.comparator_cycles_pb2 import (
+    ComparatorCycle,
+    ComparatorCyclesResult,
+)
+from ledare.spec.measurements.library.operating_point_pb2 import OperatingPointResult
+from ledare.spec.measurements.library.output_noise_pb2 import OutputNoiseResult
+from ledare.spec.measurements.library.switched_capacitor_step_pb2 import (
     SwitchedCapacitorStepResult,
 )
 

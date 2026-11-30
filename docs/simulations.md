@@ -48,7 +48,7 @@ program answers its calls with the simulations that it plans as data
 (`Planned.plans`): as many independent simulations as its kind of measurement
 needs, or a search's stages, each planned from the stage before
 ([Adaptive measurements](#adaptive-measurements)). For each type and round, the
-framework's deck compiler (`//ledare/spec/measurements:compile`,
+framework's deck compiler (`//ledare/spec/measurements/framework:compile`,
 `LedareMeasurementCompile`) compiles those plans into `PlannedSimulation`s,
 passing `done` and error responses through. The runner gathers each round's
 compiled simulations into the stage's plan and requests, which the pool merges

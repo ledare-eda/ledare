@@ -43,11 +43,8 @@ ledare_measurement(
     parameters = ":converter_period_proto",
     result = ":converter_period_proto",
     deps = [
-        "//ledare:analysis",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
+        "//ledare/spec/measurements:analysis",
         "//ledare/spec/measurements:roles_py_pb2",
         "@pypi//numpy",
     ],
@@ -64,7 +61,6 @@ py_test(
     data = [":converter_period_program"],
     deps = [
         ":converter_period_py_pb2",
-        "//ledare:analysis",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -76,12 +72,14 @@ py_test(
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:compile_library",
-        "//ledare/spec/measurements:decode",
+        "//ledare/spec/measurements:analysis",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:protocol",
         "@pypi//numpy",
     ],
 )
@@ -99,7 +97,7 @@ _SPEC_OF_DATA = spec_of_data(
     spec = "buck_stage.spec",
     types = [
         ":converter_period",
-        "//ledare/spec/measurements:operating_point",
+        "//ledare/spec/measurements/library:operating_point",
     ],
 )
 
@@ -129,14 +127,14 @@ rust_test(
         ":buck_stage_format_descriptors",
         ":buck_stage_gf180mcuD_schematic_circuit.binpb",
         ":converter_period_description",
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:operating_point_description",
     ],
     env = {
         "BENCH": "$(rlocationpath buck_stage.bench)",
         "CIRCUIT": "$(rlocationpath :buck_stage_gf180mcuD_schematic_circuit.binpb)",
         "CONVERTER_PERIOD": "$(rlocationpath :converter_period_description)",
         "DESCRIPTORS": "$(rlocationpath :buck_stage_format_descriptors)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
         "SPEC": "$(rlocationpath buck_stage.spec)",
     },
     deps = [

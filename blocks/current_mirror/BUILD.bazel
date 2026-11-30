@@ -41,7 +41,7 @@ _SPEC_OF_DATA = spec_of_data(
     parameters_type = "blocks.current_mirror.CurrentMirrorParameters",
     requirements_type = "blocks.current_mirror.CurrentMirrorRequirements",
     spec = "current_mirror.spec",
-    types = ["//ledare/spec/measurements:operating_point"],
+    types = ["//ledare/spec/measurements/library:operating_point"],
 )
 
 ledare_block(
@@ -133,13 +133,13 @@ rust_test(
         "current_mirror.spec",
         ":current_mirror_format_descriptors",
         ":current_mirror_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:operating_point_description",
     ],
     env = {
         "BENCH": "$(rlocationpath current_mirror.bench)",
         "CIRCUIT": "$(rlocationpath :current_mirror_gf180mcuD_schematic_circuit.binpb)",
         "DESCRIPTORS": "$(rlocationpath :current_mirror_format_descriptors)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
         "SPEC": "$(rlocationpath current_mirror.spec)",
     },
     deps = [

@@ -46,7 +46,7 @@ _SPEC_OF_DATA = spec_of_data(
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_type = "blocks.voltage_divider.VoltageDividerRequirements",
     spec = "voltage_divider.spec",
-    types = ["//ledare/spec/measurements:operating_point"],
+    types = ["//ledare/spec/measurements/library:operating_point"],
 )
 
 ledare_block(
@@ -91,13 +91,13 @@ rust_test(
         "voltage_divider.spec",
         ":voltage_divider_format_descriptors",
         ":voltage_divider_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:operating_point_description",
     ],
     env = {
         "BENCH": "$(rlocationpath voltage_divider.bench)",
         "CIRCUIT": "$(rlocationpath :voltage_divider_gf180mcuD_schematic_circuit.binpb)",
         "DESCRIPTORS": "$(rlocationpath :voltage_divider_format_descriptors)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
         "SPEC": "$(rlocationpath voltage_divider.spec)",
     },
     deps = [

@@ -54,7 +54,7 @@ ledare_block(
         parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "scripted.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
     deps = [":script_block_py_pb2"],
 )
@@ -80,7 +80,7 @@ ledare_block(
         parameters_type = "ledare.tests.script_block_test.PlacingParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "placing.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
     deps = [":script_block_py_pb2"],
 )

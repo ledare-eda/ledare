@@ -45,8 +45,8 @@ _SPEC_OF_DATA = spec_of_data(
     requirements_type = "blocks.power_switch.PowerSwitchRequirements",
     spec = "power_switch.spec",
     types = [
-        "//ledare/spec/measurements:energy_per_cycle",
-        "//ledare/spec/measurements:operating_point",
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:operating_point",
     ],
 )
 
@@ -177,15 +177,15 @@ rust_test(
         "power_switch.spec",
         ":power_switch_format_descriptors",
         ":power_switch_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements:energy_per_cycle_description",
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:energy_per_cycle_description",
+        "//ledare/spec/measurements/library:operating_point_description",
     ],
     env = {
         "BENCH": "$(rlocationpath power_switch.bench)",
         "CIRCUIT": "$(rlocationpath :power_switch_gf180mcuD_schematic_circuit.binpb)",
         "DESCRIPTORS": "$(rlocationpath :power_switch_format_descriptors)",
-        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements:energy_per_cycle_description)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements:operating_point_description)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements/library:energy_per_cycle_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
         "SPEC": "$(rlocationpath power_switch.spec)",
     },
     deps = [

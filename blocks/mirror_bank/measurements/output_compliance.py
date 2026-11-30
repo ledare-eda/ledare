@@ -28,11 +28,9 @@ from blocks.mirror_bank.measurements.output_compliance_pb2 import (
 )
 from blocks.mirror_bank.measurements.output_ratios import outputs
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Dc
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
-from ledare.spec.measurements.measurement_type import Fixture, Results, Simulation
+from ledare.spec.measurements.measurement_type import Dc, Fixture, Results, Simulation
 
 # The step of the outputs' voltage in the sweep, in volts: the compliance is
 # interpolated between steps, to well within a millivolt.
@@ -125,7 +123,6 @@ class OutputCompliance:
         self,
         parameters: OutputComplianceParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         """The sweep of the held outputs' source from 0 V to the stop;
         raises RoleError where a role names what the fixture lacks, and

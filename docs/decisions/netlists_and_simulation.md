@@ -942,11 +942,11 @@ and both the tools that show what a simulation saved, as the spec views' curves
 ledare/spec/runner, which decodes each analysis's plot into a decoded
 `AnalysisResult` for advances, extractions and `Show` calls) read plots with
 `raw_plot`. `raw_plot_test` holds `raw_plot` to rawfile.py value for value on
-ngspice's own plots, and `//ledare/spec/measurements:decode_test` holds the
-decoded `AnalysisResult` and lazy `Result` to rawfile.py bit for bit across Op,
-Dc, Ac, Tran and Noise. _Rejected:_ the kernel's reader made public (it
-validates and normalizes, and its crate is the kernel's); a reader in the spec
-view's crate (a second reader of the format for the next tool to copy); the
+ngspice's own plots, and `//ledare/spec/measurements/framework:decode_test`
+holds the decoded `AnalysisResult` and lazy `Result` to rawfile.py bit for bit
+across Op, Dc, Ac, Tran and Noise. _Rejected:_ the kernel's reader made public
+(it validates and normalizes, and its crate is the kernel's); a reader in the
+spec view's crate (a second reader of the format for the next tool to copy); the
 plots read in Python (the view is Rust).
 
 ## Running bench measurements in Bazel
@@ -958,7 +958,7 @@ and a typed measurement call (ledare/spec/bench.py). Factories configure
 benches; preparation functions produce simulation requests, and readers consume
 completed, read-only waveform data; of a bench of data, each measurement type's
 program plans its instances' simulations as data and extracts their results, the
-framework's deck compiler (`//ledare/spec/measurements:compile`,
+framework's deck compiler (`//ledare/spec/measurements/framework:compile`,
 `LedareMeasurementCompile`) compiles those plans into solver requests, and the
 runner gathers them into the pool's rounds (specs.md, "The runner's pool is the
 Python pool's rounds, ..."). Population declarations own Monte Carlo and

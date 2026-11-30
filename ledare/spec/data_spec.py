@@ -65,7 +65,7 @@ from ledare.sim.simulator import Tran
 from ledare.spec import _hooks, data_spec_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.protocol import condition_proto
+from ledare.spec.measurements.framework.protocol import condition_proto
 from ledare.spec.spec import Activity, Spec, activity, operating_point
 
 # The module that a spec of data's class is of, as a plan's identity names

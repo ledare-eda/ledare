@@ -19,11 +19,10 @@ import numpy.typing as npt
 from blocks.ota.measurements.amplifier_swing_pb2 import AmplifierSwingParameters
 from blocks.ota.ota_pb2 import TransferCurve
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Dc
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
+    Dc,
     Fixture,
     Results,
     Simulation,
@@ -32,7 +31,7 @@ from ledare.spec.measurements.measurement_type import (
 
 def _common_mode(parameters: AmplifierSwingParameters, fixture: Fixture) -> float:
     """The swept source's DC value, about which it sweeps."""
-    return fixture.source(parameters.source).voltage_source.value.dc
+    return fixture.source(parameters.source).value.dc
 
 
 def _curve(
@@ -56,7 +55,6 @@ class AmplifierSwing:
         self,
         parameters: AmplifierSwingParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         fixture.net(parameters.output)
         common_mode = _common_mode(parameters, fixture)

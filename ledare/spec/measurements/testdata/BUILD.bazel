@@ -20,13 +20,11 @@ ledare_measurement(
     name = "impure",
     testonly = True,
     src = "impure.py",
-    parameters = "//ledare/spec/measurements:amplifier_offset_proto",
-    result = "//ledare/spec/measurements:amplifier_offset_proto",
+    parameters = "//ledare/spec/measurements/library:amplifier_offset_proto",
+    result = "//ledare/spec/measurements/library:amplifier_offset_proto",
     tags = ["manual"],
     deps = [
         ":environment",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
     ],
 )
 
@@ -60,12 +58,10 @@ ledare_measurement(
     name = "impure_data",
     testonly = True,
     src = "impure_data.py",
-    parameters = "//ledare/spec/measurements:amplifier_offset_proto",
-    result = "//ledare/spec/measurements:amplifier_offset_proto",
+    parameters = "//ledare/spec/measurements/library:amplifier_offset_proto",
+    result = "//ledare/spec/measurements/library:amplifier_offset_proto",
     tags = ["manual"],
     deps = [
         ":carrier",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
     ],
 )

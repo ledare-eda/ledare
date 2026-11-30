@@ -89,22 +89,6 @@ py_test(
     ],
 )
 
-py_library(
-    name = "analysis",
-    srcs = ["analysis.py"],
-    deps = ["@pypi//numpy"],
-)
-
-py_test(
-    name = "analysis_test",
-    size = "small",
-    srcs = ["analysis_test.py"],
-    deps = [
-        ":analysis",
-        "@pypi//numpy",
-    ],
-)
-
 proto_library(
     name = "units_proto",
     srcs = ["units.proto"],

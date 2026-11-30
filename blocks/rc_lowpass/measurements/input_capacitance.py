@@ -21,10 +21,9 @@ from blocks.rc_lowpass.measurements.input_capacitance_pb2 import (
     InputCapacitanceResult,
 )
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Ac
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
+    Ac,
     Fixture,
     Results,
     RoleError,
@@ -35,7 +34,7 @@ from ledare.spec.measurements.measurement_type import (
 def _magnitude(parameters: InputCapacitanceParameters, fixture: Fixture) -> float:
     """The AC magnitude of the source that drives the input; raises
     RoleError where it has none, or a phase."""
-    value = fixture.source(parameters.source).voltage_source.value
+    value = fixture.source(parameters.source).value
     if value.ac_magnitude == 0 or value.ac_phase_degrees != 0:
         raise RoleError(
             f"the role source: the fixture's {parameters.source.name} drives no "
@@ -55,7 +54,6 @@ class InputCapacitance:
         self,
         parameters: InputCapacitanceParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         _magnitude(parameters, fixture)
         frequency_hz = value_in(parameters.frequency, "Hz")

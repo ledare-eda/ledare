@@ -26,24 +26,25 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
 from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransitionParameters,
 )
-from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import Op, Tran, _ngspice
+from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
+from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture, Results
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Fixture, Op, Results, Tran
+from ledare.spec.measurements.protocol import (
     pack,
     results_of,
     unpack,
@@ -94,7 +95,7 @@ def _fixture_block() -> Block:
 
 
 def _fixture() -> Fixture:
-    return Fixture(_fixture_block())
+    return Fixture(fixture_view(fixture_proto(_fixture_block())))
 
 
 def _parameters(**given: object) -> CodeTransitionParameters:
@@ -163,7 +164,7 @@ class PlanTest(unittest.TestCase):
         final code's operating point at its levels."""
         skew = 0.1e-9
         transient, final = CodeTransition().plan(
-            _parameters(skew=Quantity(value=skew, unit="s")), _fixture(), _CONDITION
+            _parameters(skew=Quantity(value=skew, unit="s")), _fixture()
         )
         start, end = edges(1e-9, skew)
         self.assertEqual(
@@ -201,7 +202,6 @@ class PlanTest(unittest.TestCase):
         (transient, _) = CodeTransition().plan(
             _parameters(max_step=Quantity(value=20e-12, unit="s"), trapezoidal=True),
             _fixture(),
-            _CONDITION,
         )
         (analysis,) = transient.analyses
         assert isinstance(analysis, Tran)
@@ -218,7 +218,7 @@ class PlanTest(unittest.TestCase):
         ):
             with self.subTest(given=given):
                 with self.assertRaisesRegex(ValueError, words):
-                    CodeTransition().plan(_parameters(**given), _fixture(), _CONDITION)
+                    CodeTransition().plan(_parameters(**given), _fixture())
 
 
 def _dynamic_block(
@@ -346,12 +346,14 @@ def _run_program_with_results(
     """Plans, simulates, extracts and shows `parameters` on `testbench`
     through `code_transition_program`, also returning the raw `Results`."""
     fixture = fixture_proto(testbench)
+    view = fixture_view(fixture, _PDK.descriptor)
     path = program(_PROGRAM)
 
     def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
         requests = protocol_pb2.Requests(
             pdk=_PDK.descriptor,
             fixtures={"dac": fixture},
+            views={"dac": view},
             requests=[request],
         )
         responses = run(path, requests)

@@ -28,13 +28,12 @@ from blocks.current_dac.measurements.code_transfer_pb2 import (
     TransferCurve,
 )
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Op
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import figure as shown
 from ledare.spec.measurements import program, roles_pb2
 from ledare.spec.measurements.measurement_type import (
     Drive,
     Fixture,
+    Op,
     Results,
     RoleError,
     Simulation,
@@ -61,7 +60,7 @@ def check_code(code: int, count: int) -> None:
 
 def high(fixture: Fixture, supply: roles_pb2.Source) -> float:
     """The level of a high control: the drivers' supply's DC level."""
-    return fixture.source(supply).voltage_source.value.dc
+    return fixture.source(supply).value.dc
 
 
 def levels(code: int, controls: int, level: float) -> list[float]:
@@ -194,7 +193,6 @@ class CodeTransfer:
         self,
         parameters: CodeTransferParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> tuple[Simulation, ...]:
         """An operating point a code, its controls driven at the code's
         levels; raises RoleError where a role names what the fixture lacks,

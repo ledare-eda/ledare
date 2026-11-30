@@ -157,6 +157,7 @@ py_test(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//tools/python:sharded_unittest",
         "@pypi//numpy",
+        "//ledare/spec/measurements/framework:protocol",
     ],
 )
 
@@ -185,8 +186,6 @@ ledare_measurement(
     result = ":code_transfer_proto",
     deps = [
         "//ledare/quantity",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
         "@pypi//numpy",
     ],
 )
@@ -207,10 +206,8 @@ ledare_measurement(
     result = ":code_transition_proto",
     deps = [
         ":code_transfer_library",
-        "//ledare:analysis",
         "//ledare/quantity",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
+        "//ledare/spec/measurements:analysis",
         "@pypi//numpy",
     ],
 )
@@ -225,17 +222,15 @@ py_test(
         ":code_transfer_library",
         ":code_transfer_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/sim:rawfile",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:protocol",
         "@pypi//numpy",
     ],
 )
@@ -258,12 +253,13 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:compile_library",
-        "//ledare/spec/measurements:decode",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:protocol",
         "@pypi//numpy",
     ],
 )

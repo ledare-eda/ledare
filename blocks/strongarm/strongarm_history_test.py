@@ -47,8 +47,8 @@ from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.dut import block as dut_block
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.comparator_cycles import ComparatorCycles
-from ledare.spec.measurements.comparator_cycles_pb2 import (
+from ledare.spec.measurements.library.comparator_cycles import ComparatorCycles
+from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCycle,
     ComparatorCyclesParameters,
     ComparatorCyclesResult,

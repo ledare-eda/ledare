@@ -311,7 +311,7 @@ py_library(
 
 # The simulator library without ngspice or every PDK's cell-device file in its
 # runfiles, for programs that compile or describe decks with explicit inputs
-# (`//ledare/spec/measurements:compile`, `//ledare/spec:conditions`,
+# (`//ledare/spec/measurements/framework:compile`, `//ledare/spec:conditions`,
 # `//ledare/spec/measurements:measurements`).
 py_library(
     name = "simulator_lib",

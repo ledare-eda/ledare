@@ -148,6 +148,7 @@ py_library(
         "//ledare/spec:spec_report_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:protocol",
         "//tools/python:protobuf",
     ],
 )
